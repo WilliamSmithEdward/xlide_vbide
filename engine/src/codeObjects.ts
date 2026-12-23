@@ -29,11 +29,17 @@ for (const [className, events] of Object.entries(HOST_EVENT_SIGNATURES)) {
  * bare lowercased name: what the native object list writes when the control is picked.
  */
 const ACCESS_FIRST_EVENTS = new Map<string, string>([
-    ...['textbox', 'combobox', 'listbox', 'optiongroup', 'attachment', 'navigationcontrol']
-        .map((name): [string, string] => [name, 'BeforeUpdate']),
+    ...['textbox', 'combobox', 'listbox', 'optiongroup', 'attachment', 'navigationcontrol'].map(
+        (name): [string, string] => [name, 'BeforeUpdate'],
+    ),
     ...['subform', 'subreport', 'chart'].map((name): [string, string] => [name, 'Enter']),
-    ...['boundobjectframe', 'objectframe', 'customcontrol', 'webbrowsercontrol', 'edgebrowsercontrol']
-        .map((name): [string, string] => [name, 'Updated']),
+    ...[
+        'boundobjectframe',
+        'objectframe',
+        'customcontrol',
+        'webbrowsercontrol',
+        'edgebrowsercontrol',
+    ].map((name): [string, string] => [name, 'Updated']),
 ]);
 
 /** What VBA's own UserForm adds to the MSForms one, which the type-library sweep cannot see. */
@@ -72,7 +78,10 @@ function eventsOf(...classes: string[]): CodeObjectEvent[] {
         const library = entry?.name.split('.')[0] ?? '';
         for (const event of entry?.events ?? []) {
             if (!byName.has(event.name.toLowerCase())) {
-                byName.set(event.name.toLowerCase(), { name: event.name, params: qualified(event.params, library) });
+                byName.set(event.name.toLowerCase(), {
+                    name: event.name,
+                    params: qualified(event.params, library),
+                });
             }
         }
     }
@@ -141,8 +150,20 @@ const HOST_LIBRARIES: Readonly<Record<string, string>> = {
 };
 
 const INTRINSIC_TYPES = new Set([
-    'boolean', 'byte', 'currency', 'date', 'decimal', 'double', 'integer', 'long', 'longlong',
-    'longptr', 'object', 'single', 'string', 'variant',
+    'boolean',
+    'byte',
+    'currency',
+    'date',
+    'decimal',
+    'double',
+    'integer',
+    'long',
+    'longlong',
+    'longptr',
+    'object',
+    'single',
+    'string',
+    'variant',
 ]);
 
 /**
@@ -178,7 +199,9 @@ export function codeObjectsFor(
         if (events.length > 0) {
             // The default the class names, while the list carries it; otherwise the first.
             const fallback = events[0]?.name ?? '';
-            const defaultEvent = events.find((one) => one.name.toLowerCase() === preferred?.toLowerCase())?.name ?? fallback;
+            const defaultEvent =
+                events.find((one) => one.name.toLowerCase() === preferred?.toLowerCase())?.name ??
+                fallback;
             objects.push({ name, events, defaultEvent });
         }
     };
@@ -223,17 +246,26 @@ export function codeObjectsFor(
         // the type-library sweep the other branches use holds no Access class.
         const own = sorted(modelEvents(ctx.designerClass));
         const isReport = bareType(ctx.designerClass) === 'report';
-        add(isReport ? 'Report' : 'Form', own, own.some((event) => event.name === (isReport ? 'Open' : 'Load'))
-            ? (isReport ? 'Open' : 'Load')
-            : own[0]?.name);
-        for (const member of [...(ctx.implicitMembers ?? [])]
-            .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
+        add(
+            isReport ? 'Report' : 'Form',
+            own,
+            own.some((event) => event.name === (isReport ? 'Open' : 'Load'))
+                ? isReport
+                    ? 'Open'
+                    : 'Load'
+                : own[0]?.name,
+        );
+        for (const member of [...(ctx.implicitMembers ?? [])].sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+        )) {
             const eventClass = member.eventClass ?? member.type;
             const events = sorted(modelEvents(eventClass));
             add(member.name, events, firstAccessEvent(eventClass, events));
         }
     } else if (ctx.moduleKind === 'userform') {
-        const form = new Map(eventsOf('MSForms.UserForm').map((event) => [event.name.toLowerCase(), event]));
+        const form = new Map(
+            eventsOf('MSForms.UserForm').map((event) => [event.name.toLowerCase(), event]),
+        );
         for (const extra of VBA_USERFORM_EVENTS) {
             form.set(extra.name.toLowerCase(), extra);
         }
@@ -244,9 +276,13 @@ export function codeObjectsFor(
         for (const control of [...(ctx.implicitMembers ?? [])]
             .filter((member) => !NOT_CONTROLS.has(bareType(member.type)))
             .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
-            const extender = eventsOf('MSForms.Control')
-                .filter((event) => !(EXTENDER_EVENTS_ABSENT[bareType(control.type)] ?? []).includes(event.name));
-            const events = new Map(eventsOf(control.type).map((event) => [event.name.toLowerCase(), event]));
+            const extender = eventsOf('MSForms.Control').filter(
+                (event) =>
+                    !(EXTENDER_EVENTS_ABSENT[bareType(control.type)] ?? []).includes(event.name),
+            );
+            const events = new Map(
+                eventsOf(control.type).map((event) => [event.name.toLowerCase(), event]),
+            );
             for (const event of extender) {
                 events.set(event.name.toLowerCase(), event);
             }
@@ -273,8 +309,8 @@ export function codeObjectsFor(
                 continue;
             }
             const className = decl.asType
-                ? EVENTS_BY_CLASS.get(decl.asType.toLowerCase())?.name
-                    ?? resolveHostAlias(decl.asType, ctx.hostModel)
+                ? (EVENTS_BY_CLASS.get(decl.asType.toLowerCase())?.name ??
+                  resolveHostAlias(decl.asType, ctx.hostModel))
                 : undefined;
             if (className) {
                 const sweepEvents = eventsOf(className);
@@ -308,8 +344,12 @@ function projectEventsOf(
 
     const wanted = trimmed.toLowerCase();
     const type = (projectClassMembers ?? []).find(
-        (candidate) => (candidate.kind === 'class' || candidate.kind === 'document' || candidate.kind === 'userform')
-            && candidate.name.toLowerCase() === wanted);
+        (candidate) =>
+            (candidate.kind === 'class' ||
+                candidate.kind === 'document' ||
+                candidate.kind === 'userform') &&
+            candidate.name.toLowerCase() === wanted,
+    );
     if (!type) {
         return undefined;
     }

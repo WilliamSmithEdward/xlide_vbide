@@ -25,7 +25,8 @@ public sealed class ProcedureTextExtractorTests
         var extracted = ProcedureTextExtractor.Extract(source, 5, "SayHello");
         Assert.Equal(
             "' Greeting helper\r\n' Prints hello\r\nPublic Sub SayHello(ByVal name As String)\r\n    Debug.Print \"Hello, \" & name\r\nEnd Sub",
-            extracted);
+            extracted
+        );
     }
 
     [Fact]
@@ -42,7 +43,8 @@ public sealed class ProcedureTextExtractorTests
         var extracted = ProcedureTextExtractor.Extract(source, 1, "Tricky");
         Assert.Equal(
             "Sub Tricky()\r\n    Dim s As String\r\n    s = \"End Sub\" ' End Sub\r\n    Debug.Print s\r\nEnd Sub",
-            extracted);
+            extracted
+        );
     }
 
     [Fact]
@@ -57,10 +59,12 @@ public sealed class ProcedureTextExtractorTests
 
         Assert.Equal(
             "Public Sub OneLiner(): Debug.Print 1: End Sub",
-            ProcedureTextExtractor.Extract(source, 1, "OneLiner"));
+            ProcedureTextExtractor.Extract(source, 1, "OneLiner")
+        );
         Assert.Equal(
             "Public Property Get Title() As String\r\n    Title = \"XLIDE\"\r\nEnd Property",
-            ProcedureTextExtractor.Extract(source, 2, "Title"));
+            ProcedureTextExtractor.Extract(source, 2, "Title")
+        );
     }
 
     [Fact]
@@ -75,8 +79,6 @@ public sealed class ProcedureTextExtractorTests
             """;
 
         var extracted = ProcedureTextExtractor.Extract(source, 1, "Compute");
-        Assert.Equal(
-            "Public Function Compute() As Long\r\n    Compute = 42\r\nEnd Function",
-            extracted);
+        Assert.Equal("Public Function Compute() As Long\r\n    Compute = 42\r\nEnd Function", extracted);
     }
 }

@@ -17,7 +17,7 @@ public sealed record WindowGeometry(int Left, int Top, int Width, int Height, bo
             Width = width,
             Height = height,
             Left = Math.Clamp(Left, workArea.Left, workArea.Left + workArea.Width - width),
-            Top = Math.Clamp(Top, workArea.Top, workArea.Top + workArea.Height - height),
+            Top = Math.Clamp(Top, workArea.Top, workArea.Top + workArea.Height - height)
         };
     }
 }

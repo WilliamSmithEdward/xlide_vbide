@@ -35,7 +35,8 @@ public static class ScmRows
     public static IReadOnlyList<ScmRow> Compute(
         IReadOnlyList<ScmLiveModule> live,
         IReadOnlyDictionary<string, string> headFiles,
-        IReadOnlyList<(string From, string To)> renames)
+        IReadOnlyList<(string From, string To)> renames
+    )
     {
         ArgumentNullException.ThrowIfNull(live);
         ArgumentNullException.ThrowIfNull(headFiles);
@@ -44,6 +45,7 @@ public static class ScmRows
         var rows = CompareLiveToFiles(live, headFiles, "modified", "added", "deleted");
 
         var originByCurrent = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var (from, to) in renames)
         {
             if (Same(from, to))
@@ -52,6 +54,7 @@ public static class ScmRows
             }
 
             var origin = originByCurrent.Remove(from, out var earlier) ? earlier : from;
+
             if (Same(origin, to))
             {
                 continue;
@@ -64,13 +67,18 @@ public static class ScmRows
         {
             var gone = rows.FindIndex(row => row.Status == "deleted" && Same(row.Module, from));
             var came = rows.FindIndex(row => row.Status == "added" && Same(row.Module, to));
+
             if (gone < 0 || came < 0)
             {
                 continue;
             }
 
             var arrived = rows[came];
-            rows[came] = arrived with { Status = "renamed", From = rows[gone].Module };
+            rows[came] = arrived with
+            {
+                Status = "renamed",
+                From = rows[gone].Module
+            };
             rows.RemoveAt(gone);
         }
 
@@ -85,7 +93,9 @@ public static class ScmRows
     /// decides anything; the pane offers Import and Export and the developer chooses.
     /// </summary>
     public static IReadOnlyList<ScmRow> Outside(
-        IReadOnlyList<ScmLiveModule> live, IReadOnlyDictionary<string, string> folderFiles)
+        IReadOnlyList<ScmLiveModule> live,
+        IReadOnlyDictionary<string, string> folderFiles
+    )
     {
         ArgumentNullException.ThrowIfNull(live);
         ArgumentNullException.ThrowIfNull(folderFiles);
@@ -98,7 +108,8 @@ public static class ScmRows
         IReadOnlyDictionary<string, string> rawFiles,
         string changedStatus,
         string onlyInLiveStatus,
-        string onlyInFilesStatus)
+        string onlyInFilesStatus
+    )
     {
         var files = ByFileName(rawFiles);
         var rows = new List<ScmRow>();
@@ -109,15 +120,24 @@ public static class ScmRows
             if (FileOf(module, files) is { } paired)
             {
                 claimed.Add(paired.File);
+
                 if (!ModuleSync.SameCode(paired.Text, module.Code))
                 {
                     rows.Add(new ScmRow(module.Name, module.Kind, paired.File, changedStatus, null));
                 }
             }
+
             else
             {
-                rows.Add(new ScmRow(
-                    module.Name, module.Kind, ModuleSync.FileNameFor(module.Name, module.Kind), onlyInLiveStatus, null));
+                rows.Add(
+                    new ScmRow(
+                        module.Name,
+                        module.Kind,
+                        ModuleSync.FileNameFor(module.Name, module.Kind),
+                        onlyInLiveStatus,
+                        null
+                    )
+                );
             }
         }
 
@@ -125,12 +145,15 @@ public static class ScmRows
         {
             if (!claimed.Contains(file) && ModuleSync.IsModuleFileName(file))
             {
-                rows.Add(new ScmRow(
-                    ModuleSync.ModuleNameFromFileName(file),
-                    ModuleSync.ClassifyFile(file, text),
-                    file,
-                    onlyInFilesStatus,
-                    null));
+                rows.Add(
+                    new ScmRow(
+                        ModuleSync.ModuleNameFromFileName(file),
+                        ModuleSync.ClassifyFile(file, text),
+                        file,
+                        onlyInFilesStatus,
+                        null
+                    )
+                );
             }
         }
 
@@ -147,6 +170,7 @@ public static class ScmRows
     private static (string File, string Text)? FileOf(ScmLiveModule module, Dictionary<string, string> files)
     {
         var file = ModuleSync.FileNameFor(module.Name, module.Kind);
+
         if (files.TryGetValue(file, out var text))
         {
             return (file, text);
@@ -155,6 +179,7 @@ public static class ScmRows
         if (string.Equals(module.Kind, "userform", StringComparison.OrdinalIgnoreCase))
         {
             var asClass = ModuleSync.FileNameFor(module.Name, "class");
+
             if (files.TryGetValue(asClass, out var classText) && ModuleSync.IsFormText(classText))
             {
                 return (asClass, classText);
@@ -167,6 +192,7 @@ public static class ScmRows
     private static Dictionary<string, string> ByFileName(IReadOnlyDictionary<string, string> files)
     {
         var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var (file, text) in files)
         {
             byName[Path.GetFileName(file)] = text;
@@ -179,7 +205,9 @@ public static class ScmRows
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private static List<ScmRow> Sorted(List<ScmRow> rows) =>
-        [.. rows
+    [
+        .. rows
             .OrderBy(row => row.Module, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(row => row.File, StringComparer.OrdinalIgnoreCase)];
+            .ThenBy(row => row.File, StringComparer.OrdinalIgnoreCase)
+    ];
 }

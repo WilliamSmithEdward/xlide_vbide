@@ -1,0 +1,33 @@
+// XLIDE StarfallCSS Entry Manifest (#513 Milestone 9 - 100% StarfallCSS)
+// All workbench UI styles live in cohesive, layered StarfallCSS modules.
+// Only third-party Monaco overrides remain isolated in ../monaco-bridge.css.
+
+@import "./tokens.sf.css";
+@import "./base.sf.css";
+@import "./primitives.sf.css";
+@import "./chrome.sf.css";
+@import "./docks.sf.css";
+@import "./editor.sf.css";
+@import "./panels.sf.css";
+@import "./modals.sf.css";
+@import "./surfaces.sf.css";
+@import "./properties.sf.css";
+@import "./explorer.sf.css";
+@import "./chrome-menus.sf.css";
+@import "./dialogs-settings.sf.css";
+@import "./panels-tags-bookmarks.sf.css";
+@import "./panels-tests.sf.css";
+@import "./panels-problems-search.sf.css";
+@import "./dialogs-sync.sf.css";
+@import "./designer.sf.css";
+@import "./designer-controls.sf.css";
+@import "./scm-changes.sf.css";
+@import "./dialogs-tools.sf.css";
+@import "./scm.sf.css";
+@import "./theme-overrides.sf.css";
+@import "./powerquery-bar-dialogs.sf.css";
+@import "./powerquery-shell.sf.css";
+@import "./powerquery-preview.sf.css";
+@import "./powerquery-inspector.sf.css";
+@import "./dialogs-i18n.sf.css";
+@import "./dialogs-themes.sf.css";

@@ -36,10 +36,7 @@ try {
   console.log("ok   consecutive declarations align to column 29 and stay idempotent");
 
   // 2. Long identifier shifts entire consecutive block right in 4-column increments (29 -> 33 -> 37)
-  const wide = [
-    "    Dim x As Long",
-    "    Dim veryLongIdentifierNameHere As String",
-  ].join("\n");
+  const wide = ["    Dim x As Long", "    Dim veryLongIdentifierNameHere As String"].join("\n");
   const wideOut = alignAsKeywords(wide).split("\n");
   // "    Dim veryLongIdentifierNameHere" has length 34 -> min col = 36 -> next step above 29 (+4*2) = 37 (0-based 36)
   assert.equal(wideOut[0].indexOf("As"), 36);
@@ -58,7 +55,11 @@ try {
   assert.equal(procOut[1].indexOf("As"), col0);
   assert.equal(procOut[2].indexOf("As"), col0);
   assert.ok(procOut[2].endsWith(") As Double"), "return type As Double untouched");
-  assert.equal(alignAsKeywords(procOut.join("\n")), procOut.join("\n"), "multi-line proc idempotent");
+  assert.equal(
+    alignAsKeywords(procOut.join("\n")),
+    procOut.join("\n"),
+    "multi-line proc idempotent",
+  );
   console.log("ok   multi-line procedure parameters align to first parameter As column");
 
   // 4. Type ... End Type fields align and multi-declaration comma lines are left untouched
@@ -72,14 +73,15 @@ try {
   const typeOut = alignAsKeywords(typeAndComma).split("\n");
   assert.equal(typeOut[1].indexOf("As"), 28);
   assert.equal(typeOut[2].indexOf("As"), 28);
-  assert.equal(typeOut[4], "Dim a As Long, b As String", "comma-separated multi-declaration untouched");
+  assert.equal(
+    typeOut[4],
+    "Dim a As Long, b As String",
+    "comma-separated multi-declaration untouched",
+  );
   console.log("ok   Type fields align and comma-separated multi-declarations are skipped");
 
   // 5. East Asian fullwidth identifiers align visually (2 columns per CJK char)
-  const jp = [
-    "    Dim a As Long",
-    "    Dim 合計金額 As Double",
-  ].join("\n");
+  const jp = ["    Dim a As Long", "    Dim 合計金額 As Double"].join("\n");
   const jpOut = alignAsKeywords(jp).split("\n");
   // "    Dim 合計金額" has 8 ASCII + 4 fullwidth (= 16 visual cols), so 28 - 16 = 12 spaces
   assert.equal(jpOut[1], "    Dim 合計金額            As Double");

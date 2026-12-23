@@ -37,7 +37,11 @@ function lineStartsOf(text: string): number[] {
     return starts;
 }
 
-function positionAt(starts: readonly number[], textLength: number, offset: number): { line: number; column: number } {
+function positionAt(
+    starts: readonly number[],
+    textLength: number,
+    offset: number,
+): { line: number; column: number } {
     const clamped = Math.max(0, Math.min(offset, textLength));
     let low = 0;
     let high = starts.length - 1;
@@ -116,9 +120,10 @@ function analyzeFormulaRows(text: string): PowerQueryDiagnosticRow[] {
     return raw.map((d) => {
         const startPos = positionAt(starts, text.length, d.start);
         const endPos = positionAt(starts, text.length, d.end);
-        const suggestion = d.code === 'pq-unknown-stdlib-member'
-            ? suggestionForUnknownMember(text.slice(d.start, d.end))
-            : undefined;
+        const suggestion =
+            d.code === 'pq-unknown-stdlib-member'
+                ? suggestionForUnknownMember(text.slice(d.start, d.end))
+                : undefined;
         return {
             code: d.code,
             severity: d.severity,
@@ -164,24 +169,24 @@ export function analyzePowerQuery(params: PowerQueryAnalyzeParams): PowerQueryAn
 
     const sanitizedGraph = Array.isArray(params.graph)
         ? params.graph
-            .filter((g) => g && typeof g.name === 'string' && Array.isArray(g.dependencies))
-            .map((g) => ({
-                name: g.name,
-                dependencies: g.dependencies.filter((d): d is string => typeof d === 'string'),
-            }))
+              .filter((g) => g && typeof g.name === 'string' && Array.isArray(g.dependencies))
+              .map((g) => ({
+                  name: g.name,
+                  dependencies: g.dependencies.filter((d): d is string => typeof d === 'string'),
+              }))
         : [];
 
-    const cycles = sanitizedGraph.length > 0
-        ? analyzePowerQueryGraph(sanitizedGraph).map((c) => ({
-            queryName: c.queryName,
-            cycle: [...c.cycle],
-            message: c.message,
-        }))
-        : [];
+    const cycles =
+        sanitizedGraph.length > 0
+            ? analyzePowerQueryGraph(sanitizedGraph).map((c) => ({
+                  queryName: c.queryName,
+                  cycle: [...c.cycle],
+                  message: c.message,
+              }))
+            : [];
 
-    const columns = params.includeColumns === true && formula.length > 0
-        ? inferKnownColumns(formula)
-        : [];
+    const columns =
+        params.includeColumns === true && formula.length > 0 ? inferKnownColumns(formula) : [];
 
     return {
         source: 'upstream',

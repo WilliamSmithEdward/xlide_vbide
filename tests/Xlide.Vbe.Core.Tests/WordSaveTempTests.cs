@@ -16,10 +16,7 @@ public sealed class WordSaveTempTests
     [InlineData(@"F:\GitHub\xlide\xlide_vbide\artifacts\fixtures\~wrl0003.TMP")]
     [InlineData("C:/Users/someone/Documents/~WRL1234.tmp")]
     [InlineData("~WRL7.tmp")]
-    public void WordsSaveTempIsRecognisedWhereverItSits(string path)
-    {
-        Assert.True(WordSaveTemp.Matches(path));
-    }
+    public void WordsSaveTempIsRecognisedWhereverItSits(string path) => Assert.True(WordSaveTemp.Matches(path));
 
     [Theory]
     [InlineData("WordFixture.docm")]
@@ -32,8 +29,5 @@ public sealed class WordSaveTempTests
     [InlineData("WRL0001.tmp")]
     [InlineData("")]
     [InlineData(null)]
-    public void EveryOtherNameIsNot(string? path)
-    {
-        Assert.False(WordSaveTemp.Matches(path));
-    }
+    public void EveryOtherNameIsNot(string? path) => Assert.False(WordSaveTemp.Matches(path));
 }

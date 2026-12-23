@@ -14,7 +14,13 @@ namespace Xlide.Vbe.Shim.Scm;
 /// </param>
 /// <param name="TimedOut">The deadline passed and the process was killed with its tree.</param>
 internal sealed record GitResult(
-    int ExitCode, string StdOut, string StdErr, byte[] StdOutBytes, long ElapsedMs, bool TimedOut)
+    int ExitCode,
+    string StdOut,
+    string StdErr,
+    byte[] StdOutBytes,
+    long ElapsedMs,
+    bool TimedOut
+)
 {
     public bool Ok => ExitCode == 0 && !TimedOut;
 
@@ -24,9 +30,9 @@ internal sealed record GitResult(
     /// stderr text.
     /// </summary>
     public string Words =>
-        TimedOut ? "git did not finish in time and was stopped"
-        : StdErr.Trim().Length > 0 ? StdErr.Trim()
-        : StdOut.Trim();
+        TimedOut
+            ? "git did not finish in time and was stopped"
+            : StdErr.Trim().Length > 0 ? StdErr.Trim() : StdOut.Trim();
 }
 
 /// <summary>
@@ -77,9 +83,13 @@ internal sealed class GitClient
             Environment.GetEnvironmentVariable("PATH"),
             programFiles,
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+        );
 
-        var existing = candidates.Where(File.Exists).ToList();
+        var existing = candidates
+            .Where(File.Exists)
+            .ToList();
+
         if (existing.Count == 0)
         {
             Log.Info($"scm: git was not found ({candidates.Count} places looked)");
@@ -98,10 +108,14 @@ internal sealed class GitClient
             var prefix = real is null ? [] : GitLocator.WrapperPath(real);
 
             var probe = new GitClient(exe, string.Empty, prefix);
+
             try
             {
-                var version = probe.RunAsync(Path.GetTempPath(), ["--version"], TimeSpan.FromSeconds(20))
-                    .GetAwaiter().GetResult();
+                var version = probe
+                    .RunAsync(Path.GetTempPath(), ["--version"], TimeSpan.FromSeconds(20))
+                    .GetAwaiter()
+                    .GetResult();
+
                 if (!version.Ok)
                 {
                     var why = version.TimedOut ? "timed out" : $"exit {version.ExitCode}";
@@ -110,10 +124,13 @@ internal sealed class GitClient
                 }
 
                 var words = version.StdOut.Trim();
-                Log.Info($"scm: git at {exe} ({(words.Length > 0 ? words : "version unknown")})"
-                    + (real is null ? string.Empty : $", started directly rather than through {found}"));
+                Log.Info(
+                    $"scm: git at {exe} ({(words.Length > 0 ? words : "version unknown")})"
+                        + (real is null ? string.Empty : $", started directly rather than through {found}")
+                );
                 return new GitClient(exe, words.Length > 0 ? words : "git", prefix);
             }
+
             catch (Exception ex)
             {
                 Log.Warn($"scm: git at {exe} would not run ({ex.Message.Trim()})");
@@ -131,7 +148,11 @@ internal sealed class GitClient
     /// <exception cref="Win32Exception">git.exe could not be started.</exception>
     /// <exception cref="InvalidOperationException">Process.Start answered nothing.</exception>
     public async Task<GitResult> RunAsync(
-        string workingDirectory, IReadOnlyList<string> args, TimeSpan deadline, byte[]? standardInput = null)
+        string workingDirectory,
+        IReadOnlyList<string> args,
+        TimeSpan deadline,
+        byte[]? standardInput = null
+    )
     {
         ArgumentNullException.ThrowIfNull(args);
 
@@ -143,7 +164,7 @@ internal sealed class GitClient
             RedirectStandardError = true,
             RedirectStandardInput = standardInput is not null,
             WorkingDirectory = workingDirectory,
-            StandardErrorEncoding = Utf8NoBom,
+            StandardErrorEncoding = Utf8NoBom
         };
 
         foreach (var prefix in GitArguments.Prefix)
@@ -173,7 +194,12 @@ internal sealed class GitClient
             // What the launcher does before starting this binary: its bin folders first on PATH,
             // for ssh and the other tools git may start, and the MSYS system name those read.
             startInfo.Environment["PATH"] = string.Join(
-                Path.PathSeparator, [.. PathPrefix, Environment.GetEnvironmentVariable("PATH") ?? string.Empty]);
+                Path.PathSeparator,
+                [
+                    .. PathPrefix,
+                    Environment.GetEnvironmentVariable("PATH") ?? string.Empty
+                ]
+            );
             startInfo.Environment["MSYSTEM"] = MsysSystemFor(ExecutablePath);
         }
 
@@ -194,62 +220,77 @@ internal sealed class GitClient
         var stderrTask = ReadTextAsync(process.StandardError, stderrBuffer, stderrGate, drainCts.Token);
 
         var timedOut = false;
+
         using (var timeout = new CancellationTokenSource(deadline))
         {
             try
             {
                 if (standardInput is not null)
                 {
-                    var stdinTask = Task.Run(() =>
-                    {
-                        try
-                        {
-                            process.StandardInput.BaseStream.Write(standardInput);
-                        }
-                        catch (IOException)
-                        {
-                            // Git exited before reading its input; its exit code and stderr say why.
-                        }
-                        catch (ObjectDisposedException)
-                        {
-                            // Process exited or was killed while writing stdin.
-                        }
-                        finally
+                    var stdinTask = Task.Run(
+                        () =>
                         {
                             try
                             {
-                                process.StandardInput.Close();
+                                process.StandardInput.BaseStream.Write(standardInput);
                             }
+
                             catch (IOException)
                             {
+                                // Git exited before reading its input; its exit code and stderr say why.
                             }
+
                             catch (ObjectDisposedException)
                             {
+                                // Process exited or was killed while writing stdin.
+                            }
+
+                            finally
+                            {
+                                try
+                                {
+                                    process.StandardInput.Close();
+                                }
+
+                                catch (IOException) { }
+
+                                catch (ObjectDisposedException) { }
                             }
                         }
-                    });
-                    await stdinTask.WaitAsync(timeout.Token).ConfigureAwait(false);
+                    );
+                    await stdinTask
+                        .WaitAsync(timeout.Token)
+                        .ConfigureAwait(false);
                 }
 
-                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                await process
+                    .WaitForExitAsync(timeout.Token)
+                    .ConfigureAwait(false);
             }
+
             catch (OperationCanceledException)
             {
                 timedOut = true;
+
                 try
                 {
                     process.Kill(entireProcessTree: true);
                 }
+
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
                 {
                     // Already gone between the deadline and the kill.
                 }
 
                 using var killWait = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+
                 try
                 {
-                    await process.WaitForExitAsync(killWait.Token).ConfigureAwait(false);
+                    await process
+                        .WaitForExitAsync(killWait.Token)
+                        .ConfigureAwait(false);
                 }
+
                 catch (OperationCanceledException)
                 {
                     // The process did not finish exiting within the post-kill grace window.
@@ -259,21 +300,28 @@ internal sealed class GitClient
 
         drainCts.CancelAfter(TimeSpan.FromSeconds(2));
         var bothDrained = Task.WhenAll(stdoutTask, stderrTask);
+
         try
         {
-            await bothDrained.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            await bothDrained
+                .WaitAsync(TimeSpan.FromSeconds(2))
+                .ConfigureAwait(false);
         }
+
         catch (TimeoutException)
         {
             // A detached child inherited the synchronous pipe handle; keep what arrived so far.
         }
+
         byte[] stdoutBytes;
+
         lock (stdoutGate)
         {
             stdoutBytes = stdoutBuffer.ToArray();
         }
 
         string stderr;
+
         lock (stderrGate)
         {
             stderr = stderrBuffer.ToString();
@@ -284,12 +332,16 @@ internal sealed class GitClient
 
         // Decoded once here for every caller that reads text, BOM tolerated.
         var stdout = Utf8NoBom.GetString(stdoutBytes);
+
         if (stdout.Length > 0 && stdout[0] == (char)0xFEFF)
         {
             stdout = stdout[1..];
         }
 
-        Log.Info($"scm: git {Spelled(args)} -> exit {exitCode}{(timedOut ? " (killed at the deadline)" : string.Empty)} in {elapsed}ms");
+        Log.Info(
+            $"scm: git {Spelled(args)} -> exit {exitCode}{(timedOut ? " (killed at the deadline)" : string.Empty)} in {elapsed}ms"
+        );
+
         if (Log.VerboseEnabled && stderr.Trim().Length > 0)
         {
             Log.Verbose($"scm: git stderr: {stderr.Trim()}");
@@ -298,14 +350,23 @@ internal sealed class GitClient
         return new GitResult(exitCode, stdout, stderr, stdoutBytes, elapsed, timedOut);
     }
 
-    private static async Task ReadAllAsync(Stream stream, MemoryStream target, object gate, CancellationToken cancellationToken)
+    private static async Task ReadAllAsync(
+        Stream stream,
+        MemoryStream target,
+        object gate,
+        CancellationToken cancellationToken
+    )
     {
         var buffer = new byte[8192];
+
         try
         {
             while (true)
             {
-                var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                var read = await stream
+                    .ReadAsync(buffer, cancellationToken)
+                    .ConfigureAwait(false);
+
                 if (read == 0)
                 {
                     break;
@@ -317,20 +378,30 @@ internal sealed class GitClient
                 }
             }
         }
+
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException)
         {
             // Keep bytes already received if a detached child held the pipe open past grace.
         }
     }
 
-    private static async Task ReadTextAsync(StreamReader reader, StringBuilder target, object gate, CancellationToken cancellationToken)
+    private static async Task ReadTextAsync(
+        StreamReader reader,
+        StringBuilder target,
+        object gate,
+        CancellationToken cancellationToken
+    )
     {
         var buffer = new char[4096];
+
         try
         {
             while (true)
             {
-                var read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+                var read = await reader
+                    .ReadAsync(buffer.AsMemory(), cancellationToken)
+                    .ConfigureAwait(false);
+
                 if (read == 0)
                 {
                     break;
@@ -342,6 +413,7 @@ internal sealed class GitClient
                 }
             }
         }
+
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException)
         {
             // Keep stderr already received if a detached child held the pipe open past grace.
@@ -350,16 +422,25 @@ internal sealed class GitClient
 
     /// <summary>The arguments as a shell would read them, for the log.</summary>
     private static string Spelled(IReadOnlyList<string> args) =>
-        string.Join(' ', args.Select(arg =>
-            arg.Length == 0 || arg.Any(char.IsWhiteSpace) ? $"\"{arg.Replace("\"", "\\\"", StringComparison.Ordinal)}\"" : arg));
+        string.Join(
+            ' ',
+            args.Select(
+                arg => arg.Length == 0 || arg.Any(char.IsWhiteSpace)
+                    ? $"\"{arg.Replace("\"", "\\\"", StringComparison.Ordinal)}\""
+                    : arg
+            )
+        );
 
     private static string MsysSystemFor(string executablePath)
     {
         foreach (var segment in executablePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
         {
             if (string.Equals(segment, "ucrt64", StringComparison.OrdinalIgnoreCase)) return "UCRT64";
+
             if (string.Equals(segment, "clangarm64", StringComparison.OrdinalIgnoreCase)) return "CLANGARM64";
+
             if (string.Equals(segment, "mingw32", StringComparison.OrdinalIgnoreCase)) return "MINGW32";
+
             if (string.Equals(segment, "mingw64", StringComparison.OrdinalIgnoreCase)) return "MINGW64";
         }
 

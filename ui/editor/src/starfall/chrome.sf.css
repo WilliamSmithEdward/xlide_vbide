@@ -1,0 +1,234 @@
+// Milestone 3: Shell Chrome StarfallCSS templates (#513).
+// Covers #toolbar, #menubar, #brand, .toolbar-strip, .toolbar-button,
+// .toolbar-divider, and #status (including debug/problems/position/notice/zoom).
+
+@template xl-toolbar {
+  @block layout {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  @block surface {
+    background: $color.tabs;
+    border-bottom: 1px solid $color.border-subtle;
+  }
+}
+
+@template xl-menubar {
+  @block layout {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding: 0 0 0 4px;
+    user-select: none;
+  }
+}
+
+@template xl-brand {
+  @block layout {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 0 8px 0 6px;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  @slot name {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    opacity: 0.42;
+  }
+
+  @slot version {
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.3;
+  }
+}
+
+@template xl-toolbar-strip {
+  @block layout {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 3px 6px 3px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
+@template xl-toolbar-btn {
+  @block layout {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 26px;
+    height: 24px;
+    border: 0;
+    border-radius: $radius.md;
+    background: transparent;
+    color: inherit;
+    opacity: 0.85;
+    cursor: pointer;
+
+    & .codicon {
+      font-size: 16px;
+      line-height: 1;
+    }
+  }
+
+  @state hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  @state focus {
+    @include xl-focus-ring-inset-rules();
+  }
+
+  @state disabled {
+    opacity: 0.35;
+    cursor: default;
+    pointer-events: none;
+  }
+}
+
+@template xl-toolbar-divider {
+  @block layout {
+    flex: 0 0 auto;
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: $color.border-subtle;
+  }
+}
+
+@template xl-statusbar {
+  @block layout {
+    display: flex;
+    gap: 16px;
+    min-width: 0;
+    overflow: hidden;
+    padding: 2px 10px;
+    font-size: 12px;
+    opacity: 0.75;
+  }
+
+  @block surface {
+    background: $color.tabs;
+    border-top: 1px solid $color.border-subtle;
+  }
+
+  @slot debug {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 6px;
+    border-radius: $radius.xs;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+    flex-shrink: 0;
+
+    &[data-mode="break"] {
+      background: $color.debug-bg;
+      color: $color.debug-fg;
+    }
+
+    &[data-mode="run"] {
+      background: $color.badge-bg;
+      color: $color.badge-fg;
+    }
+  }
+
+  @slot problems {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    cursor: pointer;
+
+    & .codicon-error {
+      color: $color.danger;
+    }
+
+    & .codicon-warning {
+      color: $color.warning;
+    }
+  }
+
+  @slot position {
+    @include xl-truncate-rules();
+    flex: 0 0 auto;
+  }
+
+  @slot segment {
+    @include xl-truncate-rules();
+  }
+
+  @slot notice {
+    @include xl-truncate-rules();
+    margin-left: auto;
+    opacity: 0;
+    transition: opacity 120ms ease-out;
+    color: $color.warning;
+
+    &.visible {
+      opacity: 1;
+    }
+  }
+
+  @slot zoom {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    gap: 2px;
+    margin: -2px -6px -2px 0;
+
+    & button {
+      min-width: 24px;
+      padding: 0 4px;
+      border: 0;
+      border-radius: $radius.sm;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      color: inherit;
+      background: transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    & .codicon {
+      font-size: 12px;
+    }
+
+    & button:hover:not(:disabled) {
+      background: $color.toolbar-hover;
+    }
+
+    & button:focus-visible {
+      @include xl-focus-ring-inset-rules();
+    }
+
+    & button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+}

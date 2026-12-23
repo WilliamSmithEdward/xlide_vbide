@@ -53,7 +53,8 @@ internal static partial class TestRunService
         int? TimeoutMs,
         string? ExpectedError,
         string? SkipReason,
-        string? XfailReason);
+        string? XfailReason
+    );
 
     /// <summary>One test's outcome, in the vocabulary the results table speaks.</summary>
     internal sealed record TestResult(
@@ -65,7 +66,8 @@ internal static partial class TestRunService
         string? Message,
         double DurationMs,
         string[] Output,
-        string[] Tags);
+        string[] Tags
+    );
 
     /// <summary>What a run selection means: nothing set runs everything discovered.</summary>
     internal sealed record Selection(string? Module, string? Test, string[] Tags);
@@ -83,21 +85,25 @@ internal static partial class TestRunService
     {
         var reads = new List<(string, string)>();
         using var components = project.GetObject("VBComponents");
+
         if (components is null)
         {
             return reads;
         }
 
         var count = components.GetInt32("Count");
+
         for (var i = 1; i <= count; i++)
         {
             using var component = components.GetItem(i);
+
             if (component is null || component.GetInt32("Type") != StandardModule)
             {
                 continue;
             }
 
             var name = component.GetString("Name") ?? string.Empty;
+
             if (IsGeneratedModule(name) && !string.Equals(name, AssertModuleName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -105,6 +111,7 @@ internal static partial class TestRunService
 
             using var code = component.GetObject("CodeModule");
             var lineCount = code?.GetInt32("CountOfLines") ?? 0;
+
             if (code is null || lineCount == 0)
             {
                 continue;
@@ -127,6 +134,7 @@ internal static partial class TestRunService
     internal static List<TestCase> DiscoverFrom(IReadOnlyList<(string Name, string Source)> modules)
     {
         var tests = new List<TestCase>();
+
         foreach (var (name, source) in modules)
         {
             if (string.Equals(name, AssertModuleName, StringComparison.OrdinalIgnoreCase))
@@ -157,8 +165,8 @@ internal static partial class TestRunService
     /// </summary>
     internal static bool IsRunScaffolding(string? name) =>
         name is { Length: > 0 }
-        && (string.Equals(name, DispatchModuleName, StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith(RunnerModulePrefix, StringComparison.OrdinalIgnoreCase));
+            && (string.Equals(name, DispatchModuleName, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(RunnerModulePrefix, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Transient modules created by XLIDE at runtime (test-run scaffolding and the Immediate
@@ -166,11 +174,10 @@ internal static partial class TestRunService
     /// </summary>
     internal static bool IsEphemeralGeneratedModule(string? name) =>
         IsRunScaffolding(name)
-        || string.Equals(name, ImmediateEvaluator.ScratchModule, StringComparison.OrdinalIgnoreCase);
+            || string.Equals(name, ImmediateEvaluator.ScratchModule, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsGeneratedModule(string name) =>
-        string.Equals(name, AssertModuleName, StringComparison.OrdinalIgnoreCase)
-        || IsEphemeralGeneratedModule(name);
+        string.Equals(name, AssertModuleName, StringComparison.OrdinalIgnoreCase) || IsEphemeralGeneratedModule(name);
 
     /// <summary>
     /// The directive grammar, ported line for line: `' @xlide-test`, `-skip`, `-xfail`, then
@@ -180,31 +187,40 @@ internal static partial class TestRunService
     internal static List<TestCase> DiscoverInSource(string moduleName, string source)
     {
         var found = new List<TestCase>();
-        var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var lines = source
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
 
         for (var index = 0; index < lines.Length; index++)
         {
             var declaration = ProcedureDeclaration().Match(lines[index]);
-            if (!declaration.Success || declaration.Groups["access"].Value.Contains("Private", StringComparison.OrdinalIgnoreCase)
-                || declaration.Groups["access"].Value.Contains("Friend", StringComparison.OrdinalIgnoreCase))
+
+            if (
+                !declaration.Success
+                || declaration.Groups["access"].Value.Contains("Private", StringComparison.OrdinalIgnoreCase)
+                || declaration.Groups["access"].Value.Contains("Friend", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 continue;
             }
 
             var metadata = PrecedingDirectives(lines, index);
+
             if (metadata is null)
             {
                 continue;
             }
 
             var procedure = declaration.Groups["name"].Value;
-            found.Add(metadata with
-            {
-                Module = moduleName,
-                Procedure = procedure,
-                Id = $"{moduleName}.{procedure}",
-                Line = index + 1,
-            });
+            found.Add(
+                metadata with
+                {
+                    Module = moduleName,
+                    Procedure = procedure,
+                    Id = $"{moduleName}.{procedure}",
+                    Line = index + 1
+                }
+            );
         }
 
         return found;
@@ -215,7 +231,10 @@ internal static partial class TestRunService
     /// declaration line - a parameter list continued with `_` is by definition not empty, and
     /// a test taking parameters is not runnable anyway.
     /// </summary>
-    [GeneratedRegex(@"^\s*(?<access>(?:Public\s+|Private\s+|Friend\s+)?(?:Static\s+)?)Sub\s+(?<name>[^\W\d]\w*)\s*\(\s*\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(
+        @"^\s*(?<access>(?:Public\s+|Private\s+|Friend\s+)?(?:Static\s+)?)Sub\s+(?<name>[^\W\d]\w*)\s*\(\s*\)",
+        RegexOptions.IgnoreCase
+    )]
     private static partial Regex ProcedureDeclaration();
 
     [GeneratedRegex(@"^\s*'\s*@(xlide-test(?:-(?<suffix>skip|xfail))?)\b(?<rest>.*)$", RegexOptions.IgnoreCase)]
@@ -227,7 +246,9 @@ internal static partial class TestRunService
     [GeneratedRegex(@"^\s*'(?!'')[ \t]*@ignoretest(?=$|\s|\()(?<rest>.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex RubberduckIgnoreTestLine();
 
-    [GeneratedRegex(@"^(?:\(\s*(?:""(?<quoted>(?:[^""]|"""")*)""|(?<unquoted>[^)]*?))\s*\)|""(?<bare>(?:[^""]|"""")*)"")")]
+    [GeneratedRegex(
+        @"^(?:\(\s*(?:""(?<quoted>(?:[^""]|"""")*)""|(?<unquoted>[^)]*?))\s*\)|""(?<bare>(?:[^""]|"""")*)"")"
+    )]
     private static partial Regex RubberduckOptionalArg();
 
     [GeneratedRegex("([A-Za-z][A-Za-z0-9_-]*)=(?:\"([^\"]*)\"|'([^']*)'|(\\S+))")]
@@ -243,20 +264,32 @@ internal static partial class TestRunService
         for (var index = declarationIndex - 1; index >= 0; index--)
         {
             var line = lines[index];
-            if (line.Trim().Length == 0 || !line.TrimStart().StartsWith('\''))
+
+            if (
+                line.Trim().Length == 0
+                || !line
+                    .TrimStart()
+                    .StartsWith('\'')
+            )
             {
                 break;
             }
 
             var directive = DirectiveLine().Match(line);
+
             if (!directive.Success)
             {
                 var rdTest = RubberduckTestMethodLine().Match(line);
+
                 if (rdTest.Success)
                 {
                     discovered = true;
                     var category = ExtractRubberduckArg(rdTest.Groups["rest"].Value);
-                    if (!string.IsNullOrEmpty(category) && !tags.Any(t => t.Equals(category, StringComparison.OrdinalIgnoreCase)))
+
+                    if (
+                        !string.IsNullOrEmpty(category)
+                        && !tags.Any(t => t.Equals(category, StringComparison.OrdinalIgnoreCase))
+                    )
                     {
                         tags = [.. tags, category];
                     }
@@ -265,6 +298,7 @@ internal static partial class TestRunService
                 }
 
                 var rdIgnore = RubberduckIgnoreTestLine().Match(line);
+
                 if (rdIgnore.Success && skipReason is null)
                 {
                     skipReason = ExtractRubberduckArg(rdIgnore.Groups["rest"].Value) ?? "Ignored via @IgnoreTest";
@@ -279,96 +313,145 @@ internal static partial class TestRunService
 
             // ` -- anything after` is the author's own aside, never metadata.
             var aside = Regex.Match(rest, @"\s--");
+
             if (aside.Success)
             {
                 rest = rest[..aside.Index];
             }
 
             var consumed = new List<(int Start, int End)>();
+
             foreach (Match pair in MetadataPair().Matches(rest))
             {
                 consumed.Add((pair.Index, pair.Index + pair.Length));
                 var key = pair.Groups[1].Value.ToLowerInvariant();
-                var value = pair.Groups[2].Success ? pair.Groups[2].Value
-                    : pair.Groups[3].Success ? pair.Groups[3].Value
-                    : pair.Groups[4].Value;
+                var value = pair.Groups[2].Success
+                    ? pair.Groups[2].Value
+                    : pair.Groups[3].Success ? pair.Groups[3].Value : pair.Groups[4].Value;
+
                 switch (key)
                 {
                     case "tags":
-                    {
-                        var parsed = value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                        if (tags.Length == 0)
                         {
-                            tags = parsed;
-                        }
-                        else if (parsed.Length > 0)
-                        {
-                            var merged = new List<string>(tags);
-                            foreach (var tag in parsed)
+                            var parsed = value.Split(
+                                [',', ' '],
+                                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                            );
+
+                            if (tags.Length == 0)
                             {
-                                if (!merged.Contains(tag, StringComparer.OrdinalIgnoreCase))
-                                {
-                                    merged.Add(tag);
-                                }
+                                tags = parsed;
                             }
-                            tags = [.. merged];
+
+                            else if (parsed.Length > 0)
+                            {
+                                var merged = new List<string>(tags);
+
+                                foreach (var tag in parsed)
+                                {
+                                    if (!merged.Contains(tag, StringComparer.OrdinalIgnoreCase))
+                                    {
+                                        merged.Add(tag);
+                                    }
+                                }
+
+                                tags = [.. merged];
+                            }
+
+                            break;
                         }
-                        break;
-                    }
+
                     case "owner":
                         owner = value;
                         break;
+
                     case "requirement" or "req":
                         requirement = value;
                         break;
+
                     case "timeout" or "timeoutms":
                         timeoutMs = ParseTimeout(value);
                         break;
+
                     case "expected-error" or "expectederror":
                         expectedError = value;
                         break;
+
                     case "reason":
-                        if (suffix == "skip") { skipReason = value; }
-                        if (suffix == "xfail") { xfailReason = value; }
+                        if (suffix == "skip")
+                        {
+                            skipReason = value;
+                        }
+
+                        if (suffix == "xfail")
+                        {
+                            xfailReason = value;
+                        }
+
                         break;
                 }
             }
 
             // A bare `expected-error` token between the pairs means "any error will do".
             var leftovers = new StringBuilder(rest);
+
             for (var backward = consumed.Count - 1; backward >= 0; backward--)
             {
                 leftovers.Remove(consumed[backward].Start, consumed[backward].End - consumed[backward].Start);
             }
 
-            foreach (var token in leftovers.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var token in leftovers
+                .ToString()
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                if (token.Equals("expected-error", StringComparison.OrdinalIgnoreCase)
-                    || token.Equals("expectederror", StringComparison.OrdinalIgnoreCase))
+                if (
+                    token.Equals("expected-error", StringComparison.OrdinalIgnoreCase)
+                    || token.Equals("expectederror", StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     expectedError = "any";
                 }
             }
 
-            if (suffix == "skip" && skipReason is null) { skipReason = string.Empty; }
-            if (suffix == "xfail" && xfailReason is null) { xfailReason = string.Empty; }
+            if (suffix == "skip" && skipReason is null)
+            {
+                skipReason = string.Empty;
+            }
+
+            if (suffix == "xfail" && xfailReason is null)
+            {
+                xfailReason = string.Empty;
+            }
         }
 
         return discovered
-            ? new TestCase(string.Empty, string.Empty, string.Empty, 0, tags, owner, requirement,
-                timeoutMs, expectedError, skipReason, xfailReason)
+            ? new TestCase(
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                0,
+                tags,
+                owner,
+                requirement,
+                timeoutMs,
+                expectedError,
+                skipReason,
+                xfailReason
+            )
             : null;
     }
 
     private static string? ExtractRubberduckArg(string rest)
     {
         var trimmed = rest.Trim();
+
         if (trimmed.Length == 0)
         {
             return null;
         }
 
         var match = RubberduckOptionalArg().Match(trimmed);
+
         if (!match.Success)
         {
             return null;
@@ -385,12 +468,16 @@ internal static partial class TestRunService
 
     private static int? ParseTimeout(string value)
     {
-        var text = value.Trim().ToLowerInvariant();
+        var text = value
+            .Trim()
+            .ToLowerInvariant();
         var multiplier = 1;
+
         if (text.EndsWith("ms", StringComparison.Ordinal))
         {
             text = text[..^2];
         }
+
         else if (text.EndsWith('s'))
         {
             text = text[..^1];
@@ -413,6 +500,7 @@ internal static partial class TestRunService
     {
         using var components = project.GetObject("VBComponents");
         using var installed = Find(components, AssertModuleName);
+
         if (installed is null)
         {
             return "missing";
@@ -442,8 +530,7 @@ internal static partial class TestRunService
     /// as xlide_vbide#3, 2026-08-20). So the REVISION STAMP is compared first and verbatim: a
     /// comment VBA never rewrites, which both products spell the same way.
     /// </summary>
-    internal static string SupportStateOf(string? held) =>
-        AssertSupport.SupportStateOf(held, AssertModuleSource);
+    internal static string SupportStateOf(string? held) => AssertSupport.SupportStateOf(held, AssertModuleSource);
 
     /// <summary>
     /// Writes XlideAssert into the project, replacing an out-of-date copy while preserving any
@@ -454,15 +541,18 @@ internal static partial class TestRunService
     internal static string InstallSupport(DispatchObject project)
     {
         using var components = project.GetObject("VBComponents");
+
         if (components is null)
         {
             return "the project would not answer its components";
         }
 
         using var existing = Find(components, AssertModuleName);
+
         if (existing is not null)
         {
             using var code = existing.GetObject("CodeModule");
+
             if (code is null)
             {
                 return "the support module has no code module";
@@ -476,6 +566,7 @@ internal static partial class TestRunService
         }
 
         using var component = components.CallObject("Add", StandardModule);
+
         if (component is null)
         {
             return "the project would not accept the support module";
@@ -483,6 +574,7 @@ internal static partial class TestRunService
 
         component.SetString("Name", AssertModuleName);
         using var fresh = component.GetObject("CodeModule");
+
         if (fresh is not null)
         {
             WriteCleanModuleBody(fresh, AssertModuleSource);
@@ -492,8 +584,9 @@ internal static partial class TestRunService
     }
 
     private static DispatchObject? Find(DispatchObject? components, string name) =>
-        components?.FirstItemMatching(candidate =>
-            string.Equals(candidate.GetString("Name"), name, StringComparison.OrdinalIgnoreCase));
+        components?.FirstItemMatching(
+            candidate => string.Equals(candidate.GetString("Name"), name, StringComparison.OrdinalIgnoreCase)
+        );
 
     // ---------------------------------------------------------------- codegen
 
@@ -519,10 +612,12 @@ internal static partial class TestRunService
     {
         const int ChunkSize = 100;
         var chunks = new List<List<TestCase>>();
+
         for (var i = 0; i < tests.Count; i += ChunkSize)
         {
             var count = Math.Min(ChunkSize, tests.Count - i);
             var chunk = new List<TestCase>(count);
+
             for (var j = 0; j < count; j++)
             {
                 chunk.Add(tests[i + j]);
@@ -537,20 +632,27 @@ internal static partial class TestRunService
         body.Append($"    {AssertModuleName}.ResetTestState\r\n");
         body.Append("    On Error GoTo Caught\r\n");
         body.Append("    Dim ran As Boolean\r\n");
+
         for (var c = 0; c < chunks.Count; c++)
         {
             body.Append($"    If Not ran Then ran = XlideRunChunk{c}(testId)\r\n");
         }
 
         body.Append("    If Not ran Then\r\n");
-        body.Append($"        {RunnerProcedureName} = FailureJson(5, \"XLIDE.TestRunner\", \"Unknown XLIDE test: \" & testId)\r\n");
+        body.Append(
+            $"        {RunnerProcedureName} = FailureJson(5, \"XLIDE.TestRunner\", \"Unknown XLIDE test: \" & testId)\r\n"
+        );
         body.Append("        Exit Function\r\n");
         body.Append("    End If\r\n");
         body.Append("    On Error GoTo 0\r\n");
         body.Append($"    If Len({AssertModuleName}.LastFailureMessage()) > 0 Then\r\n");
-        body.Append($"        {RunnerProcedureName} = FailureJson({AssertModuleName}.AssertionErrorNumber(), \"XLIDE.Assert\", {AssertModuleName}.LastFailureMessage())\r\n");
+        body.Append(
+            $"        {RunnerProcedureName} = FailureJson({AssertModuleName}.AssertionErrorNumber(), \"XLIDE.Assert\", {AssertModuleName}.LastFailureMessage())\r\n"
+        );
         body.Append("    Else\r\n");
-        body.Append($"        {RunnerProcedureName} = \"{{\"\"outcome\"\":\"\"passed\"\",\"\"output\"\":\" & {AssertModuleName}.OutputJson() & \"}}\"\r\n");
+        body.Append(
+            $"        {RunnerProcedureName} = \"{{\"\"outcome\"\":\"\"passed\"\",\"\"output\"\":\" & {AssertModuleName}.OutputJson() & \"}}\"\r\n"
+        );
         body.Append("    End If\r\n");
         body.Append("    Exit Function\r\n");
         body.Append("Caught:\r\n");
@@ -563,10 +665,12 @@ internal static partial class TestRunService
         body.Append("    On Error GoTo 0\r\n");
         body.Append($"    {RunnerProcedureName} = FailureJson(actualNumber, actualSource, actualDescription)\r\n");
         body.Append("End Function\r\n\r\n");
+
         for (var c = 0; c < chunks.Count; c++)
         {
             body.Append($"Private Function XlideRunChunk{c}(ByVal testId As String) As Boolean\r\n");
             body.Append("    Select Case testId\r\n");
+
             foreach (var test in chunks[c])
             {
                 body.Append($"        Case \"{test.Id.Replace("\"", "\"\"", StringComparison.Ordinal)}\"\r\n");
@@ -578,8 +682,12 @@ internal static partial class TestRunService
             body.Append("End Function\r\n\r\n");
         }
 
-        body.Append("Private Function FailureJson(ByVal Number As Long, ByVal Source As String, ByVal Message As String) As String\r\n");
-        body.Append($"    FailureJson = \"{{\"\"outcome\"\":\"\"failed\"\",\"\"number\"\":\" & CStr(Number) & \",\"\"source\"\":\"\"\" & JsonEscape(Source) & \"\"\",\"\"message\"\":\"\"\" & JsonEscape(Message) & \"\"\",\"\"output\"\":\" & {AssertModuleName}.OutputJson() & \"}}\"\r\n");
+        body.Append(
+            "Private Function FailureJson(ByVal Number As Long, ByVal Source As String, ByVal Message As String) As String\r\n"
+        );
+        body.Append(
+            $"    FailureJson = \"{{\"\"outcome\"\":\"\"failed\"\",\"\"number\"\":\" & CStr(Number) & \",\"\"source\"\":\"\"\" & JsonEscape(Source) & \"\"\",\"\"message\"\":\"\"\" & JsonEscape(Message) & \"\"\",\"\"output\"\":\" & {AssertModuleName}.OutputJson() & \"}}\"\r\n"
+        );
         body.Append("End Function\r\n\r\n");
         body.Append(JsonEscapeFunction);
         return body.ToString();
@@ -596,16 +704,22 @@ internal static partial class TestRunService
     internal static string BuildDispatchModule(IReadOnlyList<(string Name, string Source)> modules)
     {
         var targets = new List<(string Module, string Procedure)>();
+
         foreach (var (name, source) in modules)
         {
-            foreach (var line in source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+            foreach (var line in source
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Split('\n'))
             {
                 var declaration = ProcedureDeclaration().Match(line);
-                if (declaration.Success
+
+                if (
+                    declaration.Success
                     && !declaration.Groups["access"].Value.Contains("Private", StringComparison.OrdinalIgnoreCase)
                     && !declaration.Groups["access"].Value.Contains("Friend", StringComparison.OrdinalIgnoreCase)
                     && VbaIdentifier().IsMatch(name)
-                    && VbaIdentifier().IsMatch(declaration.Groups["name"].Value))
+                    && VbaIdentifier().IsMatch(declaration.Groups["name"].Value)
+                )
                 {
                     targets.Add((name, declaration.Groups["name"].Value));
                 }
@@ -643,6 +757,7 @@ internal static partial class TestRunService
 
         const int chunkSize = 100;
         var chunks = (targets.Count + chunkSize - 1) / chunkSize;
+
         for (var chunk = 0; chunk < Math.Max(1, chunks); chunk++)
         {
             body.Append($"    If XlideDispatch{chunk}(targetKey) Then Exit Sub\r\n");
@@ -659,11 +774,15 @@ internal static partial class TestRunService
             body.Append($"\r\nPrivate Function XlideDispatch{chunk}(ByVal targetKey As String) As Boolean\r\n");
             body.Append($"    XlideDispatch{chunk} = True\r\n");
             body.Append("    Select Case targetKey\r\n");
-            foreach (var (module, procedure) in targets.Skip(chunk * chunkSize).Take(chunkSize))
+
+            foreach (var (module, procedure) in targets
+                .Skip(chunk * chunkSize)
+                .Take(chunkSize))
             {
                 // Lower case on both sides: the key is lower-cased before the comparison, so the
                 // labels have to be too, and neither depends on the module's Option Compare.
                 var keys = $"\"{module.ToLowerInvariant()}.{procedure.ToLowerInvariant()}\"";
+
                 if (bareCounts[procedure] == 1)
                 {
                     keys += $", \"{procedure.ToLowerInvariant()}\"";
@@ -682,8 +801,7 @@ internal static partial class TestRunService
         return body.ToString();
     }
 
-    private const string JsonEscapeFunction =
-        "Private Function JsonEscape(ByVal Value As String) As String\r\n"
+    private const string JsonEscapeFunction = "Private Function JsonEscape(ByVal Value As String) As String\r\n"
         + "    Dim escaped As String\r\n"
         + "    Dim asciiCode As Long\r\n"
         + "    escaped = Replace(Value, Chr$(92), Chr$(92) & Chr$(92))\r\n"
@@ -720,21 +838,32 @@ internal static partial class TestRunService
         bool failFast,
         Action<string> starting,
         Action<TestResult> landed,
-        Func<IDisposable>? holdPanes = null)
+        Func<IDisposable>? holdPanes = null
+    )
     {
         var results = new List<TestResult>();
-        var chosen = discovered.Where(test => Selected(test, selection)).ToList();
+        var chosen = discovered
+            .Where(test => Selected(test, selection))
+            .ToList();
 
         // Skips never reach the host, and land first so the panel says why at once.
         foreach (var skip in chosen.Where(one => one.SkipReason is not null))
         {
-            var row = Resolve(skip, "skipped",
-                skip.SkipReason is { Length: > 0 } why ? why : "Skipped by its directive.", 0, []);
+            var row = Resolve(
+                skip,
+                "skipped",
+                skip.SkipReason is { Length: > 0 } why ? why : "Skipped by its directive.",
+                0,
+                []
+            );
             results.Add(row);
             landed(row);
         }
 
-        var runnable = chosen.Where(one => one.SkipReason is null).ToList();
+        var runnable = chosen
+            .Where(one => one.SkipReason is null)
+            .ToList();
+
         if (runnable.Count == 0)
         {
             return results;
@@ -752,7 +881,8 @@ internal static partial class TestRunService
             return results;
         }
 
-        var runnerName = $"{RunnerModulePrefix}{Environment.TickCount64.ToString("x", CultureInfo.InvariantCulture).PadLeft(8, '0')[^8..]}";
+        var runnerName =
+            $"{RunnerModulePrefix}{Environment.TickCount64.ToString("x", CultureInfo.InvariantCulture).PadLeft(8, '0')[^8..]}";
 
         try
         {
@@ -773,12 +903,14 @@ internal static partial class TestRunService
                 AddModule(staging, runnerName, BuildRunnerModule(runnable), holdPanes);
                 AddModule(staging, DispatchModuleName, BuildDispatchModule(modules), holdPanes);
 
-            // WHAT WAS STAGED, READ BACK, because the host's refusal names a PROCEDURE and so
-            // reads identically whether the module never took its code, the name did not stick,
-            // or the project will not compile. Access said "cannot find the procedure
-            // 'XlideRunTest'" for a module that was there, and the log could not tell which of
-            // the three it was (2026-09-06).
-                Log.Verbose($"tests: staged {runnerName} ({StagedLineCount(staging, runnerName)} lines) and {DispatchModuleName} ({StagedLineCount(staging, DispatchModuleName)} lines)");
+                // WHAT WAS STAGED, READ BACK, because the host's refusal names a PROCEDURE and so
+                // reads identically whether the module never took its code, the name did not stick,
+                // or the project will not compile. Access said "cannot find the procedure
+                // 'XlideRunTest'" for a module that was there, and the log could not tell which of
+                // the three it was (2026-09-06).
+                Log.Verbose(
+                    $"tests: staged {runnerName} ({StagedLineCount(staging, runnerName)} lines) and {DispatchModuleName} ({StagedLineCount(staging, DispatchModuleName)} lines)"
+                );
             }
 
             using var application = HostApplication.Find()
@@ -805,8 +937,13 @@ internal static partial class TestRunService
             {
                 if (refusal is not null)
                 {
-                    var untouched = Resolve(test, "error",
-                        $"Not run: the project would not run anything. {refusal}", 0, []);
+                    var untouched = Resolve(
+                        test,
+                        "error",
+                        $"Not run: the project would not run anything. {refusal}",
+                        0,
+                        []
+                    );
                     results.Add(untouched);
                     landed(untouched);
                     continue;
@@ -823,12 +960,14 @@ internal static partial class TestRunService
                 starting(test.Id);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 TestResult row;
+
                 try
                 {
                     var answer = application.CallToString("Run", target, test.Id);
                     watch.Stop();
                     row = FromRunnerJson(test, answer, watch.Elapsed.TotalMilliseconds);
                 }
+
                 catch (Exception ex)
                 {
                     watch.Stop();
@@ -849,22 +988,26 @@ internal static partial class TestRunService
 
                 results.Add(row);
                 landed(row);
+
                 if (failFast && row.Status is "failed" or "error" or "xpass")
                 {
                     stopped = true;
                 }
             }
         }
+
         finally
         {
             try
             {
                 using var teardown = project.GetObject("VBComponents");
+
                 if (teardown is not null)
                 {
                     RemoveGeneratedRunModules(teardown, holdPanes);
                 }
             }
+
             catch (Exception ex)
             {
                 Log.Warn($"tests: the generated run modules could not be removed, {ex.Message}");
@@ -882,6 +1025,7 @@ internal static partial class TestRunService
     internal static string DebugTest(DispatchObject project, TestCase test)
     {
         using var application = HostApplication.Find();
+
         if (application is null)
         {
             return "the host application could not be reached";
@@ -897,14 +1041,18 @@ internal static partial class TestRunService
 
     private static bool Selected(TestCase test, Selection selection)
     {
-        if (selection.Test is { Length: > 0 }
-            && !string.Equals(test.Id, selection.Test, StringComparison.OrdinalIgnoreCase))
+        if (
+            selection.Test is { Length: > 0 }
+            && !string.Equals(test.Id, selection.Test, StringComparison.OrdinalIgnoreCase)
+        )
         {
             return false;
         }
 
-        if (selection.Module is { Length: > 0 }
-            && !string.Equals(test.Module, selection.Module, StringComparison.OrdinalIgnoreCase))
+        if (
+            selection.Module is { Length: > 0 }
+            && !string.Equals(test.Module, selection.Module, StringComparison.OrdinalIgnoreCase)
+        )
         {
             return false;
         }
@@ -920,18 +1068,22 @@ internal static partial class TestRunService
         long number = 0;
         string source = string.Empty, message = string.Empty;
         string[] output = [];
+
         try
         {
             using var parsed = JsonDocument.Parse(answer);
             var root = parsed.RootElement;
+
             if (root.ValueKind != JsonValueKind.Object)
             {
                 throw new JsonException("Runner result is not a JSON object.");
             }
 
-            outcome = root.TryGetProperty("outcome", out var outcomeValue) && outcomeValue.ValueKind == JsonValueKind.String
+            outcome = root.TryGetProperty("outcome", out var outcomeValue)
+                && outcomeValue.ValueKind == JsonValueKind.String
                 ? outcomeValue.GetString() ?? ""
                 : "";
+
             if (root.TryGetProperty("number", out var numberValue) && numberValue.TryGetInt64(out var parsedNumber))
             {
                 number = parsedNumber;
@@ -949,16 +1101,30 @@ internal static partial class TestRunService
 
             if (root.TryGetProperty("output", out var outputValue) && outputValue.ValueKind == JsonValueKind.Array)
             {
-                output = [.. outputValue.EnumerateArray().Select(one => one.ValueKind == JsonValueKind.String ? one.GetString() ?? string.Empty : one.GetRawText())];
+                output =
+                [
+                    .. outputValue
+                        .EnumerateArray()
+                        .Select(
+                            one => one.ValueKind == JsonValueKind.String
+                                ? one.GetString() ?? string.Empty
+                                : one.GetRawText()
+                        )
+                ];
             }
         }
+
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
-            return Resolve(test, "error",
+            return Resolve(
+                test,
+                "error",
                 answer.Length == 0
                     ? "The test answered nothing - it may have been reset mid-run."
                     : $"The runner answered something that is not a result: {Truncate(answer)}",
-                durationMs, []);
+                durationMs,
+                []
+            );
         }
 
         var passed = outcome == "passed";
@@ -976,18 +1142,24 @@ internal static partial class TestRunService
                     ? "Expected a VBA error, but no error was raised."
                     : $"Expected VBA error {expected}, but no error was raised.";
             }
+
             else if (string.Equals(source, "XLIDE.Assert", StringComparison.Ordinal))
             {
                 failureText = expected == "any"
                     ? $"Expected a VBA error, but an assertion failed: {message}"
                     : $"Expected VBA error {expected}, but an assertion failed: {message}";
             }
-            else if (expected == "any"
-                || (long.TryParse(expected, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var wanted) && number == wanted))
+
+            else if (
+                expected == "any"
+                || (long.TryParse(expected, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var wanted)
+                    && number == wanted)
+            )
             {
                 passed = true;
                 failureText = string.Empty;
             }
+
             else
             {
                 failureText = number == 0
@@ -999,9 +1171,13 @@ internal static partial class TestRunService
         if (test.XfailReason is not null)
         {
             return passed
-                ? Resolve(test, "xpass",
+                ? Resolve(
+                    test,
+                    "xpass",
                     $"Expected failure did not occur{(test.XfailReason.Length > 0 ? $": {test.XfailReason}" : ".")}",
-                    durationMs, output)
+                    durationMs,
+                    output
+                )
                 : Resolve(test, "xfail", failureText, durationMs, output);
         }
 
@@ -1010,11 +1186,15 @@ internal static partial class TestRunService
             : Resolve(test, "failed", failureText, durationMs, output);
     }
 
-    private static string Truncate(string text) =>
-        text.Length <= 200 ? text : $"{text[..200]}...";
+    private static string Truncate(string text) => text.Length <= 200 ? text : $"{text[..200]}...";
 
-    private static TestResult Resolve(TestCase test, string status, string? message, double durationMs, string[] output) =>
-        new(test.Id, test.Module, test.Procedure, test.Line, status, message, durationMs, output, test.Tags);
+    private static TestResult Resolve(
+        TestCase test,
+        string status,
+        string? message,
+        double durationMs,
+        string[] output
+    ) => new(test.Id, test.Module, test.Procedure, test.Line, status, message, durationMs, output, test.Tags);
 
     private static void AddModule(DispatchObject components, string name, string body, Func<IDisposable>? holdPanes)
     {
@@ -1023,25 +1203,30 @@ internal static partial class TestRunService
         using var held = holdPanes?.Invoke();
         using var component = components.CallObject("Add", StandardModule)
             ?? throw new InvalidOperationException($"The project would not accept the {name} module.");
+
         try
         {
             component.SetString("Name", name);
             using var code = component.GetObject("CodeModule");
+
             if (code is not null)
             {
                 WriteCleanModuleBody(code, body);
             }
         }
+
         catch
         {
             try
             {
                 components.InvokeWithObject("Remove", component);
             }
+
             catch (Exception)
             {
                 // Best-effort cleanup so a failed rename does not orphan ModuleN.
             }
+
             throw;
         }
     }
@@ -1049,6 +1234,7 @@ internal static partial class TestRunService
     private static void WriteCleanModuleBody(DispatchObject code, string body)
     {
         var preCount = code.GetInt32("CountOfLines");
+
         if (preCount > 0)
         {
             code.Invoke("DeleteLines", 1, preCount);
@@ -1078,10 +1264,12 @@ internal static partial class TestRunService
     private static void RemoveGeneratedRunModules(DispatchObject components, Func<IDisposable>? holdPanes)
     {
         var count = components.GetInt32("Count");
+
         for (var i = count; i >= 1; i--)
         {
             using var candidate = components.GetItem(i);
             var name = candidate?.GetString("Name") ?? string.Empty;
+
             if (candidate is not null && IsRunScaffolding(name))
             {
                 using (holdPanes?.Invoke())
@@ -1108,6 +1296,7 @@ internal static partial class TestRunService
         {
             return project is not null && project.GetInt32("Mode") != DesignMode;
         }
+
         catch (Exception)
         {
             return false;

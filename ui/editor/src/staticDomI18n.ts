@@ -26,7 +26,12 @@ function setTitleAndAria(selector: string, titleKey: string, ariaKey = titleKey)
   }
 }
 
-function setButtonLabelKeepIcon(selector: string, labelSelector: string | null, labelKey: string, titleKey?: string): void {
+function setButtonLabelKeepIcon(
+  selector: string,
+  labelSelector: string | null,
+  labelKey: string,
+  titleKey?: string,
+): void {
   const btn = document.querySelector<HTMLElement>(selector);
   if (!btn) {
     return;
@@ -80,7 +85,11 @@ export function translateStaticShellDom(): void {
   setAttr("#problems-filters", "aria-label", "ui.vbide.shell.filterProblemsAria");
 
   setAttr("#immediate-log", "aria-label", "ui.vbide.shell.immediateOutputAria");
-  setTitleAndAria("#immediate-clear", "ui.vbide.shell.clearImmediateTitle", "ui.vbide.shell.clearImmediateAria");
+  setTitleAndAria(
+    "#immediate-clear",
+    "ui.vbide.shell.clearImmediateTitle",
+    "ui.vbide.shell.clearImmediateAria",
+  );
   setTitleAndAria("#immediate-copy", "ui.vbide.immediate.copyAll");
   setTitleAndAria("#immediate-popout", "ui.vbide.toolbar.cmd.toggleNativeImmediate");
   setTitleAndAria("#immediate-mode-toggle", "ui.vbide.immediate.freeEditToggle");
@@ -91,20 +100,55 @@ export function translateStaticShellDom(): void {
   setAttr("#locals-table", "aria-label", "ui.vbide.shell.localVariablesAria");
   setAttr("#watch-actions", "aria-label", "ui.vbide.shell.watchExpressionsAria");
   setAttr("#watch-table", "aria-label", "ui.vbide.shell.watchExpressionsAria");
-  setButtonLabelKeepIcon("#watch-add", null, "ui.vbide.shell.watchAdd", "ui.vbide.shell.watchAddTitle");
-  setButtonLabelKeepIcon("#watch-edit", null, "ui.vbide.shell.watchEdit", "ui.vbide.shell.watchEditTitle");
-  setButtonLabelKeepIcon("#watch-quick", null, "ui.vbide.shell.watchQuick", "ui.vbide.shell.watchQuickTitle");
+  setButtonLabelKeepIcon(
+    "#watch-add",
+    null,
+    "ui.vbide.shell.watchAdd",
+    "ui.vbide.shell.watchAddTitle",
+  );
+  setButtonLabelKeepIcon(
+    "#watch-edit",
+    null,
+    "ui.vbide.shell.watchEdit",
+    "ui.vbide.shell.watchEditTitle",
+  );
+  setButtonLabelKeepIcon(
+    "#watch-quick",
+    null,
+    "ui.vbide.shell.watchQuick",
+    "ui.vbide.shell.watchQuickTitle",
+  );
 
   setAttr("#tests-actions", "aria-label", "ui.vbide.shell.testRunnerAria");
-  setButtonLabelKeepIcon("#tests-run-failed", ".tests-label", "ui.vbide.shell.runFailedTests", "ui.vbide.shell.runFailedTestsTitle");
+  setButtonLabelKeepIcon(
+    "#tests-run-failed",
+    ".tests-label",
+    "ui.vbide.shell.runFailedTests",
+    "ui.vbide.shell.runFailedTestsTitle",
+  );
   setTitleAndAria("#tests-refresh", "ui.vbide.shell.rediscoverTests");
   setAttr("#tests-filters", "aria-label", "ui.vbide.shell.filterTestsOutcomeAria");
   setAttr("#tests-list", "aria-label", "ui.vbide.pane.tests");
 
   setAttr("#changes-actions", "aria-label", "ui.vbide.shell.changeLogAria");
-  setButtonLabelKeepIcon("#changes-snapshot", ".changes-label-text", "ui.vbide.shell.changesSnapshot", "ui.vbide.shell.changesSnapshotTitle");
-  setButtonLabelKeepIcon("#changes-accept", ".changes-label-text", "ui.vbide.shell.changesAccept", "ui.vbide.shell.changesAcceptTitle");
-  setButtonLabelKeepIcon("#changes-reject", ".changes-label-text", "ui.vbide.shell.changesReject", "ui.vbide.shell.changesRejectTitle");
+  setButtonLabelKeepIcon(
+    "#changes-snapshot",
+    ".changes-label-text",
+    "ui.vbide.shell.changesSnapshot",
+    "ui.vbide.shell.changesSnapshotTitle",
+  );
+  setButtonLabelKeepIcon(
+    "#changes-accept",
+    ".changes-label-text",
+    "ui.vbide.shell.changesAccept",
+    "ui.vbide.shell.changesAcceptTitle",
+  );
+  setButtonLabelKeepIcon(
+    "#changes-reject",
+    ".changes-label-text",
+    "ui.vbide.shell.changesReject",
+    "ui.vbide.shell.changesRejectTitle",
+  );
   const changesSummary = document.getElementById("changes-summary");
   if (changesSummary) {
     changesSummary.title = uiT("ui.vbide.shell.changesSummaryTitle");
@@ -115,17 +159,46 @@ export function translateStaticShellDom(): void {
 
   setAttr("#scm-actions", "aria-label", "ui.vbide.pane.scm");
   setTitleAndAria("#scm-refresh", "ui.vbide.shell.scmRefreshTitle");
-  setButtonLabelKeepIcon("#scm-commit", ".scm-label-text", "ui.vbide.shell.scmCommit", "ui.vbide.shell.scmCommitTitle");
-  setButtonLabelKeepIcon("#scm-export", ".scm-label-text", "ui.vbide.shell.scmExport", "ui.vbide.shell.scmExportTitle");
-  setButtonLabelKeepIcon("#scm-import", ".scm-label-text", "ui.vbide.shell.scmImport", "ui.vbide.shell.scmImportTitle");
+  setButtonLabelKeepIcon(
+    "#scm-commit",
+    ".scm-label-text",
+    "ui.vbide.shell.scmCommit",
+    "ui.vbide.shell.scmCommitTitle",
+  );
+  setButtonLabelKeepIcon(
+    "#scm-export",
+    ".scm-label-text",
+    "ui.vbide.shell.scmExport",
+    "ui.vbide.shell.scmExportTitle",
+  );
+  setButtonLabelKeepIcon(
+    "#scm-import",
+    ".scm-label-text",
+    "ui.vbide.shell.scmImport",
+    "ui.vbide.shell.scmImportTitle",
+  );
   setButtonLabelKeepIcon("#scm-fetch", ".scm-label-text", "ui.vbide.shell.scmFetch");
-  setButtonLabelKeepIcon("#scm-pull", ".scm-label-text", "ui.vbide.shell.scmPull", "ui.vbide.shell.scmPullTitle");
+  setButtonLabelKeepIcon(
+    "#scm-pull",
+    ".scm-label-text",
+    "ui.vbide.shell.scmPull",
+    "ui.vbide.shell.scmPullTitle",
+  );
   setButtonLabelKeepIcon("#scm-push", ".scm-label-text", "ui.vbide.shell.scmPush");
-  setButtonLabelKeepIcon("#scm-blame", ".scm-label-text", "ui.vbide.shell.scmBlame", "ui.vbide.shell.scmBlameTitle");
+  setButtonLabelKeepIcon(
+    "#scm-blame",
+    ".scm-label-text",
+    "ui.vbide.shell.scmBlame",
+    "ui.vbide.shell.scmBlameTitle",
+  );
   setAttr("#scm-branch", "aria-label", "ui.vbide.shell.scmBranchAria");
   setAttr("#scm-file", "aria-label", "ui.vbide.shell.scmShowRepoAria");
   setAttr("#scm-list", "aria-label", "ui.vbide.shell.scmListAria");
-  setTitleAndAria("#scm-splitter", "ui.vbide.shell.scmSplitterTitle", "ui.vbide.shell.scmSplitterAria");
+  setTitleAndAria(
+    "#scm-splitter",
+    "ui.vbide.shell.scmSplitterTitle",
+    "ui.vbide.shell.scmSplitterAria",
+  );
   setAttr("#scm-message", "aria-label", "ui.vbide.shell.scmCommitMessageAria");
   setAttr("#scm-message", "placeholder", "ui.vbide.shell.scmCommitMessagePlaceholder");
   setAttr("#scm-diff", "aria-label", "ui.vbide.shell.scmComparisonAria");

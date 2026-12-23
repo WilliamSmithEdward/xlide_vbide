@@ -71,7 +71,10 @@ export class TagsPane {
   private requested = false;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(root: HTMLElement, private readonly host: TagsPaneHost) {
+  constructor(
+    root: HTMLElement,
+    private readonly host: TagsPaneHost,
+  ) {
     this.list = root.querySelector("#tags-list") as HTMLElement;
     this.groupSelect = root.querySelector("#tags-group") as HTMLSelectElement;
     this.tagSelect = root.querySelector("#tags-kind") as HTMLSelectElement;
@@ -178,7 +181,9 @@ export class TagsPane {
     });
 
     this.list.addEventListener("keydown", (event) => {
-      const focused = (event.target as HTMLElement).closest<HTMLElement>("[data-group-key], [data-i]");
+      const focused = (event.target as HTMLElement).closest<HTMLElement>(
+        "[data-group-key], [data-i]",
+      );
       if (!focused) {
         return;
       }
@@ -189,15 +194,21 @@ export class TagsPane {
         return;
       }
 
-      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Home" ||
+        event.key === "End"
+      ) {
         const focusables = this.focusableRows();
         const at = focusables.indexOf(focused);
         if (at >= 0 && focusables.length > 0) {
-          const next = event.key === "Home"
-            ? focusables[0]
-            : event.key === "End"
-              ? focusables[focusables.length - 1]
-              : focusables[at + (event.key === "ArrowDown" ? 1 : -1)];
+          const next =
+            event.key === "Home"
+              ? focusables[0]
+              : event.key === "End"
+                ? focusables[focusables.length - 1]
+                : focusables[at + (event.key === "ArrowDown" ? 1 : -1)];
           next?.focus();
         }
         event.preventDefault();
@@ -361,9 +372,10 @@ export class TagsPane {
       tag: this.selectedTag,
       query: this.query,
       file: this.scope.scopeFile(),
-      module: this.scope.scopeKind() === "module" || this.scope.scopeKind() === "current"
-        ? this.scope.scopeName()
-        : null,
+      module:
+        this.scope.scopeKind() === "module" || this.scope.scopeKind() === "current"
+          ? this.scope.scopeName()
+          : null,
       files: this.scope.files.hidden ? [] : this.host.files(),
       total: this.allItems.length,
       groups: [...this.drawnGroups],
@@ -379,9 +391,11 @@ export class TagsPane {
 
   /** Filters to one base tag, or null for all tags. */
   setTagFilter(tag: string | null): boolean {
-    const wanted = tag === null
-      ? ALL_TAGS_VALUE
-      : [...this.tagSelect.options].find((opt) => opt.value.toUpperCase() === tag.toUpperCase())?.value;
+    const wanted =
+      tag === null
+        ? ALL_TAGS_VALUE
+        : [...this.tagSelect.options].find((opt) => opt.value.toUpperCase() === tag.toUpperCase())
+            ?.value;
     if (!wanted) {
       return false;
     }
@@ -440,6 +454,7 @@ export class TagsPane {
     close.type = "button";
     close.id = "tags-help-close";
     close.className = "toolbar-button";
+    close.dataset.sf = "xl-toolbar-btn";
     close.title = "Close (Esc)";
     close.setAttribute("aria-label", "Close");
     close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
@@ -452,7 +467,8 @@ export class TagsPane {
 
     const intro = document.createElement("p");
     intro.className = "tags-help-intro";
-    intro.textContent = "Add structured VBA comments anywhere in open projects to collect, group, and jump to them from the Tags pane. Keywords are case-insensitive, optional spaces after the apostrophe and an optional colon before the note are allowed.";
+    intro.textContent =
+      "Add structured VBA comments anywhere in open projects to collect, group, and jump to them from the Tags pane. Keywords are case-insensitive, optional spaces after the apostrophe and an optional colon before the note are allowed.";
     body.appendChild(intro);
 
     const keywordsSection = document.createElement("div");
@@ -464,6 +480,7 @@ export class TagsPane {
     for (const kw of ["TODO", "BUG", "FIXME", "NOTE", "HACK", "TAG"]) {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tagTone(kw)}`;
+      pill.dataset.sf = "xl-tag-pill";
       pill.textContent = kw;
       pills.appendChild(pill);
     }
@@ -480,7 +497,10 @@ export class TagsPane {
     const examples: ReadonlyArray<[string, string]> = [
       ["'TODO Refactor loop", "Basic tag with a note"],
       ["' todo: Check edge case", "Leading spaces after apostrophe and optional colon"],
-      ["'BUG|Validation Empty input crashes", "Tag with a category (grouped under BUG > Validation)"],
+      [
+        "'BUG|Validation Empty input crashes",
+        "Tag with a category (grouped under BUG > Validation)",
+      ],
       ["'TAG|UI|Ribbon Align status icon", "Tag with category and subcategory (TAG > UI > Ribbon)"],
       ["x = 1 'NOTE Inline note", "Trailing comment on a code line"],
     ];
@@ -579,13 +599,19 @@ export class TagsPane {
 
   private rebuildTagSelect(scoped: readonly CodeTagItem[]): void {
     const counts = countByTag(scoped);
-    const sig = JSON.stringify([scoped.length, counts.map((c) => [c.tag, c.count]), this.selectedTag]);
+    const sig = JSON.stringify([
+      scoped.length,
+      counts.map((c) => [c.tag, c.count]),
+      this.selectedTag,
+    ]);
     if (sig === this.tagSignature) {
       return;
     }
     this.tagSignature = sig;
 
-    const options: HTMLOptionElement[] = [makeOption(ALL_TAGS_VALUE, `All Tags (${scoped.length})`)];
+    const options: HTMLOptionElement[] = [
+      makeOption(ALL_TAGS_VALUE, `All Tags (${scoped.length})`),
+    ];
     let selectedPresent = this.selectedTag === null;
     for (const entry of counts) {
       options.push(makeOption(entry.tag, `${entry.tag} (${entry.count})`));
@@ -627,13 +653,13 @@ export class TagsPane {
     );
     this.rebuildTagSelect(scoped);
 
-    const filtered = filterCodeTags(scoped, { tag: this.selectedTag, query: this.query })
-      .sort(compareCodeTags);
+    const filtered = filterCodeTags(scoped, { tag: this.selectedTag, query: this.query }).sort(
+      compareCodeTags,
+    );
 
     this.host.badge(this.allItems.length);
-    const isFiltered = !this.scope.showsEverything()
-      || this.selectedTag !== null
-      || this.query.trim().length > 0;
+    const isFiltered =
+      !this.scope.showsEverything() || this.selectedTag !== null || this.query.trim().length > 0;
 
     if (this.allItems.length === 0) {
       this.summary.textContent = "";
@@ -645,27 +671,32 @@ export class TagsPane {
 
     const nameFiles = files.size > 1 && this.scope.scopeFile() === null;
     const scrollTop = this.list.scrollTop;
-    const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
-      ? document.activeElement.closest<HTMLElement>("[data-group-key], [data-i]")
-      : null;
+    const active =
+      document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
+        ? document.activeElement.closest<HTMLElement>("[data-group-key], [data-i]")
+        : null;
     const focusedGroupKey = active?.dataset.groupKey ?? null;
-    const focusedItem = active?.dataset.i !== undefined ? this.drawnRows[Number(active.dataset.i)] ?? null : null;
+    const focusedItem =
+      active?.dataset.i !== undefined ? (this.drawnRows[Number(active.dataset.i)] ?? null) : null;
     this.drawnRows = [];
     this.drawnGroups = [];
 
     if (filtered.length === 0) {
       const empty = document.createElement("div");
       empty.className = "panel-empty";
+      empty.dataset.sf = "xl-panel-empty";
       const said = document.createElement("span");
       empty.appendChild(said);
 
       if (this.allItems.length === 0) {
-        said.textContent = "No tags found. Add comments like 'TODO, 'BUG|Important, or 'TAG|Category|Subcategory to list them here.";
+        said.textContent =
+          "No tags found. Add comments like 'TODO, 'BUG|Important, or 'TAG|Category|Subcategory to list them here.";
       } else {
         said.textContent = `No matching tags (${this.allItems.length} total).`;
         const showAll = document.createElement("button");
         showAll.type = "button";
         showAll.className = "panel-empty-act";
+        showAll.dataset.sf = "@act";
         showAll.textContent = "Show All";
         showAll.addEventListener("click", () => this.resetFilters());
         empty.appendChild(showAll);
@@ -706,11 +737,12 @@ export class TagsPane {
       return;
     }
     const idx = this.drawnRows.findIndex(
-      (one) => one.project === item.project
-        && one.module === item.module
-        && one.line === item.line
-        && one.column === item.column
-        && one.tag === item.tag,
+      (one) =>
+        one.project === item.project &&
+        one.module === item.module &&
+        one.line === item.line &&
+        one.column === item.column &&
+        one.tag === item.tag,
     );
     if (idx >= 0) {
       this.list.querySelector<HTMLElement>(`[data-i="${idx}"]`)?.focus({ preventScroll: true });
@@ -745,6 +777,7 @@ export class TagsPane {
     if (node.kind === "tag") {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tagTone(node.label)}`;
+      pill.dataset.sf = "xl-tag-pill";
       pill.textContent = node.label;
       header.appendChild(pill);
     } else {
@@ -805,6 +838,7 @@ export class TagsPane {
     if (showFullBadge) {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tone}`;
+      pill.dataset.sf = "xl-tag-pill";
       pill.textContent = formatTagBadge(item);
       row.appendChild(pill);
     } else {
@@ -831,8 +865,9 @@ export class TagsPane {
     if (this.groupMode === "module") {
       where.textContent = `line ${item.line}`;
     } else {
-      where.textContent = (nameFiles && item.project.length > 0 ? `${item.project} - ` : "")
-        + `${item.module}, line ${item.line}`;
+      where.textContent =
+        (nameFiles && item.project.length > 0 ? `${item.project} - ` : "") +
+        `${item.module}, line ${item.line}`;
     }
 
     body.append(message, where);
@@ -860,14 +895,14 @@ function sameTagList(a: readonly CodeTagItem[], b: readonly CodeTagItem[]): bool
     const left = a[i]!;
     const right = b[i]!;
     if (
-      left.project !== right.project
-      || left.module !== right.module
-      || left.line !== right.line
-      || left.column !== right.column
-      || left.tag !== right.tag
-      || left.category !== right.category
-      || left.subcategory !== right.subcategory
-      || left.text !== right.text
+      left.project !== right.project ||
+      left.module !== right.module ||
+      left.line !== right.line ||
+      left.column !== right.column ||
+      left.tag !== right.tag ||
+      left.category !== right.category ||
+      left.subcategory !== right.subcategory ||
+      left.text !== right.text
     ) {
       return false;
     }

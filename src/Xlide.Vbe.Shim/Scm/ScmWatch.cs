@@ -14,7 +14,6 @@ namespace Xlide.Vbe.Shim.Scm;
 internal sealed class ScmWatch : IDisposable
 {
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(750);
-
     private readonly FileSystemWatcher? _folder;
     private readonly FileSystemWatcher? _git;
     private readonly Timer _timer;
@@ -37,39 +36,43 @@ internal sealed class ScmWatch : IDisposable
     private static string ResolveGitDirectory(string root)
     {
         var dotGit = Path.Combine(root, ".git");
+
         if (File.Exists(dotGit))
         {
             try
             {
-                var line = File.ReadLines(dotGit).FirstOrDefault()?.Trim();
+                var line = File
+                    .ReadLines(dotGit)
+                    .FirstOrDefault()
+                    ?.Trim();
                 const string prefix = "gitdir:";
+
                 if (line is not null && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 {
                     var target = line[prefix.Length..].Trim();
+
                     if (target.Length > 0)
                     {
                         return Path.IsPathRooted(target) ? target : Path.GetFullPath(Path.Combine(root, target));
                     }
                 }
             }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
+
+            catch (IOException) { }
+
+            catch (UnauthorizedAccessException) { }
         }
 
         return dotGit;
     }
 
     public string Root { get; }
-
     public string Folder { get; }
 
     private FileSystemWatcher? TryWatch(string path, bool includeSubdirectories, FileSystemEventHandler handler)
     {
         FileSystemWatcher? watcher = null;
+
         try
         {
             if (!Directory.Exists(path))
@@ -82,7 +85,7 @@ internal sealed class ScmWatch : IDisposable
             {
                 IncludeSubdirectories = includeSubdirectories,
                 InternalBufferSize = 64 * 1024,
-                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size
             };
             watcher.Changed += handler;
             watcher.Created += handler;
@@ -92,6 +95,7 @@ internal sealed class ScmWatch : IDisposable
             {
                 var ex = e.GetException();
                 Log.Warn($"scm: the watcher on {path} reported an error ({ex?.Message.Trim() ?? "unknown"})");
+
                 if (ex is InternalBufferOverflowException)
                 {
                     Touch();
@@ -100,6 +104,7 @@ internal sealed class ScmWatch : IDisposable
             watcher.EnableRaisingEvents = true;
             return watcher;
         }
+
         catch (Exception ex)
         {
             watcher?.Dispose();
@@ -135,6 +140,7 @@ internal sealed class ScmWatch : IDisposable
         // the logs churn on every git command this product runs itself, and none of that changes
         // what the pane shows.
         var name = e.Name?.Replace('\\', '/');
+
         if (name is null)
         {
             return;
@@ -143,8 +149,14 @@ internal sealed class ScmWatch : IDisposable
         // packed-refs too: `git gc`, and a fetch or a push on a busy repository, move branches
         // there rather than under refs/, and a branch moved that way was a checkout the pane
         // never heard about.
-        if (name is "HEAD" or "ORIG_HEAD" or "MERGE_HEAD" or "FETCH_HEAD" or "packed-refs"
-            || name.StartsWith("refs/", StringComparison.Ordinal))
+        if (
+            name is "HEAD"
+                or "ORIG_HEAD"
+                or "MERGE_HEAD"
+                or "FETCH_HEAD"
+                or "packed-refs"
+                || name.StartsWith("refs/", StringComparison.Ordinal)
+        )
         {
             Touch();
         }
@@ -161,6 +173,7 @@ internal sealed class ScmWatch : IDisposable
         {
             _timer.Change(Settle, Timeout.InfiniteTimeSpan);
         }
+
         catch (ObjectDisposedException)
         {
             // Disposed between the check and the change; nothing to tap.
@@ -178,6 +191,7 @@ internal sealed class ScmWatch : IDisposable
         {
             _changed();
         }
+
         catch (Exception ex)
         {
             Log.Warn($"scm: the watcher's tap failed ({ex.Message.Trim()})");

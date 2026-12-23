@@ -68,7 +68,8 @@ public static class WebViewPaths
             localApplicationDataPath,
             ProductIdentity.DataFolderName,
             UserDataFolderName,
-            processId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            processId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        );
     }
 
     /// <summary>
@@ -87,6 +88,7 @@ public static class WebViewPaths
         ArgumentNullException.ThrowIfNull(isAlive);
 
         var root = Path.Combine(localApplicationDataPath, ProductIdentity.DataFolderName, UserDataFolderName);
+
         if (!Directory.Exists(root))
         {
             return;
@@ -103,6 +105,7 @@ public static class WebViewPaths
             {
                 Directory.Delete(folder, recursive: true);
             }
+
             catch (Exception)
             {
                 // Held by something, or gone already. Either way the next session tries again.

@@ -7,17 +7,34 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node test/docktree.mjs && node test/codetags.mjs && node test/diffview.mjs && node test/semanticfit.mjs && node test/markerspan.mjs && node test/markupblock.mjs && node test/foldertree.mjs && node test/memberorder.mjs && node test/procedureat.mjs && node test/lensplan.mjs && node test/vimkeys.mjs && node test/blameformat.mjs && node test/pathlabel.mjs && node test/searchreplace.mjs && node test/snippets.mjs && node test/palettes.mjs && node test/format.mjs && node test/tokenizer.mjs && node test/security.mjs && node test/smoke.mjs && node test/preferences.mjs && node test/settings.mjs && node test/hotkeys.mjs && node test/popup-position.mjs && node test/references-dialog.mjs && node test/visualcolumn.mjs && node test/immediate-buffer.mjs && node test/customthemes.mjs && node test/referencemap.mjs && node test/smartenter-options.mjs && node test/alignas.mjs && node test/properties.mjs && node test/wheeltravel.mjs && node test/styles.mjs && node test/powerquery.mjs && node test/localization.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "lint:css": "stylelint \"src/**/*.css\"",
+    "lint:sf": "starfall check --strict",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "format:sf": "starfall format --write src/starfall",
+    "format:sf:check": "starfall format --check src/starfall",
+    "test": "node test/docktree.mjs && node test/codetags.mjs && node test/diffview.mjs && node test/semanticfit.mjs && node test/markerspan.mjs && node test/markupblock.mjs && node test/foldertree.mjs && node test/memberorder.mjs && node test/procedureat.mjs && node test/lensplan.mjs && node test/vimkeys.mjs && node test/blameformat.mjs && node test/pathlabel.mjs && node test/searchreplace.mjs && node test/snippets.mjs && node test/palettes.mjs && node test/format.mjs && node test/tokenizer.mjs && node test/security.mjs && node test/smoke.mjs && node test/preferences.mjs && node test/settings.mjs && node test/hotkeys.mjs && node test/popup-position.mjs && node test/references-dialog.mjs && node test/visualcolumn.mjs && node test/immediate-buffer.mjs && node test/customthemes.mjs && node test/referencemap.mjs && node test/smartenter-options.mjs && node test/alignas.mjs && node test/properties.mjs && node test/wheeltravel.mjs && node test/styles.mjs && node test/starfall-metrics.mjs && node test/powerquery.mjs && node test/localization.mjs",
     "spec:check": "node tools/sync-spec.mjs",
     "spec:sync": "node tools/sync-spec.mjs --write"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "dompurify": "3.5.1",
     "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
     "fast-check": "4.11.0",
+    "globals": "17.15.1",
     "monaco-editor": "0.58.0",
     "monaco-vim": "0.4.4",
-    "typescript": "7.0.2"
+    "prettier": "3.10.3",
+    "starfallcss": "1.4.0",
+    "stylelint": "18.3.0",
+    "stylelint-config-standard": "41.1.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
   },
   "overrides": {
     "monaco-editor": {

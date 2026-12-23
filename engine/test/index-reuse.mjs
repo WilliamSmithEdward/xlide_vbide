@@ -42,7 +42,8 @@ const base = {
             'Public Sub Touch()',
             '    Debug.Print LIMIT',
             'End Sub',
-            ''),
+            '',
+        ),
     },
     Counter: {
         type: 'class',
@@ -59,7 +60,8 @@ const base = {
             'Public Property Let Size(ByVal value As Long)',
             '    mSize = value',
             'End Property',
-            ''),
+            '',
+        ),
     },
     Entry: {
         type: 'userform',
@@ -70,7 +72,8 @@ const base = {
             'Public Sub ShowName()',
             '    Debug.Print Me.txtName.Text',
             'End Sub',
-            ''),
+            '',
+        ),
     },
     Caller: {
         type: 'standard',
@@ -89,11 +92,15 @@ const base = {
             'Private Sub NotCalled()',
             '    Debug.Print 1',
             'End Sub',
-            ''),
+            '',
+        ),
     },
 };
 
-const edit = (project, name, change) => ({ ...project, [name]: { ...project[name], ...change(project[name]) } });
+const edit = (project, name, change) => ({
+    ...project,
+    [name]: { ...project[name], ...change(project[name]) },
+});
 const replace = (from, to) => (module) => {
     assert.ok(module.source.includes(from), `the edit did not find ${JSON.stringify(from)}`);
     return { source: module.source.replace(from, to) };
@@ -101,20 +108,66 @@ const replace = (from, to) => (module) => {
 
 // Each step is applied on top of the last, and the last one puts everything back.
 const steps = [
-    ['a parameter added to a function another module calls', (p) => edit(p, 'Lib', replace('ByVal n As Long)', 'ByVal n As Long, ByVal extra As Long)'))],
-    ['the parameter taken away again', (p) => edit(p, 'Lib', replace('ByVal n As Long, ByVal extra As Long)', 'ByVal n As Long)'))],
-    ['a public constant renamed', (p) => edit(p, 'Lib', (m) => ({ source: m.source.replaceAll('LIMIT', 'CEILING') }))],
+    [
+        'a parameter added to a function another module calls',
+        (p) => edit(p, 'Lib', replace('ByVal n As Long)', 'ByVal n As Long, ByVal extra As Long)')),
+    ],
+    [
+        'the parameter taken away again',
+        (p) => edit(p, 'Lib', replace('ByVal n As Long, ByVal extra As Long)', 'ByVal n As Long)')),
+    ],
+    [
+        'a public constant renamed',
+        (p) => edit(p, 'Lib', (m) => ({ source: m.source.replaceAll('LIMIT', 'CEILING') })),
+    ],
     // A reseed that changes nothing keeps the last seed's fingerprints whole.
     ['a reseed that changes nothing', (p) => p],
     // A line in a body lends the others nothing, so they keep their fingerprints.
-    ['a line in a procedure body, which lends the others nothing', (p) => edit(p, 'Lib', replace('    Debug.Print', '    Debug.Print 2\r\n    Debug.Print'))],
-    ['lines added above everything in the library', (p) => edit(p, 'Lib', replace('Option Explicit', "Option Explicit\r\n' moved\r\n' moved"))],
-    ['the class losing its default instance', (p) => edit(p, 'Counter', () => ({ predeclaredId: false }))],
+    [
+        'a line in a procedure body, which lends the others nothing',
+        (p) => edit(p, 'Lib', replace('    Debug.Print', '    Debug.Print 2\r\n    Debug.Print')),
+    ],
+    [
+        'lines added above everything in the library',
+        (p) => edit(p, 'Lib', replace('Option Explicit', "Option Explicit\r\n' moved\r\n' moved")),
+    ],
+    [
+        'the class losing its default instance',
+        (p) => edit(p, 'Counter', () => ({ predeclaredId: false })),
+    ],
     // Left out until xlide_vscode#1761: the analyzer's own reuse could not see a setter go.
-    ['the class losing the property the caller sets', (p) => edit(p, 'Counter', replace('Public Property Let Size(ByVal value As Long)\r\n    mSize = value\r\nEnd Property\r\n', ''))],
-    ['the form losing the control the caller reads', (p) => edit(p, 'Entry', () => ({ implicitMembers: [] }))],
-    ['a variable of the caller written in the library', (p) => edit(p, 'Lib', replace('    Debug.Print', '    gTotal = 1\r\n    Debug.Print'))],
-    ['a private procedure of the caller named in a string elsewhere', (p) => edit(p, 'Lib', replace('Public Sub Touch()', 'Public Sub Touch()\r\n    Application.Run "NotCalled"'))],
+    [
+        'the class losing the property the caller sets',
+        (p) =>
+            edit(
+                p,
+                'Counter',
+                replace(
+                    'Public Property Let Size(ByVal value As Long)\r\n    mSize = value\r\nEnd Property\r\n',
+                    '',
+                ),
+            ),
+    ],
+    [
+        'the form losing the control the caller reads',
+        (p) => edit(p, 'Entry', () => ({ implicitMembers: [] })),
+    ],
+    [
+        'a variable of the caller written in the library',
+        (p) => edit(p, 'Lib', replace('    Debug.Print', '    gTotal = 1\r\n    Debug.Print')),
+    ],
+    [
+        'a private procedure of the caller named in a string elsewhere',
+        (p) =>
+            edit(
+                p,
+                'Lib',
+                replace(
+                    'Public Sub Touch()',
+                    'Public Sub Touch()\r\n    Application.Run "NotCalled"',
+                ),
+            ),
+    ],
     ['the form becoming a class', (p) => edit(p, 'Entry', () => ({ type: 'class' }))],
     ['everything put back', () => base],
 ];
@@ -140,7 +193,9 @@ async function findingsOf(projectId, project) {
             moduleType: m.type,
             source: m.source,
         });
-        out[moduleName] = JSON.stringify(answer.diagnostics.map((d) => [d.code, d.message, d.span]));
+        out[moduleName] = JSON.stringify(
+            answer.diagnostics.map((d) => [d.code, d.message, d.span]),
+        );
     }
     return out;
 }
@@ -165,13 +220,21 @@ for (const [label, step] of steps) {
         }
     });
 
-    if (kept.Caller !== previousCaller) { callerChanged += 1; }
+    if (kept.Caller !== previousCaller) {
+        callerChanged += 1;
+    }
     previousCaller = kept.Caller;
 }
 
-check('and the edits really moved the caller\'s findings, so the comparison could have failed', () => {
-    assert.ok(callerChanged >= 6, `the caller's findings changed after only ${callerChanged} of ${steps.length} edits`);
-});
+check(
+    "and the edits really moved the caller's findings, so the comparison could have failed",
+    () => {
+        assert.ok(
+            callerChanged >= 6,
+            `the caller's findings changed after only ${callerChanged} of ${steps.length} edits`,
+        );
+    },
+);
 
 check('and with everything put back, the findings are the first ones again', () => {
     assert.equal(previousCaller, first.Caller);
@@ -192,7 +255,12 @@ const many = {};
 for (let m = 0; m < MODULES; m++) {
     const body = ['Option Explicit', ''];
     for (let p = 0; p < 60; p++) {
-        body.push(`Public Function M${m}P${p}(ByVal n As Long) As Long`, `    M${m}P${p} = n + ${p}`, 'End Function', '');
+        body.push(
+            `Public Function M${m}P${p}(ByVal n As Long) As Long`,
+            `    M${m}P${p} = n + ${p}`,
+            'End Function',
+            '',
+        );
     }
     many[`Mod${m}`] = { type: 'standard', source: body.join('\r\n') };
 }
@@ -207,7 +275,9 @@ async function timedPass(projectId, project, skip) {
     });
     const started = performance.now();
     for (const [moduleName, m] of Object.entries(project)) {
-        if (moduleName === skip) { continue; }
+        if (moduleName === skip) {
+            continue;
+        }
         await call('textDocument/diagnostics', {
             projectId,
             generation,
@@ -235,19 +305,22 @@ const afterCall = await timedPass('many.xlsm', withCall, 'Mod0');
 for (const [label, took] of [
     ['an edit in a procedure body', afterBody],
     ['a reseed that changes nothing', afterNothing],
-    ['a call to another module\'s function added in a body', afterCall],
+    ["a call to another module's function added in a body", afterCall],
 ]) {
     check(`${label} does not make every other module's fingerprint again`, () => {
         const ratio = took / cold;
         assert.ok(
             ratio < 0.01,
-            `the pass cost ${(ratio * 100).toFixed(2)}% of the first one (${took.toFixed(0)}ms against `
-            + `${cold.toFixed(0)}ms); every fingerprint made again is near 3%. See projectIndexFor in the dispatcher.`);
+            `the pass cost ${(ratio * 100).toFixed(2)}% of the first one (${took.toFixed(0)}ms against ` +
+                `${cold.toFixed(0)}ms); every fingerprint made again is near 3%. See projectIndexFor in the dispatcher.`,
+        );
     });
 }
 
-console.log(`\n${MODULES} modules: first pass ${cold.toFixed(0)}ms, ${afterBody.toFixed(0)}ms after an edit in a body, `
-    + `${afterNothing.toFixed(0)}ms after a reseed that changed nothing, ${afterCall.toFixed(0)}ms after a call added`);
+console.log(
+    `\n${MODULES} modules: first pass ${cold.toFixed(0)}ms, ${afterBody.toFixed(0)}ms after an edit in a body, ` +
+        `${afterNothing.toFixed(0)}ms after a reseed that changed nothing, ${afterCall.toFixed(0)}ms after a call added`,
+);
 
 stop();
 done();

@@ -58,7 +58,13 @@ public class WebViewPathsTests
     [Fact]
     public void AProfileWhoseProcessIsGoneIsSweptAndOneThatIsAliveIsNot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "xlide-profile-sweep-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "xlide-profile-sweep-"
+                + Guid
+                    .NewGuid()
+                    .ToString("N")
+        );
         var data = Path.Combine(root, ProductIdentity.DataFolderName, WebViewPaths.UserDataFolderName);
         Directory.CreateDirectory(Path.Combine(data, "111"));
         Directory.CreateDirectory(Path.Combine(data, "222"));
@@ -75,9 +81,15 @@ public class WebViewPathsTests
             // to delete.
             Assert.True(Directory.Exists(Path.Combine(data, "not-a-pid")));
         }
+
         finally
         {
-            try { Directory.Delete(root, recursive: true); } catch { }
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+
+            catch { }
         }
     }
 
@@ -108,10 +120,11 @@ public class WebViewPathsTests
     }
 
     [Fact]
-    public void TheEntryDocumentIsTheFileWhosePresenceDecidesWhichSurfaceLoads()
-    {
-        Assert.Equal(@"C:\Program Files\xlide\ui\editor\dist\index.html", WebViewPaths.EditorEntryDocument(ShimDirectory));
-    }
+    public void TheEntryDocumentIsTheFileWhosePresenceDecidesWhichSurfaceLoads() =>
+        Assert.Equal(
+            @"C:\Program Files\xlide\ui\editor\dist\index.html",
+            WebViewPaths.EditorEntryDocument(ShimDirectory)
+        );
 
     [Fact]
     public void TheEntryUrlIsSecureHttpOnTheMappedHostName()
@@ -137,11 +150,13 @@ public class WebViewPathsTests
         Assert.EndsWith(
             "/" + WebViewPaths.EditorEntryFileName,
             WebViewPaths.EditorEntryUrl(WebViewPaths.EditorHostName),
-            StringComparison.Ordinal);
+            StringComparison.Ordinal
+        );
 
         Assert.Equal(
             WebViewPaths.EditorEntryFileName,
-            Path.GetFileName(WebViewPaths.EditorEntryDocument(ShimDirectory)));
+            Path.GetFileName(WebViewPaths.EditorEntryDocument(ShimDirectory))
+        );
     }
 
     [Fact]

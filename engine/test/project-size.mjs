@@ -32,7 +32,15 @@ const MODULES = 160;
 const PROCEDURES = 30;
 
 function moduleText(n) {
-    const lines = ['Option Explicit', '', `Public Type T${n}`, '    a As Long', 'End Type', `Public Const C${n} As Long = 1`, ''];
+    const lines = [
+        'Option Explicit',
+        '',
+        `Public Type T${n}`,
+        '    a As Long',
+        'End Type',
+        `Public Const C${n} As Long = 1`,
+        '',
+    ];
     for (let i = 0; i < PROCEDURES; i++) {
         lines.push(`Public Function Helper${n}_F${i}(ByVal x As Long) As String`);
         lines.push(`    Helper${n}_F${i} = "x" & CStr(x)`);
@@ -76,10 +84,11 @@ check('the first request after a seed does not pay for every module of the proje
     const ratio = first.took / median(later);
     assert.ok(
         ratio < 40,
-        `the first request cost ${ratio.toFixed(1)}x a later module's first `
-        + `(first ${first.took.toFixed(0)}ms, later ${later.map((t) => t.toFixed(0)).join(', ')}ms). `
-        + 'Something is being built for the whole project on the first question; see '
-        + 'crossModuleFingerprint in the dispatcher.');
+        `the first request cost ${ratio.toFixed(1)}x a later module's first ` +
+            `(first ${first.took.toFixed(0)}ms, later ${later.map((t) => t.toFixed(0)).join(', ')}ms). ` +
+            'Something is being built for the whole project on the first question; see ' +
+            'crossModuleFingerprint in the dispatcher.',
+    );
 });
 
 // Fast for the right reason: the memo the fingerprint guards still answers, and still lets go.
@@ -88,7 +97,8 @@ const again = await analyse(0);
 check('a module asked about twice is answered from its last findings', () => {
     assert.ok(
         again.took < first.took,
-        `the repeat took ${again.took.toFixed(0)}ms against ${first.took.toFixed(0)}ms`);
+        `the repeat took ${again.took.toFixed(0)}ms against ${first.took.toFixed(0)}ms`,
+    );
     assert.deepEqual(again.diagnostics, first.diagnostics);
 });
 
@@ -97,14 +107,15 @@ modules[1] = {
     ...modules[1],
     source: `${modules[1].source}Public Sub Caller()\r\n    Debug.Print Helper0_F0(1)\r\nEnd Sub\r\n`,
 };
-const calling = (generation) => call('textDocument/diagnostics', {
-    projectId: PROJECT,
-    generation,
-    documentKey: `${PROJECT}\0helper1`,
-    moduleName: 'Helper1',
-    moduleType: 'standard',
-    source: modules[1].source,
-});
+const calling = (generation) =>
+    call('textDocument/diagnostics', {
+        projectId: PROJECT,
+        generation,
+        documentKey: `${PROJECT}\0helper1`,
+        moduleName: 'Helper1',
+        moduleType: 'standard',
+        source: modules[1].source,
+    });
 
 await call('project/open', { projectId: PROJECT, generation: 2, host: 'access', modules });
 const before = await calling(2);
@@ -113,19 +124,27 @@ modules[0] = {
     ...modules[0],
     source: modules[0].source.replace(
         'Public Function Helper0_F0(ByVal x As Long)',
-        'Public Function Helper0_F0(ByVal x As Long, ByVal y As Long)'),
+        'Public Function Helper0_F0(ByVal x As Long, ByVal y As Long)',
+    ),
 };
 await call('project/open', { projectId: PROJECT, generation: 3, host: 'access', modules });
 const after = await calling(3);
 
 check('and a signature changed in another module still reaches its caller', () => {
-    assert.equal(before.diagnostics.length, 0, `before: ${JSON.stringify(before.diagnostics.map((d) => d.code))}`);
+    assert.equal(
+        before.diagnostics.length,
+        0,
+        `before: ${JSON.stringify(before.diagnostics.map((d) => d.code))}`,
+    );
     assert.ok(
         after.diagnostics.length > 0,
-        'a call with too few arguments was not reported after the callee gained a parameter');
+        'a call with too few arguments was not reported after the callee gained a parameter',
+    );
 });
 
-console.log(`\nfirst ${first.took.toFixed(0)}ms, later ${median(later).toFixed(0)}ms (median), repeat ${again.took.toFixed(0)}ms`);
+console.log(
+    `\nfirst ${first.took.toFixed(0)}ms, later ${median(later).toFixed(0)}ms (median), repeat ${again.took.toFixed(0)}ms`,
+);
 
 stop();
 done();

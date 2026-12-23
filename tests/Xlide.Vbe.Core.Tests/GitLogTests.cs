@@ -73,12 +73,13 @@ public sealed class GitLogTests
 
         """;
 
-    private static string Captured(string text) => text
-        .Replace("\r\n", "\n", StringComparison.Ordinal)
-        .Replace("<NUL>", "\0", StringComparison.Ordinal)
-        .Replace("<RS>", "\u001e", StringComparison.Ordinal)
-        .Replace("<US>", "\u001f", StringComparison.Ordinal)
-        .Replace("<TAB>", "\t", StringComparison.Ordinal);
+    private static string Captured(string text) =>
+        text
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace("<NUL>", "\0", StringComparison.Ordinal)
+            .Replace("<RS>", "\u001e", StringComparison.Ordinal)
+            .Replace("<US>", "\u001f", StringComparison.Ordinal)
+            .Replace("<TAB>", "\t", StringComparison.Ordinal);
 
     [Fact]
     public void TheFormatAndThePrefixAreWhatTheParserWasWrittenAgainst()
@@ -86,7 +87,8 @@ public sealed class GitLogTests
         Assert.Equal("%x1e%H%x00%h%x00%an%x00%ae%x00%aI%x00%s%x00%b%x00%P%x1f", GitArguments.LogFormat);
         Assert.Equal(
             ["--no-pager", "--no-optional-locks", "-c", "core.quotepath=false", "-c", "color.ui=never"],
-            GitArguments.Prefix);
+            GitArguments.Prefix
+        );
     }
 
     [Fact]
@@ -103,7 +105,12 @@ public sealed class GitLogTests
         Assert.Equal("2026-09-03T11:30:00+02:00", newest.When);
         Assert.Equal("Ledger is Books now", newest.Subject);
         Assert.Equal(string.Empty, newest.Body);
-        Assert.Equal(["01571f5"], commits.Skip(2).Select(one => one.ShortHash));
+        Assert.Equal(
+            ["01571f5"],
+            commits
+                .Skip(2)
+                .Select(one => one.ShortHash)
+        );
     }
 
     [Fact]
@@ -122,13 +129,15 @@ public sealed class GitLogTests
     {
         var output = Captured(
             "<RS>0123456789abcdef0123456789abcdef01234567<NUL>0123456<NUL>Ada<NUL>ada@example.test"
-            + "<NUL>2026-09-01T09:15:00+01:00<NUL>Merge branch 'topic'<NUL><NUL>"
-            + "fedcba9876543210fedcba9876543210fedcba98 89abcdef0123456789abcdef0123456789abcdef<US>\n");
+                + "<NUL>2026-09-01T09:15:00+01:00<NUL>Merge branch 'topic'<NUL><NUL>"
+                + "fedcba9876543210fedcba9876543210fedcba98 89abcdef0123456789abcdef0123456789abcdef<US>\n"
+        );
 
         var merge = Assert.Single(GitLog.Parse(output));
         Assert.Equal(
             ["fedcba9876543210fedcba9876543210fedcba98", "89abcdef0123456789abcdef0123456789abcdef"],
-            merge.Parents);
+            merge.Parents
+        );
         Assert.Empty(merge.Files);
     }
 
@@ -148,9 +157,7 @@ public sealed class GitLogTests
     {
         var commit = GitLog.Parse(Captured(ThreeCommits))[1];
 
-        Assert.Equal(
-            "The body has two paragraphs.\n\nThis is the second, with a trailing colon:",
-            commit.Body);
+        Assert.Equal("The body has two paragraphs.\n\nThis is the second, with a trailing colon:", commit.Body);
         var file = Assert.Single(commit.Files);
         Assert.Equal("M", file.Status);
         Assert.Equal("Ledger.bas", file.Path);
@@ -163,9 +170,7 @@ public sealed class GitLogTests
         var root = GitLog.Parse(Captured(ThreeCommits))[2];
 
         Assert.Equal("Ledger and Account arrive", root.Subject);
-        Assert.Equal(
-            ["A Account.cls", "A Ledger.bas"],
-            root.Files.Select(one => $"{one.Status} {one.Path}"));
+        Assert.Equal(["A Account.cls", "A Ledger.bas"], root.Files.Select(one => $"{one.Status} {one.Path}"));
     }
 
     [Fact]
@@ -192,10 +197,7 @@ public sealed class GitLogTests
     [InlineData("")]
     [InlineData("\n")]
     [InlineData("   \n\n")]
-    public void NothingIsNoCommits(string output)
-    {
-        Assert.Empty(GitLog.Parse(output));
-    }
+    public void NothingIsNoCommits(string output) => Assert.Empty(GitLog.Parse(output));
 
     [Fact]
     public void ARecordWithoutABodyFieldStillReads()
@@ -204,7 +206,8 @@ public sealed class GitLogTests
         // there, with an empty body and its files.
         var output = Captured(
             "<RS>0123456789abcdef0123456789abcdef01234567<NUL>0123456<NUL>Ada<NUL>ada@example.test"
-            + "<NUL>2026-09-01T09:15:00+01:00<NUL>Only a subject<US>\n\nD<TAB>Gone.bas\n");
+                + "<NUL>2026-09-01T09:15:00+01:00<NUL>Only a subject<US>\n\nD<TAB>Gone.bas\n"
+        );
 
         var commit = Assert.Single(GitLog.Parse(output));
         Assert.Equal("Only a subject", commit.Subject);
@@ -221,8 +224,9 @@ public sealed class GitLogTests
         // real commit's files (found in review, 2026-09-08).
         var output = Captured(
             "<RS>0123456789abcdef0123456789abcdef01234567<NUL>0123456<NUL>Ada<NUL>ada@example.test"
-            + "<NUL>2026-09-01T09:15:00+01:00<NUL>Control characters<NUL>before-us<US>after-us\n"
-            + "before-rs<RS>after-rs\n<NUL>fedcba9876543210fedcba9876543210fedcba98<US>\n\nM<TAB>Ledger.bas\n");
+                + "<NUL>2026-09-01T09:15:00+01:00<NUL>Control characters<NUL>before-us<US>after-us\n"
+                + "before-rs<RS>after-rs\n<NUL>fedcba9876543210fedcba9876543210fedcba98<US>\n\nM<TAB>Ledger.bas\n"
+        );
 
         var commit = Assert.Single(GitLog.Parse(output));
         Assert.Equal("Control characters", commit.Subject);

@@ -117,8 +117,7 @@ public class ProductSettingsTests
     [Fact]
     public void AnOldFileAskingForTabsIsReadWithoutThem()
     {
-        var settings = ProductSettings.Parse(
-            "{ \"format.useTabs\": true, \"format.indentSize\": 2 }");
+        var settings = ProductSettings.Parse("{ \"format.useTabs\": true, \"format.indentSize\": 2 }");
 
         Assert.Equal(2, settings.FormatIndentSize);
     }
@@ -134,8 +133,7 @@ public class ProductSettingsTests
     [Fact]
     public void AnOldFileAskingForPlainKeywordsIsReadWithoutThem()
     {
-        var settings = ProductSettings.Parse(
-            "{ \"format.canonicalKeywords\": false, \"format.indentSize\": 3 }");
+        var settings = ProductSettings.Parse("{ \"format.canonicalKeywords\": false, \"format.indentSize\": 3 }");
 
         Assert.Equal(3, settings.FormatIndentSize);
     }
@@ -216,10 +214,8 @@ public class ProductSettingsTests
     [InlineData("   ")]
     [InlineData("not json at all")]
     [InlineData("{ \"editor.blockLayout\": 17 }")]
-    public void AnythingUnreadableReadsAsTheDefaults(string? json)
-    {
+    public void AnythingUnreadableReadsAsTheDefaults(string? json) =>
         Assert.Equal(ProductSettings.Default, ProductSettings.Parse(json));
-    }
 
     [Fact]
     public void ValuesRoundTripThroughTheFileText()
@@ -228,7 +224,7 @@ public class ProductSettingsTests
         {
             BlockLayout = "compact",
             ContinueCommentOnNewline = false,
-            MirrorCommentSpacing = false,
+            MirrorCommentSpacing = false
         };
 
         Assert.Equal(settings, ProductSettings.Parse(settings.ToJson()));
@@ -246,7 +242,8 @@ public class ProductSettingsTests
     public void UnknownKeysAreToleratedAndKnownOnesStillRead()
     {
         var settings = ProductSettings.Parse(
-            "{ \"someday.newSetting\": true, \"editor.continueCommentOnNewline\": false }");
+            "{ \"someday.newSetting\": true, \"editor.continueCommentOnNewline\": false }"
+        );
 
         Assert.False(settings.ContinueCommentOnNewline);
         Assert.Equal("comfy", settings.BlockLayout);
@@ -257,25 +254,19 @@ public class ProductSettingsTests
     {
         var settings = new ProductSettings
         {
-            IgnoredProjects =
-            [
+            IgnoredProjects = [
                 "  C:/Program Files/Microsoft Office/Library/Analysis/FUNCRES.XLAM  ",
-                "c:\\program files\\microsoft office\\library\\analysis\\funcres.xlam",
-                "",
-                "   ",
-                "Book2.xlsm",
-            ],
+                "c:\\program files\\microsoft office\\library\\analysis\\funcres.xlam", "", "   ", "Book2.xlsm"
+            ]
         };
 
         var roundTripped = ProductSettings.Parse(settings.ToJson());
 
         Assert.NotNull(roundTripped.IgnoredProjects);
         Assert.Equal(
-            [
-                "Book2.xlsm",
-                "C:\\Program Files\\Microsoft Office\\Library\\Analysis\\FUNCRES.XLAM",
-            ],
-            roundTripped.IgnoredProjects);
+            ["Book2.xlsm", "C:\\Program Files\\Microsoft Office\\Library\\Analysis\\FUNCRES.XLAM"],
+            roundTripped.IgnoredProjects
+        );
     }
 
     [Fact]
@@ -283,12 +274,7 @@ public class ProductSettingsTests
     {
         var settings = new ProductSettings
         {
-            IgnoredProjects =
-            [
-                @"C:\AddIns\CustomTools.xlam",
-                "FUNCRES.XLAM",
-                "UnsavedBook",
-            ],
+            IgnoredProjects = [@"C:\AddIns\CustomTools.xlam", "FUNCRES.XLAM", "UnsavedBook"]
         }.Normalized();
 
         Assert.True(settings.IsProjectIgnored(@"c:\addins\customtools.xlam", "CustomTools.xlam", "CustomTools"));
@@ -322,7 +308,8 @@ public class ProductSettingsTests
     public void LanguageNormalizesRegionalTagsAndPreservesUnsetDefault(
         string raw,
         string expectedStored,
-        string expectedEffective)
+        string expectedEffective
+    )
     {
         var settings = ProductSettings.Parse($"{{ \"language\": \"{raw}\" }}");
 
@@ -342,11 +329,9 @@ public class ProductSettingsTests
         Assert.Equal("", nullLanguage.Language);
         Assert.Equal("en", nullLanguage.EffectiveLanguage);
 
-        string[] expectedOrder =
-        [
-            "bn", "arz", "en", "fr", "de", "ha", "he", "hi",
-            "id", "it", "ja", "ko", "zh-cn", "zh-tw", "mr", "pcm",
-            "pt-br", "ru", "es", "ar", "sw", "te", "ur", "vi",
+        string[] expectedOrder = [
+            "bn", "arz", "en", "fr", "de", "ha", "he", "hi", "id", "it", "ja", "ko", "zh-cn", "zh-tw", "mr", "pcm",
+            "pt-br", "ru", "es", "ar", "sw", "te", "ur", "vi"
         ];
 
         Assert.Equal(expectedOrder, ProductSettings.SupportedLanguages);
@@ -356,7 +341,7 @@ public class ProductSettingsTests
             var json = new ProductSettings
             {
                 Language = code,
-                LanguageWelcomeDismissed = true,
+                LanguageWelcomeDismissed = true
             }.ToJson();
             Assert.DoesNotContain("EffectiveLanguage", json, StringComparison.OrdinalIgnoreCase);
 
@@ -378,8 +363,10 @@ public class ProductSettingsTests
 
         Assert.Equal("JetBrains Mono", ProductSettings.NormalizeFontFamily("  \"JetBrains Mono\";{}\r\n  "));
         Assert.Equal(string.Empty, ProductSettings.NormalizeFontFamily("   \"';{}\r\n\t  "));
-        Assert.Equal(ProductSettings.MaximumFontFamilyLength,
-            ProductSettings.NormalizeFontFamily(new string('A', 200)).Length);
+        Assert.Equal(
+            ProductSettings.MaximumFontFamilyLength,
+            ProductSettings.NormalizeFontFamily(new string('A', 200)).Length
+        );
     }
 
     [Fact]
@@ -390,29 +377,25 @@ public class ProductSettingsTests
 
         var settings = new ProductSettings
         {
-            ToolbarPinnedCommands =
-            [
-                "  editor.action.addCommentLine  ",
-                "editor.action.removeCommentLine",
-                "editor.action.addCommentLine",
-                "",
-                "bad id with spaces",
-                "save",
+            ToolbarPinnedCommands = [
+                "  editor.action.addCommentLine  ", "editor.action.removeCommentLine", "editor.action.addCommentLine",
+                "", "bad id with spaces", "save"
             ],
             EditorKeybindings = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["editor.action.addCommentLine"] = "  Ctrl+Alt+C\r\n ",
                 ["save"] = "",
                 [" bad key "] = "Ctrl+K",
-                ["compile"] = "Ctrl+Shift+B",
-            },
+                ["compile"] = "Ctrl+Shift+B"
+            }
         };
 
         var roundTripped = ProductSettings.Parse(settings.ToJson());
 
         Assert.Equal(
             ["editor.action.addCommentLine", "editor.action.removeCommentLine", "save"],
-            roundTripped.ToolbarPinnedCommands);
+            roundTripped.ToolbarPinnedCommands
+        );
         Assert.NotNull(roundTripped.EditorKeybindings);
         Assert.Equal(3, roundTripped.EditorKeybindings!.Count);
         Assert.Equal("Ctrl+Shift+B", roundTripped.EditorKeybindings["compile"]);

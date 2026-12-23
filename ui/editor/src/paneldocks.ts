@@ -27,7 +27,14 @@ import {
   type TreeNode,
   type TreeSplit,
 } from "./docktree.js";
-import { ALL_ZONES, DragCompass, EDGE_ZONES, STRIP_DRAG_REACH, zoneRect, type DropZone } from "./dragcompass.js";
+import {
+  ALL_ZONES,
+  DragCompass,
+  EDGE_ZONES,
+  STRIP_DRAG_REACH,
+  zoneRect,
+  type DropZone,
+} from "./dragcompass.js";
 import { showContextMenu } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { installSplitterDrag } from "./livedrag.js";
@@ -88,7 +95,11 @@ function defaultLayout(): Record<DockSide, Node | null> {
     },
     right: null,
     top: null,
-    bottom: { kind: "group", tabs: ["problems", "immediate", "locals", "watch"], active: "problems" },
+    bottom: {
+      kind: "group",
+      tabs: ["problems", "immediate", "locals", "watch"],
+      active: "problems",
+    },
   };
 }
 
@@ -131,7 +142,15 @@ export class PanelDocks {
   private readonly handlers: PanelDockHandlers;
 
   /** Rendered strip/body hosts per group, rebuilt with the layout, indexed by side+path. */
-  private groupHosts: { side: DockSide; path: number[]; group: Group; head: HTMLElement; strip: HTMLElement; body: HTMLElement; scroller: EdgeScroll }[] = [];
+  private groupHosts: {
+    side: DockSide;
+    path: number[];
+    group: Group;
+    head: HTMLElement;
+    strip: HTMLElement;
+    body: HTMLElement;
+    scroller: EdgeScroll;
+  }[] = [];
 
   /** Each group's tab strip edges, replaced on every render with the strips they sit beside. */
   private tabScrollers: EdgeScroll[] = [];
@@ -183,8 +202,9 @@ export class PanelDocks {
     }
 
     this.layout = this.load() ?? defaultLayout();
-    try { this.pruneUnknown(); }
-    catch {
+    try {
+      this.pruneUnknown();
+    } catch {
       this.closed = new Set();
       this.sizes = { ...DEFAULT_SIZES };
       this.layout = defaultLayout();
@@ -194,15 +214,16 @@ export class PanelDocks {
       this.installDockSplitter(side);
     }
     this.render();
-    watchUiPreference("paneLayout", raw => {
+    watchUiPreference("paneLayout", (raw) => {
       const previouslyVisible = new Set(
         [...this.seats.keys()].filter((name) => this.isVisible(name)),
       );
       this.closed = new Set();
       this.sizes = { ...DEFAULT_SIZES };
       this.layout = this.load(raw) ?? defaultLayout();
-      try { this.pruneUnknown(); }
-      catch {
+      try {
+        this.pruneUnknown();
+      } catch {
         this.closed = new Set();
         this.sizes = { ...DEFAULT_SIZES };
         this.layout = defaultLayout();
@@ -231,7 +252,10 @@ export class PanelDocks {
       const badge = seat.tab.querySelector<HTMLElement>(".tab-badge");
       if (badge) {
         seat.tab.replaceChildren(document.createTextNode(title), badge);
-        seat.tab.setAttribute("aria-label", uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }));
+        seat.tab.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }),
+        );
       } else {
         seat.tab.textContent = title;
         seat.tab.setAttribute("aria-label", title);
@@ -395,7 +419,11 @@ export class PanelDocks {
       if (node.kind === "group") {
         const tabs = node.tabs.filter((tab) => known.has(tab) && !placed.has(tab));
         tabs.forEach((tab) => placed.add(tab));
-        return { kind: "group", tabs, active: tabs.includes(node.active) ? node.active : tabs[0] ?? "" };
+        return {
+          kind: "group",
+          tabs,
+          active: tabs.includes(node.active) ? node.active : (tabs[0] ?? ""),
+        };
       }
       return { ...node, children: node.children.map((child) => filterTabs(child)!) };
     };
@@ -478,11 +506,14 @@ export class PanelDocks {
 
   private persist(): void {
     try {
-      writeUiPreference("paneLayout", JSON.stringify({
-        sides: this.layout,
-        sizes: this.sizes,
-        closed: [...this.closed],
-      }));
+      writeUiPreference(
+        "paneLayout",
+        JSON.stringify({
+          sides: this.layout,
+          sizes: this.sizes,
+          closed: [...this.closed],
+        }),
+      );
     } catch (error) {
       // Storage can be full or off. The arrangement simply will not survive the reload, which is
       // survivable -- but silently, and "my layout keeps resetting" is then a mystery with nothing
@@ -490,7 +521,10 @@ export class PanelDocks {
       // console with the same line.
       if (!this.warnedAboutStorage) {
         this.warnedAboutStorage = true;
-        console.warn("[xlide] the pane arrangement could not be saved; it will not survive a reload", error);
+        console.warn(
+          "[xlide] the pane arrangement could not be saved; it will not survive a reload",
+          error,
+        );
       }
     }
   }
@@ -569,6 +603,7 @@ export class PanelDocks {
 
     const container = document.createElement("div");
     container.className = `dock-split split-${node.direction}`;
+    container.dataset.sf = `xl-dock-split ${node.direction}`;
 
     node.children.forEach((child, index) => {
       if (index > 0) {
@@ -576,6 +611,7 @@ export class PanelDocks {
       }
       const cell = document.createElement("div");
       cell.className = "dock-cell";
+      cell.dataset.sf = "xl-dock-cell";
       cell.style.flex = `${node.sizes[index] ?? 1} 1 0`;
       cell.appendChild(this.buildNode(side, child, [...path, index]));
       container.appendChild(cell);
@@ -587,16 +623,20 @@ export class PanelDocks {
   private buildGroup(side: DockSide, group: Group, path: number[]): HTMLElement {
     const root = document.createElement("div");
     root.className = "dock-group";
+    root.dataset.sf = "xl-dock-group";
 
     const head = document.createElement("div");
     head.className = "dock-head";
+    head.dataset.sf = "@head";
 
     const strip = document.createElement("div");
     strip.className = "dock-tabs";
+    strip.dataset.sf = "@tabs";
     strip.setAttribute("role", "tablist");
 
     const body = document.createElement("div");
     body.className = "dock-body";
+    body.dataset.sf = "@body";
 
     for (const name of group.tabs) {
       const seat = this.seats.get(name);
@@ -643,7 +683,12 @@ export class PanelDocks {
     const close = existing ?? document.createElement("button");
     if (!existing) {
       close.type = "button";
-      close.className = "dock-close codicon codicon-close";
+      close.className = "dock-close";
+      close.dataset.sf = "@close";
+      const glyph = document.createElement("span");
+      glyph.className = "codicon codicon-close";
+      glyph.setAttribute("aria-hidden", "true");
+      close.appendChild(glyph);
       head.appendChild(close);
     }
     const closeLabel = uiT("ui.vbide.pane.closeNamed", { title: shown.title });
@@ -652,7 +697,10 @@ export class PanelDocks {
     close.onclick = () => this.close(shown.name);
   }
 
-  private activateTabInPlace(host: { group: Group; head: HTMLElement; strip: HTMLElement; scroller: EdgeScroll }, name: string): void {
+  private activateTabInPlace(
+    host: { group: Group; head: HTMLElement; strip: HTMLElement; scroller: EdgeScroll },
+    name: string,
+  ): void {
     const { group, head, strip, scroller } = host;
     if (group.active === name) {
       return;
@@ -696,7 +744,15 @@ export class PanelDocks {
 
   /* ------------------------------------------------------------------ interaction */
 
-  private installStrip(host: { side: DockSide; path: number[]; group: Group; head: HTMLElement; strip: HTMLElement; body: HTMLElement; scroller: EdgeScroll }): void {
+  private installStrip(host: {
+    side: DockSide;
+    path: number[];
+    group: Group;
+    head: HTMLElement;
+    strip: HTMLElement;
+    body: HTMLElement;
+    scroller: EdgeScroll;
+  }): void {
     const { group, strip } = host;
     strip.addEventListener("click", (event) => {
       const tab = (event.target as HTMLElement).closest(".panel-tab") as HTMLElement | null;
@@ -735,7 +791,9 @@ export class PanelDocks {
       }
       event.preventDefault();
       const seat = this.seats.get(name);
-      const closableOthers = group.tabs.filter((other) => other !== name && !this.seats.get(other)?.permanent);
+      const closableOthers = group.tabs.filter(
+        (other) => other !== name && !this.seats.get(other)?.permanent,
+      );
       showContextMenu(event.clientX, event.clientY, [
         {
           label: uiT("ui.vbide.pane.closeNamed", { title: seat?.title ?? name }),
@@ -801,8 +859,7 @@ export class PanelDocks {
       target = null;
 
       const inside = (box: DOMRect): boolean =>
-        clientX >= box.left && clientX <= box.right
-        && clientY >= box.top && clientY <= box.bottom;
+        clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
 
       /*
        * THE SMALLEST BODY UNDER THE POINTER WINS, not the first one found.
@@ -830,11 +887,15 @@ export class PanelDocks {
       // body layout reads.
       for (const host of this.groupHosts) {
         const stripBox = host.strip.getBoundingClientRect();
-        if (clientX >= stripBox.left && clientX <= stripBox.right
-          && clientY >= stripBox.top - STRIP_DRAG_REACH
-          && clientY <= stripBox.bottom + STRIP_DRAG_REACH) {
-          const otherTabs = [...host.strip.querySelectorAll<HTMLElement>(".panel-tab")]
-            .filter((one) => one !== tab);
+        if (
+          clientX >= stripBox.left &&
+          clientX <= stripBox.right &&
+          clientY >= stripBox.top - STRIP_DRAG_REACH &&
+          clientY <= stripBox.bottom + STRIP_DRAG_REACH
+        ) {
+          const otherTabs = [...host.strip.querySelectorAll<HTMLElement>(".panel-tab")].filter(
+            (one) => one !== tab,
+          );
           const index = this.tabIndexAt(host.strip, clientX, name, otherTabs);
           const before = otherTabs[index] ?? null;
           target = { kind: "strip", side: host.side, path: host.path, index };
@@ -858,8 +919,9 @@ export class PanelDocks {
       const overlapping = this.groupHosts
         .map((host) => ({ host, box: host.body.getBoundingClientRect() }))
         .filter((candidate) => inside(candidate.box))
-        .sort((left, right) =>
-          (left.box.width * left.box.height) - (right.box.width * right.box.height));
+        .sort(
+          (left, right) => left.box.width * left.box.height - right.box.width * right.box.height,
+        );
 
       const hovered = overlapping[0];
 
@@ -872,9 +934,7 @@ export class PanelDocks {
         // Only what the group can honour: over the pane's OWN group, centre is where it
         // already is, and a split is impossible when it is the only tab there - a zone
         // that does nothing is a promise the drop cannot keep.
-        const allowed = host.group !== from ? ALL_ZONES
-          : from.tabs.length > 1 ? EDGE_ZONES
-          : [];
+        const allowed = host.group !== from ? ALL_ZONES : from.tabs.length > 1 ? EDGE_ZONES : [];
 
         const zone = compass.over(box, clientX, clientY, allowed);
         target = zone ? { kind: "group", side: host.side, path: host.path, zone } : null;
@@ -889,9 +949,10 @@ export class PanelDocks {
       const area = this.editorRegion();
       if (area.width > 0 && area.height > 0 && inside(area)) {
         const zone = compass.over(area, clientX, clientY, EDGE_ZONES);
-        const dockRect = zone && zone !== "center" && this.layout[zone]
-          ? this.dockElements[zone].getBoundingClientRect()
-          : null;
+        const dockRect =
+          zone && zone !== "center" && this.layout[zone]
+            ? this.dockElements[zone].getBoundingClientRect()
+            : null;
         target = zone && zone !== "center" ? { kind: "side", side: zone, separate: true } : null;
 
         if (!zone || zone === "center") {
@@ -919,7 +980,11 @@ export class PanelDocks {
         end(new PointerEvent("pointercancel", { pointerId }));
         return;
       }
-      if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
+      if (
+        !moved &&
+        Math.abs(during.clientX - startX) < 5 &&
+        Math.abs(during.clientY - startY) < 5
+      ) {
         return;
       }
 
@@ -1007,8 +1072,11 @@ export class PanelDocks {
     dragging: string,
     prequeriedTabs?: readonly HTMLElement[],
   ): number {
-    const candidates = prequeriedTabs
-      ?? [...strip.querySelectorAll<HTMLElement>(".panel-tab")].filter((tab) => tab.dataset.panel !== dragging);
+    const candidates =
+      prequeriedTabs ??
+      [...strip.querySelectorAll<HTMLElement>(".panel-tab")].filter(
+        (tab) => tab.dataset.panel !== dragging,
+      );
     const midpoints = candidates.map((tab) => {
       const box = tab.getBoundingClientRect();
       return box.left + box.width / 2;
@@ -1042,14 +1110,21 @@ export class PanelDocks {
   }
 
   private dropPane(name: string, from: Group, target: DropTarget): void {
-    const sourceSide = this.groupHosts.find(host => host.group === from)?.side;
+    const sourceSide = this.groupHosts.find((host) => host.group === from)?.side;
     const addsGroup = sourceSide !== target.side || from.tabs.length > 1;
-    if (target.kind === "side" && target.separate && sourceSide === target.side && from.tabs.length === 1) {
+    if (
+      target.kind === "side" &&
+      target.separate &&
+      sourceSide === target.side &&
+      from.tabs.length === 1
+    ) {
       const root = this.layout[target.side];
       const direction = target.side === "left" || target.side === "right" ? "row" : "column";
       const first = target.side === "right" || target.side === "bottom";
-      const adjacent = root?.kind === "split" && root.direction === direction
-        ? root.children[first ? 0 : root.children.length - 1] : root;
+      const adjacent =
+        root?.kind === "split" && root.direction === direction
+          ? root.children[first ? 0 : root.children.length - 1]
+          : root;
       if (adjacent === from) {
         this.render();
         return;
@@ -1079,7 +1154,11 @@ export class PanelDocks {
         this.layout[target.side] = { kind: "group", tabs: [name], active: name };
       } else if (target.separate) {
         const innerEdge = { left: "right", right: "left", top: "bottom", bottom: "top" } as const;
-        this.layout[target.side] = splitAtEdge(existing, innerEdge[target.side], { kind: "group", tabs: [name], active: name });
+        this.layout[target.side] = splitAtEdge(existing, innerEdge[target.side], {
+          kind: "group",
+          tabs: [name],
+          active: name,
+        });
         // Keep room for the existing panes as the extra group is introduced.
         if (addsGroup) {
           this.sizes[target.side] = Math.min(900, this.sizes[target.side] + MIN_PANE);
@@ -1095,7 +1174,11 @@ export class PanelDocks {
       const node = landing;
       if (!node || node.kind !== "group" || !this.holdsGroup(target.side, node)) {
         // The group itself went with the removal (it was the pane's own); land on the side.
-        this.dropPane(name, { kind: "group", tabs: [name], active: name }, { kind: "side", side: target.side });
+        this.dropPane(
+          name,
+          { kind: "group", tabs: [name], active: name },
+          { kind: "side", side: target.side },
+        );
         return;
       }
 
@@ -1112,7 +1195,11 @@ export class PanelDocks {
         }
         node.active = name;
       } else {
-        this.splitGroup(target.side, node, target.zone, { kind: "group", tabs: [name], active: name });
+        this.splitGroup(target.side, node, target.zone, {
+          kind: "group",
+          tabs: [name],
+          active: name,
+        });
       }
     }
 
@@ -1134,8 +1221,8 @@ export class PanelDocks {
 
   /** Whether a side's tree still holds this very group. */
   private holdsGroup(side: DockSide, group: Group): boolean {
-    const within = (node: Node | null): boolean => node === group
-      || (node?.kind === "split" && node.children.some(within));
+    const within = (node: Node | null): boolean =>
+      node === group || (node?.kind === "split" && node.children.some(within));
     return within(this.layout[side]);
   }
 
@@ -1152,7 +1239,12 @@ export class PanelDocks {
   }
 
   /** Splits a group within its section, putting the newcomer beside it where the zone said. */
-  private splitGroup(side: DockSide, of: Group, zone: "left" | "right" | "top" | "bottom", newcomer: Group): void {
+  private splitGroup(
+    side: DockSide,
+    of: Group,
+    zone: "left" | "right" | "top" | "bottom",
+    newcomer: Group,
+  ): void {
     this.layout[side] = splitBeside(this.layout[side], of, zone, newcomer);
   }
 
@@ -1188,8 +1280,16 @@ export class PanelDocks {
 
     splitter.addEventListener("keydown", (event) => {
       const step = horizontal
-        ? event.key === "ArrowUp" ? -KEYBOARD_STEP : event.key === "ArrowDown" ? KEYBOARD_STEP : 0
-        : event.key === "ArrowLeft" ? -KEYBOARD_STEP : event.key === "ArrowRight" ? KEYBOARD_STEP : 0;
+        ? event.key === "ArrowUp"
+          ? -KEYBOARD_STEP
+          : event.key === "ArrowDown"
+            ? KEYBOARD_STEP
+            : 0
+        : event.key === "ArrowLeft"
+          ? -KEYBOARD_STEP
+          : event.key === "ArrowRight"
+            ? KEYBOARD_STEP
+            : 0;
       if (step !== 0) {
         event.preventDefault();
         apply(step);
@@ -1200,9 +1300,14 @@ export class PanelDocks {
   }
 
   /** The divider between two panes inside a section. */
-  private buildPaneSplitter(node: TreeSplit<string>, index: number, container: HTMLElement): HTMLElement {
+  private buildPaneSplitter(
+    node: TreeSplit<string>,
+    index: number,
+    container: HTMLElement,
+  ): HTMLElement {
     const splitter = document.createElement("div");
     splitter.className = `group-splitter dock-pane-splitter split-${node.direction}`;
+    splitter.dataset.sf = `xl-splitter ${node.direction === "row" ? "vertical" : "horizontal"} thin`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
     splitter.setAttribute("aria-label", uiT("ui.vbide.pane.resizePanesAria"));
@@ -1219,7 +1324,9 @@ export class PanelDocks {
       // while the tested one sat unused (2026-08-09).
       node.sizes = resizeAt(node.sizes, index, deltaPixels / total, MIN_PANE / total);
 
-      const cells = [...container.children].filter((child) => child.classList.contains("dock-cell")) as HTMLElement[];
+      const cells = [...container.children].filter((child) =>
+        child.classList.contains("dock-cell"),
+      ) as HTMLElement[];
       cells.forEach((cell, cellIndex) => {
         cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;
       });
@@ -1242,7 +1349,9 @@ export class PanelDocks {
       if (half > 0) {
         node.sizes[index - 1] = half;
         node.sizes[index] = half;
-        const cells = [...container.children].filter((child) => child.classList.contains("dock-cell")) as HTMLElement[];
+        const cells = [...container.children].filter((child) =>
+          child.classList.contains("dock-cell"),
+        ) as HTMLElement[];
         cells.forEach((cell, cellIndex) => {
           cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;
         });
@@ -1252,9 +1361,18 @@ export class PanelDocks {
     });
 
     splitter.addEventListener("keydown", (event) => {
-      const step = node.direction === "row"
-        ? event.key === "ArrowLeft" ? -KEYBOARD_STEP : event.key === "ArrowRight" ? KEYBOARD_STEP : 0
-        : event.key === "ArrowUp" ? -KEYBOARD_STEP : event.key === "ArrowDown" ? KEYBOARD_STEP : 0;
+      const step =
+        node.direction === "row"
+          ? event.key === "ArrowLeft"
+            ? -KEYBOARD_STEP
+            : event.key === "ArrowRight"
+              ? KEYBOARD_STEP
+              : 0
+          : event.key === "ArrowUp"
+            ? -KEYBOARD_STEP
+            : event.key === "ArrowDown"
+              ? KEYBOARD_STEP
+              : 0;
       if (step !== 0) {
         event.preventDefault();
         apply(step);

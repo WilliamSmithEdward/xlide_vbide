@@ -95,16 +95,22 @@ public static class TextEdits
             foreach (var edit in set)
             {
                 var tail = read - edit.End;
-                source.AsSpan(edit.End, tail).CopyTo(span[(write - tail)..]);
+                source
+                    .AsSpan(edit.End, tail)
+                    .CopyTo(span[(write - tail)..]);
                 write -= tail;
 
-                edit.Text.AsSpan().CopyTo(span[(write - edit.Text.Length)..]);
+                edit.Text
+                    .AsSpan()
+                    .CopyTo(span[(write - edit.Text.Length)..]);
                 write -= edit.Text.Length;
 
                 read = edit.Start;
             }
 
-            source.AsSpan(0, read).CopyTo(span[..read]);
+            source
+                .AsSpan(0, read)
+                .CopyTo(span[..read]);
         });
     }
 

@@ -1,0 +1,725 @@
+// Power Query 3-Pane Modal Shell, Toolbar, Tree & Preview Container (#513).
+
+@layer sf.utilities {
+  /* Full 3-Pane Power Query Modal shell (#pq-modal, .pq-modal-head, .pq-modal-body) migrated to
+  src/starfall/surfaces.sf.css (#513 Milestone 7). */
+  #pq-modal-backdrop:has(#pq-modal.pq-modal-maximized) {
+    padding: 6px;
+  }
+
+  .pq-modal-head.pq-head-stacked .pq-modal-title-wrap {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .pq-modal-head.pq-head-stacked .pq-modal-win-controls {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .pq-modal-head.pq-head-stacked .pq-modal-head-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+    padding-top: 2px;
+  }
+
+  .pq-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pq-modal-title-wrap .codicon-database {
+    flex: 0 0 auto;
+    color: $color.chart-green;
+    font-size: 16px;
+  }
+
+  .pq-modal-title-wrap .modal-title {
+    margin: 0;
+    flex: 0 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .pq-wb-select,
+  .pq-template-select {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+    color: $color.dropdown-fg;
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+    flex: 0 1 170px;
+    min-width: 105px;
+    max-width: 210px;
+    @include xl-truncate-rules();
+  }
+
+  .pq-wb-select:focus-visible,
+  .pq-template-select:focus-visible,
+  .pq-load-select:focus-visible,
+  .pq-preview-select:focus-visible {
+    outline: 2px solid $color.accent;
+    outline-offset: -1px;
+  }
+
+  .pq-modal-head-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pq-modal-head-actions .modal-button {
+    flex: 0 0 auto;
+    min-height: 28px;
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+
+  .pq-modal-win-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 2px;
+    padding-left: 8px;
+    border-left: 1px solid $color.border;
+    flex: 0 0 auto;
+  }
+
+  .pq-modal-win-controls .pq-icon-btn,
+  .pq-modal-win-controls .modal-close {
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+
+  .pq-inspector-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pq-modal-body.inspector-collapsed .pq-modal-inspector {
+    display: none;
+  }
+
+  @media (max-width: 960px) {
+    .pq-modal-body {
+      grid-template-columns: minmax(165px, 205px) minmax(0, 1fr);
+    }
+  }
+
+  .pq-resize-handle {
+    position: absolute;
+    z-index: 60;
+    touch-action: none;
+  }
+
+  #pq-modal.pq-modal-maximized .pq-resize-handle {
+    display: none;
+  }
+
+  .pq-resize-n {
+    top: 0;
+    left: 8px;
+    right: 8px;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  .pq-resize-s {
+    bottom: 0;
+    left: 8px;
+    right: 8px;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  .pq-resize-e {
+    top: 8px;
+    right: 0;
+    bottom: 8px;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  .pq-resize-w {
+    top: 8px;
+    left: 0;
+    bottom: 8px;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  .pq-resize-ne {
+    top: 0;
+    right: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nesw-resize;
+  }
+
+  .pq-resize-nw {
+    top: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nwse-resize;
+  }
+
+  .pq-resize-sw {
+    bottom: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nesw-resize;
+  }
+
+  .pq-resize-se {
+    bottom: 0;
+    right: 0;
+    width: 14px;
+    height: 14px;
+    cursor: nwse-resize;
+  }
+
+  .pq-resize-se::after {
+    content: "";
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid $color.muted;
+    border-bottom: 2px solid $color.muted;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .pq-resize-se:hover::after {
+    opacity: 1;
+  }
+
+  .pq-modal-sidebar {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid $color.border;
+    background: $color.surface;
+  }
+
+  .pq-pane-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color.muted;
+    min-width: 0;
+  }
+
+  .pq-count-pill {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: $radius.pill;
+    font-size: 11px;
+    background: $color.secondary;
+    color: $color.on-secondary;
+  }
+
+  .pq-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    margin-left: auto;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .pq-icon-btn:hover {
+    background: $color.toolbar-hover;
+  }
+
+  .pq-icon-btn:focus-visible {
+    outline: 2px solid $color.accent;
+    outline-offset: -1px;
+  }
+
+  .pq-search-input {
+    width: calc(100% - 16px);
+    margin: 0 8px 6px;
+    box-sizing: border-box;
+  }
+
+  .pq-tree-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px 0;
+  }
+
+  .pq-tree-group,
+  .pq-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 26px;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  .pq-tree-group {
+    font-weight: 600;
+    opacity: 0.9;
+  }
+
+  .pq-tree-group:hover,
+  .pq-tree-row:hover {
+    background: $color.hover;
+  }
+
+  .pq-tree-group:focus-visible,
+  .pq-tree-row:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .pq-tree-row.active {
+    background: $color.selection;
+    color: $color.on-selection;
+  }
+
+  .pq-tree-row.dirty .pq-tree-name {
+    color: $color.git-modified;
+  }
+
+  .pq-tree-row.active.dirty .pq-tree-name {
+    color: inherit;
+  }
+
+  .pq-tree-icon {
+    flex: 0 0 auto;
+  }
+
+  .pq-tree-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .pq-tree-badge {
+    flex: 0 0 auto;
+    font-size: 10px;
+    opacity: 0.72;
+    white-space: nowrap;
+  }
+
+  .pq-tree-err {
+    flex: 0 0 auto;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: $radius.pill;
+    background: $color.danger-bg;
+    color: #ffffff;
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .pq-tree-err.warn {
+    background: #7a4f00;
+    color: #ffffff;
+  }
+
+  .pq-tree-err.info {
+    background: #0052a3;
+    color: #ffffff;
+  }
+
+  .pq-sidebar-foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border-top: 1px solid $color.border;
+  }
+
+  .pq-mini-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: $color.secondary;
+    color: $color.on-secondary;
+    font-size: 11px;
+    cursor: pointer;
+    @include xl-truncate-rules();
+  }
+
+  .pq-mini-btn:hover {
+    background: $color.secondary-hover;
+  }
+
+  .pq-mini-btn:focus-visible {
+    @include xl-focus-ring-outer-rules();
+  }
+
+  .pq-mini-btn:disabled {
+    @include xl-disabled-rules();
+  }
+
+  .pq-mini-btn.danger:hover {
+    background: $color.error-border;
+    border-color: $color.error-border;
+    color: #ffffff;
+  }
+
+  .pq-modal-main {
+    position: relative;
+    z-index: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: $color.bg;
+    overflow: hidden;
+  }
+
+  .pq-meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid $color.border;
+    background: $color.surface-2;
+    flex: 0 0 auto;
+  }
+
+  .pq-meta-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pq-meta-field label {
+    font-size: 11px;
+    font-weight: 600;
+    color: $color.muted;
+    white-space: nowrap;
+  }
+
+  .pq-name-input {
+    flex: 0 1 175px;
+    min-width: 80px;
+    width: 175px;
+    max-width: 100%;
+  }
+
+  .pq-meta-desc {
+    flex: 1 1 200px;
+  }
+
+  .pq-meta-desc .modal-text-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .pq-rename-refs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .pq-editor-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 6px 14px;
+    border-bottom: 1px solid $color.border;
+    background: $color.surface-2;
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .pq-meta-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .pq-pill {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 2px 8px;
+    border-radius: $radius.pill;
+    font-size: 11px;
+    background: $color.secondary;
+    color: $color.on-secondary;
+    @include xl-truncate-rules();
+  }
+
+  .pq-pill.accent {
+    background: $color.primary;
+    color: $color.on-primary;
+  }
+
+  .pq-pill.muted {
+    opacity: 0.78;
+  }
+
+  .pq-delta-pill {
+    background: color-mix(in srgb, $color.chart-green 12%, $color.surface-2);
+    color: $color.text;
+    border: 1px solid color-mix(in srgb, $color.chart-green 55%, transparent);
+  }
+
+  .pq-stale-pill {
+    background: color-mix(in srgb, $color.warning 14%, $color.surface-2);
+    color: $color.text;
+    border: 1px solid $color.warning;
+    cursor: pointer;
+  }
+
+  .pq-stale-pill:hover {
+    background: color-mix(in srgb, $color.warning 24%, $color.surface-2);
+  }
+
+  .pq-stale-pill:focus-visible,
+  .pq-step-target-btn:focus-visible {
+    @include xl-focus-ring-outer-rules();
+  }
+
+  .pq-step-target-btn {
+    border: 0;
+    cursor: pointer;
+  }
+
+  .pq-step-target-btn:disabled {
+    cursor: default;
+  }
+
+  .pq-editor-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 0 0 auto;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .pq-editor-actions .modal-button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .pq-editor-stage {
+    position: relative;
+    flex: 1 1 220px;
+    min-height: 110px;
+    overflow: hidden;
+  }
+
+  .pq-monaco-host {
+    position: absolute;
+    inset: 0;
+  }
+
+  .pq-empty-editor {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 24px;
+    color: $color.muted;
+    text-align: center;
+    /* Empty pane explanation wraps intentionally. */
+    white-space: normal;
+  }
+
+  .pq-preview-splitter {
+    position: relative;
+    flex: 0 0 8px;
+    height: 8px;
+    cursor: row-resize;
+    background: $color.surface-2;
+    border-top: 1px solid $color.border;
+    user-select: none;
+  }
+
+  .pq-preview-splitter::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 32px;
+    height: 2px;
+    border-radius: 1px;
+    transform: translate(-50%, -50%);
+    background: $color.muted;
+    opacity: 0.65;
+  }
+
+  .pq-preview-splitter:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .pq-preview-splitter:hover::after,
+  .pq-preview-splitter:focus-visible::after {
+    background: $color.accent;
+    opacity: 1;
+  }
+
+  /* Live Data Preview Pane (embedded in modal + Code View drawer) */
+  .pq-preview-body.pq-grid-wrap-text .pq-grid tbody td:not(.pq-grid-rownum) {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: visible;
+    text-overflow: clip;
+    vertical-align: top;
+    max-width: 340px;
+  }
+
+  .pq-preview-body.pq-grid-wrap-text .pq-grid tbody td.pq-grid-rownum {
+    vertical-align: top;
+  }
+
+  .pq-preview-head-right .pq-icon-btn,
+  .pq-modal-head-actions .pq-icon-btn {
+    margin-left: 0;
+  }
+
+  .pq-icon-btn.active {
+    background: $color.option-active-bg;
+    color: $color.option-active-fg;
+  }
+
+  #pq-db-wizard-card {
+    width: min(540px, calc(100vw - 32px));
+    padding: 16px;
+  }
+
+  #pq-db-wizard-card .modal-head {
+    top: -16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: -16px -16px 0;
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid $color.widget-border;
+  }
+
+  #pq-db-wizard-card .modal-title {
+    margin: 0;
+  }
+
+  #pq-db-wizard-card .pq-template-select {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+  }
+
+  .pq-db-error {
+    color: $color.error;
+    font-size: 12px;
+  }
+
+  .pq-db-wizard-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .pq-db-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .pq-db-row[hidden] {
+    display: none;
+  }
+
+  .pq-db-row label {
+    font-size: 11px;
+    opacity: 0.85;
+  }
+
+  .pq-db-sql {
+    height: auto;
+    min-height: 64px;
+    padding: 6px 8px;
+    line-height: 1.4;
+    font-family: $font.code;
+    font-size: 12px;
+    resize: vertical;
+  }
+
+  .pq-db-preview {
+    margin: 4px 0 0;
+    padding: 8px 10px;
+    border: 1px solid $color.border;
+    border-radius: $radius.sm;
+    background: $color.bg;
+    font-family: $font.code;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+}
+
+@layer sf.overrides {
+  .pq-code-preview-drawer:has(> .pq-preview-pane.collapsed) {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .pq-code-preview-drawer.maximized {
+    height: 72%;
+    max-height: 72%;
+  }
+}

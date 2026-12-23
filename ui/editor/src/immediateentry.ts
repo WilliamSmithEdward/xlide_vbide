@@ -39,7 +39,11 @@ export class ImmediateEntry {
     private readonly onEscapeEmpty?: () => void,
     private readonly onToggleFocus?: () => void,
   ) {
-    this.model = monaco.editor.createModel("", VBA_LANGUAGE_ID, monaco.Uri.parse(`${IMMEDIATE_SCHEME}:/line`));
+    this.model = monaco.editor.createModel(
+      "",
+      VBA_LANGUAGE_ID,
+      monaco.Uri.parse(`${IMMEDIATE_SCHEME}:/line`),
+    );
     this.editor = monaco.editor.create(host, {
       model: this.model,
       automaticLayout: true,
@@ -119,29 +123,45 @@ export class ImmediateEntry {
     this.editor.createContextKey("xlideImmediateEntry", true);
     const here = "xlideImmediateEntry && editorTextFocus";
     const listClosed = `${here} && !suggestWidgetVisible && !parameterHintsVisible`;
-    this.editor.addCommand(monaco.KeyCode.Enter, () => this.submit(), `${here} && !suggestWidgetVisible`);
+    this.editor.addCommand(
+      monaco.KeyCode.Enter,
+      () => this.submit(),
+      `${here} && !suggestWidgetVisible`,
+    );
     this.editor.addCommand(monaco.KeyCode.UpArrow, () => this.walk(-1), listClosed);
     this.editor.addCommand(monaco.KeyCode.DownArrow, () => this.walk(1), listClosed);
-    this.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, () => {
-      this.onClear?.();
-    }, here);
-    this.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG, () => {
-      this.onToggleFocus?.();
-    }, here);
-    this.editor.addCommand(monaco.KeyCode.Escape, () => {
-      if (this.model.getValue().length === 0) {
-        this.onEscapeEmpty?.();
-        return;
-      }
-      this.draft = "";
-      this.historyIndex = this.history.length;
-      this.programmaticEdit = true;
-      try {
-        this.model.setValue("");
-      } finally {
-        this.programmaticEdit = false;
-      }
-    }, listClosed);
+    this.editor.addCommand(
+      monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK,
+      () => {
+        this.onClear?.();
+      },
+      here,
+    );
+    this.editor.addCommand(
+      monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG,
+      () => {
+        this.onToggleFocus?.();
+      },
+      here,
+    );
+    this.editor.addCommand(
+      monaco.KeyCode.Escape,
+      () => {
+        if (this.model.getValue().length === 0) {
+          this.onEscapeEmpty?.();
+          return;
+        }
+        this.draft = "";
+        this.historyIndex = this.history.length;
+        this.programmaticEdit = true;
+        try {
+          this.model.setValue("");
+        } finally {
+          this.programmaticEdit = false;
+        }
+      },
+      listClosed,
+    );
   }
 
   private draft = "";
@@ -213,6 +233,10 @@ export class ImmediateEntry {
       this.draft = this.model.getValue();
     }
     this.historyIndex = Math.min(this.history.length, Math.max(0, this.historyIndex + step));
-    this.setValue(this.historyIndex === this.history.length ? this.draft : (this.history[this.historyIndex] ?? ""));
+    this.setValue(
+      this.historyIndex === this.history.length
+        ? this.draft
+        : (this.history[this.historyIndex] ?? ""),
+    );
   }
 }

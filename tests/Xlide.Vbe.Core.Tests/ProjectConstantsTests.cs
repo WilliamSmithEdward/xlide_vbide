@@ -29,6 +29,7 @@ public class ProjectConstantsTests
         }
 
         var neighbour = Path.GetDirectoryName(root);
+
         if (neighbour is null)
         {
             return null;
@@ -48,6 +49,7 @@ public class ProjectConstantsTests
         {
             Assert.Null(SavedModules.For(scratch)?.ConditionalConstants);
         }
+
         finally
         {
             File.Delete(scratch);

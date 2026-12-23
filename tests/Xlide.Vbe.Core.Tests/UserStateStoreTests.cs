@@ -7,19 +7,32 @@ namespace Xlide.Vbe.Core.Tests;
 
 public sealed class UserStateStoreTests : IDisposable
 {
-    private readonly string _temporary = Path.Combine(Path.GetTempPath(), "xlide-preferences-" + Guid.NewGuid().ToString("N"));
+    private readonly string _temporary = Path.Combine(
+        Path.GetTempPath(),
+        "xlide-preferences-"
+            + Guid
+                .NewGuid()
+                .ToString("N")
+    );
 
     [Fact]
     public void ExistingSettingsKeepTheirPathAndUnknownFields()
     {
         var store = new UserStateStore(_temporary);
         Directory.CreateDirectory(store.Root);
-        File.WriteAllText(store.PathFor(UserStateStore.SettingsFile), "{\"format.indentSize\":2,\"future.choice\":true}");
+        File.WriteAllText(
+            store.PathFor(UserStateStore.SettingsFile),
+            "{\"format.indentSize\":2,\"future.choice\":true}"
+        );
         var before = ProductSettings.Parse(store.Read(UserStateStore.SettingsFile));
         var after = before with { ContinueCommentOnNewline = false };
         var merged = store.ApplyChanges(UserStateStore.SettingsFile, before.ToJson(), after.ToJson());
         using var document = JsonDocument.Parse(merged);
-        Assert.True(document.RootElement.GetProperty("future.choice").GetBoolean());
+        Assert.True(
+            document.RootElement
+                .GetProperty("future.choice")
+                .GetBoolean()
+        );
         Assert.Equal(2, ProductSettings.Parse(merged).FormatIndentSize);
         Assert.EndsWith(Path.Combine("xlide_vbide", "settings.json"), store.PathFor(UserStateStore.SettingsFile));
     }
@@ -30,8 +43,16 @@ public sealed class UserStateStoreTests : IDisposable
         var excel = new UserStateStore(_temporary);
         var word = new UserStateStore(_temporary);
         var original = ProductSettings.Default;
-        excel.ApplyChanges(UserStateStore.SettingsFile, original.ToJson(), (original with { FormatIndentSize = 2 }).ToJson());
-        word.ApplyChanges(UserStateStore.SettingsFile, original.ToJson(), (original with { DesignerGridSize = 12 }).ToJson());
+        excel.ApplyChanges(
+            UserStateStore.SettingsFile,
+            original.ToJson(),
+            (original with { FormatIndentSize = 2 }).ToJson()
+        );
+        word.ApplyChanges(
+            UserStateStore.SettingsFile,
+            original.ToJson(),
+            (original with { DesignerGridSize = 12 }).ToJson()
+        );
         var settings = ProductSettings.Parse(excel.Read(UserStateStore.SettingsFile));
         Assert.Equal(2, settings.FormatIndentSize);
         Assert.Equal(12, settings.DesignerGridSize);
@@ -45,7 +66,11 @@ public sealed class UserStateStoreTests : IDisposable
         store.ApplyChanges(UserStateStore.SettingsFile, "{}", original);
         store.ApplyChanges(UserStateStore.SettingsFile, original, "{\"overrides\":{\"two\":\"warning\"}}");
         using var document = JsonDocument.Parse(store.Read(UserStateStore.SettingsFile));
-        Assert.False(document.RootElement.GetProperty("overrides").TryGetProperty("one", out _));
+        Assert.False(
+            document.RootElement
+                .GetProperty("overrides")
+                .TryGetProperty("one", out _)
+        );
     }
 
     [Fact]
@@ -58,11 +83,17 @@ public sealed class UserStateStoreTests : IDisposable
         excel.ApplyChanges(
             UserStateStore.SettingsFile,
             initial.ToJson(),
-            (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-a"] = "off" } }).Normalized().ToJson());
+            (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-a"] = "off" } })
+                .Normalized()
+                .ToJson()
+        );
         word.ApplyChanges(
             UserStateStore.SettingsFile,
             initial.ToJson(),
-            (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-b"] = "warning" } }).Normalized().ToJson());
+            (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-b"] = "warning" } })
+                .Normalized()
+                .ToJson()
+        );
 
         var merged = ProductSettings.Parse(excel.Read(UserStateStore.SettingsFile));
         Assert.NotNull(merged.AnalysisRuleSeverityOverrides);
@@ -71,11 +102,17 @@ public sealed class UserStateStoreTests : IDisposable
 
         // Now Excel clears rule-a (its stale snapshot had only rule-a -> after serializes as null),
         // while Word's rule-b must survive.
-        var staleWithA = (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-a"] = "off" } }).Normalized();
+        var staleWithA = (initial with
+        {
+            AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-a"] = "off" }
+        }).Normalized();
         excel.ApplyChanges(
             UserStateStore.SettingsFile,
             staleWithA.ToJson(),
-            (staleWithA with { AnalysisRuleSeverityOverrides = null }).Normalized().ToJson());
+            (staleWithA with { AnalysisRuleSeverityOverrides = null })
+                .Normalized()
+                .ToJson()
+        );
 
         var afterClearA = ProductSettings.Parse(excel.Read(UserStateStore.SettingsFile));
         Assert.NotNull(afterClearA.AnalysisRuleSeverityOverrides);
@@ -86,17 +123,36 @@ public sealed class UserStateStoreTests : IDisposable
         word.ApplyChanges(
             UserStateStore.SettingsFile,
             afterClearA.ToJson(),
-            (afterClearA with { AnalysisRuleSeverityOverrides = null }).Normalized().ToJson());
+            (afterClearA with { AnalysisRuleSeverityOverrides = null })
+                .Normalized()
+                .ToJson()
+        );
         Assert.Null(ProductSettings.Parse(word.Read(UserStateStore.SettingsFile)).AnalysisRuleSeverityOverrides);
     }
 
     [Fact]
     public async Task ConcurrentHostsKeepEachOthersUiValues()
     {
-        await Task.WhenAll(Enumerable.Range(0, 20).Select(index => Task.Run(() =>
-            new UserStateStore(_temporary).WriteValue(UserStateStore.UiFile, "pane" + index, "{\"width\":200}"))));
+        await Task.WhenAll(
+            Enumerable
+                .Range(0, 20)
+                .Select(
+                    index => Task.Run(
+                        () => new UserStateStore(_temporary).WriteValue(
+                            UserStateStore.UiFile,
+                            "pane" + index,
+                            "{\"width\":200}"
+                        )
+                    )
+                )
+        );
         using var document = JsonDocument.Parse(new UserStateStore(_temporary).Read(UserStateStore.UiFile));
-        Assert.Equal(20, document.RootElement.EnumerateObject().Count());
+        Assert.Equal(
+            20,
+            document.RootElement
+                .EnumerateObject()
+                .Count()
+        );
         Assert.Empty(Directory.GetFiles(new UserStateStore(_temporary).Root, "*.tmp"));
     }
 
@@ -139,7 +195,12 @@ public sealed class UserStateStoreTests : IDisposable
         Assert.Null(store.ReadValue(UserStateStore.UiFile, "paneLayout"));
         store.WriteValue(UserStateStore.UiFile, "paneLayout", "{\"dock\":\"left\"}");
         using var saved = JsonDocument.Parse(store.ReadValue(UserStateStore.UiFile, "paneLayout")!);
-        Assert.Equal("left", saved.RootElement.GetProperty("dock").GetString());
+        Assert.Equal(
+            "left",
+            saved.RootElement
+                .GetProperty("dock")
+                .GetString()
+        );
 
         File.WriteAllText(store.PathFor(UserStateStore.SettingsFile), "{broken");
         Assert.Null(store.ReadValue(UserStateStore.SettingsFile, "theme"));

@@ -28,7 +28,13 @@ public class ImmediateChunkReaderTests
     {
         // Reproduces For i = 1 To 200: Debug.Print i: Next after VBE rolls off line 1 (lines 2..200).
         // Tests both out-of-process ("") and in-process ("\0") empty BSTR responses from VBE7.
-        var body = string.Join("\r\n", Enumerable.Range(2, 199).Select(i => $" {i} ")) + "\r\n\r\n";
+        var body = string.Join(
+            "\r\n",
+            Enumerable
+                .Range(2, 199)
+                .Select(i => $" {i} ")
+        )
+            + "\r\n\r\n";
         var fullDocument = body + "\0";
         var fakeProvider = new FakeVbe7Provider(fullDocument, inProcessTrailingNul: inProcessTrailingNul);
 
@@ -55,7 +61,13 @@ public class ImmediateChunkReaderTests
     public void ReadsEveryCountAcrossRolloverAndChunkBoundariesLosslessly(int count)
     {
         var first = Math.Max(1, count - 198);
-        var body = string.Join("\r\n", Enumerable.Range(first, count - first + 1).Select(i => $" {i} ")) + "\r\n\r\n";
+        var body = string.Join(
+            "\r\n",
+            Enumerable
+                .Range(first, count - first + 1)
+                .Select(i => $" {i} ")
+        )
+            + "\r\n\r\n";
         var fullDocument = body + "\0";
         var fakeProvider = new FakeVbe7Provider(fullDocument);
 
@@ -95,9 +107,7 @@ public class ImmediateChunkReaderTests
     [Fact]
     public void RecoversThreeConsecutive500UnitLinesWithFinal2UnitTail()
     {
-        var body = new string('A', 499) + "\r\n"
-            + new string('B', 499) + "\r\n"
-            + new string('C', 499) + "\r\n\r\n";
+        var body = new string('A', 499) + "\r\n" + new string('B', 499) + "\r\n" + new string('C', 499) + "\r\n\r\n";
         var fullDocument = body + "\0";
         var fakeProvider = new FakeVbe7Provider(fullDocument);
 
@@ -116,7 +126,8 @@ public class ImmediateChunkReaderTests
         var cursor = new ScriptedCursor(
             new ScriptedChunk(500, body[..499] + "\0", -2),
             new ScriptedChunk(500, "\0", -1, RecoveredText: "\r\n" + new string('B', 499) + "\0"),
-            new ScriptedChunk(8, "\0", 0, RecoveredText: "\r\nTAIL\r\n\r\n\0"));
+            new ScriptedChunk(8, "\0", 0, RecoveredText: "\r\nTAIL\r\n\r\n\0")
+        );
 
         var result = ImmediateChunkReader.ReadAll(body[..1000] + "\0", () => cursor);
 
@@ -132,7 +143,8 @@ public class ImmediateChunkReaderTests
         var cursor = new ScriptedCursor(
             new ScriptedChunk(500, new string('X', 500), -2),
             new ScriptedChunk(500, string.Empty, -1, RecoveredText: string.Empty),
-            new ScriptedChunk(200, new string('X', 200), 0));
+            new ScriptedChunk(200, new string('X', 200), 0)
+        );
 
         var result = ImmediateChunkReader.ReadAll(initialRaw, () => cursor);
 
@@ -147,7 +159,8 @@ public class ImmediateChunkReaderTests
         var initialRaw = new string('X', 1023);
         var cursor = new ScriptedCursor(
             new ScriptedChunk(500, new string('X', 500), -1),
-            new ScriptedChunk(200, new string('X', 190), 0));
+            new ScriptedChunk(200, new string('X', 190), 0)
+        );
 
         var result = ImmediateChunkReader.ReadAll(initialRaw, () => cursor);
 
@@ -159,8 +172,7 @@ public class ImmediateChunkReaderTests
     public void DiscardsReadingWhenFirstChunkReturnsEmpty()
     {
         var initialRaw = new string('X', 1023);
-        var cursor = new ScriptedCursor(
-            new ScriptedChunk(500, string.Empty, -1, RecoveredText: new string('X', 500)));
+        var cursor = new ScriptedCursor(new ScriptedChunk(500, string.Empty, -1, RecoveredText: new string('X', 500)));
 
         var result = ImmediateChunkReader.ReadAll(initialRaw, () => cursor);
 
@@ -196,6 +208,7 @@ public class ImmediateChunkReaderTests
                     _units.Add("\r\n");
                     i++;
                 }
+
                 else
                 {
                     _units.Add(document[i].ToString());
@@ -231,9 +244,7 @@ public class ImmediateChunkReaderTests
                 _end += moved;
                 // Landing immediately after an "\r\n" unit (before document end) triggers VBE7's
                 // broken EOL coordinate, which omits that trailing "\r\n" from the current chunk.
-                _endOnBrokenEol = _end > 0
-                    && _end < _provider._units.Count
-                    && _provider._units[_end - 1] == "\r\n";
+                _endOnBrokenEol = _end > 0 && _end < _provider._units.Count && _provider._units[_end - 1] == "\r\n";
                 return true;
             }
 
@@ -247,6 +258,7 @@ public class ImmediateChunkReaderTests
                 }
 
                 var effectiveEnd = _endOnBrokenEol ? _end - 1 : _end;
+
                 if (effectiveEnd <= _start)
                 {
                     text = _provider._inProcessTrailingNul ? "\0" : string.Empty;
@@ -305,6 +317,7 @@ public class ImmediateChunkReaderTests
         {
             _index++;
             _steppedBack = false;
+
             if (_index >= _chunks.Length)
             {
                 moved = 0;

@@ -22,8 +22,10 @@ internal static class FormMarkupVocabulary
     /// <summary>The containers, which the completions filter by: a Page belongs to a MultiPage,
     /// a control belongs to anything that holds one. The parser is the authority on this and
     /// refuses the rest; this is the same rule said early, as a suggestion.</summary>
-    private static readonly HashSet<string> Containers =
-        new(StringComparer.OrdinalIgnoreCase) { "Frame", "MultiPage", "Page", "TabStrip" };
+    private static readonly HashSet<string> Containers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Frame", "MultiPage", "Page", "TabStrip"
+    };
 
     /// <summary>
     /// What each kind IS, in a line - the sentence a hover leads with (the owner, 2026-08-16:
@@ -47,13 +49,16 @@ internal static class FormMarkupVocabulary
         ["ToggleButton"] = "A button that stays pressed - a check box shaped like a button.",
         ["Frame"] = "A captioned box that groups controls and owns their coordinates.",
         ["CommandButton"] = "A push button; its Click is the usual reason for a handler.",
-        ["TabStrip"] = "Tabs over ONE set of controls: the strip reports which tab is current and the Change event is where the code repoints them. Same widgets, different data.",
-        ["MultiPage"] = "Tabs, each with a page of controls of its own - MSForms shows and hides them, so no code is needed. Different widgets per tab.",
+        ["TabStrip"] =
+            "Tabs over ONE set of controls: the strip reports which tab is current and the Change event is where the code repoints them. Same widgets, different data.",
+        ["MultiPage"] =
+            "Tabs, each with a page of controls of its own - MSForms shows and hides them, so no code is needed. Different widgets per tab.",
         ["Page"] = "One page of a MultiPage, holding its own controls.",
-        ["Tab"] = "One tab of a TabStrip. It holds nothing - the controls it appears to hold belong to the form, and the strip's Change event is what repoints them.",
+        ["Tab"] =
+            "One tab of a TabStrip. It holds nothing - the controls it appears to hold belong to the form, and the strip's Change event is what repoints them.",
         ["ScrollBar"] = "A bar the user drags between Min and Max.",
         ["SpinButton"] = "Two arrows that step a value, usually beside a TextBox.",
-        ["Image"] = "A picture on the form.",
+        ["Image"] = "A picture on the form."
     };
 
     /// <summary>
@@ -92,9 +97,14 @@ internal static class FormMarkupVocabulary
     /// empty list is the truth and a written-down one would be a guess.
     /// </summary>
     private static FormMarkupKind DescribedLive(
-        ControlDefaults defaults, PropertyTypes types, DispatchObject? form, string kind)
+        ControlDefaults defaults,
+        PropertyTypes types,
+        DispatchObject? form,
+        string kind
+    )
     {
         var bare = Describe(defaults, kind);
+
         if (form is null)
         {
             return bare;
@@ -104,20 +114,21 @@ internal static class FormMarkupVocabulary
         {
             using var designer = form.GetObject("Designer");
             using var live = designer is null ? null : FirstOfKind(designer, kind);
+
             if (live is null)
             {
                 return bare;
             }
 
             var properties = PropertiesOf(types, live);
-            return properties.Length > 0
-                ? bare with { Properties = properties }
-                : bare;
+            return properties.Length > 0 ? bare with { Properties = properties } : bare;
         }
+
         catch (Exception)
         {
             return bare;
         }
+
         finally
         {
             FormDesignService.KeepDesignerDown(form);
@@ -129,6 +140,7 @@ internal static class FormMarkupVocabulary
     {
         var collection = string.Equals(kind, "Page", StringComparison.OrdinalIgnoreCase) ? "Pages" : "Tabs";
         using var controls = designer.GetObject("Controls");
+
         if (controls is null)
         {
             return null;
@@ -144,6 +156,7 @@ internal static class FormMarkupVocabulary
                 }
 
                 using var items = control.GetObject(collection);
+
                 if ((items?.GetInt32("Count") ?? 0) > 0)
                 {
                     return items!.GetItem(0);
@@ -163,20 +176,27 @@ internal static class FormMarkupVocabulary
             Containers.Contains(kind),
             // Only what an apply can WRITE: a completion is an offer to put a line in a document,
             // and a document line the model will not take is an offer of a refusal.
-            [.. known.Properties.Where(one => one.Settable).Select(Property)],
-            Descriptions.GetValueOrDefault(kind));
+            [
+                .. known.Properties
+                    .Where(one => one.Settable)
+                    .Select(Property)
+            ],
+            Descriptions.GetValueOrDefault(kind)
+        );
     }
 
-    private static FormMarkupProperty Property(ControlDefaults.Known known) => new(
-        known.Name,
-        known.Type,
-        known.Default,
-        known.Doc,
-        known.Members is { Count: > 0 } members
-            ? [.. members.Select(member => new FormMarkupEnumMember(member.Name, member.Value))]
-            : null,
-        known.Colour,
-        ValuesFor(known.Name));
+    private static FormMarkupProperty Property(ControlDefaults.Known known) =>
+        new(
+            known.Name,
+            known.Type,
+            known.Default,
+            known.Doc,
+            known.Members is { Count: > 0 } members
+                ? [.. members.Select(member => new FormMarkupEnumMember(member.Name, member.Value))]
+                : null,
+            known.Colour,
+            ValuesFor(known.Name)
+        );
 
     /// <summary>
     /// The values a property can be OFFERED, where they are not an enum's members but the machine
@@ -185,9 +205,7 @@ internal static class FormMarkupVocabulary
     /// and the panel cannot hold different ideas of what fonts this machine has.
     /// </summary>
     private static string[]? ValuesFor(string property) =>
-        property.Equals("FontName", StringComparison.OrdinalIgnoreCase)
-            ? [.. InstalledFonts.All]
-            : null;
+        property.Equals("FontName", StringComparison.OrdinalIgnoreCase) ? [.. InstalledFonts.All] : null;
 
     /// <summary>
     /// The form's own properties, from the designer the panel reads and the component's Properties
@@ -205,6 +223,7 @@ internal static class FormMarkupVocabulary
         try
         {
             using var designer = component.GetObject("Designer");
+
             if (designer is null)
             {
                 return [];
@@ -212,6 +231,7 @@ internal static class FormMarkupVocabulary
 
             return PropertiesOf(types, designer);
         }
+
         finally
         {
             // Touching Designer materialises the designer window; every walk in this product
@@ -229,6 +249,7 @@ internal static class FormMarkupVocabulary
     {
         var described = types.Describe(live);
         var properties = new List<FormMarkupProperty>();
+
         foreach (var name in PropertyTypes.PropertyNames(live))
         {
             // The header's own clauses, and the members no document line can carry: a form's
@@ -239,14 +260,18 @@ internal static class FormMarkupVocabulary
             }
 
             described.TryGetValue(name, out var meaning);
+
             if (meaning is { Settable: false })
             {
                 continue;
             }
+
             string? value = null;
+
             try
             {
                 var (variant, display) = live.ReadProperty(name);
+
                 if (!ControlDefaults.Printable(variant))
                 {
                     continue;
@@ -254,19 +279,26 @@ internal static class FormMarkupVocabulary
 
                 value = display;
             }
+
             catch (Exception)
             {
                 // Offered without a value rather than dropped: the developer may set what this
                 // object declines to read back.
             }
 
-            properties.Add(new FormMarkupProperty(
-                name, meaning?.Type, value, meaning?.Doc,
-                meaning?.Members is { Count: > 0 } members
-                    ? [.. members.Select(member => new FormMarkupEnumMember(member.Name, member.Value))]
-                    : null,
-                meaning?.Colour ?? false,
-                ValuesFor(name)));
+            properties.Add(
+                new FormMarkupProperty(
+                    name,
+                    meaning?.Type,
+                    value,
+                    meaning?.Doc,
+                    meaning?.Members is { Count: > 0 } members
+                        ? [.. members.Select(member => new FormMarkupEnumMember(member.Name, member.Value))]
+                        : null,
+                    meaning?.Colour ?? false,
+                    ValuesFor(name)
+                )
+            );
         }
 
         return [.. properties];
@@ -276,9 +308,9 @@ internal static class FormMarkupVocabulary
     /// name live state rather than design.</summary>
     private static readonly HashSet<string> NotAFormLine = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Name", "Caption", "Left", "Top", "Width", "Height", "Parent", "Object", "Application",
-        "Controls", "ActiveControl", "Font", "Picture", "MouseIcon", "Value", "Tag",
-        "InsideHeight", "InsideWidth", "OldHeight", "OldLeft", "OldTop", "OldWidth",
-        "CurTargetX", "CurX", "Selected", "DesignMode", "CanPaste", "CanRedo", "CanUndo",
+        "Name", "Caption", "Left", "Top", "Width", "Height", "Parent", "Object", "Application", "Controls",
+        "ActiveControl", "Font", "Picture", "MouseIcon", "Value", "Tag", "InsideHeight", "InsideWidth", "OldHeight",
+        "OldLeft", "OldTop", "OldWidth", "CurTargetX", "CurX", "Selected", "DesignMode", "CanPaste", "CanRedo",
+        "CanUndo"
     };
 }

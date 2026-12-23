@@ -64,7 +64,7 @@ internal static class HostApp
         "word" => $"{module}.{procedure}",
         _ => file is null
             ? $"{module}.{procedure}"
-            : $"'{file.Replace("'", "''", StringComparison.Ordinal)}'!{module}.{procedure}",
+            : $"'{file.Replace("'", "''", StringComparison.Ordinal)}'!{module}.{procedure}"
     };
 
     private static string FromProcess()
@@ -79,7 +79,7 @@ internal static class HostApp
             "OUTLOOK" => "outlook",
             "VISIO" => "visio",
             "WINPROJ" => "project",
-            _ => "other",
+            _ => "other"
         };
     }
 }

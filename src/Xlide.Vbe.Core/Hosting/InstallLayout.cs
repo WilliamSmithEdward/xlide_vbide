@@ -26,6 +26,7 @@ public static class InstallLayout
         ArgumentException.ThrowIfNullOrWhiteSpace(shimDirectory);
 
         var folder = Path.TrimEndingDirectorySeparator(shimDirectory);
+
         if (!string.Equals(Path.GetFileName(folder), X86FolderName, StringComparison.OrdinalIgnoreCase))
         {
             return shimDirectory;

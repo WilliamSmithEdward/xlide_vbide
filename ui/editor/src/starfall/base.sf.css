@@ -1,0 +1,185 @@
+// XLIDE Base Frame, Scrollbars, Light Theme Tokens & Cascade Overrides (#513 Milestone 9A)
+
+@layer sf.reset {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: $color.bg;
+  }
+
+  body {
+    font: 13px "Segoe UI", system-ui, sans-serif;
+    color: $color.editor-fg;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: $color.scrollbar;
+    border-radius: 5px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: $color.scrollbar-hover;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background: $color.scrollbar-active;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Prevent CSS Grid track blowouts on narrow panes (StarfallCSS AgentImplementation.md). */
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+}
+
+@layer sf.tokens {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  /* Light theme surface tokens (#114); WCAG 2.1 AA contrast ratios preserved. */
+  :root[data-theme="light"] {
+    color-scheme: light;
+
+    --vscode-foreground: #1b1b1f;
+    --vscode-editor-foreground: #1b1b1f;
+    --vscode-editor-background: #ffffff;
+    --vscode-descriptionForeground: #5c5c66;
+    --vscode-errorForeground: #b3121a;
+    --vscode-textLink-foreground: #005fb8;
+    --vscode-focusBorder: #005fb8;
+    --vscode-editorLineNumber-foreground: #6b6b75;
+
+    --vscode-sideBar-background: #f7f7f8;
+    --vscode-panel-background: #f7f7f8;
+    --vscode-panel-border: #d4d4d9;
+    --vscode-editorGroup-border: #d4d4d9;
+    --vscode-editorGroupHeader-tabsBackground: #f0f0f2;
+
+    --vscode-toolbar-hoverBackground: rgba(0, 0, 0, 0.08);
+    --vscode-toolbar-activeBackground: rgba(0, 0, 0, 0.14);
+    --vscode-list-hoverBackground: #e8e8ec;
+    --vscode-list-activeSelectionBackground: #cce4f7;
+    --vscode-list-activeSelectionForeground: #1b1b1f;
+    --vscode-list-inactiveSelectionBackground: #e4e4e8;
+
+    --vscode-input-background: #ffffff;
+    --vscode-input-foreground: #1b1b1f;
+    --vscode-input-border: #858590;
+    --vscode-inputOption-activeBackground: rgba(0, 95, 184, 0.12);
+    --vscode-inputOption-activeBorder: #005fb8;
+    --vscode-inputValidation-errorBorder: #b3121a;
+    --vscode-dropdown-background: #ffffff;
+    --vscode-dropdown-foreground: #1b1b1f;
+    --vscode-dropdown-border: #858590;
+
+    --vscode-button-background: #005fb8;
+    --vscode-button-foreground: #ffffff;
+    --vscode-button-hoverBackground: #0258a8;
+    --vscode-button-border: rgba(0, 0, 0, 0.1);
+    --vscode-button-secondaryBackground: #e4e4e9;
+    --vscode-button-secondaryForeground: #1b1b1f;
+    --vscode-button-secondaryHoverBackground: #d4d4da;
+
+    --vscode-editorWidget-background: #f5f5f7;
+    --vscode-editorWidget-border: #c8c8cf;
+
+    --xl-editor-bg: #ffffff;
+    --xl-border: #858590;
+    --xl-handler-mark: #795e26;
+    --xl-accent: #005fb8;
+    --xl-badge-bg: #b3121a;
+
+    --vscode-menu-background: #ffffff;
+    --vscode-menu-foreground: #1b1b1f;
+    --vscode-inputOption-activeForeground: #1b1b1f;
+    --vscode-menu-border: #858c96;
+    --vscode-menu-separatorBackground: #d9d9de;
+
+    --vscode-editorError-foreground: #b3121a;
+    --vscode-editorWarning-foreground: #7a4f00;
+    --vscode-editorInfo-foreground: #005fb8;
+    --vscode-problemsErrorIcon-foreground: #b3121a;
+    --vscode-problemsWarningIcon-foreground: #7a4f00;
+    --vscode-problemsInfoIcon-foreground: #005fb8;
+    --vscode-testing-iconPassed: #1f6b26;
+    --vscode-testing-iconFailed: #b3121a;
+    --vscode-testing-message-error-decorationForeground: #b3121a;
+    --vscode-gitDecoration-addedResourceForeground: #1f6b26;
+    --vscode-gitDecoration-modifiedResourceForeground: #7a4f00;
+    --vscode-gitDecoration-deletedResourceForeground: #b3121a;
+    --vscode-gitDecoration-renamedResourceForeground: #1f6b26;
+    --vscode-gitDecoration-conflictingResourceForeground: #b3121a;
+    --vscode-editorGhostText-foreground: #6b6b75;
+    --vscode-charts-blue: #005fb8;
+    --vscode-charts-green: #1f6b26;
+    --vscode-charts-purple: #6b2fa0;
+
+    --vscode-scrollbarSlider-background: rgba(100, 100, 100, 0.4);
+    --vscode-scrollbarSlider-hoverBackground: rgba(100, 100, 100, 0.6);
+    --vscode-scrollbarSlider-activeBackground: rgba(80, 80, 80, 0.7);
+  }
+}
+
+@layer sf.utilities {
+  #shell {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  #main {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  #workspace {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+  }
+}
+
+@layer sf.overrides {
+  /* Guarantee the HTML hidden attribute always wins over author display: flex/grid/block rules. */
+  [hidden] {
+    display: none !important;
+  }
+
+  /* Keep drag-selection started in Immediate log strictly contained within #immediate-log (#491). */
+  :root.selecting-immediate * {
+    user-select: none;
+  }
+
+  :root.selecting-immediate #immediate-log,
+  :root.selecting-immediate #immediate-log * {
+    user-select: text;
+  }
+}

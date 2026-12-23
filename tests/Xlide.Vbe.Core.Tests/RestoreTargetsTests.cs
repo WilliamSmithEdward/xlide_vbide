@@ -21,8 +21,15 @@ public sealed class RestoreTargetsTests
 
     /// <summary>One closed round doing one thing, so tests read as the story they stage.</summary>
     private static void Round(
-        ChangeLog log, int minute, string module, ChangeKind kind,
-        string? before, string? after, string? from = null, string? componentKind = null)
+        ChangeLog log,
+        int minute,
+        string module,
+        ChangeKind kind,
+        string? before,
+        string? after,
+        string? from = null,
+        string? componentKind = null
+    )
     {
         log.Record(module, kind, before, after, "claude", At(minute), from, componentKind);
         log.Close(null, At(minute));
@@ -185,7 +192,11 @@ public sealed class RestoreTargetsTests
         log.Record("Accounts", ChangeKind.Renamed, null, null, "claude", At(0), from: "Ledger");
         log.Close(null, At(0));
 
-        var entry = Assert.Single(log.Rounds().Single().Entries);
+        var entry = Assert.Single(
+            log
+                .Rounds()
+                .Single().Entries
+        );
         Assert.Equal("class", entry.ComponentKind);
         Assert.Equal("Accounts", entry.Module);
     }

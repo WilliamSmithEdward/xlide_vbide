@@ -25,12 +25,10 @@ internal sealed class HostChrome : IDisposable
     // workbook's name, which is how the surface's own corner spells it; in prose it is a product
     // called xlide.
     private const string OurName = "XLIDE";
-
     private readonly nint _window;
     private readonly string? _originalCaption;
     private readonly nint _previousSmall;
     private readonly nint _previousBig;
-
     private nint _small;
     private nint _big;
     private bool _disposed;
@@ -69,7 +67,8 @@ internal sealed class HostChrome : IDisposable
             0,
             0,
             0,
-            Win32.SwpNoMove | Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged);
+            Win32.SwpNoMove | Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged
+        );
 
         Log.Info($"host chrome: caption and icon taken over on window {window:X}");
         return chrome;
@@ -88,6 +87,7 @@ internal sealed class HostChrome : IDisposable
         }
 
         var ours = Compose();
+
         if (ReadCaption(_window) != ours)
         {
             Win32.SetWindowText(_window, ours);
@@ -152,17 +152,24 @@ internal sealed class HostChrome : IDisposable
 
         if (Mode is { Length: > 0 } mode)
         {
-            built.Append(" [").Append(mode).Append(']');
+            built
+                .Append(" [")
+                .Append(mode)
+                .Append(']');
         }
 
         if (Workbook is { Length: > 0 } workbook)
         {
-            built.Append(" - ").Append(workbook);
+            built
+                .Append(" - ")
+                .Append(workbook);
         }
 
         if (Module is { Length: > 0 } module)
         {
-            built.Append(" - ").Append(module);
+            built
+                .Append(" - ")
+                .Append(module);
         }
 
         return built.ToString();
@@ -176,6 +183,7 @@ internal sealed class HostChrome : IDisposable
         }
 
         var file = Path.Combine(shimDirectory, "xlide.ico");
+
         if (!File.Exists(file))
         {
             Log.Warn($"host chrome: no icon at {file}, leaving the editor's own");
@@ -184,15 +192,28 @@ internal sealed class HostChrome : IDisposable
 
         // Asked for at the sizes the shell asks for, so the right image in the file is chosen
         // rather than one being scaled from whichever happens to come first.
-        _small = Win32.LoadImage(0, file, Win32.ImageIcon,
-            Win32.GetSystemMetrics(Win32.SmCxSmIcon), Win32.GetSystemMetrics(Win32.SmCySmIcon), Win32.LrLoadFromFile);
-        _big = Win32.LoadImage(0, file, Win32.ImageIcon,
-            Win32.GetSystemMetrics(Win32.SmCxIcon), Win32.GetSystemMetrics(Win32.SmCyIcon), Win32.LrLoadFromFile);
+        _small = Win32.LoadImage(
+            0,
+            file,
+            Win32.ImageIcon,
+            Win32.GetSystemMetrics(Win32.SmCxSmIcon),
+            Win32.GetSystemMetrics(Win32.SmCySmIcon),
+            Win32.LrLoadFromFile
+        );
+        _big = Win32.LoadImage(
+            0,
+            file,
+            Win32.ImageIcon,
+            Win32.GetSystemMetrics(Win32.SmCxIcon),
+            Win32.GetSystemMetrics(Win32.SmCyIcon),
+            Win32.LrLoadFromFile
+        );
 
         if (_small == 0 && _big == 0)
         {
             Log.Warn($"host chrome: {file} could not be loaded as an icon");
         }
+
         else if (_small == 0 || _big == 0)
         {
             Log.Warn($"host chrome: {file} loaded partially (small={_small:X}, big={_big:X})");
@@ -240,7 +261,9 @@ internal sealed class HostChrome : IDisposable
 
         // Ours to destroy: LoadImage without LR_SHARED hands over ownership.
         if (_small != 0) Win32.DestroyIcon(_small);
+
         if (_big != 0) Win32.DestroyIcon(_big);
+
         _small = 0;
         _big = 0;
 

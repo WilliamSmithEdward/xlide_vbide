@@ -1,0 +1,743 @@
+// XLIDE Language Welcome Modal & Multi-Script / RTL Layout (#513 Milestone 9)
+
+@layer sf.utilities {
+  #language-welcome-backdrop {
+    z-index: 90;
+  }
+
+  #language-welcome-card {
+    box-sizing: border-box;
+    width: 480px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 32px);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  #language-welcome-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 15px;
+    top: -16px;
+    margin: -16px -16px 0;
+    padding: 16px 16px 8px;
+  }
+
+  #language-welcome-title {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .language-welcome-banner {
+    padding: 10px 12px;
+    border-radius: 5px;
+    background: color-mix(in srgb, $color.quote-bg 85%, transparent);
+    border: 1px solid color-mix(in srgb, $color.accent 45%, transparent);
+    font-size: 12px;
+    line-height: 1.5;
+    /* Announcement prose wraps intentionally so contributors can read the full message. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .language-welcome-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  #language-welcome-label {
+    font-size: 12px;
+    font-weight: 600;
+    @include xl-truncate-rules();
+  }
+
+  #language-welcome-select {
+    width: 100%;
+    min-width: 0;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.md;
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
+    font: inherit;
+    font-size: 13px;
+    box-sizing: border-box;
+    direction: ltr;
+    text-align: left;
+    @include xl-truncate-rules();
+  }
+
+  #setting-language {
+    max-width: 220px;
+    min-width: 0;
+    direction: ltr;
+    text-align: left;
+    @include xl-truncate-rules();
+  }
+
+  #language-welcome-select option,
+  #setting-language option {
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+  }
+
+  :root[data-theme="light"] #language-welcome-select option,
+  :root[data-theme="light"] #setting-language option {
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+  }
+
+  .language-welcome-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .language-welcome-checkbox input[type="checkbox"] {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  #language-welcome-dismiss-label {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .language-welcome-buttons {
+    margin-top: 2px;
+  }
+
+  .language-welcome-buttons .modal-button {
+    @include xl-truncate-rules();
+  }
+
+  .language-welcome-disclaimer {
+    margin: 0;
+    padding-top: 10px;
+    border-top: 1px solid $color.widget-border;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: $color.muted;
+    /* Legal/AI-translation disclaimer prose wraps intentionally across lines. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .language-welcome-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: $color.link;
+    text-decoration: none;
+    cursor: pointer;
+    unicode-bidi: isolate;
+  }
+
+  .language-welcome-link:hover {
+    text-decoration: underline;
+  }
+
+  .language-welcome-link:focus-visible {
+    outline: 2px solid $color.accent;
+    outline-offset: 2px;
+    border-radius: $radius.xs;
+  }
+
+  /* Spatial splitters, dock grids, toolbars, and code/identifier surfaces keep physical LTR
+  geometry even when `<html dir="rtl">` is active for `ar`, `arz`, `he`, or `ur`, while
+  dialogs, settings rows, menus, headers, and localized prose flow naturally in RTL. */
+  :root[dir="rtl"] #main,
+  :root[dir="rtl"] #workspace,
+  :root[dir="rtl"] #editor-area,
+  :root[dir="rtl"] #toolbar,
+  :root[dir="rtl"] #sidebar-tree,
+  :root[dir="rtl"] #outline-list,
+  :root[dir="rtl"] #changes-body,
+  :root[dir="rtl"] #changes-full-split,
+  :root[dir="rtl"] #scm-body,
+  :root[dir="rtl"] #sync-body,
+  :root[dir="rtl"] #objbrowser-body,
+  :root[dir="rtl"] .designer-view,
+  :root[dir="rtl"] .pq-modal-body,
+  :root[dir="rtl"] #status {
+    direction: ltr;
+  }
+
+  :root[dir="rtl"] .monaco-editor {
+    direction: ltr;
+    text-align: left;
+  }
+
+  :root[dir="rtl"] #immediate,
+  :root[dir="rtl"] code,
+  :root[dir="rtl"] pre,
+  :root[dir="rtl"] kbd,
+  :root[dir="rtl"] .sync-diff-row,
+  :root[dir="rtl"] #sync-diff,
+  :root[dir="rtl"] #changes-full-diff,
+  :root[dir="rtl"] .code-bar,
+  :root[dir="rtl"] .pq-codebar,
+  :root[dir="rtl"] .pq-grid,
+  :root[dir="rtl"] .settings-list-value,
+  :root[dir="rtl"] .help-repo,
+  :root[dir="rtl"] #objbrowser-detail-signature:not([data-prose="true"]),
+  :root[dir="rtl"] #snippet-keyword,
+  :root[dir="rtl"] #snippet-body,
+  :root[dir="rtl"] .snippets-row,
+  :root[dir="rtl"] #extract-name,
+  :root[dir="rtl"] #agent-paste:not(.agent-paste-shut) #agent-text,
+  :root[dir="rtl"] .references-group,
+  :root[dir="rtl"] #quickopen-input,
+  :root[dir="rtl"] .quickopen-row {
+    direction: ltr;
+    text-align: left;
+    unicode-bidi: isolate;
+  }
+
+  :root[dir="rtl"] #quickopen-input:placeholder-shown,
+  :root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .bookmarks-empty, .tags-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, #panel-list .message) {
+    direction: rtl;
+    text-align: right;
+  }
+
+  :root[dir="rtl"] .help-path,
+  :root[dir="rtl"] #panel-list .where,
+  :root[dir="rtl"] .analysis-rule-row .settings-description {
+    direction: ltr;
+    unicode-bidi: isolate;
+    text-align: right;
+  }
+
+  :root[dir="rtl"] .toolbar-flyout .toolbar-flyout-item {
+    text-align: right;
+  }
+
+  :root[dir="rtl"] .menu-sub {
+    transform: scaleX(-1);
+  }
+
+  :root[dir="rtl"] .menu-shortcut {
+    margin-left: 0;
+    margin-right: 24px;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  /* Tall Indic, Arabic/Nastaliq, and stacked-diacritic Vietnamese scripts receive extra
+  vertical line-height headroom so ascenders, matras, and tone marks never clip. */
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .modal-card,
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .settings-description,
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) #panel-list .message {
+    line-height: 1.55;
+  }
+
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .search-widget-row textarea {
+    line-height: 18px;
+  }
+
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) button,
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) select,
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) input {
+    line-height: 1.35;
+  }
+
+  /* Custom toolbar tray (#463) */
+  .toolbar-custom-tray {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    border-radius: $radius.md;
+    border: 1px dashed transparent;
+    padding: 0 2px;
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .toolbar-custom-tray.tray-drop-active {
+    border-color: $color.accent;
+    background: rgba(0, 120, 212, 0.1);
+  }
+
+  .toolbar-custom-tray.tray-drop-over {
+    border-style: solid;
+    border-color: $color.accent;
+    background: rgba(0, 120, 212, 0.2);
+  }
+
+  .toolbar-button.dragging,
+  .toolbar-flyout-item.dragging {
+    opacity: 0.45;
+  }
+
+  /* Invisible hover bridge spanning the gap between toolbar button and flyout (#466). */
+  .toolbar-flyout::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -6px;
+    height: 6px;
+  }
+
+  .toolbar-flyout.dragging-source {
+    opacity: 0.25;
+    pointer-events: none;
+  }
+
+  .toolbar-tray-item {
+    position: relative;
+  }
+
+  .toolbar-tray-item.dragging {
+    opacity: 0.4;
+  }
+
+  .toolbar-tray-item.drop-before::before,
+  .toolbar-tray-item.drop-after::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    width: 2px;
+    border-radius: 1px;
+    background: $color.accent;
+    pointer-events: none;
+  }
+
+  .toolbar-tray-item.drop-before::before {
+    left: -2px;
+  }
+
+  .toolbar-tray-item.drop-after::after {
+    right: -2px;
+  }
+
+  .toolbar-tray-add {
+    opacity: 0.78;
+  }
+
+  .toolbar-tray-add:hover,
+  .toolbar-tray-add[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  .toolbar-tray-picker {
+    position: fixed;
+    z-index: 98;
+    width: min(320px, calc(100vw - 16px));
+    max-height: min(420px, calc(100vh - 56px));
+    display: flex;
+    flex-direction: column;
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+    border: 1px solid $color.menu-border;
+    border-radius: $radius.lg;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    font-size: 12px;
+  }
+
+  .toolbar-tray-search {
+    box-sizing: border-box;
+    width: calc(100% - 16px);
+    margin: 8px;
+    padding: 5px 8px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: $color.input-fg;
+    font: inherit;
+  }
+
+  .toolbar-tray-search:focus {
+    outline: 1px solid $color.accent;
+    border-color: $color.accent;
+  }
+
+  .toolbar-tray-picker-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 0 4px 4px;
+  }
+
+  .toolbar-tray-picker-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .toolbar-tray-picker-row .menu-caption {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .toolbar-tray-picker-row:hover,
+  .toolbar-tray-picker-row:focus-visible {
+    background: var(--vscode-menu-selectionBackground, $color.hover);
+    color: var(--vscode-menu-selectionForeground, inherit);
+    outline: none;
+  }
+
+  .toolbar-tray-picker-check {
+    flex: 0 0 auto;
+    width: 16px;
+    text-align: center;
+    color: $color.accent;
+  }
+
+  .toolbar-tray-picker-empty {
+    padding: 14px 10px;
+    text-align: center;
+    opacity: 0.7;
+  }
+
+  .toolbar-tray-picker-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-top: 1px solid $color.widget-border;
+  }
+
+  .toolbar-tray-picker-count {
+    flex: 1 1 auto;
+    min-width: 0;
+    opacity: 0.75;
+    @include xl-truncate-rules();
+  }
+
+  .toolbar-tray-clear {
+    flex: 0 0 auto;
+    padding: 3px 8px;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: $color.secondary;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .toolbar-tray-clear:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* Dedicated Keyboard Shortcuts modal (#477, #474) */
+  #hotkeys-card {
+    width: 620px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #hotkeys-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    font-weight: 600;
+    border-bottom: 1px solid $color.widget-border;
+  }
+
+  #hotkeys-close {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    padding: 2px;
+    border-radius: $radius.sm;
+  }
+
+  #hotkeys-close:hover {
+    background: $color.toolbar-hover;
+  }
+
+  .hotkeys-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid $color.widget-border;
+  }
+
+  .hotkeys-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .hotkeys-tab {
+    padding: 3px 8px;
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    opacity: 0.78;
+    font: inherit;
+    font-size: 12px;
+    @include xl-truncate-rules();
+    max-width: 160px;
+    cursor: pointer;
+  }
+
+  .hotkeys-tab:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  .hotkeys-tab.active {
+    opacity: 1;
+    border-color: $color.accent;
+    background: rgba(0, 120, 212, 0.15);
+  }
+
+  /* Conflict warning prose wraps so the conflicting command name is never truncated. */
+  .hotkeys-notice {
+    padding: 6px 8px;
+    border-radius: $radius.sm;
+    border: 1px solid $color.warning;
+    background: rgba(204, 167, 0, 0.12);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .hotkeys-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    min-height: 180px;
+  }
+
+  .hotkeys-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 88px 218px;
+    align-items: center;
+    gap: 14px;
+    padding: 7px 14px;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.1);
+  }
+
+  .hotkeys-row:hover {
+    background: rgba(128, 128, 128, 0.06);
+  }
+
+  .hotkeys-row.recording {
+    background: rgba(0, 120, 212, 0.12);
+  }
+
+  .hotkeys-row.readonly {
+    opacity: 0.62;
+    cursor: default;
+  }
+
+  .hotkeys-row.readonly:hover {
+    background: transparent;
+  }
+
+  .hotkeys-section-head {
+    padding: 10px 14px 6px;
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    opacity: 0.7;
+    background: rgba(128, 128, 128, 0.08);
+    border-top: 1px solid $color.widget-border;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+    @include xl-truncate-rules();
+  }
+
+  .hotkeys-info {
+    display: contents;
+  }
+
+  .hotkeys-label {
+    @include xl-truncate-rules();
+  }
+
+  .hotkeys-cat {
+    min-width: 0;
+    font-size: 11px;
+    opacity: 0.6;
+    text-align: end;
+    @include xl-truncate-rules();
+  }
+
+  .hotkeys-actions {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .hotkeys-key-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 96px;
+    max-width: 100%;
+    padding: 3px 8px;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    @include xl-truncate-rules();
+    cursor: pointer;
+  }
+
+  .hotkeys-key-btn:hover {
+    border-color: $color.accent;
+  }
+
+  .hotkeys-key-btn.customized {
+    border-color: $color.accent;
+  }
+
+  .hotkeys-key-btn.recording {
+    border-color: $color.accent;
+    box-shadow: 0 0 0 1px $color.accent;
+  }
+
+  .hotkeys-key-btn kbd,
+  .hotkeys-ref-kbd {
+    font-family: $font.code;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .hotkeys-ref-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 96px;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 3px 8px;
+    border: 1px dashed rgba(128, 128, 128, 0.35);
+    border-radius: $radius.sm;
+    background: rgba(128, 128, 128, 0.08);
+    opacity: 0.88;
+    cursor: not-allowed;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hotkeys-ref-lock {
+    flex: 0 0 auto;
+    font-size: 11px;
+    opacity: 0.75;
+  }
+
+  @media (max-width: 520px) {
+    .hotkeys-row {
+      grid-template-columns: minmax(0, 1fr) 150px;
+    }
+
+    .hotkeys-cat {
+      display: none;
+    }
+  }
+
+  .hotkeys-unbound {
+    opacity: 0.55;
+    font-style: italic;
+  }
+
+  .hotkeys-reset-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    opacity: 0.72;
+    cursor: pointer;
+  }
+
+  .hotkeys-reset-btn:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  .hotkeys-empty {
+    padding: 20px 14px;
+    text-align: center;
+    opacity: 0.7;
+  }
+
+  .hotkeys-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-top: 1px solid $color.widget-border;
+  }
+
+  .hotkeys-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+    opacity: 0.75;
+    @include xl-truncate-rules();
+  }
+
+  /* Explorer & editor tab options: hide red diagnostic problem count badges (#470). */
+  :root[data-explorer-hide-problem-badges="true"] .tree-badge {
+    display: none;
+  }
+
+  :root[data-editor-hide-tab-problem-badges="true"] .group-tabs .tab-badge {
+    display: none;
+  }
+
+  .immediate-free-hint[hidden] {
+    display: none;
+  }
+
+  .immediate-free-hint {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-inline-start: 6px;
+    font-size: 11px;
+    opacity: 0.62;
+    @include xl-truncate-rules();
+  }
+
+  /* Color Themes & Theme Editor modal (#473) */
+}

@@ -1,0 +1,680 @@
+// XLIDE Explorer Tree & Outline Controls (#513 Milestone 9)
+
+@template xl-code-bar {
+  @block layout {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    & select {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 24px;
+      padding: 0 6px;
+      border: 1px solid $color.edge;
+      border-radius: $radius.sm;
+      background: $color.input-bg;
+      color: $color.input-fg;
+      font: inherit;
+      font-size: 12px;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+
+    & select:hover {
+      border-color: $color.accent;
+    }
+
+    & select:focus-visible {
+      outline: 2px solid $color.accent;
+      outline-offset: -1px;
+    }
+
+    & option {
+      background: $color.menu-bg;
+      color: $color.menu-fg;
+    }
+  }
+
+  @block surface {
+    background: $color.bg;
+    border-bottom: 1px solid $color.border-subtle;
+  }
+}
+
+@layer sf.utilities {
+  #explorer-views {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    padding: 2px 6px;
+    border-bottom: 1px solid $color.border-subtle;
+  }
+
+  #explorer-views[hidden] {
+    display: none;
+  }
+
+  .explorer-view-tabs {
+    display: flex;
+    flex-shrink: 0;
+    gap: 2px;
+  }
+
+  .explorer-sort option,
+  #outline-actions .outline-select option {
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+  }
+
+  /* A sheet's tab name beside its code name (#98), quieter than the name itself. */
+  .tree-caption {
+    opacity: 0.7;
+    white-space: pre;
+  }
+
+  /* How an unfolded module lists its members (#92), at the row's far end. */
+  .explorer-sort {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    margin-left: auto;
+    font-size: 12px;
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+
+  .explorer-sort-label {
+    flex: 0 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .explorer-sort select {
+    flex: 1 1 auto;
+    font: inherit;
+    font-size: 12px;
+    min-width: 24px;
+    max-width: 100%;
+    @include xl-truncate-rules();
+    color: $color.dropdown-fg;
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.xs;
+    padding: 0 2px;
+  }
+
+  .explorer-view {
+    padding: 2px 8px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    @include xl-truncate-rules();
+    opacity: 0.7;
+    cursor: pointer;
+  }
+
+  .explorer-view:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  /* The showing layout: full strength and underlined, so it reads without the colour. */
+  .explorer-view.selected {
+    opacity: 1;
+    border-bottom-color: $color.accent;
+  }
+
+  .explorer-view:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  /* One level of indent per folder, in the folder layout. The flat tree sets no depth. */
+  .tree-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 3px 10px 3px calc(22px + var(--tree-depth, 0) * 16px);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tree-item:hover {
+    background: $color.hover;
+  }
+
+  /* A procedure's row is laid out when it comes near the screen, not when it is drawn. A module of
+  7,200 procedures is 7,200 rows, a handful of them visible, and laying every one out was half
+  of what a switch to that module's tab cost. The size is the row's own until it has been seen
+  once: one line of text, which is what the row holds inside its padding. */
+  .tree-proc {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1lh;
+  }
+
+  /* Two states, deliberately distinct: selected is what a click chose and the properties panel
+  follows; active is the module whose code the editor is showing. */
+
+  .tree-item.selected {
+    background: $color.selection-inactive;
+  }
+
+  .tree-item.active {
+    background: $color.selection;
+  }
+
+  .tree-item:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .tree-item .codicon {
+    flex: 0 0 auto;
+    font-size: 14px;
+    opacity: 0.8;
+  }
+
+  .tree-item-label {
+    flex: 0 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .tree-item .tree-badge {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 0 5px;
+    border-radius: $radius.xl;
+    font-size: 11px;
+    /* Darker than the error red the squiggles use: white on that is 3.6:1, short of what 11px
+    text needs. Light names its own, which was already dark enough. */
+    background: $color.danger-bg;
+    color: #ffffff;
+  }
+
+  /* The kind beside a module's name, the way the companion editor's tree spells it. */
+  .tree-item .tree-kind {
+    flex: 0 0 auto;
+    margin-left: 6px;
+    font-size: 11px;
+    opacity: 0.55;
+  }
+
+  /* The twisty on a module row: a target of its own, so unfolding is never also an open. */
+  .tree-item .tree-twisty {
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
+  /* A procedure under its unfolded module, one level deeper. */
+  .tree-item.tree-proc {
+    padding-left: calc(44px + var(--tree-depth, 0) * 16px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tree-proc-name {
+    flex: 0 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .tree-proc-kind {
+    flex: 0 0 auto;
+    margin-left: 6px;
+    font-size: 11px;
+    opacity: 0.72;
+    white-space: nowrap;
+  }
+
+  /* Shared Codicon + color-coded visibility padlock glyph used in Explorer and Outline. */
+  .member-glyph {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+  }
+
+  .member-glyph .codicon {
+    font-size: 14px;
+    line-height: 1;
+    opacity: 1;
+  }
+
+  .member-vis-lock {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+  }
+
+  .member-vis-plate {
+    fill: $color.bg;
+  }
+
+  .outline-row:hover .member-vis-plate,
+  .tree-item.tree-proc:hover .member-vis-plate {
+    fill: $color.hover;
+  }
+
+  .tree-item.tree-proc.selected .member-vis-plate {
+    fill: $color.selection-inactive;
+  }
+
+  .outline-row.current .member-vis-plate,
+  .tree-item.tree-proc.current .member-vis-plate,
+  .tree-item.tree-proc.active .member-vis-plate {
+    fill: $color.selection;
+  }
+
+  .member-vis-public {
+    color: #4ec968;
+  }
+
+  .member-vis-private {
+    color: #f14c4c;
+  }
+
+  .member-vis-friend {
+    color: #cca700;
+  }
+
+  :root[data-theme="light"] .member-vis-public {
+    color: #1f883d;
+  }
+
+  :root[data-theme="light"] .member-vis-private {
+    color: #cf222e;
+  }
+
+  :root[data-theme="light"] .member-vis-friend {
+    color: #9a6700;
+  }
+
+  /* Symbol kind tones matching VS Code / xlide_vscode Codicon palette. */
+  .member-tone-method {
+    color: #b180d7;
+  }
+
+  .member-tone-property {
+    color: #75beff;
+  }
+
+  .member-tone-enum {
+    color: #ee9d28;
+  }
+
+  .member-tone-enum-member {
+    color: #75beff;
+  }
+
+  .member-tone-struct {
+    color: #ee9d28;
+  }
+
+  .member-tone-field {
+    color: #75beff;
+  }
+
+  .member-tone-constant {
+    color: #4fc1ff;
+  }
+
+  .member-tone-variable {
+    color: #75beff;
+  }
+
+  .member-tone-event {
+    color: #ee9d28;
+  }
+
+  .member-tone-declare {
+    color: #b180d7;
+  }
+
+  .member-tone-param {
+    color: #9cdcfe;
+  }
+
+  :root[data-theme="light"] .member-tone-method {
+    color: #652d90;
+  }
+
+  :root[data-theme="light"] .member-tone-property {
+    color: #007acc;
+  }
+
+  :root[data-theme="light"] .member-tone-enum {
+    color: #d67e00;
+  }
+
+  :root[data-theme="light"] .member-tone-enum-member {
+    color: #007acc;
+  }
+
+  :root[data-theme="light"] .member-tone-struct {
+    color: #d67e00;
+  }
+
+  :root[data-theme="light"] .member-tone-field {
+    color: #007acc;
+  }
+
+  :root[data-theme="light"] .member-tone-constant {
+    color: #0070c1;
+  }
+
+  :root[data-theme="light"] .member-tone-variable {
+    color: #007acc;
+  }
+
+  :root[data-theme="light"] .member-tone-event {
+    color: #d67e00;
+  }
+
+  :root[data-theme="light"] .member-tone-declare {
+    color: #652d90;
+  }
+
+  :root[data-theme="light"] .member-tone-param {
+    color: #005a9e;
+  }
+
+  #outline-actions .outline-select {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 112px;
+    height: 22px;
+    padding: 0 4px;
+    font-size: var(--ui-font-size, 12px);
+    color: inherit;
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.xs;
+    text-overflow: ellipsis;
+  }
+
+  #outline-actions .outline-filter {
+    flex: 1 1 48px;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    font-size: var(--ui-font-size, 12px);
+    color: inherit;
+    background: $color.input-bg;
+    border: 1px solid $color.edge;
+    border-radius: $radius.xs;
+    box-sizing: border-box;
+  }
+
+  #outline-actions .outline-select:focus-visible,
+  #outline-actions .outline-filter:focus-visible {
+    outline: 2px solid $color.accent;
+    outline-offset: -1px;
+  }
+
+  #outline-actions .outline-module {
+    font-size: 11px;
+    opacity: 0.65;
+  }
+
+  .outline-twisty {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    opacity: 0.7;
+  }
+
+  .outline-twisty-empty {
+    visibility: hidden;
+  }
+
+  .outline-name {
+    flex: 0 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .outline-detail {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 4px;
+    font-size: 11px;
+    opacity: 0.62;
+    @include xl-truncate-rules();
+  }
+
+  /* Explanation text wraps when narrow so the message stays readable. */
+  .outline-empty {
+    padding: 12px 10px;
+    font-size: var(--ui-font-size, 12px);
+    opacity: 0.68;
+    white-space: normal;
+  }
+
+  /* The procedure the caret is in: weight and a bar at its edge, so the mark survives without
+  its colour. aria-current carries it to a reader. */
+  .tree-item.tree-proc.current {
+    background: $color.selection;
+    font-weight: 600;
+    box-shadow: inset 2px 0 0 $color.accent;
+  }
+
+  /* A folder in the folder layout: a treeitem that folds and unfolds, at the module rows' indent
+  and one level deeper per folder above it. */
+  .tree-folder {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 3px 10px 3px calc(22px + var(--tree-depth, 0) * 16px);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tree-folder:hover {
+    background: $color.hover;
+  }
+
+  .tree-folder:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .tree-folder .codicon {
+    font-size: 14px;
+    opacity: 0.8;
+  }
+
+  .tree-folder .tree-twisty {
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
+  .tree-folder-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tree-folder .tree-kind {
+    margin-left: 6px;
+    font-size: 11px;
+    opacity: 0.55;
+  }
+
+  /* A workbook's row: the twisty, the name, and the plus that adds to it. A treeitem rather than a
+  button, because it holds a button and nesting them is invalid; the tree's keydown gives it back
+  the Enter and Space the element used to carry. */
+  .tree-project {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    /* BORDER-BOX, and this is the whole reason the plus is reliably on screen. With content-box the
+    row is 100% of the pane PLUS its own padding, so a 260px pane held a 270px row and the last
+    10px — which is exactly where a right-aligned control sits — hung off the edge into the
+    tree's horizontal scroll. The control was there and could not be seen (measured 2026-08-09:
+    plus at 266 in a pane 260 wide). The row now ends where the pane ends. */
+    box-sizing: border-box;
+    /* Tight on the right: the plus brings its own padding, and doubling it pushed the control off a
+    narrow pane rather than the name it was supposed to be protecting. */
+    padding: 2px 4px 2px 6px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* THE NAME IS WHAT GIVES WAY. A long workbook name truncates so the plus stays on screen: a
+  control that is only sometimes reachable is worse than a name that is only sometimes whole, and
+  the row's tooltip carries the name in full either way. min-width: 0 is what lets it — a flex
+  item refuses to shrink below its content without it, so the name would push the plus out. */
+  .tree-project-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .tree-project:hover {
+    background: $color.hover;
+  }
+
+  .tree-project:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .tree-project .codicon {
+    font-size: 14px;
+    opacity: 0.8;
+  }
+
+  .tree-project.ignored {
+    opacity: 0.55;
+  }
+
+  /* The plus, on the workbook the pointer is over (the developer, 2026-08-09). 24px square, the
+  smallest target this product ships.
+
+  HIDDEN WITH OPACITY, never with display or visibility, and this is the part that matters. It
+  keeps its space in the row at all times, so hovering does not reflow the name beside it and the
+  row does not twitch as the pointer crosses the tree. It also stays focusable, which is what lets
+  the rule below bring it back for a keyboard: `visibility: hidden` would take it out of the tab
+  order and leave the plus reachable by pointer only.
+
+  STICKY as well as right-aligned. The row ends where the pane ends now, so the plus is inside it
+  at any pane width; sticky covers the other way it could go missing, which is the tree scrolling
+  sideways because some module has a long name. */
+  .tree-add {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: sticky;
+    right: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: $radius.sm;
+    /* Opaque, because a sticky control slides over the name when the tree is scrolled and a
+    translucent one would put the plus on top of legible text. */
+    background: $color.surface;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 80ms ease-out;
+  }
+
+  /* Hovering the row is what shows it — anywhere on the row, the name included, rather than only
+  over the 24 pixels the button occupies, which would be a control you have to already know about
+  to find. Focus shows it too, so tabbing through the tree reveals what the pointer would. */
+  .tree-project:hover .tree-add,
+  .tree-project:focus-within .tree-add,
+  .tree-add:focus-visible {
+    opacity: 1;
+  }
+
+  /* The fade is decoration; the appearing is the information. */
+  @media (prefers-reduced-motion: reduce) {
+    .tree-add {
+      transition: none;
+    }
+  }
+
+  /* GREEN, and the theme's own green for adding rather than a new one: this is the colour the sync
+  dialog already gives an added row, so "green means something is being added" is one idea in this
+  product and not two. The shape carries the meaning as well — colour is never the only cue. */
+  .tree-add .codicon {
+    font-size: 15px;
+    color: $color.git-added;
+  }
+
+  .tree-add:hover {
+    background: $color.toolbar-hover;
+  }
+
+  .tree-add:hover .codicon,
+  .tree-add:focus-visible .codicon {
+    /* Brighter on the way in, still the same hue. */
+    color: $color.success;
+  }
+
+  .tree-add:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .group-body {
+    min-height: 0;
+
+    /* A grid item refuses to shrink below its content, and the editor sets an explicit pixel
+    width on itself after every measure — so growth tracked but shrink ratcheted: the cell
+    could never go below the editor's own last width, and narrowing the window pushed the
+    minimap and scrollbar off the right edge (2026-08-05). Zero lets the cell shrink first;
+    the editor's own observer then measures it and follows down. */
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* The minimap's canvas repaints a frame behind the layout that moves it, so a live resize
+  showed it stale, clipped, redrawn, per tick. It rests during the drag and returns at the
+  settle: out fast enough to beat the churn, back gently enough to read as deliberate. */
+  .minimap {
+    transition: opacity 120ms ease-out;
+  }
+
+  body.live-resize .minimap {
+    opacity: 0;
+    transition: opacity 50ms ease-out;
+  }
+
+  /* The empty workspace: what the editor area becomes when every tab is closed. It occupies the
+  editor area's grid row so the layout does not move; the workspace decides which of the two
+  is real. */
+}

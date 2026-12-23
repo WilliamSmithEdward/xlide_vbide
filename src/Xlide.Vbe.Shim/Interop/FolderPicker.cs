@@ -22,7 +22,6 @@ internal static unsafe partial class FolderPicker
 {
     /// <summary>Show an edit box, and the newer visual style rather than the Windows 95 tree.</summary>
     private const uint BrowseNewDialogStyle = 0x0040;
-
     private const uint BrowseReturnOnlyFileSystemDirectories = 0x0001;
 
     /// <summary>Sent as the dialog comes up, which is the only chance to select a starting folder.</summary>
@@ -41,6 +40,7 @@ internal static unsafe partial class FolderPicker
     {
         var initial = string.IsNullOrWhiteSpace(startAt) ? null : startAt;
         var idList = nint.Zero;
+
         try
         {
             fixed (char* titleAt = title)
@@ -54,7 +54,7 @@ internal static unsafe partial class FolderPicker
                     Callback = initial is null
                         ? 0
                         : (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, int>)&OnBrowseEvent,
-                    CallbackData = initial is null ? 0 : (nint)startAtPtr,
+                    CallbackData = initial is null ? 0 : (nint)startAtPtr
                 };
 
                 idList = SHBrowseForFolderW(ref info);
@@ -66,6 +66,7 @@ internal static unsafe partial class FolderPicker
             }
 
             var path = new char[260];
+
             fixed (char* pathAt = path)
             {
                 if (!SHGetPathFromIDListW(idList, pathAt))
@@ -78,11 +79,13 @@ internal static unsafe partial class FolderPicker
             var chosen = nul >= 0 ? new string(path, 0, nul) : new string(path);
             return chosen.Length == 0 ? null : chosen;
         }
+
         catch (Exception ex)
         {
             Log.Error("folder: the chooser could not be shown", ex);
             return null;
         }
+
         finally
         {
             if (idList != nint.Zero)

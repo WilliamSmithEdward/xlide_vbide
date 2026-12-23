@@ -60,10 +60,7 @@ const CLOSES = [
 ];
 
 /** Lines that step out for their own line and back in for the next. */
-const MIDDLES = [
-  /^(?:else|elseif)\b/i,
-  /^case\b/i,
-];
+const MIDDLES = [/^(?:else|elseif)\b/i, /^case\b/i];
 
 /** A label, which VBA puts hard against the left margin. */
 /*
@@ -134,8 +131,10 @@ function lexLines(text: string): LexedLines {
       for (let extra = 1; extra < physical; extra += 1) {
         carried.add(token.line + extra);
       }
-    } else if (token.kind === "identifier"
-      && canonicalKeyword(token.rawText.replace(TYPE_SUFFIX, "")) !== undefined) {
+    } else if (
+      token.kind === "identifier" &&
+      canonicalKeyword(token.rawText.replace(TYPE_SUFFIX, "")) !== undefined
+    ) {
       const columns = names.get(token.line) ?? new Set<number>();
       columns.add(token.character);
       names.set(token.line, columns);
@@ -183,9 +182,9 @@ function significant(line: string): string {
     // never split as statement separators, while leaving `#If`/`#Const` directives, `#1` file
     // numbers, and `12#` Double type suffixes untouched.
     if (
-      ch === "#"
-      && !(i > 0 && NAME_PART.test(line[i - 1]!))
-      && !(trimStartWsc(result).length === 0 && DIRECTIVE.test(line.slice(i)))
+      ch === "#" &&
+      !(i > 0 && NAME_PART.test(line[i - 1]!)) &&
+      !(trimStartWsc(result).length === 0 && DIRECTIVE.test(line.slice(i)))
     ) {
       const dateMatch = /^#(?:[^#"'\r\n:]|:\s*\d)+#/.exec(line.slice(i));
       if (dateMatch) {
@@ -206,7 +205,7 @@ function significant(line: string): string {
 /*
  * WHITESPACE IS THE VBE'S, NOT JAVASCRIPT'S. `trim()` also removes a no-break space, which the VBE
  * does not count as whitespace: at the start of a line it is part of a name (the lexer's
- * `isWsc`). Trimmed the JavaScript way, Format Module deleted a pasted ` error`'s first
+ * `isWsc`). Trimmed the JavaScript way, Format Module deleted a pasted `\u00A0error`'s first
  * character and so turned a name into the Error statement, and formatting the result again
  * respelled it (found by test/properties.ts, 2026-09-30).
  */
@@ -233,7 +232,10 @@ function continues(text: string): boolean {
 
 /** Drops the trailing line-continuation marker so continued lines can be joined into one statement. */
 function withoutContinuation(text: string): string {
-  return text.replace(/\s+$/, "").replace(/(^|\s)_$/, "").trimEnd();
+  return text
+    .replace(/\s+$/, "")
+    .replace(/(^|\s)_$/, "")
+    .trimEnd();
 }
 
 /**
@@ -350,13 +352,16 @@ function formatVbaInternal(
     // `: Rem` comment's words are not a block opener, and its ` _` is not a continuation.
     const lead = original.length - trimStartWsc(original).length;
     const commentAt = lexed.commentAt.get(index);
-    const code = significant(commentAt === undefined ? body : trimWsc(original.slice(0, commentAt)));
+    const code = significant(
+      commentAt === undefined ? body : trimWsc(original.slice(0, commentAt)),
+    );
     const names = lexed.names.get(index);
     const respelled = options.canonicalKeywords
       ? respell(
-        body,
-        commentAt === undefined ? undefined : commentAt - lead,
-        (column) => names?.has(lead + column) ?? false)
+          body,
+          commentAt === undefined ? undefined : commentAt - lead,
+          (column) => names?.has(lead + column) ?? false,
+        )
       : body;
 
     if (continuing) {
@@ -395,14 +400,20 @@ function formatVbaInternal(
       formatted.push(respelled);
       const afterLabel = code.replace(LABEL, "").trim();
       if (afterLabel.length > 0) {
-        const parts = afterLabel.split(/:(?!=)/).map((s) => s.trim()).filter(Boolean);
+        const parts = afterLabel
+          .split(/:(?!=)/)
+          .map((s) => s.trim())
+          .filter(Boolean);
         for (const part of parts) {
           const partCloses = CLOSES.some((pattern) => pattern.test(part));
           const partMiddle = MIDDLES.some((pattern) => pattern.test(part));
           if (partCloses || partMiddle) {
             depth = Math.max(0, depth - 1);
           }
-          if (partMiddle || (!isSingleLineColonIf(part, afterLabel) && OPENS.some((pattern) => pattern.test(part)))) {
+          if (
+            partMiddle ||
+            (!isSingleLineColonIf(part, afterLabel) && OPENS.some((pattern) => pattern.test(part)))
+          ) {
             depth += 1;
           }
         }
@@ -413,7 +424,10 @@ function formatVbaInternal(
       continue;
     }
 
-    const statements = code.split(/:(?!=)/).map((s) => s.trim()).filter(Boolean);
+    const statements = code
+      .split(/:(?!=)/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     const first = statements[0] ?? code;
     const closes = CLOSES.some((pattern) => pattern.test(first));
     const middle = MIDDLES.some((pattern) => pattern.test(first));
@@ -424,7 +438,8 @@ function formatVbaInternal(
 
     formatted.push(unit.repeat(depth) + respelled);
 
-    const opened = middle || (!isSingleLineColonIf(first, code) && OPENS.some((pattern) => pattern.test(first)));
+    const opened =
+      middle || (!isSingleLineColonIf(first, code) && OPENS.some((pattern) => pattern.test(first)));
     if (opened) {
       depth += 1;
     }
@@ -440,7 +455,10 @@ function formatVbaInternal(
         depth = Math.max(0, depth - 1);
         tailChanged = true;
       }
-      if (partMiddle || (!isSingleLineColonIf(part, code) && OPENS.some((pattern) => pattern.test(part)))) {
+      if (
+        partMiddle ||
+        (!isSingleLineColonIf(part, code) && OPENS.some((pattern) => pattern.test(part)))
+      ) {
         depth += 1;
         tailChanged = true;
       }
@@ -577,7 +595,8 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
 
       return marked(
         model,
-        formatted === text ? [] : [{ range: model.getFullModelRange(), text: formatted }]);
+        formatted === text ? [] : [{ range: model.getFullModelRange(), text: formatted }],
+      );
     },
   });
 
@@ -589,10 +608,16 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
         range.startLineNumber,
         1,
         range.endLineNumber,
-        model.getLineMaxColumn(range.endLineNumber));
+        model.getLineMaxColumn(range.endLineNumber),
+      );
 
       const text = model.getValueInRange(whole);
-      const lines = formatVbaLines(model.getValue(), range.startLineNumber, range.endLineNumber, getOptions());
+      const lines = formatVbaLines(
+        model.getValue(),
+        range.startLineNumber,
+        range.endLineNumber,
+        getOptions(),
+      );
       const formatted = lines === null ? text : lines.join(model.getEOL());
 
       return marked(model, formatted === text ? [] : [{ range: whole, text: formatted }]);

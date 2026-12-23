@@ -66,24 +66,34 @@ class PaletteHost {
       if (message.type === "setTheme") {
         // The editor's theme by name, colour themes included (#265); a host that names
         // none, or one this page does not know, still says light or dark.
-        showTheme(isThemeSetting(message.theme) && message.theme !== "system"
-          ? effectiveTheme(message.theme)
-          : message.light ? THEME_LIGHT : THEME_DARK);
+        showTheme(
+          isThemeSetting(message.theme) && message.theme !== "system"
+            ? effectiveTheme(message.theme)
+            : message.light
+              ? THEME_LIGHT
+              : THEME_DARK,
+        );
         if (typeof message.language === "string") {
           void loadAndApplyUiLanguage(message.language);
         }
         return;
       }
-      if (message.type === "obLibrariesResult" || message.type === "obTypesResult"
-        || message.type === "obMembersResult") {
+      if (
+        message.type === "obLibrariesResult" ||
+        message.type === "obTypesResult" ||
+        message.type === "obMembersResult"
+      ) {
         const waiter = this.pending.get(message.id);
         if (waiter) {
           this.pending.delete(message.id);
           clearTimeout(waiter.timer);
           waiter.resolve(
-            message.type === "obLibrariesResult" ? message.libraries ?? []
-              : message.type === "obTypesResult" ? message.types ?? []
-                : message.members ?? []);
+            message.type === "obLibrariesResult"
+              ? (message.libraries ?? [])
+              : message.type === "obTypesResult"
+                ? (message.types ?? [])
+                : (message.members ?? []),
+          );
         }
       }
     });
@@ -102,7 +112,13 @@ class PaletteHost {
   }
 
   navigate(module: string, line: number, project?: string): void {
-    this.transport.post({ type: "navigate", module, line, column: 1, ...(project ? { project } : {}) });
+    this.transport.post({
+      type: "navigate",
+      module,
+      line,
+      column: 1,
+      ...(project ? { project } : {}),
+    });
   }
 
   close(): void {
@@ -150,28 +166,57 @@ function demoPaletteTransport(): HostTransport {
         send({
           type: "obTypesResult",
           id: message.id,
-          types: message.library === "scratch.xlsm"
-            ? [{ name: "Module1", kind: "module" }, { name: "ThisWorkbook", kind: "document" }]
-            : [
-              { name: "Range", kind: "class" },
-              { name: "Worksheet", kind: "class" },
-              { name: "XlDirection", kind: "enum" },
-            ],
+          types:
+            message.library === "scratch.xlsm"
+              ? [
+                  { name: "Module1", kind: "module" },
+                  { name: "ThisWorkbook", kind: "document" },
+                ]
+              : [
+                  { name: "Range", kind: "class" },
+                  { name: "Worksheet", kind: "class" },
+                  { name: "XlDirection", kind: "enum" },
+                ],
         });
       }
       if (message.type === "obMembers") {
         send({
           type: "obMembersResult",
           id: message.id,
-          members: message.library === "scratch.xlsm"
-            ? [
-              { name: "Greet", kind: "Sub", signature: "Public Sub Greet(name As String)", description: "", line: 3 },
-              { name: "Total", kind: "Function", signature: "Public Function Total() As Double", description: "", line: 9 },
-            ]
-            : [
-              { name: "Address", kind: "Property", signature: "Property Get Address([RowAbsolute As Variant]) As String", description: "Returns the address.", line: 0 },
-              { name: "Select", kind: "Function", signature: "Function Select() As Variant", description: "", line: 0 },
-            ],
+          members:
+            message.library === "scratch.xlsm"
+              ? [
+                  {
+                    name: "Greet",
+                    kind: "Sub",
+                    signature: "Public Sub Greet(name As String)",
+                    description: "",
+                    line: 3,
+                  },
+                  {
+                    name: "Total",
+                    kind: "Function",
+                    signature: "Public Function Total() As Double",
+                    description: "",
+                    line: 9,
+                  },
+                ]
+              : [
+                  {
+                    name: "Address",
+                    kind: "Property",
+                    signature: "Property Get Address([RowAbsolute As Variant]) As String",
+                    description: "Returns the address.",
+                    line: 0,
+                  },
+                  {
+                    name: "Select",
+                    kind: "Function",
+                    signature: "Function Select() As Variant",
+                    description: "",
+                    line: 0,
+                  },
+                ],
         });
       }
     },
@@ -196,16 +241,20 @@ export function bootObjectBrowserPage(): void {
 
   const root = document.createElement("div");
   root.id = "objbrowser-card";
+  root.dataset.sf = "xl-objbrowser";
 
   const head = document.createElement("div");
   head.id = "objbrowser-head";
+  head.dataset.sf = "@head";
 
   const picker = document.createElement("select");
   picker.id = "objbrowser-library";
+  picker.dataset.sf = "@picker";
   picker.setAttribute("aria-label", uiT("ui.vbide.objbrowser.libraryAria"));
 
   const search = document.createElement("input");
   search.id = "objbrowser-search";
+  search.dataset.sf = "@search";
   search.type = "text";
   search.placeholder = uiT("ui.vbide.objbrowser.searchPlaceholder");
   search.setAttribute("aria-label", uiT("ui.vbide.objbrowser.searchAria"));
@@ -213,6 +262,7 @@ export function bootObjectBrowserPage(): void {
   // What the search reads: the left pane's groups, the selected type's members, or both.
   const scopePick = document.createElement("select");
   scopePick.id = "objbrowser-scope";
+  scopePick.dataset.sf = "@picker";
   scopePick.setAttribute("aria-label", uiT("ui.vbide.objbrowser.scopeAria"));
   for (const [value, key] of [
     ["group", "ui.vbide.objbrowser.scopeGroup"],
@@ -229,14 +279,17 @@ export function bootObjectBrowserPage(): void {
 
   const body = document.createElement("div");
   body.id = "objbrowser-body";
+  body.dataset.sf = "@body";
 
   const typesPane = document.createElement("div");
   typesPane.id = "objbrowser-modules";
+  typesPane.dataset.sf = "@modules";
   typesPane.setAttribute("role", "listbox");
   typesPane.setAttribute("aria-label", uiT("ui.vbide.objbrowser.typesAria"));
 
   const membersPane = document.createElement("div");
   membersPane.id = "objbrowser-members";
+  membersPane.dataset.sf = "@members";
   membersPane.setAttribute("role", "listbox");
   membersPane.setAttribute("aria-label", uiT("ui.vbide.objbrowser.membersAria"));
 
@@ -247,6 +300,7 @@ export function bootObjectBrowserPage(): void {
   // lives, then whatever the library documents about it.
   const splitter = document.createElement("div");
   splitter.id = "objbrowser-splitter";
+  splitter.dataset.sf = "xl-splitter horizontal";
   splitter.setAttribute("role", "separator");
   splitter.setAttribute("aria-orientation", "horizontal");
   splitter.setAttribute("aria-label", uiT("ui.vbide.objbrowser.resizeDetailAria"));
@@ -254,16 +308,20 @@ export function bootObjectBrowserPage(): void {
 
   const detail = document.createElement("div");
   detail.id = "objbrowser-detail";
+  detail.dataset.sf = "@detail";
   detail.setAttribute("aria-live", "polite");
 
   const detailSignature = document.createElement("div");
   detailSignature.id = "objbrowser-detail-signature";
+  detailSignature.dataset.sf = "@signature";
 
   const detailContext = document.createElement("div");
   detailContext.id = "objbrowser-detail-context";
+  detailContext.dataset.sf = "@detail-context";
 
   const detailDescription = document.createElement("div");
   detailDescription.id = "objbrowser-detail-description";
+  detailDescription.dataset.sf = "@description";
 
   detail.append(detailSignature, detailContext, detailDescription);
 
@@ -332,7 +390,8 @@ export function bootObjectBrowserPage(): void {
 
   const typesOf = new Map<string, ObType[]>();
   const membersOf = new Map<string, ObMember[]>();
-  const memberKey = (libraryName: string, typeName: string): string => `${libraryName}\0${typeName}`;
+  const memberKey = (libraryName: string, typeName: string): string =>
+    `${libraryName}\0${typeName}`;
   const MAX_ALL_MEMBERS = 500;
   const MAX_CONCURRENT_LOADS = 6;
 
@@ -371,8 +430,9 @@ export function bootObjectBrowserPage(): void {
         return;
       }
       if (event.key === "ArrowRight" && side === "types") {
-        const target = membersPane.querySelector<HTMLElement>(".objbrowser-row.selected")
-          ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");
+        const target =
+          membersPane.querySelector<HTMLElement>(".objbrowser-row.selected") ??
+          membersPane.querySelector<HTMLElement>(".objbrowser-row");
         if (target) {
           event.preventDefault();
           target.focus();
@@ -381,15 +441,21 @@ export function bootObjectBrowserPage(): void {
         return;
       }
       if (event.key === "ArrowLeft" && side === "members") {
-        const target = typesPane.querySelector<HTMLElement>(".objbrowser-row.selected")
-          ?? typesPane.querySelector<HTMLElement>(".objbrowser-row");
+        const target =
+          typesPane.querySelector<HTMLElement>(".objbrowser-row.selected") ??
+          typesPane.querySelector<HTMLElement>(".objbrowser-row");
         if (target) {
           event.preventDefault();
           target.focus();
         }
         return;
       }
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      ) {
         return;
       }
       const rows = [...pane.querySelectorAll<HTMLElement>(".objbrowser-row")];
@@ -398,11 +464,12 @@ export function bootObjectBrowserPage(): void {
         return;
       }
       event.preventDefault();
-      const nextIndex = event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? rows.length - 1
-          : Math.max(0, Math.min(rows.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)));
+      const nextIndex =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? rows.length - 1
+            : Math.max(0, Math.min(rows.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)));
       const next = rows[nextIndex];
       if (next && next !== current) {
         next.focus();
@@ -432,12 +499,16 @@ export function bootObjectBrowserPage(): void {
         {
           label: uiT("ui.vbide.objbrowser.copyName"),
           enabled: copyName.length > 0,
-          run: () => { void navigator.clipboard?.writeText(copyName).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(copyName).catch(() => {});
+          },
         },
         {
           label: uiT("ui.vbide.objbrowser.copySignature"),
           enabled: copySig.length > 0,
-          run: () => { void navigator.clipboard?.writeText(copySig).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(copySig).catch(() => {});
+          },
         },
       ]);
     });
@@ -500,7 +571,8 @@ export function bootObjectBrowserPage(): void {
         // In All mode a group whose own name matches brings its whole membership along,
         // loading it on first sight so the pull is not limited to types already visited.
         // Two characters before loading, or a lone letter fans out across the library.
-        const pullWhole = spanTypes && wanted.length >= 2 && type.name.toLowerCase().includes(wanted);
+        const pullWhole =
+          spanTypes && wanted.length >= 2 && type.name.toLowerCase().includes(wanted);
 
         const held = membersOf.get(memberKey(library.name, type.name));
         if (!held) {
@@ -527,6 +599,7 @@ export function bootObjectBrowserPage(): void {
           const isSelected = selectedMemberKey === rowKey;
           const item = document.createElement("div");
           item.className = "objbrowser-row" + (isSelected ? " selected" : "");
+          item.dataset.sf = "@row";
           item.setAttribute("role", "option");
           item.setAttribute("aria-selected", String(isSelected));
           item.tabIndex = isSelected || (selectedMemberKey === null && shown === 1) ? 0 : -1;
@@ -540,18 +613,28 @@ export function bootObjectBrowserPage(): void {
 
           const label = document.createElement("span");
           label.className = "objbrowser-name";
+          label.dataset.sf = "@name";
           label.textContent = member.name;
 
           const trailing = document.createElement("span");
           trailing.className = "objbrowser-context";
+          trailing.dataset.sf = "@context";
           trailing.textContent = spanTypes ? type.name : member.kind;
 
           item.append(glyph, label, trailing);
 
           const describe = (): void => {
-            const contextText = library.kind === "project" && member.line > 0
-              ? uiT("ui.vbide.objbrowser.memberOfLine", { library: library.name, typeName: type.name, line: member.line })
-              : uiT("ui.vbide.objbrowser.memberOf", { library: library.name, typeName: type.name });
+            const contextText =
+              library.kind === "project" && member.line > 0
+                ? uiT("ui.vbide.objbrowser.memberOfLine", {
+                    library: library.name,
+                    typeName: type.name,
+                    line: member.line,
+                  })
+                : uiT("ui.vbide.objbrowser.memberOf", {
+                    library: library.name,
+                    typeName: type.name,
+                  });
             setDetail(member.signature, contextText, member.description);
           };
 
@@ -594,9 +677,10 @@ export function bootObjectBrowserPage(): void {
     if (shown === 0) {
       const empty = document.createElement("div");
       empty.className = "objbrowser-empty";
-      const currentKey = !spanTypes && scope !== null && selectedType !== null
-        ? memberKey(scope.name, selectedType)
-        : null;
+      const currentKey =
+        !spanTypes && scope !== null && selectedType !== null
+          ? memberKey(scope.name, selectedType)
+          : null;
       const isLoading = currentKey !== null && loadingMembers.has(currentKey);
       const isFailed = currentKey !== null && failedMembers.has(currentKey);
       if (isFailed && selectedType) {
@@ -605,6 +689,7 @@ export function bootObjectBrowserPage(): void {
         const retry = document.createElement("button");
         retry.type = "button";
         retry.className = "modal-button";
+        retry.dataset.sf = "xl-btn";
         retry.textContent = uiT("ui.vbide.objbrowser.retry");
         retry.addEventListener("click", () => {
           failedMembers.delete(currentKey);
@@ -625,20 +710,24 @@ export function bootObjectBrowserPage(): void {
     }
 
     const hadFocus = membersPane.contains(document.activeElement);
-    const focusedKey = hadFocus && document.activeElement instanceof HTMLElement
-      ? document.activeElement.dataset.memberKey ?? null
-      : null;
+    const focusedKey =
+      hadFocus && document.activeElement instanceof HTMLElement
+        ? (document.activeElement.dataset.memberKey ?? null)
+        : null;
     membersPane.replaceChildren(fragment);
     if (!membersPane.querySelector('.objbrowser-row[tabindex="0"]')) {
       const first = membersPane.querySelector<HTMLElement>(".objbrowser-row");
       if (first) first.tabIndex = 0;
     }
     if (hadFocus) {
-      const restore = (focusedKey
-        ? membersPane.querySelector<HTMLElement>(`.objbrowser-row[data-member-key="${CSS.escape(focusedKey)}"]`)
-        : null)
-        ?? membersPane.querySelector<HTMLElement>(".objbrowser-row.selected")
-        ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");
+      const restore =
+        (focusedKey
+          ? membersPane.querySelector<HTMLElement>(
+              `.objbrowser-row[data-member-key="${CSS.escape(focusedKey)}"]`,
+            )
+          : null) ??
+        membersPane.querySelector<HTMLElement>(".objbrowser-row.selected") ??
+        membersPane.querySelector<HTMLElement>(".objbrowser-row");
       restore?.focus({ preventScroll: true });
     }
   };
@@ -650,7 +739,8 @@ export function bootObjectBrowserPage(): void {
   const failedMembers = new Set<string>();
   let activeLoads = 0;
   let loadGeneration = 0;
-  const pendingLoads: { library: ObLibrary; typeName: string; key: string; generation: number }[] = [];
+  const pendingLoads: { library: ObLibrary; typeName: string; key: string; generation: number }[] =
+    [];
 
   let repaintFrame = 0;
   const scheduleRepaint = (): void => {
@@ -675,33 +765,41 @@ export function bootObjectBrowserPage(): void {
   const pumpMemberLoads = (): void => {
     while (activeLoads < MAX_CONCURRENT_LOADS && pendingLoads.length > 0) {
       const next = pendingLoads.shift()!;
-      if (next.generation !== loadGeneration || scope?.name !== next.library.name || membersOf.has(next.key)) {
+      if (
+        next.generation !== loadGeneration ||
+        scope?.name !== next.library.name ||
+        membersOf.has(next.key)
+      ) {
         loadingMembers.delete(next.key);
         continue;
       }
 
       activeLoads++;
-      void host.members(next.library.name, next.typeName).then((rows) => {
-        loadingMembers.delete(next.key);
-        if (rows) {
-          failedMembers.delete(next.key);
-          membersOf.set(next.key, [...rows].sort(byName));
-        } else {
+      void host
+        .members(next.library.name, next.typeName)
+        .then((rows) => {
+          loadingMembers.delete(next.key);
+          if (rows) {
+            failedMembers.delete(next.key);
+            membersOf.set(next.key, [...rows].sort(byName));
+          } else {
+            failedMembers.add(next.key);
+          }
+          if (scope?.name === next.library.name) {
+            scheduleRepaint();
+          }
+        })
+        .catch(() => {
+          loadingMembers.delete(next.key);
           failedMembers.add(next.key);
-        }
-        if (scope?.name === next.library.name) {
-          scheduleRepaint();
-        }
-      }).catch(() => {
-        loadingMembers.delete(next.key);
-        failedMembers.add(next.key);
-        if (scope?.name === next.library.name) {
-          scheduleRepaint();
-        }
-      }).finally(() => {
-        activeLoads--;
-        pumpMemberLoads();
-      });
+          if (scope?.name === next.library.name) {
+            scheduleRepaint();
+          }
+        })
+        .finally(() => {
+          activeLoads--;
+          pumpMemberLoads();
+        });
     }
   };
 
@@ -803,9 +901,11 @@ export function bootObjectBrowserPage(): void {
       const isSelected = type.name === selectedType;
       const item = document.createElement("div");
       item.className = "objbrowser-row" + (isSelected ? " selected" : "");
+      item.dataset.sf = "@row";
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(isSelected));
-      item.tabIndex = isSelected || (selectedType === null && fragment.childElementCount === 0) ? 0 : -1;
+      item.tabIndex =
+        isSelected || (selectedType === null && fragment.childElementCount === 0) ? 0 : -1;
       item.dataset.copyName = type.name;
       item.dataset.copySignature = `${type.kind} ${type.name}`;
 
@@ -815,10 +915,12 @@ export function bootObjectBrowserPage(): void {
 
       const label = document.createElement("span");
       label.className = "objbrowser-name";
+      label.dataset.sf = "@name";
       label.textContent = type.name;
 
       const context = document.createElement("span");
       context.className = "objbrowser-context";
+      context.dataset.sf = "@context";
       context.textContent = type.kind;
 
       item.append(glyph, label, context);
@@ -843,8 +945,10 @@ export function bootObjectBrowserPage(): void {
       typesPane.scrollTop = scrollTop;
     }
     if (hadFocus) {
-      (typesPane.querySelector<HTMLElement>(".objbrowser-row.selected")
-        ?? typesPane.querySelector<HTMLElement>(".objbrowser-row"))?.focus({ preventScroll: true });
+      (
+        typesPane.querySelector<HTMLElement>(".objbrowser-row.selected") ??
+        typesPane.querySelector<HTMLElement>(".objbrowser-row")
+      )?.focus({ preventScroll: true });
     }
   };
 
@@ -920,29 +1024,39 @@ export function bootObjectBrowserPage(): void {
   // --- data ----------------------------------------------------------------------------
 
   let refreshing = true;
-  void host.libraries().then((rows) => {
-    const first = rows?.[0];
-    if (!rows || !first) {
-      setDetail("No libraries could be loaded. Close this window and open the Object Browser again.");
-      return;
-    }
+  void host
+    .libraries()
+    .then((rows) => {
+      const first = rows?.[0];
+      if (!rows || !first) {
+        setDetail(
+          "No libraries could be loaded. Close this window and open the Object Browser again.",
+        );
+        return;
+      }
 
-    listLibraries(rows);
-    picker.selectedIndex = 0;
-    adoptScope(first);
-  }).finally(() => {
-    refreshing = false;
-  });
+      listLibraries(rows);
+      picker.selectedIndex = 0;
+      adoptScope(first);
+    })
+    .finally(() => {
+      refreshing = false;
+    });
 
   function listLibraries(rows: ObLibrary[]): void {
     libraries = rows;
-    const projectSuffix = uiT("ui.vbide.search.scopeProject").toLocaleLowerCase(getActiveUiLanguage());
-    picker.replaceChildren(...rows.map((library) => {
-      const option = document.createElement("option");
-      option.textContent = library.kind === "project" ? `${library.name} (${projectSuffix})` : library.name;
-      option.title = library.description;
-      return option;
-    }));
+    const projectSuffix = uiT("ui.vbide.search.scopeProject").toLocaleLowerCase(
+      getActiveUiLanguage(),
+    );
+    picker.replaceChildren(
+      ...rows.map((library) => {
+        const option = document.createElement("option");
+        option.textContent =
+          library.kind === "project" ? `${library.name} (${projectSuffix})` : library.name;
+        option.title = library.description;
+        return option;
+      }),
+    );
   }
 
   /*

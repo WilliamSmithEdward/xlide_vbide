@@ -22,11 +22,53 @@ export const IDENTIFIER = /^\p{L}[\p{L}\p{M}\p{N}_]{0,254}$/u;
 
 /** VBA keywords a declaration or rename target must not take. */
 export const RESERVED: ReadonlySet<string> = new Set([
-    'as', 'byref', 'byval', 'call', 'case', 'const', 'dim', 'do', 'each', 'else', 'elseif', 'end',
-    'error', 'exit', 'false', 'for', 'function', 'get', 'goto', 'if', 'in', 'is', 'let', 'loop',
-    'me', 'new', 'next', 'nothing', 'null', 'on', 'option', 'private', 'property', 'public',
-    'redim', 'resume', 'return', 'select', 'set', 'sub', 'then', 'to', 'true', 'until', 'wend',
-    'while', 'with',
+    'as',
+    'byref',
+    'byval',
+    'call',
+    'case',
+    'const',
+    'dim',
+    'do',
+    'each',
+    'else',
+    'elseif',
+    'end',
+    'error',
+    'exit',
+    'false',
+    'for',
+    'function',
+    'get',
+    'goto',
+    'if',
+    'in',
+    'is',
+    'let',
+    'loop',
+    'me',
+    'new',
+    'next',
+    'nothing',
+    'null',
+    'on',
+    'option',
+    'private',
+    'property',
+    'public',
+    'redim',
+    'resume',
+    'return',
+    'select',
+    'set',
+    'sub',
+    'then',
+    'to',
+    'true',
+    'until',
+    'wend',
+    'while',
+    'with',
 ]);
 
 /**
@@ -58,7 +100,10 @@ export function applyOffsetEdits(source: string, edits: readonly OffsetEdit[]): 
  * Applies non-overlapping offset edits in a single linear pass, returning `null` if any edit is
  * out of bounds or overlaps an earlier edit.
  */
-export function applyOffsetEditsStrict(source: string, edits: readonly OffsetEdit[]): string | null {
+export function applyOffsetEditsStrict(
+    source: string,
+    edits: readonly OffsetEdit[],
+): string | null {
     if (edits.length === 0) {
         return source;
     }
@@ -143,12 +188,20 @@ export function blankStringsAndComments(text: string): string {
             continue;
         }
 
-        if (atStatementStart
-            && (ch === 'R' || ch === 'r')
-            && (text[i + 1] === 'E' || text[i + 1] === 'e')
-            && (text[i + 2] === 'M' || text[i + 2] === 'm')) {
+        if (
+            atStatementStart &&
+            (ch === 'R' || ch === 'r') &&
+            (text[i + 1] === 'E' || text[i + 1] === 'e') &&
+            (text[i + 2] === 'M' || text[i + 2] === 'm')
+        ) {
             const after = text[i + 3];
-            if (after === undefined || after === ' ' || after === '\t' || after === '\r' || after === '\n') {
+            if (
+                after === undefined ||
+                after === ' ' ||
+                after === '\t' ||
+                after === '\r' ||
+                after === '\n'
+            ) {
                 flushCopy(i);
                 copyFrom = i;
                 inComment = true;
@@ -203,15 +256,40 @@ export function hasSiblingStatementOnLine(
 }
 
 const PRIMITIVE_VALUE_TYPES = new Set([
-    'boolean', 'byte', 'currency', 'date', 'double', 'integer', 'long', 'longlong', 'longptr',
-    'single', 'string', 'variant',
+    'boolean',
+    'byte',
+    'currency',
+    'date',
+    'double',
+    'integer',
+    'long',
+    'longlong',
+    'longptr',
+    'single',
+    'string',
+    'variant',
 ]);
 
 const VBA_RUNTIME_VALUE_ENUMS = new Set([
-    'colorconstants', 'formshowconstants', 'keycodeconstants', 'systemcolorconstants',
-    'vbappwinstyle', 'vbcalendar', 'vbcalltype', 'vbcomparemethod', 'vbdatetimeformat',
-    'vbdayofweek', 'vbfileattribute', 'vbfirstweekofyear', 'vbimestatus', 'vbmsgboxresult',
-    'vbmsgboxstyle', 'vbqueryclose', 'vbstrconv', 'vbtristate', 'vbvartype',
+    'colorconstants',
+    'formshowconstants',
+    'keycodeconstants',
+    'systemcolorconstants',
+    'vbappwinstyle',
+    'vbcalendar',
+    'vbcalltype',
+    'vbcomparemethod',
+    'vbdatetimeformat',
+    'vbdayofweek',
+    'vbfileattribute',
+    'vbfirstweekofyear',
+    'vbimestatus',
+    'vbmsgboxresult',
+    'vbmsgboxstyle',
+    'vbqueryclose',
+    'vbstrconv',
+    'vbtristate',
+    'vbvartype',
 ]);
 
 /** Skips horizontal whitespace and VBA line continuations (`_` + newline) backwards. */
@@ -235,7 +313,11 @@ export function skipSpaceAndContinuationBackward(source: string, pos: number): n
         while (nl > 0 && (source[nl - 1] === ' ' || source[nl - 1] === '\t')) {
             nl -= 1;
         }
-        if (nl > 0 && source[nl - 1] === '_' && (nl === 1 || source[nl - 2] === ' ' || source[nl - 2] === '\t')) {
+        if (
+            nl > 0 &&
+            source[nl - 1] === '_' &&
+            (nl === 1 || source[nl - 2] === ' ' || source[nl - 2] === '\t')
+        ) {
             at = nl - 1;
             continue;
         }
@@ -306,8 +388,10 @@ export function isValueTypeName(
 
     if (module && matchesProjectQualifier(qualifier, moduleName, projectName)) {
         for (const member of module.members) {
-            if ((member.kind === 'Enum' || member.kind === 'Type')
-                && member.name.toLowerCase() === bare) {
+            if (
+                (member.kind === 'Enum' || member.kind === 'Type') &&
+                member.name.toLowerCase() === bare
+            ) {
                 return true;
             }
         }
@@ -315,9 +399,11 @@ export function isValueTypeName(
 
     if (projectClassMembers) {
         for (const candidate of projectClassMembers) {
-            if ((candidate.kind === 'enum' || candidate.kind === 'userType')
-                && candidate.name.toLowerCase() === bare
-                && matchesProjectQualifier(qualifier, candidate.moduleName, projectName)) {
+            if (
+                (candidate.kind === 'enum' || candidate.kind === 'userType') &&
+                candidate.name.toLowerCase() === bare &&
+                matchesProjectQualifier(qualifier, candidate.moduleName, projectName)
+            ) {
                 return true;
             }
         }
@@ -365,9 +451,11 @@ export function isUserDefinedTypeName(
 
     if (projectClassMembers) {
         for (const candidate of projectClassMembers) {
-            if (candidate.kind === 'userType'
-                && candidate.name.toLowerCase() === bare
-                && matchesProjectQualifier(qualifier, candidate.moduleName, projectName)) {
+            if (
+                candidate.kind === 'userType' &&
+                candidate.name.toLowerCase() === bare &&
+                matchesProjectQualifier(qualifier, candidate.moduleName, projectName)
+            ) {
                 return true;
             }
         }
@@ -379,14 +467,22 @@ export function isUserDefinedTypeName(
 /** `Long` from `&`, and so on; `Variant` when a declaration carries no type suffix. */
 export function typeOfSuffix(suffix: string | undefined): string {
     switch (suffix) {
-        case '%': return 'Integer';
-        case '&': return 'Long';
-        case '^': return 'LongLong';
-        case '@': return 'Currency';
-        case '!': return 'Single';
-        case '#': return 'Double';
-        case '$': return 'String';
-        default: return 'Variant';
+        case '%':
+            return 'Integer';
+        case '&':
+            return 'Long';
+        case '^':
+            return 'LongLong';
+        case '@':
+            return 'Currency';
+        case '!':
+            return 'Single';
+        case '#':
+            return 'Double';
+        case '$':
+            return 'String';
+        default:
+            return 'Variant';
     }
 }
 
@@ -450,7 +546,11 @@ export function identifierAt(
     const wanted = offset - lineStart;
 
     IDENTIFIER_SCAN.lastIndex = 0;
-    for (let found = IDENTIFIER_SCAN.exec(line); found !== null; found = IDENTIFIER_SCAN.exec(line)) {
+    for (
+        let found = IDENTIFIER_SCAN.exec(line);
+        found !== null;
+        found = IDENTIFIER_SCAN.exec(line)
+    ) {
         const start = found.index;
         const end = start + found[0].length;
         if (wanted >= start && wanted <= end) {
@@ -489,8 +589,10 @@ export function moduleNameCollisionKind(
                 }
                 break;
             case 'Enum':
-                if (member.name.toLowerCase() === lower
-                    || member.members.some((item) => item.name.toLowerCase() === lower)) {
+                if (
+                    member.name.toLowerCase() === lower ||
+                    member.members.some((item) => item.name.toLowerCase() === lower)
+                ) {
                     return 'declaration';
                 }
                 break;
@@ -539,7 +641,8 @@ export function extractAssignedRhs(
     declared: string,
 ): AssignedRhsResult {
     const lineStart = starts[assignmentLine - 1] as number;
-    const lineEnd = assignmentLine < starts.length ? (starts[assignmentLine] as number) : source.length;
+    const lineEnd =
+        assignmentLine < starts.length ? (starts[assignmentLine] as number) : source.length;
     const line = source.slice(lineStart, lineEnd);
 
     const equals = line.indexOf('=');

@@ -84,7 +84,11 @@ export function openLanguageDialog(
     cardId: "language-welcome-card",
     label: initialCopy.title,
     closed: () => {
-      if (!applied && checkboxEl && checkboxEl.checked !== currentSettings().languageWelcomeDismissed) {
+      if (
+        !applied &&
+        checkboxEl &&
+        checkboxEl.checked !== currentSettings().languageWelcomeDismissed
+      ) {
         handlers.updateDismissed(checkboxEl.checked);
       }
       handlers.closed?.();

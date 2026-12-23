@@ -15,7 +15,13 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { blameHint, blameHover, blameReadingOf, UNCOMMITTED_HINT, type BlameReading } from "./blameformat.js";
+import {
+  blameHint,
+  blameHover,
+  blameReadingOf,
+  UNCOMMITTED_HINT,
+  type BlameReading,
+} from "./blameformat.js";
 import { docKeyOf, type DocumentId } from "./documents.js";
 
 /** How the layer reaches the host: the `scm` route's arguments. */
@@ -61,8 +67,8 @@ export class Blame {
 
   constructor(
     private readonly ask: BlameRequest,
-    private readonly idOf: (model: monaco.editor.ITextModel) => DocumentId | null) {
-  }
+    private readonly idOf: (model: monaco.editor.ITextModel) => DocumentId | null,
+  ) {}
 
   private keyOf(model: monaco.editor.ITextModel): string | null {
     const id = this.idOf(model);
@@ -75,7 +81,11 @@ export class Blame {
    * and a probe that read only the first would call a layer that painted nothing healthy.
    */
   blameOn(model: monaco.editor.ITextModel): {
-    on: boolean; lines: number; uncommitted: number; painted: number; refused: string | null;
+    on: boolean;
+    lines: number;
+    uncommitted: number;
+    painted: number;
+    refused: string | null;
   } {
     const key = this.keyOf(model);
     const held = this.readings.get(model.uri.toString());
@@ -185,10 +195,13 @@ export class Blame {
       }
 
       this.clearTimer(model);
-      this.timers.set(uri, setTimeout(() => {
-        this.timers.delete(uri);
-        void this.fetch(model);
-      }, REFETCH_AFTER_EDIT_MS));
+      this.timers.set(
+        uri,
+        setTimeout(() => {
+          this.timers.delete(uri);
+          void this.fetch(model);
+        }, REFETCH_AFTER_EDIT_MS),
+      );
     });
 
     model.onWillDispose(() => {
@@ -273,7 +286,11 @@ export class Blame {
         ...(id.project ? { project: id.project } : {}),
       });
     } catch (error) {
-      if (model.isDisposed() || this.fetchSeq.get(uri) !== seq || !this.on.has(docKeyOf(id.module, id.project))) {
+      if (
+        model.isDisposed() ||
+        this.fetchSeq.get(uri) !== seq ||
+        !this.on.has(docKeyOf(id.module, id.project))
+      ) {
         return;
       }
       const message = error instanceof Error ? error.message : String(error);
@@ -288,10 +305,12 @@ export class Blame {
 
     // Turned off, superseded by a newer fetch (such as after commit/checkout), edited past, or
     // closed while the host was looking: do not paint stale blame.
-    if (model.isDisposed()
-      || this.fetchSeq.get(uri) !== seq
-      || !this.on.has(docKeyOf(id.module, id.project))
-      || model.getVersionId() !== version) {
+    if (
+      model.isDisposed() ||
+      this.fetchSeq.get(uri) !== seq ||
+      !this.on.has(docKeyOf(id.module, id.project)) ||
+      model.getVersionId() !== version
+    ) {
       return;
     }
 

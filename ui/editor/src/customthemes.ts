@@ -175,7 +175,9 @@ export function adaptDraftToBaseMode(
   }
 
   const targetSetting = nextHighContrast
-    ? (nextBase === "light" ? "high-contrast-light" : "high-contrast-dark")
+    ? nextBase === "light"
+      ? "high-contrast-light"
+      : "high-contrast-dark"
     : nextBase;
   const defaults = resolveThemeDraft(targetSetting, {});
   const bgIsLight = isLightBackground(draft.colors.background);
@@ -186,7 +188,11 @@ export function adaptDraftToBaseMode(
 }
 
 export function isCustomThemeSetting(value: string | null | undefined): boolean {
-  return typeof value === "string" && value.startsWith(CUSTOM_THEME_PREFIX) && value.length > CUSTOM_THEME_PREFIX.length;
+  return (
+    typeof value === "string" &&
+    value.startsWith(CUSTOM_THEME_PREFIX) &&
+    value.length > CUSTOM_THEME_PREFIX.length
+  );
 }
 
 export function customThemeSlugOf(setting: string): string | null {
@@ -194,13 +200,17 @@ export function customThemeSlugOf(setting: string): string | null {
 }
 
 /** Generates a unique lowercase slug for a new custom theme display name. */
-export function slugifyThemeName(name: string, existing: Readonly<Record<string, CustomThemeDefinition>>): string {
-  const base = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 32) || "custom-theme";
+export function slugifyThemeName(
+  name: string,
+  existing: Readonly<Record<string, CustomThemeDefinition>>,
+): string {
+  const base =
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32) || "custom-theme";
   if (!Object.prototype.hasOwnProperty.call(existing, base)) {
     return base;
   }
@@ -246,9 +256,12 @@ export function resolveThemeDraft(
     };
   }
 
-  const effectiveId = setting === "high-contrast"
-    ? (systemPrefersLight ? "high-contrast-light" : "high-contrast-dark")
-    : setting;
+  const effectiveId =
+    setting === "high-contrast"
+      ? systemPrefersLight
+        ? "high-contrast-light"
+        : "high-contrast-dark"
+      : setting;
   const palette = paletteById(effectiveId);
   if (palette) {
     const editor = paletteEditorColours(palette);
@@ -263,27 +276,81 @@ export function resolveThemeDraft(
       highContrast: palette.group === "contrast",
       accent: palette.accent.toLowerCase(),
       tokens: {
-        keyword: { color: ruleColor("keyword", fallback.tokens.keyword.color), bold: false, italic: false },
-        function: { color: ruleColor("function", fallback.tokens.function.color), bold: false, italic: false },
-        identifier: { color: ruleColor("identifier", fallback.tokens.identifier.color), bold: false, italic: false },
+        keyword: {
+          color: ruleColor("keyword", fallback.tokens.keyword.color),
+          bold: false,
+          italic: false,
+        },
+        function: {
+          color: ruleColor("function", fallback.tokens.function.color),
+          bold: false,
+          italic: false,
+        },
+        identifier: {
+          color: ruleColor("identifier", fallback.tokens.identifier.color),
+          bold: false,
+          italic: false,
+        },
         type: { color: ruleColor("type", fallback.tokens.type.color), bold: false, italic: false },
-        hostName: { color: ruleColor("variable.defaultLibrary", fallback.tokens.hostName.color), bold: false, italic: false },
-        constant: { color: ruleColor("constant", fallback.tokens.constant.color), bold: false, italic: false },
-        string: { color: ruleColor("string", fallback.tokens.string.color), bold: false, italic: false },
-        number: { color: ruleColor("number", fallback.tokens.number.color), bold: false, italic: false },
-        comment: { color: ruleColor("comment", fallback.tokens.comment.color), bold: false, italic: true },
-        operator: { color: ruleColor("operator", fallback.tokens.operator.color), bold: false, italic: false },
+        hostName: {
+          color: ruleColor("variable.defaultLibrary", fallback.tokens.hostName.color),
+          bold: false,
+          italic: false,
+        },
+        constant: {
+          color: ruleColor("constant", fallback.tokens.constant.color),
+          bold: false,
+          italic: false,
+        },
+        string: {
+          color: ruleColor("string", fallback.tokens.string.color),
+          bold: false,
+          italic: false,
+        },
+        number: {
+          color: ruleColor("number", fallback.tokens.number.color),
+          bold: false,
+          italic: false,
+        },
+        comment: {
+          color: ruleColor("comment", fallback.tokens.comment.color),
+          bold: false,
+          italic: true,
+        },
+        operator: {
+          color: ruleColor("operator", fallback.tokens.operator.color),
+          bold: false,
+          italic: false,
+        },
       },
       colors: {
-        background: normalizeHexColor(editor.colors["editor.background"], fallback.colors.background),
-        foreground: normalizeHexColor(editor.colors["editor.foreground"], fallback.colors.foreground),
-        lineNumber: normalizeHexColor(editor.colors["editorLineNumber.foreground"], fallback.colors.lineNumber),
+        background: normalizeHexColor(
+          editor.colors["editor.background"],
+          fallback.colors.background,
+        ),
+        foreground: normalizeHexColor(
+          editor.colors["editor.foreground"],
+          fallback.colors.foreground,
+        ),
+        lineNumber: normalizeHexColor(
+          editor.colors["editorLineNumber.foreground"],
+          fallback.colors.lineNumber,
+        ),
         cursor: normalizeHexColor(editor.colors["editorCursor.foreground"], fallback.colors.cursor),
-        selection: normalizeHexColor(editor.colors["editor.selectionBackground"], fallback.colors.selection),
-        lineHighlight: normalizeHexColor(editor.colors["editor.lineHighlightBackground"], fallback.colors.lineHighlight),
+        selection: normalizeHexColor(
+          editor.colors["editor.selectionBackground"],
+          fallback.colors.selection,
+        ),
+        lineHighlight: normalizeHexColor(
+          editor.colors["editor.lineHighlightBackground"],
+          fallback.colors.lineHighlight,
+        ),
         executionLine: fallback.colors.executionLine,
         breakpoint: fallback.colors.breakpoint,
-        indentGuide: normalizeHexColor(editor.colors["editorIndentGuide.background1"], fallback.colors.indentGuide),
+        indentGuide: normalizeHexColor(
+          editor.colors["editorIndentGuide.background1"],
+          fallback.colors.indentGuide,
+        ),
         indentGuideActive: normalizeHexColor(palette.accent, fallback.colors.indentGuideActive),
       },
     };
@@ -373,46 +440,46 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
     ...(bgIsLight ? { light: true } : {}),
   };
   const baseEditorColors: Record<string, string> = usesStandardChrome
-    ? (bgIsLight
+    ? bgIsLight
       ? {
-        "editorCodeLens.foreground": "#5c5c66",
-        "editor.placeholder.foreground": "#6b6b75",
-        "editor.inactiveSelectionBackground": "#e5ebf1",
-        "editorWidget.background": "#f5f5f7",
-        "editorWidget.border": "#d9d9de",
-        "editorHoverWidget.background": "#f5f5f7",
-        "menu.background": "#ffffff",
-        "menu.foreground": "#1b1b1f",
-        "menu.border": "#d9d9de",
-        "menu.selectionBackground": "#cce8ff",
-        "menu.selectionForeground": "#1b1b1f",
-        "menu.selectionBorder": "#3178b8",
-        "editorActionList.focusBackground": "#cce8ff",
-        "editorActionList.focusForeground": "#1b1b1f",
-        "list.focusBackground": "#cce8ff",
-        "list.focusForeground": "#1b1b1f",
-        "scrollbarSlider.background": "#64646466",
-        "scrollbarSlider.hoverBackground": "#64646499",
-      }
+          "editorCodeLens.foreground": "#5c5c66",
+          "editor.placeholder.foreground": "#6b6b75",
+          "editor.inactiveSelectionBackground": "#e5ebf1",
+          "editorWidget.background": "#f5f5f7",
+          "editorWidget.border": "#d9d9de",
+          "editorHoverWidget.background": "#f5f5f7",
+          "menu.background": "#ffffff",
+          "menu.foreground": "#1b1b1f",
+          "menu.border": "#d9d9de",
+          "menu.selectionBackground": "#cce8ff",
+          "menu.selectionForeground": "#1b1b1f",
+          "menu.selectionBorder": "#3178b8",
+          "editorActionList.focusBackground": "#cce8ff",
+          "editorActionList.focusForeground": "#1b1b1f",
+          "list.focusBackground": "#cce8ff",
+          "list.focusForeground": "#1b1b1f",
+          "scrollbarSlider.background": "#64646466",
+          "scrollbarSlider.hoverBackground": "#64646499",
+        }
       : {
-        "editorCodeLens.foreground": "#9d9d9d",
-        "editor.inactiveSelectionBackground": "#3a3d41",
-        "editorWidget.background": "#252526",
-        "editorWidget.border": "#3c3c3c",
-        "editorHoverWidget.background": "#252526",
-        "menu.background": "#252526",
-        "menu.foreground": "#f0f0f0",
-        "menu.border": "#3c3c3c",
-        "menu.selectionBackground": "#094771",
-        "menu.selectionForeground": "#ffffff",
-        "menu.selectionBorder": "#8ac8f5",
-        "editorActionList.focusBackground": "#094771",
-        "editorActionList.focusForeground": "#ffffff",
-        "list.focusBackground": "#094771",
-        "list.focusForeground": "#ffffff",
-        "scrollbarSlider.background": "#4e4e4e66",
-        "scrollbarSlider.hoverBackground": "#5a5a5a99",
-      })
+          "editorCodeLens.foreground": "#9d9d9d",
+          "editor.inactiveSelectionBackground": "#3a3d41",
+          "editorWidget.background": "#252526",
+          "editorWidget.border": "#3c3c3c",
+          "editorHoverWidget.background": "#252526",
+          "menu.background": "#252526",
+          "menu.foreground": "#f0f0f0",
+          "menu.border": "#3c3c3c",
+          "menu.selectionBackground": "#094771",
+          "menu.selectionForeground": "#ffffff",
+          "menu.selectionBorder": "#8ac8f5",
+          "editorActionList.focusBackground": "#094771",
+          "editorActionList.focusForeground": "#ffffff",
+          "list.focusBackground": "#094771",
+          "list.focusForeground": "#ffffff",
+          "scrollbarSlider.background": "#4e4e4e66",
+          "scrollbarSlider.hoverBackground": "#5a5a5a99",
+        }
     : paletteEditorColours(synthetic).colors;
   const bare = (hex: string): string => normalizeHexColor(hex, "#d4d4d4").slice(1);
 
@@ -438,11 +505,31 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
     rules: [
       rule("comment", draft.tokens.comment.color, cmtStyle),
       rule("comment.annotation", draft.tokens.type.color, cmtStyle || "italic"),
-      { token: "comment.tag", foreground: draft.base === "light" ? "a14700" : "f0a030", fontStyle: "bold" },
-      { token: "comment.tag.bug", foreground: draft.base === "light" ? "c62828" : "f46b6b", fontStyle: "bold" },
-      { token: "comment.tag.fixme", foreground: draft.base === "light" ? "b83b00" : "e8834a", fontStyle: "bold" },
-      { token: "comment.tag.hack", foreground: draft.base === "light" ? "7e22ce" : "c586c0", fontStyle: "bold" },
-      { token: "comment.tag.note", foreground: draft.base === "light" ? "005fb8" : "4fc1ff", fontStyle: "bold" },
+      {
+        token: "comment.tag",
+        foreground: draft.base === "light" ? "a14700" : "f0a030",
+        fontStyle: "bold",
+      },
+      {
+        token: "comment.tag.bug",
+        foreground: draft.base === "light" ? "c62828" : "f46b6b",
+        fontStyle: "bold",
+      },
+      {
+        token: "comment.tag.fixme",
+        foreground: draft.base === "light" ? "b83b00" : "e8834a",
+        fontStyle: "bold",
+      },
+      {
+        token: "comment.tag.hack",
+        foreground: draft.base === "light" ? "7e22ce" : "c586c0",
+        fontStyle: "bold",
+      },
+      {
+        token: "comment.tag.note",
+        foreground: draft.base === "light" ? "005fb8" : "4fc1ff",
+        fontStyle: "bold",
+      },
       rule("keyword", draft.tokens.keyword.color, kwStyle),
       rule("keyword.option", draft.tokens.string.color, ""),
       rule("keyword.continuation", "#808080", ""),

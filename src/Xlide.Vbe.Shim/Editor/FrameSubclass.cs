@@ -22,7 +22,6 @@ internal sealed unsafe class FrameSubclass : IDisposable
 {
     /// <summary>One per session, reached from the static callback the way the event hook is.</summary>
     private static FrameSubclass? _current;
-
     private readonly Action _sized;
     private readonly Action? _settled;
     private bool _wasMaximized;
@@ -58,11 +57,14 @@ internal sealed unsafe class FrameSubclass : IDisposable
         var subclass = new FrameSubclass(frame, sized, settled);
         _current = subclass;
 
-        if (!Win32.SetWindowSubclass(
-            frame,
-            (nint)(delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint>)&OnMessage,
-            SubclassId,
-            0))
+        if (
+            !Win32.SetWindowSubclass(
+                frame,
+                (nint)(delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint>)&OnMessage,
+                SubclassId,
+                0
+            )
+        )
         {
             Log.Warn("frame subclass: could not be installed; resize follows events only");
             _current = null;
@@ -74,7 +76,6 @@ internal sealed unsafe class FrameSubclass : IDisposable
     }
 
     private const nuint SubclassId = 1;
-
     private const uint WmSize = 0x0005;
 
     [UnmanagedCallersOnly]
@@ -92,36 +93,48 @@ internal sealed unsafe class FrameSubclass : IDisposable
                 current._sized();
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("frame subclass: the resize callback failed", ex);
         }
 
         var result = Win32.DefSubclassProc(window, message, wParam, lParam);
+
         if (message == Win32.WmNcDestroy && _current is { } destroyed && window == destroyed._frame)
         {
             Win32.RemoveWindowSubclass(
                 window,
                 (nint)(delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint>)&OnMessage,
-                SubclassId);
+                SubclassId
+            );
             destroyed._frame = 0;
             _current = null;
             return result;
         }
+
         try
         {
             if (_current is { } current && window == current._frame)
             {
                 if (message == Win32.WmExitSizeMove) current._settled?.Invoke();
+
                 else if (message == WmSize && wParam is 0 or 2)
                 {
                     var maximized = wParam == 2;
+
                     if (current._wasMaximized != maximized) current._settled?.Invoke();
+
                     current._wasMaximized = maximized;
                 }
             }
         }
-        catch (Exception ex) { Log.Error("frame subclass: saving window preferences failed", ex); }
+
+        catch (Exception ex)
+        {
+            Log.Error("frame subclass: saving window preferences failed", ex);
+        }
+
         return result;
     }
 
@@ -135,7 +148,8 @@ internal sealed unsafe class FrameSubclass : IDisposable
             Win32.RemoveWindowSubclass(
                 frame,
                 (nint)(delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint>)&OnMessage,
-                SubclassId);
+                SubclassId
+            );
             Log.Info("frame subclass: removed");
         }
 

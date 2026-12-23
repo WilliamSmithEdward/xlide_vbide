@@ -16,7 +16,13 @@
  * reports somewhere else entirely - so both are refused.
  */
 
-import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
+import {
+    parseModule,
+    type BodyNode,
+    type ModuleNode,
+    type ProcedureNode,
+    type VariableGroupNode,
+} from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import {
     applyOffsetEdits,
@@ -33,8 +39,20 @@ import {
 import type { IntroduceParameterResult, LocationPayload } from './protocol';
 
 const HOST_EVENT_PREFIXES = new Set([
-    'application', 'chart', 'class', 'detail', 'document', 'form', 'formfooter', 'formheader',
-    'pagefootersection', 'pageheadersection', 'report', 'userform', 'workbook', 'worksheet',
+    'application',
+    'chart',
+    'class',
+    'detail',
+    'document',
+    'form',
+    'formfooter',
+    'formheader',
+    'pagefootersection',
+    'pageheadersection',
+    'report',
+    'userform',
+    'workbook',
+    'worksheet',
 ]);
 
 export function introduceParameterFor(
@@ -47,8 +65,9 @@ export function introduceParameterFor(
 
     const module = parseModule(source);
     const procedure = module.members.find(
-        (member): member is ProcedureNode => member.kind === 'Procedure'
-            && member.span.start <= offset && member.span.end >= offset);
+        (member): member is ProcedureNode =>
+            member.kind === 'Procedure' && member.span.start <= offset && member.span.end >= offset,
+    );
 
     if (!procedure) {
         return refuse('Put the caret on a local variable inside a procedure.');
@@ -76,55 +95,92 @@ export function introduceParameterFor(
     const starts = lineStarts(source);
     const group = declarationOf(procedure, named.name, starts);
     if (!group) {
-        return refuse(`'${named.name}' is not a local declared in '${procedure.name}'. Only a local can become a parameter.`);
+        return refuse(
+            `'${named.name}' is not a local declared in '${procedure.name}'. Only a local can become a parameter.`,
+        );
     }
 
     if (group.group.isConst) {
-        return refuse(`'${group.declared}' is a Const, whose value is fixed at compile time. A parameter is not.`);
+        return refuse(
+            `'${group.declared}' is a Const, whose value is fixed at compile time. A parameter is not.`,
+        );
     }
 
     if (group.isStatic || procedure.modifiers.some((one) => /^static$/i.test(one ?? ''))) {
-        return refuse(`'${group.declared}' is Static, so its value persists across calls and cannot become a parameter.`);
+        return refuse(
+            `'${group.declared}' is Static, so its value persists across calls and cannot become a parameter.`,
+        );
     }
 
     if (group.fixedLength) {
-        return refuse(`'${group.declared}' is a fixed-length String, which VBA does not allow as a parameter type.`);
+        return refuse(
+            `'${group.declared}' is a fixed-length String, which VBA does not allow as a parameter type.`,
+        );
     }
 
     if (group.isArray) {
-        return refuse(`'${group.declared}' is an array; add an array parameter by hand so ByRef semantics stay explicit.`);
+        return refuse(
+            `'${group.declared}' is an array; add an array parameter by hand so ByRef semantics stay explicit.`,
+        );
     }
 
     if (group.group.declarations.length > 1) {
-        return refuse(`'${group.declared}' shares its declaration with other names. Give it a line of its own first.`);
+        return refuse(
+            `'${group.declared}' shares its declaration with other names. Give it a line of its own first.`,
+        );
     }
 
     const declFirst = toLineColumn(starts, group.group.span.start).line;
-    const declLast = toLineColumn(starts, Math.max(group.group.span.start, group.group.span.end - 1)).line;
-    if (declFirst !== declLast || hasSiblingStatementOnLine(source, starts, declFirst, group.group.span.start, group.group.span.end)) {
-        return refuse(`'${group.declared}' shares its declaration line with other code or spans multiple lines. Put it on its own line first.`);
+    const declLast = toLineColumn(
+        starts,
+        Math.max(group.group.span.start, group.group.span.end - 1),
+    ).line;
+    if (
+        declFirst !== declLast ||
+        hasSiblingStatementOnLine(
+            source,
+            starts,
+            declFirst,
+            group.group.span.start,
+            group.group.span.end,
+        )
+    ) {
+        return refuse(
+            `'${group.declared}' shares its declaration line with other code or spans multiple lines. Put it on its own line first.`,
+        );
     }
 
     if (procedure.procKind === 'PropertyLet' || procedure.procKind === 'PropertySet') {
-        return refuse(`'${procedure.name}' is a ${procedure.procKind === 'PropertyLet' ? 'Property Let' : 'Property Set'}, whose last parameter is the assigned value.`);
+        return refuse(
+            `'${procedure.name}' is a ${procedure.procKind === 'PropertyLet' ? 'Property Let' : 'Property Set'}, whose last parameter is the assigned value.`,
+        );
     }
 
-    const symbols = typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
+    const symbols =
+        typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
 
     const underscore = procedure.name.indexOf('_');
     if (underscore > 0) {
         const before = procedure.name.slice(0, underscore);
         const beforeLower = before.toLowerCase();
-        const withEventsPrefix = module.members.some((member) => member.kind === 'VariableGroup'
-            && member.withEvents
-            && member.declarations.some((one) => one.name.toLowerCase() === beforeLower));
-        const controlPrefix = (symbols.byModule.get(moduleName.toLowerCase())?.implicitMembers ?? [])
-            .some((one) => one.name.toLowerCase() === beforeLower);
-        if (symbols.byModule.has(beforeLower)
-            || HOST_EVENT_PREFIXES.has(beforeLower)
-            || withEventsPrefix
-            || controlPrefix) {
-            return refuse(`'${procedure.name}' is bound by its name to '${before}' (an event handler or interface member), so its signature is not this project's to change.`);
+        const withEventsPrefix = module.members.some(
+            (member) =>
+                member.kind === 'VariableGroup' &&
+                member.withEvents &&
+                member.declarations.some((one) => one.name.toLowerCase() === beforeLower),
+        );
+        const controlPrefix = (
+            symbols.byModule.get(moduleName.toLowerCase())?.implicitMembers ?? []
+        ).some((one) => one.name.toLowerCase() === beforeLower);
+        if (
+            symbols.byModule.has(beforeLower) ||
+            HOST_EVENT_PREFIXES.has(beforeLower) ||
+            withEventsPrefix ||
+            controlPrefix
+        ) {
+            return refuse(
+                `'${procedure.name}' is bound by its name to '${before}' (an event handler or interface member), so its signature is not this project's to change.`,
+            );
         }
     }
 
@@ -134,18 +190,23 @@ export function introduceParameterFor(
         .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase())
         .filter((one) => {
             const refOffset = (starts[one.line - 1] as number) + one.column - 1;
-            return refOffset >= procedure.span.start
-                && refOffset < procedure.span.end
-                && !precededByMemberOp(source, refOffset);
+            return (
+                refOffset >= procedure.span.start &&
+                refOffset < procedure.span.end &&
+                !precededByMemberOp(source, refOffset)
+            );
         });
 
-    const caretOnLocal = (offset >= group.anchor && offset <= group.anchorEnd)
-        || allRefs.some((one) => {
+    const caretOnLocal =
+        (offset >= group.anchor && offset <= group.anchorEnd) ||
+        allRefs.some((one) => {
             const refOffset = (starts[one.line - 1] as number) + one.column - 1;
             return offset >= refOffset && offset <= refOffset + one.length;
         });
     if (!caretOnLocal) {
-        return refuse(`'${named.name}' here does not refer to the local variable '${group.declared}'.`);
+        return refuse(
+            `'${named.name}' here does not refer to the local variable '${group.declared}'.`,
+        );
     }
 
     const uses = allRefs
@@ -155,22 +216,35 @@ export function introduceParameterFor(
     const writes = uses.filter((one) => one.kind === 'write' || one.kind === 'readwrite');
     const reads = uses.filter((one) => one.kind === 'read' || one.kind === 'readwrite');
     if (writes.length === 0) {
-        return refuse(`'${group.declared}' is never assigned, so there is no value for a caller to pass.`);
+        return refuse(
+            `'${group.declared}' is never assigned, so there is no value for a caller to pass.`,
+        );
     }
 
     if (writes.length > 1) {
-        return refuse(`'${group.declared}' is assigned ${writes.length} times, so it does not hold one value the caller could supply.`);
+        return refuse(
+            `'${group.declared}' is assigned ${writes.length} times, so it does not hold one value the caller could supply.`,
+        );
     }
 
     const assignment = writes[0] as LocationPayload;
-    if (reads.some((one) => one.line < assignment.line
-        || (one.line === assignment.line && one.column <= assignment.column))) {
-        return refuse(`'${group.declared}' is read before or during its assignment, so supplying it from the caller would change its value.`);
+    if (
+        reads.some(
+            (one) =>
+                one.line < assignment.line ||
+                (one.line === assignment.line && one.column <= assignment.column),
+        )
+    ) {
+        return refuse(
+            `'${group.declared}' is read before or during its assignment, so supplying it from the caller would change its value.`,
+        );
     }
 
     const assignOffset = (starts[assignment.line - 1] as number) + assignment.column - 1;
     if (isInsideConditionalOrLoop(procedure.body, assignOffset)) {
-        return refuse(`'${group.declared}' is assigned inside a conditional or loop block, so hoisting its value to callers would change when it runs.`);
+        return refuse(
+            `'${group.declared}' is assigned inside a conditional or loop block, so hoisting its value to callers would change when it runs.`,
+        );
     }
 
     const value = extractAssignedRhs(source, starts, assignment.line, group.declared);
@@ -179,15 +253,19 @@ export function introduceParameterFor(
     }
 
     const blankedValue = blankStringsAndComments(value.text!);
-    if (/(?:^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_\[]/u.test(blankedValue)) {
-        return refuse(`'${group.declared}' is assigned from '${value.text}', which depends on an enclosing With block and is not valid at call sites.`);
+    if (/(?:^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_[]/u.test(blankedValue)) {
+        return refuse(
+            `'${group.declared}' is assigned from '${value.text}', which depends on an enclosing With block and is not valid at call sites.`,
+        );
     }
 
     // Everything the value names has to be visible from a call site. A local of this procedure is
     // the case that bites: the expression reads perfectly here and means nothing there.
     const bareNames = bareNamesInExpression(value.text!);
     if (bareNames.has('me')) {
-        return refuse(`'${group.declared}' is assigned from '${value.text}', which uses 'Me' and is not valid at call sites.`);
+        return refuse(
+            `'${group.declared}' is assigned from '${value.text}', which uses 'Me' and is not valid at call sites.`,
+        );
     }
 
     const local = new Set<string>([
@@ -196,17 +274,25 @@ export function introduceParameterFor(
     ]);
     const privateHere = privateNamesOf(module);
 
-    const stranded = [...bareNames]
-        .filter((one) => local.has(one) || privateHere.has(one));
+    const stranded = [...bareNames].filter((one) => local.has(one) || privateHere.has(one));
 
     if (stranded.length > 0) {
-        return refuse(`'${group.declared}' is assigned from '${value.text}', which uses ${stranded.slice(0, 3).map((one) => `'${one}'`).join(', ')} - not visible where the callers are. A parameter's value has to be one a caller can write.`);
+        return refuse(
+            `'${group.declared}' is assigned from '${value.text}', which uses ${stranded
+                .slice(0, 3)
+                .map((one) => `'${one}'`)
+                .join(
+                    ', ',
+                )} - not visible where the callers are. A parameter's value has to be one a caller can write.`,
+        );
     }
 
     /* ---- the signature, and every call site ------------------------------------------------------ */
 
     if (procedure.params.some((one) => one.optional || one.paramArray)) {
-        return refuse(`'${procedure.name}' has Optional or ParamArray parameters, so a required parameter cannot be added at the end.`);
+        return refuse(
+            `'${procedure.name}' has Optional or ParamArray parameters, so a required parameter cannot be added at the end.`,
+        );
     }
 
     const type = group.type;
@@ -241,25 +327,37 @@ export function introduceParameterFor(
     // external call sites (or qualified non-Me calls) where it would be out of scope.
     const heldMod = symbols.byModule.get(moduleName.toLowerCase());
     const modType = (heldMod?.type ?? '').toLowerCase();
-    const isObjectMod = modType === 'class'
-        || modType === 'document'
-        || modType === 'userform'
-        || modType === 'accessform'
-        || modType === 'accessreport';
+    const isObjectMod =
+        modType === 'class' ||
+        modType === 'document' ||
+        modType === 'userform' ||
+        modType === 'accessform' ||
+        modType === 'accessreport';
     if (isObjectMod && (callers.modules.length > 0 || callers.hasNonMeQualifiedLocalCall)) {
         const instanceMembers = objectInstanceMembersOf(module, heldMod?.implicitMembers);
         const unreachableMembers = [...bareNames].filter((one) => instanceMembers.has(one));
         if (unreachableMembers.length > 0) {
-            return refuse(`'${group.declared}' is assigned from '${value.text}', which uses ${unreachableMembers.slice(0, 3).map((one) => `'${one}'`).join(', ')} on '${moduleName}' - not visible at external call sites.`);
+            return refuse(
+                `'${group.declared}' is assigned from '${value.text}', which uses ${unreachableMembers
+                    .slice(0, 3)
+                    .map((one) => `'${one}'`)
+                    .join(', ')} on '${moduleName}' - not visible at external call sites.`,
+            );
         }
     }
 
     const declCut = cutLine(source, starts, group.line);
     const assignCut = cutLine(source, starts, assignment.line);
-    if ((callers.here ?? []).some((edit) =>
-        (edit.start >= assignCut.start && edit.start < assignCut.end)
-        || (edit.start >= declCut.start && edit.start < declCut.end))) {
-        return refuse(`'${group.declared}' is assigned using a recursive call to '${procedure.name}', which cannot be rewritten in place.`);
+    if (
+        (callers.here ?? []).some(
+            (edit) =>
+                (edit.start >= assignCut.start && edit.start < assignCut.end) ||
+                (edit.start >= declCut.start && edit.start < declCut.end),
+        )
+    ) {
+        return refuse(
+            `'${group.declared}' is assigned using a recursive call to '${procedure.name}', which cannot be rewritten in place.`,
+        );
     }
 
     const edits: { start: number; end: number; text: string }[] = [
@@ -285,14 +383,30 @@ export function introduceParameterFor(
 }
 
 /** The declaration of one local, with where its name sits and what type it carries. */
-function declarationOf(procedure: ProcedureNode, named: string, starts: readonly number[]):
-    { group: VariableGroupNode; declared: string; type: string; isArray: boolean; isStatic: boolean; fixedLength?: string; line: number; column: number; anchor: number; anchorEnd: number } | null {
+function declarationOf(
+    procedure: ProcedureNode,
+    named: string,
+    starts: readonly number[],
+): {
+    group: VariableGroupNode;
+    declared: string;
+    type: string;
+    isArray: boolean;
+    isStatic: boolean;
+    fixedLength?: string;
+    line: number;
+    column: number;
+    anchor: number;
+    anchorEnd: number;
+} | null {
     for (const node of flattenBody(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
         }
 
-        const found = node.declarations.find((one) => one.name.toLowerCase() === named.toLowerCase());
+        const found = node.declarations.find(
+            (one) => one.name.toLowerCase() === named.toLowerCase(),
+        );
         if (!found?.nameSpan) {
             continue;
         }
@@ -322,21 +436,29 @@ function isInsideConditionalOrLoop(body: readonly BodyNode[], offset: number): b
             if (node.span.start > offset || offset > node.span.end) {
                 continue;
             }
-            if (node.kind === 'IfBlock'
-                || node.kind === 'ForBlock'
-                || node.kind === 'DoBlock'
-                || node.kind === 'WhileBlock'
-                || node.kind === 'SelectBlock'
-                || node.kind === 'WithBlock') {
+            if (
+                node.kind === 'IfBlock' ||
+                node.kind === 'ForBlock' ||
+                node.kind === 'DoBlock' ||
+                node.kind === 'WhileBlock' ||
+                node.kind === 'SelectBlock' ||
+                node.kind === 'WithBlock'
+            ) {
                 return true;
             }
-            if ((node.kind === 'Assignment' || node.kind === 'Call' || node.kind === 'Statement')
-                && node.singleLineIfTail) {
+            if (
+                (node.kind === 'Assignment' || node.kind === 'Call' || node.kind === 'Statement') &&
+                node.singleLineIfTail
+            ) {
                 return true;
             }
-            if (node.kind === 'Statement'
-                && node.singleLineIfBranches
-                && node.singleLineIfBranches.some((branch) => offset >= branch.start && offset <= branch.end)) {
+            if (
+                node.kind === 'Statement' &&
+                node.singleLineIfBranches &&
+                node.singleLineIfBranches.some(
+                    (branch) => offset >= branch.start && offset <= branch.end,
+                )
+            ) {
                 return true;
             }
             const nested = (node as { body?: readonly BodyNode[] }).body;
@@ -350,22 +472,31 @@ function isInsideConditionalOrLoop(body: readonly BodyNode[], offset: number): b
 }
 
 /** The procedure's header line, which is where the parameter goes. */
-function headerOf(source: string, starts: readonly number[], procedure: ProcedureNode):
-    { text?: string; from?: number; to?: number; refused?: string } {
+function headerOf(
+    source: string,
+    starts: readonly number[],
+    procedure: ProcedureNode,
+): { text?: string; from?: number; to?: number; refused?: string } {
     const line = toLineColumn(starts, procedure.span.start).line;
     const from = starts[line - 1] as number;
     const to = line < starts.length ? (starts[line] as number) : source.length;
     const text = source.slice(from, to);
 
     if (/_\s*$/.test(text.replace(/\r|\n/g, ''))) {
-        return { refused: `'${procedure.name}' declares its parameters over more than one line. Put the header on one line first.` };
+        return {
+            refused: `'${procedure.name}' declares its parameters over more than one line. Put the header on one line first.`,
+        };
     }
 
     return { text, from, to };
 }
 
 /** A whole line removed, newline and all. */
-function cutLine(source: string, starts: readonly number[], line: number): { start: number; end: number; text: string } {
+function cutLine(
+    source: string,
+    starts: readonly number[],
+    line: number,
+): { start: number; end: number; text: string } {
     return {
         start: starts[line - 1] as number,
         end: line < starts.length ? (starts[line] as number) : source.length,
@@ -386,7 +517,13 @@ function passAtCallSites(
     source: string,
     procedure: ProcedureNode,
     value: string,
-): { modules: { module: string; source: string }[]; here: { start: number; end: number; text: string }[]; count: number; hasNonMeQualifiedLocalCall: boolean; refused?: string } {
+): {
+    modules: { module: string; source: string }[];
+    here: { start: number; end: number; text: string }[];
+    count: number;
+    hasNonMeQualifiedLocalCall: boolean;
+    refused?: string;
+} {
     if (!procedure.nameSpan) {
         return { modules: [], here: [], count: 0, hasNonMeQualifiedLocalCall: false };
     }
@@ -421,7 +558,8 @@ function passAtCallSites(
 
         const starts = lineStarts(text);
         const edits: { start: number; end: number; text: string }[] = [];
-        const isValueProc = procedure.procKind === 'Function' || procedure.procKind === 'PropertyGet';
+        const isValueProc =
+            procedure.procKind === 'Function' || procedure.procKind === 'PropertyGet';
 
         for (const row of rows) {
             // Return-value assignments inside a Function or Property Get (`Total = seed`,
@@ -482,9 +620,16 @@ function passAtCallSites(
 }
 
 /** Inserts `parameter` at the end of the procedure header's balanced parameter list. */
-function insertParameterInHeader(headerText: string, procedureName: string, parameter: string): string | null {
+function insertParameterInHeader(
+    headerText: string,
+    procedureName: string,
+    parameter: string,
+): string | null {
     const escapedName = procedureName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const nameMatch = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedName}(?![\\p{L}\\p{M}\\p{N}_])`, 'iu').exec(headerText);
+    const nameMatch = new RegExp(
+        `(?<![\\p{L}\\p{M}\\p{N}_])${escapedName}(?![\\p{L}\\p{M}\\p{N}_])`,
+        'iu',
+    ).exec(headerText);
     const searchFrom = nameMatch ? nameMatch.index + nameMatch[0].length : 0;
     const open = headerText.indexOf('(', searchFrom);
     if (open < 0) {
@@ -539,7 +684,10 @@ function callEditFor(
     value: string,
 ): { start: number; end: number; text: string } | null {
     let contentEnd = lineEnd;
-    while (contentEnd > lineStart && (text[contentEnd - 1] === '\n' || text[contentEnd - 1] === '\r')) {
+    while (
+        contentEnd > lineStart &&
+        (text[contentEnd - 1] === '\n' || text[contentEnd - 1] === '\r')
+    ) {
         contentEnd -= 1;
     }
 
@@ -555,11 +703,11 @@ function callEditFor(
         return null;
     }
     const isExplicitCall = /(?:^|[\s:])Call\s+$/i.test(beforeNoQualifier);
-    const atStatementStart = !isExplicitCall && (
-        /^\s*$/.test(beforeNoQualifier)
-        || /(?:^|[\s:])(?:Then|Else)\s*$/i.test(beforeNoQualifier)
-        || /:\s*$/.test(beforeNoQualifier)
-    );
+    const atStatementStart =
+        !isExplicitCall &&
+        (/^\s*$/.test(beforeNoQualifier) ||
+            /(?:^|[\s:])(?:Then|Else)\s*$/i.test(beforeNoQualifier) ||
+            /:\s*$/.test(beforeNoQualifier));
 
     // Parenthesised argument list: valid only for explicit `Call` statements or expression-position
     // calls. At statement start without `Call`, VBA forbids parenthesised multi-arg lists even for
@@ -652,7 +800,7 @@ function callEditFor(
             if (depth < 0) {
                 return null;
             }
-        } else if (depth === 0 && ch === '\'') {
+        } else if (depth === 0 && ch === "'") {
             stmtEnd = i;
             break;
         } else if (depth === 0 && ch === ':') {
@@ -663,11 +811,13 @@ function callEditFor(
                 stmtEnd = i;
                 break;
             }
-        } else if (depth === 0
-            && (ch === 'E' || ch === 'e')
-            && text.slice(i, i + 4).toLowerCase() === 'else'
-            && (i === callEnd || !/[\p{L}\p{M}\p{N}_]/u.test(text[i - 1] as string))
-            && (i + 4 >= contentEnd || !/[\p{L}\p{M}\p{N}_]/u.test(text[i + 4] as string))) {
+        } else if (
+            depth === 0 &&
+            (ch === 'E' || ch === 'e') &&
+            text.slice(i, i + 4).toLowerCase() === 'else' &&
+            (i === callEnd || !/[\p{L}\p{M}\p{N}_]/u.test(text[i - 1] as string)) &&
+            (i + 4 >= contentEnd || !/[\p{L}\p{M}\p{N}_]/u.test(text[i + 4] as string))
+        ) {
             stmtEnd = i;
             break;
         }
@@ -797,7 +947,10 @@ function privateNamesOf(module: ModuleNode): Set<string> {
             for (const one of member.declarations) {
                 names.add(one.name.toLowerCase());
             }
-        } else if (member.kind === 'Procedure' && member.modifiers.some((one) => /^private$/i.test(one))) {
+        } else if (
+            member.kind === 'Procedure' &&
+            member.modifiers.some((one) => /^private$/i.test(one))
+        ) {
             names.add(member.name.toLowerCase());
         } else if (member.kind === 'Type' && /^private$/i.test(member.visibility ?? '')) {
             names.add(member.name.toLowerCase());

@@ -44,10 +44,12 @@ public static class AnsiText
         {
             return Encoding.GetEncoding(codePage);
         }
+
         catch (ArgumentException)
         {
             return Encoding.Latin1;
         }
+
         catch (NotSupportedException)
         {
             return Encoding.Latin1;

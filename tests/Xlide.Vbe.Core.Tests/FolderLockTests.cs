@@ -13,8 +13,7 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public sealed class FolderLockTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(
-        Path.GetTempPath(), $"xlide-folderlock-{Guid.NewGuid():N}");
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"xlide-folderlock-{Guid.NewGuid():N}");
 
     public FolderLockTests() => Directory.CreateDirectory(_folder);
 
@@ -24,6 +23,7 @@ public sealed class FolderLockTests : IDisposable
         {
             Directory.Delete(_folder, recursive: true);
         }
+
         catch (IOException)
         {
             // A test that leaves a temp folder behind has still tested what it came for.
@@ -109,9 +109,16 @@ public sealed class FolderLockTests : IDisposable
             Assert.False(here.HeldByAnother);
             Assert.False(there.HeldByAnother);
         }
+
         finally
         {
-            try { Directory.Delete(other, recursive: true); } catch (IOException) { /* as above */ }
+            try
+            {
+                Directory.Delete(other, recursive: true);
+            }
+
+            catch (IOException)
+            { /* as above */ }
         }
     }
 

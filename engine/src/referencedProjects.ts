@@ -118,16 +118,15 @@ export function referencedProjectFacts(
     const read: ReferencedProjectSurface[] = [];
     const token: string[] = [];
     for (const reference of references) {
-        const target = reference.projectId === undefined ? undefined : projects.get(reference.projectId);
+        const target =
+            reference.projectId === undefined ? undefined : projects.get(reference.projectId);
         const modules = target?.modules;
         if (modules) {
             read.push(surfaceOf(reference.name, modules));
         }
 
         const idPart = reference.projectId ?? '-';
-        const seedPart = target && modules
-            ? `${target.generation}#${seedSerialOf(modules)}`
-            : '-';
+        const seedPart = target && modules ? `${target.generation}#${seedSerialOf(modules)}` : '-';
         token.push(`${reference.name}@${idPart}:${seedPart}`);
     }
 

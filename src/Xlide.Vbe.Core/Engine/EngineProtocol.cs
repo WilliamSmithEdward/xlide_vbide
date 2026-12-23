@@ -46,12 +46,14 @@ public sealed record EngineModule(
     /// default member, `-4` for the `For Each` enumerator) read from the saved project or live
     /// annotations so the analyzer recognizes default members and custom enumerators (#497).
     /// </summary>
-    [property: JsonPropertyName("userMemIds")] EngineUserMemId[]? UserMemIds = null);
+    [property: JsonPropertyName("userMemIds")] EngineUserMemId[]? UserMemIds = null
+);
 
 /// <summary>One member-level `VB_UserMemId` attribute carried on a class module (#497).</summary>
 public sealed record EngineUserMemId(
     [property: JsonPropertyName("member")] string Member,
-    [property: JsonPropertyName("id")] int Id);
+    [property: JsonPropertyName("id")] int Id
+);
 
 /// <summary>
 /// One reference that is another VBA project rather than a type library: an .xlam, a Word
@@ -66,12 +68,14 @@ public sealed record EngineUserMemId(
 /// </param>
 public sealed record EngineReferenceProject(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("projectId")] string? ProjectId = null);
+    [property: JsonPropertyName("projectId")] string? ProjectId = null
+);
 
 /// <summary>One implicit member: the control's name, and the type completion resolves it as.</summary>
 public sealed record EngineImplicitMember(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("type")] string Type);
+    [property: JsonPropertyName("type")] string Type
+);
 
 /// <summary>A finding, with a span in character offsets into the module source.</summary>
 public sealed record EngineDiagnostic(
@@ -80,17 +84,18 @@ public sealed record EngineDiagnostic(
     [property: JsonPropertyName("severity")] string Severity,
     [property: JsonPropertyName("span")] EngineSpan Span,
     [property: JsonPropertyName("at")] EnginePosition? At = null,
-
     /// <summary>
     /// How the finding is to be PRESENTED, where the severity does not say it: `unnecessary` is
     /// code the module does not need, which an editor fades rather than underlines. Null for
     /// everything else, and for any engine older than the field.
     /// </summary>
-    [property: JsonPropertyName("tag")] string? Tag = null);
+    [property: JsonPropertyName("tag")] string? Tag = null
+);
 
 public sealed record EngineSpan(
     [property: JsonPropertyName("start")] int Start,
-    [property: JsonPropertyName("end")] int End);
+    [property: JsonPropertyName("end")] int End
+);
 
 /// <summary>
 /// The span as one-based lines and columns, measured by the engine against the text it analysed.
@@ -104,12 +109,14 @@ public sealed record EnginePosition(
     [property: JsonPropertyName("startLine")] int StartLine,
     [property: JsonPropertyName("startColumn")] int StartColumn,
     [property: JsonPropertyName("endLine")] int EndLine,
-    [property: JsonPropertyName("endColumn")] int EndColumn);
+    [property: JsonPropertyName("endColumn")] int EndColumn
+);
 
 public sealed record EngineDiagnostics(
     [property: JsonPropertyName("diagnostics")] EngineDiagnostic[] Diagnostics,
     [property: JsonPropertyName("mode")] string? Mode,
-    [property: JsonPropertyName("liveHeld")] bool? LiveHeld = null);
+    [property: JsonPropertyName("liveHeld")] bool? LiveHeld = null
+);
 
 /// <summary>
 /// One analyzer rule as `analysis/rules` lists it: its stable code, its words, and the severity
@@ -122,10 +129,10 @@ public sealed record EngineAnalysisRule(
     [property: JsonPropertyName("category")] string Category,
     [property: JsonPropertyName("defaultSeverity")] string DefaultSeverity,
     [property: JsonPropertyName("allowed")] string[] Allowed,
-    [property: JsonPropertyName("suppressionScopes")] string[] SuppressionScopes);
+    [property: JsonPropertyName("suppressionScopes")] string[] SuppressionScopes
+);
 
-public sealed record EngineAnalysisRules(
-    [property: JsonPropertyName("rules")] EngineAnalysisRule[] Rules);
+public sealed record EngineAnalysisRules([property: JsonPropertyName("rules")] EngineAnalysisRule[] Rules);
 
 /// <summary>One completion, in the analyzer's own vocabulary of kinds.</summary>
 public sealed record EngineCompletionItem(
@@ -135,25 +142,26 @@ public sealed record EngineCompletionItem(
     [property: JsonPropertyName("documentation")] string? Documentation,
     [property: JsonPropertyName("insertText")] string? InsertText,
     [property: JsonPropertyName("filterText")] string? FilterText,
-    [property: JsonPropertyName("sortText")] string? SortText);
+    [property: JsonPropertyName("sortText")] string? SortText
+);
 
-public sealed record EngineCompletions(
-    [property: JsonPropertyName("items")] EngineCompletionItem[] Items);
+public sealed record EngineCompletions([property: JsonPropertyName("items")] EngineCompletionItem[] Items);
 
 /// <summary>A resolved hover: the declaration line, plain-text facts, and documentation.</summary>
 public sealed record EngineHoverPayload(
     [property: JsonPropertyName("signature")] string Signature,
     [property: JsonPropertyName("details")] string[] Details,
     [property: JsonPropertyName("documentation")] string? Documentation,
-    [property: JsonPropertyName("span")] EngineSpan Span);
+    [property: JsonPropertyName("span")] EngineSpan Span
+);
 
-public sealed record EngineHover(
-    [property: JsonPropertyName("hover")] EngineHoverPayload? Hover);
+public sealed record EngineHover([property: JsonPropertyName("hover")] EngineHoverPayload? Hover);
 
 /// <summary>One parameter slot, its label exactly as it appears in the signature line.</summary>
 public sealed record EngineSignatureParameter(
     [property: JsonPropertyName("label")] string Label,
-    [property: JsonPropertyName("documentation")] string? Documentation);
+    [property: JsonPropertyName("documentation")] string? Documentation
+);
 
 /// <summary>A resolved call tip: the signature line and which parameter is active.</summary>
 public sealed record EngineSignatureInfo(
@@ -161,25 +169,26 @@ public sealed record EngineSignatureInfo(
     [property: JsonPropertyName("parameters")] EngineSignatureParameter[] Parameters,
     [property: JsonPropertyName("activeParameter")] int ActiveParameter,
     [property: JsonPropertyName("documentation")] string? Documentation,
-    [property: JsonPropertyName("details")] string[]? Details);
+    [property: JsonPropertyName("details")] string[]? Details
+);
 
-public sealed record EngineSignatureHelp(
-    [property: JsonPropertyName("signature")] EngineSignatureInfo? Signature);
+public sealed record EngineSignatureHelp([property: JsonPropertyName("signature")] EngineSignatureInfo? Signature);
 
 /// <summary>A text replacement, offsets into the request's source; an insertion has Start == End.</summary>
 public sealed record EngineTextEdit(
     [property: JsonPropertyName("start")] int Start,
     [property: JsonPropertyName("end")] int End,
-    [property: JsonPropertyName("text")] string Text);
+    [property: JsonPropertyName("text")] string Text
+);
 
 /// <summary>What Enter should leave behind: edits, and where the caret belongs once they apply.</summary>
 public sealed record EngineSmartEnter(
     [property: JsonPropertyName("edits")] EngineTextEdit[] Edits,
-    [property: JsonPropertyName("caret")] int? Caret);
+    [property: JsonPropertyName("caret")] int? Caret
+);
 
 /// <summary>A plain set of edits: canonical casing and loop-iterator sync both answer with one.</summary>
-public sealed record EngineTextEdits(
-    [property: JsonPropertyName("edits")] EngineTextEdit[] Edits);
+public sealed record EngineTextEdits([property: JsonPropertyName("edits")] EngineTextEdit[] Edits);
 
 /// <summary>
 /// One quick fix: what to call it, the finding it answers, and the edits that apply it.
@@ -190,26 +199,23 @@ public sealed record EngineCodeAction(
     [property: JsonPropertyName("code")] string? Code,
     [property: JsonPropertyName("span")] EngineSpan Span,
     [property: JsonPropertyName("edits")] EngineTextEdit[] Edits,
-
     /// <summary>
     /// A fix the HOST carries out rather than one the surface applies, with `edits` empty.
     /// Adding a type library reference writes a record into the project, which no edit to a
     /// module can do, so the engine names the action and the add-in performs it.
     /// </summary>
     [property: JsonPropertyName("command")] string? Command = null,
-
     /// <summary>The command's arguments, in the order the add-in's handler reads them.</summary>
     [property: JsonPropertyName("arguments")] string[]? Arguments = null,
-
     /// <summary>
     /// Why the engine withholds this fix, when it does: it tried the fix on a copy of the text
     /// and the copy had an error the module does not have (#187). Null on a fix to offer.
     /// </summary>
-    [property: JsonPropertyName("refused")] string? Refused = null);
+    [property: JsonPropertyName("refused")] string? Refused = null
+);
 
 /// <summary>The quick fixes offered over a span.</summary>
-public sealed record EngineCodeActions(
-    [property: JsonPropertyName("actions")] EngineCodeAction[] Actions);
+public sealed record EngineCodeActions([property: JsonPropertyName("actions")] EngineCodeAction[] Actions);
 
 /// <summary>
 /// One refactoring the lightbulb would offer, asked of the engine before it is offered
@@ -219,13 +225,28 @@ public sealed record EngineCodeActions(
 /// </summary>
 public sealed record EngineRefactorCandidate(
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("offset"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Offset = null,
-    [property: JsonPropertyName("startOffset"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StartOffset = null,
-    [property: JsonPropertyName("endOffset"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EndOffset = null,
-    [property: JsonPropertyName("startLine"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StartLine = null,
-    [property: JsonPropertyName("endLine"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EndLine = null,
-    [property: JsonPropertyName("fieldName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FieldName = null,
-    [property: JsonPropertyName("interfaceName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterfaceName = null)
+    [property: JsonPropertyName("offset"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? Offset = null,
+    [property: JsonPropertyName("startOffset"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? StartOffset = null,
+    [property: JsonPropertyName("endOffset"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? EndOffset = null,
+    [property: JsonPropertyName("startLine"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? StartLine = null,
+    [property: JsonPropertyName("endLine"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? EndLine = null,
+    [property: JsonPropertyName("fieldName"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? FieldName = null,
+    [property: JsonPropertyName("interfaceName"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? InterfaceName = null
+)
 {
     /// <summary>The most one caret raises; the engine answers no more than this either.</summary>
     public const int Most = 16;
@@ -238,12 +259,14 @@ public sealed record EngineRefactorCandidate(
     public static bool TryReadAll(JsonElement array, out EngineRefactorCandidate[] candidates)
     {
         candidates = [];
+
         if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() > Most)
         {
             return false;
         }
 
         var read = new List<EngineRefactorCandidate>(array.GetArrayLength());
+
         foreach (var element in array.EnumerateArray())
         {
             if (TryRead(element) is not { } candidate)
@@ -260,14 +283,17 @@ public sealed record EngineRefactorCandidate(
 
     private static EngineRefactorCandidate? TryRead(JsonElement element)
     {
-        if (element.ValueKind != JsonValueKind.Object
+        if (
+            element.ValueKind != JsonValueKind.Object
             || !element.TryGetProperty("kind", out var kindElement)
-            || kindElement.ValueKind != JsonValueKind.String)
+            || kindElement.ValueKind != JsonValueKind.String
+        )
         {
             return null;
         }
 
         var kind = kindElement.GetString();
+
         switch (kind)
         {
             case "inlineVariable":
@@ -285,11 +311,10 @@ public sealed record EngineRefactorCandidate(
                     : null;
 
             case "extractMethod":
-                return Whole(element, "startLine") is { } startLine and >= 1
-                    && Whole(element, "endLine") is { } endLine
-                    && endLine >= startLine
-                    ? new EngineRefactorCandidate(kind, StartLine: startLine, EndLine: endLine)
-                    : null;
+                return Whole(element, "startLine") is { } startLine
+                    and >= 1 && Whole(element, "endLine") is { } endLine && endLine >= startLine
+                        ? new EngineRefactorCandidate(kind, StartLine: startLine, EndLine: endLine)
+                        : null;
 
             case "encapsulateField":
                 return Named(element, "fieldName") is { } fieldName
@@ -308,17 +333,17 @@ public sealed record EngineRefactorCandidate(
 
     private static int? Whole(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt32(out var number)
-        && number >= 0
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt32(out var number)
+            && number >= 0
             ? number
             : null;
 
     private static string? Named(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 and <= 255 } text
-        && !string.IsNullOrWhiteSpace(text)
+            && value.ValueKind == JsonValueKind.String
+            && value.GetString() is { Length: > 0 and <= 255 } text
+            && !string.IsNullOrWhiteSpace(text)
             ? text
             : null;
 }
@@ -326,17 +351,18 @@ public sealed record EngineRefactorCandidate(
 /// <summary>One candidate's answer: null Refused means the refactoring would go through as asked.</summary>
 public sealed record EngineRefactorVerdict(
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>The verdicts for a lightbulb's candidates, in the order they were asked.</summary>
-public sealed record EngineRefactorings(
-    [property: JsonPropertyName("verdicts")] EngineRefactorVerdict[]? Verdicts);
+public sealed record EngineRefactorings([property: JsonPropertyName("verdicts")] EngineRefactorVerdict[]? Verdicts);
 
 /// <summary>One module a rename rewrites: its name, what it says afterwards, and how many went.</summary>
 public sealed record EngineRenamedModule(
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("source")] string Source,
-    [property: JsonPropertyName("replaced")] int Replaced);
+    [property: JsonPropertyName("replaced")] int Replaced
+);
 
 /// <summary>
 /// The result of a rename: every module it rewrites, whole. Refused says why nothing changed -
@@ -350,7 +376,8 @@ public sealed record EngineRename(
     /// Set when what is being renamed is a MODULE rather than a symbol in one. Its name lives on
     /// the component, not in any module's text, so the add-in owns that half.
     /// </summary>
-    [property: JsonPropertyName("module")] string? Module = null);
+    [property: JsonPropertyName("module")] string? Module = null
+);
 
 /// <summary>
 /// The result of an Extract Method: the one module it rewrites, whole. Refused says why nothing
@@ -366,7 +393,8 @@ public sealed record EngineExtractMethod(
     [property: JsonPropertyName("signature")] string? Signature,
     /// <summary>The procedure the statements came out of.</summary>
     [property: JsonPropertyName("from")] string? From,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The result of an Implement Interface: the one class it writes stubs into, whole. Refused says
@@ -379,7 +407,8 @@ public sealed record EngineImplementInterface(
     [property: JsonPropertyName("interfaces")] string[]? Interfaces,
     /// <summary>The members written, by the name each stub carries.</summary>
     [property: JsonPropertyName("added")] string[]? Added,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The result of an Encapsulate Field: the one module it rewrites, whole. Refused says why nothing
@@ -394,7 +423,8 @@ public sealed record EngineEncapsulateField(
     [property: JsonPropertyName("backingField")] string? BackingField,
     /// <summary>The two members written.</summary>
     [property: JsonPropertyName("accessors")] string[]? Accessors,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The result of an Extract Variable: the one module it rewrites, whole, plus what the analyzer
@@ -409,7 +439,8 @@ public sealed record EngineExtractVariable(
     /// <summary>Whether its assignment needed Set, which is the other half of that answer.</summary>
     [property: JsonPropertyName("isObject")] bool? IsObject,
     [property: JsonPropertyName("expression")] string? Expression,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The result of an Inline Variable: the one module it rewrites, whole, with what the name stood
@@ -421,7 +452,8 @@ public sealed record EngineInlineVariable(
     [property: JsonPropertyName("variable")] string? Variable,
     [property: JsonPropertyName("value")] string? Value,
     [property: JsonPropertyName("replaced")] int? Replaced,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The result of a Move to Module: every module it rewrites, whole. Refused says why nothing moved.
@@ -433,7 +465,8 @@ public sealed record EngineMoveToModule(
     [property: JsonPropertyName("to")] string? To,
     /// <summary>How many qualified call sites were repointed at the new module.</summary>
     [property: JsonPropertyName("requalified")] int? Requalified,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The result of an Introduce Parameter: every module it rewrites, whole - the procedure's own and
@@ -446,7 +479,8 @@ public sealed record EngineIntroduceParameter(
     [property: JsonPropertyName("value")] string? Value,
     [property: JsonPropertyName("procedure")] string? Procedure,
     [property: JsonPropertyName("callSites")] int? CallSites,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>One place in a workbook: a module, and a 1-based line and column into its live text.</summary>
 public sealed record EngineLocation(
@@ -461,11 +495,11 @@ public sealed record EngineLocation(
     /// the statement it sits in (xlide_vscode#55). Null where nothing classifies: definitions,
     /// and a type name's occurrences.
     /// </summary>
-    [property: JsonPropertyName("kind")] string? Kind = null);
+    [property: JsonPropertyName("kind")] string? Kind = null
+);
 
 /// <summary>Where a symbol is declared, or everywhere it is used. Never crosses a workbook.</summary>
-public sealed record EngineLocations(
-    [property: JsonPropertyName("locations")] EngineLocation[] Locations);
+public sealed record EngineLocations([property: JsonPropertyName("locations")] EngineLocation[] Locations);
 
 /// <summary>
 /// One coloured span. The type is the analyzer's vocabulary - class, enum, struct, type,
@@ -475,11 +509,11 @@ public sealed record EngineSemanticToken(
     [property: JsonPropertyName("start")] int Start,
     [property: JsonPropertyName("end")] int End,
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("modifiers")] string[]? Modifiers);
+    [property: JsonPropertyName("modifiers")] string[]? Modifiers
+);
 
 /// <summary>A module's colouring, in position order.</summary>
-public sealed record EngineSemanticTokens(
-    [property: JsonPropertyName("tokens")] EngineSemanticToken[] Tokens);
+public sealed record EngineSemanticTokens([property: JsonPropertyName("tokens")] EngineSemanticToken[] Tokens);
 
 /// <summary>One symbol in a module's outline, with optional end line, visibility, detail, and child symbols.</summary>
 public sealed record EngineOutlineProcedure(
@@ -489,28 +523,31 @@ public sealed record EngineOutlineProcedure(
     [property: JsonPropertyName("endLine")] int? EndLine = null,
     [property: JsonPropertyName("visibility")] string? Visibility = null,
     [property: JsonPropertyName("detail")] string? Detail = null,
-    [property: JsonPropertyName("children")] EngineOutlineProcedure[]? Children = null);
+    [property: JsonPropertyName("children")] EngineOutlineProcedure[]? Children = null
+);
 
 /// <summary>A module's procedures and full symbol tree, in declaration order.</summary>
 public sealed record EngineOutline(
     [property: JsonPropertyName("procedures")] EngineOutlineProcedure[] Procedures,
-    [property: JsonPropertyName("symbols")] EngineOutlineProcedure[]? Symbols = null);
+    [property: JsonPropertyName("symbols")] EngineOutlineProcedure[]? Symbols = null
+);
 
 /// <summary>One event an object raises, with its parameters as a handler declares them (#101).</summary>
 public sealed record EngineCodeObjectEvent(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("params")] string Params);
+    [property: JsonPropertyName("params")] string Params
+);
 
 /// <summary>One object of the code window's Object list: the name its handlers take, its events,
 /// and the one whose handler a pick of the object itself writes.</summary>
 public sealed record EngineCodeObject(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("events")] EngineCodeObjectEvent[] Events,
-    [property: JsonPropertyName("defaultEvent")] string? DefaultEvent = null);
+    [property: JsonPropertyName("defaultEvent")] string? DefaultEvent = null
+);
 
 /// <summary>The objects a module can handle events of.</summary>
-public sealed record EngineCodeObjects(
-    [property: JsonPropertyName("objects")] EngineCodeObject[] Objects);
+public sealed record EngineCodeObjects([property: JsonPropertyName("objects")] EngineCodeObject[] Objects);
 
 /// <summary>
 /// One search hit: where it starts, the line it starts on for the results list, where it ends
@@ -528,7 +565,8 @@ public sealed record EngineSearchMatch(
     [property: JsonPropertyName("endLine")] int EndLine = 0,
     [property: JsonPropertyName("endColumn")] int EndColumn = 0,
     [property: JsonPropertyName("matched")] string? Matched = null,
-    [property: JsonPropertyName("replacement")] string? Replacement = null);
+    [property: JsonPropertyName("replacement")] string? Replacement = null
+);
 
 /// <summary>
 /// What a workspace search found; truncated says the limit spoke, not the text, and invalid
@@ -537,7 +575,8 @@ public sealed record EngineSearchMatch(
 public sealed record EngineSearchResult(
     [property: JsonPropertyName("matches")] EngineSearchMatch[] Matches,
     [property: JsonPropertyName("truncated")] bool Truncated,
-    [property: JsonPropertyName("invalid")] bool Invalid = false);
+    [property: JsonPropertyName("invalid")] bool Invalid = false
+);
 
 /// <summary>
 /// What opening a project taught the engine: how many modules, and the project's own words -
@@ -546,7 +585,8 @@ public sealed record EngineSearchResult(
 public sealed record EngineProjectOpened(
     [property: JsonPropertyName("modules")] int Modules,
     [property: JsonPropertyName("types")] string[] Types,
-    [property: JsonPropertyName("procedures")] string[] Procedures);
+    [property: JsonPropertyName("procedures")] string[] Procedures
+);
 
 /// <summary>
 /// Serialisation for the engine protocol.
@@ -557,7 +597,8 @@ public sealed record EngineProjectOpened(
 /// </summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+)]
 [JsonSerializable(typeof(EngineModule))]
 [JsonSerializable(typeof(EngineModule[]))]
 [JsonSerializable(typeof(EngineImplicitMember))]
@@ -674,10 +715,12 @@ public static class TextPositions
         while (low < high)
         {
             var middle = (low + high + 1) / 2;
+
             if (lineStarts[middle] <= offset)
             {
                 low = middle;
             }
+
             else
             {
                 high = middle - 1;
@@ -713,13 +756,16 @@ public static class TextPositions
         var targetLine = Math.Max(1, line);
         var lineStart = 0;
         var currentLine = 1;
+
         while (currentLine < targetLine && lineStart < text.Length)
         {
             var nl = text.IndexOf('\n', lineStart);
+
             if (nl < 0)
             {
                 break;
             }
+
             lineStart = nl + 1;
             currentLine++;
         }
@@ -738,22 +784,27 @@ public static class TextPositions
         var targetLine = Math.Max(1, line);
         var lineStart = 0;
         var currentLine = 1;
+
         while (currentLine < targetLine && lineStart < text.Length)
         {
             var nl = text.IndexOf('\n', lineStart);
+
             if (nl < 0)
             {
                 return text.Length;
             }
+
             lineStart = nl + 1;
             currentLine++;
         }
 
         var lineEnd = text.IndexOf('\n', lineStart);
+
         if (lineEnd < 0)
         {
             lineEnd = text.Length;
         }
+
         if (lineEnd > lineStart && text[lineEnd - 1] == '\r')
         {
             lineEnd--;
@@ -768,12 +819,18 @@ public static class TextPositions
     /// <see cref="ToOffset(int[], int, int)"/> semantics without clamping to <see cref="string.Length"/>.
     /// </summary>
     public static (int Start, int End) ToRangeOffsets(
-        string text, int startLine, int startColumn, int endLine, int endColumn)
+        string text,
+        int startLine,
+        int startColumn,
+        int endLine,
+        int endColumn
+    )
     {
         ArgumentNullException.ThrowIfNull(text);
 
         var targetStart = Math.Max(1, startLine);
         var targetEnd = Math.Max(1, endLine);
+
         if (targetEnd < targetStart)
         {
             return (ToOffset(text, startLine, startColumn), ToOffset(text, endLine, endColumn));
@@ -782,29 +839,36 @@ public static class TextPositions
         var lineStart = 0;
         var currentLine = 1;
         var atLastLine = false;
+
         while (currentLine < targetStart && lineStart < text.Length)
         {
             var nl = text.IndexOf('\n', lineStart);
+
             if (nl < 0)
             {
                 atLastLine = true;
                 break;
             }
+
             lineStart = nl + 1;
             currentLine++;
         }
+
         var startOffset = lineStart + Math.Max(0, startColumn - 1);
 
         while (!atLastLine && currentLine < targetEnd && lineStart < text.Length)
         {
             var nl = text.IndexOf('\n', lineStart);
+
             if (nl < 0)
             {
                 break;
             }
+
             lineStart = nl + 1;
             currentLine++;
         }
+
         var endOffset = lineStart + Math.Max(0, endColumn - 1);
 
         return (startOffset, endOffset);

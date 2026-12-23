@@ -69,7 +69,11 @@ export interface IndentOptions {
  *
  * An empty line is left alone, as Vim leaves it; indenting one only writes trailing spaces.
  */
-export function shiftedIndentation(lineText: string, right: boolean, options: IndentOptions): string | null {
+export function shiftedIndentation(
+  lineText: string,
+  right: boolean,
+  options: IndentOptions,
+): string | null {
   const indentSize = Math.max(1, options.indentSize);
   const tabSize = Math.max(1, options.tabSize);
   const lead = /^[ \t]*/.exec(lineText)?.[0] ?? "";

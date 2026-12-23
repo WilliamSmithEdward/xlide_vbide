@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Xlide.Vbe.Core.Editor;
 using System.Text.Json.Serialization;
 using Xlide.Vbe.Core;
+using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Shim.Diagnostics;
 
 namespace Xlide.Vbe.Shim.AddIn;
@@ -35,7 +35,8 @@ internal sealed partial class AddInSession
         [property: JsonPropertyName("progId")] string ProgId,
         [property: JsonPropertyName("discovery")] string Discovery,
         [property: JsonPropertyName("project")] string Project,
-        [property: JsonPropertyName("error")] string? Error = null);
+        [property: JsonPropertyName("error")] string? Error = null
+    );
 
     /// <summary>
     /// Reads the door's state, or moves it.
@@ -49,6 +50,7 @@ internal sealed partial class AddInSession
     private void OnApiRequested(int requestId, IReadOnlyDictionary<string, string> arguments)
     {
         string answer;
+
         try
         {
             arguments.TryGetValue("action", out var action);
@@ -63,12 +65,14 @@ internal sealed partial class AddInSession
 
             answer = JsonSerializer.Serialize(ApiState(), ApiSwitchJsonContext.Default.ApiStateReply);
         }
+
         catch (Exception ex)
         {
             Log.Error("xlide api: the agent card's question could not be answered", ex);
             answer = JsonSerializer.Serialize(
                 ApiState() with { Error = ex.Message.Trim() },
-                ApiSwitchJsonContext.Default.ApiStateReply);
+                ApiSwitchJsonContext.Default.ApiStateReply
+            );
         }
 
         _editorSurface?.ShowApiResult(requestId, answer);
@@ -95,7 +99,8 @@ internal sealed partial class AddInSession
             AgentUrl: open ? $"{server!.BaseUrl}/agent" : string.Empty,
             ProgId: ProductIdentity.ApiProgId,
             Discovery: server?.DiscoveryPath ?? string.Empty,
-            Project: _shownProject ?? string.Empty);
+            Project: _shownProject ?? string.Empty
+        );
     }
 
     /// <summary>
@@ -106,10 +111,15 @@ internal sealed partial class AddInSession
     {
         try
         {
-            var merged = UserPreferences.ApplyChanges(UserStateStore.SettingsFile, _savedSettingsJson, _settings.ToJson());
+            var merged = UserPreferences.ApplyChanges(
+                UserStateStore.SettingsFile,
+                _savedSettingsJson,
+                _settings.ToJson()
+            );
             _settings = ProductSettings.Parse(merged);
             _savedSettingsJson = _settings.ToJson();
         }
+
         catch (Exception ex)
         {
             Log.Error("settings: could not be written; the choice holds for this session only", ex);

@@ -469,7 +469,7 @@ Check 'inspect names the rule that set a property' {
     $i = Invoke-RestMethod "$api/inspect?selector=.dock-tabs&styles=display,align-items&rules=1&max=3" -TimeoutSec 20
     $first = $i.elements[0]
     $i.matched -ge 1 -and $first.w -gt 0 -and $first.styles.display -eq 'flex' `
-        -and ($first.rules -join ' ') -match 'dock-tabs'
+        -and ($first.rules -join ' ') -match 'dock-tabs|@tabs'
 }
 
 Check 'console keeps what the page said to itself' {

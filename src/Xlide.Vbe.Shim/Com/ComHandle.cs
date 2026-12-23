@@ -13,8 +13,7 @@ namespace Xlide.Vbe.Shim.Com;
 /// make impossible.
 /// </summary>
 /// <typeparam name="TInterface">A source-generated COM interface the pointer supports.</typeparam>
-internal sealed class ComHandle<TInterface> : IDisposable
-    where TInterface : class
+internal sealed class ComHandle<TInterface> : IDisposable where TInterface : class
 {
     private nint _pointer;
     private object? _wrapper;
@@ -47,6 +46,7 @@ internal sealed class ComHandle<TInterface> : IDisposable
         }
 
         var wrapper = ComRuntime.TakeWrapper(pointer);
+
         if (wrapper is not TInterface target)
         {
             ComRuntime.GiveBackWrapper(wrapper);
@@ -80,18 +80,16 @@ internal sealed class ComHandle<TInterface> : IDisposable
     /// reflecting over an attribute, and ahead-of-time compilation gives no guarantee that an
     /// attribute nothing else consumes is still present in the image.
     /// </summary>
-    public ComHandle<TOther>? As<TOther>(in Guid interfaceId)
-        where TOther : class
+    public ComHandle<TOther>? As<TOther>(in Guid interfaceId) where TOther : class
     {
         var pointer = _pointer;
+
         if (pointer == 0)
         {
             return null;
         }
 
-        return Marshal.QueryInterface(pointer, in interfaceId, out var other) < 0
-            ? null
-            : ComHandle<TOther>.Own(other);
+        return Marshal.QueryInterface(pointer, in interfaceId, out var other) < 0 ? null : ComHandle<TOther>.Own(other);
     }
 
     public void Dispose()

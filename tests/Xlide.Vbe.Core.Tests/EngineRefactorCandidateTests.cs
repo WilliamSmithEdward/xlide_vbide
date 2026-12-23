@@ -20,7 +20,8 @@ public sealed class EngineRefactorCandidateTests
     [Fact]
     public void EveryKindIsReadWithTheFieldsItNeeds()
     {
-        var ok = Read("""
+        var ok = Read(
+            """
             [
               {"kind":"inlineVariable","offset":12},
               {"kind":"introduceParameter","offset":12},
@@ -30,7 +31,9 @@ public sealed class EngineRefactorCandidateTests
               {"kind":"encapsulateField","fieldName":"Label"},
               {"kind":"implementInterface","interfaceName":"IStore"}
             ]
-            """, out var candidates);
+            """,
+            out var candidates
+        );
 
         Assert.True(ok);
         Assert.Equal(
@@ -41,9 +44,10 @@ public sealed class EngineRefactorCandidateTests
                 new EngineRefactorCandidate("extractVariable", StartOffset: 40, EndOffset: 49),
                 new EngineRefactorCandidate("extractMethod", StartLine: 9, EndLine: 14),
                 new EngineRefactorCandidate("encapsulateField", FieldName: "Label"),
-                new EngineRefactorCandidate("implementInterface", InterfaceName: "IStore"),
+                new EngineRefactorCandidate("implementInterface", InterfaceName: "IStore")
             ],
-            candidates);
+            candidates
+        );
     }
 
     [Theory]
@@ -69,9 +73,14 @@ public sealed class EngineRefactorCandidateTests
     [Fact]
     public void OneBadCandidateAmongGoodOnesRefusesThemAll()
     {
-        Assert.False(Read("""
+        Assert.False(
+            Read(
+                """
             [{"kind":"inlineVariable","offset":12},{"kind":"inlineVariable","offset":-3}]
-            """, out var candidates));
+            """,
+                out var candidates
+            )
+        );
         Assert.Empty(candidates);
     }
 
@@ -98,7 +107,8 @@ public sealed class EngineRefactorCandidateTests
     {
         var wire = JsonSerializer.Serialize(
             new EngineRefactorCandidate("extractVariable", StartOffset: 40, EndOffset: 49),
-            EngineJsonContext.Default.EngineRefactorCandidate);
+            EngineJsonContext.Default.EngineRefactorCandidate
+        );
 
         Assert.Equal("""{"kind":"extractVariable","startOffset":40,"endOffset":49}""", wire);
     }
@@ -108,7 +118,8 @@ public sealed class EngineRefactorCandidateTests
     {
         var answer = JsonSerializer.Deserialize(
             """{"verdicts":[{"kind":"inlineVariable","refused":null},{"kind":"moveToModule","refused":"no"}]}""",
-            EngineJsonContext.Default.EngineRefactorings);
+            EngineJsonContext.Default.EngineRefactorings
+        );
 
         Assert.NotNull(answer?.Verdicts);
         Assert.Null(answer!.Verdicts![0].Refused);

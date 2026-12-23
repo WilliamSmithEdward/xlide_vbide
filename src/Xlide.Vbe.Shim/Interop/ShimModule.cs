@@ -76,6 +76,7 @@ internal static unsafe class ShimModule
 
                 nint module = 0;
                 var flags = Win32.GetModuleHandleFromAddress | Win32.GetModuleHandleUnchangedRefCount;
+
                 if (!Win32.GetModuleHandleEx(flags, anchor, &module) || module == 0)
                 {
                     return;
@@ -86,6 +87,7 @@ internal static unsafe class ShimModule
                 const int capacity = 1024;
                 var buffer = stackalloc char[capacity];
                 var length = Win32.GetModuleFileName(module, buffer, capacity);
+
                 if (length is 0 or >= capacity)
                 {
                     return;
@@ -93,6 +95,7 @@ internal static unsafe class ShimModule
 
                 _directory = Path.GetDirectoryName(new string(buffer, 0, (int)length));
             }
+
             finally
             {
                 Volatile.Write(ref _resolved, true);
@@ -104,7 +107,5 @@ internal static unsafe class ShimModule
     /// Exists only so its address can be taken. It is never called, by us or by anything else.
     /// </summary>
     [UnmanagedCallersOnly]
-    private static void ModuleAnchor()
-    {
-    }
+    private static void ModuleAnchor() { }
 }

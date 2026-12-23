@@ -94,7 +94,11 @@ export function openSnippetsDialog(closed: () => void): void {
   const form = document.createElement("div");
   form.className = "snippets-form";
 
-  const field = <T extends HTMLInputElement | HTMLTextAreaElement>(control: T, id: string, text: string): T => {
+  const field = <T extends HTMLInputElement | HTMLTextAreaElement>(
+    control: T,
+    id: string,
+    text: string,
+  ): T => {
     const label = document.createElement("label");
     label.htmlFor = id;
     label.textContent = text;
@@ -105,13 +109,25 @@ export function openSnippetsDialog(closed: () => void): void {
     return control;
   };
 
-  const keyword = field(document.createElement("input"), "snippet-keyword", uiT("ui.vbide.snippets.keyword"));
+  const keyword = field(
+    document.createElement("input"),
+    "snippet-keyword",
+    uiT("ui.vbide.snippets.keyword"),
+  );
   keyword.type = "text";
   keyword.maxLength = 60;
-  const description = field(document.createElement("input"), "snippet-description", uiT("ui.vbide.snippets.descriptionOptional"));
+  const description = field(
+    document.createElement("input"),
+    "snippet-description",
+    uiT("ui.vbide.snippets.descriptionOptional"),
+  );
   description.type = "text";
   description.maxLength = 120;
-  const code = field(document.createElement("textarea"), "snippet-body", uiT("ui.vbide.snippets.code"));
+  const code = field(
+    document.createElement("textarea"),
+    "snippet-body",
+    uiT("ui.vbide.snippets.code"),
+  );
   code.rows = 10;
   code.wrap = "off";
   code.title = "Tab indents. Shift+Tab leaves the box.";
@@ -170,9 +186,11 @@ export function openSnippetsDialog(closed: () => void): void {
 
     let shownCount = 0;
     items.forEach((snippet, index) => {
-      if (needle.length > 0
-        && !snippet.keyword.toLowerCase().includes(needle)
-        && !snippet.description.toLowerCase().includes(needle)) {
+      if (
+        needle.length > 0 &&
+        !snippet.keyword.toLowerCase().includes(needle) &&
+        !snippet.description.toLowerCase().includes(needle)
+      ) {
         return;
       }
       shownCount++;
@@ -225,7 +243,12 @@ export function openSnippetsDialog(closed: () => void): void {
   });
 
   list.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+    if (
+      event.key !== "ArrowDown" &&
+      event.key !== "ArrowUp" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    ) {
       return;
     }
     const rows = [...list.querySelectorAll<HTMLElement>(".snippets-row")];
@@ -235,13 +258,14 @@ export function openSnippetsDialog(closed: () => void): void {
       return;
     }
     event.preventDefault();
-    const next = event.key === "Home"
-      ? rows[0]
-      : event.key === "End"
-        ? rows[rows.length - 1]
-        : event.key === "ArrowDown"
-          ? rows[Math.min(rows.length - 1, idx + 1)]
-          : rows[Math.max(0, idx - 1)];
+    const next =
+      event.key === "Home"
+        ? rows[0]
+        : event.key === "End"
+          ? rows[rows.length - 1]
+          : event.key === "ArrowDown"
+            ? rows[Math.min(rows.length - 1, idx + 1)]
+            : rows[Math.max(0, idx - 1)];
     if (next) {
       next.focus();
       const targetIndex = Number(next.dataset.index);
@@ -415,7 +439,10 @@ export function openSnippetsDialog(closed: () => void): void {
     go.id = "snippet-delete-confirm";
     go.className = "modal-button danger";
     go.textContent = "Delete";
-    go.addEventListener("click", () => { confirmed = true; asked.dismiss(); });
+    go.addEventListener("click", () => {
+      confirmed = true;
+      asked.dismiss();
+    });
     answers.append(keep, go);
     asked.card.append(question, detail, answers);
     keep.focus();

@@ -50,11 +50,11 @@ function Test-Seam {
 
 Test-Seam 'page shell asks and dedupes' (Join-Path $repo 'ui\editor\src\shell.ts') @(
     'confirmClose\(', 'askedCloseConfirm', 'close-confirm-backdrop')
-Test-Seam 'bridge carries the question and the answer' (Join-Path $repo 'ui\editor\src\bridge.ts') @(
+Test-Seam 'bridge carries the question and the answer' (Join-Path $repo 'ui\editor\src\bridge*.ts') @(
     'type: "confirmClose"', 'action\?: string')
 Test-Seam 'surface message is registered' (Join-Path $repo 'src\Xlide.Vbe.Shim\Editor\EditorMessages.cs') @(
     'ConfirmCloseMessage', 'JsonSerializable\(typeof\(ConfirmCloseMessage\)\)')
-Test-Seam 'surface can ask and can drop edits' (Join-Path $repo 'src\Xlide.Vbe.Shim\Editor\EditorSurface.cs') @(
+Test-Seam 'surface can ask and can drop edits' (Join-Path $repo 'src\Xlide.Vbe.Shim\Editor\EditorSurface*.cs') @(
     'public void ConfirmClose', 'public void DiscardEdits')
 Test-Seam 'session gates, saves, and reverts' (Join-Path $repo 'src\Xlide.Vbe.Shim\AddIn\AddInSession*.cs') @(
     'OnModuleCloseRequested', 'case "save"', 'case "discard"', 'SaveWorkbookOf', 'ModuleDiffersFromSaved')
@@ -80,7 +80,8 @@ Test-Seam 'a revert drops the findings it invalidated (stale problems)' (Join-Pa
 # this file headless on every gate run, so a seam that goes stale goes red the same day.
 Test-Seam 'Ctrl+W is answered by the page, and its close lands in the same gate' (Join-Path $repo 'src\Xlide.Vbe.Shim\AddIn\AddInSession*.cs') @(
     'The closing keys are handled above, as SURFACE commands',
-    'OnModuleCloseRequested\(paneModule')
+    'OnModuleCloseRequested\(',
+    'paneModule')
 Test-Seam 'built bundle carries the modal' (Join-Path $repo 'ui\editor\dist\editor.js') @(
     'close-confirm-backdrop', 'confirmClose')
 

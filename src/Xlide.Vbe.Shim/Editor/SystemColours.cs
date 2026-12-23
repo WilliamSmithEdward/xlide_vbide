@@ -35,10 +35,11 @@ internal static class SystemColours
     /// <summary>Every system colour, with the value that ASKS for it and what the machine answers
     /// today - the System half of the picker, and the reason it can show colours at all.</summary>
     public static IReadOnlyList<(string Name, string Value, string Css)> All =>
-        [.. Named.Select(one => (
-            one.Name,
-            Spell(SystemBit | one.Index),
-            FormDesignService.OleColorToCss(SystemBit | one.Index)))];
+    [
+        .. Named.Select(
+            one => (one.Name, Spell(SystemBit | one.Index), FormDesignService.OleColorToCss(SystemBit | one.Index))
+        )
+    ];
 
     /// <summary>An OLE colour as the panel shows it: a system colour's name, or `#rrggbb`. A
     /// system index this does not name keeps the VBE's own hex, which is honest - a row that
@@ -66,6 +67,7 @@ internal static class SystemColours
     public static int? Unspell(string shown)
     {
         var text = shown.Trim();
+
         if (text.Length == 0)
         {
             return null;
@@ -94,8 +96,6 @@ internal static class SystemColours
                 : null;
         }
 
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var plain)
-            ? plain
-            : null;
+        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var plain) ? plain : null;
     }
 }

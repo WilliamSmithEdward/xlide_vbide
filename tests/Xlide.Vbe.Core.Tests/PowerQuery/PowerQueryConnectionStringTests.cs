@@ -11,10 +11,8 @@ public sealed class PowerQueryConnectionStringTests
     [InlineData("OLEDB;Provider=SQLOLEDB;Data Source=localhost", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
-    public void IsMashupProviderDetectsMashupConnections(string? conn, bool expected)
-    {
+    public void IsMashupProviderDetectsMashupConnections(string? conn, bool expected) =>
         Assert.Equal(expected, PowerQueryConnectionString.IsMashupProvider(conn));
-    }
 
     [Theory]
     [InlineData("Sales", "Sales")]
@@ -35,17 +33,20 @@ public sealed class PowerQueryConnectionStringTests
     [Fact]
     public void ExtractPropertyHandlesSingleQuotedAndDoubledEscapes()
     {
-        const string singleQuoted = "OLEDB;Provider=Microsoft.Mashup.OleDb.1;Location='Sales; ''2026''';Extended Properties=\"\"";
+        const string singleQuoted =
+            "OLEDB;Provider=Microsoft.Mashup.OleDb.1;Location='Sales; ''2026''';Extended Properties=\"\"";
         Assert.Equal("Sales; '2026'", PowerQueryConnectionString.ExtractProperty(singleQuoted, "Location"));
 
-        const string doubleQuoted = "OLEDB;Provider=Microsoft.Mashup.OleDb.1;Location = \"Q1; \"\"North\"\"\" ; Data Source=$Workbook$";
+        const string doubleQuoted =
+            "OLEDB;Provider=Microsoft.Mashup.OleDb.1;Location = \"Q1; \"\"North\"\"\" ; Data Source=$Workbook$";
         Assert.Equal("Q1; \"North\"", PowerQueryConnectionString.ExtractProperty(doubleQuoted, "Location"));
     }
 
     [Fact]
     public void RewriteLocationPreservesOtherPropertiesWithEmbeddedSemicolons()
     {
-        const string original = "OLEDB;Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location=\"Old;Name\";Extended Properties=\"A=1;B=2\"";
+        const string original =
+            "OLEDB;Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location=\"Old;Name\";Extended Properties=\"A=1;B=2\"";
         var updated = PowerQueryConnectionString.RewriteLocation(original, "New; \"Name\"");
 
         Assert.Equal("New; \"Name\"", PowerQueryConnectionString.ExtractProperty(updated, "Location"));
@@ -57,6 +58,9 @@ public sealed class PowerQueryConnectionStringTests
     public void BuildSelectCommandTextEscapesClosingBrackets()
     {
         Assert.Equal("SELECT * FROM [Sales]", PowerQueryConnectionString.BuildSelectCommandText("Sales"));
-        Assert.Equal("SELECT * FROM [Sales [2026]]]", PowerQueryConnectionString.BuildSelectCommandText("Sales [2026]"));
+        Assert.Equal(
+            "SELECT * FROM [Sales [2026]]]",
+            PowerQueryConnectionString.BuildSelectCommandText("Sales [2026]")
+        );
     }
 }

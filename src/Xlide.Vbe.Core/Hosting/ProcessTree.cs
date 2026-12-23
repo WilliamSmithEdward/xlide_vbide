@@ -32,6 +32,7 @@ public static class ProcessTree
         ArgumentNullException.ThrowIfNull(processes);
 
         var byId = new Dictionary<int, ProcessNode>();
+
         foreach (var node in processes)
         {
             byId[node.Id] = node;
@@ -39,12 +40,13 @@ public static class ProcessTree
 
         bool StartedBy(ProcessNode child, int parent) =>
             child.Parent == parent
-            && child.Id != parent
-            && byId.TryGetValue(parent, out var owner)
-            && child.Started >= owner.Started;
+                && child.Id != parent
+                && byId.TryGetValue(parent, out var owner)
+                && child.Started >= owner.Started;
 
         // What the spared process stands on: itself and each process above it, up to the root.
         var kept = new HashSet<int>();
+
         for (var at = spare; byId.TryGetValue(at, out var node) && kept.Add(at) && at != root;)
         {
             if (!StartedBy(node, node.Parent))
@@ -63,6 +65,7 @@ public static class ProcessTree
         while (queue.Count > 0)
         {
             var parent = queue.Dequeue();
+
             foreach (var node in processes)
             {
                 if (!StartedBy(node, parent) || !seen.Add(node.Id))
@@ -123,6 +126,7 @@ public static class ProcessTree
         var rootId = root.Id;
         var rest = DescendantsSparing(snapshot, rootId, spare);
         var startedById = new Dictionary<int, DateTime>(snapshot.Count);
+
         foreach (var node in snapshot)
         {
             startedById[node.Id] = node.Started;
@@ -132,16 +136,17 @@ public static class ProcessTree
         {
             root.Kill();
         }
+
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
             var rootExited = false;
+
             try
             {
                 rootExited = root.HasExited;
             }
-            catch (Exception)
-            {
-            }
+
+            catch (Exception) { }
 
             if (!rootExited)
             {
@@ -150,15 +155,18 @@ public static class ProcessTree
         }
 
         var killed = new List<Process>();
+
         try
         {
             foreach (var id in rest)
             {
                 Process? process = null;
                 var retained = false;
+
                 try
                 {
                     process = Process.GetProcessById(id);
+
                     if (startedById.TryGetValue(id, out var started) && process.StartTime != started)
                     {
                         continue;
@@ -168,26 +176,29 @@ public static class ProcessTree
                     killed.Add(process);
                     retained = true;
                 }
+
                 catch (ArgumentException)
                 {
                     // Already gone, most often because it ended with the root.
                 }
+
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
                 {
                     var exited = false;
+
                     try
                     {
                         exited = process?.HasExited == true;
                     }
-                    catch (Exception)
-                    {
-                    }
+
+                    catch (Exception) { }
 
                     if (!exited)
                     {
                         failed?.Invoke(id, ex);
                     }
                 }
+
                 finally
                 {
                     if (!retained)
@@ -200,6 +211,7 @@ public static class ProcessTree
             // Wait for killed descendants to release their mapped images and file handles before
             // returning, bounded by a shared deadline so a stuck process cannot hang the caller.
             var deadline = Environment.TickCount64 + 5_000;
+
             foreach (var descendant in killed)
             {
                 try
@@ -207,17 +219,18 @@ public static class ProcessTree
                     if (!descendant.HasExited)
                     {
                         var remaining = (int)Math.Clamp(deadline - Environment.TickCount64, 0, 5_000);
+
                         if (remaining > 0)
                         {
                             descendant.WaitForExit(remaining);
                         }
                     }
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-                {
-                }
+
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
             }
         }
+
         finally
         {
             foreach (var descendant in killed)
@@ -237,12 +250,14 @@ public static class ProcessTree
     private static bool TryReadNode(int processId, out ProcessNode node)
     {
         node = default;
+
         if (processId <= 0)
         {
             return false;
         }
 
         var handle = OpenProcess(ProcessQueryLimitedInformation, 0, (uint)processId);
+
         if (handle == 0)
         {
             return false;
@@ -251,24 +266,29 @@ public static class ProcessTree
         try
         {
             var status = NtQueryInformationProcess(
-                handle, 0, out var basic, (uint)Marshal.SizeOf<ProcessBasicInformation>(), out _);
+                handle,
+                0,
+                out var basic,
+                (uint)Marshal.SizeOf<ProcessBasicInformation>(),
+                out _
+            );
+
             if (status != 0 || GetProcessTimes(handle, out var creation, out _, out _, out _) == 0)
             {
                 return false;
             }
 
             var ticks = creation.ToFileTime();
+
             if (ticks < 0 || ticks > MaxFileTimeTicks)
             {
                 return false;
             }
 
-            node = new ProcessNode(
-                processId,
-                (int)basic.InheritedFromUniqueProcessId,
-                DateTime.FromFileTime(ticks));
+            node = new ProcessNode(processId, (int)basic.InheritedFromUniqueProcessId, DateTime.FromFileTime(ticks));
             return true;
         }
+
         finally
         {
             _ = CloseHandle(handle);
@@ -313,10 +333,16 @@ public static class ProcessTree
         out FileTime creationTime,
         out FileTime exitTime,
         out FileTime kernelTime,
-        out FileTime userTime);
+        out FileTime userTime
+    );
 
     [DllImport("ntdll.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int NtQueryInformationProcess(
-        nint process, int informationClass, out ProcessBasicInformation information, uint length, out uint returned);
+        nint process,
+        int informationClass,
+        out ProcessBasicInformation information,
+        uint length,
+        out uint returned
+    );
 }

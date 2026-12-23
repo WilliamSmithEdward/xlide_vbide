@@ -28,10 +28,34 @@ import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { showContextMenu } from "./contextmenu.js";
 import { getActiveUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { docKeyOf, historyShortOf, isDesignFace, isHistoryFace, isPowerQueryFace, knownFace, type DocumentId, type DocumentStore } from "./documents.js";
+import {
+  docKeyOf,
+  historyShortOf,
+  isDesignFace,
+  isHistoryFace,
+  isPowerQueryFace,
+  knownFace,
+  type DocumentId,
+  type DocumentStore,
+} from "./documents.js";
 import type { PqCodeBar } from "./powerquery/pqbar.js";
-import { groupHolding, prune, resizeAt, splitBeside, type TreeGroup, type TreeNode, type TreeSplit } from "./docktree.js";
-import { ALL_ZONES, DragCompass, EDGE_ZONES, STRIP_DRAG_REACH, zoneRect, type DropZone } from "./dragcompass.js";
+import {
+  groupHolding,
+  prune,
+  resizeAt,
+  splitBeside,
+  type TreeGroup,
+  type TreeNode,
+  type TreeSplit,
+} from "./docktree.js";
+import {
+  ALL_ZONES,
+  DragCompass,
+  EDGE_ZONES,
+  STRIP_DRAG_REACH,
+  zoneRect,
+  type DropZone,
+} from "./dragcompass.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
 import type { CodeBar } from "./codebar.js";
@@ -114,9 +138,14 @@ const MIN_GROUP_SIZE = 120;
  * splitters directly, which is what the old element field actually was.
  */
 type LayoutNode = TreeNode<EditorGroup>;
-type StoredGroupGeometry = { kind: "group" } | {
-  kind: "split"; direction: "row" | "column"; children: StoredGroupGeometry[]; sizes: number[];
-};
+type StoredGroupGeometry =
+  | { kind: "group" }
+  | {
+      kind: "split";
+      direction: "row" | "column";
+      children: StoredGroupGeometry[];
+      sizes: number[];
+    };
 
 /** The leaf shape: one editor group riding docktree's group node. */
 function leafOf(group: EditorGroup): TreeGroup<EditorGroup> {
@@ -198,10 +227,12 @@ class EditorGroup {
   constructor(private readonly workspace: Workspace) {
     this.root = document.createElement("div");
     this.root.className = "editor-group";
+    this.root.dataset.sf = "xl-editor-group";
     this.root.dataset.group = String(nextGroupNumber++);
 
     this.strip = document.createElement("div");
     this.strip.className = "group-tabs";
+    this.strip.dataset.sf = "@tabs";
     this.strip.setAttribute("role", "tablist");
     this.strip.setAttribute("aria-label", uiT("ui.vbide.tabs.openModulesAria"));
 
@@ -210,6 +241,7 @@ class EditorGroup {
     // and every selector that names it are attached to exactly this node.
     this.tabbar = document.createElement("div");
     this.tabbar.className = "group-tabbar";
+    this.tabbar.dataset.sf = "xl-tabbar";
 
     // The way out of a split a past session saved. It comes back empty by design, to take the
     // next document opened in it, and until this there was no way to say "not this time": it
@@ -217,6 +249,7 @@ class EditorGroup {
     this.closer = document.createElement("button");
     this.closer.type = "button";
     this.closer.className = "group-close";
+    this.closer.dataset.sf = "@close";
     const closeEmptyLabel = uiT("ui.vbide.tabs.closeEmptyGroup");
     this.closer.title = closeEmptyLabel;
     this.closer.setAttribute("aria-label", closeEmptyLabel);
@@ -282,7 +315,11 @@ class EditorGroup {
         return;
       }
 
-      if (this.active && (!this.active.face || isPowerQueryFace(this.active)) && this.editor.getModel()) {
+      if (
+        this.active &&
+        (!this.active.face || isPowerQueryFace(this.active)) &&
+        this.editor.getModel()
+      ) {
         this.viewStates.set(this.key(this.active), this.editor.saveViewState());
       }
 
@@ -296,7 +333,9 @@ class EditorGroup {
     }
 
     const model = isPowerQueryFace(id)
-      ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensurePowerQueryModel?.(id) ?? null)
+      ? (this.workspace.documents.get(id.module, id.project, id.face) ??
+        this.workspace.handlers.ensurePowerQueryModel?.(id) ??
+        null)
       : this.workspace.documents.get(id.module, id.project);
     if (!model) {
       return;
@@ -464,7 +503,12 @@ class EditorGroup {
     for (const id of [...remembered, ...survivors]) {
       // A designer or history tab can always show: its body is built on demand rather than
       // waiting on text the host has not published.
-      if (isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id) || this.workspace.documents.get(id.module, id.project)) {
+      if (
+        isDesignFace(id) ||
+        isHistoryFace(id) ||
+        isPowerQueryFace(id) ||
+        this.workspace.documents.get(id.module, id.project)
+      ) {
         this.show(id);
         if (this.active !== null) {
           return true;
@@ -498,9 +542,11 @@ class EditorGroup {
       return null;
     }
 
-    const showing = this.active !== null && this.key(this.active) === key
-      && this.editor.getModel() === this.workspace.documents.get(id.module, id.project, id.face);
-    return showing ? this.editor.saveViewState() : this.viewStates.get(key) ?? null;
+    const showing =
+      this.active !== null &&
+      this.key(this.active) === key &&
+      this.editor.getModel() === this.workspace.documents.get(id.module, id.project, id.face);
+    return showing ? this.editor.saveViewState() : (this.viewStates.get(key) ?? null);
   }
 
   /** Takes a document's caret and scroll from the group it came from, for the next show. */
@@ -565,14 +611,27 @@ class EditorGroup {
       isPowerQueryFace(id)
         ? (pqCounts.get(id.module.toLowerCase()) ?? 0) > 1
         : (counts.get(id.module.toLowerCase()) ?? 0) > 1;
-    const renderKey = getActiveUiLanguage() + " " + this.tabs
-      .map((tab) => this.key(tab.id)
-        + "\0" + tab.id.module + "\0" + (tab.id.project ?? "")
-        + "" + this.workspace.problemCountFor(tab.id)
-        + (tab.dirty ? "d" : "")
-        + (isColliding(tab.id) ? "+" : ""))
-      .join("")
-      + "" + (this.active ? `${this.key(this.active)}\0${this.active.module}\0${this.active.project ?? ""}` : "");
+    const renderKey =
+      getActiveUiLanguage() +
+      " " +
+      this.tabs
+        .map(
+          (tab) =>
+            this.key(tab.id) +
+            "\0" +
+            tab.id.module +
+            "\0" +
+            (tab.id.project ?? "") +
+            "" +
+            this.workspace.problemCountFor(tab.id) +
+            (tab.dirty ? "d" : "") +
+            (isColliding(tab.id) ? "+" : ""),
+        )
+        .join("") +
+      "" +
+      (this.active
+        ? `${this.key(this.active)}\0${this.active.module}\0${this.active.project ?? ""}`
+        : "");
 
     if (renderKey === this.lastTabsKey) {
       return;
@@ -591,9 +650,13 @@ class EditorGroup {
 
       const tab = document.createElement("button");
       tab.type = "button";
-      tab.className = "tab" + (isActive ? " active" : "") + (dirty ? " dirty" : "")
-        + (isDesignFace(id) ? " design" : "") + (isHistoryFace(id) ? " history" : "")
-        + (isPowerQueryFace(id) ? " pq" : "");
+      tab.className =
+        "tab" +
+        (isActive ? " active" : "") +
+        (dirty ? " dirty" : "") +
+        (isDesignFace(id) ? " design" : "") +
+        (isHistoryFace(id) ? " history" : "") +
+        (isPowerQueryFace(id) ? " pq" : "");
       tab.dataset.module = id.module;
       tab.dataset.project = id.project ?? "";
       if (id.face) {
@@ -623,9 +686,10 @@ class EditorGroup {
         const badge = document.createElement("span");
         badge.className = "tab-badge";
         badge.textContent = String(count);
-        badge.title = count === 1
-          ? uiT("ui.vbide.tabs.problemOne", { module: id.module })
-          : uiT("ui.vbide.tabs.problemMany", { count, module: id.module });
+        badge.title =
+          count === 1
+            ? uiT("ui.vbide.tabs.problemOne", { module: id.module })
+            : uiT("ui.vbide.tabs.problemMany", { count, module: id.module });
         tab.appendChild(badge);
       }
 
@@ -664,7 +728,11 @@ class EditorGroup {
     if (other === this) {
       return;
     }
-    if (other.active && (!other.active.face || isPowerQueryFace(other.active)) && other.editor.getModel()) {
+    if (
+      other.active &&
+      (!other.active.face || isPowerQueryFace(other.active)) &&
+      other.editor.getModel()
+    ) {
       other.viewStates.set(other.key(other.active), other.editor.saveViewState());
     }
     for (const [key, state] of other.viewStates) {
@@ -717,7 +785,12 @@ export class Workspace {
   /** Recently closed tabs, most recent last, for Ctrl+Shift+T / Reopen Closed Tab. */
   private readonly closedTabs: DocumentId[] = [];
 
-  constructor(area: HTMLElement, emptyView: HTMLElement, documents: DocumentStore, handlers: WorkspaceHandlers) {
+  constructor(
+    area: HTMLElement,
+    emptyView: HTMLElement,
+    documents: DocumentStore,
+    handlers: WorkspaceHandlers,
+  ) {
     this.area = area;
     this.emptyView = emptyView;
     this.documents = documents;
@@ -733,18 +806,24 @@ export class Workspace {
     this.setEmpty(true);
     this.announceActive();
     readUiPreference("editorGroups");
-    watchUiPreference("editorGroups", raw => this.restoreGeometry(raw));
+    watchUiPreference("editorGroups", (raw) => this.restoreGeometry(raw));
   }
 
   private rememberGeometry(): void {
-    let active = 0, index = 0;
+    let active = 0,
+      index = 0;
     const shape = (node: LayoutNode): StoredGroupGeometry => {
       if (node.kind === "group") {
         if (node.tabs[0] === this.activeGroup) active = index;
         index++;
         return { kind: "group" };
       }
-      return { kind: "split", direction: node.direction, sizes: node.sizes, children: node.children.map(shape) };
+      return {
+        kind: "split",
+        direction: node.direction,
+        sizes: node.sizes,
+        children: node.children.map(shape),
+      };
     };
     const tree = shape(this.layout);
     writeUiPreference("editorGroups", JSON.stringify({ tree, active }));
@@ -757,18 +836,26 @@ export class Workspace {
       const valid = (node: StoredGroupGeometry, depth: number): boolean => {
         if (!node || depth > 16) return false;
         if (node.kind === "group") return ++leaves <= 32;
-        return node.kind === "split" && (node.direction === "row" || node.direction === "column")
-          && Array.isArray(node.children) && node.children.length >= 2 && node.children.length <= 8
-          && Array.isArray(node.sizes) && node.sizes.length === node.children.length
-          && node.sizes.every(size => Number.isFinite(size) && size > 0)
-          && Number.isFinite(node.sizes.reduce((total, size) => total + size, 0))
-          && node.children.every(child => valid(child, depth + 1));
+        return (
+          node.kind === "split" &&
+          (node.direction === "row" || node.direction === "column") &&
+          Array.isArray(node.children) &&
+          node.children.length >= 2 &&
+          node.children.length <= 8 &&
+          Array.isArray(node.sizes) &&
+          node.sizes.length === node.children.length &&
+          node.sizes.every((size) => Number.isFinite(size) && size > 0) &&
+          Number.isFinite(node.sizes.reduce((total, size) => total + size, 0)) &&
+          node.children.every((child) => valid(child, depth + 1))
+        );
       };
       if (!valid(saved.tree, 0) || leaves === 0) return;
-      const active = Number.isInteger(saved.active) ? Math.max(0, Math.min(leaves - 1, saved.active)) : 0;
+      const active = Number.isInteger(saved.active)
+        ? Math.max(0, Math.min(leaves - 1, saved.active))
+        : 0;
       const original = this.activeGroup;
       const oldGroups = this.groups;
-      const tabs = oldGroups.flatMap(group => group.tabs);
+      const tabs = oldGroups.flatMap((group) => group.tabs);
       original.tabs = tabs;
       original.renderTabs();
       const groups: EditorGroup[] = [];
@@ -781,7 +868,12 @@ export class Workspace {
           return leafOf(group);
         }
         const sum = node.sizes.reduce((total, size) => total + size, 0);
-        return { kind: "split", direction: node.direction, sizes: node.sizes.map(size => size / sum), children: node.children.map(build) };
+        return {
+          kind: "split",
+          direction: node.direction,
+          sizes: node.sizes.map((size) => size / sum),
+          children: node.children.map(build),
+        };
       };
       this.layout = build(saved.tree);
       this.groups = groups;
@@ -799,7 +891,9 @@ export class Workspace {
       this.markActiveGroup();
       this.handlers.layoutChanged();
       this.announceActive();
-    } catch (error) { console.warn("[xlide] editor group geometry could not be restored", error); }
+    } catch (error) {
+      console.warn("[xlide] editor group geometry could not be restored", error);
+    }
   }
 
   /** The editor of the active group - what "the editor" means for every editor-wide feature. */
@@ -890,11 +984,12 @@ export class Workspace {
             module: id.module,
             project: id.project,
             ...(id.face ? { face: id.face } : {}),
-            label: ((isPowerQueryFace(id)
-              ? this.openPqNameCounts.get(id.module.toLowerCase())
-              : this.openNameCounts.get(id.module.toLowerCase())) ?? 0) > 1 && id.project
-              ? `${shown} (${id.project})`
-              : shown,
+            label:
+              ((isPowerQueryFace(id)
+                ? this.openPqNameCounts.get(id.module.toLowerCase())
+                : this.openNameCounts.get(id.module.toLowerCase())) ?? 0) > 1 && id.project
+                ? `${shown} (${id.project})`
+                : shown,
             active: group.active !== null && group.key(group.active) === group.key(id),
             dirty,
             problems: this.problemCountFor(id),
@@ -912,7 +1007,9 @@ export class Workspace {
    * ones leave wherever they sit, and a group emptied by the diff dissolves.
    */
   setOpen(open: DocumentId[], dirty: boolean[], active: DocumentId | null): void {
-    const openKeys = new Map(open.map((id, index) => [docKeyOf(id.module, id.project, id.face), index] as const));
+    const openKeys = new Map(
+      open.map((id, index) => [docKeyOf(id.module, id.project, id.face), index] as const),
+    );
 
     this.openNameCounts = new Map();
     this.openPqNameCounts = new Map();
@@ -958,20 +1055,28 @@ export class Workspace {
     // Add new tabs to the active group, in the host's order among themselves - unless a drop
     // already chose where one of them goes, in which case the placement hint says the group
     // and the index, and is spent on the tab it named.
-    const held = new Set(this.groups.flatMap((group) => group.tabs.map((tab) => docKeyOf(tab.id.module, tab.id.project, tab.id.face))));
+    const held = new Set(
+      this.groups.flatMap((group) =>
+        group.tabs.map((tab) => docKeyOf(tab.id.module, tab.id.project, tab.id.face)),
+      ),
+    );
     open.forEach((id, index) => {
       if (!held.has(docKeyOf(id.module, id.project, id.face))) {
         const initialDirty = id.face
           ? (this.handlers.isFaceDirty?.(id) ?? false)
           : (dirty[index] ?? false);
-        const hint = this.placement !== null
-          && this.placement.key === docKeyOf(id.module, id.project, id.face)
-          && this.groups.includes(this.placement.group)
-          ? this.placement
-          : null;
+        const hint =
+          this.placement !== null &&
+          this.placement.key === docKeyOf(id.module, id.project, id.face) &&
+          this.groups.includes(this.placement.group)
+            ? this.placement
+            : null;
 
         if (hint) {
-          hint.group.tabs.splice(Math.min(hint.index, hint.group.tabs.length), 0, { id, dirty: initialDirty });
+          hint.group.tabs.splice(Math.min(hint.index, hint.group.tabs.length), 0, {
+            id,
+            dirty: initialDirty,
+          });
           this.clearPlacement(false);
         } else {
           this.activeGroup.tabs.push({ id, dirty: initialDirty });
@@ -1014,7 +1119,12 @@ export class Workspace {
     // asked once and never again could wait forever. Asking again answers the newer list; the
     // host takes the first answer that is current, and the text it sends clears the wait.
     for (const group of this.groups) {
-      if (group.active || group.tabs.length === 0 || (active && group.holds(active)) || group.promote()) {
+      if (
+        group.active ||
+        group.tabs.length === 0 ||
+        (active && group.holds(active)) ||
+        group.promote()
+      ) {
         continue;
       }
 
@@ -1059,9 +1169,13 @@ export class Workspace {
       group.renderTabs();
     }
 
-    this.handlers.designerRetain(new Set(
-      open.filter((id) => isDesignFace(id) || isHistoryFace(id))
-        .map((id) => docKeyOf(id.module, id.project, id.face))));
+    this.handlers.designerRetain(
+      new Set(
+        open
+          .filter((id) => isDesignFace(id) || isHistoryFace(id))
+          .map((id) => docKeyOf(id.module, id.project, id.face)),
+      ),
+    );
   }
 
   /** A design-face tab's unapplied-edit dot, owned by the page rather than the host. */
@@ -1109,7 +1223,8 @@ export class Workspace {
       return 0;
     }
     const moduleLower = id.module.toLowerCase();
-    const scoped = this.findingsByScoped.get(`${(id.project ?? "").toLowerCase()}\0${moduleLower}`) ?? 0;
+    const scoped =
+      this.findingsByScoped.get(`${(id.project ?? "").toLowerCase()}\0${moduleLower}`) ?? 0;
     const unscoped = this.findingsUnscoped.get(moduleLower) ?? 0;
     return scoped + unscoped;
   }
@@ -1150,7 +1265,10 @@ export class Workspace {
     const key = docKeyOf(module, project);
     let activeUpdated = false;
     for (const group of this.groups) {
-      if (group.pending && docKeyOf(group.pending.module, group.pending.project, group.pending.face) === key) {
+      if (
+        group.pending &&
+        docKeyOf(group.pending.module, group.pending.project, group.pending.face) === key
+      ) {
         group.show(group.pending);
         if (group === this.activeGroup && group.active !== null) {
           activeUpdated = true;
@@ -1212,13 +1330,18 @@ export class Workspace {
 
   private markActiveGroup(): void {
     for (const group of this.groups) {
-      group.root.classList.toggle("active-group", group === this.activeGroup && this.groups.length > 1);
+      group.root.classList.toggle(
+        "active-group",
+        group === this.activeGroup && this.groups.length > 1,
+      );
     }
   }
 
   private announceActive(): void {
     const id = this.activeGroup.active;
-    const key = id ? `${docKeyOf(id.module, id.project, id.face)}\0${id.module}\0${id.project ?? ""}` : "";
+    const key = id
+      ? `${docKeyOf(id.module, id.project, id.face)}\0${id.module}\0${id.project ?? ""}`
+      : "";
     if (key === this.lastAnnounced && this.lastAnnouncedGroup === this.activeGroup) {
       return;
     }
@@ -1242,8 +1365,15 @@ export class Workspace {
       return null;
     }
 
-    const activeKey = group.active ? docKeyOf(group.active.module, group.active.project, group.active.face) : null;
-    const at = Math.max(0, group.tabs.findIndex((tab) => docKeyOf(tab.id.module, tab.id.project, tab.id.face) === activeKey));
+    const activeKey = group.active
+      ? docKeyOf(group.active.module, group.active.project, group.active.face)
+      : null;
+    const at = Math.max(
+      0,
+      group.tabs.findIndex(
+        (tab) => docKeyOf(tab.id.module, tab.id.project, tab.id.face) === activeKey,
+      ),
+    );
     const next = group.tabs[(at + delta + group.tabs.length) % group.tabs.length];
     if (!next || docKeyOf(next.id.module, next.id.project, next.id.face) === activeKey) {
       return null;
@@ -1259,11 +1389,17 @@ export class Workspace {
       return;
     }
     const key = docKeyOf(id.module, id.project, id.face);
-    const existing = this.closedTabs.findIndex((one) => docKeyOf(one.module, one.project, one.face) === key);
+    const existing = this.closedTabs.findIndex(
+      (one) => docKeyOf(one.module, one.project, one.face) === key,
+    );
     if (existing >= 0) {
       this.closedTabs.splice(existing, 1);
     }
-    this.closedTabs.push({ module: id.module, project: id.project, ...(id.face ? { face: id.face } : {}) });
+    this.closedTabs.push({
+      module: id.module,
+      project: id.project,
+      ...(id.face ? { face: id.face } : {}),
+    });
     if (this.closedTabs.length > 20) {
       this.closedTabs.shift();
     }
@@ -1292,9 +1428,11 @@ export class Workspace {
 
   /** Whether there is at least one closed tab eligible to reopen. */
   hasClosedTab(): boolean {
-    return this.closedTabs.some((candidate) =>
-      !this.groups.some((g) => g.holds(candidate))
-      && (!this.handlers.canReopenTab || this.handlers.canReopenTab(candidate)));
+    return this.closedTabs.some(
+      (candidate) =>
+        !this.groups.some((g) => g.holds(candidate)) &&
+        (!this.handlers.canReopenTab || this.handlers.canReopenTab(candidate)),
+    );
   }
 
   /**
@@ -1353,7 +1491,9 @@ export class Workspace {
     const from = this.activeGroup;
     if (from.active) {
       // moveTab refuses the degenerate case - splitting a group by its own only tab.
-      this.moveTab(from.active, from, { split: { of: from, direction: direction === "right" ? "right" : "bottom" } });
+      this.moveTab(from.active, from, {
+        split: { of: from, direction: direction === "right" ? "right" : "bottom" },
+      });
     }
   }
 
@@ -1428,9 +1568,14 @@ export class Workspace {
    * in rather than kept on the node, because the tree is docktree's pure shape now and the
    * element never outlived a render anyway.
    */
-  private buildSplitter(node: TreeSplit<EditorGroup>, index: number, container: HTMLElement): HTMLElement {
+  private buildSplitter(
+    node: TreeSplit<EditorGroup>,
+    index: number,
+    container: HTMLElement,
+  ): HTMLElement {
     const splitter = document.createElement("div");
     splitter.className = `group-splitter split-${node.direction}`;
+    splitter.dataset.sf = `xl-splitter ${node.direction === "row" ? "vertical" : "horizontal"} thin`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
     splitter.setAttribute("aria-label", uiT("ui.vbide.tabs.resizeGroupsAria"));
@@ -1445,7 +1590,9 @@ export class Workspace {
       // The tree's own arithmetic, which is the tested copy; see the same call in paneldocks.
       node.sizes = resizeAt(node.sizes, index, deltaPixels / total, MIN_GROUP_SIZE / total);
 
-      const cells = [...container.children].filter((child) => child.classList.contains("group-cell")) as HTMLElement[];
+      const cells = [...container.children].filter((child) =>
+        child.classList.contains("group-cell"),
+      ) as HTMLElement[];
       cells.forEach((cell, cellIndex) => {
         cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;
       });
@@ -1468,7 +1615,9 @@ export class Workspace {
       if (half > 0) {
         node.sizes[index - 1] = half;
         node.sizes[index] = half;
-        const cells = [...container.children].filter((child) => child.classList.contains("group-cell")) as HTMLElement[];
+        const cells = [...container.children].filter((child) =>
+          child.classList.contains("group-cell"),
+        ) as HTMLElement[];
         cells.forEach((cell, cellIndex) => {
           cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;
         });
@@ -1478,9 +1627,18 @@ export class Workspace {
     });
 
     splitter.addEventListener("keydown", (event) => {
-      const step = node.direction === "row"
-        ? event.key === "ArrowLeft" ? -KEYBOARD_STEP : event.key === "ArrowRight" ? KEYBOARD_STEP : 0
-        : event.key === "ArrowUp" ? -KEYBOARD_STEP : event.key === "ArrowDown" ? KEYBOARD_STEP : 0;
+      const step =
+        node.direction === "row"
+          ? event.key === "ArrowLeft"
+            ? -KEYBOARD_STEP
+            : event.key === "ArrowRight"
+              ? KEYBOARD_STEP
+              : 0
+          : event.key === "ArrowUp"
+            ? -KEYBOARD_STEP
+            : event.key === "ArrowDown"
+              ? KEYBOARD_STEP
+              : 0;
       if (step !== 0) {
         event.preventDefault();
         apply(step);
@@ -1569,10 +1727,16 @@ export class Workspace {
   private moveTab(
     id: DocumentId,
     from: EditorGroup,
-    destination: { group?: EditorGroup; index?: number; split?: { of: EditorGroup; direction: Exclude<DropZone, "center"> } },
+    destination: {
+      group?: EditorGroup;
+      index?: number;
+      split?: { of: EditorGroup; direction: Exclude<DropZone, "center"> };
+    },
   ): void {
     const key = docKeyOf(id.module, id.project, id.face);
-    const tab = from.tabs.find((candidate) => docKeyOf(candidate.id.module, candidate.id.project, candidate.id.face) === key);
+    const tab = from.tabs.find(
+      (candidate) => docKeyOf(candidate.id.module, candidate.id.project, candidate.id.face) === key,
+    );
     if (!tab) {
       return;
     }
@@ -1595,8 +1759,9 @@ export class Workspace {
       return;
     }
 
-    const leavingIndex = from.tabs.findIndex((candidate) =>
-      docKeyOf(candidate.id.module, candidate.id.project, candidate.id.face) === key);
+    const leavingIndex = from.tabs.findIndex(
+      (candidate) => docKeyOf(candidate.id.module, candidate.id.project, candidate.id.face) === key,
+    );
     // THE CARET AND THE SCROLL GO WITH THE TAB. Each group keeps them per document and drops
     // them when the document leaves, so moving or splitting a tab keeps its caret and scroll.
     const carried = from.viewStateOf(id);
@@ -1616,16 +1781,21 @@ export class Workspace {
       }
     }
 
-    const at = destination.index === undefined
-      ? target.tabs.length
-      : Math.max(0, Math.min(
-        // The index was counted with the tab still in the strip. Within its own group, a
-        // place to its right is one nearer once it has been taken out: a tree row dropped
-        // just right of its own tab landed one further along.
-        target === from && leavingIndex >= 0 && leavingIndex < destination.index
-          ? destination.index - 1
-          : destination.index,
-        target.tabs.length));
+    const at =
+      destination.index === undefined
+        ? target.tabs.length
+        : Math.max(
+            0,
+            Math.min(
+              // The index was counted with the tab still in the strip. Within its own group, a
+              // place to its right is one nearer once it has been taken out: a tree row dropped
+              // just right of its own tab landed one further along.
+              target === from && leavingIndex >= 0 && leavingIndex < destination.index
+                ? destination.index - 1
+                : destination.index,
+              target.tabs.length,
+            ),
+          );
     target.tabs.splice(at, 0, tab);
 
     target.show(id);
@@ -1688,19 +1858,27 @@ export class Workspace {
     // reorder survives the vertical drift a real hand makes (see STRIP_DRAG_REACH).
     for (const candidate of this.groups) {
       const bounds = candidate.strip.getBoundingClientRect();
-      if (clientY >= bounds.top - STRIP_DRAG_REACH
-        && clientY <= bounds.bottom + STRIP_DRAG_REACH
-        && clientX >= bounds.left && clientX <= bounds.right) {
+      if (
+        clientY >= bounds.top - STRIP_DRAG_REACH &&
+        clientY <= bounds.bottom + STRIP_DRAG_REACH &&
+        clientX >= bounds.left &&
+        clientX <= bounds.right
+      ) {
         if (source && candidate === source.group) {
           const after = this.tabAfter(source.strip, clientX, source.tab);
           compass.clear();
           this.clearDropIndicator();
           if (after === null) {
-            if (source.tab.parentElement !== source.strip || source.strip.lastElementChild !== source.tab) {
+            if (
+              source.tab.parentElement !== source.strip ||
+              source.strip.lastElementChild !== source.tab
+            ) {
               source.strip.appendChild(source.tab);
             }
-          } else if (after !== source.tab
-            && (source.tab.parentElement !== source.strip || source.tab.nextElementSibling !== after)) {
+          } else if (
+            after !== source.tab &&
+            (source.tab.parentElement !== source.strip || source.tab.nextElementSibling !== after)
+          ) {
             source.strip.insertBefore(source.tab, after);
           }
           return { strip: candidate, index: -1 };
@@ -1718,8 +1896,12 @@ export class Workspace {
     let bodyHit: { candidate: EditorGroup; bounds: DOMRect } | null = null;
     for (const candidate of this.groups) {
       const bounds = candidate.body.getBoundingClientRect();
-      if (clientX >= bounds.left && clientX <= bounds.right
-        && clientY >= bounds.top && clientY <= bounds.bottom) {
+      if (
+        clientX >= bounds.left &&
+        clientX <= bounds.right &&
+        clientY >= bounds.top &&
+        clientY <= bounds.bottom
+      ) {
         bodyHit = { candidate, bounds };
         break;
       }
@@ -1729,7 +1911,10 @@ export class Workspace {
 
     if (bodyHit) {
       const zone = compass.over(bodyHit.bounds, clientX, clientY, zonesFor(bodyHit.candidate));
-      compass.preview(zone ? zoneRect(bodyHit.bounds, zone) : null, zone === "center" ? "join" : "new");
+      compass.preview(
+        zone ? zoneRect(bodyHit.bounds, zone) : null,
+        zone === "center" ? "join" : "new",
+      );
       return zone ? { group: bodyHit.candidate, zone } : null;
     }
 
@@ -1744,10 +1929,16 @@ export class Workspace {
     }
 
     if (before) {
-      if (this.dropIndicator.parentElement !== strip || this.dropIndicator.nextElementSibling !== before) {
+      if (
+        this.dropIndicator.parentElement !== strip ||
+        this.dropIndicator.nextElementSibling !== before
+      ) {
         strip.insertBefore(this.dropIndicator, before);
       }
-    } else if (this.dropIndicator.parentElement !== strip || strip.lastElementChild !== this.dropIndicator) {
+    } else if (
+      this.dropIndicator.parentElement !== strip ||
+      strip.lastElementChild !== this.dropIndicator
+    ) {
       strip.appendChild(this.dropIndicator);
     }
   }
@@ -1846,7 +2037,8 @@ export class Workspace {
     this.activeDragEnd?.();
     let moved = false;
     let dragEnded = false;
-    let drop: { strip: EditorGroup; index: number } | { group: EditorGroup; zone: DropZone } | null = null;
+    let drop:
+      { strip: EditorGroup; index: number } | { group: EditorGroup; zone: DropZone } | null = null;
     let ghost: HTMLElement | null = null;
     let rafId = 0;
     let pendingX = startX;
@@ -1872,7 +2064,8 @@ export class Workspace {
         // Read layout in landingAt before writing the drag ghost's transform.
         const holder = this.groups.find((group) => group.holds(id));
         drop = this.landingAt(pendingX, pendingY, compass, null, (candidate) =>
-          holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+          holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES,
+        );
         if (ghost) {
           ghost.textContent = label;
           ghost.classList.remove("drag-ghost-copy");
@@ -1891,6 +2084,7 @@ export class Workspace {
       hooks.became?.();
       ghost = document.createElement("div");
       ghost.className = "drag-ghost";
+      ghost.dataset.sf = "xl-drag-ghost";
       ghost.textContent = label;
       ghost.style.transform = `translate3d(${x + 12}px, ${y + 12}px, 0)`;
       document.body.appendChild(ghost);
@@ -1912,15 +2106,21 @@ export class Workspace {
         end(new Event("pointercancel"));
         return;
       }
-      if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
+      if (
+        !moved &&
+        Math.abs(during.clientX - startX) < 5 &&
+        Math.abs(during.clientY - startY) < 5
+      ) {
         return;
       }
 
-      if (hooks.leftWindow
-        && (during.clientX <= 0
-          || during.clientY <= 0
-          || during.clientX >= window.innerWidth
-          || during.clientY >= window.innerHeight)) {
+      if (
+        hooks.leftWindow &&
+        (during.clientX <= 0 ||
+          during.clientY <= 0 ||
+          during.clientX >= window.innerWidth ||
+          during.clientY >= window.innerHeight)
+      ) {
         if (!moved) {
           moved = true;
           hooks.became?.();
@@ -1945,11 +2145,17 @@ export class Workspace {
       if (!matchesPointer(leave) || (leave.buttons & 1) === 0 || !hooks.leftWindow) {
         return;
       }
-      const outside = leave.clientX <= 0
-        || leave.clientY <= 0
-        || leave.clientX >= window.innerWidth
-        || leave.clientY >= window.innerHeight;
-      if (!moved && !outside && Math.abs(leave.clientX - startX) < 4 && Math.abs(leave.clientY - startY) < 4) {
+      const outside =
+        leave.clientX <= 0 ||
+        leave.clientY <= 0 ||
+        leave.clientX >= window.innerWidth ||
+        leave.clientY >= window.innerHeight;
+      if (
+        !moved &&
+        !outside &&
+        Math.abs(leave.clientX - startX) < 4 &&
+        Math.abs(leave.clientY - startY) < 4
+      ) {
         return;
       }
       if (!moved) {
@@ -2179,9 +2385,12 @@ export class Workspace {
 
       const target = event.target as HTMLElement;
       const under = tabIdOf(target);
-      if (target.closest(".tab-close")
-        && under
-        && docKeyOf(under.module, under.project, under.face) === docKeyOf(pressed.module, pressed.project, pressed.face)) {
+      if (
+        target.closest(".tab-close") &&
+        under &&
+        docKeyOf(under.module, under.project, under.face) ===
+          docKeyOf(pressed.module, pressed.project, pressed.face)
+      ) {
         this.closeTab(pressed);
       }
     });
@@ -2261,10 +2470,12 @@ export class Workspace {
 
       event.preventDefault();
       const targetKey = docKeyOf(id.module, id.project, id.face);
-      const others = this.groups.flatMap((g) => g.tabs).filter((tab) =>
-        docKeyOf(tab.id.module, tab.id.project, tab.id.face) !== targetKey);
-      const tabIndex = group.tabs.findIndex((tab) =>
-        docKeyOf(tab.id.module, tab.id.project, tab.id.face) === targetKey);
+      const others = this.groups
+        .flatMap((g) => g.tabs)
+        .filter((tab) => docKeyOf(tab.id.module, tab.id.project, tab.id.face) !== targetKey);
+      const tabIndex = group.tabs.findIndex(
+        (tab) => docKeyOf(tab.id.module, tab.id.project, tab.id.face) === targetKey,
+      );
       const toTheRight = tabIndex >= 0 ? group.tabs.slice(tabIndex + 1) : [];
 
       showContextMenu(event.clientX, event.clientY, [
@@ -2281,7 +2492,8 @@ export class Workspace {
         },
         {
           label: uiT("ui.vbide.tabs.menuCloseAll"),
-          run: () => this.groups.flatMap((g) => [...g.tabs]).forEach((tab) => this.closeTab(tab.id)),
+          run: () =>
+            this.groups.flatMap((g) => [...g.tabs]).forEach((tab) => this.closeTab(tab.id)),
         },
         {},
         {
@@ -2295,8 +2507,12 @@ export class Workspace {
           },
         },
         {
-          label: isPowerQueryFace(id) ? uiT("ui.vbide.tabs.copyQueryName") : uiT("ui.vbide.tabs.copyModuleName"),
-          run: () => { void navigator.clipboard?.writeText(id.module).catch(() => {}); },
+          label: isPowerQueryFace(id)
+            ? uiT("ui.vbide.tabs.copyQueryName")
+            : uiT("ui.vbide.tabs.copyModuleName"),
+          run: () => {
+            void navigator.clipboard?.writeText(id.module).catch(() => {});
+          },
         },
         // Splitting is not offered here. It is a placement, and every other way of placing a tab
         // is direct: drag it where it should go, or press Ctrl+\. A menu entry that splits
@@ -2344,7 +2560,9 @@ export class Workspace {
       const startY = event.clientY;
       const pointerId = event.pointerId;
       let moved = false;
-      let drop: { group: EditorGroup; zone: DropZone } | { strip: EditorGroup; index: number } | null = null;
+      let drop:
+        { group: EditorGroup; zone: DropZone } | { strip: EditorGroup; index: number } | null =
+        null;
 
       // The same compass the tool panes use: a code editor tab arranges against the other
       // code editor tabs with the identical gesture (developer, 2026-08-06). The editor is
@@ -2369,9 +2587,8 @@ export class Workspace {
         // wider. Showing a zone that does nothing is a promise the drop cannot keep, and it
         // reads as a bug from outside (developer, 2026-08-06).
         drop = this.landingAt(pendingX, pendingY, compass, { strip, tab, group }, (candidate) =>
-          candidate !== group ? ALL_ZONES
-            : group.tabs.length > 1 ? EDGE_ZONES
-            : []);
+          candidate !== group ? ALL_ZONES : group.tabs.length > 1 ? EDGE_ZONES : [],
+        );
       };
 
       const move = (during: PointerEvent): void => {
@@ -2383,7 +2600,11 @@ export class Workspace {
           end(new Event("pointercancel"));
           return;
         }
-        if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
+        if (
+          !moved &&
+          Math.abs(during.clientX - startX) < 5 &&
+          Math.abs(during.clientY - startY) < 5
+        ) {
           return;
         }
 
@@ -2482,8 +2703,14 @@ export class Workspace {
             const order = [...strip.querySelectorAll<HTMLElement>("[data-module]")]
               .filter((element) => !!element.dataset.module)
               .map((element) => {
-                const key = docKeyOf(element.dataset.module!, element.dataset.project || null, element.dataset.face || null);
-                return group.tabs.find((t) => docKeyOf(t.id.module, t.id.project, t.id.face) === key)!;
+                const key = docKeyOf(
+                  element.dataset.module!,
+                  element.dataset.project || null,
+                  element.dataset.face || null,
+                );
+                return group.tabs.find(
+                  (t) => docKeyOf(t.id.module, t.id.project, t.id.face) === key,
+                )!;
               })
               .filter((one) => Boolean(one) && !seen.has(one) && Boolean(seen.add(one)));
             // And none lost: a tab the strip does not show keeps its place at the end.

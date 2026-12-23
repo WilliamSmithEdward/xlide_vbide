@@ -25,7 +25,9 @@ await build({
   logLevel: "silent",
 });
 
-const { scanProcedures, scanProceduresLines, procedureAt, describeProcedure } = await import(pathToFileURL(compiled).href);
+const { scanProcedures, scanProceduresLines, procedureAt, describeProcedure } = await import(
+  pathToFileURL(compiled).href
+);
 
 const checks = [];
 function check(name, fn) {
@@ -84,13 +86,27 @@ check("the last procedure keeps everything after its End", () => {
 
 check("the ranges partition the module below the declarations", () => {
   const ranges = scanProcedures(MODULE);
-  assert.deepEqual(ranges.map((one) => [one.start, one.header, one.end]), [[4, 6, 8], [9, 11, 13], [14, 15, 19]]);
+  assert.deepEqual(
+    ranges.map((one) => [one.start, one.header, one.end]),
+    [
+      [4, 6, 8],
+      [9, 11, 13],
+      [14, 15, 19],
+    ],
+  );
 });
 
 check("every property leg is its own procedure with its kind spelled", () => {
-  const text = "Property Let X(v)\nEnd Property\nPROPERTY SET X(v)\nEnd Property\nproperty get X()\nEnd Property";
-  assert.deepEqual(scanProcedures(text).map((one) => one.kind), ["Property Let", "Property Set", "Property Get"]);
-  assert.deepEqual(scanProcedures(text).map((one) => one.name), ["X", "X", "X"]);
+  const text =
+    "Property Let X(v)\nEnd Property\nPROPERTY SET X(v)\nEnd Property\nproperty get X()\nEnd Property";
+  assert.deepEqual(
+    scanProcedures(text).map((one) => one.kind),
+    ["Property Let", "Property Set", "Property Get"],
+  );
+  assert.deepEqual(
+    scanProcedures(text).map((one) => one.name),
+    ["X", "X", "X"],
+  );
 });
 
 check("a module with no procedures answers nothing everywhere", () => {
@@ -101,13 +117,23 @@ check("a module with no procedures answers nothing everywhere", () => {
 check("an unclosed procedure runs to the end, and a header inside it starts another", () => {
   const text = "Sub A()\n  x = 1\nSub B()\nEnd Sub\nSub C()\n  y = 2";
   const ranges = scanProcedures(text);
-  assert.deepEqual(ranges.map((one) => [one.name, one.start, one.end]), [["A", 1, 2], ["B", 3, 4], ["C", 5, 6]]);
+  assert.deepEqual(
+    ranges.map((one) => [one.name, one.start, one.end]),
+    [
+      ["A", 1, 2],
+      ["B", 3, 4],
+      ["C", 5, 6],
+    ],
+  );
 });
 
 check("a comment or a string is not a header, and Exit Sub is not an End", () => {
-  const text = "' Sub NotOne()\nSub Real()\n    If x Then Exit Sub\n    s = \"End Sub\"\nEnd Sub";
+  const text = '\' Sub NotOne()\nSub Real()\n    If x Then Exit Sub\n    s = "End Sub"\nEnd Sub';
   const ranges = scanProcedures(text);
-  assert.deepEqual(ranges.map((one) => [one.name, one.start, one.end]), [["Real", 1, 5]]);
+  assert.deepEqual(
+    ranges.map((one) => [one.name, one.start, one.end]),
+    [["Real", 1, 5]],
+  );
 });
 
 check("names are not ASCII", () => {
@@ -115,7 +141,10 @@ check("names are not ASCII", () => {
 });
 
 check("any line ending counts a line", () => {
-  assert.equal(describeProcedure(procedureAt(scanProcedures("Sub A()\rEnd Sub\rSub B()\rEnd Sub"), 3)), "Sub B");
+  assert.equal(
+    describeProcedure(procedureAt(scanProcedures("Sub A()\rEnd Sub\rSub B()\rEnd Sub"), 3)),
+    "Sub B",
+  );
 });
 
 check("scanProceduresLines matches scanProcedures identically via 1-based line reads", () => {

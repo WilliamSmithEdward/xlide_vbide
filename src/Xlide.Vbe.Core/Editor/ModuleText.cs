@@ -7,9 +7,11 @@ namespace Xlide.Vbe.Core.Editor;
 public readonly record struct LostCharacter(string Text, int CodePoint, int Line)
 {
     /// <summary>How to name it to a developer: the character where that helps, always the number.</summary>
-    public string Describe() => Rune.TryCreate(CodePoint, out var rune)
-        && !Rune.IsControl(rune) && !Rune.IsWhiteSpace(rune)
-        && CharUnicodeInfo.GetUnicodeCategory(Text, 0) != UnicodeCategory.NonSpacingMark
+    public string Describe() =>
+        Rune.TryCreate(CodePoint, out var rune)
+            && !Rune.IsControl(rune)
+            && !Rune.IsWhiteSpace(rune)
+            && CharUnicodeInfo.GetUnicodeCategory(Text, 0) != UnicodeCategory.NonSpacingMark
             ? $"'{Text}' (U+{CodePoint:X4})"
             : $"U+{CodePoint:X4}";
 }
@@ -71,6 +73,7 @@ public static class ModuleText
     public static LostCharacter? FirstCharacterLost(string intended, string kept)
     {
         var missing = new HashSet<int>();
+
         foreach (var rune in intended.EnumerateRunes())
         {
             if (rune.Value > 0x7F)
@@ -95,6 +98,7 @@ public static class ModuleText
         }
 
         var line = 1;
+
         foreach (var rune in intended.EnumerateRunes())
         {
             if (missing.Contains(rune.Value))

@@ -29,28 +29,33 @@ internal static partial class DeclarationSyntax
 
     [GeneratedRegex(
         @"^\s*(?:(?:public|private|friend)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend)\s+)?)?(?:sub|function|property\s+(?:get|let|set))\s+(?<name>\p{L}[\p{L}\p{N}_]*)",
-        Options)]
+        Options
+    )]
     private static partial Regex ProcedureHeaderPattern();
 
     [GeneratedRegex(
         @"^\s*(?:(?:public|private|friend)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend)\s+)?)?(?:sub|function|property)\b",
-        Options)]
+        Options
+    )]
     private static partial Regex AnyProcedureHeaderPattern();
 
     [GeneratedRegex(
         @"^\s*(?:(?:public|private)\s+)?declare\s+(?:ptrsafe\s+)?(?:sub|function)\s+(?<name>\p{L}[\p{L}\p{N}_]*)\b",
-        Options)]
+        Options
+    )]
     private static partial Regex DeclareHeaderPattern();
 
     [GeneratedRegex(
         @"^\s*(?:(?:(?:private|public|global)\s+)?const\s+|(?:dim|private|public|global)\s+(?:withevents\s+)?(?!(?:const|type|enum|declare|event|withevents|sub|function|property|static)\b))(?<name>\p{L}[\p{L}\p{N}_]*)\b",
-        Options)]
+        Options
+    )]
     private static partial Regex VariableDeclarationPattern();
 
     /// <summary>True when <paramref name="line"/> opens a <c>Sub</c>, <c>Function</c>, or <c>Property</c> procedure.</summary>
     public static bool IsProcedureHeader(ReadOnlySpan<char> line)
     {
         var trimmed = line.TrimStart();
+
         if (trimmed.IsEmpty || char.ToUpperInvariant(trimmed[0]) is not ('P' or 'F' or 'S'))
         {
             return false;
@@ -63,6 +68,7 @@ internal static partial class DeclarationSyntax
     public static bool IsCommentLine(ReadOnlySpan<char> line)
     {
         var trimmed = line.TrimStart();
+
         if (trimmed.IsEmpty)
         {
             return false;
@@ -85,10 +91,12 @@ internal static partial class DeclarationSyntax
     public static int LastLineOf(IReadOnlyList<string> lines, int at)
     {
         var last = at;
+
         while (last < lines.Count - 1 && HasLineContinuation(lines[last]))
         {
             last++;
         }
+
         return last;
     }
 
@@ -100,9 +108,11 @@ internal static partial class DeclarationSyntax
     {
         var inString = false;
         var codeEnd = line.Length;
+
         for (var i = 0; i < line.Length; i++)
         {
             var ch = line[i];
+
             if (inString)
             {
                 if (ch == '"')
@@ -111,11 +121,13 @@ internal static partial class DeclarationSyntax
                     {
                         i++;
                     }
+
                     else
                     {
                         inString = false;
                     }
                 }
+
                 continue;
             }
 
@@ -123,6 +135,7 @@ internal static partial class DeclarationSyntax
             {
                 inString = true;
             }
+
             else if (ch == '\'')
             {
                 codeEnd = i;
@@ -137,6 +150,7 @@ internal static partial class DeclarationSyntax
     public static bool EndsWithLineContinuation(ReadOnlySpan<char> text)
     {
         var end = text.Length;
+
         while (end > 0 && char.IsWhiteSpace(text[end - 1]))
         {
             end--;

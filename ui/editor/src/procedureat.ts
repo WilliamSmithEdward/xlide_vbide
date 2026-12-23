@@ -30,8 +30,10 @@ export interface ProcedureRange {
 }
 
 // A letter of any script, then letters, digits, marks and underscores: VBA names are not ASCII.
-const HEADER = /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+(\p{L}[\p{L}\p{N}\p{M}_]*)/iu;
-const END = /(?:^|:)\s*(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:)\s*)?End\s+(?:Sub|Function|Property)\b/iu;
+const HEADER =
+  /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+(\p{L}[\p{L}\p{N}\p{M}_]*)/iu;
+const END =
+  /(?:^|:)\s*(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:)\s*)?End\s+(?:Sub|Function|Property)\b/iu;
 const BLANK_OR_COMMENT = /^\s*(?:'|Rem\b|$)/i;
 
 /** Strips string literals and trailing VBA comments so inline `End Sub` checks ignore them. */
@@ -71,7 +73,10 @@ function linesOf(text: string): string[] {
 
 /** "Sub", "Function", "Property Get": each word capitalised, one space between. */
 function kindOf(raw: string): string {
-  return raw.split(/\s+/).map((word) => word[0]!.toUpperCase() + word.slice(1).toLowerCase()).join(" ");
+  return raw
+    .split(/\s+/)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
 }
 
 /** The procedures of a module's text, in order, each with the lines it claims. */
@@ -93,7 +98,13 @@ export function scanProceduresLines(
 
   // Assigned at the call sites rather than inside a closure, so the narrowing below holds.
   const openAt = (header: RegExpExecArray, number: number): ProcedureRange => {
-    const range = { name: header[2]!, kind: kindOf(header[1]!), header: number, start: number, end: number };
+    const range = {
+      name: header[2]!,
+      kind: kindOf(header[1]!),
+      header: number,
+      start: number,
+      end: number,
+    };
     found.push(range);
     return range;
   };
@@ -165,7 +176,10 @@ export function scanProceduresLines(
 }
 
 /** The procedure a 1-based line is in, or null in the declarations section. */
-export function procedureAt(procedures: readonly ProcedureRange[], line: number): ProcedureRange | null {
+export function procedureAt(
+  procedures: readonly ProcedureRange[],
+  line: number,
+): ProcedureRange | null {
   let low = 0;
   let high = procedures.length - 1;
   while (low <= high) {

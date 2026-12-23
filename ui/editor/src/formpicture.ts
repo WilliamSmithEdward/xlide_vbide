@@ -21,7 +21,13 @@ export const SURFACE_PICTURE_TYPES = new Set(["Image", "Frame", "Page", "MultiPa
 
 /** fmPictureAlignment, as a background-position: 0 top-left, 1 top-right, 2 centre, 3
  * bottom-left, 4 bottom-right. Centre is the default and the fallback. */
-const PICTURE_ALIGNMENTS = ["left top", "right top", "center center", "left bottom", "right bottom"];
+const PICTURE_ALIGNMENTS = [
+  "left top",
+  "right top",
+  "center center",
+  "left bottom",
+  "right bottom",
+];
 
 /** One background layer. A layer rather than four style writes because the FORM's picture shares
  * its element with the grid, and two things on one background have to be composed. */

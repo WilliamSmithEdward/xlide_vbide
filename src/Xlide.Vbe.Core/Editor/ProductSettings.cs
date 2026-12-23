@@ -1,7 +1,7 @@
-using System.Text.Json;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Xlide.Vbe.Core.Editor;
@@ -320,13 +320,12 @@ public sealed record ProductSettings
     /// themselves are the page's (ui/editor/src/palettes.ts); this is only which names are
     /// kept, and the page's test reads this list and refuses a difference between the two.
     /// </summary>
-    public static readonly IReadOnlyList<string> ColorThemes =
-    [
-        "midnight", "forest", "ember", "orchid", "harbor",
-        "monokai", "dracula", "nord", "one-dark", "solarized-dark", "royal-blue",
-        "navy-silver", "green-gold", "red-gold", "black-gold", "teal-silver",
-        "purple-gold", "aqua-orange", "navy-lime", "blue-red",
-        "high-contrast-dark", "high-contrast-light",
+    public static readonly IReadOnlyList<string> ColorThemes = [
+        "dracula", "ember", "forest", "harbor", "midnight", "monokai", "nord", "one-dark", "orchid", "royal-blue",
+        "solarized-dark", "aqua-orange", "black-gold", "black-orange", "black-silver", "blue-gold", "blue-red",
+        "brown-gold", "brown-orange", "burgundy-gold", "crimson-silver", "forest-white", "green-gold", "navy-lime",
+        "navy-orange", "navy-red", "navy-silver", "purple-black", "purple-gold", "red-gold", "teal-gold", "teal-silver",
+        "high-contrast-dark", "high-contrast-light"
     ];
 
     /// <summary>The one color theme whose ground is light.</summary>
@@ -344,17 +343,23 @@ public sealed record ProductSettings
 
     private static string NormalizeTheme(string? theme, Dictionary<string, CustomThemeDefinition>? customThemes)
     {
-        var name = theme?.Trim().ToLowerInvariant();
+        var name = theme
+            ?.Trim()
+            .ToLowerInvariant();
+
         if (name is "light" or "dark" or ContrastFollowsWindows || (name is not null && ColorThemes.Contains(name)))
         {
             return name;
         }
 
-        if (name is not null
-            && name.StartsWith(CustomThemePrefix, StringComparison.Ordinal)
-            && customThemes is not null)
+        if (
+            name is not null
+                && name.StartsWith(CustomThemePrefix, StringComparison.Ordinal)
+                && customThemes is not null
+        )
         {
             var slug = name[CustomThemePrefix.Length..];
+
             if (customThemes.ContainsKey(slug))
             {
                 return name;
@@ -440,9 +445,8 @@ public sealed record ProductSettings
 
     /// <summary>The active language code used by the UI and analyzer ("en" until explicitly set).</summary>
     [JsonIgnore]
-    public string EffectiveLanguage => NormalizeLanguage(Language) is { Length: > 0 } explicitLanguage
-        ? explicitLanguage
-        : "en";
+    public string EffectiveLanguage =>
+        NormalizeLanguage(Language) is { Length: > 0 } explicitLanguage ? explicitLanguage : "en";
 
     /// <summary>
     /// All 24 supported XLIDE language codes, sorted A to Z by English language name:
@@ -451,11 +455,9 @@ public sealed record ProductSettings
     /// Mandarin Chinese (Traditional), Marathi, Nigerian Pidgin, Portuguese,
     /// Russian, Spanish, Standard Arabic, Swahili, Telugu, Urdu, Vietnamese.
     /// </summary>
-    public static readonly IReadOnlyList<string> SupportedLanguages =
-    [
-        "bn", "arz", "en", "fr", "de", "ha", "he", "hi",
-        "id", "it", "ja", "ko", "zh-cn", "zh-tw", "mr", "pcm",
-        "pt-br", "ru", "es", "ar", "sw", "te", "ur", "vi",
+    public static readonly IReadOnlyList<string> SupportedLanguages = [
+        "bn", "arz", "en", "fr", "de", "ha", "he", "hi", "id", "it", "ja", "ko", "zh-cn", "zh-tw", "mr", "pcm", "pt-br",
+        "ru", "es", "ar", "sw", "te", "ur", "vi"
     ];
 
     /// <summary>
@@ -469,29 +471,42 @@ public sealed record ProductSettings
             return "";
         }
 
-        var cleaned = raw.Trim().ToLowerInvariant().Replace('_', '-');
+        var cleaned = raw
+            .Trim()
+            .ToLowerInvariant()
+            .Replace('_', '-');
+
         if (SupportedLanguages.Contains(cleaned))
         {
             return cleaned;
         }
 
-        if (cleaned == "zh-hans" || cleaned.StartsWith("zh-hans-", StringComparison.Ordinal)
+        if (
+            cleaned == "zh-hans"
+            || cleaned.StartsWith("zh-hans-", StringComparison.Ordinal)
             || cleaned.StartsWith("zh-cn", StringComparison.Ordinal)
-            || cleaned.StartsWith("zh-sg", StringComparison.Ordinal))
+            || cleaned.StartsWith("zh-sg", StringComparison.Ordinal)
+        )
         {
             return "zh-cn";
         }
 
-        if (cleaned == "zh-hant" || cleaned.StartsWith("zh-hant-", StringComparison.Ordinal)
+        if (
+            cleaned == "zh-hant"
+            || cleaned.StartsWith("zh-hant-", StringComparison.Ordinal)
             || cleaned.StartsWith("zh-tw", StringComparison.Ordinal)
             || cleaned.StartsWith("zh-hk", StringComparison.Ordinal)
-            || cleaned.StartsWith("zh-mo", StringComparison.Ordinal))
+            || cleaned.StartsWith("zh-mo", StringComparison.Ordinal)
+        )
         {
             return "zh-tw";
         }
 
-        if (cleaned == "ar-eg" || cleaned.StartsWith("ar-eg-", StringComparison.Ordinal)
-            || cleaned.StartsWith("arz-", StringComparison.Ordinal))
+        if (
+            cleaned == "ar-eg"
+            || cleaned.StartsWith("ar-eg-", StringComparison.Ordinal)
+            || cleaned.StartsWith("arz-", StringComparison.Ordinal)
+        )
         {
             return "arz";
         }
@@ -513,6 +528,7 @@ public sealed record ProductSettings
 
         var dash = cleaned.IndexOf('-');
         var primary = dash > 0 ? cleaned[..dash] : cleaned;
+
         if (primary == "zh")
         {
             return "zh-cn";
@@ -529,62 +545,68 @@ public sealed record ProductSettings
         var normalizedCustomThemes = NormalizeCustomThemes(CustomThemes);
         return this with
         {
-        // Lower-cased and sorted so the file is stable under hand edits and diffs read clean.
-        // Unknown codes and values survive normalization on purpose: validation against the
-        // catalog is the analyzer's, and a file written by a newer build must not be trimmed by
-        // an older one reading it.
-        AnalysisRuleSeverityOverrides = AnalysisRuleSeverityOverrides is { Count: > 0 } overrides
-            ? overrides
-                .Where(entry => !string.IsNullOrWhiteSpace(entry.Key)
-                    && !string.IsNullOrWhiteSpace(entry.Value))
-                .GroupBy(entry => entry.Key.Trim().ToLowerInvariant(), StringComparer.Ordinal)
-                .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .ToDictionary(
-                    group => group.Key,
-                    group => group.Last().Value.Trim().ToLowerInvariant(),
-                    StringComparer.Ordinal)
-            : null,
-        IgnoredProjects = NormalizeIgnoredProjects(IgnoredProjects),
-        BlockLayout = string.Equals(BlockLayout, "compact", StringComparison.OrdinalIgnoreCase)
-            ? "compact"
-            : "comfy",
-        FormatIndentSize = Math.Clamp(FormatIndentSize, 1, 8),
-        // Zero is a settings file that names the key with nothing usable in it, not a request
-        // for invisible text.
-        EditorFontFamily = NormalizeFontFamily(EditorFontFamily),
-        ToolbarPinnedCommands = NormalizePinnedCommands(ToolbarPinnedCommands),
-        EditorKeybindings = NormalizeKeybindings(EditorKeybindings),
-        IndentGuideStyle = NormalizeIndentGuideStyle(IndentGuideStyle),
-        EditorZoom = EditorZoom <= 0
-            ? DefaultEditorZoom
-            : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
-        UiFontSize = UiFontSize <= 0
-            ? DefaultUiFontSize
-            : Math.Clamp(UiFontSize, MinimumUiFontSize, MaximumUiFontSize),
-        DesignerGridSize = Math.Clamp(DesignerGridSize, 2, 24),
-        DesignerSnap = DesignerSnap?.ToLowerInvariant() switch
-        {
-            "objects" => "objects",
-            "off" => "off",
-            _ => "grid",
-        },
-        Theme = NormalizeTheme(Theme, normalizedCustomThemes),
-        CustomThemes = normalizedCustomThemes,
-        SyncEngine = string.Equals(SyncEngine, "builtIn", StringComparison.OrdinalIgnoreCase)
-            ? "builtIn"
-            : "xlide",
-        ExplorerView = string.Equals(ExplorerView, "folders", StringComparison.OrdinalIgnoreCase)
-            ? "folders"
-            : "tree",
-        ExplorerSort = ExplorerSort?.ToLowerInvariant() switch
-        {
-            "name" => "name",
-            "kind" => "kind",
-            "visibility" => "visibility",
-            _ => "code",
-        },
-        Language = NormalizeLanguage(Language),
-    };
+            // Lower-cased and sorted so the file is stable under hand edits and diffs read clean.
+            // Unknown codes and values survive normalization on purpose: validation against the
+            // catalog is the analyzer's, and a file written by a newer build must not be trimmed by
+            // an older one reading it.
+            AnalysisRuleSeverityOverrides = AnalysisRuleSeverityOverrides is { Count: > 0 } overrides
+                ? overrides
+                    .Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && !string.IsNullOrWhiteSpace(entry.Value))
+                    .GroupBy(
+                        entry => entry.Key
+                            .Trim()
+                            .ToLowerInvariant(),
+                        StringComparer.Ordinal
+                    )
+                    .OrderBy(group => group.Key, StringComparer.Ordinal)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group
+                            .Last()
+                            .Value.Trim()
+                            .ToLowerInvariant(),
+                        StringComparer.Ordinal
+                    )
+                : null,
+            IgnoredProjects = NormalizeIgnoredProjects(IgnoredProjects),
+            BlockLayout = string.Equals(BlockLayout, "compact", StringComparison.OrdinalIgnoreCase)
+                ? "compact"
+                : "comfy",
+            FormatIndentSize = Math.Clamp(FormatIndentSize, 1, 8),
+            // Zero is a settings file that names the key with nothing usable in it, not a request
+            // for invisible text.
+            EditorFontFamily = NormalizeFontFamily(EditorFontFamily),
+            ToolbarPinnedCommands = NormalizePinnedCommands(ToolbarPinnedCommands),
+            EditorKeybindings = NormalizeKeybindings(EditorKeybindings),
+            IndentGuideStyle = NormalizeIndentGuideStyle(IndentGuideStyle),
+            EditorZoom = EditorZoom <= 0
+                ? DefaultEditorZoom
+                : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
+            UiFontSize = UiFontSize <= 0
+                ? DefaultUiFontSize
+                : Math.Clamp(UiFontSize, MinimumUiFontSize, MaximumUiFontSize),
+            DesignerGridSize = Math.Clamp(DesignerGridSize, 2, 24),
+            DesignerSnap = DesignerSnap?.ToLowerInvariant() switch
+            {
+                "objects" => "objects",
+                "off" => "off",
+                _ => "grid"
+            },
+            Theme = NormalizeTheme(Theme, normalizedCustomThemes),
+            CustomThemes = normalizedCustomThemes,
+            SyncEngine = string.Equals(SyncEngine, "builtIn", StringComparison.OrdinalIgnoreCase) ? "builtIn" : "xlide",
+            ExplorerView = string.Equals(ExplorerView, "folders", StringComparison.OrdinalIgnoreCase)
+                ? "folders"
+                : "tree",
+            ExplorerSort = ExplorerSort?.ToLowerInvariant() switch
+            {
+                "name" => "name",
+                "kind" => "kind",
+                "visibility" => "visibility",
+                _ => "code"
+            },
+            Language = NormalizeLanguage(Language)
+        };
     }
 
     /// <summary>
@@ -604,6 +626,7 @@ public sealed record ProductSettings
             var parsed = JsonSerializer.Deserialize(json, ProductSettingsContext.Default.ProductSettings);
             return parsed?.Normalized() ?? Default;
         }
+
         catch (JsonException)
         {
             return Default;
@@ -611,8 +634,7 @@ public sealed record ProductSettings
     }
 
     /// <summary>The file's text for these settings, stable and readable for hand edits.</summary>
-    public string ToJson() =>
-        JsonSerializer.Serialize(Normalized(), ProductSettingsContext.Default.ProductSettings);
+    public string ToJson() => JsonSerializer.Serialize(Normalized(), ProductSettingsContext.Default.ProductSettings);
 
     /// <summary>
     /// Whether the given project matches any entry in <see cref="IgnoredProjects"/>.
@@ -629,7 +651,8 @@ public sealed record ProductSettings
         IReadOnlyList<string>? ignoredProjects,
         string? projectId,
         string? displayName = null,
-        string? projectName = null)
+        string? projectName = null
+    )
     {
         if (ignoredProjects is not { Count: > 0 })
         {
@@ -644,6 +667,7 @@ public sealed record ProductSettings
         foreach (var raw in ignoredProjects)
         {
             var entry = NormalizeProjectEntry(raw);
+
             if (entry is null)
             {
                 continue;
@@ -663,12 +687,18 @@ public sealed record ProductSettings
                     return true;
                 }
 
-                if (trimmedDisplay is { Length: > 0 } && string.Equals(entry, trimmedDisplay, StringComparison.OrdinalIgnoreCase))
+                if (
+                    trimmedDisplay is { Length: > 0 }
+                    && string.Equals(entry, trimmedDisplay, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     return true;
                 }
 
-                if (trimmedProjectName is { Length: > 0 } && string.Equals(entry, trimmedProjectName, StringComparison.OrdinalIgnoreCase))
+                if (
+                    trimmedProjectName is { Length: > 0 }
+                    && string.Equals(entry, trimmedProjectName, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     return true;
                 }
@@ -683,6 +713,7 @@ public sealed record ProductSettings
     {
         var a = NormalizeIgnoredProjects(left);
         var b = NormalizeIgnoredProjects(right);
+
         if (a is null && b is null)
         {
             return true;
@@ -717,6 +748,7 @@ public sealed record ProductSettings
 
         var buffer = new char[Math.Min(value.Length, MaximumFontFamilyLength)];
         var count = 0;
+
         foreach (var ch in value)
         {
             if (char.IsControl(ch) || ch is '"' or '\'' or ';' or '{' or '}' or '\\' or '<' or '>')
@@ -748,15 +780,18 @@ public sealed record ProductSettings
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<string>();
+
         foreach (var raw in entries)
         {
             var id = NormalizeCommandId(raw);
+
             if (id is null || !seen.Add(id))
             {
                 continue;
             }
 
             result.Add(id);
+
             if (result.Count >= MaximumPinnedCommands)
             {
                 break;
@@ -778,15 +813,18 @@ public sealed record ProductSettings
         }
 
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach (var pair in entries.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             var id = NormalizeCommandId(pair.Key);
+
             if (id is null)
             {
                 continue;
             }
 
             result[id] = NormalizeKeybindingValue(pair.Value);
+
             if (result.Count >= MaximumKeybindings)
             {
                 break;
@@ -797,14 +835,15 @@ public sealed record ProductSettings
     }
 
     /// <summary>Normalizes <see cref="IndentGuideStyle"/> to one of "solid", "dashed", "dotted", or "off".</summary>
-    public static string NormalizeIndentGuideStyle(string? value) =>
-        value?.Trim().ToLowerInvariant() switch
-        {
-            "dashed" => "dashed",
-            "dotted" => "dotted",
-            "off" => "off",
-            _ => "solid",
-        };
+    public static string NormalizeIndentGuideStyle(string? value) => value
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "dashed" => "dashed",
+        "dotted" => "dotted",
+        "off" => "off",
+        _ => "solid"
+    };
 
     private static string? NormalizeCommandId(string? value)
     {
@@ -814,6 +853,7 @@ public sealed record ProductSettings
         }
 
         var trimmed = value.Trim();
+
         if (trimmed.Length > 96)
         {
             return null;
@@ -839,6 +879,7 @@ public sealed record ProductSettings
 
         var buffer = new char[Math.Min(value.Length, 48)];
         var count = 0;
+
         foreach (var ch in value)
         {
             if (char.IsControl(ch))
@@ -883,11 +924,14 @@ public sealed record ProductSettings
             return null;
         }
 
-        return value.Trim().Replace('/', '\\');
+        return value
+            .Trim()
+            .Replace('/', '\\');
     }
 
     private static Dictionary<string, CustomThemeDefinition>? NormalizeCustomThemes(
-        Dictionary<string, CustomThemeDefinition>? raw)
+        Dictionary<string, CustomThemeDefinition>? raw
+    )
     {
         if (raw is null || raw.Count == 0)
         {
@@ -895,6 +939,7 @@ public sealed record ProductSettings
         }
 
         var result = new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal);
+
         foreach (var pair in raw.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
             if (result.Count >= 40)
@@ -903,6 +948,7 @@ public sealed record ProductSettings
             }
 
             var slug = NormalizeThemeSlug(pair.Key);
+
             if (slug is null || pair.Value is null)
             {
                 continue;
@@ -915,9 +961,11 @@ public sealed record ProductSettings
             var accent = NormalizeHexColor(pair.Value.Accent) ?? string.Empty;
 
             Dictionary<string, CustomTokenStyle>? tokens = null;
+
             if (pair.Value.Tokens is { Count: > 0 })
             {
-                tokens = new Dictionary<string, CustomTokenStyle>(StringComparer.Ordinal);
+                tokens = new(StringComparer.Ordinal);
+
                 foreach (var t in pair.Value.Tokens)
                 {
                     if (string.IsNullOrWhiteSpace(t.Key) || t.Value is null)
@@ -926,6 +974,7 @@ public sealed record ProductSettings
                     }
 
                     var color = NormalizeHexColor(t.Value.Color);
+
                     if (color is null && !t.Value.Bold && !t.Value.Italic)
                     {
                         continue;
@@ -935,7 +984,7 @@ public sealed record ProductSettings
                     {
                         Color = color ?? string.Empty,
                         Bold = t.Value.Bold,
-                        Italic = t.Value.Italic,
+                        Italic = t.Value.Italic
                     };
                 }
 
@@ -946,9 +995,11 @@ public sealed record ProductSettings
             }
 
             Dictionary<string, string>? colors = null;
+
             if (pair.Value.Colors is { Count: > 0 })
             {
-                colors = new Dictionary<string, string>(StringComparer.Ordinal);
+                colors = new(StringComparer.Ordinal);
+
                 foreach (var c in pair.Value.Colors)
                 {
                     if (string.IsNullOrWhiteSpace(c.Key))
@@ -957,6 +1008,7 @@ public sealed record ProductSettings
                     }
 
                     var hex = NormalizeHexColor(c.Value, allowAlpha: true);
+
                     if (hex is not null)
                     {
                         colors[c.Key.Trim()] = hex;
@@ -976,7 +1028,7 @@ public sealed record ProductSettings
                 HighContrast = pair.Value.HighContrast,
                 Accent = accent,
                 Tokens = tokens,
-                Colors = colors,
+                Colors = colors
             };
         }
 
@@ -990,7 +1042,10 @@ public sealed record ProductSettings
             return null;
         }
 
-        var trimmed = raw.Trim().ToLowerInvariant();
+        var trimmed = raw
+            .Trim()
+            .ToLowerInvariant();
+
         if (trimmed.Length == 0 || trimmed.Length > 40)
         {
             return null;
@@ -999,6 +1054,7 @@ public sealed record ProductSettings
         foreach (var ch in trimmed)
         {
             var ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-';
+
             if (!ok)
             {
                 return null;
@@ -1026,7 +1082,10 @@ public sealed record ProductSettings
             return null;
         }
 
-        var trimmed = raw.Trim().ToLowerInvariant();
+        var trimmed = raw
+            .Trim()
+            .ToLowerInvariant();
+
         if (!trimmed.StartsWith('#'))
         {
             return null;
@@ -1034,6 +1093,7 @@ public sealed record ProductSettings
 
         var hex = trimmed[1..];
         var validLength = hex.Length == 6 || (allowAlpha && hex.Length == 8);
+
         if (!validLength)
         {
             return null;
@@ -1042,6 +1102,7 @@ public sealed record ProductSettings
         foreach (var ch in hex)
         {
             var isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+
             if (!isHex)
             {
                 return null;
@@ -1063,10 +1124,8 @@ public sealed record CustomTokenStyle
 {
     [JsonPropertyName("color")]
     public string Color { get; set; } = string.Empty;
-
     [JsonPropertyName("bold")]
     public bool Bold { get; set; }
-
     [JsonPropertyName("italic")]
     public bool Italic { get; set; }
 }
@@ -1076,19 +1135,14 @@ public sealed record CustomThemeDefinition
 {
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
-
     [JsonPropertyName("base")]
     public string Base { get; set; } = "dark";
-
     [JsonPropertyName("highContrast")]
     public bool HighContrast { get; set; }
-
     [JsonPropertyName("accent")]
     public string Accent { get; set; } = string.Empty;
-
     [JsonPropertyName("tokens")]
     public Dictionary<string, CustomTokenStyle>? Tokens { get; set; }
-
     [JsonPropertyName("colors")]
     public Dictionary<string, string>? Colors { get; set; }
 }

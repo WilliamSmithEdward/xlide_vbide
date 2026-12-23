@@ -15,10 +15,8 @@ public class CodePaneCaptionTests
     [InlineData("Sheet1 (Code)", "Sheet1")]
     [InlineData("  ThisWorkbook (Code)  ", "ThisWorkbook")]
     [InlineData("My Class (Code)", "My Class")]
-    public void ReadsTheComponentNameFromAnEnglishCaption(string caption, string expected)
-    {
+    public void ReadsTheComponentNameFromAnEnglishCaption(string caption, string expected) =>
         Assert.Equal(expected, CodePaneCaption.ComponentName(caption));
-    }
 
     [Theory]
     [InlineData("Immediate")]
@@ -26,10 +24,8 @@ public class CodePaneCaptionTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(null)]
-    public void DeclinesToNameAComponentWhenTheCaptionIsNotACodePaneCaption(string? caption)
-    {
+    public void DeclinesToNameAComponentWhenTheCaptionIsNotACodePaneCaption(string? caption) =>
         Assert.Null(CodePaneCaption.ComponentName(caption));
-    }
 
     [Fact]
     public void RecognisesTheImmediateWindowWhichSharesTheCodePaneWindowClass()
@@ -88,10 +84,8 @@ public class CodePaneCaptionTests
     }
 
     [Fact]
-    public void ReturnsNothingWhenNoComponentsAreOpen()
-    {
+    public void ReturnsNothingWhenNoComponentsAreOpen() =>
         Assert.Null(CodePaneCaption.MatchComponent("ProbeModule (Code)", []));
-    }
 
     [Fact]
     public void DoesNotMatchAComponentThatMerelyAppearsLaterInTheCaption()

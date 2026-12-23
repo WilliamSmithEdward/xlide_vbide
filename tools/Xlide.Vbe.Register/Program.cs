@@ -18,6 +18,7 @@ internal static class Program
         try
         {
             var options = Options.Parse(args);
+
             if (options is null)
             {
                 PrintUsage();
@@ -52,6 +53,7 @@ internal static class Program
 
             return 0;
         }
+
         catch (Exception ex)
         {
             Console.Error.WriteLine($"error: {ex.Message}");
@@ -64,6 +66,7 @@ internal static class Program
         foreach (var entry in entries)
         {
             using var key = Registry.CurrentUser.CreateSubKey(entry.Path, writable: true);
+
             if (key is null)
             {
                 throw new InvalidOperationException($"Could not create HKCU\\{entry.Path}.");
@@ -71,8 +74,13 @@ internal static class Program
 
             if (entry.IsDword)
             {
-                key.SetValue(entry.Name, int.Parse(entry.Value, System.Globalization.CultureInfo.InvariantCulture), RegistryValueKind.DWord);
+                key.SetValue(
+                    entry.Name,
+                    int.Parse(entry.Value, System.Globalization.CultureInfo.InvariantCulture),
+                    RegistryValueKind.DWord
+                );
             }
+
             else
             {
                 key.SetValue(entry.Name, entry.Value, RegistryValueKind.String);
@@ -93,12 +101,15 @@ internal static class Program
             DeleteSubTreeIfPresent(RegistrationPlan.ClassKeyPath(bitness, RegistryScope.CurrentUser));
         }
 
-        DeleteSubTreeIfPresent($@"{RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser)}\{ProductIdentity.AddInProgId}");
+        DeleteSubTreeIfPresent(
+            $@"{RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser)}\{ProductIdentity.AddInProgId}"
+        );
     }
 
     private static void DeleteSubTreeIfPresent(string path)
     {
         using var probe = Registry.CurrentUser.OpenSubKey(path);
+
         if (probe is null)
         {
             return;
@@ -109,9 +120,9 @@ internal static class Program
         Console.WriteLine($"removed HKCU\\{path}");
     }
 
-    private static void PrintUsage()
-    {
-        Console.WriteLine("""
+    private static void PrintUsage() =>
+        Console.WriteLine(
+            """
             xlide-register --apply|--remove|--print [options]
 
               --shim <path>       Path to Xlide.Vbe.Shim.dll. Required for --apply and --print.
@@ -119,14 +130,14 @@ internal static class Program
                                   named must be of that width. --remove removes both.
 
             Registration is per user and needs no administrator rights.
-            """);
-    }
+            """
+        );
 
     private enum Action
     {
         Apply,
         Remove,
-        Print,
+        Print
     }
 
     private sealed record Options(Action Action, string ShimPath, HostBitness Bitness)
@@ -144,20 +155,25 @@ internal static class Program
                     case "--apply":
                         action = Action.Apply;
                         break;
+
                     case "--remove":
                         action = Action.Remove;
                         break;
+
                     case "--print":
                         action = Action.Print;
                         break;
+
                     case "--shim" when i + 1 < args.Length:
                         shim = Path.GetFullPath(args[++i]);
                         break;
+
                     case "--bitness" when i + 1 < args.Length:
                         bitness = args[++i].Equals("x86", StringComparison.OrdinalIgnoreCase)
                             ? HostBitness.X86
                             : HostBitness.X64;
                         break;
+
                     default:
                         return null;
                 }

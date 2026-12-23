@@ -14,7 +14,6 @@ internal sealed partial class AddInSession
 {
     private const int ImmediateWindowType = 5;
     private const string NativeImmediateBoundsKey = "nativeImmediateBounds";
-
     private bool _nativeVbeMode;
     private bool _nativeImmediateOpen;
     private bool _nativeImmediateWasDocked;
@@ -51,15 +50,15 @@ internal sealed partial class AddInSession
     {
         try
         {
-            var handle = _immediateCaption is { Length: > 0 } caption
-                ? CodePaneTracker.FindPaneByCaption(caption)
-                : 0;
+            var handle = _immediateCaption is { Length: > 0 } caption ? CodePaneTracker.FindPaneByCaption(caption) : 0;
+
             if (handle != 0)
             {
                 AttachImmediateReader(handle, resetBaseline: true);
                 return;
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"native immediate: reattach probe failed ({ex.GetType().Name})");
@@ -77,6 +76,7 @@ internal sealed partial class AddInSession
         }
 
         _nativeVbeMode = true;
+
         if (_nativeImmediateOpen)
         {
             SaveNativeImmediateBounds();
@@ -85,6 +85,7 @@ internal sealed partial class AddInSession
             _nativeImmediateHwnd = 0;
             _editorSurface?.SetNativeImmediateOpen(false);
         }
+
         _editorSurface?.Follow(default, visible: false);
         _browserPalette?.Hide();
         SetNativeChromeBands(visible: true);
@@ -114,10 +115,12 @@ internal sealed partial class AddInSession
         RefreshSurfacePlacement();
         PublishProjects();
         SyncNativeImmediateState();
+
         if (!_nativeImmediateOpen)
         {
             ReattachImmediateReaderAfterNativeClose();
         }
+
         Log.Info("native toggle: returned to XLIDE");
     }
 
@@ -127,6 +130,7 @@ internal sealed partial class AddInSession
         {
             ExitNativeVbeMode();
         }
+
         else
         {
             EnterNativeVbeMode();
@@ -140,6 +144,7 @@ internal sealed partial class AddInSession
     private void ShowNativeChromeForToggle()
     {
         var layout = _nativeLayout;
+
         try
         {
             using var windows = _editor.GetObject("Windows");
@@ -154,17 +159,20 @@ internal sealed partial class AddInSession
                 {
                     using var window = windows!.GetItem(i);
                     var type = window?.GetInt32("Type") ?? -1;
+
                     if (window is not null && targets.Contains(type))
                     {
                         window.SetBool("Visible", true);
                     }
                 }
+
                 catch (Exception ex)
                 {
                     Log.Verbose($"native toggle: window {i} could not be shown ({ex.GetType().Name})");
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"native toggle: native windows could not be shown ({ex.GetType().Name})");
@@ -173,9 +181,7 @@ internal sealed partial class AddInSession
         try
         {
             using var bars = _editor.GetObject("CommandBars");
-            var toolbars = layout is { Toolbars.Length: > 0 }
-                ? layout.Toolbars
-                : ["Standard"];
+            var toolbars = layout is { Toolbars.Length: > 0 } ? layout.Toolbars : ["Standard"];
 
             foreach (var name in toolbars)
             {
@@ -184,12 +190,14 @@ internal sealed partial class AddInSession
                     using var bar = bars?.GetItem(name);
                     bar?.SetBool("Visible", true);
                 }
+
                 catch (Exception ex)
                 {
                     Log.Verbose($"native toggle: toolbar '{name}' could not be shown ({ex.GetType().Name})");
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"native toggle: native toolbars could not be shown ({ex.GetType().Name})");
@@ -203,6 +211,7 @@ internal sealed partial class AddInSession
     private void ToggleNativeImmediate(bool? show = null)
     {
         var wantShow = show ?? !_nativeImmediateOpen;
+
         if (show.HasValue && wantShow == _nativeImmediateOpen)
         {
             return;
@@ -217,6 +226,7 @@ internal sealed partial class AddInSession
             for (var i = 1; i <= count; i++)
             {
                 var candidate = windows!.GetItem(i);
+
                 if (candidate is not null && candidate.GetInt32("Type") == ImmediateWindowType)
                 {
                     immediate = candidate;
@@ -239,6 +249,7 @@ internal sealed partial class AddInSession
                 // treat the next toggle as a request to open it rather than requiring two clicks.
                 var currentlyVisible = _nativeImmediateOpen && immediate.GetBool("Visible");
                 var effectiveWantShow = show ?? !currentlyVisible;
+
                 if (effectiveWantShow == currentlyVisible)
                 {
                     _nativeImmediateOpen = currentlyVisible;
@@ -255,9 +266,11 @@ internal sealed partial class AddInSession
                     try
                     {
                         using var frame = immediate.GetObject("LinkedWindowFrame");
+
                         if (frame is not null)
                         {
                             using var linked = frame.GetObject("LinkedWindows");
+
                             if (linked is not null)
                             {
                                 linked.InvokeWithObject("Remove", immediate);
@@ -265,9 +278,12 @@ internal sealed partial class AddInSession
                             }
                         }
                     }
+
                     catch (Exception ex)
                     {
-                        Log.Verbose($"native immediate: could not undock ({ex.GetType().Name}); may already be floating");
+                        Log.Verbose(
+                            $"native immediate: could not undock ({ex.GetType().Name}); may already be floating"
+                        );
                     }
 
                     // Re-read caption after floating and ensure it sits on screen above XLIDE.
@@ -276,6 +292,7 @@ internal sealed partial class AddInSession
 
                     var hwnd = caption.Length > 0 ? CodePaneTracker.FindTopLevelByCaption(caption) : 0;
                     _nativeImmediateHwnd = hwnd;
+
                     if (hwnd != 0)
                     {
                         if (!RestoreNativeImmediateBounds(hwnd))
@@ -287,6 +304,7 @@ internal sealed partial class AddInSession
                         Win32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, Win32.SwpNoMove | Win32.SwpNoSize | swpShowWindow);
                         Win32.SetForegroundWindow(hwnd);
                     }
+
                     else
                     {
                         Log.Info($"native immediate: floating HWND not found for '{caption}'");
@@ -296,6 +314,7 @@ internal sealed partial class AddInSession
                     {
                         immediate.Invoke("SetFocus");
                     }
+
                     catch (Exception)
                     {
                         // Best effort: SetForegroundWindow above already activated the floating palette.
@@ -304,6 +323,7 @@ internal sealed partial class AddInSession
                     _editorSurface?.SetNativeImmediateOpen(true);
                     Log.Info($"native immediate: opened floating Immediate window (hwnd=0x{hwnd:X})");
                 }
+
                 else
                 {
                     SaveNativeImmediateBounds(caption);
@@ -317,6 +337,7 @@ internal sealed partial class AddInSession
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("native immediate: toggle failed", ex);
@@ -340,9 +361,11 @@ internal sealed partial class AddInSession
         {
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
                 {
                     RestoreNativeImmediateDock(window);
@@ -351,6 +374,7 @@ internal sealed partial class AddInSession
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"native immediate: hide on stop failed ({ex.GetType().Name})");
@@ -373,6 +397,7 @@ internal sealed partial class AddInSession
         }
 
         _nativeImmediateWasDocked = false;
+
         try
         {
             using var mainWindow = _editor.GetObject("MainWindow");
@@ -380,6 +405,7 @@ internal sealed partial class AddInSession
             linked?.InvokeWithObject("Add", immediate);
             Log.Info("native immediate: re-docked Immediate window into native VBE frame");
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"native immediate: re-dock skipped ({ex.GetType().Name})");
@@ -397,9 +423,11 @@ internal sealed partial class AddInSession
         {
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
                 {
                     RestoreNativeImmediateDock(window);
@@ -407,6 +435,7 @@ internal sealed partial class AddInSession
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"native immediate: lookup for re-dock failed ({ex.GetType().Name})");
@@ -423,13 +452,16 @@ internal sealed partial class AddInSession
         try
         {
             var caption = knownCaption;
+
             if (string.IsNullOrEmpty(caption))
             {
                 using var windows = _editor.GetObject("Windows");
                 var count = windows?.GetInt32("Count") ?? 0;
+
                 for (var i = 1; i <= count; i++)
                 {
                     using var window = windows!.GetItem(i);
+
                     if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
                     {
                         caption = window.GetString("Caption");
@@ -444,25 +476,30 @@ internal sealed partial class AddInSession
             }
 
             var hwnd = CodePaneTracker.FindTopLevelByCaption(caption);
+
             if (hwnd == 0 || !Win32.IsWindowVisible(hwnd))
             {
                 return;
             }
 
             Rect rect = default;
+
             if (Win32.GetWindowRect(hwnd, &rect))
             {
                 var width = rect.Right - rect.Left;
                 var height = rect.Bottom - rect.Top;
+
                 if (width >= 120 && height >= 60)
                 {
                     UserPreferences.WriteValue(
                         UserStateStore.UiFile,
                         NativeImmediateBoundsKey,
-                        $"\"{rect.Left},{rect.Top},{width},{height}\"");
+                        $"\"{rect.Left},{rect.Top},{width},{height}\""
+                    );
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"native immediate: could not save bounds ({ex.GetType().Name})");
@@ -473,25 +510,35 @@ internal sealed partial class AddInSession
     {
         try
         {
-            var saved = UserPreferences.ReadValue(UserStateStore.UiFile, NativeImmediateBoundsKey)?.Trim().Trim('"');
+            var saved = UserPreferences
+                .ReadValue(UserStateStore.UiFile, NativeImmediateBoundsKey)
+                ?.Trim()
+                .Trim('"');
+
             if (string.IsNullOrWhiteSpace(saved))
             {
                 return false;
             }
 
             var parts = saved.Split(',');
-            if (parts.Length == 4
+
+            if (
+                parts.Length == 4
                 && int.TryParse(parts[0], out var left)
                 && int.TryParse(parts[1], out var top)
                 && int.TryParse(parts[2], out var width)
                 && int.TryParse(parts[3], out var height)
-                && width >= 120 && width <= 4000
-                && height >= 60 && height <= 3000)
+                && width >= 120
+                && width <= 4000
+                && height >= 60
+                && height <= 3000
+            )
             {
                 Win32.SetWindowPos(hwnd, 0, left, top, width, height, Win32.SwpNoZOrder | Win32.SwpNoActivate);
                 return true;
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"native immediate: could not restore bounds ({ex.GetType().Name})");
@@ -508,6 +555,7 @@ internal sealed partial class AddInSession
         }
 
         Rect frameRect = default;
+
         if (!Win32.GetWindowRect(_frame, &frameRect))
         {
             return;

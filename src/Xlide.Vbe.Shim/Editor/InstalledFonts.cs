@@ -22,7 +22,6 @@ internal static unsafe partial class InstalledFonts
 {
     /// <summary>Every charset, which is what enumerates the families rather than one script's.</summary>
     private const byte DefaultCharSet = 1;
-
     private static readonly object Gate = new();
 
     /// <summary>The answer, once. Null until the first ask.</summary>
@@ -49,17 +48,20 @@ internal static unsafe partial class InstalledFonts
                 }
 
                 var dc = GetDC(0);
+
                 try
                 {
                     var wanted = new LogFont { CharacterSet = DefaultCharSet };
                     _ = EnumFontFamiliesExW(dc, &wanted, &OnFamily, 0, 0);
                 }
+
                 catch (Exception why)
                 {
                     // A panel that cannot list the fonts still shows the row: the field takes any
                     // face name typed into it, which is what it did before this existed.
                     Log.Error($"fonts: the family walk failed ({why.Message})");
                 }
+
                 finally
                 {
                     _ = ReleaseDC(0, dc);
@@ -87,11 +89,13 @@ internal static unsafe partial class InstalledFonts
         try
         {
             var name = new string(font->FaceName);
+
             if (name.Length > 0 && name[0] != '@')
             {
                 Found.Add(name);
             }
         }
+
         catch
         {
             // Never throw across a native callback: GDI is walking its own list and an exception
@@ -125,8 +129,12 @@ internal static unsafe partial class InstalledFonts
 
     [LibraryImport("gdi32.dll")]
     private static partial int EnumFontFamiliesExW(
-        nint dc, LogFont* wanted, delegate* unmanaged<LogFont*, void*, uint, nint, int> callback,
-        nint param, uint flags);
+        nint dc,
+        LogFont* wanted,
+        delegate* unmanaged<LogFont*, void*, uint, nint, int> callback,
+        nint param,
+        uint flags
+    );
 
     [LibraryImport("user32.dll")]
     private static partial nint GetDC(nint window);

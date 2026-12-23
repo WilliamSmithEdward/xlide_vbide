@@ -218,13 +218,17 @@ export function scrollRowWithLookahead(
   // Determine the lowest element we want visible: either `extraBottomElement` (e.g. last
   // expanded child) or `target`, plus lookahead siblings below it, capped so `target` never
   // scrolls off the top of the viewport.
-  const tailRect = extraBottomElement && extraBottomElement.isConnected
-    ? extraBottomElement.getBoundingClientRect()
-    : targetRect;
+  const tailRect =
+    extraBottomElement && extraBottomElement.isConnected
+      ? extraBottomElement.getBoundingClientRect()
+      : targetRect;
 
   const targetTopInScroll = targetRect.top - viewRect.top + container.scrollTop;
   const tailBottomInScroll = tailRect.bottom - viewRect.top + container.scrollTop;
-  const desiredBottom = Math.min(tailBottomInScroll + lookaheadPx, targetTopInScroll + viewRect.height - paddingTop);
+  const desiredBottom = Math.min(
+    tailBottomInScroll + lookaheadPx,
+    targetTopInScroll + viewRect.height - paddingTop,
+  );
 
   if (targetRect.top < viewRect.top + 4) {
     container.scrollTop = Math.max(0, targetTopInScroll - paddingTop);

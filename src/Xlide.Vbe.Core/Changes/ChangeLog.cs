@@ -19,7 +19,7 @@ public enum ChangeKind
     Removed,
 
     /// <summary>The module is the same one under a different name.</summary>
-    Renamed,
+    Renamed
 }
 
 /// <summary>One module's before and after within a round.</summary>
@@ -35,8 +35,13 @@ public enum ChangeKind
 /// text says (a class's Friend members, a form's code-behind).
 /// </param>
 public sealed record ChangeEntry(
-    string Module, ChangeKind Kind, string? Before, string? After, string? From = null,
-    string? ComponentKind = null);
+    string Module,
+    ChangeKind Kind,
+    string? Before,
+    string? After,
+    string? From = null,
+    string? ComponentKind = null
+);
 
 /// <summary>
 /// One module's state at a restore boundary: what to make true again.
@@ -53,7 +58,12 @@ public sealed record ChangeEntry(
 /// </param>
 /// <param name="ComponentKind">Its kind, from the first entry after the boundary that knew.</param>
 public sealed record RestoreTarget(
-    string Module, string NameNow, bool ExistedAtBoundary, string? TextKey, string? ComponentKind);
+    string Module,
+    string NameNow,
+    bool ExistedAtBoundary,
+    string? TextKey,
+    string? ComponentKind
+);
 
 /// <summary>
 /// One round: a stretch of writes by one author, ended by a snapshot, by the author changing, by
@@ -66,7 +76,8 @@ public sealed record ChangeRound(
     string Author,
     string? Label,
     bool Open,
-    IReadOnlyList<ChangeEntry> Entries);
+    IReadOnlyList<ChangeEntry> Entries
+);
 
 /// <summary>
 /// A record of what happened to a project's module code, by whom, in rounds.
@@ -111,11 +122,9 @@ public sealed class ChangeLog
     /// held, which the pane draws rather than hiding.
     /// </summary>
     public const long LargestHeldBytes = 64L * 1024 * 1024;
-
     private readonly List<ChangeRound> _rounds = [];
     private readonly List<ChangeEntry> _open = [];
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
-
     private long _held;
     private long _supersededBytes;
     private int _agedThrough;
@@ -140,8 +149,15 @@ public sealed class ChangeLog
     /// times an agent rewrote it while thinking.
     /// </summary>
     public void Record(
-        string module, ChangeKind kind, string? before, string? after, string? by, DateTimeOffset now,
-        string? from = null, string? componentKind = null)
+        string module,
+        ChangeKind kind,
+        string? before,
+        string? after,
+        string? by,
+        DateTimeOffset now,
+        string? from = null,
+        string? componentKind = null
+    )
     {
         ArgumentException.ThrowIfNullOrEmpty(module);
 
@@ -150,8 +166,10 @@ public sealed class ChangeLog
         // A DIFFERENT HAND IS A DIFFERENT ROUND. Agent, then the developer by hand, then the agent
         // again is three rounds and not two - which is what lets someone read the log and see
         // their own edit sitting between two of an agent's, rather than folded into either.
-        if (_running && (!string.Equals(_author, author, StringComparison.OrdinalIgnoreCase)
-            || now - _touched > Silence))
+        if (
+            _running
+            && (!string.Equals(_author, author, StringComparison.OrdinalIgnoreCase) || now - _touched > Silence)
+        )
         {
             Close(null, _touched);
         }
@@ -175,19 +193,24 @@ public sealed class ChangeLog
         if (kind == ChangeKind.Renamed && from is { Length: > 0 })
         {
             var fromIndex = FindActiveOpenIndex(from);
+
             if (fromIndex >= 0)
             {
                 var moved = _open[fromIndex];
                 var conflictAfter = false;
+
                 for (var i = fromIndex + 1; i < _open.Count; i++)
                 {
                     var later = _open[i];
-                    if (NamesMatch(later.Module, moved.Module)
+
+                    if (
+                        NamesMatch(later.Module, moved.Module)
                         || NamesMatch(later.Module, moved.From)
                         || NamesMatch(later.Module, module)
                         || NamesMatch(later.From, moved.Module)
                         || NamesMatch(later.From, moved.From)
-                        || NamesMatch(later.From, module))
+                        || NamesMatch(later.From, module)
+                    )
                     {
                         conflictAfter = true;
                         break;
@@ -199,10 +222,13 @@ public sealed class ChangeLog
                     var settledFrom = moved.Kind == ChangeKind.Added || NamesMatch(module, moved.From)
                         ? null
                         : moved.From ?? from;
-                    if (settledFrom is null
-                        && moved.Kind == ChangeKind.Renamed
-                        && moved.Before is null
-                        && moved.After is null)
+
+                    if (
+                        settledFrom is null
+                            && moved.Kind == ChangeKind.Renamed
+                            && moved.Before is null
+                            && moved.After is null
+                    )
                     {
                         _open.RemoveAt(fromIndex);
                         return;
@@ -214,13 +240,14 @@ public sealed class ChangeLog
                         // A module added in this round had no boundary name, and a module renamed
                         // back to its starting name is no longer renamed.
                         From = settledFrom,
-                        ComponentKind = moved.ComponentKind ?? componentKind,
+                        ComponentKind = moved.ComponentKind ?? componentKind
                     };
                     return;
                 }
 
-                _open.Add(new ChangeEntry(
-                    module, ChangeKind.Renamed, null, null, from, moved.ComponentKind ?? componentKind));
+                _open.Add(
+                    new ChangeEntry(module, ChangeKind.Renamed, null, null, from, moved.ComponentKind ?? componentKind)
+                );
                 return;
             }
         }
@@ -235,9 +262,16 @@ public sealed class ChangeLog
         if (already is { Kind: ChangeKind.Added } && kind == ChangeKind.Removed)
         {
             var removedBefore = Keep(before) ?? already.After;
-            _open.Add(new ChangeEntry(
-                module, ChangeKind.Removed, removedBefore, null, null,
-                componentKind ?? already.ComponentKind));
+            _open.Add(
+                new ChangeEntry(
+                    module,
+                    ChangeKind.Removed,
+                    removedBefore,
+                    null,
+                    null,
+                    componentKind ?? already.ComponentKind
+                )
+            );
             return;
         }
 
@@ -245,12 +279,15 @@ public sealed class ChangeLog
         {
             null => Keep(before),
             { Kind: ChangeKind.Added } => null,
-            _ => already.Before ?? Keep(before),
+            _ => already.Before ?? Keep(before)
         };
         var afterKey = Keep(after);
-        if (already?.After is { Length: > 0 } oldAfter
+
+        if (
+            already?.After is { Length: > 0 } oldAfter
             && !string.Equals(oldAfter, afterKey, StringComparison.Ordinal)
-            && _texts.TryGetValue(oldAfter, out var oldText))
+            && _texts.TryGetValue(oldAfter, out var oldText)
+        )
         {
             _supersededBytes += oldText.Length * 2L;
         }
@@ -259,21 +296,28 @@ public sealed class ChangeLog
 
         // Added then written in one round is still an add; written then removed is a removal; and
         // a module renamed and then written settles to Written while keeping From.
-        var settled = kind == ChangeKind.Removed ? ChangeKind.Removed
-            : was == ChangeKind.Added ? ChangeKind.Added
-            : was == ChangeKind.Renamed && kind == ChangeKind.Written ? ChangeKind.Written
-            : was == ChangeKind.Renamed ? ChangeKind.Renamed
-            : kind;
+        var settled = kind == ChangeKind.Removed
+            ? ChangeKind.Removed
+            : was == ChangeKind.Added
+                ? ChangeKind.Added
+                : was == ChangeKind.Renamed && kind == ChangeKind.Written
+                    ? ChangeKind.Written
+                    : was == ChangeKind.Renamed ? ChangeKind.Renamed : kind;
 
         var updated = new ChangeEntry(
-            module, settled, beforeKey, afterKey,
+            module,
+            settled,
+            beforeKey,
+            afterKey,
             already?.From ?? (kind == ChangeKind.Renamed ? from : null),
-            already?.ComponentKind ?? componentKind);
+            already?.ComponentKind ?? componentKind
+        );
 
         if (activeIndex >= 0)
         {
             _open[activeIndex] = updated;
         }
+
         else
         {
             _open.Add(updated);
@@ -287,8 +331,7 @@ public sealed class ChangeLog
     }
 
     private static bool NamesMatch(string? a, string? b) =>
-        a is { Length: > 0 } && b is { Length: > 0 }
-        && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        a is { Length: > 0 } && b is { Length: > 0 } && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     private int FindActiveOpenIndex(string module)
     {
@@ -315,8 +358,7 @@ public sealed class ChangeLog
         }
 
         _label = string.IsNullOrWhiteSpace(label) ? _label : label.Trim();
-        _rounds.Add(new ChangeRound(
-            _number, _started, now, _author, _label, false, [.. _open]));
+        _rounds.Add(new ChangeRound(_number, _started, now, _author, _label, false, [.. _open]));
 
         _running = false;
         _open.Clear();
@@ -354,10 +396,10 @@ public sealed class ChangeLog
         }
 
         var all = new List<ChangeRound>();
+
         if (_running)
         {
-            all.Add(new ChangeRound(
-                _number, _started, _touched, _author, _label, true, [.. _open]));
+            all.Add(new ChangeRound(_number, _started, _touched, _author, _label, true, [.. _open]));
         }
 
         for (var at = _rounds.Count - 1; at >= 0 && all.Count < limit; at--)
@@ -369,8 +411,7 @@ public sealed class ChangeLog
     }
 
     /// <summary>A text this log holds, or null when it never held one or has let it go.</summary>
-    public string? TextOf(string? key) =>
-        key is { Length: > 0 } && _texts.TryGetValue(key, out var held) ? held : null;
+    public string? TextOf(string? key) => key is { Length: > 0 } && _texts.TryGetValue(key, out var held) ? held : null;
 
     /// <summary>The newest closed round's number, or zero when none has closed.</summary>
     public int NewestClosedRound => _rounds.Count > 0 ? _rounds[^1].Number : 0;
@@ -398,8 +439,7 @@ public sealed class ChangeLog
     /// Only CLOSED rounds are read. The caller closes the running round first, so a restore is
     /// planned against a complete record and lands as a round of its own.
     /// </summary>
-    public IReadOnlyList<RestoreTarget> RestoreTargets(int boundary) =>
-        RestoreTargets(boundary, includeOpen: false);
+    public IReadOnlyList<RestoreTarget> RestoreTargets(int boundary) => RestoreTargets(boundary, includeOpen: false);
 
     /// <summary>
     /// As above, optionally reading the round still running as well.
@@ -420,8 +460,7 @@ public sealed class ChangeLog
         var byCurrentName = new Dictionary<string, Identity>(StringComparer.OrdinalIgnoreCase);
 
         var rounds = includeOpen && _running
-            ? _rounds.Append(new ChangeRound(
-                _number, _started, _touched, _author, _label, true, [.. _open]))
+            ? _rounds.Append(new ChangeRound(_number, _started, _touched, _author, _label, true, [.. _open]))
             : _rounds.AsEnumerable();
 
         foreach (var round in rounds)
@@ -438,6 +477,7 @@ public sealed class ChangeLog
                 // entry in the same round happened to touch that name.
                 var startName = entry.From ?? entry.Module;
                 Identity? identity;
+
                 if (entry.Kind == ChangeKind.Added || !byCurrentName.TryGetValue(startName, out identity))
                 {
                     identity = new Identity
@@ -447,7 +487,7 @@ public sealed class ChangeLog
                         // The first touch says whether it existed at the boundary: a module that
                         // ARRIVED in this round did not; a write, rename or removal can only
                         // happen to something standing.
-                        Existed = entry.Kind != ChangeKind.Added,
+                        Existed = entry.Kind != ChangeKind.Added
                     };
                     identities.Add(identity);
                     byCurrentName[startName] = identity;
@@ -480,22 +520,37 @@ public sealed class ChangeLog
             }
         }
 
-        return [.. identities
-            // An identity added and removed after the boundary never existed there and does not
-            // exist now; emitting its stale NameNow would delete an unrelated module that reused it.
-            // An existing identity only renamed away and back with no text change is already home.
-            .Where(one => (one.Existed || !one.Removed)
-                && !(one.Existed && !one.Removed && !one.TextSettled && NamesMatch(one.BoundaryName, one.NameNow)))
-            .Select(one => new RestoreTarget(
-                one.BoundaryName,
-                // A removed identity that existed at the boundary has no live component under its
-                // pre-removal name; restore it under BoundaryName so it cannot hijack a live rename.
-                one.Removed ? one.BoundaryName : one.NameNow,
-                one.Existed,
-                // An identity that existed and never settled a text changed only its name.
-                one.Existed ? one.TextKey : null,
-                one.Kind))
-            .OrderBy(target => target.Module, StringComparer.OrdinalIgnoreCase)];
+        return
+        [
+            .. identities
+                // An identity added and removed after the boundary never existed there and does not
+                // exist now; emitting its stale NameNow would delete an unrelated module that reused it.
+                // An existing identity only renamed away and back with no text change is already home.
+                .Where(
+                    one => (one.Existed || !one.Removed)
+                        && !(one.Existed
+                            && !one.Removed
+                            && !one.TextSettled
+                            && NamesMatch(one.BoundaryName, one.NameNow))
+                )
+                .Select(
+                    one => new RestoreTarget(
+                        one.BoundaryName,
+                        // A removed identity that existed at the boundary has no live component under its
+                        // pre-removal name; restore it under BoundaryName so it cannot hijack a live rename.
+                        one.Removed
+                            ? one.BoundaryName
+                            : one.NameNow,
+                        one.Existed,
+                        // An identity that existed and never settled a text changed only its name.
+                        one.Existed
+                            ? one.TextKey
+                            : null,
+                        one.Kind
+                    )
+                )
+                .OrderBy(target => target.Module, StringComparer.OrdinalIgnoreCase)
+        ];
     }
 
     /// <summary>One module's story since a restore boundary, while the walk is still telling it.</summary>
@@ -524,16 +579,21 @@ public sealed class ChangeLog
         var encoder = Encoding.UTF8.GetEncoder();
         Span<byte> buffer = stackalloc byte[4096];
         var span = text.AsSpan();
+
         while (!span.IsEmpty)
         {
             encoder.Convert(span, buffer, flush: false, out var charsUsed, out var bytesUsed, out _);
+
             if (bytesUsed > 0)
             {
                 sha.AppendData(buffer[..bytesUsed]);
             }
+
             span = span[charsUsed..];
         }
-        encoder.Convert(ReadOnlySpan<char>.Empty, buffer, flush: true, out _, out var finalBytes, out _);
+
+        encoder.Convert([], buffer, flush: true, out _, out var finalBytes, out _);
+
         if (finalBytes > 0)
         {
             sha.AppendData(buffer[..finalBytes]);
@@ -541,7 +601,10 @@ public sealed class ChangeLog
 
         Span<byte> digest = stackalloc byte[32];
         sha.GetHashAndReset(digest);
-        var key = Convert.ToHexString(digest).ToLowerInvariant();
+        var key = Convert
+            .ToHexString(digest)
+            .ToLowerInvariant();
+
         if (_texts.TryAdd(key, text))
         {
             _held += text.Length * 2L;
@@ -580,6 +643,7 @@ public sealed class ChangeLog
             }
 
             remaining--;
+
             if (remaining > 0)
             {
                 refs[key] = remaining;
@@ -587,6 +651,7 @@ public sealed class ChangeLog
             }
 
             refs.Remove(key);
+
             if (_texts.Remove(key, out var evicted))
             {
                 _held -= evicted.Length * 2L;
@@ -608,6 +673,7 @@ public sealed class ChangeLog
     private Dictionary<string, int> BuildLiveRefCounts()
     {
         var refs = new Dictionary<string, int>(StringComparer.Ordinal);
+
         void Count(string? key)
         {
             if (key is { Length: > 0 })
@@ -637,7 +703,10 @@ public sealed class ChangeLog
     private void SweepDeadTexts(Dictionary<string, int>? liveRefs = null)
     {
         var refs = liveRefs ?? BuildLiveRefCounts();
-        foreach (var key in _texts.Keys.Where(key => !refs.ContainsKey(key)).ToList())
+
+        foreach (var key in _texts.Keys
+            .Where(key => !refs.ContainsKey(key))
+            .ToList())
         {
             _held -= _texts[key].Length * 2L;
             _texts.Remove(key);

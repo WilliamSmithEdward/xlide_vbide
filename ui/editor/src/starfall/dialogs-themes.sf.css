@@ -1,0 +1,664 @@
+// XLIDE Color Theme Editor, Keyboard Shortcuts & Reference Map Modals (#513 Milestone 9)
+
+@macro xl-theme-picker-grid-rules() {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(5, 38px);
+  align-items: center;
+  gap: 6px;
+}
+
+@template xl-color-pill {
+  @block layout {
+    display: block;
+    width: 100%;
+    height: 14px;
+    border-radius: $radius.pill;
+    box-sizing: border-box;
+  }
+
+  @block surface {
+    border: 1px solid color-mix(in srgb, $color.text 24%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  @variant compact {
+    width: 16px;
+    height: 10px;
+  }
+}
+
+@template xl-theme-picker extends xl-menu-dropdown {
+  @block layout {
+    @parent;
+    z-index: 140;
+    display: flex;
+    flex-direction: column;
+    max-width: calc(100vw - 16px);
+    max-height: min(440px, calc(100vh - 24px));
+    padding: 0;
+    overflow: hidden;
+  }
+
+  @block surface {
+    @parent;
+    border-color: $color.widget-border;
+    border-radius: $radius.lg;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  }
+
+  @slot header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    @include xl-theme-picker-grid-rules();
+    padding: 7px 14px 6px 12px;
+    border-bottom: 1px solid $color.border;
+    background: $color.surface-2;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: $color.muted;
+    user-select: none;
+  }
+
+  @slot list {
+    flex: 1 1 auto;
+    min-height: 0;
+    @include xl-scroll-pane-rules();
+    padding: 0 0 6px;
+  }
+
+  @slot group {
+    padding: 8px 12px 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: $color.muted;
+    user-select: none;
+    @include xl-truncate-rules();
+
+    &:first-child {
+      padding-top: 4px;
+    }
+  }
+
+  @slot option {
+    width: 100%;
+    @include xl-theme-picker-grid-rules();
+    padding: 5px 14px 5px 12px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+
+    &.active,
+    &:hover {
+      background: $color.selection;
+      color: $color.on-selection;
+    }
+  }
+}
+
+@layer sf.utilities {
+  #theme-card {
+    width: min(760px, calc(100vw - 32px));
+    max-height: min(92vh, 800px);
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  #theme-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 18px;
+    font-weight: 600;
+    border-bottom: 1px solid $color.border;
+    flex: 0 0 auto;
+  }
+
+  .theme-topbar {
+    padding: 12px 18px;
+    border-bottom: 1px solid $color.border;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 0 0 auto;
+  }
+
+  .theme-select-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .theme-select {
+    flex: 1 1 260px;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px 0 10px;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.md;
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
+    font: inherit;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .theme-select:hover {
+    border-color: $color.accent;
+  }
+
+  .theme-select:focus-visible {
+    @include xl-focus-ring-rules();
+    border-color: $color.accent;
+  }
+
+  .theme-select-label {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .theme-select-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .theme-select-chevron {
+    flex: 0 0 auto;
+    font-size: 12px;
+    opacity: 0.78;
+  }
+
+  .theme-picker-header-name {
+    padding-left: 20px;
+    @include xl-truncate-rules();
+  }
+
+  .theme-picker-col-label {
+    text-align: center;
+    @include xl-truncate-rules();
+  }
+
+  .theme-picker-option-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .theme-picker-check {
+    width: 14px;
+    flex: 0 0 14px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .theme-picker-option-label {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .theme-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .theme-action-btn {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+    min-width: 0;
+    max-width: 100%;
+    @include xl-truncate-rules();
+  }
+
+  .theme-name-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .theme-name-bar[hidden] {
+    display: none;
+  }
+
+  .theme-name-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid $color.accent;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: $color.input-fg;
+    font-size: 12px;
+  }
+
+  .theme-preview {
+    margin: 12px 18px 0;
+    padding: 8px 10px;
+    border: 1px solid $color.border;
+    border-radius: $radius.md;
+    font-family: $font.code;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-x: auto;
+    flex: 0 0 auto;
+  }
+
+  .theme-preview-line {
+    display: flex;
+    align-items: center;
+    white-space: pre;
+    min-height: 18px;
+    padding: 0 4px;
+    border-radius: $radius.xs;
+  }
+
+  .theme-preview-gutter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 32px;
+    padding-right: 10px;
+    position: relative;
+    user-select: none;
+    flex: 0 0 auto;
+  }
+
+  .theme-preview-bp {
+    position: absolute;
+    left: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .theme-preview-code {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .theme-preview-indent {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border-left: 1px solid transparent;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+  }
+
+  .theme-preview-sel {
+    border-radius: $radius.xs;
+    padding: 0 1px;
+  }
+
+  .theme-preview-caret {
+    display: inline-block;
+    width: 2px;
+    height: 14px;
+    margin-left: 1px;
+    vertical-align: middle;
+  }
+
+  .theme-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 18px 0;
+    border-bottom: 1px solid $color.border;
+    flex: 0 0 auto;
+  }
+
+  .theme-tab {
+    padding: 6px 12px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: inherit;
+    opacity: 0.72;
+    font-size: 12px;
+    cursor: pointer;
+    min-width: 0;
+    max-width: 100%;
+    @include xl-truncate-rules();
+  }
+
+  .theme-tab:hover {
+    opacity: 1;
+  }
+
+  .theme-tab.active {
+    opacity: 1;
+    border-bottom-color: $color.accent;
+    font-weight: 600;
+  }
+
+  .theme-controls {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 18px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .theme-section-head {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.65;
+    margin-top: 2px;
+    @include xl-truncate-rules();
+  }
+
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 16px;
+  }
+
+  @media (max-width: 620px) {
+    .theme-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .theme-color-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 6px;
+    border-radius: $radius.sm;
+    background: $color.hover;
+  }
+
+  .theme-color-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+    @include xl-truncate-rules();
+  }
+
+  .theme-color-inputs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .theme-swatch {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .theme-hex-input {
+    width: 68px;
+    height: 24px;
+    padding: 0 5px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: $color.input-fg;
+    font-family: $font.code;
+    font-size: 11px;
+  }
+
+  .theme-check-row {
+    cursor: pointer;
+  }
+
+  .theme-check-row input[type="checkbox"] {
+    margin: 0 2px;
+    cursor: pointer;
+  }
+
+  .settings-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+  }
+
+  .settings-reset-all-btn {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    opacity: 0.82;
+    @include xl-truncate-rules();
+  }
+
+  .settings-reset-all-btn:hover {
+    opacity: 1;
+    border-color: $color.error-border;
+    color: $color.danger;
+  }
+
+  #reset-all-settings-card {
+    width: min(440px, calc(100vw - 32px));
+  }
+
+  /* Inter-project module drag-and-drop copy target highlight (#493) */
+  /* .tree-drop-target moved to @layer sf.overrides below */
+
+  .drag-ghost.drag-ghost-copy {
+    border-color: $color.accent;
+  }
+
+  /* Reference Map modal (#494) */
+  #refmap-card {
+    width: min(760px, calc(100vw - 32px));
+    max-height: min(88vh, 720px);
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  #refmap-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 18px;
+    font-weight: 600;
+    border-bottom: 1px solid $color.border;
+    flex: 0 0 auto;
+  }
+
+  .refmap-controls {
+    padding: 12px 18px;
+    border-bottom: 1px solid $color.border;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 0 0 auto;
+  }
+
+  .refmap-control-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .refmap-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .refmap-field-label {
+    font-size: 12px;
+    opacity: 0.8;
+    white-space: nowrap;
+  }
+
+  .refmap-select {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
+    font-size: 12px;
+  }
+
+  .refmap-select-narrow {
+    max-width: 190px;
+  }
+
+  .refmap-options-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+
+  .refmap-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    min-width: 0;
+    max-width: 100%;
+    @include xl-truncate-rules();
+  }
+
+  .refmap-check > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .refmap-stats {
+    padding: 8px 18px 0;
+    font-size: 12px;
+    opacity: 0.78;
+    @include xl-truncate-rules();
+    flex: 0 0 auto;
+  }
+
+  .refmap-preview {
+    flex: 1 1 auto;
+    min-height: 200px;
+    margin: 8px 18px 12px;
+    padding: 10px 12px;
+    border: 1px solid $color.border;
+    border-radius: $radius.md;
+    background: $color.bg;
+    color: $color.editor-fg;
+    font-family: $font.code;
+    font-size: 12px;
+    line-height: 1.45;
+    overflow: auto;
+    user-select: text;
+    white-space: pre;
+  }
+
+  .refmap-foot {
+    padding: 12px 18px;
+    border-top: 1px solid $color.border;
+    flex: 0 0 auto;
+  }
+
+  .refmap-foot .modal-buttons {
+    margin-top: 0;
+  }
+
+  .theme-style-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0.72;
+  }
+
+  .theme-style-btn:hover {
+    opacity: 1;
+  }
+
+  .theme-style-btn.active {
+    opacity: 1;
+    border-color: $color.accent;
+    background: $color.selection;
+    color: $color.on-selection;
+  }
+
+  .theme-foot {
+    padding: 12px 18px;
+    border-top: 1px solid $color.border;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 0 0 auto;
+  }
+
+  .theme-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+    opacity: 0.76;
+    @include xl-truncate-rules();
+  }
+
+  .theme-foot-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+  }
+}
+
+@layer sf.overrides {
+  .tree-drop-target {
+    @include xl-focus-ring-rules();
+    background: $color.selection;
+    border-radius: $radius.sm;
+  }
+}

@@ -42,9 +42,11 @@ function isSuppressionAction(action: CodeActionPayload): boolean {
     if (action.title.startsWith('Suppress ')) {
         return true;
     }
-    return action.edits.length === 1
-        && action.edits[0]!.start === action.edits[0]!.end
-        && /^[ \t]*'[ \t]*@xlide-analysis-disable-(?:next-line|file)\b/.test(action.edits[0]!.text);
+    return (
+        action.edits.length === 1 &&
+        action.edits[0]!.start === action.edits[0]!.end &&
+        /^[ \t]*'[ \t]*@xlide-analysis-disable-(?:next-line|file)\b/.test(action.edits[0]!.text)
+    );
 }
 
 /** Whether a fix is one a dry run can say anything about: it edits text, is not a comment, and is not meant to surface errors. */
@@ -52,13 +54,17 @@ export function isDryRunnable(action: CodeActionPayload): boolean {
     // A suppression writes a comment, which cannot fail to compile, and there is one beside
     // every finding: trying each would double the work of every lightbulb for no answer. Fixes
     // that intentionally surface existing errors (like Option Explicit) also never fail a dry run.
-    return action.edits.length > 0
-        && !isSuppressionAction(action)
-        && !(action.code !== undefined && SURFACES_ERRORS.has(action.code));
+    return (
+        action.edits.length > 0 &&
+        !isSuppressionAction(action) &&
+        !(action.code !== undefined && SURFACES_ERRORS.has(action.code))
+    );
 }
 
 /** How many error-level findings there are of each code. */
-export function errorCounts(diagnostics: readonly VbaModuleAnalysisDiagnostic[]): Map<string, number> {
+export function errorCounts(
+    diagnostics: readonly VbaModuleAnalysisDiagnostic[],
+): Map<string, number> {
     const counts = new Map<string, number>();
     for (const one of diagnostics) {
         const code = one.severity === 'error' ? normalizeDiagnosticCode(one.code) : undefined;
@@ -87,7 +93,7 @@ export function refusalFor(
         return null;
     }
 
-    const expected = action.code === undefined ? [] : EXPECTED_AFTER[action.code] ?? [];
+    const expected = action.code === undefined ? [] : (EXPECTED_AFTER[action.code] ?? []);
     const seen = new Map<string, number>();
 
     for (const one of after) {

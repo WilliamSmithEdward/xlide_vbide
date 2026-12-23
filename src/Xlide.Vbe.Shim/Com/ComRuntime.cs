@@ -16,7 +16,6 @@ internal static class ComRuntime
 {
     /// <summary>Wrapper table used for every managed-to-COM and COM-to-managed transition here.</summary>
     public static readonly StrategyBasedComWrappers Wrappers = new();
-
     private static long _wrappersTaken;
     private static long _wrappersGivenBack;
     private static long _wrappersDisposed;
@@ -36,7 +35,6 @@ internal static class ComRuntime
     /// Reported by the `stats` route.
     /// </summary>
     public static long WrappersTaken => Interlocked.Read(ref _wrappersTaken);
-
     public static long WrappersGivenBack => Interlocked.Read(ref _wrappersGivenBack);
 
     /// <summary>
@@ -45,7 +43,6 @@ internal static class ComRuntime
     /// were counted home without being released, and the finalizer thread has them.
     /// </summary>
     public static long WrappersDisposed => Interlocked.Read(ref _wrappersDisposed);
-
     public static long WrappersLive => WrappersTaken - WrappersGivenBack;
 
     /// <summary>
@@ -63,14 +60,15 @@ internal static class ComRuntime
         nint pointer,
         [System.Runtime.CompilerServices.CallerMemberName] string? member = null,
         [System.Runtime.CompilerServices.CallerFilePath] string? file = null,
-        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0
+    )
     {
         var wrapper = Wrappers.GetOrCreateObjectForComInstance(
             pointer,
-            System.Runtime.InteropServices.CreateObjectFlags.UniqueInstance);
+            System.Runtime.InteropServices.CreateObjectFlags.UniqueInstance
+        );
 
         Interlocked.Increment(ref _wrappersTaken);
-
 #if DEBUG
         // WATCHED, so a wrapper that reaches the finalizer NAMES THE CALL THAT TOOK IT.
         //
@@ -89,12 +87,10 @@ internal static class ComRuntime
             Watched.Add(wrapper, new WrapperWatch($"{System.IO.Path.GetFileName(file)}:{line} {member}"));
         }
 #endif
-
         return wrapper;
     }
-
 #if DEBUG
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, WrapperWatch> Watched = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, WrapperWatch> Watched = [];
 
     /// <summary>
     /// Rides along with one wrapper and reports it if it is collected without being given back.
@@ -112,12 +108,12 @@ internal static class ComRuntime
             {
                 Diagnostics.Log.Error(
                     $"COM WRAPPER LEAKED: taken at {where} and finalized without being given back. "
-                    + "This is what ends the host.");
+                        + "This is what ends the host."
+                );
             }
         }
     }
 #endif
-
     /// <summary>
     /// Gives a wrapper's own reference back, on the caller's thread, and counts it.
     ///
@@ -132,14 +128,12 @@ internal static class ComRuntime
         {
             return;
         }
-
 #if DEBUG
         if (Watched.TryGetValue(wrapper, out var watch))
         {
             watch.GivenBack = true;
         }
 #endif
-
         /*
          * FinalRelease, NOT `as IDisposable`.
          *
@@ -173,6 +167,7 @@ internal static class ComRuntime
             disposable.Dispose();
             released = true;
         }
+
         else if (wrapper is ComObject comObject)
         {
             comObject.FinalRelease();
@@ -183,13 +178,15 @@ internal static class ComRuntime
         {
             Interlocked.Increment(ref _wrappersDisposed);
         }
+
         else
         {
             // Loud, because the alternative is silence and a dead host later. There is no third
             // kind of wrapper today; if one appears, this says so before it kills anything.
             Diagnostics.Log.Error(
                 $"COM WRAPPER NOT RELEASED: {wrapper.GetType().FullName} is neither IDisposable "
-                + "nor a ComObject, so its reference is going to the finalizer thread.");
+                    + "nor a ComObject, so its reference is going to the finalizer thread."
+            );
         }
 
         Interlocked.Increment(ref _wrappersGivenBack);

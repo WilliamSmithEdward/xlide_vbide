@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
 using Xlide.Vbe.Shim.Editor;
@@ -27,11 +27,13 @@ internal sealed partial class AddInSession
         string Name,
         string Support,
         List<TestRunService.TestCase> Tests,
-        IReadOnlyList<(string Name, string Source)>? Modules = null);
+        IReadOnlyList<(string Name, string Source)>? Modules = null
+    );
 
     /// <summary>The latest outcome per (file, test), kept across runs so the pane remembers.</summary>
-    private readonly Dictionary<string, TestRunService.TestResult> _testOutcomes = new(StringComparer.OrdinalIgnoreCase);
-
+    private readonly Dictionary<string, TestRunService.TestResult> _testOutcomes = new(
+        StringComparer.OrdinalIgnoreCase
+    );
     private bool _testsRunning;
     private string? _testsCurrent;
     private string? _testsCurrentProject;
@@ -109,6 +111,7 @@ internal sealed partial class AddInSession
         }
 
         List<TestFile> known;
+
         lock (_testsSeen)
         {
             known = Shown([.. _testsSeen.Values]);
@@ -136,9 +139,11 @@ internal sealed partial class AddInSession
 
         using var projects = _editor.GetObject("VBProjects");
         var count = projects?.GetInt32("Count") ?? 0;
+
         for (var i = 1; i <= count; i++)
         {
             using var project = projects!.GetItem(i);
+
             if (project is null)
             {
                 continue;
@@ -171,6 +176,7 @@ internal sealed partial class AddInSession
                 var explicitlyNamed = explicitFile is { Length: > 0 }
                     && (string.Equals(display, explicitFile, StringComparison.OrdinalIgnoreCase)
                         || string.Equals(id, explicitFile, StringComparison.OrdinalIgnoreCase));
+
                 if (!explicitlyNamed && IsProjectIgnored(id, display, projectName))
                 {
                     continue;
@@ -178,13 +184,15 @@ internal sealed partial class AddInSession
 
                 var modules = TestRunService.ReadStandardModules(project);
                 var tests = TestRunService.DiscoverFrom(modules);
-                var assertModule = modules.FirstOrDefault(m =>
-                    string.Equals(m.Name, TestRunService.AssertModuleName, StringComparison.OrdinalIgnoreCase));
+                var assertModule = modules.FirstOrDefault(
+                    m => string.Equals(m.Name, TestRunService.AssertModuleName, StringComparison.OrdinalIgnoreCase)
+                );
                 var support = assertModule.Name is not null
                     ? TestRunService.SupportStateOf(assertModule.Source)
                     : TestRunService.SupportState(project);
                 files.Add(new TestFile(id, display, support, tests, modules));
             }
+
             catch (Exception ex)
             {
                 // A project that will not answer is one file's problem, not the pane's.
@@ -194,9 +202,11 @@ internal sealed partial class AddInSession
 
         var ordered = Order(files, PaneActiveProjectId());
         _testsWalked = true;
+
         lock (_testsSeen)
         {
             _testsSeen.Clear();
+
             foreach (var file in ordered)
             {
                 if (!IsProjectIgnored(file.ProjectId, file.Name))
@@ -214,7 +224,7 @@ internal sealed partial class AddInSession
     [
         .. files
             .OrderByDescending(file => string.Equals(file.ProjectId, activeId, StringComparison.OrdinalIgnoreCase))
-            .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase),
+            .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
     ];
 
     /// <summary>
@@ -256,9 +266,11 @@ internal sealed partial class AddInSession
         // down is briefly the active project, and a file the tree has never published is one the
         // developer cannot see. A file with nothing to say now says so, with a count of zero.
         return Order(
-            files.Where(file => _projectNames.ContainsKey(file.ProjectId)
-                && !IsProjectIgnored(file.ProjectId, file.Name)),
-            active);
+            files.Where(
+                file => _projectNames.ContainsKey(file.ProjectId) && !IsProjectIgnored(file.ProjectId, file.Name)
+            ),
+            active
+        );
     }
 
     private string? ActiveProjectId()
@@ -268,6 +280,7 @@ internal sealed partial class AddInSession
             using var active = _editor.GetObject("ActiveVBProject");
             return active is null ? null : ProjectReader.Identity(active).Id;
         }
+
         catch (Exception)
         {
             return null;
@@ -278,28 +291,48 @@ internal sealed partial class AddInSession
     {
         var rows = new List<TestRowMessage>();
         var standings = new TestFileMessage[files.Count];
+
         for (var at = 0; at < files.Count; at++)
         {
             var file = files[at];
             standings[at] = new TestFileMessage(file.Name, file.Support, file.Tests.Count);
+
             foreach (var test in file.Tests)
             {
                 var outcome = _testOutcomes.GetValueOrDefault(TestKey(file.ProjectId, test.Id));
                 var running = _testsRunning
                     && string.Equals(_testsCurrentProject, file.ProjectId, StringComparison.OrdinalIgnoreCase)
                     && string.Equals(_testsCurrent, test.Id, StringComparison.OrdinalIgnoreCase);
-                rows.Add(new TestRowMessage(
-                    test.Id, file.Name, test.Module, test.Procedure, test.Line,
-                    running ? "running" : outcome?.Status ?? (test.SkipReason is not null ? "skip-marked" : "none"),
-                    outcome?.Message, outcome?.DurationMs ?? 0, outcome?.Output ?? [],
-                    test.Tags, test.Owner, test.Requirement, test.TimeoutMs, test.ExpectedError));
+                rows.Add(
+                    new TestRowMessage(
+                        test.Id,
+                        file.Name,
+                        test.Module,
+                        test.Procedure,
+                        test.Line,
+                        running ? "running" : outcome?.Status ?? (test.SkipReason is not null ? "skip-marked" : "none"),
+                        outcome?.Message,
+                        outcome?.DurationMs ?? 0,
+                        outcome?.Output ?? [],
+                        test.Tags,
+                        test.Owner,
+                        test.Requirement,
+                        test.TimeoutMs,
+                        test.ExpectedError
+                    )
+                );
             }
         }
 
         return new SetTestsMessage(
-            "setTests", SummarySupport(files), _testsRunning, _testsCurrent,
+            "setTests",
+            SummarySupport(files),
+            _testsRunning,
+            _testsCurrent,
             _testsRanAt?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
-            standings, [.. rows]);
+            standings,
+            [.. rows]
+        );
     }
 
     /// <summary>
@@ -353,6 +386,7 @@ internal sealed partial class AddInSession
 
         var pairs = new List<(string Name, string Source)>();
         string? assertSource = null;
+
         foreach (var module in modules)
         {
             if (!string.Equals(module.Type, "standard", StringComparison.OrdinalIgnoreCase))
@@ -381,12 +415,19 @@ internal sealed partial class AddInSession
         // only reaches here when the project's text moved, and the names are already in hand,
         // so the check costs a string compare. Republished only when the SET changed: an edit
         // inside a module must not walk the components every keystroke.
-        var names = string.Join(";", modules.Select(one => one.ModuleName).OrderBy(one => one, StringComparer.OrdinalIgnoreCase));
+        var names = string.Join(
+            ";",
+            modules
+                .Select(one => one.ModuleName)
+                .OrderBy(one => one, StringComparer.OrdinalIgnoreCase)
+        );
+
         lock (_moduleShapes)
         {
             if (!_moduleShapes.TryGetValue(projectId, out var was) || was != names)
             {
                 _moduleShapes[projectId] = names;
+
                 if (was is not null)
                 {
                     _editorSurface?.RunOnHostThread(PublishProjects);
@@ -400,6 +441,7 @@ internal sealed partial class AddInSession
         // heard of it yet.
         var knownDisplay = DisplayFromProjectId(projectId);
         var shouldPublish = false;
+
         lock (_testsSeen)
         {
             // Stored whatever it holds, and READ UNDER THE SAME LOCK. The copy used to be taken
@@ -407,26 +449,46 @@ internal sealed partial class AddInSession
             // host thread's walk was clearing and refilling - the pass would have thrown
             // "collection was modified", been caught as a failed pass, and left the pane holding
             // whatever it had (found by reading, 2026-08-21).
-            var display = knownDisplay
-                ?? _testsSeen.GetValueOrDefault(projectId)?.Name
+            var display = knownDisplay ?? _testsSeen.GetValueOrDefault(projectId)?.Name
                 ?? System.IO.Path.GetFileName(projectId);
             _testsSeen[projectId] = new TestFile(projectId, display, support, discovered);
             var files = Shown([.. _testsSeen.Values]);
 
             var fingerprint = new StringBuilder();
+
             foreach (var file in files)
             {
-                fingerprint.Append(file.Name).Append('/').Append(file.Support);
+                fingerprint
+                    .Append(file.Name)
+                    .Append('/')
+                    .Append(file.Support);
+
                 foreach (var test in file.Tests)
                 {
-                    fingerprint.Append(';').Append(test.Id).Append('@').Append(test.Line)
-                        .Append('|').Append(test.SkipReason).Append('|').Append(test.XfailReason)
-                        .Append('|').Append(string.Join(',', test.Tags)).Append('|').Append(test.ExpectedError)
-                        .Append('|').Append(test.TimeoutMs).Append('|').Append(test.Owner).Append('|').Append(test.Requirement);
+                    fingerprint
+                        .Append(';')
+                        .Append(test.Id)
+                        .Append('@')
+                        .Append(test.Line)
+                        .Append('|')
+                        .Append(test.SkipReason)
+                        .Append('|')
+                        .Append(test.XfailReason)
+                        .Append('|')
+                        .Append(string.Join(',', test.Tags))
+                        .Append('|')
+                        .Append(test.ExpectedError)
+                        .Append('|')
+                        .Append(test.TimeoutMs)
+                        .Append('|')
+                        .Append(test.Owner)
+                        .Append('|')
+                        .Append(test.Requirement);
                 }
             }
 
             var shape = fingerprint.ToString();
+
             if (shape != _testsFingerprint)
             {
                 _testsFingerprint = shape;
@@ -439,24 +501,27 @@ internal sealed partial class AddInSession
             return;
         }
 
-        _editorSurface?.RunOnHostThread(() =>
-        {
-            // A run in flight owns the pane; its final repaint walks fresh anyway.
-            if (_testsRunning)
+        _editorSurface?.RunOnHostThread(
+            () =>
             {
-                return;
-            }
+                // A run in flight owns the pane; its final repaint walks fresh anyway.
+                if (_testsRunning)
+                {
+                    return;
+                }
 
-            // Re-read current state under lock so a closed workbook removed on the host thread
-            // before this callback drained is never resurrected.
-            List<TestFile> current;
-            lock (_testsSeen)
-            {
-                current = Shown([.. _testsSeen.Values]);
-            }
+                // Re-read current state under lock so a closed workbook removed on the host thread
+                // before this callback drained is never resurrected.
+                List<TestFile> current;
 
-            _editorSurface?.ShowTests(ComposeTests(current));
-        });
+                lock (_testsSeen)
+                {
+                    current = Shown([.. _testsSeen.Values]);
+                }
+
+                _editorSurface?.ShowTests(ComposeTests(current));
+            }
+        );
     }
 
     /// <summary>
@@ -494,6 +559,7 @@ internal sealed partial class AddInSession
     internal void OnProjectsObserved(IReadOnlyCollection<string> live)
     {
         var shape = string.Join(";", live.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+
         if (shape == _lastProjectSet)
         {
             return;
@@ -530,9 +596,12 @@ internal sealed partial class AddInSession
 
         bool unknown;
         var prunedIgnored = false;
+
         lock (_testsSeen)
         {
-            foreach (var ignoredId in _testsSeen.Keys.Where(id => IsProjectIgnored(id)).ToList())
+            foreach (var ignoredId in _testsSeen.Keys
+                .Where(id => IsProjectIgnored(id))
+                .ToList())
             {
                 _testsSeen.Remove(ignoredId);
                 prunedIgnored = true;
@@ -555,6 +624,7 @@ internal sealed partial class AddInSession
         }
 
         List<TestFile> left;
+
         lock (_testsSeen)
         {
             left = Shown([.. _testsSeen.Values]);
@@ -583,9 +653,12 @@ internal sealed partial class AddInSession
         // (measured 2026-08-20, twice, the second time because the first fix looked like it
         // worked: the rows vanish either way).
         var dropped = false;
+
         lock (_testsSeen)
         {
-            foreach (var id in _testsSeen.Keys.Where(id => !liveProjectIds.Contains(id)).ToList())
+            foreach (var id in _testsSeen.Keys
+                .Where(id => !liveProjectIds.Contains(id))
+                .ToList())
             {
                 _testsSeen.Remove(id);
                 dropped = true;
@@ -594,7 +667,9 @@ internal sealed partial class AddInSession
 
         lock (_moduleShapes)
         {
-            foreach (var id in _moduleShapes.Keys.Where(id => !liveProjectIds.Contains(id)).ToList())
+            foreach (var id in _moduleShapes.Keys
+                .Where(id => !liveProjectIds.Contains(id))
+                .ToList())
             {
                 _moduleShapes.Remove(id);
             }
@@ -602,10 +677,12 @@ internal sealed partial class AddInSession
 
         // An outcome is filed under (file, test), so the file it belongs to is the key's head.
         var forgotten = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var key in _testOutcomes.Keys.ToList())
         {
             var cut = key.IndexOf('\0', StringComparison.Ordinal);
             var owner = cut < 0 ? key : key[..cut];
+
             if (!liveProjectIds.Contains(owner))
             {
                 _testOutcomes.Remove(key);
@@ -624,7 +701,9 @@ internal sealed partial class AddInSession
         // session stops holding it, so a workbook opened again is read fresh rather than answered
         // from what it looked like an hour ago. The pane drops it at the same moment, because a
         // file that is not open is not in its file list.
-        foreach (var id in _changeLogs.Keys.Where(id => !liveProjectIds.Contains(id)).ToList())
+        foreach (var id in _changeLogs.Keys
+            .Where(id => !liveProjectIds.Contains(id))
+            .ToList())
         {
             _changeLogs.Remove(id);
         }
@@ -642,9 +721,11 @@ internal sealed partial class AddInSession
         Sync.ModuleSyncService.PruneExportedHeaders(liveProjectIds);
 
         var liveDisplays = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var id in liveProjectIds)
         {
             var display = DisplayFromProjectId(id);
+
             if (!string.IsNullOrEmpty(display))
             {
                 liveDisplays.Add(display);
@@ -656,6 +737,7 @@ internal sealed partial class AddInSession
             foreach (var key in map.Keys.ToList())
             {
                 var sep = key.IndexOf('\0', StringComparison.Ordinal);
+
                 if (sep > 0 && !live.Contains(key[..sep]))
                 {
                     map.Remove(key);
@@ -669,7 +751,9 @@ internal sealed partial class AddInSession
         PruneByDisplayPrefix(_saidAboutWrite, liveDisplays);
         PruneByDisplayPrefix(_saidAboutConversion, liveDisplays);
 
-        foreach (var name in _autoSaveRead.Keys.Where(name => !liveDisplays.Contains(name)).ToList())
+        foreach (var name in _autoSaveRead.Keys
+            .Where(name => !liveDisplays.Contains(name))
+            .ToList())
         {
             _autoSaveRead.Remove(name);
         }
@@ -678,11 +762,14 @@ internal sealed partial class AddInSession
 
         if (_pendingBreakpointRestores.Count > 0)
         {
-            var keepPending = _pendingBreakpointRestores.Where(entry =>
-                entry.ProjectId is null || liveProjectIds.Contains(entry.ProjectId)).ToList();
+            var keepPending = _pendingBreakpointRestores
+                .Where(entry => entry.ProjectId is null || liveProjectIds.Contains(entry.ProjectId))
+                .ToList();
+
             if (keepPending.Count != _pendingBreakpointRestores.Count)
             {
                 _pendingBreakpointRestores.Clear();
+
                 foreach (var entry in keepPending)
                 {
                     _pendingBreakpointRestores.Enqueue(entry);
@@ -690,16 +777,20 @@ internal sealed partial class AddInSession
             }
         }
 
-        _deferredBreakpointRestores.RemoveAll(entry =>
-            entry.ProjectId is not null && !liveProjectIds.Contains(entry.ProjectId));
+        _deferredBreakpointRestores.RemoveAll(
+            entry => entry.ProjectId is not null && !liveProjectIds.Contains(entry.ProjectId)
+        );
 
         if (_pendingUserBreakpointToggles.Count > 0)
         {
-            var keepToggles = _pendingUserBreakpointToggles.Where(entry =>
-                entry.ProjectId is null || liveProjectIds.Contains(entry.ProjectId)).ToList();
+            var keepToggles = _pendingUserBreakpointToggles
+                .Where(entry => entry.ProjectId is null || liveProjectIds.Contains(entry.ProjectId))
+                .ToList();
+
             if (keepToggles.Count != _pendingUserBreakpointToggles.Count)
             {
                 _pendingUserBreakpointToggles.Clear();
+
                 foreach (var entry in keepToggles)
                 {
                     _pendingUserBreakpointToggles.Enqueue(entry);
@@ -707,8 +798,7 @@ internal sealed partial class AddInSession
             }
         }
 
-        if (_returnAfterDeferredRestore is { ProjectId: { } returnProject }
-            && !liveProjectIds.Contains(returnProject))
+        if (_returnAfterDeferredRestore is { ProjectId: { } returnProject } && !liveProjectIds.Contains(returnProject))
         {
             _returnAfterDeferredRestore = null;
         }
@@ -723,6 +813,7 @@ internal sealed partial class AddInSession
             _lastTestsPublishTicks = Environment.TickCount64;
             _editorSurface?.ShowTests(TestsSnapshot());
         }
+
         catch (Exception ex)
         {
             Log.Warn($"tests: the pane could not be repainted, {ex.Message}");
@@ -767,7 +858,12 @@ internal sealed partial class AddInSession
     /// Answers in words; the pane's real answer is the stream of setTests repaints.
     /// </summary>
     private string HandleTestsAction(
-        string action, string? target, string? file, string? tags = null, string? outcomes = null)
+        string action,
+        string? target,
+        string? file,
+        string? tags = null,
+        string? outcomes = null
+    )
     {
         // BEFORE THE WALK, because the walk is the thing this action exists to avoid: showing
         // the pane repaints from what the analysis pass has already told us.
@@ -777,6 +873,7 @@ internal sealed partial class AddInSession
             {
                 _editorSurface?.ShowTests(TestsSnapshotCached());
             }
+
             catch (Exception ex)
             {
                 Log.Warn($"tests: the pane could not be repainted, {ex.Message}");
@@ -787,6 +884,7 @@ internal sealed partial class AddInSession
 
         _editorSurface?.FlushEdits();
         var files = ReadTestFiles(file);
+
         if (files.Count == 0 && action != "refresh")
         {
             return file is { Length: > 0 }
@@ -798,17 +896,21 @@ internal sealed partial class AddInSession
         // silent fall back to the active file - which would run the wrong file's tests.
         // Unscoped actions exclude ignored projects (#344) so bulk install/run never touches them.
         List<TestFile> scope;
+
         if (file is { Length: > 0 })
         {
             scope = [.. files.Where(one => Names(one, file))];
+
             if (scope.Count == 0)
             {
                 return $"no open file called {file}";
             }
         }
+
         else
         {
             scope = [.. files.Where(one => !IsProjectIgnored(one.ProjectId, one.Name))];
+
             if (scope.Count == 0 && action != "refresh")
             {
                 return "no non-ignored project is open";
@@ -825,203 +927,237 @@ internal sealed partial class AddInSession
                 return "refreshed";
 
             case "install":
-            {
-                // Unscoped, this installs into every file that needs it - which is what the chip
-                // says out loud when it is speaking for All Files, down to the count in its own
-                // label. It used to skip files holding no tests, on the rule that one is "never
-                // written to on a guess"; that rule and the chip's promise cannot both be kept,
-                // and now that the developer picks the file themselves the press is not a guess
-                // (the owner, 2026-08-21).
-                var wanted = file is { Length: > 0 }
-                    ? scope
-                    : [.. scope.Where(one => one.Support != "installed")];
-
-                // Nothing needs it, so the press is a deliberate re-install of the file in hand.
-                if (wanted.Count == 0)
                 {
-                    wanted = [scope[0]];
-                }
+                    // Unscoped, this installs into every file that needs it - which is what the chip
+                    // says out loud when it is speaking for All Files, down to the count in its own
+                    // label. It used to skip files holding no tests, on the rule that one is "never
+                    // written to on a guess"; that rule and the chip's promise cannot both be kept,
+                    // and now that the developer picks the file themselves the press is not a guess
+                    // (the owner, 2026-08-21).
+                    var wanted = file is { Length: > 0 } ? scope : [.. scope.Where(one => one.Support != "installed")];
 
-                var did = new List<string>();
-                var updatedSupportByProject = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var one in wanted)
-                {
-                    using var project = ProjectFor(one);
-                    if (project is null)
+                    // Nothing needs it, so the press is a deliberate re-install of the file in hand.
+                    if (wanted.Count == 0)
                     {
-                        continue;
+                        wanted = [scope[0]];
                     }
 
-                    did.Add($"{one.Name}: {TestRunService.InstallSupport(project)}");
-                    updatedSupportByProject[one.ProjectId] = TestRunService.SupportState(project);
-                }
+                    var did = new List<string>();
+                    var updatedSupportByProject = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-                Log.Info($"tests: support module {string.Join("; ", did)}");
-
-                if (updatedSupportByProject.Count > 0)
-                {
-                    for (var idx = 0; idx < files.Count; idx++)
+                    foreach (var one in wanted)
                     {
-                        if (updatedSupportByProject.TryGetValue(files[idx].ProjectId, out var nextSupport))
+                        using var project = ProjectFor(one);
+
+                        if (project is null)
                         {
-                            files[idx] = files[idx] with { Support = nextSupport };
+                            continue;
                         }
+
+                        did.Add($"{one.Name}: {TestRunService.InstallSupport(project)}");
+                        updatedSupportByProject[one.ProjectId] = TestRunService.SupportState(project);
                     }
 
-                    lock (_testsSeen)
+                    Log.Info($"tests: support module {string.Join("; ", did)}");
+
+                    if (updatedSupportByProject.Count > 0)
                     {
-                        foreach (var (projId, nextSupport) in updatedSupportByProject)
+                        for (var idx = 0; idx < files.Count; idx++)
                         {
-                            if (_testsSeen.TryGetValue(projId, out var cached))
+                            if (updatedSupportByProject.TryGetValue(files[idx].ProjectId, out var nextSupport))
                             {
-                                _testsSeen[projId] = cached with { Support = nextSupport };
+                                files[idx] = files[idx] with { Support = nextSupport };
+                            }
+                        }
+
+                        lock (_testsSeen)
+                        {
+                            foreach (var (projId, nextSupport) in updatedSupportByProject)
+                            {
+                                if (_testsSeen.TryGetValue(projId, out var cached))
+                                {
+                                    _testsSeen[projId] = cached with { Support = nextSupport };
+                                }
                             }
                         }
                     }
-                }
 
-                // The install changes what the projects contain, so the tree and the engine are
-                // told, the way a component added by hand tells them - without this the
-                // analyzer's copy has no XlideAssert and squiggles every assertion as an
-                // undeclared variable (the owner's screenshot, 2026-08-20).
-                PublishProjects();
-                _analysis?.Reanalyse();
-                _lastTestsPublishTicks = Environment.TickCount64;
-                _editorSurface?.ShowTests(ComposeTests(Shown(files)));
-                return did.Count == 0 ? "nothing to install into" : string.Join("; ", did);
-            }
+                    // The install changes what the projects contain, so the tree and the engine are
+                    // told, the way a component added by hand tells them - without this the
+                    // analyzer's copy has no XlideAssert and squiggles every assertion as an
+                    // undeclared variable (the owner's screenshot, 2026-08-20).
+                    PublishProjects();
+                    _analysis?.Reanalyse();
+                    _lastTestsPublishTicks = Environment.TickCount64;
+                    _editorSurface?.ShowTests(ComposeTests(Shown(files)));
+                    return did.Count == 0 ? "nothing to install into" : string.Join("; ", did);
+                }
 
             case "run" or "runOne" or "runFile" or "runFailed" or "runModule":
-            {
-                if (_testsRunning)
                 {
-                    return "a test run is already in flight";
-                }
-
-                // The facets, validated before anything runs on their say-so. An unknown tag is
-                // a legitimate empty selection - tags are the author's own vocabulary - but the
-                // outcome groups are this product's five words, and a stray one is a typo to
-                // name rather than a run of nothing to shrug at.
-                var wantedTags = SplitFacet(tags);
-                var wantedOutcomes = SplitFacet(outcomes);
-                if (wantedOutcomes.FirstOrDefault(group =>
-                    !OutcomeGroups.Contains(group, StringComparer.OrdinalIgnoreCase)) is { } stray)
-                {
-                    return $"'{stray}' is not an outcome group; use passed, failed, xfail, skipped or notRun";
-                }
-
-                // What the verb selects, per file, before the support gate: a gate that refused
-                // on a file the run would never have touched would be a gate on the wrong file.
-                var chosen = new List<(TestFile File, List<TestRunService.TestCase> Tests)>();
-                foreach (var one in scope)
-                {
-                    var mine = action switch
+                    if (_testsRunning)
                     {
-                        "runOne" => one.Tests.Where(test =>
-                            string.Equals(test.Id, target, StringComparison.OrdinalIgnoreCase)).ToList(),
-                        "runModule" => one.Tests.Where(test =>
-                            string.Equals(test.Module, target, StringComparison.OrdinalIgnoreCase)).ToList(),
-                        // A module narrows a rerun the same way it narrows a run: the pane's
-                        // Failed button sends its scope, and a rerun that ran failures the pane
-                        // has scoped out of sight would disagree with the list above it.
-                        "runFailed" => one.Tests.Where(test =>
-                            (target is not { Length: > 0 }
-                                || string.Equals(test.Module, target, StringComparison.OrdinalIgnoreCase))
-                            && _testOutcomes.GetValueOrDefault(TestKey(one.ProjectId, test.Id))?.Status
-                                is "failed" or "error" or "xpass").ToList(),
-                        _ => [.. one.Tests],
-                    };
-
-                    // The facets narrow whatever the verb picked, per file - which is what
-                    // keeps them workbook-aware: each test is judged against its own file's
-                    // outcomes, and a two-file run stays a two-file run.
-                    if (wantedTags.Length > 0)
-                    {
-                        mine = [.. mine.Where(test => TagsAdmit(test, wantedTags))];
+                        return "a test run is already in flight";
                     }
 
-                    if (wantedOutcomes.Length > 0)
+                    // The facets, validated before anything runs on their say-so. An unknown tag is
+                    // a legitimate empty selection - tags are the author's own vocabulary - but the
+                    // outcome groups are this product's five words, and a stray one is a typo to
+                    // name rather than a run of nothing to shrug at.
+                    var wantedTags = SplitFacet(tags);
+                    var wantedOutcomes = SplitFacet(outcomes);
+
+                    if (
+                        wantedOutcomes.FirstOrDefault(
+                            group => !OutcomeGroups.Contains(group, StringComparer.OrdinalIgnoreCase)
+                        ) is { } stray
+                    )
                     {
-                        mine = [.. mine.Where(test => wantedOutcomes.Contains(
-                            OutcomeGroup(StandingOf(one.ProjectId, test)), StringComparer.OrdinalIgnoreCase))];
+                        return $"'{stray}' is not an outcome group; use passed, failed, xfail, skipped or notRun";
                     }
 
-                    if (mine.Count > 0)
+                    // What the verb selects, per file, before the support gate: a gate that refused
+                    // on a file the run would never have touched would be a gate on the wrong file.
+                    var chosen = new List<(TestFile File, List<TestRunService.TestCase> Tests)>();
+
+                    foreach (var one in scope)
                     {
-                        chosen.Add((one, mine));
+                        var mine = action switch
+                        {
+                            "runOne" => one.Tests
+                                .Where(test => string.Equals(test.Id, target, StringComparison.OrdinalIgnoreCase))
+                                .ToList(),
+                            "runModule" =>
+                            [
+                                .. one.Tests.Where(
+                                    test => string.Equals(test.Module, target, StringComparison.OrdinalIgnoreCase)
+                                )
+                            ],
+                            // A module narrows a rerun the same way it narrows a run: the pane's
+                            // Failed button sends its scope, and a rerun that ran failures the pane
+                            // has scoped out of sight would disagree with the list above it.
+                            "runFailed" =>
+                            [
+                                .. one.Tests.Where(
+                                    test => (target is not { Length: > 0 }
+                                        || string.Equals(test.Module, target, StringComparison.OrdinalIgnoreCase))
+                                        && _testOutcomes.GetValueOrDefault(
+                                            TestKey(one.ProjectId, test.Id)
+                                        )?.Status is "failed" or "error" or "xpass"
+                                )
+                            ],
+                            _ => [.. one.Tests]
+                        };
+
+                        // The facets narrow whatever the verb picked, per file - which is what
+                        // keeps them workbook-aware: each test is judged against its own file's
+                        // outcomes, and a two-file run stays a two-file run.
+                        if (wantedTags.Length > 0)
+                        {
+                            mine = [.. mine.Where(test => TagsAdmit(test, wantedTags))];
+                        }
+
+                        if (wantedOutcomes.Length > 0)
+                        {
+                            mine =
+                            [
+                                .. mine.Where(
+                                    test => wantedOutcomes.Contains(
+                                        OutcomeGroup(StandingOf(one.ProjectId, test)),
+                                        StringComparer.OrdinalIgnoreCase
+                                    )
+                                )
+                            ];
+                        }
+
+                        if (mine.Count > 0)
+                        {
+                            chosen.Add((one, mine));
+                        }
                     }
-                }
 
-                if (chosen.Count == 0)
-                {
-                    // Named by what was asked for, in the order the caller said it: the module
-                    // or test first, then the file, then the facets, so an empty answer says
-                    // which ask was empty.
-                    var facets = FacetWords(wantedTags, wantedOutcomes);
-                    var narrowed = (target is { Length: > 0 } ? $" in {target}" : string.Empty) + Where(file);
-                    return action switch
+                    if (chosen.Count == 0)
                     {
-                        "runOne" => $"no test named {target}{Where(file)}{facets}",
-                        "runModule" => $"no tests in {target}{Where(file)}{facets}",
-                        "runFailed" => $"nothing has failed{narrowed}{facets}",
-                        _ => $"no tests to run{Where(file)}{facets}",
-                    };
-                }
+                        // Named by what was asked for, in the order the caller said it: the module
+                        // or test first, then the file, then the facets, so an empty answer says
+                        // which ask was empty.
+                        var facets = FacetWords(wantedTags, wantedOutcomes);
+                        var narrowed = (target is { Length: > 0 } ? $" in {target}" : string.Empty) + Where(file);
+                        return action switch
+                        {
+                            "runOne" => $"no test named {target}{Where(file)}{facets}",
+                            "runModule" => $"no tests in {target}{Where(file)}{facets}",
+                            "runFailed" => $"nothing has failed{narrowed}{facets}",
+                            _ => $"no tests to run{Where(file)}{facets}"
+                        };
+                    }
 
-                // Every file the run will touch has to carry a current XlideAssert, because the
-                // generated runner calls it inside that file.
-                var unready = chosen.Where(one => one.File.Support != "installed").ToList();
-                if (unready.Count > 0)
-                {
-                    var named = string.Join(", ", unready.Select(one => one.File.Name));
-                    return unready.Any(one => one.File.Support == "missing")
-                        ? $"the {TestRunService.AssertModuleName} module is not installed in {named} - install it first (tests?action=install)"
-                        : $"the {TestRunService.AssertModuleName} module is out of date in {named} - reinstall it first (tests?action=install)";
-                }
+                    // Every file the run will touch has to carry a current XlideAssert, because the
+                    // generated runner calls it inside that file.
+                    var unready = chosen
+                        .Where(one => one.File.Support != "installed")
+                        .ToList();
 
-                RunTests(files, chosen);
-                return chosen.Count == 1
-                    ? $"ran {chosen[0].Tests.Count} in {chosen[0].File.Name}"
-                    : $"ran {chosen.Sum(one => one.Tests.Count)} across {chosen.Count} files";
-            }
+                    if (unready.Count > 0)
+                    {
+                        var named = string.Join(", ", unready.Select(one => one.File.Name));
+                        return unready.Any(one => one.File.Support == "missing")
+                            ? $"the {TestRunService.AssertModuleName} module is not installed in {named} - install it first (tests?action=install)"
+                            : $"the {TestRunService.AssertModuleName} module is out of date in {named} - reinstall it first (tests?action=install)";
+                    }
+
+                    RunTests(files, chosen);
+                    return chosen.Count == 1
+                        ? $"ran {chosen[0].Tests.Count} in {chosen[0].File.Name}"
+                        : $"ran {chosen.Sum(one => one.Tests.Count)} across {chosen.Count} files";
+                }
 
             case "debug" when target is { Length: > 0 }:
-            {
-                var holders = scope
-                    .Select(one => (File: one, Test: one.Tests.FirstOrDefault(test =>
-                        string.Equals(test.Id, target, StringComparison.OrdinalIgnoreCase))))
-                    .Where(pair => pair.Test is not null)
-                    .ToList();
-                if (holders.Count == 0)
                 {
-                    return $"no test named {target}{Where(file)}";
-                }
+                    var holders = scope
+                        .Select(
+                            one => (
+                                File: one,
+                                Test: one.Tests.FirstOrDefault(
+                                    test => string.Equals(test.Id, target, StringComparison.OrdinalIgnoreCase)
+                                )
+                            )
+                        )
+                        .Where(pair => pair.Test is not null)
+                        .ToList();
 
-                if (holders.Count > 1)
-                {
-                    return $"{target} is in {string.Join(" and ", holders.Select(one => one.File.Name))}"
-                        + " - name the file (file=) to say which";
-                }
+                    if (holders.Count == 0)
+                    {
+                        return $"no test named {target}{Where(file)}";
+                    }
 
-                // Gated like a run: a test that calls a missing XlideAssert is a compile-error
-                // modal, not a debug session.
-                var (home, wanted) = holders[0];
-                if (home.Support != "installed")
-                {
-                    return home.Support == "missing"
-                        ? $"the {TestRunService.AssertModuleName} module is not installed in {home.Name} - install it first"
-                        : $"the {TestRunService.AssertModuleName} module is out of date in {home.Name} - reinstall it first";
-                }
+                    if (holders.Count > 1)
+                    {
+                        return $"{target} is in {string.Join(" and ", holders.Select(one => one.File.Name))}"
+                            + " - name the file (file=) to say which";
+                    }
 
-                using var project = ProjectFor(home);
-                if (project is null)
-                {
-                    return $"{home.Name} would not answer";
-                }
+                    // Gated like a run: a test that calls a missing XlideAssert is a compile-error
+                    // modal, not a debug session.
+                    var (home, wanted) = holders[0];
 
-                Log.Info($"tests: debugging {wanted!.Id} in {home.Name}");
-                return TestRunService.DebugTest(project, wanted);
-            }
+                    if (home.Support != "installed")
+                    {
+                        return home.Support == "missing"
+                            ? $"the {TestRunService.AssertModuleName} module is not installed in {home.Name} - install it first"
+                            : $"the {TestRunService.AssertModuleName} module is out of date in {home.Name} - reinstall it first";
+                    }
+
+                    using var project = ProjectFor(home);
+
+                    if (project is null)
+                    {
+                        return $"{home.Name} would not answer";
+                    }
+
+                    Log.Info($"tests: debugging {wanted!.Id} in {home.Name}");
+                    return TestRunService.DebugTest(project, wanted);
+                }
 
             default:
                 return $"'{action}' is not a tests action; use refresh, install, run, runFile, runModule, runOne, runFailed or debug";
@@ -1031,7 +1167,7 @@ internal sealed partial class AddInSession
     /// <summary>Whether a file answers to a name: what it is shown as, or its identity.</summary>
     private static bool Names(TestFile file, string wanted) =>
         string.Equals(file.Name, wanted, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(file.ProjectId, wanted, StringComparison.OrdinalIgnoreCase);
+            || string.Equals(file.ProjectId, wanted, StringComparison.OrdinalIgnoreCase);
 
     private static string Where(string? file) => file is { Length: > 0 } ? $" in {file}" : string.Empty;
 
@@ -1049,9 +1185,10 @@ internal sealed partial class AddInSession
     /// rather than disambiguated - there is no spelling that could not also be a tag.
     /// </summary>
     private static bool TagsAdmit(TestRunService.TestCase test, string[] wanted) =>
-        wanted.Any(tag =>
-            (string.Equals(tag, "untagged", StringComparison.OrdinalIgnoreCase) && test.Tags.Length == 0)
-            || test.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase));
+        wanted.Any(
+            tag => (string.Equals(tag, "untagged", StringComparison.OrdinalIgnoreCase) && test.Tags.Length == 0)
+                || test.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)
+        );
 
     /// <summary>The status a test would wear in the pane right now: its outcome, or its mark.</summary>
     private string StandingOf(string projectId, TestRunService.TestCase test) =>
@@ -1071,13 +1208,14 @@ internal sealed partial class AddInSession
         "failed" or "error" or "xpass" => "failed",
         "xfail" => "xfail",
         "skipped" or "skip-marked" => "skipped",
-        _ => "notRun",
+        _ => "notRun"
     };
 
     /// <summary>How an empty answer names the facets that emptied it.</summary>
     private static string FacetWords(string[] tags, string[] outcomes)
     {
         var parts = new List<string>();
+
         if (tags.Length > 0)
         {
             parts.Add($"tag{(tags.Length == 1 ? string.Empty : "s")} {string.Join(", ", tags)}");
@@ -1102,9 +1240,7 @@ internal sealed partial class AddInSession
     /// The pane keeps painting EVERY discovered test throughout, not just the chosen ones, or a
     /// rerun of one file would blank every other file's results for its duration.
     /// </summary>
-    private void RunTests(
-        List<TestFile> everything,
-        List<(TestFile File, List<TestRunService.TestCase> Tests)> chosen)
+    private void RunTests(List<TestFile> everything, List<(TestFile File, List<TestRunService.TestCase> Tests)> chosen)
     {
         _testsRunning = true;
         _testsBreakCleared = false;
@@ -1135,6 +1271,7 @@ internal sealed partial class AddInSession
         PublishTests();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var landed = 0;
+
         try
         {
             foreach (var (file, tests) in chosen)
@@ -1146,9 +1283,11 @@ internal sealed partial class AddInSession
                 // said. Each file is now attempted, and a file that could not be run says so on
                 // its own rows rather than through the log alone.
                 var landedHere = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
                 try
                 {
                     using var project = ProjectFor(file);
+
                     if (project is null)
                     {
                         throw new InvalidOperationException($"{file.Name} would not answer.");
@@ -1157,7 +1296,11 @@ internal sealed partial class AddInSession
                     _testsCurrentProject = file.ProjectId;
                     var reads = file.Modules ?? TestRunService.ReadStandardModules(project);
                     TestRunService.Run(
-                        project, reads, tests, new TestRunService.Selection(null, null, []), failFast: false,
+                        project,
+                        reads,
+                        tests,
+                        new TestRunService.Selection(null, null, []),
+                        failFast: false,
                         holdPanes: HoldCodePanes,
                         starting: id =>
                         {
@@ -1171,21 +1314,35 @@ internal sealed partial class AddInSession
                             _testOutcomes[TestKey(file.ProjectId, result.Id)] = result;
                             _testsCurrent = null;
                             PublishTestsStreaming();
-                        });
+                        }
+                    );
 
                     if (TestRunService.LeftDesignMode(project))
                     {
-                        Log.Warn($"tests: the run left {file.Name} out of design mode - a test left something standing");
+                        Log.Warn(
+                            $"tests: the run left {file.Name} out of design mode - a test left something standing"
+                        );
                     }
                 }
+
                 catch (Exception ex)
                 {
                     Log.Error($"tests: {file.Name} could not be run", ex);
                     var why = $"{file.Name} could not be run: {ex.Message.Trim()}";
+
                     foreach (var test in tests.Where(one => !landedHere.Contains(one.Id)))
                     {
                         _testOutcomes[TestKey(file.ProjectId, test.Id)] = new TestRunService.TestResult(
-                            test.Id, test.Module, test.Procedure, test.Line, "error", why, 0, [], test.Tags);
+                            test.Id,
+                            test.Module,
+                            test.Procedure,
+                            test.Line,
+                            "error",
+                            why,
+                            0,
+                            [],
+                            test.Tags
+                        );
                     }
 
                     _testsCurrent = null;
@@ -1193,6 +1350,7 @@ internal sealed partial class AddInSession
                 }
             }
         }
+
         finally
         {
             _testsRunning = false;
@@ -1219,11 +1377,14 @@ internal sealed partial class AddInSession
         try
         {
             var answer = HandleTestsAction(action, target, file, tags, outcomes);
-            Log.Info($"tests: {action}{(target is { Length: > 0 } ? $" {target}" : string.Empty)}"
-                + $"{(file is { Length: > 0 } ? $" in {file}" : string.Empty)}"
-                + $"{(tags is { Length: > 0 } ? $" tags={tags}" : string.Empty)}"
-                + $"{(outcomes is { Length: > 0 } ? $" outcomes={outcomes}" : string.Empty)} -> {answer}");
+            Log.Info(
+                $"tests: {action}{(target is { Length: > 0 } ? $" {target}" : string.Empty)}"
+                    + $"{(file is { Length: > 0 } ? $" in {file}" : string.Empty)}"
+                    + $"{(tags is { Length: > 0 } ? $" tags={tags}" : string.Empty)}"
+                    + $"{(outcomes is { Length: > 0 } ? $" outcomes={outcomes}" : string.Empty)} -> {answer}"
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error($"tests: {action} failed", ex);

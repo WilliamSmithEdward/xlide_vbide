@@ -151,11 +151,15 @@ function accessDesignsOf(filePath: string | undefined): ReadonlyMap<string, Acce
  * The seeded modules, with each one that is the code behind a design told so: retyped, given its
  * class, and given the design's members. A module the host already described is left alone.
  */
-export function withAccessDesigns(modules: ModulePayload[], filePath: string | undefined): ModulePayload[] {
+export function withAccessDesigns(
+    modules: ModulePayload[],
+    filePath: string | undefined,
+): ModulePayload[] {
     const needsDesign = modules.some(
-        (module) => module.designerClass === undefined
-            && module.implicitMembers === undefined
-            && module.type === 'document',
+        (module) =>
+            module.designerClass === undefined &&
+            module.implicitMembers === undefined &&
+            module.type === 'document',
     );
     if (!needsDesign) {
         return modules;
@@ -185,13 +189,17 @@ function designByName(module: ModulePayload): AccessDesignFacts | undefined {
     if (module.type !== 'document') {
         return undefined;
     }
-    const kind = /^Form_/i.test(module.moduleName) ? 'form' : /^Report_/i.test(module.moduleName) ? 'report' : undefined;
+    const kind = /^Form_/i.test(module.moduleName)
+        ? 'form'
+        : /^Report_/i.test(module.moduleName)
+          ? 'report'
+          : undefined;
     return kind === undefined
         ? undefined
         : {
-            type: kind === 'form' ? 'accessform' : 'accessreport',
-            designerClass: ACCESS_DESIGN_CLASSES[kind],
-        };
+              type: kind === 'form' ? 'accessform' : 'accessreport',
+              designerClass: ACCESS_DESIGN_CLASSES[kind],
+          };
 }
 
 /** Whether a module type is the code behind an Access design. */
@@ -203,6 +211,9 @@ export function isAccessDesignType(type: string | undefined): boolean {
  * The type a request's module is. The host names a design's module `document`, which is all the
  * VBE says about it, on every request; the seed is where it was told what the module really is.
  */
-export function moduleTypeWithDesign(requested: string | undefined, seeded: string | undefined): string | undefined {
-    return isAccessDesignType(seeded) ? seeded : requested ?? seeded;
+export function moduleTypeWithDesign(
+    requested: string | undefined,
+    seeded: string | undefined,
+): string | undefined {
+    return isAccessDesignType(seeded) ? seeded : (requested ?? seeded);
 }

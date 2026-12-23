@@ -6,7 +6,10 @@
 // stays here, on the analysis the engine holds, rather than being carried down to the surface and
 // asked for back. The request names a span; every finding overlapping it offers what it can fix.
 
-import { normalizeDiagnosticCode, resolveDiagnosticCodeActions } from '../../../xlide_vscode/src/analyzer';
+import {
+    normalizeDiagnosticCode,
+    resolveDiagnosticCodeActions,
+} from '../../../xlide_vscode/src/analyzer';
 // The libraries a project can be given a reference to, with the GUID each one is identified by.
 // Upstream's table, imported rather than copied, so a library added there needs no change here -
 // and measured before it was taken: it costs this bundle 0.9 KB and four input files, because
@@ -97,7 +100,9 @@ export function codeActionsFor(
         const library = missing ? HOST_LIBRARIES[missing.library.toLowerCase()] : undefined;
         if (missing && library) {
             const action: CodeActionPayload = {
-                title: engineUiT('ui.commands.codeAction.addLibraryReference', { library: library.name }),
+                title: engineUiT('ui.commands.codeAction.addLibraryReference', {
+                    library: library.name,
+                }),
                 // Ahead of the suppression, which is the other thing offered here. Hiding a
                 // compile error is a last resort and adding the reference is the fix.
                 isPreferred: true,

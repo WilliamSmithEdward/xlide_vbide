@@ -31,7 +31,9 @@ const check = (name, got, want) => {
     console.log(`ok   ${name}`);
   } catch {
     failed++;
-    console.log(`FAIL ${name}\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`);
+    console.log(
+      `FAIL ${name}\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`,
+    );
   }
 };
 
@@ -47,20 +49,46 @@ const module = [
 ];
 const names = (rows) => rows.map((row) => `${row.kind} ${row.name}`);
 
-check("as in code keeps the written order, a property's legs together where the first stood",
+check(
+  "as in code keeps the written order, a property's legs together where the first stood",
   names(orderMembers(module, "code")),
-  ["Property Get Total", "Property Let Total", "Property Set Total", "Enum Colour", "Sub run",
-    "Type Point", "Function Area", "Sub Apply"]);
+  [
+    "Property Get Total",
+    "Property Let Total",
+    "Property Set Total",
+    "Enum Colour",
+    "Sub run",
+    "Type Point",
+    "Function Area",
+    "Sub Apply",
+  ],
+);
 
-check("by name is alphabetical, ignoring case",
-  names(orderMembers(module, "name")),
-  ["Sub Apply", "Function Area", "Enum Colour", "Type Point", "Sub run",
-    "Property Get Total", "Property Let Total", "Property Set Total"]);
+check("by name is alphabetical, ignoring case", names(orderMembers(module, "name")), [
+  "Sub Apply",
+  "Function Area",
+  "Enum Colour",
+  "Type Point",
+  "Sub run",
+  "Property Get Total",
+  "Property Let Total",
+  "Property Set Total",
+]);
 
-check("by kind puts Enums, Types, Subs, Functions, then Properties, each by name",
+check(
+  "by kind puts Enums, Types, Subs, Functions, then Properties, each by name",
   names(orderMembers(module, "kind")),
-  ["Enum Colour", "Type Point", "Sub Apply", "Sub run", "Function Area",
-    "Property Get Total", "Property Let Total", "Property Set Total"]);
+  [
+    "Enum Colour",
+    "Type Point",
+    "Sub Apply",
+    "Sub run",
+    "Function Area",
+    "Property Get Total",
+    "Property Let Total",
+    "Property Set Total",
+  ],
+);
 
 const withVis = [
   { name: "Helper", kind: "Sub", line: 2, visibility: "Private" },
@@ -69,9 +97,11 @@ const withVis = [
   { name: "InternalType", kind: "Type", line: 12, visibility: "Private" },
   { name: "PublicEnum", kind: "Enum", line: 16, visibility: "Public" },
 ];
-check("by visibility puts Public, Friend, then Private, ordered by kind and name within each group",
+check(
+  "by visibility puts Public, Friend, then Private, ordered by kind and name within each group",
   names(orderMembers(withVis, "visibility")),
-  ["Enum PublicEnum", "Sub PublicOp", "Sub SharedOp", "Type InternalType", "Sub Helper"]);
+  ["Enum PublicEnum", "Sub PublicOp", "Sub SharedOp", "Type InternalType", "Sub Helper"],
+);
 
 const before = JSON.stringify(module);
 orderMembers(module, "name");

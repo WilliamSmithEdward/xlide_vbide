@@ -67,6 +67,7 @@ public static class ImmediateChunkReader
         }
 
         using var cursor = createCursor();
+
         if (cursor is null)
         {
             return null;
@@ -99,6 +100,7 @@ public static class ImmediateChunkReader
             // Start back one character unit lands on the omitted \r\n and recovers the entire chunk
             // losslessly without duplication (#458).
             var trimmed = rawPart.TrimEnd('\0');
+
             if (trimmed.Length == 0)
             {
                 if (isFirstChunk || !cursor.TryStepStartBackOne() || !cursor.TryGetText(out var recovered))
@@ -127,7 +129,9 @@ public static class ImmediateChunkReader
                     return null;
                 }
 
-                return all.Append('\0').ToString();
+                return all
+                    .Append('\0')
+                    .ToString();
             }
 
             if (!cursor.TryAdvanceStartToEnd())

@@ -26,7 +26,6 @@ public sealed class FolderLock : IDisposable
 {
     /// <summary>Deliberately dotted, so it does not look like a module beside the .bas files.</summary>
     private const string LockFileName = ".xlide-sync.lock";
-
     private readonly FileStream? _held;
 
     private FolderLock(FileStream? held, string? complaint)
@@ -64,9 +63,14 @@ public sealed class FolderLock : IDisposable
         // Retry briefly when Windows returns UnauthorizedAccessException for a lock file that
         // still exists (STATUS_DELETE_PENDING while a closing DeleteOnClose handle overlaps a
         // reader such as Describe, antivirus, or git status).
-        for (var attempt = 0; attempt < 5; attempt++)
+        for (
+            var attempt = 0;
+            attempt < 5;
+            attempt++
+        )
         {
             FileStream? held = null;
+
             try
             {
                 Directory.CreateDirectory(folder);
@@ -80,7 +84,8 @@ public sealed class FolderLock : IDisposable
                     FileAccess.Write,
                     FileShare.Read,
                     bufferSize: 64,
-                    FileOptions.DeleteOnClose);
+                    FileOptions.DeleteOnClose
+                );
 
                 using (var writer = new StreamWriter(held, System.Text.Encoding.UTF8, 64, leaveOpen: true))
                 {
@@ -91,6 +96,7 @@ public sealed class FolderLock : IDisposable
                 held.Flush(true);
                 return new FolderLock(held, null);
             }
+
             catch (IOException ex)
             {
                 held?.Dispose();
@@ -103,11 +109,13 @@ public sealed class FolderLock : IDisposable
                     return new FolderLock(
                         null,
                         $"Another Excel is syncing this folder ({who}). "
-                        + "Wait for it to finish, or choose a different folder.");
+                            + "Wait for it to finish, or choose a different folder."
+                    );
                 }
 
                 return new FolderLock(null, null);
             }
+
             catch (UnauthorizedAccessException)
             {
                 held?.Dispose();
@@ -124,12 +132,14 @@ public sealed class FolderLock : IDisposable
                     return new FolderLock(
                         null,
                         $"Another Excel is syncing this folder ({who}). "
-                        + "Wait for it to finish, or choose a different folder.");
+                            + "Wait for it to finish, or choose a different folder."
+                    );
                 }
 
                 // Not contention: a folder this account cannot write to. Let the export say so itself.
                 return new FolderLock(null, null);
             }
+
             catch
             {
                 held?.Dispose();
@@ -147,15 +157,24 @@ public sealed class FolderLock : IDisposable
         {
             // Read-only and sharing everything, so this never becomes the thing that blocks the
             // holder it is asking about.
-            using var reading = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reading = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete
+            );
             using var reader = new StreamReader(reading);
-            var said = reader.ReadToEnd().Trim();
+            var said = reader
+                .ReadToEnd()
+                .Trim();
             return said.Length > 0 ? said : "another process";
         }
+
         catch (IOException)
         {
             return "another process";
         }
+
         catch (UnauthorizedAccessException)
         {
             return "another process";

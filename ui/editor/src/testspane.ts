@@ -43,18 +43,27 @@ interface StatusShape {
 
 /** What a control in the list is, in words that outlive a repaint: its test, its kind, its text. */
 function focusKeyOf(element: HTMLElement): string {
-  const test = element.closest<HTMLElement>("[data-test]")?.dataset.test
-    ?? element.closest<HTMLElement>("[data-module]")?.dataset.module
-    ?? "";
-  const kind = element.classList.contains("tests-name") ? "name"
-    : element.classList.contains("tests-tag") ? `tag:${element.textContent ?? ""}`
-      : element.classList.contains("codicon-play") ? "run"
-        : element.classList.contains("codicon-debug-alt") ? "debug"
+  const test =
+    element.closest<HTMLElement>("[data-test]")?.dataset.test ??
+    element.closest<HTMLElement>("[data-module]")?.dataset.module ??
+    "";
+  const kind = element.classList.contains("tests-name")
+    ? "name"
+    : element.classList.contains("tests-tag")
+      ? `tag:${element.textContent ?? ""}`
+      : element.classList.contains("codicon-play")
+        ? "run"
+        : element.classList.contains("codicon-debug-alt")
+          ? "debug"
           : `button:${element.textContent ?? ""}`;
   return `${test}|${kind}`;
 }
 
-const UNKNOWN_STATUS: StatusShape = { icon: "circle-large-outline", className: "tests-none", word: "not run" };
+const UNKNOWN_STATUS: StatusShape = {
+  icon: "circle-large-outline",
+  className: "tests-none",
+  word: "not run",
+};
 
 const STATUS_GLYPH: Record<string, StatusShape> = {
   none: UNKNOWN_STATUS,
@@ -119,11 +128,16 @@ function describeRun(iso: string | null): string {
     return "";
   }
 
-  const clock = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const clock = at.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
   const now = new Date();
-  const sameDay = at.getFullYear() === now.getFullYear()
-    && at.getMonth() === now.getMonth()
-    && at.getDate() === now.getDate();
+  const sameDay =
+    at.getFullYear() === now.getFullYear() &&
+    at.getMonth() === now.getMonth() &&
+    at.getDate() === now.getDate();
   return sameDay
     ? `Ran ${clock}`
     : `Ran ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${clock}`;
@@ -180,7 +194,11 @@ export class TestsPane {
   private readonly tags: TagSelect;
   private readonly filterButtons = new Map<TestGroup, HTMLButtonElement>();
   private readonly filters: Record<TestGroup, boolean> = {
-    passed: true, failed: true, xfail: true, skipped: true, notRun: true,
+    passed: true,
+    failed: true,
+    xfail: true,
+    skipped: true,
+    notRun: true,
   };
 
   /** The active tab's module and file, for the Current Module scope. Pushed in by the shell. */
@@ -188,7 +206,12 @@ export class TestsPane {
   private activeFile: string | null = null;
 
   private state: SetTestsState = {
-    support: "missing", running: false, currentTest: null, ranAt: null, files: [], rows: [],
+    support: "missing",
+    running: false,
+    currentTest: null,
+    ranAt: null,
+    files: [],
+    rows: [],
   };
 
   constructor(root: HTMLElement, deps: TestsPaneDeps) {
@@ -237,13 +260,15 @@ export class TestsPane {
       const [action, target, file] = this.runTarget();
       this.deps.act(action, target, file, this.tags.wire() || undefined, this.outcomeWire());
     });
-    (root.querySelector("#tests-refresh") as HTMLButtonElement)
-      .addEventListener("click", () => this.deps.act("refresh"));
+    (root.querySelector("#tests-refresh") as HTMLButtonElement).addEventListener("click", () =>
+      this.deps.act("refresh"),
+    );
 
     // The chip installs where it is pointing: into one file when the pane is scoped to one,
     // into every file that needs it when the pane is speaking for the whole session.
     this.install.addEventListener("click", () =>
-      this.deps.act("install", undefined, this.scope.scopeFile() ?? undefined));
+      this.deps.act("install", undefined, this.scope.scopeFile() ?? undefined),
+    );
 
     // The outcome filters, the Problems pane's own gesture: each shows its count always and
     // hides its rows when pressed out.
@@ -273,8 +298,9 @@ export class TestsPane {
         event.preventDefault();
         if (event.ctrlKey || event.metaKey) {
           // SOLO: only this group shows - and soloing the solo brings everything back.
-          const alreadySolo = this.filters[group]
-            && GROUP_ORDER.every((other) => other === group || !this.filters[other]);
+          const alreadySolo =
+            this.filters[group] &&
+            GROUP_ORDER.every((other) => other === group || !this.filters[other]);
           for (const other of GROUP_ORDER) {
             this.filters[other] = alreadySolo || other === group;
           }
@@ -353,15 +379,17 @@ export class TestsPane {
     }
 
     const files = state.files.map((file) => ({ name: file.file, count: file.tests }));
-    const activeKey = this.activeModule && this.activeFile
-      ? moduleKey(this.activeFile, this.activeModule)
-      : null;
+    const activeKey =
+      this.activeModule && this.activeFile ? moduleKey(this.activeFile, this.activeModule) : null;
     this.scope.setEntries(
-      [...scopes.values()].sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name)),
+      [...scopes.values()].sort(
+        (a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name),
+      ),
       activeKey && this.activeModule && this.activeFile
         ? { key: activeKey, name: this.activeModule, file: this.activeFile }
         : null,
-      files);
+      files,
+    );
   }
 
   /** The pressed-in chip groups as the wire spells them, or undefined while all are in. */
@@ -451,7 +479,9 @@ export class TestsPane {
 
     this.syncScopeEntries(state);
 
-    const shown = state.rows.filter((row) => this.scope.admits(moduleKey(row.file, row.module), row.file));
+    const shown = state.rows.filter((row) =>
+      this.scope.admits(moduleKey(row.file, row.module), row.file),
+    );
 
     // The tag facet's options come from the SCOPED rows, so the list follows the file and
     // module selects - and its counts stay put while chips are pressed, because a tag's count
@@ -479,7 +509,13 @@ export class TestsPane {
     // the tally count the TAG-FILTERED rows, because each chip governs exactly those - a chip
     // reading "7 Passed" over a smoke filter showing one would be counting rows it cannot show.
     const tagged = shown.filter((row) => this.tags.admits(row.tags));
-    const counts: Record<TestGroup, number> = { passed: 0, failed: 0, xfail: 0, skipped: 0, notRun: 0 };
+    const counts: Record<TestGroup, number> = {
+      passed: 0,
+      failed: 0,
+      xfail: 0,
+      skipped: 0,
+      notRun: 0,
+    };
     for (const row of tagged) {
       const group = groupOf(row.status);
       if (group !== null) {
@@ -494,18 +530,20 @@ export class TestsPane {
       }
     }
 
-    this.summary.textContent = tagged.length === 0
-      ? ""
-      : `${counts.passed} passed, ${counts.failed} failed of ${tagged.length}`;
+    this.summary.textContent =
+      tagged.length === 0
+        ? ""
+        : `${counts.passed} passed, ${counts.failed} failed of ${tagged.length}`;
 
     // When the results landed. "7 passed" with no clock beside it cannot tell a result that
     // just arrived from one left over from an hour ago, and a rerun that changes nothing looks
     // identical to a rerun that never happened.
     this.ran.textContent = state.running ? "running" : describeRun(state.ranAt);
     this.ran.hidden = this.ran.textContent.length === 0;
-    this.ran.title = state.ranAt !== null && !state.running
-      ? `The last run finished ${new Date(state.ranAt).toLocaleString()}`
-      : "";
+    this.ran.title =
+      state.ranAt !== null && !state.running
+        ? `The last run finished ${new Date(state.ranAt).toLocaleString()}`
+        : "";
 
     // The support chip speaks for WHAT THE FILE SELECT IS POINTING AT. XlideAssert is a module
     // inside a file, so a session with two files open has two answers: scoped to one file, the
@@ -518,17 +556,22 @@ export class TestsPane {
     // the session answer was vacuously satisfied.
     const scopedFile = this.scope.scopeFile();
     const standing = scopedFile
-      ? state.files.find((file) => file.file.toLowerCase() === scopedFile.toLowerCase())?.support ?? state.support
+      ? (state.files.find((file) => file.file.toLowerCase() === scopedFile.toLowerCase())
+          ?.support ?? state.support)
       : state.support;
     const needing = state.files.filter((file) => file.support !== "installed");
-    const wheres = scopedFile ?? (needing.length > 1 ? `${needing.length} files` : needing[0]?.file ?? "this file");
+    const wheres =
+      scopedFile ??
+      (needing.length > 1 ? `${needing.length} files` : (needing[0]?.file ?? "this file"));
 
     // TWO FILES CAN NEED DIFFERENT THINGS AT ONCE - one has no XlideAssert, the other has an old
     // one - and one verb cannot be true of both. The button takes the worse of the two, which is
     // what the press does first anyway, and says how many files it is speaking for; the tooltip
     // is where each file gets its own word (the owner, 2026-08-20).
     const spelt = needing
-      .map((file) => `${file.file} needs it ${file.support === "missing" ? "installed" : "updated"}`)
+      .map(
+        (file) => `${file.file} needs it ${file.support === "missing" ? "installed" : "updated"}`,
+      )
       .join("; ");
 
     this.install.hidden = false;
@@ -564,27 +607,38 @@ export class TestsPane {
 
     // The run buttons say what the scope has made them: Run All means all of what is showing.
     const installedFiles = new Set(
-      this.state.files.filter((file) => file.support === "installed").map((file) => file.file.toLowerCase()),
+      this.state.files
+        .filter((file) => file.support === "installed")
+        .map((file) => file.file.toLowerCase()),
     );
     const kind = this.scope.scopeKind();
     const only = this.scope.scopeName();
-    const shownInstalled = shown.length > 0 && shown.every((row) => installedFiles.has(row.file.toLowerCase()));
+    const shownInstalled =
+      shown.length > 0 && shown.every((row) => installedFiles.has(row.file.toLowerCase()));
     const canRun = shownInstalled && !state.running;
     const howMany = `${shown.length} test${shown.length === 1 ? "" : "s"}`;
     this.runAll.disabled = !canRun;
-    this.runAllLabel.textContent = kind === "all"
-      ? uiT("ui.vbide.shell.runAllTests")
-      : kind === "file"
-        ? uiT("ui.vbide.tests.runFile")
-        : uiT("ui.vbide.tests.runModule");
-    this.runAll.title = only ? `Run the ${howMany} in ${only}` : uiT("ui.vbide.shell.runAllTestsTitle");
-    this.runFailed.disabled = !canRun
-      || !shown.some((row) => row.status === "failed" || row.status === "error" || row.status === "xpass");
+    this.runAllLabel.textContent =
+      kind === "all"
+        ? uiT("ui.vbide.shell.runAllTests")
+        : kind === "file"
+          ? uiT("ui.vbide.tests.runFile")
+          : uiT("ui.vbide.tests.runModule");
+    this.runAll.title = only
+      ? `Run the ${howMany} in ${only}`
+      : uiT("ui.vbide.shell.runAllTestsTitle");
+    this.runFailed.disabled =
+      !canRun ||
+      !shown.some(
+        (row) => row.status === "failed" || row.status === "error" || row.status === "xpass",
+      );
     const runFailedLabel = this.runFailed.querySelector<HTMLElement>(".tests-label");
     if (runFailedLabel) {
       runFailedLabel.textContent = uiT("ui.vbide.shell.runFailedTests");
     }
-    this.runFailed.title = only ? `Rerun what failed in ${only}` : uiT("ui.vbide.shell.runFailedTestsTitle");
+    this.runFailed.title = only
+      ? `Rerun what failed in ${only}`
+      : uiT("ui.vbide.shell.runFailedTestsTitle");
 
     // Run Displayed's whole promise is the number on its face: exactly the rows the filters
     // are showing, project and all. Its title says which filters are doing the narrowing,
@@ -593,19 +647,25 @@ export class TestsPane {
     const narrowingTags = this.tags.active();
     const narrowingChips = GROUP_ORDER.some((group) => !this.filters[group]);
     const showing = `${visible.length} test${visible.length === 1 ? "" : "s"}`;
-    const visibleInstalled = visible.length > 0 && visible.every((row) => installedFiles.has(row.file.toLowerCase()));
+    const visibleInstalled =
+      visible.length > 0 && visible.every((row) => installedFiles.has(row.file.toLowerCase()));
     this.runShown.disabled = !visibleInstalled || state.running;
     this.runShownLabel.textContent = `${uiT("ui.vbide.shell.runDisplayedTests")} (${visible.length})`;
-    this.runShown.title = visible.length === 0
-      ? uiT("ui.vbide.shell.runDisplayedTestsTitle")
-      : narrowingTags || narrowingChips
-        ? `Run the ${showing} the filters are showing: ${[
-          narrowingTags ? this.tags.words() : null,
-          narrowingChips
-            ? `${GROUP_ORDER.filter((group) => this.filters[group]).map((group) => GROUP_SHAPE[group].many).join(", ")} only`
-            : null,
-        ].filter(Boolean).join("; ")}`
-        : `No filter is on, so this runs all ${showing} in view`;
+    this.runShown.title =
+      visible.length === 0
+        ? uiT("ui.vbide.shell.runDisplayedTestsTitle")
+        : narrowingTags || narrowingChips
+          ? `Run the ${showing} the filters are showing: ${[
+              narrowingTags ? this.tags.words() : null,
+              narrowingChips
+                ? `${GROUP_ORDER.filter((group) => this.filters[group])
+                    .map((group) => GROUP_SHAPE[group].many)
+                    .join(", ")} only`
+                : null,
+            ]
+              .filter(Boolean)
+              .join("; ")}`
+          : `No filter is on, so this runs all ${showing} in view`;
 
     // Every row is new after this, so the control the keyboard was on is gone: Run pressed by
     // key on one test left the focus on the page, and the next Tab started from the top. Capture
@@ -618,9 +678,10 @@ export class TestsPane {
     if (state.rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "tests-empty";
-      empty.textContent = state.support === "missing"
-        ? "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test, and install XlideAssert for it to call."
-        : "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test.";
+      empty.textContent =
+        state.support === "missing"
+          ? "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test, and install XlideAssert for it to call."
+          : "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test.";
       this.list.replaceChildren(empty);
       return;
     }
@@ -632,8 +693,9 @@ export class TestsPane {
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       const said = document.createElement("span");
-      said.textContent = (only ? `No tests in ${only}.` : "The active tab has no tests.")
-        + ` ${state.rows.length} elsewhere.`;
+      said.textContent =
+        (only ? `No tests in ${only}.` : "The active tab has no tests.") +
+        ` ${state.rows.length} elsewhere.`;
       const showAll = document.createElement("button");
       showAll.type = "button";
       showAll.className = "panel-empty-act";
@@ -654,11 +716,12 @@ export class TestsPane {
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       const said = document.createElement("span");
-      const hiddenBy = narrowingTags && narrowingChips
-        ? "the tag and outcome filters"
-        : narrowingTags
-          ? `the tag filter (${this.tags.words()})`
-          : "the outcome filters";
+      const hiddenBy =
+        narrowingTags && narrowingChips
+          ? "the tag and outcome filters"
+          : narrowingTags
+            ? `the tag filter (${this.tags.words()})`
+            : "the outcome filters";
       said.textContent = `Every one of the ${shown.length} tests here is hidden by ${hiddenBy}.`;
       const showAll = document.createElement("button");
       showAll.type = "button";
@@ -736,7 +799,10 @@ export class TestsPane {
       this.list.scrollTop = scrollTop;
     }
 
-    if (focused !== null && (document.activeElement === document.body || document.activeElement === null)) {
+    if (
+      focused !== null &&
+      (document.activeElement === document.body || document.activeElement === null)
+    ) {
       for (const one of this.list.querySelectorAll<HTMLElement>("button")) {
         if (focusKeyOf(one) === focused) {
           one.focus({ preventScroll: true });
@@ -848,7 +914,9 @@ export class TestsPane {
         {},
         {
           label: "Copy Test Name",
-          run: () => { void navigator.clipboard?.writeText(row.id).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(row.id).catch(() => {});
+          },
         },
       ];
       if (row.message) {

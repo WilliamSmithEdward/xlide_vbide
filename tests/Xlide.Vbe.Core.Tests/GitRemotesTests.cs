@@ -10,20 +10,17 @@ namespace Xlide.Vbe.Core.Tests;
 public sealed class GitRemotesTests
 {
     /// <summary>xlide_vbide: origin, fetched and pushed over https.</summary>
-    private const string Origin =
-        "origin<TAB>https://github.com/WilliamSmithEdward/xlide_vbide.git (fetch)\n"
+    private const string Origin = "origin<TAB>https://github.com/WilliamSmithEdward/xlide_vbide.git (fetch)\n"
         + "origin<TAB>https://github.com/WilliamSmithEdward/xlide_vbide.git (push)\n";
 
     /// <summary>A fork: origin and upstream, git listing them by name.</summary>
-    private const string Fork =
-        "origin<TAB>git@github.com:ada/book.git (fetch)\n"
+    private const string Fork = "origin<TAB>git@github.com:ada/book.git (fetch)\n"
         + "origin<TAB>git@github.com:ada/book.git (push)\n"
         + "upstream<TAB>https://github.com/acme/book.git (fetch)\n"
         + "upstream<TAB>https://github.com/acme/book.git (push)\n";
 
     /// <summary>The suite's own remote: a bare repository beside the folder, by Windows path.</summary>
-    private const string Local =
-        "backup<TAB>D:\\Backups\\book.git (fetch)\n"
+    private const string Local = "backup<TAB>D:\\Backups\\book.git (fetch)\n"
         + "backup<TAB>D:\\Backups\\book.git (push)\n"
         + "origin<TAB>C:\\Users\\Ada\\AppData\\Local\\Temp\\xlide-scm-51104-remote (fetch)\n"
         + "origin<TAB>C:\\Users\\Ada\\AppData\\Local\\Temp\\xlide-scm-51104-remote (push)\n";
@@ -76,7 +73,8 @@ public sealed class GitRemotesTests
     [Fact]
     public void WithoutOriginThePrimaryIsTheFirstAndWithNoneItIsNull()
     {
-        var output = "mirror<TAB>https://example.com/book.git (fetch)\nmirror<TAB>https://example.com/book.git (push)\n";
+        var output =
+            "mirror<TAB>https://example.com/book.git (fetch)\nmirror<TAB>https://example.com/book.git (push)\n";
 
         Assert.Equal("mirror", GitRemotes.Primary(GitRemotes.Parse(Captured(output)))?.Name);
         Assert.Null(GitRemotes.Primary(GitRemotes.Parse(string.Empty)));

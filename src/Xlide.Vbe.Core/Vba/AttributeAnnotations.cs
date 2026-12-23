@@ -22,7 +22,7 @@ public enum AnnotationKind
     /// <summary><c>'@ExcelHotkey("D")</c> above a procedure: <c>VB_ProcData.VB_Invoke_Func</c>, a Ctrl key.</summary>
     ExcelHotkey,
     /// <summary><c>'@VariableDescription("text")</c> above a module-level variable: its <c>VB_VarDescription</c>.</summary>
-    VariableDescription,
+    VariableDescription
 }
 
 /// <summary>
@@ -39,11 +39,13 @@ public sealed record Annotation(AnnotationKind Kind, int Line, string? Argument,
     /// <summary>The spelling this product writes for it.</summary>
     public string Canonical => Kind switch
     {
-        AnnotationKind.ModuleDescription => $"'@ModuleDescription({ModuleAttributes.Literal(Argument ?? string.Empty)})",
+        AnnotationKind.ModuleDescription =>
+            $"'@ModuleDescription({ModuleAttributes.Literal(Argument ?? string.Empty)})",
         AnnotationKind.Description => $"'@Description({ModuleAttributes.Literal(Argument ?? string.Empty)})",
         AnnotationKind.ExcelHotkey => $"'@ExcelHotkey({ModuleAttributes.Literal(Argument ?? string.Empty)})",
-        AnnotationKind.VariableDescription => $"'@VariableDescription({ModuleAttributes.Literal(Argument ?? string.Empty)})",
-        _ => $"'@{Kind}",
+        AnnotationKind.VariableDescription =>
+            $"'@VariableDescription({ModuleAttributes.Literal(Argument ?? string.Empty)})",
+        _ => $"'@{Kind}"
     };
 }
 
@@ -78,17 +80,17 @@ public sealed record ModuleAnnotations(IReadOnlyList<Annotation> Annotations, IR
 /// </summary>
 public static class AttributeAnnotations
 {
-    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
+    private const RegexOptions Options = RegexOptions.IgnoreCase
+        | RegexOptions.CultureInvariant
+        | RegexOptions.Compiled;
 
     // '@Name("arg")   '@Name(arg)   '@Name "arg"   '@Name arg   '@Name
     private static readonly Regex AnnotationLine = new(
         @"^\s*'\s*@(?<name>[A-Za-z]+)(?=\s|\(|""|$)\s*(?:\(\s*(?:""(?<quoted>(?:[^""]|"""")*)""|(?<unquoted>[^)]*?))\s*\)|""(?<bare>(?:[^""]|"""")*)""|(?<word>\S+))?\s*$",
-        Options);
-
+        Options
+    );
     private static readonly Regex ProcedureHeader = DeclarationSyntax.ProcedureHeader;
-
     private static readonly Regex DeclareHeader = DeclarationSyntax.DeclareHeader;
-
     private static readonly Regex VariableDeclaration = DeclarationSyntax.VariableDeclaration;
 
     /// <summary>The annotations of a module's code, with the problems found on the way.</summary>
@@ -108,16 +110,19 @@ public static class AttributeAnnotations
 
         var number = 0;
         var start = 0;
+
         while (start <= source.Length)
         {
             var lineStart = start;
             var end = source.IndexOf('\n', start);
             int lineLength;
+
             if (end < 0)
             {
                 lineLength = source.Length - start;
                 start = source.Length + 1;
             }
+
             else
             {
                 lineLength = end - start;
@@ -133,15 +138,18 @@ public static class AttributeAnnotations
             number++;
 
             var hasAt = lineSpan.Contains('@');
+
             if (!hasAt && pending.Count == 0 && !inDeclarations)
             {
                 continue;
             }
 
             var trimmed = lineSpan.TrimStart();
+
             if (hasAt && !trimmed.IsEmpty && trimmed[0] == '\'')
             {
                 var match = AnnotationLine.Match(source.Substring(lineStart, lineLength));
+
                 if (match.Success)
                 {
                     if (!TryKind(match.Groups["name"].Value, out var kind))
@@ -152,6 +160,7 @@ public static class AttributeAnnotations
                     }
 
                     var argument = ArgumentOf(match);
+
                     if (!IsModuleAnnotation(kind))
                     {
                         pending.Add((kind, number, argument));
@@ -160,19 +169,34 @@ public static class AttributeAnnotations
 
                     if (!inDeclarations)
                     {
-                        problems.Add(new AnnotationProblem(number, $"{Spelled(kind)} is a module annotation and belongs in the declarations section, above the first procedure."));
+                        problems.Add(
+                            new AnnotationProblem(
+                                number,
+                                $"{Spelled(kind)} is a module annotation and belongs in the declarations section, above the first procedure."
+                            )
+                        );
                         continue;
                     }
 
                     if (NeedsArgument(kind) && string.IsNullOrEmpty(argument))
                     {
-                        problems.Add(new AnnotationProblem(number, $"{Spelled(kind)} needs the text to write, in brackets: {Spelled(kind)}(\"...\")."));
+                        problems.Add(
+                            new AnnotationProblem(
+                                number,
+                                $"{Spelled(kind)} needs the text to write, in brackets: {Spelled(kind)}(\"...\")."
+                            )
+                        );
                         continue;
                     }
 
                     if (found.Exists(one => one.Kind == kind))
                     {
-                        problems.Add(new AnnotationProblem(number, $"{Spelled(kind)} appears more than once; the first one counts."));
+                        problems.Add(
+                            new AnnotationProblem(
+                                number,
+                                $"{Spelled(kind)} appears more than once; the first one counts."
+                            )
+                        );
                         continue;
                     }
 
@@ -192,19 +216,23 @@ public static class AttributeAnnotations
             // A line of code. Whatever member annotations were pending bind to it or fail here.
             var line = source.Substring(lineStart, lineLength);
             var header = ProcedureHeader.Match(line);
+
             if (header.Success)
             {
                 inDeclarations = false;
+
                 if (pending.Count > 0)
                 {
                     BindToProcedure(header.Groups["name"].Value, number);
                 }
+
                 continue;
             }
 
             if (inDeclarations && pending.Count > 0)
             {
                 var declared = DeclareHeader.Match(line);
+
                 if (declared.Success)
                 {
                     BindToProcedure(declared.Groups["name"].Value, number);
@@ -212,6 +240,7 @@ public static class AttributeAnnotations
                 }
 
                 var variable = VariableDeclaration.Match(line);
+
                 if (variable.Success)
                 {
                     BindToVariable(variable.Groups["name"].Value, number);
@@ -223,15 +252,23 @@ public static class AttributeAnnotations
             {
                 foreach (var (kind, at2, _) in pending)
                 {
-                    problems.Add(new AnnotationProblem(at2, $"{Spelled(kind)} is above a line that is not a {(kind == AnnotationKind.VariableDescription ? "module-level variable or constant" : "procedure")}, so there is nothing to bind it to."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at2,
+                            $"{Spelled(kind)} is above a line that is not a {(kind == AnnotationKind.VariableDescription ? "module-level variable or constant" : "procedure")}, so there is nothing to bind it to."
+                        )
+                    );
                 }
+
                 pending.Clear();
             }
         }
 
         foreach (var (kind, at, _) in pending)
         {
-            problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} is above nothing, so there is nothing to bind it to."));
+            problems.Add(
+                new AnnotationProblem(at, $"{Spelled(kind)} is above nothing, so there is nothing to bind it to.")
+            );
         }
 
         return new ModuleAnnotations(found, problems);
@@ -242,19 +279,34 @@ public static class AttributeAnnotations
             {
                 if (kind == AnnotationKind.VariableDescription)
                 {
-                    problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} describes a module-level variable, and '{name}' is a procedure. Use '@Description for a procedure."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at,
+                            $"{Spelled(kind)} describes a module-level variable, and '{name}' is a procedure. Use '@Description for a procedure."
+                        )
+                    );
                     continue;
                 }
 
                 if (NeedsArgument(kind) && string.IsNullOrEmpty(argument))
                 {
-                    problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} needs the text to write, in brackets: {Spelled(kind)}(\"...\")."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at,
+                            $"{Spelled(kind)} needs the text to write, in brackets: {Spelled(kind)}(\"...\")."
+                        )
+                    );
                     continue;
                 }
 
                 if (kind == AnnotationKind.ExcelHotkey && !IsHotkey(argument))
                 {
-                    problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} takes one letter: a lower-case letter is Ctrl+letter, an upper-case one Ctrl+Shift+letter."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at,
+                            $"{Spelled(kind)} takes one letter: a lower-case letter is Ctrl+letter, an upper-case one Ctrl+Shift+letter."
+                        )
+                    );
                     continue;
                 }
 
@@ -262,15 +314,31 @@ public static class AttributeAnnotations
                 {
                     if (defaultMemberAt != 0)
                     {
-                        problems.Add(new AnnotationProblem(at, $"'@DefaultMember appears again; a class has one default member, and line {defaultMemberAt} already names it."));
+                        problems.Add(
+                            new AnnotationProblem(
+                                at,
+                                $"'@DefaultMember appears again; a class has one default member, and line {defaultMemberAt} already names it."
+                            )
+                        );
                         continue;
                     }
-                    if (found.Exists(one => one.Kind == AnnotationKind.Enumerator
-                        && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)))
+
+                    if (
+                        found.Exists(
+                            one => one.Kind == AnnotationKind.Enumerator
+                                && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
                     {
-                        problems.Add(new AnnotationProblem(at, $"'@DefaultMember cannot be combined with '@Enumerator on '{name}'; both write VB_UserMemId."));
+                        problems.Add(
+                            new AnnotationProblem(
+                                at,
+                                $"'@DefaultMember cannot be combined with '@Enumerator on '{name}'; both write VB_UserMemId."
+                            )
+                        );
                         continue;
                     }
+
                     defaultMemberAt = at;
                 }
 
@@ -278,29 +346,53 @@ public static class AttributeAnnotations
                 {
                     if (enumeratorAt != 0)
                     {
-                        problems.Add(new AnnotationProblem(at, $"'@Enumerator appears again; a class has one enumerator, and line {enumeratorAt} already names it."));
+                        problems.Add(
+                            new AnnotationProblem(
+                                at,
+                                $"'@Enumerator appears again; a class has one enumerator, and line {enumeratorAt} already names it."
+                            )
+                        );
                         continue;
                     }
-                    if (found.Exists(one => one.Kind == AnnotationKind.DefaultMember
-                        && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)))
+
+                    if (
+                        found.Exists(
+                            one => one.Kind == AnnotationKind.DefaultMember
+                                && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
                     {
-                        problems.Add(new AnnotationProblem(at, $"'@Enumerator cannot be combined with '@DefaultMember on '{name}'; both write VB_UserMemId."));
+                        problems.Add(
+                            new AnnotationProblem(
+                                at,
+                                $"'@Enumerator cannot be combined with '@DefaultMember on '{name}'; both write VB_UserMemId."
+                            )
+                        );
                         continue;
                     }
+
                     enumeratorAt = at;
                 }
 
-                var duplicate = found.Find(one => one.Kind == kind
-                    && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase));
+                var duplicate = found.Find(
+                    one => one.Kind == kind && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)
+                );
+
                 if (duplicate is not null)
                 {
                     var where = duplicate.TargetLine == headerLine ? "above" : "for";
-                    problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} appears more than once {where} '{name}'; the first one counts."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at,
+                            $"{Spelled(kind)} appears more than once {where} '{name}'; the first one counts."
+                        )
+                    );
                     continue;
                 }
 
                 found.Add(new Annotation(kind, at, argument, name, headerLine));
             }
+
             pending.Clear();
         }
 
@@ -310,25 +402,44 @@ public static class AttributeAnnotations
             {
                 if (kind != AnnotationKind.VariableDescription)
                 {
-                    problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} describes a procedure, and '{name}' is a variable. Use '@VariableDescription for a variable."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at,
+                            $"{Spelled(kind)} describes a procedure, and '{name}' is a variable. Use '@VariableDescription for a variable."
+                        )
+                    );
                     continue;
                 }
 
                 if (string.IsNullOrEmpty(argument))
                 {
-                    problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} needs the text to write, in brackets: {Spelled(kind)}(\"...\")."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at,
+                            $"{Spelled(kind)} needs the text to write, in brackets: {Spelled(kind)}(\"...\")."
+                        )
+                    );
                     continue;
                 }
 
-                if (found.Exists(one => one.Kind == kind
-                    && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)))
+                if (
+                    found.Exists(
+                        one => one.Kind == kind && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
                 {
-                    problems.Add(new AnnotationProblem(at, $"{Spelled(kind)} appears more than once above '{name}'; the first one counts."));
+                    problems.Add(
+                        new AnnotationProblem(
+                            at,
+                            $"{Spelled(kind)} appears more than once above '{name}'; the first one counts."
+                        )
+                    );
                     continue;
                 }
 
                 found.Add(new Annotation(kind, at, argument, name, declarationLine));
             }
+
             pending.Clear();
         }
     }
@@ -345,12 +456,13 @@ public static class AttributeAnnotations
 
     /// <summary>Whether the kind carries text.</summary>
     public static bool NeedsArgument(AnnotationKind kind) =>
-        kind is AnnotationKind.ModuleDescription or AnnotationKind.Description
-            or AnnotationKind.ExcelHotkey or AnnotationKind.VariableDescription;
+        kind is AnnotationKind.ModuleDescription
+            or AnnotationKind.Description
+            or AnnotationKind.ExcelHotkey
+            or AnnotationKind.VariableDescription;
 
     /// <summary>A hotkey is one ASCII letter; its case says whether Shift is held.</summary>
-    public static bool IsHotkey(string? argument) =>
-        argument is { Length: 1 } && char.IsAsciiLetter(argument[0]);
+    public static bool IsHotkey(string? argument) => argument is { Length: 1 } && char.IsAsciiLetter(argument[0]);
 
     private static bool TryKind(string name, out AnnotationKind kind) =>
         Enum.TryParse(name, ignoreCase: true, out kind) && Enum.IsDefined(kind);
@@ -361,18 +473,22 @@ public static class AttributeAnnotations
         {
             return match.Groups["quoted"].Value.Replace("\"\"", "\"", StringComparison.Ordinal);
         }
+
         if (match.Groups["bare"].Success)
         {
             return match.Groups["bare"].Value.Replace("\"\"", "\"", StringComparison.Ordinal);
         }
+
         if (match.Groups["unquoted"].Success && match.Groups["unquoted"].Value.Length > 0)
         {
             return match.Groups["unquoted"].Value;
         }
+
         if (match.Groups["word"].Success)
         {
             return match.Groups["word"].Value;
         }
+
         return null;
     }
 }

@@ -29,24 +29,32 @@ public sealed class ChangeLogAgeingTests
         // Eighty megabytes of distinct text across eighty rounds, which is past the budget and so
         // makes ageing do real work rather than return at the first check.
         var clock = Stopwatch.StartNew();
+
         for (var round = 0; round < 80; round++)
         {
             log.Record("Massive", ChangeKind.Written, Big(round), Big(round + 1), "claude", Noon.AddMinutes(round));
-            log.Close(null, Noon.AddMinutes(round).AddSeconds(1));
+            log.Close(
+                null,
+                Noon
+                    .AddMinutes(round)
+                    .AddSeconds(1)
+            );
         }
 
         clock.Stop();
 
         Assert.True(
             log.HeldBytes <= ChangeLog.LargestHeldBytes,
-            $"the log is holding {log.HeldBytes} bytes, past its own budget");
+            $"the log is holding {log.HeldBytes} bytes, past its own budget"
+        );
 
         // A BOUND RATHER THAN A BENCHMARK. This runs on whatever machine builds the product, so
         // the number is loose on purpose: what it is there to catch is the shape going quadratic,
         // which at this size costs seconds rather than the tens of milliseconds it should.
         Assert.True(
             clock.ElapsedMilliseconds < 4000,
-            $"eighty rounds took {clock.ElapsedMilliseconds}ms to record and age");
+            $"eighty rounds took {clock.ElapsedMilliseconds}ms to record and age"
+        );
     }
 
     [Fact]
@@ -74,11 +82,13 @@ public sealed class ChangeLogAgeingTests
         Assert.Single(log.Rounds());
         Assert.True(
             log.HeldBytes <= ChangeLog.LargestHeldBytes,
-            $"superseded intermediate texts were not swept: {log.HeldBytes} bytes held");
+            $"superseded intermediate texts were not swept: {log.HeldBytes} bytes held"
+        );
 
         Assert.True(
             clock.ElapsedMilliseconds < 2000,
-            $"closing an over-budget round took {clock.ElapsedMilliseconds}ms");
+            $"closing an over-budget round took {clock.ElapsedMilliseconds}ms"
+        );
     }
 
     [Fact]
@@ -92,14 +102,30 @@ public sealed class ChangeLogAgeingTests
 
         for (var round = 0; round < 400; round++)
         {
-            log.Record("Small", ChangeKind.Written, $"{text}{round}", $"{text}{round + 1}", "claude",
-                Noon.AddMinutes(round));
-            log.Close(null, Noon.AddMinutes(round).AddSeconds(1));
+            log.Record(
+                "Small",
+                ChangeKind.Written,
+                $"{text}{round}",
+                $"{text}{round + 1}",
+                "claude",
+                Noon.AddMinutes(round)
+            );
+            log.Close(
+                null,
+                Noon
+                    .AddMinutes(round)
+                    .AddSeconds(1)
+            );
         }
 
         var clock = Stopwatch.StartNew();
         log.Record("Small", ChangeKind.Written, "a", "b", "claude", Noon.AddHours(9));
-        log.Close(null, Noon.AddHours(9).AddSeconds(1));
+        log.Close(
+            null,
+            Noon
+                .AddHours(9)
+                .AddSeconds(1)
+        );
         clock.Stop();
 
         // ASKED OF THE STORE, not of the default view. `Rounds()` stops at its limit, so counting
@@ -111,6 +137,7 @@ public sealed class ChangeLogAgeingTests
 
         Assert.True(
             clock.ElapsedMilliseconds < 250,
-            $"the 401st close took {clock.ElapsedMilliseconds}ms, with the log well inside its budget");
+            $"the 401st close took {clock.ElapsedMilliseconds}ms, with the log well inside its budget"
+        );
     }
 }

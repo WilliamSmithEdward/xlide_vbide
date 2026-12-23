@@ -49,8 +49,10 @@ public static class FormMarkup
     /// The kinds a MultiPage's children must be, and the kinds that may hold children at all.
     /// Case-insensitive membership, because the dialect is VBA's.
     /// </summary>
-    private static readonly HashSet<string> Containers =
-        new(StringComparer.OrdinalIgnoreCase) { "Frame", "MultiPage", "Page", "TabStrip" };
+    private static readonly HashSet<string> Containers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Frame", "MultiPage", "Page", "TabStrip"
+    };
 
     // ------------------------------------------------------------------ printing
 
@@ -63,16 +65,25 @@ public static class FormMarkup
         ArgumentNullException.ThrowIfNull(form);
 
         var text = new StringBuilder();
-        text.Append("<Form Name=\"").Append(form.Name).Append('"');
+        text
+            .Append("<Form Name=\"")
+            .Append(form.Name)
+            .Append('"');
+
         if (form.Caption is not null)
         {
-            text.Append(" Caption=").Append(Quoted(form.Caption));
+            text
+                .Append(" Caption=")
+                .Append(Quoted(form.Caption));
         }
 
         if (form.Width is { } width && form.Height is { } height)
         {
-            text.Append(" Width=").Append(Quoted(Number(width)))
-                .Append(" Height=").Append(Quoted(Number(height)));
+            text
+                .Append(" Width=")
+                .Append(Quoted(Number(width)))
+                .Append(" Height=")
+                .Append(Quoted(Number(height)));
         }
 
         foreach (var property in form.Properties)
@@ -88,15 +99,18 @@ public static class FormMarkup
         var childrenByIndex = new Dictionary<int, List<int>>();
         var roots = new List<int>();
         var firstIndexByName = new Dictionary<string, int>(form.Controls.Count, StringComparer.OrdinalIgnoreCase);
+
         for (var i = 0; i < form.Controls.Count; i++)
         {
             firstIndexByName.TryAdd(form.Controls[i].Name, i);
         }
 
         var lastSeenByName = new Dictionary<string, int>(form.Controls.Count, StringComparer.OrdinalIgnoreCase);
+
         for (var i = 0; i < form.Controls.Count; i++)
         {
             var control = form.Controls[i];
+
             if (control.Parent is null || string.Equals(control.Parent, form.Name, StringComparison.OrdinalIgnoreCase))
             {
                 roots.Add(i);
@@ -107,16 +121,19 @@ public static class FormMarkup
             // Match the nearest preceding control with that name (matching pre-order nesting),
             // falling back to the first control with that name when constructed out of order.
             var parentIndex = -1;
+
             if (lastSeenByName.TryGetValue(control.Parent, out var preceding))
             {
                 parentIndex = preceding;
             }
+
             else if (firstIndexByName.TryGetValue(control.Parent, out var first))
             {
                 if (first != i)
                 {
                     parentIndex = first;
                 }
+
                 else
                 {
                     for (var p = i + 1; p < form.Controls.Count; p++)
@@ -145,6 +162,7 @@ public static class FormMarkup
         }
 
         var visiting = new HashSet<int>();
+
         foreach (var rootIndex in roots)
         {
             AppendControl(text, 1, rootIndex, form.Controls, childrenByIndex, visiting);
@@ -163,8 +181,13 @@ public static class FormMarkup
     /// A control with no children closes itself, which keeps the common line to one line.
     /// </summary>
     private static void AppendControl(
-        StringBuilder text, int depth, int index, IReadOnlyList<ControlSpec> controls,
-        Dictionary<int, List<int>> childrenByIndex, HashSet<int> visiting)
+        StringBuilder text,
+        int depth,
+        int index,
+        IReadOnlyList<ControlSpec> controls,
+        Dictionary<int, List<int>> childrenByIndex,
+        HashSet<int> visiting
+    )
     {
         if (!visiting.Add(index))
         {
@@ -174,23 +197,37 @@ public static class FormMarkup
         try
         {
             var control = controls[index];
-            text.Append(' ', depth * IndentWidth)
-                .Append('<').Append(control.Type).Append(" Name=\"").Append(control.Name).Append('"');
+            text
+                .Append(' ', depth * IndentWidth)
+                .Append('<')
+                .Append(control.Type)
+                .Append(" Name=\"")
+                .Append(control.Name)
+                .Append('"');
+
             if (control.Caption is not null)
             {
-                text.Append(" Caption=").Append(Quoted(control.Caption));
+                text
+                    .Append(" Caption=")
+                    .Append(Quoted(control.Caption));
             }
 
             if (control.Left is { } left && control.Top is { } top)
             {
-                text.Append(" Left=").Append(Quoted(Number(left)))
-                    .Append(" Top=").Append(Quoted(Number(top)));
+                text
+                    .Append(" Left=")
+                    .Append(Quoted(Number(left)))
+                    .Append(" Top=")
+                    .Append(Quoted(Number(top)));
             }
 
             if (control.Width is { } width && control.Height is { } height)
             {
-                text.Append(" Width=").Append(Quoted(Number(width)))
-                    .Append(" Height=").Append(Quoted(Number(height)));
+                text
+                    .Append(" Width=")
+                    .Append(Quoted(Number(width)))
+                    .Append(" Height=")
+                    .Append(Quoted(Number(height)));
             }
 
             foreach (var property in control.Properties)
@@ -199,6 +236,7 @@ public static class FormMarkup
             }
 
             var children = childrenByIndex.TryGetValue(index, out var found) ? found : null;
+
             if (children is null || children.Count == 0)
             {
                 text.AppendLine(" />");
@@ -206,13 +244,19 @@ public static class FormMarkup
             }
 
             text.AppendLine(">");
+
             foreach (var childIndex in children)
             {
                 AppendControl(text, depth + 1, childIndex, controls, childrenByIndex, visiting);
             }
 
-            text.Append(' ', depth * IndentWidth).Append("</").Append(control.Type).AppendLine(">");
+            text
+                .Append(' ', depth * IndentWidth)
+                .Append("</")
+                .Append(control.Type)
+                .AppendLine(">");
         }
+
         finally
         {
             visiting.Remove(index);
@@ -226,16 +270,16 @@ public static class FormMarkup
     /// back, and the parser recovers the kind from the spelling rather than from a schema it does
     /// not have.
     /// </summary>
-    private static void AppendAttribute(StringBuilder text, PropertySpec property)
-    {
-        text.Append(' ').Append(property.Path).Append('=').Append(Quoted(property.Kind switch
-        {
-            PropertyValueKind.Colour when int.TryParse(
-                property.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ole)
-                => SpellColour(ole),
-            _ => property.Value,
-        }));
-    }
+    private static void AppendAttribute(StringBuilder text, PropertySpec property) =>
+        text
+            .Append(' ')
+            .Append(property.Path)
+            .Append('=')
+            .Append(Quoted(property.Kind switch
+                {
+                    PropertyValueKind.Colour when int.TryParse(property.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ole) => SpellColour(ole),
+                    _ => property.Value
+                }));
 
     /// <summary>The bit that turns an OLE_COLOR from a colour into a question for the system.</summary>
     private const int SystemColourBit = unchecked((int)0x80000000);
@@ -253,19 +297,43 @@ public static class FormMarkup
     /// </summary>
     public static readonly IReadOnlyList<(int Index, string Name)> SystemColourNames =
     [
-        (0, "Scroll Bars"), (1, "Desktop"), (2, "Active Title Bar"), (3, "Inactive Title Bar"),
-        (4, "Menu Bar"), (5, "Window Background"), (6, "Window Frame"), (7, "Menu Text"),
-        (8, "Window Text"), (9, "Active Title Bar Text"), (10, "Active Border"),
-        (11, "Inactive Border"), (12, "Application Workspace"), (13, "Highlight"),
-        (14, "Highlight Text"), (15, "Button Face"), (16, "Button Shadow"), (17, "Disabled Text"),
-        (18, "Button Text"), (19, "Inactive Title Bar Text"), (20, "Button Highlight"),
-        (21, "Button Dark Shadow"), (22, "Button Light Shadow"), (23, "Tooltip Text"),
-        (24, "Tooltip"), (26, "Hot-Tracked Item"), (27, "Gradient Active Title Bar"),
-        (28, "Gradient Inactive Title Bar"), (29, "Menu Highlight"), (30, "Menu Bar Background"),
+        (0, "Scroll Bars"),
+        (1, "Desktop"),
+        (2, "Active Title Bar"),
+        (3, "Inactive Title Bar"),
+        (4, "Menu Bar"),
+        (5, "Window Background"),
+        (6, "Window Frame"),
+        (7, "Menu Text"),
+        (8, "Window Text"),
+        (9, "Active Title Bar Text"),
+        (10, "Active Border"),
+        (11, "Inactive Border"),
+        (12, "Application Workspace"),
+        (13, "Highlight"),
+        (14, "Highlight Text"),
+        (15, "Button Face"),
+        (16, "Button Shadow"),
+        (17, "Disabled Text"),
+        (18, "Button Text"),
+        (19, "Inactive Title Bar Text"),
+        (20, "Button Highlight"),
+        (21, "Button Dark Shadow"),
+        (22, "Button Light Shadow"),
+        (23, "Tooltip Text"),
+        (24, "Tooltip"),
+        (26, "Hot-Tracked Item"),
+        (27, "Gradient Active Title Bar"),
+        (28, "Gradient Inactive Title Bar"),
+        (29, "Menu Highlight"),
+        (30, "Menu Bar Background")
     ];
 
     /// <summary>A name as the document spells it: no spaces, no hyphens, so it is one bare token.</summary>
-    private static string Compact(string name) => name.Replace(" ", "").Replace("-", "");
+    private static string Compact(string name) =>
+        name
+            .Replace(" ", "")
+            .Replace("-", "");
 
     /// <summary>
     /// A colour as the document spells one: `#rrggbb` for a literal, and a NAME for a system
@@ -289,6 +357,7 @@ public static class FormMarkup
         }
 
         var index = ole & 0xFF;
+
         foreach (var (known, name) in SystemColourNames)
         {
             if (known == index)
@@ -308,6 +377,7 @@ public static class FormMarkup
     public static int? ReadColourName(string spelled)
     {
         var wanted = Compact(spelled.Trim());
+
         foreach (var (index, name) in SystemColourNames)
         {
             if (string.Equals(Compact(name), wanted, StringComparison.OrdinalIgnoreCase))
@@ -327,12 +397,14 @@ public static class FormMarkup
     public static int? ReadColour(string spelled)
     {
         var text = spelled.Trim();
+
         if (text.Length < 4 || text[0] != '#')
         {
             return null;
         }
 
         var digits = text[1..];
+
         if (digits.Length == 3)
         {
             // #abc is #aabbcc, the shorthand every stylesheet takes.
@@ -348,9 +420,11 @@ public static class FormMarkup
     private static string Quoted(string value)
     {
         var needsEscape = false;
+
         for (var i = 0; i < value.Length; i++)
         {
             var ch = value[i];
+
             if (ch == '"' || ch < ' ' || ch == '\u007F' || (ch == '&' && i + 1 < value.Length && value[i + 1] == '#'))
             {
                 needsEscape = true;
@@ -365,21 +439,29 @@ public static class FormMarkup
 
         var builder = new StringBuilder(value.Length + 12);
         builder.Append('"');
+
         for (var i = 0; i < value.Length; i++)
         {
             var ch = value[i];
+
             if (ch == '"')
             {
                 builder.Append("\"\"");
             }
+
             else if (ch == '&' && i + 1 < value.Length && value[i + 1] == '#')
             {
                 builder.Append("&#38;");
             }
+
             else if (ch < ' ' || ch == '\u007F')
             {
-                builder.Append("&#").Append(((int)ch).ToString(CultureInfo.InvariantCulture)).Append(';');
+                builder
+                    .Append("&#")
+                    .Append(((int)ch).ToString(CultureInfo.InvariantCulture))
+                    .Append(';');
             }
+
             else
             {
                 builder.Append(ch);
@@ -408,12 +490,18 @@ public static class FormMarkup
         ArgumentNullException.ThrowIfNull(text);
 
         var findings = new List<FormMarkupFinding>();
-        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var lines = text
+            .Replace("\r\n", "\n")
+            .Split('\n');
         FormSpec? spec = null;
         List<int>? controlLines = null;
 
         // Bounded by the line count: every round either parses or retires one line (or one multi-line tag).
-        for (var attempt = 0; attempt <= lines.Length; attempt++)
+        for (
+            var attempt = 0;
+            attempt <= lines.Length;
+            attempt++
+        )
         {
             try
             {
@@ -422,9 +510,11 @@ public static class FormMarkup
                 controlLines = captured;
                 break;
             }
+
             catch (FormMarkupException refused)
             {
                 findings.Add(new FormMarkupFinding(refused.Line, refused.Reason, FormMarkupSeverity.Error));
+
                 if (refused.Line < 1 || refused.Line > lines.Length)
                 {
                     break;
@@ -433,6 +523,7 @@ public static class FormMarkup
                 var startIdx = refused.Line - 1;
                 var endIdx = Math.Clamp(Math.Max(refused.Line, refused.EndLine) - 1, startIdx, lines.Length - 1);
                 var anyNonEmpty = false;
+
                 for (var idx = startIdx; idx <= endIdx; idx++)
                 {
                     if (lines[idx].Length > 0)
@@ -459,10 +550,18 @@ public static class FormMarkup
 
                 var stopCascade = IsFormOpenLine(lines[startIdx])
                     || refused.Reason.Contains("never close", StringComparison.Ordinal)
-                    || refused.Reason.Contains("one Form per document; nothing follows </Form>", StringComparison.Ordinal);
-                if (!stopCascade && string.Equals(refused.Reason, "the document opens with a <Form> tag", StringComparison.Ordinal))
+                    || refused.Reason.Contains(
+                        "one Form per document; nothing follows </Form>",
+                        StringComparison.Ordinal
+                    );
+
+                if (
+                    !stopCascade
+                    && string.Equals(refused.Reason, "the document opens with a <Form> tag", StringComparison.Ordinal)
+                )
                 {
                     var hasFormAhead = false;
+
                     for (var idx = endIdx + 1; idx < lines.Length; idx++)
                     {
                         if (IsFormOpenLine(lines[idx]))
@@ -494,6 +593,7 @@ public static class FormMarkup
 
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { spec.Name };
         var takenScoped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         for (var index = 0; index < spec.Controls.Count; index++)
         {
             var control = spec.Controls[index];
@@ -504,19 +604,31 @@ public static class FormMarkup
             var added = isScopedChild
                 ? takenScoped.Add($"{control.Parent ?? string.Empty}\0{control.Name}")
                 : taken.Add(control.Name);
+
             if (!added)
             {
-                findings.Add(new FormMarkupFinding(controlLine,
-                    $"the name '{control.Name}' is already taken on this form", FormMarkupSeverity.Error));
+                findings.Add(
+                    new FormMarkupFinding(
+                        controlLine,
+                        $"the name '{control.Name}' is already taken on this form",
+                        FormMarkupSeverity.Error
+                    )
+                );
             }
 
-            if (!string.Equals(control.Type, "Page", StringComparison.OrdinalIgnoreCase)
+            if (
+                !string.Equals(control.Type, "Page", StringComparison.OrdinalIgnoreCase)
                 && !ToolboxTypes.Contains(control.Type)
-                && !control.Properties.Any(p => string.Equals(p.Path, "ProgId", StringComparison.OrdinalIgnoreCase)))
+                && !control.Properties.Any(p => string.Equals(p.Path, "ProgId", StringComparison.OrdinalIgnoreCase))
+            )
             {
-                findings.Add(new FormMarkupFinding(controlLine,
-                    $"'{control.Type}' is not a toolbox kind and no ProgId line names one, so an apply would skip it",
-                    FormMarkupSeverity.Warning));
+                findings.Add(
+                    new FormMarkupFinding(
+                        controlLine,
+                        $"'{control.Type}' is not a toolbox kind and no ProgId line names one, so an apply would skip it",
+                        FormMarkupSeverity.Warning
+                    )
+                );
             }
         }
 
@@ -528,16 +640,15 @@ public static class FormMarkup
     /// first, then letters, digits and underscores, up to forty characters.
     /// </summary>
     public static bool IsIdentifier(string name) =>
-        name.Length is > 0 and <= 40
-        && char.IsLetter(name[0])
-        && name.All(letter => char.IsLetterOrDigit(letter) || letter == '_');
+        name.Length is > 0
+            and <= 40 && char.IsLetter(name[0]) && name.All(letter => char.IsLetterOrDigit(letter) || letter == '_');
 
     /// <summary>The toolbox spellings the dialect commits to - the same set the printer
     /// writes and an apply resolves without a ProgId line.</summary>
     private static readonly HashSet<string> ToolboxTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Label", "TextBox", "ComboBox", "ListBox", "CheckBox", "OptionButton", "ToggleButton",
-        "Frame", "CommandButton", "TabStrip", "MultiPage", "Page", "Tab", "ScrollBar", "SpinButton", "Image",
+        "Label", "TextBox", "ComboBox", "ListBox", "CheckBox", "OptionButton", "ToggleButton", "Frame", "CommandButton",
+        "TabStrip", "MultiPage", "Page", "Tab", "ScrollBar", "SpinButton", "Image"
     };
 
     /// <summary>
@@ -551,6 +662,7 @@ public static class FormMarkup
         ArgumentNullException.ThrowIfNull(text);
 
         var tags = ScanTags(text);
+
         if (tags.Count == 0)
         {
             throw new FormMarkupException(1, "the document is empty; it opens with a <Form> tag");
@@ -578,10 +690,14 @@ public static class FormMarkup
                 }
 
                 var open = stack[^1];
+
                 if (!string.Equals(open.Type, tag.Name, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new FormMarkupException(
-                        tag.Line, $"</{tag.Name}> closes a <{open.Type}>; tags nest, they do not overlap", tag.EndLine);
+                        tag.Line,
+                        $"</{tag.Name}> closes a <{open.Type}>; tags nest, they do not overlap",
+                        tag.EndLine
+                    );
                 }
 
                 stack.RemoveAt(stack.Count - 1);
@@ -596,19 +712,35 @@ public static class FormMarkup
                     throw new FormMarkupException(tag.Line, "the document opens with a <Form> tag", tag.EndLine);
                 }
 
-                (string FormName, string? Caption, double? Left, double? Top, double? Width, double? Height, List<PropertySpec> Properties) formAttrs;
+                (
+                    string FormName,
+                    string? Caption,
+                    double? Left,
+                    double? Top,
+                    double? Width,
+                    double? Height,
+                    List<PropertySpec> Properties
+                ) formAttrs;
+
                 try
                 {
                     formAttrs = ReadAttributes(tag, isForm: true);
                 }
+
                 catch (FormMarkupException ex) when (ex.EndLine < tag.EndLine)
                 {
                     throw new FormMarkupException(ex.Line, ex.Reason, tag.EndLine);
                 }
 
                 built = new FormSpec(
-                    formAttrs.FormName, formAttrs.Caption, formAttrs.Width, formAttrs.Height,
-                    formAttrs.Properties, controls);
+                    formAttrs.FormName,
+                    formAttrs.Caption,
+                    formAttrs.Width,
+                    formAttrs.Height,
+                    formAttrs.Properties,
+                    controls
+                );
+
                 if (tag.SelfCloses)
                 {
                     closed = true;
@@ -627,19 +759,39 @@ public static class FormMarkup
             var owner = stack[^1];
             RefuseBadContainment(owner.Type, tag.Name, tag.Line, tag.EndLine);
 
-            (string Name, string? Caption, double? Left, double? Top, double? Width, double? Height, List<PropertySpec> Properties) ctrlAttrs;
+            (
+                string Name,
+                string? Caption,
+                double? Left,
+                double? Top,
+                double? Width,
+                double? Height,
+                List<PropertySpec> Properties
+            ) ctrlAttrs;
+
             try
             {
                 ctrlAttrs = ReadAttributes(tag, isForm: false);
             }
+
             catch (FormMarkupException ex) when (ex.EndLine < tag.EndLine)
             {
                 throw new FormMarkupException(ex.Line, ex.Reason, tag.EndLine);
             }
 
-            controls.Add(new ControlSpec(
-                tag.Name, ctrlAttrs.Name, ctrlAttrs.Caption, ctrlAttrs.Left, ctrlAttrs.Top,
-                ctrlAttrs.Width, ctrlAttrs.Height, stack.Count == 1 ? null : owner.Name, ctrlAttrs.Properties));
+            controls.Add(
+                new ControlSpec(
+                    tag.Name,
+                    ctrlAttrs.Name,
+                    ctrlAttrs.Caption,
+                    ctrlAttrs.Left,
+                    ctrlAttrs.Top,
+                    ctrlAttrs.Width,
+                    ctrlAttrs.Height,
+                    stack.Count == 1 ? null : owner.Name,
+                    ctrlAttrs.Properties
+                )
+            );
             controlLines?.Add(tag.Line);
 
             if (!tag.SelfCloses)
@@ -655,8 +807,7 @@ public static class FormMarkup
 
         if (stack.Count > 0)
         {
-            throw new FormMarkupException(
-                stack[^1].Line, $"<{stack[^1].Type}> is never closed");
+            throw new FormMarkupException(stack[^1].Line, $"<{stack[^1].Type}> is never closed");
         }
 
         return built;
@@ -669,38 +820,51 @@ public static class FormMarkup
     /// </summary>
     private static void RefuseBadContainment(string ownerType, string childType, int line, int endLine)
     {
-        if (string.Equals(ownerType, "MultiPage", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(childType, "Page", StringComparison.OrdinalIgnoreCase))
+        if (
+            string.Equals(ownerType, "MultiPage", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(childType, "Page", StringComparison.OrdinalIgnoreCase)
+        )
         {
             throw new FormMarkupException(line, "a MultiPage holds Pages; controls go on a Page", endLine);
         }
 
         // A TabStrip holds TABS and nothing else: what sits over its face belongs to the form,
         // because MSForms draws a strip over one set of controls and swaps them in code.
-        if (string.Equals(ownerType, "TabStrip", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(childType, "Tab", StringComparison.OrdinalIgnoreCase))
+        if (
+            string.Equals(ownerType, "TabStrip", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(childType, "Tab", StringComparison.OrdinalIgnoreCase)
+        )
         {
             throw new FormMarkupException(
-                line, "a TabStrip holds Tabs; a control over its face belongs to the form", endLine);
+                line,
+                "a TabStrip holds Tabs; a control over its face belongs to the form",
+                endLine
+            );
         }
 
-        if (string.Equals(childType, "Tab", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(ownerType, "TabStrip", StringComparison.OrdinalIgnoreCase))
+        if (
+            string.Equals(childType, "Tab", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(ownerType, "TabStrip", StringComparison.OrdinalIgnoreCase)
+        )
         {
             throw new FormMarkupException(line, "a Tab sits under a TabStrip", endLine);
         }
 
-        if (string.Equals(childType, "Page", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(ownerType, "MultiPage", StringComparison.OrdinalIgnoreCase))
+        if (
+            string.Equals(childType, "Page", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(ownerType, "MultiPage", StringComparison.OrdinalIgnoreCase)
+        )
         {
             throw new FormMarkupException(line, "a Page sits under a MultiPage", endLine);
         }
 
-        if (!string.Equals(ownerType, "Form", StringComparison.OrdinalIgnoreCase)
-            && !Containers.Contains(ownerType))
+        if (!string.Equals(ownerType, "Form", StringComparison.OrdinalIgnoreCase) && !Containers.Contains(ownerType))
         {
             throw new FormMarkupException(
-                line, $"a {ownerType} holds no controls; only Frame, MultiPage, Page and TabStrip contain", endLine);
+                line,
+                $"a {ownerType} holds no controls; only Frame, MultiPage, Page and TabStrip contain",
+                endLine
+            );
         }
     }
 
@@ -708,8 +872,15 @@ public static class FormMarkup
     /// One element's attributes, split into the six the header owns and the rest, which are
     /// properties. `Name` is required and is the identity everything else keys on.
     /// </summary>
-    private static (string Name, string? Caption, double? Left, double? Top,
-        double? Width, double? Height, List<PropertySpec> Properties) ReadAttributes(Tag tag, bool isForm)
+    private static (
+        string Name,
+        string? Caption,
+        double? Left,
+        double? Top,
+        double? Width,
+        double? Height,
+        List<PropertySpec> Properties
+    ) ReadAttributes(Tag tag, bool isForm)
     {
         string? name = null;
         string? caption = null;
@@ -724,8 +895,7 @@ public static class FormMarkup
         {
             if (!seen.Add(attribute.Name))
             {
-                throw new FormMarkupException(
-                    attribute.Line, $"{attribute.Name} is set twice on this <{tag.Name}>");
+                throw new FormMarkupException(attribute.Line, $"{attribute.Name} is set twice on this <{tag.Name}>");
             }
 
             switch (attribute.Name.ToUpperInvariant())
@@ -737,21 +907,27 @@ public static class FormMarkup
                 case "NAME":
                     name = RequireQuoted(attribute);
                     continue;
+
                 case "CAPTION":
                     caption = RequireQuoted(attribute);
                     continue;
+
                 case "LEFT" when !isForm:
                     left = ReadNumber(attribute);
                     continue;
+
                 case "TOP" when !isForm:
                     top = ReadNumber(attribute);
                     continue;
+
                 case "WIDTH":
                     width = ReadNumber(attribute);
                     continue;
+
                 case "HEIGHT":
                     height = ReadNumber(attribute);
                     continue;
+
                 default:
                     properties.Add(ReadValue(attribute));
                     continue;
@@ -766,7 +942,9 @@ public static class FormMarkup
         if (!IsIdentifier(name))
         {
             throw new FormMarkupException(
-                tag.Line, $"{name} is not a name a control can take; letters, digits and _, not starting with a digit");
+                tag.Line,
+                $"{name} is not a name a control can take; letters, digits and _, not starting with a digit"
+            );
         }
 
         if ((left is null) != (top is null))
@@ -786,11 +964,13 @@ public static class FormMarkup
         attribute.Quoted
             ? attribute.Value
             : throw new FormMarkupException(
-                attribute.Line, $"{attribute.Name} is not a value: {attribute.Name} takes quoted text");
+                attribute.Line,
+                $"{attribute.Name} is not a value: {attribute.Name} takes quoted text"
+            );
 
     private static double ReadNumber(Attribute attribute) =>
         double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-        && double.IsFinite(value)
+            && double.IsFinite(value)
             ? value
             : throw new FormMarkupException(attribute.Line, $"{attribute.Name} takes a number");
 
@@ -801,11 +981,12 @@ public static class FormMarkup
     /// </summary>
     private static bool IsColourProperty(string name) =>
         name.EndsWith("Color", StringComparison.OrdinalIgnoreCase)
-        || name.EndsWith("Colour", StringComparison.OrdinalIgnoreCase);
+            || name.EndsWith("Colour", StringComparison.OrdinalIgnoreCase);
 
     private static PropertySpec ReadValue(Attribute attribute)
     {
         var spelled = attribute.Value;
+
         if (spelled.Length == 0)
         {
             return new PropertySpec(attribute.Name, string.Empty, PropertyValueKind.Text);
@@ -816,12 +997,15 @@ public static class FormMarkup
         // exact "True"/"False" spelling, and as Number when there is no surrounding whitespace.
         if (attribute.Quoted)
         {
-            if (string.Equals(spelled, "True", StringComparison.Ordinal)
-                || string.Equals(spelled, "False", StringComparison.Ordinal))
+            if (
+                string.Equals(spelled, "True", StringComparison.Ordinal)
+                || string.Equals(spelled, "False", StringComparison.Ordinal)
+            )
             {
                 return new PropertySpec(attribute.Name, spelled, PropertyValueKind.Flag);
             }
         }
+
         else if (bool.TryParse(spelled, out var flag))
         {
             return new PropertySpec(attribute.Name, flag ? "True" : "False", PropertyValueKind.Flag);
@@ -842,21 +1026,30 @@ public static class FormMarkup
         if (parseColour && spelled.StartsWith("&H", StringComparison.OrdinalIgnoreCase))
         {
             var digits = spelled.TrimEnd('&')[2..];
-            if (digits.Length is 0 or > 8
-                || !long.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hex))
+
+            if (
+                digits.Length is 0
+                    or > 8 || !long.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hex)
+            )
             {
                 throw new FormMarkupException(attribute.Line, $"{spelled} is not a &H hex number");
             }
 
             return new PropertySpec(
-                attribute.Name, ((int)(uint)hex).ToString(CultureInfo.InvariantCulture), PropertyValueKind.Colour);
+                attribute.Name,
+                ((int)(uint)hex).ToString(CultureInfo.InvariantCulture),
+                PropertyValueKind.Colour
+            );
         }
 
         const NumberStyles StrictFloat = NumberStyles.AllowLeadingSign
             | NumberStyles.AllowDecimalPoint
             | NumberStyles.AllowExponent;
-        if (double.TryParse(spelled, StrictFloat, CultureInfo.InvariantCulture, out var numeric)
-            && double.IsFinite(numeric))
+
+        if (
+            double.TryParse(spelled, StrictFloat, CultureInfo.InvariantCulture, out var numeric)
+            && double.IsFinite(numeric)
+        )
         {
             return new PropertySpec(attribute.Name, spelled, PropertyValueKind.Number);
         }
@@ -864,7 +1057,10 @@ public static class FormMarkup
         if (parseColour && ReadColourName(spelled) is { } named)
         {
             return new PropertySpec(
-                attribute.Name, named.ToString(CultureInfo.InvariantCulture), PropertyValueKind.Colour);
+                attribute.Name,
+                named.ToString(CultureInfo.InvariantCulture),
+                PropertyValueKind.Colour
+            );
         }
 
         return new PropertySpec(attribute.Name, spelled, PropertyValueKind.Text);
@@ -874,7 +1070,13 @@ public static class FormMarkup
 
     /// <summary>An element as the scanner found it. A close tag carries no attributes.</summary>
     private readonly record struct Tag(
-        string Name, bool IsClose, bool SelfCloses, List<Attribute> Attributes, int Line, int EndLine);
+        string Name,
+        bool IsClose,
+        bool SelfCloses,
+        List<Attribute> Attributes,
+        int Line,
+        int EndLine
+    );
 
     /// <summary>One attribute. `Quoted` is what tells TEXT from everything else, which is why the
     /// printer never quotes a number: the kind is recovered from the spelling.</summary>
@@ -894,6 +1096,7 @@ public static class FormMarkup
         while (at < text.Length)
         {
             var open = text.IndexOf('<', at);
+
             if (open < 0)
             {
                 RefuseStrayText(text, at, text.Length, ref line);
@@ -902,9 +1105,14 @@ public static class FormMarkup
 
             RefuseStrayText(text, at, open, ref line);
 
-            if (text.AsSpan(open).StartsWith("<!--"))
+            if (
+                text
+                    .AsSpan(open)
+                    .StartsWith("<!--")
+            )
             {
                 var end = text.IndexOf("-->", open + 4, StringComparison.Ordinal);
+
                 if (end < 0)
                 {
                     throw new FormMarkupException(line, "a comment opens and never closes");
@@ -927,9 +1135,11 @@ public static class FormMarkup
             var inQuotes = false;
             var cursor = open + 1;
             var closedTag = false;
+
             while (cursor < text.Length)
             {
                 var character = text[cursor];
+
                 if (character == '\n')
                 {
                     line++;
@@ -947,6 +1157,7 @@ public static class FormMarkup
 
                     inQuotes = !inQuotes;
                 }
+
                 else if (character == '>' && !inQuotes)
                 {
                     closedTag = true;
@@ -967,10 +1178,12 @@ public static class FormMarkup
             {
                 tags.Add(ReadTag(body.ToString(), tagLine, line));
             }
+
             catch (FormMarkupException ex) when (ex.EndLine < line)
             {
                 throw new FormMarkupException(ex.Line, ex.Reason, line);
             }
+
             at = cursor;
         }
 
@@ -985,10 +1198,13 @@ public static class FormMarkup
             {
                 line++;
             }
+
             else if (!char.IsWhiteSpace(text[i]))
             {
                 throw new FormMarkupException(
-                    line, "text between tags says nothing here; a value belongs in an attribute");
+                    line,
+                    "text between tags says nothing here; a value belongs in an attribute"
+                );
             }
         }
     }
@@ -997,30 +1213,35 @@ public static class FormMarkup
     private static Tag ReadTag(string body, int line, int endLine)
     {
         var trimmed = body.Trim();
+
         if (trimmed.Length == 0)
         {
             throw new FormMarkupException(line, "an empty tag names nothing");
         }
 
         var isClose = trimmed[0] == '/';
+
         if (isClose)
         {
             trimmed = trimmed[1..].Trim();
         }
 
         var selfCloses = !isClose && trimmed.EndsWith('/');
+
         if (selfCloses)
         {
             trimmed = trimmed[..^1].TrimEnd();
         }
 
         var nameEnd = 0;
+
         while (nameEnd < trimmed.Length && !char.IsWhiteSpace(trimmed[nameEnd]))
         {
             nameEnd++;
         }
 
         var name = trimmed[..nameEnd];
+
         if (name.Length == 0 || !IsIdentifier(name))
         {
             throw new FormMarkupException(line, $"<{trimmed}> does not open with a control kind");
@@ -1028,6 +1249,7 @@ public static class FormMarkup
 
         var attributes = new List<Attribute>();
         var rest = trimmed[nameEnd..];
+
         if (isClose)
         {
             if (rest.Trim().Length > 0)
@@ -1039,6 +1261,7 @@ public static class FormMarkup
         }
 
         var at = 0;
+
         while (at < rest.Length)
         {
             while (at < rest.Length && char.IsWhiteSpace(rest[at]))
@@ -1052,12 +1275,14 @@ public static class FormMarkup
             }
 
             var start = at;
+
             while (at < rest.Length && (char.IsLetterOrDigit(rest[at]) || rest[at] == '_' || rest[at] == '.'))
             {
                 at++;
             }
 
             var attributeName = rest[start..at];
+
             if (attributeName.Length == 0)
             {
                 throw new FormMarkupException(line, $"{rest[at..].Trim()} is not an attribute");
@@ -1074,6 +1299,7 @@ public static class FormMarkup
             }
 
             at++;
+
             while (at < rest.Length && char.IsWhiteSpace(rest[at]))
             {
                 at++;
@@ -1089,6 +1315,7 @@ public static class FormMarkup
                 at++;
                 var value = new StringBuilder();
                 var done = false;
+
                 while (at < rest.Length)
                 {
                     if (rest[at] == '"')
@@ -1129,6 +1356,7 @@ public static class FormMarkup
             }
 
             var bareStart = at;
+
             while (at < rest.Length && !char.IsWhiteSpace(rest[at]))
             {
                 at++;
@@ -1147,13 +1375,19 @@ public static class FormMarkup
 
         var pos = start + 2;
         var isHex = pos < text.Length && (text[pos] == 'x' || text[pos] == 'X');
+
         if (isHex)
         {
             pos++;
         }
 
         var digitsStart = pos;
-        while (pos < text.Length && pos - digitsStart < 7 && (isHex ? Uri.IsHexDigit(text[pos]) : char.IsAsciiDigit(text[pos])))
+
+        while (
+            pos < text.Length
+            && pos - digitsStart < 7
+            && (isHex ? Uri.IsHexDigit(text[pos]) : char.IsAsciiDigit(text[pos]))
+        )
         {
             pos++;
         }
@@ -1165,10 +1399,13 @@ public static class FormMarkup
 
         var span = text.AsSpan(digitsStart, pos - digitsStart);
         var style = isHex ? NumberStyles.HexNumber : NumberStyles.None;
-        if (!int.TryParse(span, style, CultureInfo.InvariantCulture, out var codePoint)
+
+        if (
+            !int.TryParse(span, style, CultureInfo.InvariantCulture, out var codePoint)
             || codePoint < 0
             || codePoint > 0x10FFFF
-            || (codePoint >= 0xD800 && codePoint <= 0xDFFF))
+            || (codePoint >= 0xD800 && codePoint <= 0xDFFF)
+        )
         {
             return false;
         }
@@ -1187,7 +1424,8 @@ public sealed record FormSpec(
     double? Width,
     double? Height,
     IReadOnlyList<PropertySpec> Properties,
-    IReadOnlyList<ControlSpec> Controls);
+    IReadOnlyList<ControlSpec> Controls
+);
 
 public sealed record ControlSpec(
     string Type,
@@ -1198,7 +1436,8 @@ public sealed record ControlSpec(
     double? Width,
     double? Height,
     string? Parent,
-    IReadOnlyList<PropertySpec> Properties);
+    IReadOnlyList<PropertySpec> Properties
+);
 
 /// <summary>One `Path = value` line. The kind survives so the apply side writes the type the
 /// developer spelled rather than re-guessing it.</summary>
@@ -1213,13 +1452,14 @@ public enum PropertyValueKind
     /// <summary>A colour: carried as the decimal the model stores, spelled `#rrggbb` - or the
     /// VBA hex where the value is a system colour, which has no honest `#`. It applies as a
     /// number like any other; the kind exists so the PRINTER knows to spell it.</summary>
-    Colour,
+    Colour
 }
 
 /// <summary>A refusal with the line that earned it. Parsing is all-or-nothing, so an apply
 /// built on it can promise that a document with an error changes nothing.</summary>
-public sealed class FormMarkupException(int line, string message, int endLine = 0)
-    : Exception($"line {line}: {message}")
+public sealed class FormMarkupException(int line, string message, int endLine = 0) : Exception(
+    $"line {line}: {message}"
+)
 {
     public int Line { get; } = line;
 
@@ -1238,5 +1478,5 @@ public sealed record FormMarkupFinding(int Line, string Message, FormMarkupSever
 public enum FormMarkupSeverity
 {
     Error,
-    Warning,
+    Warning
 }

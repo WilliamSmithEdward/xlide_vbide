@@ -92,8 +92,12 @@ function formatFullSignature(sym: ExplorerProcedure, face?: string | null): stri
     return sym.detail ? `${sym.name} = ${sym.detail}` : sym.name;
   }
   const vis = sym.visibility ? `${sym.visibility} ` : "";
-  const isCallable = sym.kind === "Sub" || sym.kind === "Function" || sym.kind === "Event"
-    || sym.kind === "Declare" || sym.kind.startsWith("Property ");
+  const isCallable =
+    sym.kind === "Sub" ||
+    sym.kind === "Function" ||
+    sym.kind === "Event" ||
+    sym.kind === "Declare" ||
+    sym.kind.startsWith("Property ");
   if (isCallable) {
     const params = (sym.children ?? [])
       .filter((child) => child.kind === "Parameter")
@@ -130,9 +134,13 @@ function formatParamSignature(param: ExplorerProcedure): string {
   const modifiers = detail.slice(0, splitAt).trim();
   const tail = detail.slice(splitAt).trim();
   const parts: string[] = [];
-  if (modifiers) { parts.push(modifiers); }
+  if (modifiers) {
+    parts.push(modifiers);
+  }
   parts.push(param.name);
-  if (tail) { parts.push(tail); }
+  if (tail) {
+    parts.push(tail);
+  }
   return parts.join(" ");
 }
 
@@ -264,6 +272,7 @@ export class OutlinePane {
     expandAll.type = "button";
     expandAll.id = "outline-expand-all";
     expandAll.className = "outline-icon-btn";
+    expandAll.dataset.sf = "@icon-btn";
     expandAll.title = uiT("ui.vbide.outline.expandAll");
     expandAll.setAttribute("aria-label", uiT("ui.vbide.outline.expandAll"));
     expandAll.innerHTML = '<span class="codicon codicon-expand-all" aria-hidden="true"></span>';
@@ -273,6 +282,7 @@ export class OutlinePane {
     collapseAll.type = "button";
     collapseAll.id = "outline-collapse-all";
     collapseAll.className = "outline-icon-btn";
+    collapseAll.dataset.sf = "@icon-btn";
     collapseAll.title = uiT("ui.vbide.outline.collapseAll");
     collapseAll.setAttribute("aria-label", uiT("ui.vbide.outline.collapseAll"));
     collapseAll.innerHTML = '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
@@ -281,6 +291,7 @@ export class OutlinePane {
     const modLabel = document.createElement("span");
     modLabel.id = "outline-module";
     modLabel.className = "outline-module";
+    modLabel.dataset.sf = "@summary";
     this.moduleLabel = modLabel;
 
     this.actions.append(sort, filter, expandAll, collapseAll, modLabel);
@@ -307,7 +318,12 @@ export class OutlinePane {
       }
       const line = Number(row.dataset.outlineLine);
       if (this.moduleName && Number.isFinite(line) && line > 0) {
-        this.handlers.navigate(this.moduleName, line, this.projectName ?? undefined, this.moduleFace ?? undefined);
+        this.handlers.navigate(
+          this.moduleName,
+          line,
+          this.projectName ?? undefined,
+          this.moduleFace ?? undefined,
+        );
       }
     });
 
@@ -340,17 +356,26 @@ export class OutlinePane {
           label: uiT("ui.vbide.common.goTo"),
           run: () => {
             if (this.moduleName) {
-              this.handlers.navigate(this.moduleName, sym.line, this.projectName ?? undefined, this.moduleFace ?? undefined);
+              this.handlers.navigate(
+                this.moduleName,
+                sym.line,
+                this.projectName ?? undefined,
+                this.moduleFace ?? undefined,
+              );
             }
           },
         },
         {
           label: uiT("ui.vbide.common.copyName"),
-          run: () => { void navigator.clipboard?.writeText(sym.name).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(sym.name).catch(() => {});
+          },
         },
         {
           label: uiT("ui.vbide.common.copySignature"),
-          run: () => { void navigator.clipboard?.writeText(fullSig).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(fullSig).catch(() => {});
+          },
         },
         {},
       ];
@@ -387,7 +412,10 @@ export class OutlinePane {
     }
     this.lastOutlineSig = nextSig;
 
-    const moduleChanged = moduleName !== this.moduleName || projectName !== this.projectName || nextFace !== this.moduleFace;
+    const moduleChanged =
+      moduleName !== this.moduleName ||
+      projectName !== this.projectName ||
+      nextFace !== this.moduleFace;
     this.moduleName = moduleName;
     this.projectName = projectName;
     this.moduleFace = nextFace;
@@ -423,9 +451,8 @@ export class OutlinePane {
 
     const match = this.caretLine > 0 ? this.findSymbolAtLine(this.caretLine) : null;
     this.activeKey = match?.childKey ?? match?.topKey ?? null;
-    this.autoExpandedKey = currentSettings().outlineAutoExpand && match && match.hasChildren
-      ? match.topKey
-      : null;
+    this.autoExpandedKey =
+      currentSettings().outlineAutoExpand && match && match.hasChildren ? match.topKey : null;
 
     this.moduleLabel.textContent = moduleName ?? "";
     this.render();
@@ -436,10 +463,20 @@ export class OutlinePane {
   }
 
   /** Updates cursor-follow highlight, auto-expansion, and lookahead scroll for the given 1-based line. */
-  setCaretLine(moduleName: string | null, projectName: string | null, line: number, face?: string | null): void {
-    if (!moduleName || moduleName !== this.moduleName
-      || (face !== undefined && (face ?? null) !== this.moduleFace)
-      || (projectName !== null && this.projectName !== null && projectName.toLowerCase() !== this.projectName.toLowerCase())) {
+  setCaretLine(
+    moduleName: string | null,
+    projectName: string | null,
+    line: number,
+    face?: string | null,
+  ): void {
+    if (
+      !moduleName ||
+      moduleName !== this.moduleName ||
+      (face !== undefined && (face ?? null) !== this.moduleFace) ||
+      (projectName !== null &&
+        this.projectName !== null &&
+        projectName.toLowerCase() !== this.projectName.toLowerCase())
+    ) {
       return;
     }
     if (line === this.caretLine) {
@@ -449,9 +486,8 @@ export class OutlinePane {
 
     const match = this.findSymbolAtLine(line);
     const nextActiveKey = match?.childKey ?? match?.topKey ?? null;
-    const nextAutoExpand = currentSettings().outlineAutoExpand && match && match.hasChildren
-      ? match.topKey
-      : null;
+    const nextAutoExpand =
+      currentSettings().outlineAutoExpand && match && match.hasChildren ? match.topKey : null;
 
     const expansionChanged = nextAutoExpand !== this.autoExpandedKey;
     const activeChanged = nextActiveKey !== this.activeKey;
@@ -530,7 +566,9 @@ export class OutlinePane {
     return this.manualExpanded.has(key) || this.autoExpandedKey === key;
   }
 
-  private findSymbolAtLine(line: number): { topKey: string; childKey: string | null; hasChildren: boolean } | null {
+  private findSymbolAtLine(
+    line: number,
+  ): { topKey: string; childKey: string | null; hasChildren: boolean } | null {
     if (line <= 0) {
       return null;
     }
@@ -565,9 +603,11 @@ export class OutlinePane {
   }
 
   private matchesOwn(sym: ExplorerProcedure, needle: string): boolean {
-    return sym.name.toLowerCase().includes(needle)
-      || sym.kind.toLowerCase().includes(needle)
-      || (sym.detail ?? "").toLowerCase().includes(needle);
+    return (
+      sym.name.toLowerCase().includes(needle) ||
+      sym.kind.toLowerCase().includes(needle) ||
+      (sym.detail ?? "").toLowerCase().includes(needle)
+    );
   }
 
   private matchesFilter(sym: ExplorerProcedure, needle: string): boolean {
@@ -582,9 +622,10 @@ export class OutlinePane {
 
   private render(): void {
     const scrollTop = this.list.scrollTop;
-    const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
-      ? document.activeElement.closest<HTMLElement>(".outline-row")
-      : null;
+    const active =
+      document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
+        ? document.activeElement.closest<HTMLElement>(".outline-row")
+        : null;
     const focusedKey = active?.dataset.outlineKey ?? null;
     this.list.textContent = "";
 
@@ -604,7 +645,9 @@ export class OutlinePane {
     const ordered = orderMembers(this.symbols, this.sort)
       .map((sym) => indexBySym.get(sym)!)
       .filter(Boolean);
-    const visible = needle ? ordered.filter((item) => this.matchesFilter(item.sym, needle)) : ordered;
+    const visible = needle
+      ? ordered.filter((item) => this.matchesFilter(item.sym, needle))
+      : ordered;
 
     this.moduleLabel.textContent = needle
       ? `${visible.length}/${this.symbols.length}`
@@ -632,9 +675,10 @@ export class OutlinePane {
 
       if (expanded) {
         const parentMatched = filtering && this.matchesOwn(sym, needle);
-        const shownChildren = filtering && !parentMatched
-          ? children.filter((child) => this.matchesFilter(child.sym, needle))
-          : children;
+        const shownChildren =
+          filtering && !parentMatched
+            ? children.filter((child) => this.matchesFilter(child.sym, needle))
+            : children;
         for (const child of shownChildren) {
           frag.appendChild(this.makeRow(child.sym, child.key, 1, false, false, key));
         }
@@ -644,7 +688,9 @@ export class OutlinePane {
     this.list.appendChild(frag);
     this.list.scrollTop = scrollTop;
     if (focusedKey !== null) {
-      this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
+      this.list
+        .querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(focusedKey)}"]`)
+        ?.focus({ preventScroll: true });
     }
   }
 
@@ -659,7 +705,9 @@ export class OutlinePane {
     const row = document.createElement("button");
     row.type = "button";
     const isCurrent = this.activeKey === key;
-    row.className = "outline-row" + (depth > 0 ? " outline-child" : "") + (isCurrent ? " current" : "");
+    row.className =
+      "outline-row" + (depth > 0 ? " outline-child" : "") + (isCurrent ? " current" : "");
+    row.dataset.sf = "xl-outline-row";
     row.setAttribute("role", "treeitem");
     row.dataset.outlineKey = key;
     row.dataset.outlineLine = String(sym.line);
@@ -698,7 +746,9 @@ export class OutlinePane {
   private toggleExpand(key: string): void {
     const filtering = this.filter.length > 0;
     if (filtering) {
-      const visibleCount = this.list.querySelectorAll<HTMLElement>('.outline-row:not(.outline-child)').length;
+      const visibleCount = this.list.querySelectorAll<HTMLElement>(
+        ".outline-row:not(.outline-child)",
+      ).length;
       const currentlyExpanded = this.isExpanded(key, true, visibleCount <= 200);
       if (currentlyExpanded) {
         this.filterCollapsed.add(key);
@@ -746,11 +796,12 @@ export class OutlinePane {
     const topEl = this.list.querySelector<HTMLElement>(
       `.outline-row[data-outline-key="${CSS.escape(topKey)}"]`,
     );
-    const activeEl = activeKey === topKey
-      ? topEl
-      : this.list.querySelector<HTMLElement>(
-        `.outline-row[data-outline-key="${CSS.escape(activeKey)}"]`,
-      );
+    const activeEl =
+      activeKey === topKey
+        ? topEl
+        : this.list.querySelector<HTMLElement>(
+            `.outline-row[data-outline-key="${CSS.escape(activeKey)}"]`,
+          );
     const target = activeEl ?? topEl;
     if (!target) {
       return;
@@ -780,11 +831,12 @@ export class OutlinePane {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    const active = document.activeElement instanceof HTMLElement
-      && document.activeElement.classList.contains("outline-row")
-      && this.list.contains(document.activeElement)
-      ? document.activeElement
-      : null;
+    const active =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.classList.contains("outline-row") &&
+      this.list.contains(document.activeElement)
+        ? document.activeElement
+        : null;
 
     if (event.key === "Escape") {
       event.preventDefault();
@@ -792,8 +844,12 @@ export class OutlinePane {
       return;
     }
 
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && active
-      && !(window.getSelection()?.toString().length)) {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      event.key.toLowerCase() === "c" &&
+      active &&
+      !window.getSelection()?.toString().length
+    ) {
       const key = active.dataset.outlineKey;
       const sym = key ? this.symbolByKey.get(key) : undefined;
       if (sym) {
@@ -829,7 +885,9 @@ export class OutlinePane {
       if (key && active.getAttribute("aria-expanded") === "false") {
         event.preventDefault();
         this.toggleExpand(key);
-        this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(key)}"]`)?.focus();
+        this.list
+          .querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(key)}"]`)
+          ?.focus();
       } else if (active.getAttribute("aria-expanded") === "true") {
         const next = active.nextElementSibling;
         if (next instanceof HTMLElement && next.classList.contains("outline-child")) {
@@ -842,10 +900,16 @@ export class OutlinePane {
       if (key && active.getAttribute("aria-expanded") === "true") {
         event.preventDefault();
         this.toggleExpand(key);
-        this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(key)}"]`)?.focus();
+        this.list
+          .querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(key)}"]`)
+          ?.focus();
       } else if (active.dataset.outlineParent) {
         event.preventDefault();
-        this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(active.dataset.outlineParent)}"]`)?.focus();
+        this.list
+          .querySelector<HTMLElement>(
+            `.outline-row[data-outline-key="${CSS.escape(active.dataset.outlineParent)}"]`,
+          )
+          ?.focus();
       }
     }
   }
@@ -853,10 +917,14 @@ export class OutlinePane {
 
 function shortKind(kind: string): string {
   switch (kind) {
-    case "Property Get": return "Get";
-    case "Property Let": return "Let";
-    case "Property Set": return "Set";
-    default: return kind;
+    case "Property Get":
+      return "Get";
+    case "Property Let":
+      return "Let";
+    case "Property Set":
+      return "Set";
+    default:
+      return kind;
   }
 }
 

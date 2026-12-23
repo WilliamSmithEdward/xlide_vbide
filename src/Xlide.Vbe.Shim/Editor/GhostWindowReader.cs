@@ -31,7 +31,6 @@ internal abstract class GhostWindowReader : IDisposable
 
     /// <summary>The log prefix, so a locals line and a watch line stay tellable apart.</summary>
     private readonly string _who;
-
     private ComHandle<IUIAutomation>? _automation;
     private ComHandle<IUIAutomationElement>? _element;
     private nint _condition;
@@ -65,7 +64,8 @@ internal abstract class GhostWindowReader : IDisposable
             0,
             Win32.ClassContextInProcessServer,
             in UiAutomationIds.Automation,
-            out var automation);
+            out var automation
+        );
 
         if (hr < 0 || automation == 0)
         {
@@ -74,6 +74,7 @@ internal abstract class GhostWindowReader : IDisposable
         }
 
         _automation = ComHandle<IUIAutomation>.Own(automation);
+
         if (_automation is null)
         {
             return false;
@@ -86,6 +87,7 @@ internal abstract class GhostWindowReader : IDisposable
         }
 
         _element = ComHandle<IUIAutomationElement>.Own(elementPointer);
+
         if (_element is null)
         {
             return false;
@@ -110,20 +112,23 @@ internal abstract class GhostWindowReader : IDisposable
         }
 
         _cacheRequest = ComHandle<IUIAutomationCacheRequest>.Own(requestPointer);
-        if (_cacheRequest is null
-            || _cacheRequest.Target.AddProperty(UiAutomationIds.ControlTypeProperty) < 0
-            || _cacheRequest.Target.AddProperty(UiAutomationIds.NameProperty) < 0
-            || _cacheRequest.Target.AddProperty(UiAutomationIds.NativeWindowHandleProperty) < 0
-            || _cacheRequest.Target.AddProperty(UiAutomationIds.RuntimeIdProperty) < 0
-            || _cacheRequest.Target.AddProperty(UiAutomationIds.ExpandCollapseStateProperty) < 0
-            // Without the pattern itself in the request, the cached state of an expanded row
-            // never read Expanded, though the live property did (measured 2026-10-17).
-            || _cacheRequest.Target.AddPattern(UiAutomationIds.ExpandCollapsePatternId) < 0
-            || _cacheRequest.Target.SetTreeScope(UiAutomationIds.Subtree) < 0
-            // The raw view, as the old walk's FindAll with a true condition saw it; the default
-            // filter is the control view, which can drop the panes the context box reads as.
-            || _cacheRequest.Target.SetTreeFilter(_condition) < 0
-            || _cacheRequest.Target.SetAutomationElementMode(UiAutomationIds.ElementModeNone) < 0)
+
+        if (
+            _cacheRequest is null
+                || _cacheRequest.Target.AddProperty(UiAutomationIds.ControlTypeProperty) < 0
+                || _cacheRequest.Target.AddProperty(UiAutomationIds.NameProperty) < 0
+                || _cacheRequest.Target.AddProperty(UiAutomationIds.NativeWindowHandleProperty) < 0
+                || _cacheRequest.Target.AddProperty(UiAutomationIds.RuntimeIdProperty) < 0
+                || _cacheRequest.Target.AddProperty(UiAutomationIds.ExpandCollapseStateProperty) < 0
+                // Without the pattern itself in the request, the cached state of an expanded row
+                // never read Expanded, though the live property did (measured 2026-10-17).
+                || _cacheRequest.Target.AddPattern(UiAutomationIds.ExpandCollapsePatternId) < 0
+                || _cacheRequest.Target.SetTreeScope(UiAutomationIds.Subtree) < 0
+                // The raw view, as the old walk's FindAll with a true condition saw it; the default
+                // filter is the control view, which can drop the panes the context box reads as.
+                || _cacheRequest.Target.SetTreeFilter(_condition) < 0
+                || _cacheRequest.Target.SetAutomationElementMode(UiAutomationIds.ElementModeNone) < 0
+        )
         {
             return false;
         }
@@ -136,17 +141,20 @@ internal abstract class GhostWindowReader : IDisposable
         }
 
         _liveRequest = ComHandle<IUIAutomationCacheRequest>.Own(livePointer);
-        if (_liveRequest is null
-            || _liveRequest.Target.SetAutomationElementMode(UiAutomationIds.ElementModeFull) < 0
-            || _liveRequest.Target.Clone(out var singlePointer) < 0 || singlePointer == 0)
+
+        if (
+            _liveRequest is null
+                || _liveRequest.Target.SetAutomationElementMode(UiAutomationIds.ElementModeFull) < 0
+                || _liveRequest.Target.Clone(out var singlePointer) < 0
+                || singlePointer == 0
+        )
         {
             return false;
         }
 
         // And one more for a single element at a time: a parent, or the next row.
         _elementRequest = ComHandle<IUIAutomationCacheRequest>.Own(singlePointer);
-        return _elementRequest is not null
-            && _elementRequest.Target.SetTreeScope(UiAutomationIds.ElementScope) >= 0;
+        return _elementRequest is not null && _elementRequest.Target.SetTreeScope(UiAutomationIds.ElementScope) >= 0;
     }
 
     /// <summary>A live request that fetches one element's properties, for the tree walker's *BuildCache calls.</summary>
@@ -156,27 +164,41 @@ internal abstract class GhostWindowReader : IDisposable
     protected static WalkedElement? Describe(nint pointer, int depth)
     {
         using var element = ComHandle<IUIAutomationElement>.Borrow(pointer);
+
         if (element is null) return null;
+
         var target = element.Target;
         var identity = target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
-            ? runtimeId.TakeRuntimeId() : null;
+            ? runtimeId.TakeRuntimeId()
+            : null;
         var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
-            ? kind.TakeInt32() : 0;
+            ? kind.TakeInt32()
+            : 0;
         return Describe(target, pointer, depth, identity, controlType);
     }
 
     private static WalkedElement? Describe(
-        IUIAutomationElement target, nint pointer, int depth, string? identity, int controlType)
+        IUIAutomationElement target,
+        nint pointer,
+        int depth,
+        string? identity,
+        int controlType
+    )
     {
-        if (target.GetCachedPropertyValue(UiAutomationIds.NameProperty, out var name) < 0 || name.TakeString() is not { } text)
+        if (
+            target.GetCachedPropertyValue(UiAutomationIds.NameProperty, out var name) < 0
+            || name.TakeString() is not { } text
+        )
         {
             return null;
         }
 
-        nint window = target.GetCachedPropertyValue(UiAutomationIds.NativeWindowHandleProperty, out var handle) >= 0
-            ? (nint)(uint)handle.TakeInt32() : 0;
+        var window = target.GetCachedPropertyValue(UiAutomationIds.NativeWindowHandleProperty, out var handle) >= 0
+            ? (nint)(uint)handle.TakeInt32()
+            : 0;
         var state = target.GetCachedPropertyValue(UiAutomationIds.ExpandCollapseStateProperty, out var expand) >= 0
-            ? expand.TakeInt32(-1) : -1;
+            ? expand.TakeInt32(-1)
+            : -1;
         return new WalkedElement(controlType, text, depth, window, identity, pointer, state);
     }
 
@@ -187,8 +209,14 @@ internal abstract class GhostWindowReader : IDisposable
     /// a live walk - and its expand state, or -1 when it has none.
     /// </summary>
     protected readonly record struct WalkedElement(
-        int ControlType, string Text, int Depth, nint Window,
-        string? Identity, nint Element, int State = -1);
+        int ControlType,
+        string Text,
+        int Depth,
+        nint Window,
+        string? Identity,
+        nint Element,
+        int State = -1
+    );
 
     /// <summary>
     /// One guarded walk over the window's accessible descendants, in document order: control
@@ -201,9 +229,14 @@ internal abstract class GhostWindowReader : IDisposable
     /// (LocalsReader).
     /// </summary>
     protected bool TryWalk(
-        Func<int, bool> wants, Action<WalkedElement> take, bool live = false, bool descendRows = true)
+        Func<int, bool> wants,
+        Action<WalkedElement> take,
+        bool live = false,
+        bool descendRows = true
+    )
     {
         var request = live ? _liveRequest : _cacheRequest;
+
         if (_element is null || request is null || Environment.TickCount64 < _retryAt)
         {
             return false;
@@ -222,6 +255,7 @@ internal abstract class GhostWindowReader : IDisposable
             }
 
             using var root = ComHandle<IUIAutomationElement>.Own(rootPointer);
+
             if (root is null)
             {
                 return false;
@@ -242,12 +276,19 @@ internal abstract class GhostWindowReader : IDisposable
             void Visit(IUIAutomationElement parent, int listDepth, int treeDepth)
             {
                 stage = $"children at depth {treeDepth}";
-                if (treeDepth > MaxDepth || listDepth > MaxDepth || parent.GetCachedChildren(out var arrayPointer) < 0 || arrayPointer == 0)
+
+                if (
+                    treeDepth > MaxDepth
+                    || listDepth > MaxDepth
+                    || parent.GetCachedChildren(out var arrayPointer) < 0
+                    || arrayPointer == 0
+                )
                 {
                     return;
                 }
 
                 using var array = ComHandle<IUIAutomationElementArray>.Own(arrayPointer);
+
                 if (array is null || array.Target.GetLength(out var count) < 0)
                 {
                     return;
@@ -260,17 +301,20 @@ internal abstract class GhostWindowReader : IDisposable
                     try
                     {
                         stage = $"element {i} of {count} at depth {treeDepth}";
+
                         if (array.Target.GetElement(i, out var childPointer) < 0 || childPointer == 0)
                         {
                             continue;
                         }
 
                         using var child = ComHandle<IUIAutomationElement>.Own(childPointer);
+
                         if (child is not null)
                         {
                             Offer(child, listDepth, treeDepth);
                         }
                     }
+
                     catch
                     {
                         poisoned++;
@@ -282,17 +326,21 @@ internal abstract class GhostWindowReader : IDisposable
             {
                 var target = element.Target;
                 var identity = target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
-                    ? runtimeId.TakeRuntimeId() : null;
+                    ? runtimeId.TakeRuntimeId()
+                    : null;
+
                 if (identity is not null && !visited.Add(identity))
                 {
                     return;
                 }
 
                 var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
-                    ? kind.TakeInt32() : 0;
+                    ? kind.TakeInt32()
+                    : 0;
                 var walked = controlType != 0 && wants(controlType)
                     ? Describe(target, element.Pointer, listDepth, identity, controlType)
                     : null;
+
                 if (walked is { } offered)
                 {
                     take(offered);
@@ -302,10 +350,14 @@ internal abstract class GhostWindowReader : IDisposable
                 {
                     Visit(target, listDepth, treeDepth + 1);
                 }
+
                 // A provider without the expand state keeps the old behaviour: descend, and let
                 // the runtime ids drop the copies.
-                else if (descendRows
-                    && (walked?.State ?? -1) is var state && (state == -1 || state == UiAutomationIds.Expanded))
+                else if (
+                    descendRows
+                    && (walked?.State ?? -1) is var state
+                    && (state == -1 || state == UiAutomationIds.Expanded)
+                )
                 {
                     Visit(target, listDepth + 1, treeDepth + 1);
                 }
@@ -324,6 +376,7 @@ internal abstract class GhostWindowReader : IDisposable
 
             return true;
         }
+
         catch (Exception ex)
         {
             // Backed off rather than stopped: this runs on every requested read, and a
@@ -331,6 +384,7 @@ internal abstract class GhostWindowReader : IDisposable
             // failure of a streak is logged in full and the rest wait out a pause quietly.
             _consecutiveFailures++;
             _retryAt = Environment.TickCount64 + 5000;
+
             if (_consecutiveFailures == 1)
             {
                 Log.Error($"{_who}: the read died at {stage}, backing off", ex);

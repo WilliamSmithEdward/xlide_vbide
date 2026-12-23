@@ -41,7 +41,10 @@ export interface MarkerRange {
  * A range with any width at all is returned untouched: the analysis meant it, and second-guessing
  * a real span is how a diagnostic ends up pointing somewhere its message does not.
  */
-export function widenIfEmpty(text: MarkerText, marker: MarkerRange): { endLine: number; endColumn: number } {
+export function widenIfEmpty(
+  text: MarkerText,
+  marker: MarkerRange,
+): { endLine: number; endColumn: number } {
   if (marker.startLine !== marker.endLine || marker.startColumn !== marker.endColumn) {
     return { endLine: marker.endLine, endColumn: marker.endColumn };
   }

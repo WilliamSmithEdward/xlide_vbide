@@ -27,10 +27,14 @@ check('the rule catalogue answers before initialize', () => {
 
 check('every rule carries its contract fields', () => {
     for (const rule of rules.rules) {
-        assert.ok(rule.key.length > 0 && rule.code.length > 0 && rule.title.length > 0,
-            `a rule is missing identity: ${JSON.stringify(rule)}`);
-        assert.ok(rule.severity.length > 0 && rule.category.length > 0 && rule.kind.length > 0,
-            `${rule.code} is missing classification`);
+        assert.ok(
+            rule.key.length > 0 && rule.code.length > 0 && rule.title.length > 0,
+            `a rule is missing identity: ${JSON.stringify(rule)}`,
+        );
+        assert.ok(
+            rule.severity.length > 0 && rule.category.length > 0 && rule.kind.length > 0,
+            `${rule.code} is missing classification`,
+        );
         assert.ok(typeof rule.compileEquivalent === 'boolean', `${rule.code} compileEquivalent`);
     }
 });
@@ -62,7 +66,12 @@ check('the default host is excel, with a model', () => {
 
 check('the inventory carries the core types', () => {
     const names = new Set(model.types.map((row) => row.name));
-    for (const wanted of ['Excel.Worksheet', 'Excel.Range', 'Excel.Workbook', 'Excel.Application']) {
+    for (const wanted of [
+        'Excel.Worksheet',
+        'Excel.Range',
+        'Excel.Workbook',
+        'Excel.Application',
+    ]) {
         assert.ok(names.has(wanted), `${wanted} is missing from the inventory`);
     }
 });
@@ -82,7 +91,10 @@ check('a bare name expands through the alias table', () => {
 check('members carry names, and Range is among them', () => {
     const names = worksheet.type.members.map((member) => member.name);
     assert.ok(names.every((name) => name.length > 0));
-    assert.ok(names.some((name) => name.toLowerCase() === 'range'), 'Worksheet.Range is missing');
+    assert.ok(
+        names.some((name) => name.toLowerCase() === 'range'),
+        'Worksheet.Range is missing',
+    );
 });
 
 const missing = await call('knowledge/objectModel', { type: 'NoSuchThing' });
@@ -99,7 +111,8 @@ check('an unknown type answers a note, not an empty crash', () => {
  * paths carry the model and each is pinned through its own door: diagnostics ride the analysis
  * worker request's `host`, completion rides the assembled context's model.
  */
-const GLOBAL_USER = 'Option Explicit\r\n\r\nPublic Sub Probe()\r\n    ActiveSheet.Calculate\r\nEnd Sub\r\n';
+const GLOBAL_USER =
+    'Option Explicit\r\n\r\nPublic Sub Probe()\r\n    ActiveSheet.Calculate\r\nEnd Sub\r\n';
 
 await call('initialize', {});
 await call('project/open', {
@@ -118,8 +131,10 @@ const excelFindings = await call('textDocument/diagnostics', {
 });
 
 check('in excel, ActiveSheet is a host global and no finding', () => {
-    assert.ok(!excelFindings.diagnostics.some((one) => one.message.includes('ActiveSheet')),
-        JSON.stringify(excelFindings.diagnostics));
+    assert.ok(
+        !excelFindings.diagnostics.some((one) => one.message.includes('ActiveSheet')),
+        JSON.stringify(excelFindings.diagnostics),
+    );
 });
 
 /*
@@ -132,16 +147,23 @@ check('in excel, ActiveSheet is a host global and no finding', () => {
  * is nobody.
  */
 const excelPaint = await call('textDocument/semanticTokens', {
-    projectId: 'ExcelProject', moduleName: 'Module1', source: GLOBAL_USER, moduleType: 'standard',
+    projectId: 'ExcelProject',
+    moduleName: 'Module1',
+    source: GLOBAL_USER,
+    moduleType: 'standard',
 });
 
 check('a host method paints as a call and its receiver keeps the defaultLibrary tint', () => {
-    const over = (word) => excelPaint.tokens.filter(
-        (token) => GLOBAL_USER.slice(token.start, token.end) === word);
+    const over = (word) =>
+        excelPaint.tokens.filter((token) => GLOBAL_USER.slice(token.start, token.end) === word);
     const receiver = over('ActiveSheet');
-    assert.ok(receiver.some((token) => token.type === 'variable'
-        && (token.modifiers ?? []).includes('defaultLibrary')),
-        `ActiveSheet wore ${JSON.stringify(receiver)}`);
+    assert.ok(
+        receiver.some(
+            (token) =>
+                token.type === 'variable' && (token.modifiers ?? []).includes('defaultLibrary'),
+        ),
+        `ActiveSheet wore ${JSON.stringify(receiver)}`,
+    );
     const method = over('Calculate');
     assert.equal(method.length, 1, `Calculate took ${method.length} token(s)`);
     assert.equal(method[0].type, 'function', `Calculate painted as ${method[0].type}`);
@@ -165,8 +187,10 @@ const wordFindings = await call('textDocument/diagnostics', {
 });
 
 check('in word, ActiveSheet is nobody and the analyzer says so', () => {
-    assert.ok(wordFindings.diagnostics.some((one) => one.message.includes('ActiveSheet')),
-        `expected an undeclared finding; got ${JSON.stringify(wordFindings.diagnostics)}`);
+    assert.ok(
+        wordFindings.diagnostics.some((one) => one.message.includes('ActiveSheet')),
+        `expected an undeclared finding; got ${JSON.stringify(wordFindings.diagnostics)}`,
+    );
 });
 
 const wordMemberSource = 'Public Sub Probe()\r\n    ActiveDocument.\r\nEnd Sub\r\n';
@@ -179,15 +203,19 @@ const wordMembers = await call('textDocument/completion', {
 });
 
 check('in word, ActiveDocument. offers Word.Document members', () => {
-    assert.ok(wordMembers.items.some((item) => item.label === 'Paragraphs'),
-        `${wordMembers.items.length} item(s); no Paragraphs`);
-    assert.ok(!wordMembers.items.some((item) => item.label === 'Cells'),
-        'an Excel member leaked into Word');
+    assert.ok(
+        wordMembers.items.some((item) => item.label === 'Paragraphs'),
+        `${wordMembers.items.length} item(s); no Paragraphs`,
+    );
+    assert.ok(
+        !wordMembers.items.some((item) => item.label === 'Cells'),
+        'an Excel member leaked into Word',
+    );
 });
 
 const inWord = await call('knowledge/objectModel', {});
 
-check('in word the model is WORD\'s, not excel\'s', () => {
+check("in word the model is WORD's, not excel's", () => {
     assert.equal(inWord.host, 'word');
     assert.equal(inWord.known, true);
     assert.ok(inWord.typeCount > 0, 'word answered with no types at all');
@@ -225,22 +253,32 @@ check('Object.prototype names like toString are not treated as types', () => {
  */
 const WORD_METHOD = 'Public Sub Probe()\r\n    ActiveDocument.FitToPages\r\nEnd Sub\r\n';
 const wordMethodHover = await call('textDocument/hover', {
-    projectId: 'WordProject', moduleName: 'Module1', source: WORD_METHOD,
-    offset: WORD_METHOD.indexOf('FitToPages') + 3, moduleType: 'standard',
+    projectId: 'WordProject',
+    moduleName: 'Module1',
+    source: WORD_METHOD,
+    offset: WORD_METHOD.indexOf('FitToPages') + 3,
+    moduleType: 'standard',
 });
 
 check('a word host member hovers as a Word host method, in those words', () => {
-    assert.equal(wordMethodHover.hover?.details?.[0], 'Word host method',
-        `the label was '${wordMethodHover.hover?.details?.[0] ?? '(no hover)'}'`);
+    assert.equal(
+        wordMethodHover.hover?.details?.[0],
+        'Word host method',
+        `the label was '${wordMethodHover.hover?.details?.[0] ?? '(no hover)'}'`,
+    );
 });
 
 const wordPaint = await call('textDocument/semanticTokens', {
-    projectId: 'WordProject', moduleName: 'Module1', source: WORD_METHOD, moduleType: 'standard',
+    projectId: 'WordProject',
+    moduleName: 'Module1',
+    source: WORD_METHOD,
+    moduleType: 'standard',
 });
 
 check('and the word host method paints as a call', () => {
     const method = wordPaint.tokens.filter(
-        (token) => WORD_METHOD.slice(token.start, token.end) === 'FitToPages');
+        (token) => WORD_METHOD.slice(token.start, token.end) === 'FitToPages',
+    );
     assert.equal(method.length, 1, `FitToPages took ${method.length} token(s)`);
     assert.equal(method[0].type, 'function', `FitToPages painted as ${method[0].type}`);
 });

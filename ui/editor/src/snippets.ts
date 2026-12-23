@@ -58,8 +58,13 @@ export function parseSnippets(stored: string | null | undefined): Snippet[] {
   const taken = new Set<string>();
   for (const item of items) {
     const { keyword, description, body } = (item ?? {}) as Record<string, unknown>;
-    if (typeof keyword !== "string" || typeof body !== "string"
-      || !KEYWORD.test(keyword) || body.length === 0 || taken.has(keyword.toLowerCase())) {
+    if (
+      typeof keyword !== "string" ||
+      typeof body !== "string" ||
+      !KEYWORD.test(keyword) ||
+      body.length === 0 ||
+      taken.has(keyword.toLowerCase())
+    ) {
       continue;
     }
 

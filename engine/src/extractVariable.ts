@@ -44,7 +44,9 @@ export function extractVariableFor(
     const { source, newName } = params;
 
     if (!IDENTIFIER.test(newName)) {
-        return refuse(`'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`);
+        return refuse(
+            `'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`,
+        );
     }
 
     if (RESERVED.has(newName.toLowerCase())) {
@@ -71,11 +73,14 @@ export function extractVariableFor(
 
     const module = parseModule(source);
     const procedure = module.members.find(
-        (member): member is ProcedureNode => member.kind === 'Procedure'
-            && member.span.start <= start && member.span.end >= end);
+        (member): member is ProcedureNode =>
+            member.kind === 'Procedure' && member.span.start <= start && member.span.end >= end,
+    );
 
     if (!procedure) {
-        return refuse('Select an expression inside a procedure. A declaration outside one has nowhere to put the variable.');
+        return refuse(
+            'Select an expression inside a procedure. A declaration outside one has nowhere to put the variable.',
+        );
     }
 
     // The statement the selection sits in, which is what the declaration goes above. The INNERMOST
@@ -93,21 +98,33 @@ export function extractVariableFor(
     // Inserting a declaration above an ElseIf or Case header places it at the tail of the
     // preceding branch (or before the first Case, which does not compile).
     if (statement.kind === 'Statement' && /^\s*(?:ElseIf|Else\s+If|Case)\b/i.test(statement.raw)) {
-        return refuse('Cannot extract a variable from an ElseIf or Case header, because a declaration above it would land in the wrong branch.');
+        return refuse(
+            'Cannot extract a variable from an ElseIf or Case header, because a declaration above it would land in the wrong branch.',
+        );
     }
 
     // Hoisting an expression out of a single-line If branch would evaluate it unconditionally
     // before the condition runs.
-    if ((statement.kind === 'Assignment' || statement.kind === 'Call' || statement.kind === 'Statement')
-        && statement.singleLineIfTail) {
-        return refuse('Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.');
+    if (
+        (statement.kind === 'Assignment' ||
+            statement.kind === 'Call' ||
+            statement.kind === 'Statement') &&
+        statement.singleLineIfTail
+    ) {
+        return refuse(
+            'Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.',
+        );
     }
 
-    if (statement.kind === 'Statement'
-        && statement.singleLineIfBranches
-        && statement.singleLineIfBranches.length > 0
-        && start >= (statement.singleLineIfBranches[0] as { start: number }).start) {
-        return refuse('Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.');
+    if (
+        statement.kind === 'Statement' &&
+        statement.singleLineIfBranches &&
+        statement.singleLineIfBranches.length > 0 &&
+        start >= (statement.singleLineIfBranches[0] as { start: number }).start
+    ) {
+        return refuse(
+            'Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.',
+        );
     }
 
     // The target of an assignment (including Mid/Mid$, LSet, RSet, Erase, ReDim, Input #,
@@ -115,23 +132,36 @@ export function extractVariableFor(
     // produces a variable holding the old value instead.
     const after = source.slice(end, end + 40);
     const statementText = source.slice(statement.span.start, statement.span.end);
-    const isMidAssignmentTarget = /^\s*MidB?\$?\s*\(/i.test(statementText)
-        && (() => {
+    const isMidAssignmentTarget =
+        /^\s*MidB?\$?\s*\(/i.test(statementText) &&
+        (() => {
             const eq = statementText.indexOf('=');
             return eq >= 0 && start < statement.span.start + eq;
         })();
-    if (isMidAssignmentTarget
-        || (statement.kind === 'Assignment' && start >= statement.lhs.span.start && end <= statement.lhs.span.end)
-        || (statement.span.start === start && /^\s*=/.test(after))
-        || isNonAssignmentWriteTarget(statementText, start - statement.span.start, end - statement.span.start)) {
-        return refuse(`'${source.slice(start, end).trim()}' is the name being assigned to, not a value. Select what is on the right of the '='.`);
+    if (
+        isMidAssignmentTarget ||
+        (statement.kind === 'Assignment' &&
+            start >= statement.lhs.span.start &&
+            end <= statement.lhs.span.end) ||
+        (statement.span.start === start && /^\s*=/.test(after)) ||
+        isNonAssignmentWriteTarget(
+            statementText,
+            start - statement.span.start,
+            end - statement.span.start,
+        )
+    ) {
+        return refuse(
+            `'${source.slice(start, end).trim()}' is the name being assigned to, not a value. Select what is on the right of the '='.`,
+        );
     }
 
     // Validate the selection against actual expression structure in context so substrings inside
     // string literals or comments, member names after `.`, callees before `(`, and fragments split
     // across higher-precedence operators are refused before invoking the isolated type resolver.
     if (!matchesExpressionInStatement(statement, statementText, start, end)) {
-        return refuse(`'${source.slice(start, end).trim()}' is not a whole expression. Select all of one - a partial expression cannot be given a name.`);
+        return refuse(
+            `'${source.slice(start, end).trim()}' is not a whole expression. Select all of one - a partial expression cannot be given a name.`,
+        );
     }
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
@@ -139,7 +169,9 @@ export function extractVariableFor(
     const line = toLineColumn(starts, statement.span.start).line;
     const lineStart = starts[line - 1] as number;
     if (source.slice(lineStart, statement.span.start).trim().length > 0) {
-        return refuse('Cannot extract a variable from a statement that shares its line with a label, Else, or another statement.');
+        return refuse(
+            'Cannot extract a variable from a statement that shares its line with a label, Else, or another statement.',
+        );
     }
 
     const taken = declaredNames(module, procedure);
@@ -149,37 +181,47 @@ export function extractVariableFor(
 
     const expression = source.slice(start, end).trim();
     if (bareNamesInExpression(expression).has(newName.toLowerCase())) {
-        return refuse(`'${newName}' is used in the extracted expression, so declaring a local with that name would shadow it.`);
+        return refuse(
+            `'${newName}' is used in the extracted expression, so declaring a local with that name would shadow it.`,
+        );
     }
 
     const context = assembleContext(seeded, { ...params, moduleName: params.moduleName });
-    const resolved = resolveExpressionType(source, { start, end }, {
-        moduleName: context.current.name,
-        moduleKind: context.moduleKind,
-        model: context.hostModel,
-        projectClassMembers: context.projectClassMembers,
-        projectVisibleSymbols: context.projectSymbols,
-        memberContext: {
-            codeNames: context.codeNames,
-            meType: context.meType,
-            meProjectType: context.meProjectType,
-            implicitMembers: context.implicitMembers,
-            projectClassMembers: context.projectClassMembers,
-            projectSymbols: context.projectSymbols,
+    const resolved = resolveExpressionType(
+        source,
+        { start, end },
+        {
+            moduleName: context.current.name,
+            moduleKind: context.moduleKind,
             model: context.hostModel,
-            ...(context.referencedProjectSurfaces?.length ? {
-                referencedProjectSurfaces: context.referencedProjectSurfaces,
-                referencedLookupOrder: context.referencedLookupOrder,
-            } : {}),
+            projectClassMembers: context.projectClassMembers,
+            projectVisibleSymbols: context.projectSymbols,
+            memberContext: {
+                codeNames: context.codeNames,
+                meType: context.meType,
+                meProjectType: context.meProjectType,
+                implicitMembers: context.implicitMembers,
+                projectClassMembers: context.projectClassMembers,
+                projectSymbols: context.projectSymbols,
+                model: context.hostModel,
+                ...(context.referencedProjectSurfaces?.length
+                    ? {
+                          referencedProjectSurfaces: context.referencedProjectSurfaces,
+                          referencedLookupOrder: context.referencedLookupOrder,
+                      }
+                    : {}),
+            },
         },
-    });
+    );
 
     if (!resolved) {
         return refuse('The analyzer could not read that as an expression.');
     }
 
     if (!resolved.complete) {
-        return refuse(`'${source.slice(start, end).trim()}' is not a whole expression. Select all of one - a partial expression cannot be given a name.`);
+        return refuse(
+            `'${source.slice(start, end).trim()}' is not a whole expression. Select all of one - a partial expression cannot be given a name.`,
+        );
     }
 
     // FROM THE LINE, not from the text before the statement. A statement's span begins at column
@@ -196,27 +238,33 @@ export function extractVariableFor(
     // for a late-bound Variant expression.
     const isArray = /\(\)\s*$/.test(resolved.type);
     const rawElementType = isArray ? resolved.type.replace(/\(\)\s*$/, '').trim() : resolved.type;
-    const isSetRhs = statement.kind === 'Assignment'
-        && statement.isSet
-        && statement.rhs.span.start === start
-        && statement.rhs.span.end === end;
+    const isSetRhs =
+        statement.kind === 'Assignment' &&
+        statement.isSet &&
+        statement.rhs.span.start === start &&
+        statement.rhs.span.end === end;
     const isObject = (resolved.isObject || isSetRhs) && !isArray;
     const rawLower = rawElementType.toLowerCase();
-    const elementType = rawLower === 'nothing'
-        ? 'Object'
-        : rawLower === 'null'
-            ? 'Variant'
-            : RESERVED.has(rawLower)
-                ? (isObject ? 'Object' : 'Variant')
+    const elementType =
+        rawLower === 'nothing'
+            ? 'Object'
+            : rawLower === 'null'
+              ? 'Variant'
+              : RESERVED.has(rawLower)
+                ? isObject
+                    ? 'Object'
+                    : 'Variant'
                 : rawElementType;
     const normalizedType = isArray ? `${elementType}()` : elementType;
     const assigns = isObject ? 'Set ' : '';
-    const declaration = `${indent}Dim ${newName}${isArray ? '()' : ''} As ${elementType}${eol}`
-        + `${indent}${assigns}${newName} = ${expression}${eol}`;
+    const declaration =
+        `${indent}Dim ${newName}${isArray ? '()' : ''} As ${elementType}${eol}` +
+        `${indent}${assigns}${newName} = ${expression}${eol}`;
 
     // Back to front, so the first splice keeps the offsets the second was measured against.
     const rewritten = source.slice(0, start) + newName + source.slice(end);
-    const withDeclaration = rewritten.slice(0, lineStart) + declaration + rewritten.slice(lineStart);
+    const withDeclaration =
+        rewritten.slice(0, lineStart) + declaration + rewritten.slice(lineStart);
 
     return {
         module: params.moduleName,
@@ -257,14 +305,19 @@ function innermost(body: readonly BodyNode[], start: number, end: number): BodyN
 }
 
 /** Every name already meaning something here: the module's members and this procedure's locals. */
-function declaredNames(module: ReturnType<typeof parseModule>, procedure: ProcedureNode): Set<string> {
+function declaredNames(
+    module: ReturnType<typeof parseModule>,
+    procedure: ProcedureNode,
+): Set<string> {
     const names = new Set<string>();
 
     for (const member of module.members) {
-        if (member.kind === 'Procedure'
-            || member.kind === 'Type'
-            || member.kind === 'Declare'
-            || member.kind === 'Event') {
+        if (
+            member.kind === 'Procedure' ||
+            member.kind === 'Type' ||
+            member.kind === 'Declare' ||
+            member.kind === 'Event'
+        ) {
             names.add(member.name.toLowerCase());
         } else if (member.kind === 'Enum') {
             names.add(member.name.toLowerCase());
@@ -305,7 +358,11 @@ function declaredNames(module: ReturnType<typeof parseModule>, procedure: Proced
  * True when `[relStart, relEnd)` targets a storage operand written by a non-`Assignment` VBA
  * statement (`LSet`, `RSet`, `Erase`, `ReDim`, `Line Input`, `Input #`, `Get #`).
  */
-function isNonAssignmentWriteTarget(statementText: string, relStart: number, relEnd: number): boolean {
+function isNonAssignmentWriteTarget(
+    statementText: string,
+    relStart: number,
+    relEnd: number,
+): boolean {
     const code = blankStringsAndComments(statementText);
 
     if (/^\s*(?:LSet|RSet)\b/i.test(code)) {
@@ -436,7 +493,9 @@ function exprContainsSpan(expr: ExprNode, start: number, end: number): boolean {
         case 'UnaryExpr':
             return exprContainsSpan(expr.operand, start, end);
         case 'BinaryExpr':
-            return exprContainsSpan(expr.left, start, end) || exprContainsSpan(expr.right, start, end);
+            return (
+                exprContainsSpan(expr.left, start, end) || exprContainsSpan(expr.right, start, end)
+            );
         case 'TypeOfIsExpr':
             return exprContainsSpan(expr.operand, start, end);
         default:
@@ -446,14 +505,20 @@ function exprContainsSpan(expr: ExprNode, start: number, end: number): boolean {
 
 function binaryOperatorPrecedence(text: string): number | null {
     switch (text.toLowerCase()) {
-        case '^': return 9;
+        case '^':
+            return 9;
         case '*':
-        case '/': return 7;
-        case '\\': return 6;
-        case 'mod': return 5;
+        case '/':
+            return 7;
+        case '\\':
+            return 6;
+        case 'mod':
+            return 5;
         case '+':
-        case '-': return 4;
-        case '&': return 3;
+        case '-':
+            return 4;
+        case '&':
+            return 3;
         case '=':
         case '<>':
         case '<':
@@ -461,19 +526,30 @@ function binaryOperatorPrecedence(text: string): number | null {
         case '<=':
         case '>=':
         case 'like':
-        case 'is': return 2;
-        case 'and': return 0.5;
-        case 'or': return 0.4;
-        case 'xor': return 0.3;
-        case 'eqv': return 0.2;
-        case 'imp': return 0.1;
-        default: return null;
+        case 'is':
+            return 2;
+        case 'and':
+            return 0.5;
+        case 'or':
+            return 0.4;
+        case 'xor':
+            return 0.3;
+        case 'eqv':
+            return 0.2;
+        case 'imp':
+            return 0.1;
+        default:
+            return null;
     }
 }
 
 const NON_ASSOCIATIVE_LEFT_OPS = new Set(['-', '/', '\\', 'mod', '^']);
 
-function isValidRawStatementExpression(statementText: string, relStart: number, relEnd: number): boolean {
+function isValidRawStatementExpression(
+    statementText: string,
+    relStart: number,
+    relEnd: number,
+): boolean {
     const rawTokens = tokenizeCached(statementText).filter(
         (tok) => tok.kind !== 'newline' && tok.kind !== 'comment',
     );
@@ -511,8 +587,12 @@ function isValidRawStatementExpression(statementText: string, relStart: number, 
     const next = lastIdx + 1 < rawTokens.length ? rawTokens[lastIdx + 1] : undefined;
 
     // Never extract a member name after `.` or `!`, or the type/target after `New`/`AddressOf`/`As`.
-    if (prev && (prev.rawText === '.' || prev.rawText === '!'
-        || /^(?:new|addressof|as)$/i.test(prev.rawText))) {
+    if (
+        prev &&
+        (prev.rawText === '.' ||
+            prev.rawText === '!' ||
+            /^(?:new|addressof|as)$/i.test(prev.rawText))
+    ) {
         return false;
     }
 
@@ -522,7 +602,12 @@ function isValidRawStatementExpression(statementText: string, relStart: number, 
     }
 
     // Reject extracting `Debug` from `Debug.Print` / `Debug.Assert`.
-    if (firstIdx === 0 && lastIdx === 0 && /^debug$/i.test(first.rawText) && next?.rawText === '.') {
+    if (
+        firstIdx === 0 &&
+        lastIdx === 0 &&
+        /^debug$/i.test(first.rawText) &&
+        next?.rawText === '.'
+    ) {
         return false;
     }
 
@@ -574,9 +659,10 @@ function isValidRawStatementExpression(statementText: string, relStart: number, 
 
     // Check right boundary operator precedence (`a + 1` in `a + 1 * 2`, `-2` in `-2 ^ 2`, `a + b` in `a + b.Prop`).
     if (next) {
-        const rightPrec = (next.rawText === '.' || next.rawText === '!' || next.rawText === '(')
-            ? 10
-            : binaryOperatorPrecedence(next.rawText);
+        const rightPrec =
+            next.rawText === '.' || next.rawText === '!' || next.rawText === '('
+                ? 10
+                : binaryOperatorPrecedence(next.rawText);
         if (rightPrec !== null && minPrec < rightPrec) {
             return false;
         }
@@ -586,15 +672,19 @@ function isValidRawStatementExpression(statementText: string, relStart: number, 
     if (prev) {
         const prevLower = prev.rawText.toLowerCase();
         const prevPrev = firstIdx >= 2 ? rawTokens[firstIdx - 2] : undefined;
-        const prevIsUnary = (prev.rawText === '-' || prev.rawText === '+')
-            && (!prevPrev || prevPrev.rawText === '(' || prevPrev.rawText === ',' || prevPrev.rawText === ';'
-                || prevPrev.rawText === ':=' || binaryOperatorPrecedence(prevPrev.rawText) !== null
-                || /^(?:not|print|if|elseif|while|until|to|step|case|is|return)$/i.test(prevPrev.rawText));
-        const leftPrec = prevLower === 'not'
-            ? 1
-            : prevIsUnary
-                ? 8
-                : binaryOperatorPrecedence(prev.rawText);
+        const prevIsUnary =
+            (prev.rawText === '-' || prev.rawText === '+') &&
+            (!prevPrev ||
+                prevPrev.rawText === '(' ||
+                prevPrev.rawText === ',' ||
+                prevPrev.rawText === ';' ||
+                prevPrev.rawText === ':=' ||
+                binaryOperatorPrecedence(prevPrev.rawText) !== null ||
+                /^(?:not|print|if|elseif|while|until|to|step|case|is|return)$/i.test(
+                    prevPrev.rawText,
+                ));
+        const leftPrec =
+            prevLower === 'not' ? 1 : prevIsUnary ? 8 : binaryOperatorPrecedence(prev.rawText);
         if (leftPrec !== null) {
             if (minPrec < leftPrec) {
                 return false;

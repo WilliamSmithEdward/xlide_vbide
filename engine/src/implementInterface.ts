@@ -60,7 +60,9 @@ export function implementInterfaceFor(
     // list the rest of the product believes - including the qualified `Project.IStore` form.
     const declared = symbols.project.moduleImplementsList(moduleName);
     if (declared.length === 0) {
-        return refuse(`'${moduleName}' does not declare Implements, so there is no interface to implement. Add 'Implements <name>' below Option Explicit first.`);
+        return refuse(
+            `'${moduleName}' does not declare Implements, so there is no interface to implement. Add 'Implements <name>' below Option Explicit first.`,
+        );
     }
 
     const wanted = interfaceName
@@ -68,7 +70,9 @@ export function implementInterfaceFor(
         : declared;
 
     if (wanted.length === 0) {
-        return refuse(`'${moduleName}' does not implement '${interfaceName}'. It implements ${list(declared)}.`);
+        return refuse(
+            `'${moduleName}' does not implement '${interfaceName}'. It implements ${list(declared)}.`,
+        );
     }
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
@@ -97,13 +101,23 @@ export function implementInterfaceFor(
         const name = bare(each);
         const held = symbols.byModule.get(name.toLowerCase());
         if (!held) {
-            return refuse(`This project has no module called '${name}', so what it requires cannot be read. Check the name on the Implements line.`);
+            return refuse(
+                `This project has no module called '${name}', so what it requires cannot be read. Check the name on the Implements line.`,
+            );
         }
 
         const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
-        const members = requiredOf(held.source ?? '', name, projectClassMembers, hostModel, symbols.projectName);
+        const members = requiredOf(
+            held.source ?? '',
+            name,
+            projectClassMembers,
+            hostModel,
+            symbols.projectName,
+        );
         if (members.length === 0) {
-            return refuse(`'${name}' declares no public members, so there is nothing to implement.`);
+            return refuse(
+                `'${name}' declares no public members, so there is nothing to implement.`,
+            );
         }
 
         for (const member of members) {
@@ -113,8 +127,14 @@ export function implementInterfaceFor(
             if (existingKinds?.has(member.kind)) {
                 continue;
             }
-            if (existingKinds && existingKinds.size > 0 && hasIncompatibleKind(existingKinds, member.kind)) {
-                return refuse(`'${moduleName}' already declares '${stub}' with an incompatible procedure kind.`);
+            if (
+                existingKinds &&
+                existingKinds.size > 0 &&
+                hasIncompatibleKind(existingKinds, member.kind)
+            ) {
+                return refuse(
+                    `'${moduleName}' already declares '${stub}' with an incompatible procedure kind.`,
+                );
             }
 
             if (!existingKinds) {
@@ -128,7 +148,9 @@ export function implementInterfaceFor(
     }
 
     if (written.length === 0) {
-        return refuse(`'${moduleName}' already implements every member of ${list(wanted.map(bare))}.`);
+        return refuse(
+            `'${moduleName}' already implements every member of ${list(wanted.map(bare))}.`,
+        );
     }
 
     // At the end, where a reader looks for a class's implementation of somebody else's interface,
@@ -209,10 +231,12 @@ function requiredOf(
 
         // Only Public/Global non-Const, non-WithEvents fields belong to a class's COM interface;
         // module-level Dim and Private fields are private and never implemented.
-        if (member.kind !== 'VariableGroup'
-            || member.isConst
-            || member.withEvents
-            || !/^(public|global)$/i.test(member.modifier ?? '')) {
+        if (
+            member.kind !== 'VariableGroup' ||
+            member.isConst ||
+            member.withEvents ||
+            !/^(public|global)$/i.test(member.modifier ?? '')
+        ) {
             continue;
         }
 
@@ -220,8 +244,21 @@ function requiredOf(
             const type = declared.asType ?? typeOfSuffix(declared.typeSuffix);
             const array = declared.isArray ? '()' : '';
             const isVariant = !declared.isArray && type.toLowerCase() === 'variant';
-            const isValue = isValueTypeName(type, parsed, projectClassMembers, hostModel, interfaceModuleName, projectName);
-            const isUdt = isUserDefinedTypeName(type, parsed, projectClassMembers, interfaceModuleName, projectName);
+            const isValue = isValueTypeName(
+                type,
+                parsed,
+                projectClassMembers,
+                hostModel,
+                interfaceModuleName,
+                projectName,
+            );
+            const isUdt = isUserDefinedTypeName(
+                type,
+                parsed,
+                projectClassMembers,
+                interfaceModuleName,
+                projectName,
+            );
             required.push({
                 name: declared.name,
                 kind: 'PropertyGet',
@@ -273,16 +310,19 @@ function isNonInterfaceProcedure(modifiers: readonly (string | undefined)[]): bo
  */
 function parametersOf(procedure: ProcedureNode, source: string): string {
     return procedure.params
-        .map((parameter: ParameterNode) => source.slice(parameter.span.start, parameter.span.end).trim())
+        .map((parameter: ParameterNode) =>
+            source.slice(parameter.span.start, parameter.span.end).trim(),
+        )
         .join(', ');
 }
 
 /** One stub: the header the interface asks for, a raise, and the closer. */
 function render(name: string, member: Required, eol: string): string {
     const opens = keywordOf(member.kind);
-    const returns = member.returns && (member.kind === 'Function' || member.kind === 'PropertyGet')
-        ? ` As ${member.returns}`
-        : '';
+    const returns =
+        member.returns && (member.kind === 'Function' || member.kind === 'PropertyGet')
+            ? ` As ${member.returns}`
+            : '';
 
     return [
         `Private ${opens} ${name}(${member.parameters})${returns}`,
@@ -295,11 +335,16 @@ function render(name: string, member: Required, eol: string): string {
 
 function keywordOf(kind: ProcKind): string {
     switch (kind) {
-        case 'Sub': return 'Sub';
-        case 'Function': return 'Function';
-        case 'PropertyGet': return 'Property Get';
-        case 'PropertyLet': return 'Property Let';
-        case 'PropertySet': return 'Property Set';
+        case 'Sub':
+            return 'Sub';
+        case 'Function':
+            return 'Function';
+        case 'PropertyGet':
+            return 'Property Get';
+        case 'PropertyLet':
+            return 'Property Let';
+        case 'PropertySet':
+            return 'Property Set';
     }
 }
 

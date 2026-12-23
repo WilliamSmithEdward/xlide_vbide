@@ -1,0 +1,812 @@
+// XLIDE Empty View, Menus, Toolbar Extras, Editor Tabs & Breadcrumbs (#513 Milestone 9)
+
+@template xl-empty-view {
+  @block layout {
+    display: flex;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  @slot message {
+    text-align: center;
+    opacity: 0.55;
+    user-select: none;
+
+    & .codicon {
+      font-size: 44px;
+    }
+
+    & p {
+      margin: 8px 0 0 0;
+    }
+  }
+
+  @slot hint {
+    font-size: 12px;
+    opacity: 0.8;
+  }
+}
+
+@template xl-tabbar {
+  @block layout {
+    position: relative;
+    display: flex;
+    min-width: 0;
+  }
+
+  @block surface {
+    background: $color.tabs;
+    border-bottom: 1px solid $color.border-subtle;
+  }
+
+  @slot tabs {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-height: 28px;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  @slot close {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: 2px 4px;
+    padding: 0;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:hover {
+      background: $color.toolbar-hover;
+    }
+
+    &:focus-visible {
+      @include xl-focus-ring-rules();
+    }
+  }
+}
+
+@layer sf.utilities {
+  /* The menu button, at the head of the toolbar. It was a row of its own carrying ten native menus;
+  it is one button carrying one menu, so it lives on the bar with everything else. The dropdowns
+  are still fixed-position children of the body, so they hang over the editor unclipped. */
+
+  .menu-top {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    padding: 3px 9px;
+    cursor: default;
+  }
+
+  /* The icon form, for the one menu this product composes rather than mirrors. Sized and squared to
+  match the command buttons it now sits beside, since it is on the same bar as them. */
+  .menu-top-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    border-radius: $radius.sm;
+    cursor: pointer;
+  }
+
+  .menu-top-icon .codicon {
+    font-size: 16px;
+  }
+
+  .menu-top:hover,
+  .menu-top.open {
+    background: $color.toolbar-hover;
+  }
+
+  .menu-top:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .menu-underline {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .menu-dropdown {
+    /* Shell menus live outside Monaco's themed element, so give them the same
+    selection colors as the editor menu's shadow host below. */
+    --vscode-menu-selectionBackground: #094771;
+    --vscode-menu-selectionForeground: #ffffff;
+  }
+
+  :root[data-palette][data-theme] .menu-dropdown {
+    --vscode-menu-selectionBackground: var(--xl-menu-selection);
+    --vscode-menu-selectionForeground: var(--xl-menu-selection-text);
+  }
+
+  :root[data-theme="light"] .menu-dropdown {
+    --vscode-menu-selectionBackground: #cce8ff;
+    --vscode-menu-selectionForeground: #1b1b1f;
+  }
+
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-block: 4px;
+    padding-inline: 8px 12px;
+    white-space: nowrap;
+    cursor: default;
+  }
+
+  .menu-item.highlight {
+    background: var(--vscode-menu-selectionBackground, #04395e);
+    color: var(--vscode-menu-selectionForeground, #ffffff);
+  }
+
+  .menu-item.disabled {
+    opacity: 0.45;
+  }
+
+  .menu-check {
+    flex: 0 0 auto;
+    width: 14px;
+    font-size: 12px;
+  }
+
+  .menu-check.blank {
+    visibility: hidden;
+  }
+
+  .menu-caption {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .menu-shortcut {
+    flex: 0 0 auto;
+    margin-left: 24px;
+    opacity: 0.6;
+    font-size: 12px;
+  }
+
+  .menu-sub {
+    flex: 0 0 auto;
+    font-size: 12px;
+    opacity: 0.7;
+  }
+
+  .menu-separator {
+    height: 1px;
+    margin: 4px 8px;
+    background: $color.menu-separator;
+  }
+
+  .menu-empty {
+    padding: 4px 12px;
+    opacity: 0.5;
+    font-style: italic;
+  }
+
+  /* The scroll edges. Everything about them is meant to say "the row continues under here" rather
+  than "press me to do something": full height instead of a button's box, square instead of
+  rounded, a groove tint instead of the strip's own ground, a divider against the commands, and a
+  chevron at half the weight of a command icon. The fade beyond each one is what actually reads,
+  because content dissolving under an edge is how a scrollable thing looks. */
+  .toolbar-edge,
+  .tab-edge {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    align-self: stretch;
+    width: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: rgba(128, 128, 128, 0.3);
+    color: inherit;
+    cursor: pointer;
+    z-index: 1;
+  }
+
+  .toolbar-edge:hover,
+  .tab-edge:hover {
+    background: rgba(128, 128, 128, 0.45);
+  }
+
+  .toolbar-edge:active,
+  .tab-edge:active {
+    background: rgba(128, 128, 128, 0.6);
+  }
+
+  .toolbar-edge .codicon,
+  .tab-edge .codicon {
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0.9;
+  }
+
+  .toolbar-edge-start,
+  .tab-edge-start {
+    border-right: 1px solid $color.border-subtle;
+  }
+
+  .toolbar-edge-end,
+  .tab-edge-end {
+    border-left: 1px solid $color.border-subtle;
+  }
+
+  /* Whatever is scrolling — commands or tabs — darkens as it passes beneath the edge. */
+  .toolbar-edge::after,
+  .tab-edge::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 26px;
+    pointer-events: none;
+  }
+
+  .toolbar-edge-start::after,
+  .tab-edge-start::after {
+    left: 100%;
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.45), transparent);
+  }
+
+  .toolbar-edge-end::after,
+  .tab-edge-end::after {
+    right: 100%;
+    background: linear-gradient(to left, rgba(0, 0, 0, 0.45), transparent);
+  }
+
+  .toolbar-edge[hidden],
+  .tab-edge[hidden] {
+    display: none;
+  }
+
+  /* A command group's face: a small corner mark says more is under it, the way grouped tools are
+  marked in most editors, without spending the width a chevron would. */
+  .toolbar-group {
+    position: relative;
+  }
+
+  .toolbar-group::after {
+    content: "";
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    border-style: solid;
+    border-width: 0 0 4px 4px;
+    border-color: transparent transparent currentColor transparent;
+    opacity: 0.7;
+  }
+
+  .toolbar-group.open {
+    opacity: 1;
+    background: $color.toolbar-active;
+  }
+
+  .toolbar-flyout {
+    min-width: 0;
+  }
+
+  .toolbar-flyout .toolbar-flyout-item {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .toolbar-flyout .toolbar-flyout-item:focus {
+    outline: none;
+  }
+
+  /* The chosen row, by class: :focus does not match while the keyboard is in the host. */
+  .toolbar-flyout .toolbar-flyout-item.highlight {
+    background: var(--vscode-menu-selectionBackground, #04395e);
+    color: var(--vscode-menu-selectionForeground, #ffffff);
+  }
+
+  .toolbar-flyout .toolbar-flyout-item:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .toolbar-flyout-icon {
+    flex: 0 0 auto;
+    width: 16px;
+    font-size: 14px;
+  }
+
+  /* The About dialog. Same card as settings, so the surface has one kind of modal rather than a
+  collection of them. */
+
+  /* The scaffold rides .modal-backdrop / .modal-card; below the dialogs sit at 90 so the
+  remove confirm at 95 can stand over any of them. */
+  #help-backdrop {
+    z-index: 90;
+  }
+
+  #help-card {
+    /* Wide enough for an install path on one line. The paths this shows are real ones out of a
+    repository, and a card sized for the prose made the only fact anyone opens this for the one
+    thing that wrapped. */
+    width: 560px;
+    padding-bottom: 4px;
+  }
+
+  #help-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px 8px;
+  }
+
+  #help-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  #help-name {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+  }
+
+  #help-version {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.6;
+  }
+
+  #help-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: $radius.md;
+    background: transparent;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+  }
+
+  #help-close:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  .help-blurb {
+    margin: 0;
+    padding: 0 14px 12px;
+    opacity: 0.8;
+    line-height: 1.5;
+  }
+
+  .help-facts,
+  .help-keys {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 14px;
+    margin: 0;
+    padding: 0 14px 12px;
+  }
+
+  /* The label column never wraps. It is two short words at most, and letting a long value squeeze
+  it turned "Loaded from" into two lines beside a path that had plenty of room. */
+  .help-facts dt,
+  .help-keys dt {
+    opacity: 0.6;
+    white-space: nowrap;
+  }
+
+  .help-facts dd,
+  .help-keys dd {
+    margin: 0;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A path that must break should break anywhere rather than at whatever hyphen happens to be in a
+  folder name, which reads as a typo. */
+  .help-facts dd {
+    overflow-wrap: anywhere;
+  }
+
+  .help-path {
+    display: block;
+  }
+
+  .help-kind {
+    display: block;
+    margin-top: 1px;
+    font-size: 11px;
+    opacity: 0.55;
+  }
+
+  .help-section {
+    padding: 0 14px 6px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+
+  .help-keys kbd {
+    display: inline-block;
+    min-width: 78px;
+    padding: 1px 6px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.keybinding-bg;
+    font-family: inherit;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  #help-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 1px solid $color.border-subtle;
+  }
+
+  .help-repo {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+    font-size: 12px;
+    opacity: 0.7;
+  }
+
+  .help-copy {
+    flex: 0 0 auto;
+    padding: 3px 10px;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: $color.secondary;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .help-copy:hover {
+    background: $color.toolbar-hover;
+  }
+
+  /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
+  it is the same kind of thing: one card, a few facts, and a way to take an address away with you. */
+  #sponsor-backdrop {
+    z-index: 90;
+  }
+
+  #sponsor-card {
+    width: 460px;
+    padding-bottom: 4px;
+  }
+
+  #sponsor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px 8px;
+  }
+
+  #sponsor-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    @include xl-truncate-rules();
+  }
+
+  #sponsor-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: $radius.md;
+    background: transparent;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+  }
+
+  #sponsor-close:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  .sponsor-blurb {
+    margin: 0;
+    padding: 0 14px 12px;
+    opacity: 0.8;
+    line-height: 1.5;
+  }
+
+  #sponsor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 14px 12px;
+  }
+
+  .sponsor-row {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  /* The whole row is the target, not the label: a destination this small is easier to hit as a band
+  than as a word, and the external-link mark on the right says where pressing it goes. */
+  .sponsor-open {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.md;
+    background: $color.secondary;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .sponsor-open:hover {
+    background: $color.toolbar-hover;
+  }
+
+  /* An emoji standing in for a codicon: the same 16px box, so a row that uses one lines its label up
+  with the rows that do not. Emoji sit large for their point size, hence the smaller font. */
+  .sponsor-emoji {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .sponsor-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .sponsor-label {
+    font-weight: 600;
+  }
+
+  .sponsor-detail {
+    font-size: 11px;
+    opacity: 0.65;
+    @include xl-truncate-rules();
+  }
+
+  .sponsor-away {
+    flex: 0 0 auto;
+    opacity: 0.5;
+    font-size: 12px;
+  }
+
+  .sponsor-copy {
+    flex: 0 0 auto;
+    padding: 3px 10px;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: $color.secondary;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .sponsor-copy:hover {
+    background: $color.toolbar-hover;
+  }
+
+  .sponsor-thanks {
+    margin: 0;
+    padding: 0 14px 12px;
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
+  /* Vim mode's line (#173): the mode, the : or / prompt while one is open, what Vim last said, and
+  the keys of a command still being typed. Leads the bar, where Vim keeps it; absent unless the
+  mode is on. */
+  #status-vim {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    min-width: 0;
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  #status-vim[hidden] {
+    display: none;
+  }
+
+  #status-vim-mode {
+    flex: 0 0 auto;
+    font-weight: 600;
+  }
+
+  #status-vim-notice {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #status-vim-prompt:empty,
+  #status-vim-notice:empty,
+  #status-vim-keys:empty {
+    display: none;
+  }
+
+  #status-vim-prompt input {
+    width: 24ch;
+    margin: 0 0 0 2px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: $radius.xs;
+    font: inherit;
+    font-family: $font.code;
+    color: inherit;
+    background: transparent;
+  }
+
+  #status-vim-prompt input:focus-visible {
+    outline: 1px solid $color.accent;
+    outline-offset: 0;
+  }
+
+  #status-vim-keys {
+    flex: 0 0 auto;
+    font-family: $font.code;
+  }
+
+  #status-zoom-level {
+    min-width: 44px;
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 5px 12px;
+    border: 0;
+    border-right: 1px solid $color.border-subtle;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tab:hover {
+    opacity: 1;
+  }
+
+  .tab.active {
+    opacity: 1;
+    background: $color.bg;
+    /* The active tab is marked by a rule as well as by its background, so it is still identifiable
+    where a background difference is not. */
+    box-shadow: inset 0 2px 0 $color.accent;
+  }
+
+  .tab:focus-visible,
+  .row:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .tab-badge {
+    padding: 0 5px;
+    border-radius: $radius.xl;
+    font-size: 11px;
+    background: $color.danger-bg;
+    color: #ffffff;
+  }
+
+  /* The close affordance appears when the tab could plausibly be closed right now: under the
+  pointer, or on the active tab. Space is reserved either way so tabs do not change width. */
+
+  .tab-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: $radius.sm;
+    font-size: 13px;
+    opacity: 0;
+  }
+
+  .tab:hover .tab-close,
+  .tab.active .tab-close {
+    opacity: 0.7;
+  }
+
+  /* The unsaved dot wears the close box's seat: the dot while the workbook is dirty, the X the
+  moment the pointer arrives — the studio's own choreography. The selectors carry an extra
+  class on purpose: the codicon base class also sets display, ties on specificity, and wins
+  on bundle order — a single-class .tab-dirty rule left the dot showing on every tab
+  whatever the host said (2026-08-04). */
+  .tab .tab-dirty {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
+    opacity: 0.85;
+  }
+
+  .tab.dirty:not(:hover) .tab-dirty {
+    display: inline-flex;
+  }
+
+  .tab.dirty:not(:hover) .tab-close {
+    display: none;
+  }
+
+  .tab .tab-close:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  .tab.dragging {
+    /* The fade says "in flight"; the outline says WHICH. Faded alone, the dragged tab was the
+    least visible thing on the strip the moment the pointer left it behind, and with several
+    tabs of similar names nothing said which one was moving (the developer, 2026-08-12).
+    Inset, because the strip clips at its edges and an outline on the boundary would lose
+    its top and bottom lines. */
+    opacity: 0.55;
+    @include xl-focus-ring-rules();
+  }
+
+  /* The settings dialog: a small modal card, one row per choice, saved as choices change. */
+}

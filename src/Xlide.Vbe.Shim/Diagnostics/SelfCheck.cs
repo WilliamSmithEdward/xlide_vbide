@@ -37,9 +37,7 @@ internal static unsafe partial class SelfCheck
 {
     private const string ClassName = "XlideSelfCheckWindow";
     private const string Title = "xlide self-check";
-
     private static readonly Guid DispatchId = new("00020400-0000-0000-C000-000000000046");
-
     private static readonly (string Name, Action Body)[] Stages =
     [
         ("layout", Layout),
@@ -51,13 +49,11 @@ internal static unsafe partial class SelfCheck
         ("uia", UiAutomationReads),
         ("job", JobObject),
         ("engine", EngineRoundTrip),
-        ("webview", BrowserSurface),
+        ("webview", BrowserSurface)
     ];
-
     private static string _report = string.Empty;
     private static string _stage = string.Empty;
     private static int _failed;
-
     private static nint _window;
     private static int _sizeMessages;
 
@@ -76,6 +72,7 @@ internal static unsafe partial class SelfCheck
         Note($"shared folder {ShimModule.SharedDirectory ?? "unknown"}");
 
         var wanted = stages.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
         if (wanted.Length == 0)
         {
             wanted = [.. Stages.Select(stage => stage.Name)];
@@ -86,10 +83,16 @@ internal static unsafe partial class SelfCheck
             foreach (var name in wanted)
             {
                 _stage = name;
-                var body = Stages.FirstOrDefault(stage => string.Equals(stage.Name, name, StringComparison.OrdinalIgnoreCase)).Body;
+                var body = Stages.FirstOrDefault(
+                    stage => string.Equals(stage.Name, name, StringComparison.OrdinalIgnoreCase)
+                ).Body;
+
                 if (body is null)
                 {
-                    Fail("is a stage", $"there is none by that name; the stages are {string.Join(", ", Stages.Select(stage => stage.Name))}");
+                    Fail(
+                        "is a stage",
+                        $"there is none by that name; the stages are {string.Join(", ", Stages.Select(stage => stage.Name))}"
+                    );
                     continue;
                 }
 
@@ -97,12 +100,14 @@ internal static unsafe partial class SelfCheck
                 {
                     body();
                 }
+
                 catch (Exception ex)
                 {
                     Fail("ran to its end", $"{ex.GetType().Name}: {ex.Message}");
                 }
             }
         }
+
         finally
         {
             _stage = "window";
@@ -138,6 +143,7 @@ internal static unsafe partial class SelfCheck
         {
             Write(detail.Length == 0 ? $"ok   {_stage}: {check}" : $"ok   {_stage}: {check} -- {detail}");
         }
+
         else
         {
             Fail(check, detail.Length == 0 ? "it did not hold" : detail);
@@ -150,6 +156,7 @@ internal static unsafe partial class SelfCheck
     private static string Digest(IEnumerable<string> lines)
     {
         var hash = 14695981039346656037UL;
+
         foreach (var line in lines)
         {
             foreach (var character in line)
@@ -169,8 +176,16 @@ internal static unsafe partial class SelfCheck
     private static void Layout()
     {
         var real = Unsafe.SizeOf<ComVariant>();
-        Check("the read variant is as wide as a variant", sizeof(UiVariant) == real, $"{sizeof(UiVariant)} against {real}");
-        Check("the placeholder variant is as wide as a variant", sizeof(ComVariantBlock) == real, $"{sizeof(ComVariantBlock)} against {real}");
+        Check(
+            "the read variant is as wide as a variant",
+            sizeof(UiVariant) == real,
+            $"{sizeof(UiVariant)} against {real}"
+        );
+        Check(
+            "the placeholder variant is as wide as a variant",
+            sizeof(ComVariantBlock) == real,
+            $"{sizeof(ComVariantBlock)} against {real}"
+        );
 
         var probe = default(UiVariant);
         var offset = (int)((byte*)&probe.Value - (byte*)&probe);
@@ -199,19 +214,36 @@ internal static unsafe partial class SelfCheck
         const int classWindowProcedure = -24;
         var procedure = Win32.GetClassLongPtr(window, classWindowProcedure);
         var ours = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&OnMessage;
-        Check("the window's class answers with its procedure", procedure == ours, $"0x{procedure:X} against 0x{ours:X}");
+        Check(
+            "the window's class answers with its procedure",
+            procedure == ours,
+            $"0x{procedure:X} against 0x{ours:X}"
+        );
         _ = Win32.GetClassLongPtr(window, Win32.GclpHIconSm);
         Check("the window's class answers for its icon", true);
 
         var resized = 0;
+
         using (var subclass = FrameSubclass.Install(window, () => resized++))
         {
             if (Check("the frame subclass installs", subclass is not null))
             {
                 var before = _sizeMessages;
-                _ = Win32.SetWindowPos(window, 0, 0, 0, 800, 600, Win32.SwpNoMove | Win32.SwpNoZOrder | Win32.SwpNoActivate);
+                _ = Win32.SetWindowPos(
+                    window,
+                    0,
+                    0,
+                    0,
+                    800,
+                    600,
+                    Win32.SwpNoMove | Win32.SwpNoZOrder | Win32.SwpNoActivate
+                );
                 Check("a resize calls the subclass back", resized > 0, $"{resized} call(s)");
-                Check("and still reaches the window's own procedure", _sizeMessages > before, $"{_sizeMessages - before} message(s)");
+                Check(
+                    "and still reaches the window's own procedure",
+                    _sizeMessages > before,
+                    $"{_sizeMessages - before} message(s)"
+                );
             }
         }
     }
@@ -224,18 +256,21 @@ internal static unsafe partial class SelfCheck
     private static void DispatchCalls()
     {
         var hr = Win32.CLSIDFromProgID("Scripting.FileSystemObject", out var classId);
+
         if (!Check("the file system object has a class", hr >= 0, $"0x{hr:X8}"))
         {
             return;
         }
 
         hr = Win32.CoCreateInstance(in classId, 0, Win32.ClassContextInProcessServer, in DispatchId, out var pointer);
+
         if (!Check("it can be created", hr >= 0 && pointer != 0, $"0x{hr:X8}"))
         {
             return;
         }
 
         using var files = DispatchObject.Attach(pointer);
+
         if (!Check("it answers as an automation object", files is not null) || files is null)
         {
             return;
@@ -257,7 +292,12 @@ internal static unsafe partial class SelfCheck
                 Check("the object's string property reads", name.Length > 0, name);
                 Same("special folder", name);
                 Same("its type", windows.TypeName() ?? "(none)");
-                Same("its attributes", windows.GetInt32("Attributes").ToString(System.Globalization.CultureInfo.InvariantCulture));
+                Same(
+                    "its attributes",
+                    windows
+                        .GetInt32("Attributes")
+                        .ToString(System.Globalization.CultureInfo.InvariantCulture)
+                );
             }
         }
 
@@ -276,6 +316,7 @@ internal static unsafe partial class SelfCheck
             using var missing = files.CallObject("GetFolder", @"Q:\xlide-self-check\no-such-folder");
             Fail("a call that fails throws", "it answered instead");
         }
+
         catch (Exception ex)
         {
             Check("a call that fails with a bare code throws", ex.Message.Length > 0, ex.Message);
@@ -293,6 +334,7 @@ internal static unsafe partial class SelfCheck
     private static void DescribedFailure()
     {
         var hr = Win32.CLSIDFromProgID("Msxml2.DOMDocument.6.0", out var classId);
+
         if (!Check("the XML document has a class", hr >= 0, $"0x{hr:X8}"))
         {
             return;
@@ -300,6 +342,7 @@ internal static unsafe partial class SelfCheck
 
         hr = Win32.CoCreateInstance(in classId, 0, Win32.ClassContextInProcessServer, in DispatchId, out var pointer);
         using var document = hr >= 0 ? DispatchObject.Attach(pointer) : null;
+
         if (!Check("it can be created", document is not null, $"0x{hr:X8}") || document is null)
         {
             return;
@@ -310,11 +353,15 @@ internal static unsafe partial class SelfCheck
             using var node = document.CallObject("selectSingleNode", "///");
             Fail("a call that fails with a description throws", "it answered instead");
         }
+
         catch (Exception ex)
         {
             var words = ex.Message.ReplaceLineEndings(" ");
-            Check("a call that fails with a description throws, in the object's own words",
-                ex is InvalidOperationException && words.Length > 0, $"{ex.GetType().Name}: {words}");
+            Check(
+                "a call that fails with a description throws, in the object's own words",
+                ex is InvalidOperationException && words.Length > 0,
+                $"{ex.GetType().Name}: {words}"
+            );
             Same("the described failure", words);
         }
     }
@@ -327,6 +374,7 @@ internal static unsafe partial class SelfCheck
         catalog.AddLibrary("stdole", "OLE Automation", path);
 
         var types = catalog.TypesOf("stdole");
+
         if (!Check("the library loads and lists its types", types is { Count: > 0 }, path) || types is null)
         {
             return;
@@ -334,9 +382,11 @@ internal static unsafe partial class SelfCheck
 
         var rows = new List<string>();
         var members = 0;
+
         foreach (var type in types)
         {
             rows.Add($"{type.Kind} {type.Name}");
+
             foreach (var member in catalog.MembersOf("stdole", type.Name) ?? [])
             {
                 members++;
@@ -363,6 +413,7 @@ internal static unsafe partial class SelfCheck
     private static void Pictures()
     {
         var icon = Path.Combine(ShimModule.SharedDirectory ?? string.Empty, "xlide.ico");
+
         if (!Check("the icon is where the editor's frame would look", File.Exists(icon), icon))
         {
             return;
@@ -370,10 +421,18 @@ internal static unsafe partial class SelfCheck
 
         using var picture = PictureBytes.FromPath(icon);
         var size = PictureBytes.SizeOf(picture);
-        Check("the picture has a size", size is { Width: > 0, Height: > 0 }, size is null ? "none" : $"{size.Value.Width} x {size.Value.Height}");
+        Check(
+            "the picture has a size",
+            size is { Width: > 0, Height: > 0 },
+            size is null ? "none" : $"{size.Value.Width} x {size.Value.Height}"
+        );
 
         var uri = PictureBytes.DataUriOf(picture);
-        Check("the picture turns into pixels", uri is { Length: > 100 }, uri is null ? "none" : $"{uri.Length} character(s)");
+        Check(
+            "the picture turns into pixels",
+            uri is { Length: > 100 },
+            uri is null ? "none" : $"{uri.Length} character(s)"
+        );
         Same("what it is", PictureBytes.Describe(picture));
         Same("its size", size is null ? "none" : $"{size.Value.Width} x {size.Value.Height}");
         Same("its pixels", uri is null ? "none" : Digest([uri]));
@@ -388,20 +447,32 @@ internal static unsafe partial class SelfCheck
         var window = EnsureWindow();
 
         var hr = Win32.CoCreateInstance(
-            in UiAutomationIds.AutomationClass, 0, Win32.ClassContextInProcessServer, in UiAutomationIds.Automation, out var automationPointer);
+            in UiAutomationIds.AutomationClass,
+            0,
+            Win32.ClassContextInProcessServer,
+            in UiAutomationIds.Automation,
+            out var automationPointer
+        );
+
         if (!Check("the accessibility interface can be created", hr >= 0 && automationPointer != 0, $"0x{hr:X8}"))
         {
             return;
         }
 
         using var automation = ComHandle<IUIAutomation>.Own(automationPointer);
-        if (automation is null || automation.Target.ElementFromHandle(window, out var elementPointer) < 0 || elementPointer == 0)
+
+        if (
+            automation is null
+                || automation.Target.ElementFromHandle(window, out var elementPointer) < 0
+                || elementPointer == 0
+        )
         {
             Fail("the window has an accessible element", "it has none");
             return;
         }
 
         using var element = ComHandle<IUIAutomationElement>.Own(elementPointer);
+
         if (!Check("the window has an accessible element", element is not null) || element is null)
         {
             return;
@@ -414,11 +485,19 @@ internal static unsafe partial class SelfCheck
         const int windowControl = 50032;
         var kind = ReadGuarded(element.Target, UiAutomationIds.ControlTypeProperty, "its control type");
         var controlType = kind.TakeInt32();
-        Check("its control type is a window", controlType == windowControl, controlType.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Check(
+            "its control type is a window",
+            controlType == windowControl,
+            controlType.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        );
 
         var bounds = ReadGuarded(element.Target, UiAutomationIds.BoundingRectangleProperty, "its bounds");
         var rectangle = bounds.TakeRectangle();
-        Check("its bounds are four numbers", rectangle is not null, rectangle is null ? "none" : $"{rectangle.Value.Width} x {rectangle.Value.Height}");
+        Check(
+            "its bounds are four numbers",
+            rectangle is not null,
+            rectangle is null ? "none" : $"{rectangle.Value.Width} x {rectangle.Value.Height}"
+        );
 
         var runtime = ReadGuarded(element.Target, UiAutomationIds.RuntimeIdProperty, "its runtime id");
         var id = runtime.TakeRuntimeId();
@@ -437,11 +516,18 @@ internal static unsafe partial class SelfCheck
 
     private static UiVariant ReadGuarded(IUIAutomationElement element, int property, string what)
     {
-        var guarded = new GuardedVariant { Before = Canary, After = Canary };
+        var guarded = new GuardedVariant
+        {
+            Before = Canary,
+            After = Canary
+        };
         var hr = element.GetCurrentPropertyValue(property, out guarded.Value);
         Check($"{what} reads", hr >= 0, $"0x{hr:X8}");
-        Check($"{what} is written inside its variant", guarded.Before == Canary && guarded.After == Canary,
-            $"before 0x{guarded.Before:X16}, after 0x{guarded.After:X16}");
+        Check(
+            $"{what} is written inside its variant",
+            guarded.Before == Canary && guarded.After == Canary,
+            $"before 0x{guarded.Before:X16}, after 0x{guarded.After:X16}"
+        );
         return guarded.Value;
     }
 
@@ -456,13 +542,18 @@ internal static unsafe partial class SelfCheck
     private static void EngineRoundTrip()
     {
         var path = AnalysisService.EnginePath();
+
         if (!Check("the engine is where a session would look", File.Exists(path), path))
         {
             return;
         }
 
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        var client = EngineClient.StartAsync(path, patience.Token).GetAwaiter().GetResult();
+        var client = EngineClient
+            .StartAsync(path, patience.Token)
+            .GetAwaiter()
+            .GetResult();
+
         if (!Check("the engine starts and connects", client is { IsRunning: true }) || client is null)
         {
             return;
@@ -470,14 +561,22 @@ internal static unsafe partial class SelfCheck
 
         try
         {
-            var rules = client.RulesAsync(patience.Token).GetAwaiter().GetResult();
+            var rules = client
+                .RulesAsync(patience.Token)
+                .GetAwaiter()
+                .GetResult();
             var count = rules?.Rules.Length ?? 0;
             Check("the engine answers a request", count > 0, $"{count} analysis rule(s)");
             Same("analysis rules", count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
+
         finally
         {
-            client.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            client
+                .DisposeAsync()
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
         }
     }
 
@@ -490,7 +589,14 @@ internal static unsafe partial class SelfCheck
     {
         var shared = ShimModule.SharedDirectory;
         var entry = shared is null ? null : WebViewPaths.EditorEntryDocument(shared);
-        if (!Check("the editor page is where the surface would look", entry is not null && File.Exists(entry), entry ?? "unknown"))
+
+        if (
+            !Check(
+                "the editor page is where the surface would look",
+                entry is not null && File.Exists(entry),
+                entry ?? "unknown"
+            )
+        )
         {
             return;
         }
@@ -499,6 +605,7 @@ internal static unsafe partial class SelfCheck
         string? firstMessage = null;
 
         var surface = WebView2Surface.Start(window, new PixelRect(0, 0, 800, 600));
+
         if (!Check("the browser surface starts", surface is not null) || surface is null)
         {
             return;
@@ -518,22 +625,30 @@ internal static unsafe partial class SelfCheck
                 {
                     // Refused until the browser exists, which takes two callbacks from now.
                     asked = asked || surface.ExecuteScript("6 * 7", (code, json) =>
-                    {
-                        failure = code;
-                        answer = json;
-                    });
+                        {
+                            failure = code;
+                            answer = json;
+                        });
 
                     return answer is not null || failure != 0;
                 },
-                TimeSpan.FromSeconds(60));
+                TimeSpan.FromSeconds(60)
+            );
 
-            Check("the browser comes up, runs script and answers", answer == "42",
-                asked ? $"answer {answer ?? "(none)"}, code 0x{failure:X8}" : "the browser never came up");
+            Check(
+                "the browser comes up, runs script and answers",
+                answer == "42",
+                asked ? $"answer {answer ?? "(none)"}, code 0x{failure:X8}" : "the browser never came up"
+            );
 
             Pump(() => firstMessage is not null, TimeSpan.FromSeconds(60));
-            Check("the editor page posts its first message", firstMessage is not null,
-                firstMessage is null ? "none within a minute" : firstMessage[..Math.Min(firstMessage.Length, 60)]);
+            Check(
+                "the editor page posts its first message",
+                firstMessage is not null,
+                firstMessage is null ? "none within a minute" : firstMessage[..Math.Min(firstMessage.Length, 60)]
+            );
         }
+
         finally
         {
             surface.Dispose();
@@ -559,12 +674,13 @@ internal static unsafe partial class SelfCheck
                 Size = (uint)sizeof(WndClassExW),
                 WindowProc = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&OnMessage,
                 Instance = ShimModule.Handle,
-                ClassName = className,
+                ClassName = className
             };
 
             if (Win32.RegisterClassEx(&windowClass) == 0)
             {
                 var error = Marshal.GetLastPInvokeError();
+
                 if (error != Win32.ErrorClassAlreadyExists)
                 {
                     throw new InvalidOperationException($"the window class would not register, error {error}");
@@ -575,7 +691,20 @@ internal static unsafe partial class SelfCheck
         // Never shown. Everything here works on a window nobody can see, and a self-check that
         // put one on the developer's screen would be a nuisance every time it ran.
         _window = Win32.CreateWindowEx(
-            0, ClassName, Title, Win32.WsOverlappedWindow, 0, 0, 640, 480, 0, 0, ShimModule.Handle, 0);
+            0,
+            ClassName,
+            Title,
+            Win32.WsOverlappedWindow,
+            0,
+            0,
+            640,
+            480,
+            0,
+            0,
+            ShimModule.Handle,
+            0
+        );
+
         if (_window == 0)
         {
             throw new InvalidOperationException($"the window would not be made, error {Marshal.GetLastPInvokeError()}");
@@ -593,6 +722,7 @@ internal static unsafe partial class SelfCheck
 
         var window = _window;
         _window = 0;
+
         if (!Win32.DestroyWindow(window))
         {
             Fail("the window goes when asked", $"error {Marshal.GetLastPInvokeError()}");
@@ -665,6 +795,12 @@ internal static unsafe partial class SelfCheck
     private static partial nint DispatchMessage(Message* message);
 
     [LibraryImport("user32.dll")]
-    private static partial uint MsgWaitForMultipleObjectsEx(uint count, nint* handles, uint milliseconds, uint wakeMask, uint flags);
+    private static partial uint MsgWaitForMultipleObjectsEx(
+        uint count,
+        nint* handles,
+        uint milliseconds,
+        uint wakeMask,
+        uint flags
+    );
 }
 #endif

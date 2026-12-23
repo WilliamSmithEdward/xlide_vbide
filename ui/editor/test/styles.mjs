@@ -1,66 +1,121 @@
-import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const css = await readFile(path.join(root, 'src/styles.css'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const sfDir = path.join(root, "src/starfall");
+const sfFiles = (await readdir(sfDir)).filter((f) => f.endsWith(".sf.css")).sort();
+const allSf = (await Promise.all(sfFiles.map((f) => readFile(path.join(sfDir, f), "utf8")))).join(
+  "\n",
+);
+const baseSf = await readFile(path.join(sfDir, "base.sf.css"), "utf8");
+const modalsSf = await readFile(path.join(sfDir, "modals.sf.css"), "utf8");
 
-function blockFor(selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, 'm'));
+function blockFor(selector, source = allSf) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = source.match(new RegExp(`(?:^|\\n)[ \\t]*${escaped}\\s*\\{([^}]*)\\}`, "m"));
   assert.ok(match, `expected CSS rule for ${selector}`);
   return match[1];
 }
 
 // 1. HTML [hidden] must always win over author display: flex/grid/block rules.
-assert.match(blockFor('[hidden]'), /display\s*:\s*none\s*!important\s*;/);
+assert.match(blockFor("[hidden]", baseSf), /display\s*:\s*none\s*!important\s*;/);
 
 // 2. Modal cards must use border-box sizing and keep responsive viewport insets.
-const modalCard = blockFor('.modal-card');
-assert.match(modalCard, /box-sizing\s*:\s*border-box\s*;/);
-assert.match(modalCard, /max-width\s*:\s*calc\(100vw - 40px\)\s*;/);
-assert.match(blockFor('#close-confirm-card'), /max-width\s*:\s*min\(460px,\s*calc\(100vw - 40px\)\)\s*;/);
+assert.match(modalsSf, /@template xl-modal-card[\s\S]*box-sizing\s*:\s*border-box\s*;/);
+assert.match(modalsSf, /@template xl-modal-card[\s\S]*max-width\s*:\s*calc\(100vw - 40px\)\s*;/);
+assert.match(
+  blockFor("#close-confirm-card"),
+  /max-width\s*:\s*min\(460px,\s*calc\(100vw - 40px\)\)\s*;/,
+);
 
 // 3. Light theme must define readable tokens for git conflicts and blame ghost text.
-const lightTheme = blockFor(':root[data-theme="light"]');
+const lightTheme = blockFor(':root[data-theme="light"]', baseSf);
 assert.match(lightTheme, /--vscode-gitDecoration-conflictingResourceForeground\s*:/);
 assert.match(lightTheme, /--vscode-editorGhostText-foreground\s*:/);
 
-// 4. Tag-select popup must use fixed positioning so .dock-body overflow: hidden cannot clip it.
-assert.match(blockFor('.tag-select-popup'), /position\s*:\s*fixed\s*;/);
+// 4. Tag-select popup must inherit fixed positioning from xl-menu-dropdown so .dock-body overflow: hidden cannot clip it.
+assert.match(allSf, /@template xl-tag-select-popup extends xl-menu-dropdown\b/);
+assert.match(modalsSf, /@template xl-menu-dropdown[\s\S]*?position\s*:\s*fixed\s*;/);
 
 // 5. Toolbar summary/project labels must ellipsize on a single line.
-for (const selector of ['#bookmarks-summary', '#changes-project', '#scm-project', '.pq-lineage-link-text', '.pq-inspector-heading']) {
+for (const selector of [".pq-lineage-link-text", ".pq-inspector-heading"]) {
   const block = blockFor(selector);
-  assert.match(block, /white-space\s*:\s*nowrap\s*;/, `${selector} nowrap`);
-  assert.match(block, /overflow\s*:\s*hidden\s*;/, `${selector} overflow`);
-  assert.match(block, /text-overflow\s*:\s*ellipsis\s*;/, `${selector} ellipsis`);
+  const usesMacro = /@include\s+xl-truncate-rules\(\)\s*;/.test(block);
+  if (!usesMacro) {
+    assert.match(block, /white-space\s*:\s*nowrap\s*;/, `${selector} nowrap`);
+    assert.match(block, /overflow\s*:\s*hidden\s*;/, `${selector} overflow`);
+    assert.match(block, /text-overflow\s*:\s*ellipsis\s*;/, `${selector} ellipsis`);
+  }
 }
+const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
+assert.match(
+  indexHtml,
+  /id="bookmarks-summary"[^>]*data-sf="@summary"/,
+  "#bookmarks-summary uses StarfallCSS @summary truncation",
+);
+assert.match(
+  indexHtml,
+  /id="changes-project"[^>]*data-sf="@project"/,
+  "#changes-project uses StarfallCSS @project truncation",
+);
+assert.match(
+  indexHtml,
+  /id="scm-project"[^>]*data-sf="@project"/,
+  "#scm-project uses StarfallCSS @project truncation",
+);
 
 // 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
-assert.match(blockFor('.modal-button:disabled'), /pointer-events\s*:\s*none\s*;/);
-assert.match(blockFor('.pq-tree-err'), /--xl-badge-bg/);
-assert.match(blockFor('.pq-tree-err.warn'), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor('.pq-mini-btn.danger:hover'), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor('.modal-button.danger'), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor('.modal-button.danger:hover'), /--vscode-inputValidation-errorBorder/);
-assert.ok(!css.includes('--vscode-symbolIcon-structForeground'), 'must not rely on undefined structForeground token');
-assert.ok(!css.includes('--vscode-inputValidation-warningBorder'), 'must not rely on undefined warningBorder token');
+assert.match(blockFor("& .modal-button:disabled", modalsSf), /@include xl-disabled-rules\(\)/);
+assert.match(blockFor(".pq-tree-err"), /\$color\.danger-bg/);
+assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor(".pq-mini-btn.danger:hover"), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor("& .modal-button.danger", modalsSf), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor("& .modal-button.danger:hover", modalsSf), /\$color\.error-border/);
+assert.ok(
+  !allSf.includes("--vscode-symbolIcon-structForeground"),
+  "must not rely on undefined structForeground token",
+);
+assert.ok(
+  !allSf.includes("--vscode-inputValidation-warningBorder"),
+  "must not rely on undefined warningBorder token",
+);
 
 // 7. Context menus must layer above modals so right-click menus inside #pq-modal are visible.
-const backdropZ = Number(blockFor('.modal-backdrop').match(/z-index\s*:\s*(\d+)/)?.[1] ?? 0);
-const menuZ = Number(blockFor('.menu-dropdown').match(/z-index\s*:\s*(\d+)/)?.[1] ?? 0);
-assert.ok(menuZ > backdropZ, `expected .menu-dropdown z-index (${menuZ}) > .modal-backdrop (${backdropZ})`);
-
-// 8. Sticky preview row-number column must stay opaque over scrolling data cells, and drawer collapse must shrink.
-assert.ok(
-  !/rgba\(/i.test(blockFor('.pq-grid tbody tr:nth-child(even) td.pq-grid-rownum')),
-  'sticky # column on even rows must use an opaque background',
+const backdropZ = Number(
+  modalsSf.match(/@template xl-modal-backdrop[\s\S]*?z-index\s*:\s*(\d+)/)?.[1] ?? 0,
 );
-assert.match(blockFor('#pq-delete-card,\n#pq-unsaved-card'), /width\s*:\s*min\(460px/);
-assert.match(blockFor('.pq-code-preview-drawer'), /grid-row\s*:\s*4\s*;/);
-assert.match(blockFor('.pq-code-preview-drawer'), /height\s*:\s*\d+px\s*;/);
-assert.match(blockFor('.pq-code-preview-drawer:has(> .pq-preview-pane.collapsed)'), /height\s*:\s*auto\s+!important\s*;/);
+const menuZ = Number(
+  modalsSf.match(/@template xl-menu-dropdown[\s\S]*?z-index\s*:\s*(\d+)/)?.[1] ?? 0,
+);
+assert.ok(
+  menuZ > backdropZ,
+  `expected xl-menu-dropdown z-index (${menuZ}) > xl-modal-backdrop (${backdropZ})`,
+);
 
-console.log('CSS layout and theme invariants passed');
+// 8. Sticky preview row-number column must stay opaque over scrolling data cells, and drawer collapse must shrink via @layer sf.overrides (zero !important).
+assert.ok(
+  !/rgba\(/i.test(blockFor(".pq-grid tbody tr:nth-child(even) td.pq-grid-rownum")),
+  "sticky # column on even rows must use an opaque background",
+);
+assert.match(blockFor("#pq-delete-card,\n  #pq-unsaved-card"), /width\s*:\s*min\(460px/);
+assert.match(blockFor(".pq-code-preview-drawer"), /grid-row\s*:\s*4\s*;/);
+assert.match(
+  blockFor(".pq-code-preview-drawer"),
+  /height\s*:\s*var\(--pq-drawer-height,\s*\d+px\)\s*;/,
+);
+assert.match(
+  blockFor(".pq-code-preview-drawer:has(> .pq-preview-pane.collapsed)"),
+  /height\s*:\s*auto\s*;/,
+);
+
+// 9. Inline boot <style> in index.html must stay inside @layer sf.reset so it never overrides
+//    StarfallCSS theme grounds (e.g., High Contrast Light on dark Windows OS).
+assert.match(
+  indexHtml,
+  /<style>[\s\S]*?@layer\s+sf\.reset\s*\{[\s\S]*?<\/style>/,
+  "index.html inline boot <style> must be wrapped in @layer sf.reset",
+);
+
+console.log("CSS layout and theme invariants passed");

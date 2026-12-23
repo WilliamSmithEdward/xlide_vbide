@@ -1,0 +1,6 @@
+# Unsafe pointer/COM interop files containing syntax (e.g. *(Type*)ptr) that
+# tree-sitter-c-sharp 0.23.5 cannot parse even with syntax_errors = "format_around".
+src/Xlide.Vbe.Shim/Com/DispatchObject.cs
+src/Xlide.Vbe.Shim/Editor/PropertyTypes.cs
+src/Xlide.Vbe.Shim/Editor/TypeLibraryCatalog.cs
+src/Xlide.Vbe.Shim/WebView/WebView2Surface.cs

@@ -43,7 +43,7 @@ internal sealed partial class AddInSession
         Panel,
 
         /// <summary>A Locals class-member read. Its value belongs in Locals, not the log.</summary>
-        Locals,
+        Locals
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ internal sealed partial class AddInSession
         NotStopped,
         InScratch,
         Elsewhere,
-        Unanswered,
+        Unanswered
     }
 
     /// <summary>
@@ -80,7 +80,6 @@ internal sealed partial class AddInSession
 
     /// <summary>The panel's lines, each waiting for the one typed before it.</summary>
     private Task _panelLines = Task.CompletedTask;
-
     private readonly Lock _panelLinesGate = new();
 
     /// <summary>
@@ -105,7 +104,8 @@ internal sealed partial class AddInSession
                 _ => EvaluatePanelLine(line),
                 CancellationToken.None,
                 TaskContinuationOptions.None,
-                TaskScheduler.Default);
+                TaskScheduler.Default
+            );
         }
     }
 
@@ -115,6 +115,7 @@ internal sealed partial class AddInSession
         {
             EvaluateImmediateAway(line, ImmediateCaller.Panel, Timeout.Infinite);
         }
+
         catch (Exception ex)
         {
             Log.Error("immediate: the panel's line could not be evaluated", ex);
@@ -133,6 +134,7 @@ internal sealed partial class AddInSession
     internal ImmediateAnswer EvaluateImmediateAway(string text, ImmediateCaller caller, int budgetMilliseconds)
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return new ImmediateAnswer(false, "The editor is still starting. Try again in a moment.", true);
@@ -140,10 +142,12 @@ internal sealed partial class AddInSession
 
         var entered = Environment.TickCount64;
         bool acquired;
+
         try
         {
             acquired = _immediateAwayGate.Wait(budgetMilliseconds);
         }
+
         catch (ObjectDisposedException)
         {
             return new ImmediateAnswer(false, "The editor is closing.", true);
@@ -163,14 +167,24 @@ internal sealed partial class AddInSession
                 : (int)Math.Max(0, budgetMilliseconds - (Environment.TickCount64 - entered));
             return EvaluateImmediateAwayHeld(surface, text, caller, remaining);
         }
+
         finally
         {
-            try { _immediateAwayGate.Release(); } catch (ObjectDisposedException) { }
+            try
+            {
+                _immediateAwayGate.Release();
+            }
+
+            catch (ObjectDisposedException) { }
         }
     }
 
     private ImmediateAnswer EvaluateImmediateAwayHeld(
-        EditorSurface surface, string text, ImmediateCaller caller, int budgetMilliseconds)
+        EditorSurface surface,
+        string text,
+        ImmediateCaller caller,
+        int budgetMilliseconds
+    )
     {
         /*
          * Started on the host thread and NOT waited on there, then answered from here, which is
@@ -214,8 +228,7 @@ internal sealed partial class AddInSession
          * answering "Not available while execution is stopped" to every later evaluation and
          * refusing every write, for ever, over one syntax error somebody was still typing.
          */
-        bool StoppedByUs() =>
-            ScratchBreakStanding() || (_immediateLeftItStopped && _inBreak);
+        bool StoppedByUs() => ScratchBreakStanding() || (_immediateLeftItStopped && _inBreak);
 
         if (StoppedByUs())
         {
@@ -228,15 +241,20 @@ internal sealed partial class AddInSession
                     + "cleared. Press Reset in the editor, or POST command?name=reset.";
 
                 Log.Warn($"immediate: {stuck}");
+
                 if (caller != ImmediateCaller.Locals)
                     surface.RunOnHostThread(() => surface.ShowImmediateResult(stuck, true));
+
                 return new ImmediateAnswer(false, stuck, true);
             }
 
             _immediateLeftItStopped = false;
         }
 
-        var raisedBefore = DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal);
+        var raisedBefore = DialogWatch
+            .Dialogs()
+            .Select(row => row.Window)
+            .ToHashSet(StringComparer.Ordinal);
 
         // An evaluation can outlive this wait, for example at a nested breakpoint. A late
         // completion must not signal a disposed ManualResetEventSlim.
@@ -247,24 +265,27 @@ internal sealed partial class AddInSession
         var outcome = string.Empty;
         var failed = false;
 
-        var queued = surface.RunOnHostThread(() =>
-        {
-            try
+        var queued = surface.RunOnHostThread(
+            () =>
             {
-                Volatile.Write(ref preserveDebugSession, ProjectModeNow() != DesignMode);
+                try
+                {
+                    Volatile.Write(ref preserveDebugSession, ProjectModeNow() != DesignMode);
 
-                // After the mode, so a watcher that sees the line started also sees whether it
-                // started paused at the developer's own stop.
-                Volatile.Write(ref started, true);
-                var result = EvaluateImmediate(text, ticket, caller);
-                outcome = result.Text;
-                failed = result.Failed;
+                    // After the mode, so a watcher that sees the line started also sees whether it
+                    // started paused at the developer's own stop.
+                    Volatile.Write(ref started, true);
+                    var result = EvaluateImmediate(text, ticket, caller);
+                    outcome = result.Text;
+                    failed = result.Failed;
+                }
+
+                finally
+                {
+                    evaluated.TrySetResult();
+                }
             }
-            finally
-            {
-                evaluated.TrySetResult();
-            }
-        });
+        );
 
         if (!queued)
         {
@@ -291,7 +312,10 @@ internal sealed partial class AddInSession
 
             // Wait until the host callback has checked design mode; paused evaluation owns its
             // notices and must never arm scratch recovery.
-            if (!Volatile.Read(ref started) || Volatile.Read(ref preserveDebugSession)) { continue; }
+            if (!Volatile.Read(ref started) || Volatile.Read(ref preserveDebugSession))
+            {
+                continue;
+            }
 
             foreach (var raised in DialogWatch.Dialogs())
             {
@@ -363,18 +387,23 @@ internal sealed partial class AddInSession
              * one is issue #6. The published mode and not `_inBreak`, which the poll never sets
              * for a stop inside the scratch module - the one stop this is looking for.
              */
-            if (caller == ImmediateCaller.Panel
+            if (
+                caller == ImmediateCaller.Panel
                 && Volatile.Read(ref started)
-                && Volatile.Read(ref _lastPublishedMode) == "break")
+                && Volatile.Read(ref _lastPublishedMode) == "break"
+            )
             {
                 var now = EditorStopNow(surface);
-                var boxUp = DialogWatch.Dialogs().Any(row => raisedByLine.Contains(row.Window));
+                var boxUp = DialogWatch
+                    .Dialogs()
+                    .Any(row => raisedByLine.Contains(row.Window));
 
                 if (now != stop || boxUp || evaluated.Task.IsCompleted)
                 {
                     stop = now;
                     stopSince = Environment.TickCount64;
                 }
+
                 else if (Environment.TickCount64 - stopSince >= PanelStopSettleMilliseconds)
                 {
                     if (stop == EditorStop.InScratch)
@@ -393,9 +422,7 @@ internal sealed partial class AddInSession
 
         var remaining = nothingLeftToWaitFor
             ? 0
-            : deadline == long.MaxValue
-                ? 2000
-                : (int)Math.Clamp(deadline - Environment.TickCount64, 0, 2000);
+            : deadline == long.MaxValue ? 2000 : (int)Math.Clamp(deadline - Environment.TickCount64, 0, 2000);
         var ran = remaining > 0 ? evaluated.Task.Wait(remaining) : evaluated.Task.IsCompleted;
 
         if (caller == ImmediateCaller.Panel)
@@ -437,12 +464,14 @@ internal sealed partial class AddInSession
     /// the ticket withholds the error the unwound call returns, and the stop is reset.
     /// </summary>
     private ImmediateAnswer ClearPanelLineStop(
-        EditorSurface surface, Task evaluated, ImmediateTicket ticket, List<string> complained)
+        EditorSurface surface,
+        Task evaluated,
+        ImmediateTicket ticket,
+        List<string> complained
+    )
     {
         ticket.Answered = true;
-        var said = complained.Count > 0
-            ? Joined(complained)
-            : "The line stopped the editor, so it was reset.";
+        var said = complained.Count > 0 ? Joined(complained) : "The line stopped the editor, so it was reset.";
 
         surface.RunOnHostThread(() => surface.ShowImmediateResult(said, true));
         Log.Info("immediate: the panel's line left the editor stopped in the scratch module, clearing it");
@@ -460,7 +489,12 @@ internal sealed partial class AddInSession
     /// own with a blank one between, which came out as "Compile error:  Syntax error".
     /// </summary>
     private static string Joined(List<string> complained) =>
-        string.Join(' ', string.Join(' ', complained).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string.Join(
+            ' ',
+            string
+                .Join(' ', complained)
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+        );
 
     /// <summary>
     /// Where the editor is stopped, asked from off the host thread. Unanswered when the host
@@ -473,10 +507,9 @@ internal sealed partial class AddInSession
         {
             try
             {
-                answer.TrySetResult(ProjectModeNow() != BreakMode
-                    ? EditorStop.NotStopped
-                    : StoppedInScratchModule() ? EditorStop.InScratch : EditorStop.Elsewhere);
+                answer.TrySetResult(ProjectModeNow() != BreakMode ? EditorStop.NotStopped : StoppedInScratchModule() ? EditorStop.InScratch : EditorStop.Elsewhere);
             }
+
             catch (Exception ex)
             {
                 Log.Info($"immediate: could not read where the editor is stopped ({ex.GetType().Name})");
@@ -501,6 +534,7 @@ internal sealed partial class AddInSession
             surface.RunOnHostThread(() => ExecuteEditorCommand(VbeCommands.Command.Reset));
 
             var clearBy = Environment.TickCount64 + 5000;
+
             while (!_stopped && Environment.TickCount64 < clearBy && stillStopped())
             {
                 Thread.Sleep(100);

@@ -9,9 +9,10 @@ namespace Xlide.Vbe.Core.Vba;
 /// <summary>One attribute the rewrite set, changed or took away, in words a notice can carry.</summary>
 public sealed record AttributeChange(string Target, string Attribute, string? From, string? To)
 {
-    public override string ToString() => To is null
-        ? $"{Target}: {Attribute} removed"
-        : From is null ? $"{Target}: {Attribute} = {To}" : $"{Target}: {Attribute} {From} -> {To}";
+    public override string ToString() =>
+        To is null
+            ? $"{Target}: {Attribute} removed"
+            : From is null ? $"{Target}: {Attribute} = {To}" : $"{Target}: {Attribute} {From} -> {To}";
 }
 
 /// <summary>The rewritten export and what changed in it. An empty change list means the text is as it was.</summary>
@@ -36,12 +37,11 @@ public static partial class AttributeRewriter
 
     [GeneratedRegex(
         @"^\s*Attribute\s+(?<owner>\p{L}[\p{L}\p{N}_]*)\.(?<name>VB_[A-Za-z_]+(?:\.VB_[A-Za-z_]+)?)\s*=",
-        Options)]
+        Options
+    )]
     private static partial Regex MemberAttributeLine();
 
-    [GeneratedRegex(
-        @"^\s*Attribute\s+(?<name>VB_[A-Za-z_]+)\s*=\s*(?<value>.*?)\s*$",
-        Options)]
+    [GeneratedRegex(@"^\s*Attribute\s+(?<name>VB_[A-Za-z_]+)\s*=\s*(?<value>.*?)\s*$", Options)]
     private static partial Regex ModuleAttributeLine();
 
     /// <summary>
@@ -63,28 +63,58 @@ public static partial class AttributeRewriter
             switch (annotation.Kind)
             {
                 case AnnotationKind.ModuleDescription:
-                    text.SetModule("VB_Description", ModuleAttributes.Literal(annotation.Argument ?? string.Empty), changes, skipped, canInsert: true);
+                    text.SetModule(
+                        "VB_Description",
+                        ModuleAttributes.Literal(annotation.Argument ?? string.Empty),
+                        changes,
+                        skipped,
+                        canInsert: true
+                    );
                     break;
+
                 case AnnotationKind.PredeclaredId:
                     text.SetModule("VB_PredeclaredId", "True", changes, skipped, canInsert: false);
                     break;
+
                 case AnnotationKind.Exposed:
                     text.SetModule("VB_Exposed", "True", changes, skipped, canInsert: false);
                     break;
+
                 case AnnotationKind.Description:
-                    text.SetMember(annotation, "VB_Description", ModuleAttributes.Literal(annotation.Argument ?? string.Empty), changes, skipped);
+                    text.SetMember(
+                        annotation,
+                        "VB_Description",
+                        ModuleAttributes.Literal(annotation.Argument ?? string.Empty),
+                        changes,
+                        skipped
+                    );
                     break;
+
                 case AnnotationKind.DefaultMember:
                     text.SetMember(annotation, "VB_UserMemId", "0", changes, skipped);
                     break;
+
                 case AnnotationKind.Enumerator:
                     text.SetMember(annotation, "VB_UserMemId", "-4", changes, skipped);
                     break;
+
                 case AnnotationKind.ExcelHotkey:
-                    text.SetMember(annotation, "VB_ProcData.VB_Invoke_Func", ModuleAttributes.Literal(ModuleAttributes.InvokeFuncFor(annotation.Argument ?? string.Empty)), changes, skipped);
+                    text.SetMember(
+                        annotation,
+                        "VB_ProcData.VB_Invoke_Func",
+                        ModuleAttributes.Literal(ModuleAttributes.InvokeFuncFor(annotation.Argument ?? string.Empty)),
+                        changes,
+                        skipped
+                    );
                     break;
+
                 case AnnotationKind.VariableDescription:
-                    text.SetVariable(annotation, ModuleAttributes.Literal(annotation.Argument ?? string.Empty), changes, skipped);
+                    text.SetVariable(
+                        annotation,
+                        ModuleAttributes.Literal(annotation.Argument ?? string.Empty),
+                        changes,
+                        skipped
+                    );
                     break;
             }
         }
@@ -110,24 +140,31 @@ public static partial class AttributeRewriter
             case AnnotationKind.ModuleDescription:
                 text.RemoveModule("VB_Description", changes);
                 break;
+
             case AnnotationKind.PredeclaredId:
                 text.SetModule("VB_PredeclaredId", "False", changes, skipped, canInsert: false);
                 break;
+
             case AnnotationKind.Exposed:
                 text.SetModule("VB_Exposed", "False", changes, skipped, canInsert: false);
                 break;
+
             case AnnotationKind.Description when target is not null:
                 text.RemoveMember(target, occurrence, "VB_Description", changes, skipped);
                 break;
+
             case AnnotationKind.DefaultMember or AnnotationKind.Enumerator when target is not null:
                 text.RemoveMember(target, occurrence, "VB_UserMemId", changes, skipped);
                 break;
+
             case AnnotationKind.ExcelHotkey when target is not null:
                 text.RemoveMember(target, occurrence, "VB_ProcData.VB_Invoke_Func", changes, skipped);
                 break;
+
             case AnnotationKind.VariableDescription when target is not null:
                 text.RemoveVariable(target, changes, skipped);
                 break;
+
             default:
                 skipped.Add($"{AttributeAnnotations.Spelled(kind)} needs a procedure or variable to take it from.");
                 break;
@@ -148,8 +185,14 @@ public static partial class AttributeRewriter
             {
                 exported = exported[1..];
             }
+
             newline = exported.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-            lines = [.. exported.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')];
+            lines =
+            [
+                .. exported
+                    .Replace("\r\n", "\n", StringComparison.Ordinal)
+                    .Split('\n')
+            ];
         }
 
         public override string ToString() => string.Join(newline, lines);
@@ -159,6 +202,7 @@ public static partial class AttributeRewriter
         {
             var end = 0;
             var header = new ModuleSync.HeaderPreambleScanner();
+
             for (var at = 0; at < lines.Count; at++)
             {
                 if (header.IsHeaderLine(lines[at]))
@@ -166,40 +210,55 @@ public static partial class AttributeRewriter
                     end = at + 1;
                     continue;
                 }
+
                 if (end == 0 && string.IsNullOrWhiteSpace(lines[at]))
                 {
                     continue;
                 }
+
                 break;
             }
+
             return end;
         }
 
         private int ModuleAttributeIndex(string attribute)
         {
             var end = HeaderEnd();
+
             for (var at = 0; at < end; at++)
             {
                 var match = ModuleAttributeLine().Match(lines[at]);
+
                 if (match.Success && match.Groups["name"].Value.Equals(attribute, StringComparison.OrdinalIgnoreCase))
                 {
                     return at;
                 }
             }
+
             return -1;
         }
 
-        public void SetModule(string attribute, string value, List<AttributeChange> changes, List<string> skipped, bool canInsert)
+        public void SetModule(
+            string attribute,
+            string value,
+            List<AttributeChange> changes,
+            List<string> skipped,
+            bool canInsert
+        )
         {
             var at = ModuleAttributeIndex(attribute);
+
             if (at >= 0)
             {
                 var was = ModuleAttributeLine().Match(lines[at]).Groups["value"].Value;
+
                 if (!string.Equals(was, value, StringComparison.Ordinal))
                 {
                     lines[at] = $"Attribute {attribute} = {value}";
                     changes.Add(new AttributeChange("module", attribute, was, value));
                 }
+
                 return;
             }
 
@@ -212,11 +271,13 @@ public static partial class AttributeRewriter
             }
 
             var end = HeaderEnd();
+
             if (end == 0)
             {
                 skipped.Add($"the export has no header to put {attribute} in.");
                 return;
             }
+
             lines.Insert(end, $"Attribute {attribute} = {value}");
             changes.Add(new AttributeChange("module", attribute, null, value));
         }
@@ -224,10 +285,12 @@ public static partial class AttributeRewriter
         public void RemoveModule(string attribute, List<AttributeChange> changes)
         {
             var at = ModuleAttributeIndex(attribute);
+
             if (at < 0)
             {
                 return;
             }
+
             var was = ModuleAttributeLine().Match(lines[at]).Groups["value"].Value;
             lines.RemoveAt(at);
             changes.Add(new AttributeChange("module", attribute, was, null));
@@ -237,44 +300,54 @@ public static partial class AttributeRewriter
         private int HeaderIndex(string name, int occurrence)
         {
             var seen = 0;
+
             for (var at = HeaderEnd(); at < lines.Count; at++)
             {
                 var match = ProcedureHeader.Match(lines[at]);
+
                 if (!match.Success)
                 {
                     match = DeclareHeader.Match(lines[at]);
                 }
+
                 if (!match.Success || !match.Groups["name"].Value.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
+
                 if (seen++ != occurrence)
                 {
                     continue;
                 }
+
                 // The attributes follow the header's LAST line, which is the last one ending in a
                 // continuation character.
                 return DeclarationSyntax.LastLineOf(lines, at);
             }
+
             return -1;
         }
 
         private int VariableIndex(string name)
         {
             var headerEnd = HeaderEnd();
+
             for (var at = headerEnd; at < lines.Count; at++)
             {
                 if (ProcedureHeader.IsMatch(lines[at]))
                 {
                     break;
                 }
+
                 var match = VariableDeclaration.Match(lines[at]);
+
                 if (match.Success && match.Groups["name"].Value.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     // A declaration continued onto more lines takes its attribute after the last.
                     return DeclarationSyntax.LastLineOf(lines, at);
                 }
             }
+
             return -1;
         }
 
@@ -284,16 +357,21 @@ public static partial class AttributeRewriter
             for (var at = after + 1; at < lines.Count; at++)
             {
                 var match = MemberAttributeLine().Match(lines[at]);
+
                 if (!match.Success)
                 {
                     return -1;
                 }
-                if (match.Groups["owner"].Value.Equals(owner, StringComparison.OrdinalIgnoreCase)
-                    && match.Groups["name"].Value.Equals(attribute, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    match.Groups["owner"].Value.Equals(owner, StringComparison.OrdinalIgnoreCase)
+                    && match.Groups["name"].Value.Equals(attribute, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     return at;
                 }
             }
+
             return -1;
         }
 
@@ -301,16 +379,20 @@ public static partial class AttributeRewriter
         {
             var at = OwnedIndex(after, owner, attribute);
             var line = $"Attribute {owner}.{attribute} = {value}";
+
             if (at >= 0)
             {
                 var was = lines[at][(lines[at].IndexOf('=') + 1)..].Trim();
+
                 if (!string.Equals(was, value, StringComparison.Ordinal))
                 {
                     lines[at] = line;
                     changes.Add(new AttributeChange(owner, attribute, was, value));
                 }
+
                 return;
             }
+
             lines.Insert(after + 1, line);
             changes.Add(new AttributeChange(owner, attribute, null, value));
         }
@@ -318,90 +400,136 @@ public static partial class AttributeRewriter
         private void RemoveOwned(int after, string owner, string attribute, List<AttributeChange> changes)
         {
             var at = OwnedIndex(after, owner, attribute);
+
             if (at < 0)
             {
                 return;
             }
+
             var was = lines[at][(lines[at].IndexOf('=') + 1)..].Trim();
             lines.RemoveAt(at);
             changes.Add(new AttributeChange(owner, attribute, was, null));
         }
 
-        public void SetMember(Annotation annotation, string attribute, string value, List<AttributeChange> changes, List<string> skipped)
+        public void SetMember(
+            Annotation annotation,
+            string attribute,
+            string value,
+            List<AttributeChange> changes,
+            List<string> skipped
+        )
         {
             var owner = annotation.Target!;
             var occurrence = OccurrenceIn(annotation);
             var header = HeaderIndex(owner, occurrence);
+
             if (header < 0)
             {
-                skipped.Add($"no procedure named '{owner}' was found in the export for {AttributeAnnotations.Spelled(annotation.Kind)}.");
+                skipped.Add(
+                    $"no procedure named '{owner}' was found in the export for {AttributeAnnotations.Spelled(annotation.Kind)}."
+                );
                 return;
             }
+
             SetOwned(header, owner, attribute, value, changes);
 
             // Property Get/Let/Set legs share one member name; clear stale copies of the same
             // attribute from other legs so moving an annotation between legs leaves no duplicates.
-            for (var other = 0; ; other++)
+            for (
+                var other = 0;
+                ;
+                other++
+            )
             {
                 if (other == occurrence)
                 {
                     continue;
                 }
+
                 var alt = HeaderIndex(owner, other);
+
                 if (alt < 0)
                 {
                     break;
                 }
+
                 RemoveOwned(alt, owner, attribute, changes);
             }
         }
 
-        public void RemoveMember(string owner, int occurrence, string attribute, List<AttributeChange> changes, List<string> skipped)
+        public void RemoveMember(
+            string owner,
+            int occurrence,
+            string attribute,
+            List<AttributeChange> changes,
+            List<string> skipped
+        )
         {
             var header = HeaderIndex(owner, occurrence);
+
             if (header < 0)
             {
                 skipped.Add($"no procedure named '{owner}' was found in the export.");
                 return;
             }
+
             RemoveOwned(header, owner, attribute, changes);
+
             // Reverse drift reports Occurrence = 0 because ModuleAttributes aggregates all legs
             // of a property under one name; clear matching attributes from every remaining leg too.
-            for (var other = 0; ; other++)
+            for (
+                var other = 0;
+                ;
+                other++
+            )
             {
                 if (other == occurrence)
                 {
                     continue;
                 }
+
                 var alt = HeaderIndex(owner, other);
+
                 if (alt < 0)
                 {
                     break;
                 }
+
                 RemoveOwned(alt, owner, attribute, changes);
             }
         }
 
-        public void SetVariable(Annotation annotation, string value, List<AttributeChange> changes, List<string> skipped)
+        public void SetVariable(
+            Annotation annotation,
+            string value,
+            List<AttributeChange> changes,
+            List<string> skipped
+        )
         {
             var owner = annotation.Target!;
             var at = VariableIndex(owner);
+
             if (at < 0)
             {
-                skipped.Add($"no module-level variable named '{owner}' was found in the export for '@VariableDescription.");
+                skipped.Add(
+                    $"no module-level variable named '{owner}' was found in the export for '@VariableDescription."
+                );
                 return;
             }
+
             SetOwned(at, owner, "VB_VarDescription", value, changes);
         }
 
         public void RemoveVariable(string owner, List<AttributeChange> changes, List<string> skipped)
         {
             var at = VariableIndex(owner);
+
             if (at < 0)
             {
                 skipped.Add($"no module-level variable named '{owner}' was found in the export.");
                 return;
             }
+
             RemoveOwned(at, owner, "VB_VarDescription", changes);
         }
 
@@ -417,27 +545,37 @@ public static partial class AttributeRewriter
             var codeLine = 0;
             var seen = 0;
             var headerEnd = HeaderEnd();
+
             for (var at = 0; at < lines.Count; at++)
             {
                 if (at < headerEnd || ModuleSync.IsAttributeLine(lines[at]))
                 {
                     continue;
                 }
+
                 codeLine++;
+
                 if (codeLine >= (annotation.TargetLine ?? int.MaxValue))
                 {
                     break;
                 }
+
                 var match = ProcedureHeader.Match(lines[at]);
+
                 if (!match.Success)
                 {
                     match = DeclareHeader.Match(lines[at]);
                 }
-                if (match.Success && match.Groups["name"].Value.Equals(annotation.Target, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    match.Success
+                    && match.Groups["name"].Value.Equals(annotation.Target, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     seen++;
                 }
             }
+
             return seen;
         }
     }

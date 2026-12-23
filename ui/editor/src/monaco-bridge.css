@@ -1,0 +1,212 @@
+/*
+ * XLIDE Monaco Editor Bridge Stylesheet (#513 Milestone 8)
+ *
+ * Isolates all rules that target Monaco's internal DOM, shadow-root context menus,
+ * Quick Fix action widgets, glyph margin decorations, search scope decorations,
+ * and configurable indent guides. Kept intentionally outside StarfallCSS @layer
+ * tiers so third-party Monaco stylesheets can be overridden deterministically.
+ */
+
+/* Monaco context menu shadow host: supply menu/list tokens on the host so they inherit
+   into the shadow root across Dark, Light, and all colour/high-contrast palettes. */
+.shadow-root-host {
+  --vscode-strokeThickness: 1px;
+  --vscode-menu-background: #252526;
+  --vscode-menu-foreground: #f0f0f0;
+  --vscode-menu-border: #6b747d;
+  --vscode-menu-selectionBackground: #094771;
+  --vscode-menu-selectionForeground: #ffffff;
+  --vscode-menu-selectionBorder: #8ac8f5;
+  --vscode-menu-separatorBackground: #3c3c3c;
+  --vscode-list-hoverBackground: #094771;
+  --vscode-list-hoverForeground: #ffffff;
+}
+
+:root[data-palette][data-theme] .shadow-root-host {
+  --vscode-menu-background: var(--xl-menu-ground);
+  --vscode-menu-foreground: var(--xl-menu-text);
+  --vscode-menu-border: var(--xl-menu-edge);
+  --vscode-menu-selectionBackground: var(--xl-menu-selection);
+  --vscode-menu-selectionForeground: var(--xl-menu-selection-text);
+  --vscode-menu-selectionBorder: var(--xl-menu-ring);
+  --vscode-menu-separatorBackground: var(--xl-menu-edge);
+  --vscode-list-hoverBackground: var(--xl-menu-selection);
+  --vscode-list-hoverForeground: var(--xl-menu-selection-text);
+}
+
+:root[data-theme="light"] .shadow-root-host {
+  --vscode-menu-background: #ffffff;
+  --vscode-menu-foreground: #1b1b1f;
+  --vscode-inputOption-activeForeground: #1b1b1f;
+  --vscode-menu-border: #858c96;
+  --vscode-menu-selectionBackground: #cce8ff;
+  --vscode-menu-selectionForeground: #1b1b1f;
+  --vscode-menu-selectionBorder: #3178b8;
+  --vscode-menu-separatorBackground: #d9d9de;
+  --vscode-list-hoverBackground: #cce8ff;
+  --vscode-list-hoverForeground: #1b1b1f;
+}
+
+/* Quick Fix / Code Action menu (.action-widget): mirror menu selection tokens (#502). */
+:root .action-widget {
+  --vscode-strokeThickness: 1px;
+  --vscode-list-hoverBackground: #094771;
+  --vscode-list-hoverForeground: #ffffff;
+  --vscode-menu-selectionBorder: #8ac8f5;
+  --vscode-contrastActiveBorder: #8ac8f5;
+}
+
+:root[data-theme="light"] .action-widget {
+  --vscode-list-hoverBackground: #cce8ff;
+  --vscode-list-hoverForeground: #1b1b1f;
+  --vscode-menu-selectionBorder: #3178b8;
+  --vscode-contrastActiveBorder: #3178b8;
+}
+
+:root[data-palette][data-theme="dark"] .action-widget {
+  --vscode-list-hoverBackground: var(--xl-menu-selection, #094771);
+  --vscode-list-hoverForeground: var(--xl-menu-selection-text, #ffffff);
+  --vscode-menu-selectionBorder: var(--xl-menu-ring, #8ac8f5);
+  --vscode-contrastActiveBorder: var(--xl-menu-ring, #8ac8f5);
+}
+
+:root[data-palette][data-theme="light"] .action-widget {
+  --vscode-list-hoverBackground: var(--xl-menu-selection, #cce8ff);
+  --vscode-list-hoverForeground: var(--xl-menu-selection-text, #1b1b1f);
+  --vscode-menu-selectionBorder: var(--xl-menu-ring, #3178b8);
+  --vscode-contrastActiveBorder: var(--xl-menu-ring, #3178b8);
+}
+
+/* Glyph margin decorations: bookmarks, breakpoints, and current execution line. */
+.xlide-bookmark {
+  color: var(--vscode-charts-blue, #3794ff);
+  font-size: 13px;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.xlide-current-line {
+  background: var(--xl-execution-line-bg, rgb(255 210 74 / 16%));
+}
+
+.xlide-current-line-glyph::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 0;
+  height: 0;
+  margin-top: -5px;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 8px solid #ffd24a;
+  z-index: 1;
+}
+
+.xlide-current-line-drag::before {
+  opacity: 0.5;
+}
+
+.monaco-editor .glyph-margin {
+  background: var(--vscode-editorGutter-background, rgb(128 128 128 / 13%));
+  box-shadow: inset -1px 0 0 var(--vscode-editorGroup-border, rgb(128 128 128 / 30%));
+}
+
+.monaco-editor .rename-box .rename-input {
+  color: inherit;
+}
+
+.xlide-breakpoint-hover::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #e51400;
+  opacity: 0.4;
+}
+
+.xlide-breakpoint-refused {
+  color: var(--vscode-editorWarning-foreground, #e8a04c) !important;
+  font-size: 14px;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.xlide-breakpoint-glyph::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--xl-breakpoint-color, #e51400);
+}
+
+/* Visual scope boundary decoration inside Monaco for Selection and Procedure scopes. */
+.monaco-editor .search-scope-range {
+  background: var(--vscode-editor-findRangeHighlightBackground, rgb(58 61 65 / 40%));
+}
+
+.monaco-editor .search-scope-inline {
+  background: var(--vscode-editor-findRangeHighlightBackground, rgb(58 61 65 / 45%));
+  border-bottom: 1px dashed var(--vscode-focusBorder, #0078d4);
+}
+
+.monaco-editor .search-scope-gutter {
+  border-left: 2px solid var(--vscode-focusBorder, #0078d4);
+  margin-left: 3px;
+}
+
+/* Configurable indent guide styling (#465): dashed/dotted inactive guides with solid active block guide. */
+:root[data-indent-guides="dashed"]
+  .monaco-editor
+  .lines-content
+  .core-guide-indent:not(.indent-active) {
+  box-shadow: none;
+  border-left: 1px dashed var(--indent-color);
+}
+
+:root[data-indent-guides="dotted"]
+  .monaco-editor
+  .lines-content
+  .core-guide-indent:not(.indent-active) {
+  box-shadow: none;
+  border-left: 1px dotted var(--indent-color);
+}
+
+:root[data-indent-guides="dashed"] .monaco-editor .lines-content .core-guide-indent.indent-active,
+:root[data-indent-guides="dotted"] .monaco-editor .lines-content .core-guide-indent.indent-active {
+  box-shadow: 1px 0 0 0 var(--indent-color-active) inset;
+  border-left: none;
+}
+
+/* Override Monaco's internal text-cursor rules while a dock/tab drag is active. */
+html.drag-live,
+html.drag-live * {
+  cursor: grabbing !important;
+}
+
+/* Override monaco-vim's inline prompt span styling so status bar contrast holds in both themes. */
+#status-vim-prompt span {
+  font-family: inherit !important;
+  color: inherit !important;
+}
+
+/* Designer markup injected handler annotation over Monaco's .mtk1 token class. */
+.designer-handler-mark {
+  color: var(--xl-handler-mark, #dcdcaa) !important;
+  cursor: pointer;
+  margin-left: 3ch;
+}
+
+.designer-handler-mark:hover {
+  text-decoration: underline;
+}

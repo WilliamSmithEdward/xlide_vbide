@@ -137,7 +137,10 @@ const contextCache = new WeakMap<readonly ModulePayload[], Map<string, Assembled
  * reused" rather than as a fingerprint over the valid remainder, and that difference is
  * load-bearing for freshness.
  */
-const projectIndexCache = new WeakMap<readonly ModulePayload[], Map<string, SharedProjectIndex | null>>();
+const projectIndexCache = new WeakMap<
+    readonly ModulePayload[],
+    Map<string, SharedProjectIndex | null>
+>();
 
 interface IncrementalProjectIndex {
     inputs: VbaProjectModuleInput[];
@@ -174,11 +177,13 @@ export function sameImplicitMembers(
     for (let i = 0; i < before.length; i += 1) {
         const a = before[i]!;
         const b = after[i]!;
-        if (a.name !== b.name
-            || a.type !== b.type
-            || a.eventClass !== b.eventClass
-            || a.array !== b.array
-            || a.listStartsEmpty !== b.listStartsEmpty) {
+        if (
+            a.name !== b.name ||
+            a.type !== b.type ||
+            a.eventClass !== b.eventClass ||
+            a.array !== b.array ||
+            a.listStartsEmpty !== b.listStartsEmpty
+        ) {
             return false;
         }
         if (a.pages !== b.pages) {
@@ -196,13 +201,15 @@ export function sameImplicitMembers(
 }
 
 function sameContextInput(a: VbaProjectModuleInput, b: VbaProjectModuleInput): boolean {
-    if (a.source !== b.source
-        || a.moduleName !== b.moduleName
-        || a.type !== b.type
-        || a.moduleKind !== b.moduleKind
-        || a.documentType !== b.documentType
-        || a.predeclaredId !== b.predeclaredId
-        || a.designerClass !== b.designerClass) {
+    if (
+        a.source !== b.source ||
+        a.moduleName !== b.moduleName ||
+        a.type !== b.type ||
+        a.moduleKind !== b.moduleKind ||
+        a.documentType !== b.documentType ||
+        a.predeclaredId !== b.predeclaredId ||
+        a.designerClass !== b.designerClass
+    ) {
         return false;
     }
 
@@ -212,7 +219,10 @@ function sameContextInput(a: VbaProjectModuleInput, b: VbaProjectModuleInput): b
     );
 }
 
-const modulesByLowerNameCache = new WeakMap<readonly ModulePayload[], ReadonlyMap<string, ModulePayload>>();
+const modulesByLowerNameCache = new WeakMap<
+    readonly ModulePayload[],
+    ReadonlyMap<string, ModulePayload>
+>();
 
 /** Builds (or returns the cached) O(1) lowercased-name lookup map for a seeded module list. */
 export function indexModulesByLowerName(
@@ -231,9 +241,7 @@ export function indexModulesByLowerName(
 }
 
 export type SeededModuleLookup =
-    | ReadonlyMap<string, ModulePayload>
-    | readonly ModulePayload[]
-    | undefined;
+    ReadonlyMap<string, ModulePayload> | readonly ModulePayload[] | undefined;
 
 export function seededModuleOf(
     source: SeededModuleLookup,
@@ -274,18 +282,12 @@ export function seededDocumentTypeOf(
 }
 
 /** The seeded module's source text, when held. */
-export function seededSourceOf(
-    source: SeededModuleLookup,
-    moduleName: string,
-): string | undefined {
+export function seededSourceOf(source: SeededModuleLookup, moduleName: string): string | undefined {
     return seededModuleOf(source, moduleName)?.source;
 }
 
 /** The seeded module's canonical casing, falling back to `moduleName` when unseeded. */
-export function canonicalModuleName(
-    source: SeededModuleLookup,
-    moduleName: string,
-): string {
+export function canonicalModuleName(source: SeededModuleLookup, moduleName: string): string {
     return seededModuleOf(source, moduleName)?.moduleName ?? moduleName;
 }
 
@@ -309,10 +311,12 @@ function sharedProjectIndex(
         // predeclared class and not against a plain one.
         const inputs: VbaProjectModuleInput[] = seeded.map(analyzerInputFor);
         const held = projectId ? incrementalIndexByProject.get(projectId) : undefined;
-        if (held
-            && held.constantsKey === constantsKey
-            && held.inputs.length === inputs.length
-            && held.inputs.every((prev, at) => prev.moduleName === inputs[at]!.moduleName)) {
+        if (
+            held &&
+            held.constantsKey === constantsKey &&
+            held.inputs.length === inputs.length &&
+            held.inputs.every((prev, at) => prev.moduleName === inputs[at]!.moduleName)
+        ) {
             try {
                 for (let at = 0; at < inputs.length; at += 1) {
                     if (!sameContextInput(held.inputs[at]!, inputs[at]!)) {
@@ -418,9 +422,9 @@ function buildContext(
         // can only call a document (accessDesigns.ts).
         type: moduleTypeWithDesign(request.moduleType, design.type) ?? 'standard',
         designerClass: design.designerClass,
-        documentType: (request.documentType ?? seededDocumentTypeOf(byLowerName, request.moduleName)) as
-            | EventHandlerDocumentType
-            | undefined,
+        documentType: (request.documentType ??
+            seededDocumentTypeOf(byLowerName, request.moduleName)) as
+            EventHandlerDocumentType | undefined,
         // The seeded copy, deliberately: this entry only feeds the cached project facts, and a
         // cache must not embalm whichever keystroke happened to build it. Every resolver gets
         // the live text through its own parameters.
@@ -433,7 +437,9 @@ function buildContext(
         current,
         moduleKind: moduleKindFromType(current.type),
         codeNames: codeNamesFor(entries),
-        codeNameList: entries.filter((entry) => entry.type === 'document').map((entry) => entry.name),
+        codeNameList: entries
+            .filter((entry) => entry.type === 'document')
+            .map((entry) => entry.name),
         meType: meTypeFor(current),
         meProjectType: meProjectTypeFor(current),
         designerClass: current.designerClass,
@@ -442,10 +448,12 @@ function buildContext(
         // the seed, and a control set that changes without a reseed lags the same way the rest
         // of the project's facts do.
         implicitMembers: members && members.length > 0 ? members : undefined,
-        ...(request.referencedProjectSurfaces?.length ? {
-            referencedProjectSurfaces: request.referencedProjectSurfaces,
-            referencedLookupOrder: request.referencedLookupOrder,
-        } : {}),
+        ...(request.referencedProjectSurfaces?.length
+            ? {
+                  referencedProjectSurfaces: request.referencedProjectSurfaces,
+                  referencedLookupOrder: request.referencedLookupOrder,
+              }
+            : {}),
     };
 
     // Project facts, from the ONE index this seed carries (see sharedProjectIndex above); only
@@ -524,7 +532,10 @@ function meTypeFor(entry: ModuleEntry | undefined): string | undefined {
 }
 
 function meProjectTypeFor(entry: ModuleEntry | undefined): string | undefined {
-    if (!entry || !['class', 'document', 'userform', 'accessform', 'accessreport'].includes(entry.type)) {
+    if (
+        !entry ||
+        !['class', 'document', 'userform', 'accessform', 'accessreport'].includes(entry.type)
+    ) {
         return undefined;
     }
     return entry.name;

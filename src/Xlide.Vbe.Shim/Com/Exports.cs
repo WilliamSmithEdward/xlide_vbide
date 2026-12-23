@@ -38,9 +38,7 @@ public static unsafe class Exports
             Log.Initialize();
             Log.Info($"DllGetClassObject for {*classId:B}");
 
-            Func<object>? create = *classId == AddInClsid
-                ? static () => new XlideAddIn()
-                : null;
+            Func<object>? create = *classId == AddInClsid ? static () => new XlideAddIn() : null;
 
             if (create is null)
             {
@@ -55,11 +53,13 @@ public static unsafe class Exports
             {
                 return Marshal.QueryInterface(unknown, in Unsafe.AsRef<Guid>(interfaceId), out *factory);
             }
+
             finally
             {
                 Marshal.Release(unknown);
             }
         }
+
         catch (Exception ex)
         {
             Log.Initialize();
@@ -77,7 +77,6 @@ public static unsafe class Exports
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "DllCanUnloadNow")]
     public static int DllCanUnloadNow() => HResult.False;
-
 #if DEBUG
     /// <summary>
     /// Runs <see cref="SelfCheck"/> in the calling process: the named stages, comma separated, or
@@ -101,6 +100,7 @@ public static unsafe class Exports
             Log.Initialize();
             return SelfCheck.Run(new string(reportPath), stages is null ? string.Empty : new string(stages));
         }
+
         catch (Exception ex)
         {
             Log.Error("the self-check could not run", ex);

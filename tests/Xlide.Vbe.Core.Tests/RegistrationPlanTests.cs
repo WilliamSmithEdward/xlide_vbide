@@ -16,16 +16,12 @@ public class RegistrationPlanTests
         RegistrationPlan.Build(ShimPath, bitness, RegistryScope.CurrentUser);
 
     [Fact]
-    public void SixtyFourBitOfficeLooksUnderAddins64()
-    {
+    public void SixtyFourBitOfficeLooksUnderAddins64() =>
         Assert.Equal(@"Software\Microsoft\VBA\VBE\6.0\Addins64", RegistrationPlan.AddInsKeyPath(HostBitness.X64));
-    }
 
     [Fact]
-    public void ThirtyTwoBitOfficeLooksUnderAddins()
-    {
+    public void ThirtyTwoBitOfficeLooksUnderAddins() =>
         Assert.Equal(@"Software\Microsoft\VBA\VBE\6.0\Addins", RegistrationPlan.AddInsKeyPath(HostBitness.X86));
-    }
 
     [Fact]
     public void AddInKeyIsNamedForTheProgIdBecauseThatIsHowTheEditorFindsIt()
@@ -46,8 +42,9 @@ public class RegistrationPlanTests
     [Fact]
     public void ProgIdResolvesToTheClassIdentifier()
     {
-        var entry = Plan().Single(e =>
-            e.Path == $@"Software\Classes\{ProductIdentity.AddInProgId}\CLSID" && e.Name is null);
+        var entry = Plan().Single(
+            e => e.Path == $@"Software\Classes\{ProductIdentity.AddInProgId}\CLSID" && e.Name is null
+        );
 
         Assert.Equal($"{{{ProductIdentity.AddInClsid}}}", entry.Value);
     }
@@ -57,8 +54,9 @@ public class RegistrationPlanTests
     {
         // A native server is registered as itself. If this ever points at a runtime host, the
         // ahead-of-time build has silently regressed into a runtime-loading one.
-        var entry = Plan().Single(e =>
-            e.Path == $@"Software\Classes\CLSID\{{{ProductIdentity.AddInClsid}}}\InprocServer32" && e.Name is null);
+        var entry = Plan().Single(
+            e => e.Path == $@"Software\Classes\CLSID\{{{ProductIdentity.AddInClsid}}}\InprocServer32" && e.Name is null
+        );
 
         Assert.Equal(ShimPath, entry.Value);
     }
@@ -66,28 +64,32 @@ public class RegistrationPlanTests
     [Fact]
     public void ServerIsApartmentThreadedBecauseTheEditorIsSingleThreaded()
     {
-        var entries = Plan().Where(e => e.Name == "ThreadingModel").ToList();
+        var entries = Plan()
+            .Where(e => e.Name == "ThreadingModel")
+            .ToList();
 
         Assert.NotEmpty(entries);
         Assert.All(entries, e => Assert.Equal("Apartment", e.Value));
     }
 
     [Fact]
-    public void EverythingIsWrittenUnderTheUserHiveSoInstallNeedsNoAdministrator()
-    {
-        Assert.All(Plan(), e =>
-            Assert.True(
-                e.Path.StartsWith(@"Software\Classes", StringComparison.Ordinal) ||
-                e.Path.StartsWith(@"Software\Microsoft\VBA", StringComparison.Ordinal),
-                $"unexpected registry location: {e.Path}"));
-    }
+    public void EverythingIsWrittenUnderTheUserHiveSoInstallNeedsNoAdministrator() =>
+        Assert.All(
+            Plan(),
+            e => Assert.True(
+                e.Path.StartsWith(@"Software\Classes", StringComparison.Ordinal)
+                    || e.Path.StartsWith(@"Software\Microsoft\VBA", StringComparison.Ordinal),
+                $"unexpected registry location: {e.Path}"
+            )
+        );
 
     [Fact]
     public void ThirtyTwoBitClassResolvesToItsServerInTheViewAThirtyTwoBitHostReads()
     {
-        var entry = Plan(HostBitness.X86).Single(e =>
-            e.Path == $@"Software\Classes\WOW6432Node\CLSID\{{{ProductIdentity.AddInClsid}}}\InprocServer32"
-            && e.Name is null);
+        var entry = Plan(HostBitness.X86).Single(
+            e => e.Path == $@"Software\Classes\WOW6432Node\CLSID\{{{ProductIdentity.AddInClsid}}}\InprocServer32"
+                && e.Name is null
+        );
 
         Assert.Equal(ShimPath, entry.Value);
     }
@@ -97,15 +99,15 @@ public class RegistrationPlanTests
     {
         // The plain key is the one a 64-bit host loads from. A 32-bit library's path written
         // there is a library that host cannot load, and it would replace the one it can.
-        Assert.DoesNotContain(Plan(HostBitness.X86), e =>
-            e.Path.StartsWith(@"Software\Classes\CLSID\", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            Plan(HostBitness.X86),
+            e => e.Path.StartsWith(@"Software\Classes\CLSID\", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
-    public void SixtyFourBitRegistrationDoesNotUseTheCompatibilityNode()
-    {
+    public void SixtyFourBitRegistrationDoesNotUseTheCompatibilityNode() =>
         Assert.DoesNotContain(Plan(), e => e.Path.Contains("WOW6432Node", StringComparison.Ordinal));
-    }
 
     [Fact]
     public void BothWidthsCanBeRegisteredAtOnce()
@@ -114,10 +116,19 @@ public class RegistrationPlanTests
         // write the same value they must write the same thing, or whichever is applied second
         // undoes the first.
         var x64 = RegistrationPlan.Build(@"C:\xlide\Xlide.Vbe.Shim.dll", HostBitness.X64, RegistryScope.CurrentUser);
-        var x86 = RegistrationPlan.Build(@"C:\xlide\x86\Xlide.Vbe.Shim.dll", HostBitness.X86, RegistryScope.CurrentUser);
+        var x86 = RegistrationPlan.Build(
+            @"C:\xlide\x86\Xlide.Vbe.Shim.dll",
+            HostBitness.X86,
+            RegistryScope.CurrentUser
+        );
 
         var shared = x64
-            .Join(x86, left => (left.Path, left.Name), right => (right.Path, right.Name), (left, right) => (left, right))
+            .Join(
+                x86,
+                left => (left.Path, left.Name),
+                right => (right.Path, right.Name),
+                (left, right) => (left, right)
+            )
             .ToList();
 
         // The ProgID, which is the one thing both widths read from the same key.
@@ -139,11 +150,10 @@ public class RegistrationPlanTests
     }
 
     [Fact]
-    public void AnEmptyServerPathIsRejectedRatherThanRegisteringSomethingUnloadable()
-    {
-        Assert.Throws<ArgumentException>(() =>
-            RegistrationPlan.Build("  ", HostBitness.X64, RegistryScope.CurrentUser));
-    }
+    public void AnEmptyServerPathIsRejectedRatherThanRegisteringSomethingUnloadable() =>
+        Assert.Throws<ArgumentException>(
+            () => RegistrationPlan.Build("  ", HostBitness.X64, RegistryScope.CurrentUser)
+        );
 
     [Fact]
     public void OverlayDetectionLooksAtTheVbaNamespaceOfficeActuallyOwns()
@@ -152,7 +162,8 @@ public class RegistrationPlanTests
         // presence is what identifies an Office whose registry views go through it.
         Assert.Equal(
             @"SOFTWARE\Microsoft\Office\ClickToRun\REGISTRY\MACHINE\SOFTWARE\Microsoft\VBA",
-            RegistrationPlan.OverlayVbaKey);
+            RegistrationPlan.OverlayVbaKey
+        );
     }
 
     [Fact]
@@ -164,6 +175,7 @@ public class RegistrationPlanTests
 
         Assert.Equal(
             $@"SOFTWARE\Microsoft\Office\ClickToRun\REGISTRY\MACHINE\{entry.Path}",
-            RegistrationPlan.OverlayPath(entry.Path));
+            RegistrationPlan.OverlayPath(entry.Path)
+        );
     }
 }

@@ -10,7 +10,7 @@ public enum LineChange
     Window,
 
     /// <summary>Too much moved to call it an edit. The caller replaces the module wholesale.</summary>
-    Wholesale,
+    Wholesale
 }
 
 /// <summary>
@@ -53,7 +53,8 @@ public readonly record struct LineDiff(
     int Inserting,
     string Text,
     string Removed,
-    int TotalLines)
+    int TotalLines
+)
 {
     /// <summary>
     /// Compares two versions of a module's text without splitting either.
@@ -101,10 +102,16 @@ public readonly record struct LineDiff(
         var oldAt = 0;
         var newAt = 0;
         var prefix = 0;
-        while (prefix < oldTotal && prefix < newTotal
+
+        while (
+            prefix < oldTotal
+            && prefix < newTotal
             && TryLine(baseline, oldAt, out var oldStart, out var oldEnd, out var oldNext)
             && TryLine(text, newAt, out var newStart, out var newEnd, out var newNext)
-            && baseline.AsSpan(oldStart, oldEnd - oldStart).SequenceEqual(text.AsSpan(newStart, newEnd - newStart)))
+            && baseline
+                .AsSpan(oldStart, oldEnd - oldStart)
+                .SequenceEqual(text.AsSpan(newStart, newEnd - newStart))
+        )
         {
             oldAt = oldNext;
             newAt = newNext;
@@ -122,10 +129,16 @@ public readonly record struct LineDiff(
         var oldTailStart = baseline.Length;
         var newTailStart = text.Length;
         var suffix = 0;
-        while (prefix + suffix < oldTotal && prefix + suffix < newTotal
+
+        while (
+            prefix + suffix < oldTotal
+            && prefix + suffix < newTotal
             && TryLineBack(baseline, oldBlock, out var oldStart, out var oldEnd, out var oldPrevious)
             && TryLineBack(text, newBlock, out var newStart, out var newEnd, out var newPrevious)
-            && baseline.AsSpan(oldStart, oldEnd - oldStart).SequenceEqual(text.AsSpan(newStart, newEnd - newStart)))
+            && baseline
+                .AsSpan(oldStart, oldEnd - oldStart)
+                .SequenceEqual(text.AsSpan(newStart, newEnd - newStart))
+        )
         {
             oldBlock = oldPrevious;
             newBlock = newPrevious;
@@ -149,9 +162,9 @@ public readonly record struct LineDiff(
             inserting,
             inserting == 0 ? string.Empty : Crlf(text[newAt..newTailStart], suffix > 0),
             removing == 0 ? string.Empty : Crlf(baseline[oldAt..oldTailStart], suffix > 0),
-            newTotal);
+            newTotal
+        );
     }
-
 
     /// <summary>
     /// Every run of lines that differs, as windows in the BASELINE's numbering, ascending - to be
@@ -178,6 +191,7 @@ public readonly record struct LineDiff(
     public static IReadOnlyList<LineDiff>? Windows(string baseline, string text, int largestWindow, int mostWindows)
     {
         var one = Between(baseline, text, largestWindow);
+
         if (one.Change == LineChange.Identical)
         {
             return [];
@@ -191,22 +205,30 @@ public readonly record struct LineDiff(
         var old = Lines(baseline);
         var now = Lines(text);
         var hunks = new List<(int OldStart, int OldEnd, int NewStart, int NewEnd)>();
-        if (!Hunks(old, now, 0, old.Length, 0, now.Length, largestWindow, mostWindows, hunks, 0) || hunks.Count > mostWindows)
+
+        if (
+            !Hunks(old, now, 0, old.Length, 0, now.Length, largestWindow, mostWindows, hunks, 0)
+            || hunks.Count > mostWindows
+        )
         {
             return null;
         }
 
         var windows = new List<LineDiff>(hunks.Count);
+
         foreach (var (oldStart, oldEnd, newStart, newEnd) in hunks)
         {
-            windows.Add(new LineDiff(
-                LineChange.Window,
-                oldStart + 1,
-                oldEnd - oldStart,
-                newEnd - newStart,
-                newEnd > newStart ? string.Join("\r\n", now, newStart, newEnd - newStart) : string.Empty,
-                oldEnd > oldStart ? string.Join("\r\n", old, oldStart, oldEnd - oldStart) : string.Empty,
-                now.Length));
+            windows.Add(
+                new LineDiff(
+                    LineChange.Window,
+                    oldStart + 1,
+                    oldEnd - oldStart,
+                    newEnd - newStart,
+                    newEnd > newStart ? string.Join("\r\n", now, newStart, newEnd - newStart) : string.Empty,
+                    oldEnd > oldStart ? string.Join("\r\n", old, oldStart, oldEnd - oldStart) : string.Empty,
+                    now.Length
+                )
+            );
         }
 
         return windows;
@@ -216,6 +238,7 @@ public readonly record struct LineDiff(
     private static string[] Lines(string text)
     {
         var lines = text.Split('\n');
+
         for (var i = 0; i < lines.Length; i++)
         {
             if (lines[i].EndsWith('\r'))
@@ -232,8 +255,17 @@ public readonly record struct LineDiff(
     /// order. False when a run too big for a window cannot be split at an anchor.
     /// </summary>
     private static bool Hunks(
-        string[] old, string[] now, int oldStart, int oldEnd, int newStart, int newEnd,
-        int largestWindow, int mostWindows, List<(int OldStart, int OldEnd, int NewStart, int NewEnd)> hunks, int depth)
+        string[] old,
+        string[] now,
+        int oldStart,
+        int oldEnd,
+        int newStart,
+        int newEnd,
+        int largestWindow,
+        int mostWindows,
+        List<(int OldStart, int OldEnd, int NewStart, int NewEnd)> hunks,
+        int depth
+    )
     {
         if (hunks.Count > mostWindows)
         {
@@ -271,12 +303,14 @@ public readonly record struct LineDiff(
         }
 
         var anchors = Anchors(old, now, oldStart, oldEnd, newStart, newEnd);
+
         if (anchors.Count == 0)
         {
             return false;
         }
 
         var (fromOld, fromNew) = (oldStart, newStart);
+
         foreach (var (atOld, atNew) in anchors)
         {
             if (!Hunks(old, now, fromOld, atOld, fromNew, atNew, largestWindow, mostWindows, hunks, depth + 1))
@@ -296,9 +330,16 @@ public readonly record struct LineDiff(
     /// that keeps the same order on both sides - the lines an edit did not move.
     /// </summary>
     private static List<(int Old, int New)> Anchors(
-        string[] old, string[] now, int oldStart, int oldEnd, int newStart, int newEnd)
+        string[] old,
+        string[] now,
+        int oldStart,
+        int oldEnd,
+        int newStart,
+        int newEnd
+    )
     {
         var oldSeen = new Dictionary<string, int>(StringComparer.Ordinal);
+
         for (var i = oldStart; i < oldEnd; i++)
         {
             oldSeen[old[i]] = oldSeen.TryGetValue(old[i], out var seen) ? seen + 1 : 1;
@@ -306,6 +347,7 @@ public readonly record struct LineDiff(
 
         var newSeen = new Dictionary<string, int>(StringComparer.Ordinal);
         var newAt = new Dictionary<string, int>(StringComparer.Ordinal);
+
         for (var j = newStart; j < newEnd; j++)
         {
             newSeen[now[j]] = newSeen.TryGetValue(now[j], out var seen) ? seen + 1 : 1;
@@ -315,9 +357,11 @@ public readonly record struct LineDiff(
         // Candidates in old order; the longest increasing run of their new positions is the set
         // that agrees on both sides.
         var candidates = new List<(int Old, int New)>();
+
         for (var i = oldStart; i < oldEnd; i++)
         {
             var line = old[i];
+
             if (oldSeen[line] == 1 && newSeen.TryGetValue(line, out var count) && count == 1)
             {
                 candidates.Add((i, newAt[line]));
@@ -332,18 +376,22 @@ public readonly record struct LineDiff(
         var tails = new List<int>();
         var before = new int[candidates.Count];
         var tailIndex = new List<int>();
+
         for (var c = 0; c < candidates.Count; c++)
         {
             var value = candidates[c].New;
             var lo = 0;
             var hi = tails.Count;
+
             while (lo < hi)
             {
                 var mid = (lo + hi) / 2;
+
                 if (tails[mid] < value)
                 {
                     lo = mid + 1;
                 }
+
                 else
                 {
                     hi = mid;
@@ -351,11 +399,13 @@ public readonly record struct LineDiff(
             }
 
             before[c] = lo > 0 ? tailIndex[lo - 1] : -1;
+
             if (lo == tails.Count)
             {
                 tails.Add(value);
                 tailIndex.Add(c);
             }
+
             else
             {
                 tails[lo] = value;
@@ -363,7 +413,8 @@ public readonly record struct LineDiff(
             }
         }
 
-        var anchors = new List<(int Old, int New)>(tails.Count);
+        var anchors = new List < (int Old, int New) > (tails.Count);
+
         for (var c = tailIndex[^1]; c >= 0; c = before[c])
         {
             anchors.Add(candidates[c]);
@@ -380,10 +431,15 @@ public readonly record struct LineDiff(
     /// </summary>
     private static LineDiff? ByCharacters(string baseline, string text, int largestWindow)
     {
-        var head = baseline.AsSpan().CommonPrefixLength(text.AsSpan());
-        if (head < baseline.Length && head < text.Length
-            && ((baseline[head] == '\r' && text[head] == '\n')
-                || (baseline[head] == '\n' && text[head] == '\r')))
+        var head = baseline
+            .AsSpan()
+            .CommonPrefixLength(text.AsSpan());
+
+        if (
+            head < baseline.Length
+            && head < text.Length
+            && ((baseline[head] == '\r' && text[head] == '\n') || (baseline[head] == '\n' && text[head] == '\r'))
+        )
         {
             return null;
         }
@@ -393,6 +449,7 @@ public readonly record struct LineDiff(
         if (head == baseline.Length && TryNewlineStep(text, head, baseline, out var afterAppendBreak))
         {
             var appended = LinesIn(text, afterAppendBreak, text.Length);
+
             if (appended > largestWindow)
             {
                 return null;
@@ -405,12 +462,14 @@ public readonly record struct LineDiff(
                 appended,
                 Crlf(text[afterAppendBreak..], separated: false),
                 string.Empty,
-                CountLines(text));
+                CountLines(text)
+            );
         }
 
         if (head == text.Length && TryNewlineStep(baseline, head, text, out var afterDeleteBreak))
         {
             var deleted = LinesIn(baseline, afterDeleteBreak, baseline.Length);
+
             if (deleted > largestWindow)
             {
                 return null;
@@ -423,7 +482,8 @@ public readonly record struct LineDiff(
                 0,
                 string.Empty,
                 Crlf(baseline[afterDeleteBreak..], separated: false),
-                CountLines(text));
+                CountLines(text)
+            );
         }
 
         // Back off the shared prefix to a whole-line boundary BEFORE scanning the shared tail.
@@ -436,11 +496,13 @@ public readonly record struct LineDiff(
         const int TailChunkSize = 4096;
         var maxTail = Math.Min(baseline.Length, text.Length) - start;
         var tail = 0;
+
         while (tail < maxTail)
         {
             var chunk = Math.Min(TailChunkSize, maxTail - tail);
             var oldChunk = baseline.AsSpan(baseline.Length - tail - chunk, chunk);
             var newChunk = text.AsSpan(text.Length - tail - chunk, chunk);
+
             if (oldChunk.SequenceEqual(newChunk))
             {
                 tail += chunk;
@@ -459,12 +521,16 @@ public readonly record struct LineDiff(
 
             break;
         }
+
         var oldTail = baseline.Length - tail;
         var newTail = text.Length - tail;
-        if (tail > 0
-            && baseline[oldTail] == '\n' && text[newTail] == '\n'
-            && (oldTail > 0 && baseline[oldTail - 1] == '\r')
-                != (newTail > 0 && text[newTail - 1] == '\r'))
+
+        if (
+            tail > 0
+            && baseline[oldTail] == '\n'
+            && text[newTail] == '\n'
+            && (oldTail > 0 && baseline[oldTail - 1] == '\r') != (newTail > 0 && text[newTail - 1] == '\r')
+        )
         {
             return null;
         }
@@ -474,11 +540,13 @@ public readonly record struct LineDiff(
         // and stays outside the window.
         int oldEnd;
         int newEnd;
+
         if (tail > 0 && IsLineStart(baseline, oldTail) && IsLineStart(text, newTail))
         {
             oldEnd = oldTail;
             newEnd = newTail;
         }
+
         else
         {
             oldEnd = Math.Max(start, LineEndAt(baseline, oldTail));
@@ -487,6 +555,7 @@ public readonly record struct LineDiff(
 
         var removing = LinesIn(baseline, start, oldEnd);
         var inserting = LinesIn(text, start, newEnd);
+
         if (removing > largestWindow || inserting > largestWindow)
         {
             return null;
@@ -500,7 +569,8 @@ public readonly record struct LineDiff(
             inserting,
             inserting == 0 ? string.Empty : Crlf(text[start..newEnd], separated),
             removing == 0 ? string.Empty : Crlf(baseline[start..oldEnd], oldEnd < baseline.Length),
-            CountLines(text));
+            CountLines(text)
+        );
     }
 
     private static bool IsLineStart(string text, int at) => at == 0 || text[at - 1] == '\n';
@@ -559,7 +629,12 @@ public readonly record struct LineDiff(
         NewlinesIn(text, from, to) + (to == text.Length ? 1 : 0);
 
     private static int NewlinesIn(string text, int from, int to) =>
-        to <= from ? 0 : text.AsSpan(from, to - from).Count('\n');
+        to <= from
+            ? 0
+            : text
+                .AsSpan(from, to - from)
+                .Count('\n');
+
     /// <summary>
     /// The line beginning at <paramref name="at"/>, as the half-open range of its content with
     /// the ending left off, and where the next line begins. False when the offset is past the
@@ -568,6 +643,7 @@ public readonly record struct LineDiff(
     private static bool TryLine(string text, int at, out int start, out int end, out int next)
     {
         start = end = next = -1;
+
         if (at > text.Length)
         {
             return false;
@@ -575,6 +651,7 @@ public readonly record struct LineDiff(
 
         start = at;
         var ending = text.IndexOf('\n', at);
+
         if (ending < 0)
         {
             end = text.Length;
@@ -594,6 +671,7 @@ public readonly record struct LineDiff(
     private static bool TryLineBack(string text, int blockEnd, out int start, out int end, out int previous)
     {
         start = end = previous = -1;
+
         if (blockEnd <= 0)
         {
             return false;
@@ -605,6 +683,7 @@ public readonly record struct LineDiff(
             start = blockEnd;
             end = blockEnd;
             previous = blockEnd - 1;
+
             if (previous > 0 && text[previous - 1] == '\r')
             {
                 previous--;
@@ -617,6 +696,7 @@ public readonly record struct LineDiff(
         start = ending + 1;
         end = blockEnd;
         previous = ending < 0 ? 0 : ending;
+
         if (previous > 0 && text[previous - 1] == '\r')
         {
             previous--;
@@ -631,7 +711,11 @@ public readonly record struct LineDiff(
     ///
     /// Public because it is also how a whole-module write knows what the editor added to it.
     /// </summary>
-    public static int CountLines(string text) => text.AsSpan().Count('\n') + 1;
+    public static int CountLines(string text) =>
+        text
+            .AsSpan()
+            .Count('\n')
+            + 1;
 
     /// <summary>
     /// A window as the host's editor takes it: CRLF between lines, and nothing after the last
@@ -649,9 +733,11 @@ public readonly record struct LineDiff(
     private static string Crlf(string window, bool separated)
     {
         var trimmed = window;
+
         if (separated && trimmed.EndsWith('\n'))
         {
             trimmed = trimmed[..^1];
+
             if (trimmed.EndsWith('\r'))
             {
                 trimmed = trimmed[..^1];

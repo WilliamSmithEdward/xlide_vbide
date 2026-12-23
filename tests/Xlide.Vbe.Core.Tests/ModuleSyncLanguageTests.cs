@@ -36,23 +36,30 @@ public class ModuleSyncLanguageTests
         { "Chinese", "中文测试模块" },
         // Astral: two UTF-16 code units per character, which is where a code-point count and a
         // code-unit count part company for good.
-        { "Emoji", "\U0001F600\U0001F4C8" },
+        {
+            "Emoji", "\U0001F600\U0001F4C8"
+        },
         // The same word twice, spelled two ways. A repository authored on macOS carries the second.
-        { "Latin, precomposed", "caf\u00E9 na\u00EFve" },
-        { "Latin, decomposed", "cafe\u0301 nai\u0308ve" },
+        {
+            "Latin, precomposed", "caf\u00E9 na\u00EFve"
+        },
+        { "Latin, decomposed", "cafe\u0301 nai\u0308ve" }
     };
 
-    private static string ModuleOf(string text) => string.Join("\r\n",
-        "Attribute VB_Name = \"Probe\"",
-        "Option Explicit",
-        string.Empty,
-        $"' {text}",
-        $"Public Const Note As String = \"{text}\"",
-        string.Empty,
-        "Public Sub Run()",
-        "    Debug.Print Note",
-        "End Sub",
-        string.Empty);
+    private static string ModuleOf(string text) =>
+        string.Join(
+            "\r\n",
+            "Attribute VB_Name = \"Probe\"",
+            "Option Explicit",
+            string.Empty,
+            $"' {text}",
+            $"Public Const Note As String = \"{text}\"",
+            string.Empty,
+            "Public Sub Run()",
+            "    Debug.Print Note",
+            "End Sub",
+            string.Empty
+        );
 
     [Theory]
     [MemberData(nameof(Scripts))]
@@ -61,10 +68,13 @@ public class ModuleSyncLanguageTests
         var source = ModuleOf(text);
 
         var plan = ModuleSync.PlanExport(
-            "id", "Book.xlsm", @"C:\repo",
+            "id",
+            "Book.xlsm",
+            @"C:\repo",
             [new LiveModule("Probe", "standard", source)],
             [new RepoFile("Probe.bas", source)],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         Assert.Equal(SyncStatus.Unchanged, plan.Items[0].Status);
         Assert.False(plan.Items[0].Checked);
@@ -77,10 +87,13 @@ public class ModuleSyncLanguageTests
         // The file differs from the module by ONE character, and it is at the end, so a comparison
         // that stopped short or counted the wrong units would call these the same.
         var plan = ModuleSync.PlanExport(
-            "id", "Book.xlsm", @"C:\repo",
+            "id",
+            "Book.xlsm",
+            @"C:\repo",
             [new LiveModule("Probe", "standard", ModuleOf(text))],
             [new RepoFile("Probe.bas", ModuleOf($"{text}."))],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         Assert.Equal(SyncStatus.WillWrite, plan.Items[0].Status);
         Assert.True(plan.Items[0].Checked);
@@ -93,10 +106,13 @@ public class ModuleSyncLanguageTests
         // Anything that normalised on the way past would report a file in sync that is not, and
         // silently keep two spellings of one word in two places.
         var plan = ModuleSync.PlanExport(
-            "id", "Book.xlsm", @"C:\repo",
+            "id",
+            "Book.xlsm",
+            @"C:\repo",
             [new LiveModule("Probe", "standard", ModuleOf("caf\u00E9"))],
             [new RepoFile("Probe.bas", ModuleOf("cafe\u0301"))],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         Assert.Equal(SyncStatus.WillWrite, plan.Items[0].Status);
     }
@@ -110,10 +126,13 @@ public class ModuleSyncLanguageTests
         var source = ModuleOf(text);
 
         var plan = ModuleSync.PlanExport(
-            "id", "Book.xlsm", @"C:\repo",
+            "id",
+            "Book.xlsm",
+            @"C:\repo",
             [new LiveModule("Probe", "standard", source)],
             [new RepoFile("Probe.bas", source)],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         var gap = Assert.Single(plan.Items[0].DiffWithHeaders);
         Assert.Equal(DiffKind.Gap, gap.Kind);
@@ -136,10 +155,13 @@ public class ModuleSyncLanguageTests
     public void AnImportSeesTheSameChangeFromTheOtherSide(string _, string text)
     {
         var plan = ModuleSync.PlanImport(
-            "id", "Book.xlsm", @"C:\repo",
+            "id",
+            "Book.xlsm",
+            @"C:\repo",
             [new LiveModule("Probe", "standard", ModuleOf(text))],
             [new RepoFile("Probe.bas", ModuleOf($"{text} changed"))],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         Assert.Equal(SyncStatus.WillUpdate, plan.Items[0].Status);
     }
@@ -150,10 +172,13 @@ public class ModuleSyncLanguageTests
     {
         // The changed line is the fourth. A width mistake anywhere in the comparison moves it.
         var plan = ModuleSync.PlanExport(
-            "id", "Book.xlsm", @"C:\repo",
+            "id",
+            "Book.xlsm",
+            @"C:\repo",
             [new LiveModule("Probe", "standard", ModuleOf(text))],
             [new RepoFile("Probe.bas", ModuleOf($"{text}!"))],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         var changed = plan.Items[0].DiffWithHeaders
             .Where(line => line.Kind == DiffKind.Changed)

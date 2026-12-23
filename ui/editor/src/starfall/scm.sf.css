@@ -1,0 +1,494 @@
+// XLIDE Source Control Pane & History Viewer (#513 Milestone 9)
+
+@template xl-scm-split {
+  @block layout {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  @slot list {
+    flex: 0 0 var(--scm-list-width, max(180px, 33%));
+    max-width: max(180px, calc(100% - 260px));
+    min-width: 0;
+    overflow: auto;
+    padding: 4px 0;
+  }
+
+  @slot splitter {
+    position: relative;
+    flex: 0 0 6px;
+    cursor: ew-resize;
+    background: $color.border-subtle;
+
+    &::before {
+      @include xl-vsplitter-hit-rules();
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: $color.accent;
+      outline: none;
+    }
+  }
+
+  @slot detail {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
+@layer sf.utilities {
+  #scm-actions #scm-blame[aria-pressed="true"] {
+    @include xl-option-active-rules();
+  }
+
+  #scm-branch {
+    width: 150px;
+  }
+
+  #scm-grip {
+    @include xl-vsplitter-grip-rules();
+  }
+
+  /* What the last action said. Empty most of the time, and takes no room then. */
+  #scm-notice {
+    padding: 4px 10px;
+    font-size: 12px;
+    opacity: 0.8;
+  }
+
+  #scm-notice:empty {
+    display: none;
+  }
+
+  #scm-notice.scm-notice-error {
+    color: $color.danger;
+    opacity: 1;
+  }
+
+  /* The message box: the sync dialog's input dressing, grown by the developer when a message
+  runs long. It hides itself with the rows when there is no repository to commit to. */
+  #scm-message {
+    margin: 4px 10px;
+    padding: 4px 6px;
+    resize: vertical;
+    min-height: 2.6em;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  #scm-message:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  #scm-message[hidden] {
+    display: none;
+  }
+
+  #scm-diff {
+    flex: 1;
+    overflow: auto;
+    font-family: $font.mono;
+    font-size: 12px;
+  }
+
+  .scm-diff-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    background: $color.bg;
+    border-bottom: 1px solid $color.border-subtle;
+    font-family: $font.ui;
+  }
+
+  .scm-diff-title {
+    flex: 1;
+    @include xl-truncate-rules();
+    color: $color.muted;
+  }
+
+  /* The two ways out of a past version, dressed as the strip's own buttons. */
+  .scm-diff-head button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border: 1px solid $color.border-subtle;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .scm-diff-head button:hover:not(:disabled) {
+    background: $color.toolbar-hover;
+  }
+
+  .scm-diff-head button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* A section heading: Changes, Folder, History, with its count. */
+  .scm-section {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 10px 2px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color.muted;
+  }
+
+  .scm-section-count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scm-entry {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 10px 2px 16px;
+    background: none;
+    border: none;
+    border-left: 2px solid transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scm-entry:hover {
+    background: $color.hover;
+  }
+
+  /* A change's row is reached by Tab and opened by Enter; it says where the keyboard is. */
+  .scm-entry:focus-visible,
+  .scm-commit-head:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
+  to everybody. */
+  .scm-entry-showing {
+    background: $color.selection;
+    border-left-color: $color.accent;
+  }
+
+  /* A row nothing happens on when clicked: the Folder section's, which Import and Export act on
+  as a whole. */
+  .scm-entry-still {
+    cursor: default;
+  }
+
+  .scm-entry-still:hover {
+    background: none;
+  }
+
+  .scm-tick {
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .scm-module {
+    flex: 1;
+    @include xl-truncate-rules();
+  }
+
+  /* NOT DIMMED AS WELL AS COLOURED. Every status the pane shows wears one of git's colours below,
+  and a 0.7 here multiplied into each of them: the red read 2.3:1 on the dark ground and 4:1
+  on the light one, the green 4.1:1 and 3.3:1. The smaller size and the colour are the quieter
+  voice; the word still has to be read. */
+  .scm-status {
+    font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Git's own colours for what happened to a file, from the same variables the tree badges use.
+  Never colour alone: the word beside it says the same thing. */
+  .scm-status-added,
+  .scm-status-missingInFolder {
+    color: $color.git-added;
+  }
+
+  .scm-status-modified,
+  .scm-status-folderNewer {
+    color: $color.git-modified;
+  }
+
+  /* The dark red is the Changes pane's, for the reason given there. */
+  .scm-status-deleted,
+  .scm-status-missingInProject {
+    color: $color.git-deleted;
+  }
+
+  .scm-status-renamed {
+    color: $color.git-renamed;
+  }
+
+  /* A commit: the short hash in the round-number's grey, the subject taking the slack, the
+  author and day at the end. Its files unfold under it when it is opened. */
+  .scm-commit {
+    padding: 1px 0;
+  }
+
+  .scm-commit-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
+    padding: 3px 10px;
+    background: none;
+    border: none;
+    border-left: 2px solid transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scm-commit-head:hover {
+    background: $color.hover;
+  }
+
+  /* A commit's row: the head button, and beside it Undo on the one commit that is the branch
+  head. A button cannot sit inside a button, so the two are siblings in a row. */
+  .scm-commit-top {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .scm-commit-top > .scm-commit-head {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .scm-commit-open > .scm-commit-top > .scm-commit-head {
+    border-left-color: $color.accent;
+  }
+
+  .scm-undo {
+    flex: 0 0 auto;
+    margin: 2px 8px 2px 0;
+    padding: 0 8px;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    opacity: 0.8;
+    white-space: nowrap;
+  }
+
+  .scm-undo:hover:not(:disabled) {
+    background: $color.toolbar-hover;
+    opacity: 1;
+  }
+
+  .scm-undo:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .scm-short {
+    font-family: $font.mono;
+    font-size: 11px;
+    opacity: 0.6;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .scm-subject {
+    flex: 1;
+    @include xl-truncate-rules();
+  }
+
+  .scm-when,
+  .scm-author {
+    font-size: 11px;
+    opacity: 0.6;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .scm-commit-file {
+    padding-left: 28px;
+  }
+
+  .scm-empty {
+    padding: 10px;
+    opacity: 0.7;
+  }
+
+  /* An empty state that offers a way on: the words, then a row of the controls that would move
+  the pane out of it. Inputs in it (the identity's name and email) wear the message box's
+  dressing. */
+  .scm-state {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .scm-state-text {
+    opacity: 0.8;
+  }
+
+  .scm-state-detail {
+    opacity: 0.6;
+    font-size: 11px;
+    word-break: break-all;
+  }
+
+  .scm-state-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .scm-state input {
+    width: 100%;
+    max-width: 320px;
+    padding: 3px 6px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  .scm-state label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    opacity: 0.85;
+  }
+
+  .scm-remote {
+    border-bottom: 1px solid $color.border;
+  }
+
+  .scm-remote .scm-state-text {
+    word-break: break-all;
+  }
+
+  .scm-conflict {
+    padding: 1px 0 1px 12px;
+    font-family: $font.mono;
+    font-size: 12px;
+    color: $color.git-conflict;
+  }
+
+  /* The restore question and its outcome ride the same card the Changes pane's does. */
+  #scm-restore-card {
+    width: min(520px, 90vw);
+  }
+
+  #scm-restore-consequence {
+    margin-top: 6px;
+  }
+
+  #scm-restore-card .modal-buttons {
+    margin-top: 14px;
+  }
+
+  #scm-restore-outcome {
+    margin-top: 8px;
+    font-size: 12px;
+    opacity: 0.85;
+  }
+
+  /* The new-branch card: the restore card's shape, with one input and a line for git's refusal. */
+  /* It pads itself: it is a dialog with a field, not an alertdialog, so the confirmation cards'
+  16px does not reach it, and without this its title, field and buttons sat on the border. */
+  #scm-branch-card {
+    box-sizing: border-box;
+    width: min(460px, 90vw);
+    padding: 16px;
+  }
+
+  #scm-branch-consequence {
+    margin-top: 6px;
+  }
+
+  #scm-branch-label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 12px;
+    font-size: 12px;
+  }
+
+  #scm-branch-name {
+    padding: 4px 6px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+  }
+
+  #scm-branch-name:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  #scm-branch-error {
+    min-height: 1.2em;
+    margin-top: 6px;
+    font-size: 12px;
+    color: $color.danger;
+  }
+
+  #scm-branch-card .modal-buttons {
+    margin-top: 14px;
+  }
+
+  /* A past version's editor fills the group the way the designer does. */
+  .history-view {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: $color.editor-bg;
+  }
+
+  .history-view > .history-editor {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* THE ACCEPTED LINE, ON THE LIGHT SURFACE. It is dimmed to 0.7 like the grey text around it, but
+  it is green, and the light green at 0.7 read 3.3:1 where the dark one holds 4.9:1. At full
+  strength it holds 6.1:1. A color theme's blue ground does the same to it (4.4:1). */
+}

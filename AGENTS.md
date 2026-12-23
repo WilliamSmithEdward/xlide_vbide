@@ -83,3 +83,12 @@ live release gate belongs to releases.
 4. The owner pushes the `vX.Y.Z` tag on that commit. Publish builds the
    installer from it on a Windows runner, runs Security and Malware scan,
    and only when both pass signs the installer and creates the release.
+
+## Styling Rules (StarfallCSS)
+
+- Author new or updated workbench UI styles in `ui/editor/src/starfall/*.sf.css` via `data-sf` templates, Twig-style `extends` / `@block` (`@parent;`), `@macro` / `@include`, donut-scoped `@slot`s (`data-sf="@slotName"`), `@variant`, and `@state` instead of duplicating raw rules in `ui/editor/src/styles.css`.
+- Keep all StarfallCSS theme colors bridged through `ui/editor/src/starfall/tokens.sf.css` (`@theme` and `@theme dark`) to XLIDE's live `--vscode-*` / `--xl-*` variables so Dark, Light, all 22 palettes, High Contrast, and Custom Themes stay synchronized.
+- Keep Monaco-specific overrides (`.monaco-editor`, `.shadow-root-host`, `.action-widget`, glyph margin decorations, indent guides) isolated in `ui/editor/src/monaco-bridge.css`.
+- Never place `.codicon` directly on a `data-sf` `<button>` (unlayered Monaco `.codicon` rules beat `@layer sf.*`); render `<span class="codicon codicon-..." aria-hidden="true"></span>` inside the button instead.
+- Before authoring `.sf.css` or `data-sf` changes, inspect existing templates with `npx starfall schema --json` in `ui/editor`. After editing, run `npm test` in `ui/editor` (which runs `starfall check --strict --json`, `styles.mjs`, `palettes.mjs`, and `starfall-metrics.mjs`) plus `node tools\harness\starfall-ui-audit.mjs`.
+

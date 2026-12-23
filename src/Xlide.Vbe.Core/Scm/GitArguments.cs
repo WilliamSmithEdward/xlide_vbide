@@ -19,8 +19,9 @@ public static class GitArguments
     /// `--no-optional-locks`. It only skips the optional write: a commit, a checkout or an abort
     /// still takes the locks it needs.
     /// </summary>
-    public static IReadOnlyList<string> Prefix { get; } =
-        ["--no-pager", "--no-optional-locks", "-c", "core.quotepath=false", "-c", "color.ui=never"];
+    public static IReadOnlyList<string> Prefix { get; } = [
+        "--no-pager", "--no-optional-locks", "-c", "core.quotepath=false", "-c", "color.ui=never"
+    ];
 
     /// <summary>
     /// The log format <see cref="GitLog.Parse"/> reads. A record starts with a record separator

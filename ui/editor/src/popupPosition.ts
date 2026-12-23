@@ -105,13 +105,9 @@ export function positionAnchoredPopup(
   }
 
   const available = placement === "below" ? spaceBelow : spaceAbove;
-  const effectiveHeight = available >= minHeight
-    ? Math.min(popup.height, available)
-    : popup.height;
+  const effectiveHeight = available >= minHeight ? Math.min(popup.height, available) : popup.height;
 
-  const rawTop = placement === "below"
-    ? anchor.bottom + gap
-    : anchor.top - gap - effectiveHeight;
+  const rawTop = placement === "below" ? anchor.bottom + gap : anchor.top - gap - effectiveHeight;
 
   const top = Math.round(clamp(rawTop, margin, viewport.height - effectiveHeight - margin));
 
@@ -153,7 +149,7 @@ export function positionPointerPopup(
       rawLeft = leftSide;
     } else {
       // Neither side fits cleanly; pick whichever side keeps the menu farther from covering the cursor.
-      rawLeft = (viewport.width - x) >= x ? rightSide : leftSide;
+      rawLeft = viewport.width - x >= x ? rightSide : leftSide;
     }
   } else {
     const leftSide = x - offsetX - popup.width;
@@ -163,7 +159,7 @@ export function positionPointerPopup(
     } else if (rightSide + popup.width <= viewport.width - margin) {
       rawLeft = rightSide;
     } else {
-      rawLeft = x >= (viewport.width - x) ? leftSide : rightSide;
+      rawLeft = x >= viewport.width - x ? leftSide : rightSide;
     }
   }
   const left = Math.round(clamp(rawLeft, margin, viewport.width - popup.width - margin));
@@ -180,7 +176,7 @@ export function positionPointerPopup(
     if (fitsBelow) {
       placement = "below";
       rawTop = belowTop;
-    } else if (fitsAbove || (y - margin) > (viewport.height - y - margin)) {
+    } else if (fitsAbove || y - margin > viewport.height - y - margin) {
       placement = "above";
       rawTop = aboveTop;
     } else {
@@ -191,7 +187,7 @@ export function positionPointerPopup(
     if (fitsAbove) {
       placement = "above";
       rawTop = aboveTop;
-    } else if (fitsBelow || (viewport.height - y - margin) > (y - margin)) {
+    } else if (fitsBelow || viewport.height - y - margin > y - margin) {
       placement = "below";
       rawTop = belowTop;
     } else {

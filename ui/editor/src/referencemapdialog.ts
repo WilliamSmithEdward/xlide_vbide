@@ -32,9 +32,10 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
     return;
   }
 
-  let selectedProject = (options.initialProject && options.projects.includes(options.initialProject))
-    ? options.initialProject
-    : (options.projects[0] ?? "");
+  let selectedProject =
+    options.initialProject && options.projects.includes(options.initialProject)
+      ? options.initialProject
+      : (options.projects[0] ?? "");
   let format: ReferenceMapFormat = "markdown";
   let crossModuleOnly = true;
   let includeUnreferenced = false;
@@ -200,9 +201,10 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
     }
 
     if (!currentMap) {
-      stats.textContent = options.projects.length === 0
-        ? uiT("ui.vbide.refmap.noProjects")
-        : uiT("ui.vbide.refmap.loading");
+      stats.textContent =
+        options.projects.length === 0
+          ? uiT("ui.vbide.refmap.noProjects")
+          : uiT("ui.vbide.refmap.loading");
       preview.textContent = "";
       currentOutput = "";
       copyBtn.disabled = true;
@@ -279,14 +281,17 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
 
   copyBtn.addEventListener("click", () => {
     if (!currentOutput) return;
-    void navigator.clipboard?.writeText(currentOutput).then(() => {
-      copyBtn.textContent = uiT("ui.vbide.refmap.copied");
-      if (copyTimer !== null) clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => {
-        copyBtn.textContent = uiT("ui.vbide.refmap.copy");
-        copyTimer = null;
-      }, 1500);
-    }).catch(() => {});
+    void navigator.clipboard
+      ?.writeText(currentOutput)
+      .then(() => {
+        copyBtn.textContent = uiT("ui.vbide.refmap.copied");
+        if (copyTimer !== null) clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          copyBtn.textContent = uiT("ui.vbide.refmap.copy");
+          copyTimer = null;
+        }, 1500);
+      })
+      .catch(() => {});
   });
 
   saveBtn.addEventListener("click", () => {

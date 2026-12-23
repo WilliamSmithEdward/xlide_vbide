@@ -16,8 +16,29 @@ const quick = await startEngine('localization-quick');
 const { check, done } = reporter();
 
 const NON_ENGLISH_LOCALES = [
-    'bn', 'arz', 'fr', 'de', 'ha', 'he', 'hi', 'id', 'it', 'ja', 'ko',
-    'zh-cn', 'zh-tw', 'mr', 'pcm', 'pt-br', 'ru', 'es', 'ar', 'sw', 'te', 'ur', 'vi',
+    'bn',
+    'arz',
+    'fr',
+    'de',
+    'ha',
+    'he',
+    'hi',
+    'id',
+    'it',
+    'ja',
+    'ko',
+    'zh-cn',
+    'zh-tw',
+    'mr',
+    'pcm',
+    'pt-br',
+    'ru',
+    'es',
+    'ar',
+    'sw',
+    'te',
+    'ur',
+    'vi',
 ];
 
 const SAMPLE_MODULE = [
@@ -112,8 +133,14 @@ try {
     const enDiag = await call('textDocument/diagnostics', sampleParams);
     const enRules = await call('analysis/rules', {});
     const enPq = await call('powerQuery/analyze', { formula: PQ_FORMULA });
-    const enHover = await call('textDocument/hover', { ...sampleParams, offset: localVarHoverOffset });
-    const enQuickHover = await quick.call('textDocument/hover', { ...sampleParams, offset: localVarHoverOffset });
+    const enHover = await call('textDocument/hover', {
+        ...sampleParams,
+        offset: localVarHoverOffset,
+    });
+    const enQuickHover = await quick.call('textDocument/hover', {
+        ...sampleParams,
+        offset: localVarHoverOffset,
+    });
     const enSpoiledActions = await call('textDocument/codeAction', {
         ...spoiledParams,
         start: 0,
@@ -132,17 +159,29 @@ try {
     const enWithheld = enSpoiledActions.actions.find((a) => typeof a.refused === 'string');
     const enAddRef = enMissingLibActions.actions.find((a) => a.command === 'addLibraryReference');
 
-    check('baseline English diagnostics, rules, hover details, PQ findings, addReference, and dry-run refusal are present', () => {
-        assert.ok(enOptExplicit, `expected option-explicit-missing in ${JSON.stringify(enDiag.diagnostics)}`);
-        assert.ok(enRuleOptExplicit, 'expected option-explicit-missing in analysis/rules');
-        assert.ok(enHover?.hover?.details?.length > 0, `expected hover details on local variable, got ${JSON.stringify(enHover)}`);
-        assert.deepEqual(enQuickHover?.hover?.details, enHover.hover.details);
-        assert.ok(enPqDivZero, 'expected pq-division-by-zero in Power Query');
-        assert.ok(enWithheld, 'expected withheld action on spoiled module in English');
-        assert.match(enWithheld.refused, /^Not offered:/);
-        assert.ok(enAddRef, `expected addLibraryReference action in ${JSON.stringify(enMissingLibActions.actions)}`);
-        assert.match(enAddRef.title, /^Add a reference to the /);
-    });
+    check(
+        'baseline English diagnostics, rules, hover details, PQ findings, addReference, and dry-run refusal are present',
+        () => {
+            assert.ok(
+                enOptExplicit,
+                `expected option-explicit-missing in ${JSON.stringify(enDiag.diagnostics)}`,
+            );
+            assert.ok(enRuleOptExplicit, 'expected option-explicit-missing in analysis/rules');
+            assert.ok(
+                enHover?.hover?.details?.length > 0,
+                `expected hover details on local variable, got ${JSON.stringify(enHover)}`,
+            );
+            assert.deepEqual(enQuickHover?.hover?.details, enHover.hover.details);
+            assert.ok(enPqDivZero, 'expected pq-division-by-zero in Power Query');
+            assert.ok(enWithheld, 'expected withheld action on spoiled module in English');
+            assert.match(enWithheld.refused, /^Not offered:/);
+            assert.ok(
+                enAddRef,
+                `expected addLibraryReference action in ${JSON.stringify(enMissingLibActions.actions)}`,
+            );
+            assert.match(enAddRef.title, /^Add a reference to the /);
+        },
+    );
 
     for (const code of NON_ENGLISH_LOCALES) {
         const switched = await call('workspace/setLocale', { locale: code });
@@ -154,7 +193,10 @@ try {
 
     for (const [locale, scriptPattern] of [
         ['ja', /[\u3040-\u30FF\u4E00-\u9FFF]/],
-        ['de', /\b(?:Modul|Fehl|Option|Variabl|Ausdruck|Nicht|Division|Durch|Lokal|Verweis|Bibliothek)\w*|[\u00C4\u00D6\u00DC\u00E4\u00F6\u00FC\u00DF]/i],
+        [
+            'de',
+            /\b(?:Modul|Fehl|Option|Variabl|Ausdruck|Nicht|Division|Durch|Lokal|Verweis|Bibliothek)\w*|[\u00C4\u00D6\u00DC\u00E4\u00F6\u00FC\u00DF]/i,
+        ],
         ['ar', /[\u0600-\u06FF]/],
         ['hi', /[\u0900-\u097F]/],
     ]) {
@@ -170,7 +212,9 @@ try {
         // Calling diagnostics on the exact same documentKey and generation without editing must not
         // return the stale memo from the previous locale.
         const locDiag = await call('textDocument/diagnostics', sampleParams);
-        const locOptExplicit = locDiag.diagnostics.find((d) => d.code === 'option-explicit-missing');
+        const locOptExplicit = locDiag.diagnostics.find(
+            (d) => d.code === 'option-explicit-missing',
+        );
         check(`VBA diagnostic message is localized in ${locale}`, () => {
             assert.ok(locOptExplicit, `option-explicit-missing missing in ${locale}`);
             assert.notEqual(locOptExplicit.message, enOptExplicit.message);
@@ -193,12 +237,15 @@ try {
             ...sampleParams,
             offset: localVarHoverOffset,
         });
-        check(`hover details are localized identically on full and quick lanes under ${locale}`, () => {
-            assert.ok(hover?.hover?.details?.length > 0);
-            assert.deepEqual(quickHover?.hover?.details, hover.hover.details);
-            assert.notDeepEqual(hover.hover.details, enHover.hover.details);
-            assert.match(hover.hover.details.join(' '), scriptPattern);
-        });
+        check(
+            `hover details are localized identically on full and quick lanes under ${locale}`,
+            () => {
+                assert.ok(hover?.hover?.details?.length > 0);
+                assert.deepEqual(quickHover?.hover?.details, hover.hover.details);
+                assert.notDeepEqual(hover.hover.details, enHover.hover.details);
+                assert.match(hover.hover.details.join(' '), scriptPattern);
+            },
+        );
 
         const locPq = await call('powerQuery/analyze', { formula: PQ_FORMULA });
         const locPqDivZero = locPq.diagnostics.find((d) => d.code === 'pq-division-by-zero');
@@ -214,7 +261,9 @@ try {
             start: 0,
             end: MISSING_LIB_MODULE.length,
         });
-        const locAddRef = locMissingLibActions.actions.find((a) => a.command === 'addLibraryReference');
+        const locAddRef = locMissingLibActions.actions.find(
+            (a) => a.command === 'addLibraryReference',
+        );
         check(`addLibraryReference code action title is localized in ${locale}`, () => {
             assert.ok(locAddRef, `addLibraryReference missing in ${locale}`);
             assert.notEqual(locAddRef.title, enAddRef.title);
@@ -232,29 +281,38 @@ try {
         end: SPOILED_MODULE.length,
     });
 
-    check('dry-run refusal reason is localized and inline suppressions are never spoiled under Japanese', () => {
-        const actions = jaSpoiledActions.actions ?? [];
-        const withheld = actions.filter((a) => typeof a.refused === 'string');
-        assert.ok(withheld.length >= 1, `expected withheld fix under ja, got ${JSON.stringify(actions)}`);
-        for (const action of withheld) {
-            assert.equal(action.isPreferred, false);
-            assert.doesNotMatch(action.refused, /^Not offered:/);
-            assert.match(action.refused, /[\u3040-\u30FF\u4E00-\u9FFF]/);
-        }
+    check(
+        'dry-run refusal reason is localized and inline suppressions are never spoiled under Japanese',
+        () => {
+            const actions = jaSpoiledActions.actions ?? [];
+            const withheld = actions.filter((a) => typeof a.refused === 'string');
+            assert.ok(
+                withheld.length >= 1,
+                `expected withheld fix under ja, got ${JSON.stringify(actions)}`,
+            );
+            for (const action of withheld) {
+                assert.equal(action.isPreferred, false);
+                assert.doesNotMatch(action.refused, /^Not offered:/);
+                assert.match(action.refused, /[\u3040-\u30FF\u4E00-\u9FFF]/);
+            }
 
-        const suppressions = actions.filter((a) =>
-            Array.isArray(a.edits)
-            && a.edits.some((e) => /@xlide-analysis-disable-(?:next-line|file)\b/.test(e.text)),
-        );
-        assert.ok(
-            suppressions.length >= 1,
-            `expected unspoiled inline suppression under ja, got ${JSON.stringify(actions)}`,
-        );
-        for (const sup of suppressions) {
-            assert.equal(sup.refused, undefined);
-            assert.match(sup.title, /[\u3040-\u30FF\u4E00-\u9FFF]/);
-        }
-    });
+            const suppressions = actions.filter(
+                (a) =>
+                    Array.isArray(a.edits) &&
+                    a.edits.some((e) =>
+                        /@xlide-analysis-disable-(?:next-line|file)\b/.test(e.text),
+                    ),
+            );
+            assert.ok(
+                suppressions.length >= 1,
+                `expected unspoiled inline suppression under ja, got ${JSON.stringify(actions)}`,
+            );
+            for (const sup of suppressions) {
+                assert.equal(sup.refused, undefined);
+                assert.match(sup.title, /[\u3040-\u30FF\u4E00-\u9FFF]/);
+            }
+        },
+    );
 
     // Regional alias, Object.prototype keys, and unknown locale normalization.
     const aliasZh = await call('workspace/setLocale', { locale: 'zh-Hans-CN' });
@@ -272,7 +330,9 @@ try {
     }
 
     const restoredDiag = await call('textDocument/diagnostics', sampleParams);
-    const restoredOptExplicit = restoredDiag.diagnostics.find((d) => d.code === 'option-explicit-missing');
+    const restoredOptExplicit = restoredDiag.diagnostics.find(
+        (d) => d.code === 'option-explicit-missing',
+    );
     check('English fallback restores canonical diagnostic messages', () => {
         assert.equal(restoredOptExplicit?.message, enOptExplicit.message);
     });

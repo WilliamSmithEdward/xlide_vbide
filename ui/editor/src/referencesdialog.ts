@@ -116,11 +116,12 @@ export function openReferencesDialog(
   closeReferencesDialog();
 
   const count = locations.length;
-  const headingText = count === 0
-    ? uiT("ui.vbide.references.noneTo", { symbol })
-    : count === 1
-      ? uiT("ui.vbide.references.oneTo", { symbol })
-      : uiT("ui.vbide.references.manyTo", { count, symbol });
+  const headingText =
+    count === 0
+      ? uiT("ui.vbide.references.noneTo", { symbol })
+      : count === 1
+        ? uiT("ui.vbide.references.oneTo", { symbol })
+        : uiT("ui.vbide.references.manyTo", { count, symbol });
 
   let disposeLayoutListeners = (): void => {};
 
@@ -153,7 +154,12 @@ export function openReferencesDialog(
 
   const applySavedSize = (): void => {
     if (layout.width !== undefined && layout.height !== undefined) {
-      const clamped = clampReferencesSize(layout.width, layout.height, window.innerWidth, window.innerHeight);
+      const clamped = clampReferencesSize(
+        layout.width,
+        layout.height,
+        window.innerWidth,
+        window.innerHeight,
+      );
       dialog.style.width = `${clamped.width}px`;
       dialog.style.height = `${clamped.height}px`;
       dialog.style.maxWidth = `${Math.max(REFERENCES_MIN_WIDTH, window.innerWidth - 24)}px`;
@@ -238,19 +244,23 @@ export function openReferencesDialog(
 
   const renderBody = (): void => {
     const needle = filterInput.value.trim().toLowerCase();
-    visibleLocations = needle.length === 0
-      ? locations
-      : locations.filter((loc) =>
-        loc.module.toLowerCase().includes(needle)
-        || (loc.preview ?? "").toLowerCase().includes(needle));
+    visibleLocations =
+      needle.length === 0
+        ? locations
+        : locations.filter(
+            (loc) =>
+              loc.module.toLowerCase().includes(needle) ||
+              (loc.preview ?? "").toLowerCase().includes(needle),
+          );
 
     if (visibleLocations.length === 0) {
       copyAll.disabled = true;
       const empty = document.createElement("p");
       empty.className = "references-empty";
-      empty.textContent = count === 0
-        ? uiT("ui.vbide.references.emptyNone")
-        : uiT("ui.vbide.references.emptyNoMatch", { query: filterInput.value.trim() });
+      empty.textContent =
+        count === 0
+          ? uiT("ui.vbide.references.emptyNone")
+          : uiT("ui.vbide.references.emptyNoMatch", { query: filterInput.value.trim() });
       body.replaceChildren(empty);
       return;
     }
@@ -262,7 +272,10 @@ export function openReferencesDialog(
       locations.map((loc) => (loc.project ?? "").toLowerCase()).filter(Boolean),
     );
     const multiProject = distinctProjects.size > 1;
-    const byGroup = new Map<string, { module: string; project: string | null; items: HostLocation[] }>();
+    const byGroup = new Map<
+      string,
+      { module: string; project: string | null; items: HostLocation[] }
+    >();
     for (const location of visibleLocations) {
       const proj = location.project ?? null;
       const key = `${(proj ?? "").toLowerCase()}\0${location.module.toLowerCase()}`;
@@ -297,7 +310,10 @@ export function openReferencesDialog(
         row.className = "references-row";
         row.dataset.module = location.module;
         row.dataset.line = String(location.line);
-        const copyPrefix = multiProject && location.project ? `${location.module} [${location.project}]` : location.module;
+        const copyPrefix =
+          multiProject && location.project
+            ? `${location.module} [${location.project}]`
+            : location.module;
         row.dataset.copyText = `${copyPrefix} (${location.line}): ${(location.preview ?? "").trim()}`;
 
         const where = document.createElement("span");
@@ -317,7 +333,8 @@ export function openReferencesDialog(
             location.module,
             location.line,
             location.column,
-            location.project ?? null);
+            location.project ?? null,
+          );
         });
 
         group.appendChild(row);
@@ -341,15 +358,18 @@ export function openReferencesDialog(
         return `${prefix} (${loc.line}): ${(loc.preview ?? "").trim()}`;
       })
       .join("\n");
-    void navigator.clipboard?.writeText(text).then(() => {
-      copyAll.textContent = uiT("ui.vbide.references.copied");
-      clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => {
-        if (copyAll.isConnected) {
-          copyAll.textContent = uiT("ui.vbide.references.copyAll");
-        }
-      }, 1200);
-    }).catch(() => {});
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => {
+        copyAll.textContent = uiT("ui.vbide.references.copied");
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          if (copyAll.isConnected) {
+            copyAll.textContent = uiT("ui.vbide.references.copyAll");
+          }
+        }, 1200);
+      })
+      .catch(() => {});
   });
 
   filterInput.addEventListener("input", renderBody);
@@ -379,7 +399,12 @@ export function openReferencesDialog(
       }
       return;
     }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+    if (
+      event.key !== "ArrowDown" &&
+      event.key !== "ArrowUp" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    ) {
       return;
     }
     const rows = [...body.querySelectorAll<HTMLElement>(".references-row")];
@@ -388,13 +413,14 @@ export function openReferencesDialog(
       return;
     }
     event.preventDefault();
-    const next = event.key === "Home"
-      ? rows[0]
-      : event.key === "End"
-        ? rows[rows.length - 1]
-        : event.key === "ArrowDown"
-          ? rows[Math.min(rows.length - 1, idx + 1)]
-          : rows[Math.max(0, idx - 1)];
+    const next =
+      event.key === "Home"
+        ? rows[0]
+        : event.key === "End"
+          ? rows[rows.length - 1]
+          : event.key === "ArrowDown"
+            ? rows[Math.min(rows.length - 1, idx + 1)]
+            : rows[Math.max(0, idx - 1)];
     next?.focus();
   });
 

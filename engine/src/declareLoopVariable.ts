@@ -40,12 +40,18 @@ export function declareLoopVariableData(
     }
 
     const forBlock = findMatchingForBlock(member.body, diagnosticSpan);
-    if (!forBlock || !forBlock.controlVariable || !PLAIN_IDENTIFIER_RE.test(forBlock.controlVariable)) {
+    if (
+        !forBlock ||
+        !forBlock.controlVariable ||
+        !PLAIN_IDENTIFIER_RE.test(forBlock.controlVariable)
+    ) {
         return undefined;
     }
 
     const variableName = forBlock.controlVariable;
-    const suffix = forBlock.controlVariableSpan ? source[forBlock.controlVariableSpan.end] : undefined;
+    const suffix = forBlock.controlVariableSpan
+        ? source[forBlock.controlVariableSpan.end]
+        : undefined;
     const declaredType = inferLoopVariableType(forBlock, suffix);
     if (!declaredType) {
         return undefined;
@@ -81,7 +87,11 @@ export function createLazyModuleParser(source: string): () => ModuleNode {
 
 function findEnclosingProcedure(parsed: ModuleNode, span: Span): ProcedureNode | undefined {
     for (const member of parsed.members) {
-        if (member.kind === 'Procedure' && span.start >= member.span.start && span.end <= member.span.end) {
+        if (
+            member.kind === 'Procedure' &&
+            span.start >= member.span.start &&
+            span.end <= member.span.end
+        ) {
             return member;
         }
     }
@@ -99,11 +109,11 @@ function findMatchingForBlock(body: readonly BodyNode[], span: Span): ForBlockNo
                 return stmt;
             }
             if (
-                stmt.nextVariableSpan
-                && stmt.controlVariable
-                && stmt.nextVariable
-                && stmt.nextVariable.toLowerCase() === stmt.controlVariable.toLowerCase()
-                && spansOverlap(stmt.nextVariableSpan, span)
+                stmt.nextVariableSpan &&
+                stmt.controlVariable &&
+                stmt.nextVariable &&
+                stmt.nextVariable.toLowerCase() === stmt.controlVariable.toLowerCase() &&
+                spansOverlap(stmt.nextVariableSpan, span)
             ) {
                 return stmt;
             }
@@ -132,7 +142,10 @@ const SUFFIX_TYPES: Readonly<Record<string, string>> = {
     '^': 'LongLong',
 };
 
-function inferLoopVariableType(forBlock: ForBlockNode, suffix: string | undefined): string | undefined {
+function inferLoopVariableType(
+    forBlock: ForBlockNode,
+    suffix: string | undefined,
+): string | undefined {
     if (forBlock.each) {
         // For Each variables must be Variant or Object; a type-declaration suffix is invalid.
         if (suffix && (suffix in SUFFIX_TYPES || suffix === '$')) {
@@ -159,7 +172,10 @@ function hasFloatingBound(bounds: readonly ExprNode[] | undefined): boolean {
 
 function isFloatingExpr(expr: ExprNode): boolean {
     if (expr.exprKind === 'LiteralExpr') {
-        return expr.literalKind === 'float' || (expr.literalKind === 'integer' && /[!#]$/.test(expr.raw));
+        return (
+            expr.literalKind === 'float' ||
+            (expr.literalKind === 'integer' && /[!#]$/.test(expr.raw))
+        );
     }
     if (expr.exprKind === 'UnaryExpr') {
         return isFloatingExpr(expr.operand);
@@ -202,7 +218,9 @@ function declarationSiteFor(
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
     if (lastDecl) {
-        const trailingOnLine = source.slice(lastDecl.span.end, lineEndAtOrAfter(source, lastDecl.span.end)).trimStart();
+        const trailingOnLine = source
+            .slice(lastDecl.span.end, lineEndAtOrAfter(source, lastDecl.span.end))
+            .trimStart();
         if (trailingOnLine.startsWith(':')) {
             // `Dim a As Long: For i = 1 To 5` shares a physical line with executable statements;
             // insert a new Dim line right above it rather than after the whole physical line.

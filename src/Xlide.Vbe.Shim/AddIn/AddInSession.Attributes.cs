@@ -47,15 +47,19 @@ internal sealed partial class AddInSession
     private readonly Dictionary<string, List<Finding>> _attributeFindings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The drift items behind those findings, by project and module, for the fixes and the api.</summary>
-    private readonly Dictionary<string, IReadOnlyList<DriftItem>> _attributeDrift = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IReadOnlyList<DriftItem>> _attributeDrift = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// Per project, each module's kind and whether its code carries '@PredeclaredId, from the last
     /// pass. For the fix a class used as a value offers (<see cref="PredeclareCodeActions"/>),
     /// which has to know, off the worker thread, whether the name is a class and what it says.
     /// </summary>
-    private readonly Dictionary<string, Dictionary<string, (string Kind, bool AnnotatedPredeclared)>> _annotationShapes = new(StringComparer.OrdinalIgnoreCase);
-
+    private readonly Dictionary<string, Dictionary<string, (
+        string Kind,
+        bool AnnotatedPredeclared
+    )>> _annotationShapes = new(StringComparer.OrdinalIgnoreCase);
     private const int StandardModuleType = 1;
     private const int ClassModuleType = 2;
     private const int UserFormModuleType = 3;
@@ -66,9 +70,11 @@ internal sealed partial class AddInSession
     private List<Finding> AttributeFindings()
     {
         var filterByKnownProjects = !_projectNames.IsEmpty;
+
         lock (_attributeFindings)
         {
             var results = new List<Finding>();
+
             foreach (var (projectId, list) in _attributeFindings)
             {
                 if (filterByKnownProjects && !_projectNames.ContainsKey(projectId))
@@ -77,6 +83,7 @@ internal sealed partial class AddInSession
                 }
 
                 var display = DisplayFromProjectId(projectId);
+
                 if (IsProjectIgnored(projectId, display, _projectVbaNames.GetValueOrDefault(projectId)))
                 {
                     continue;
@@ -98,9 +105,12 @@ internal sealed partial class AddInSession
         var live = new HashSet<string>(liveProjectIds, StringComparer.OrdinalIgnoreCase);
 
         var droppedFindings = false;
+
         lock (_attributeFindings)
         {
-            foreach (var id in _attributeFindings.Keys.Where(id => !live.Contains(id)).ToList())
+            foreach (var id in _attributeFindings.Keys
+                .Where(id => !live.Contains(id))
+                .ToList())
             {
                 if (_attributeFindings.Remove(id, out var removed) && removed.Count > 0)
                 {
@@ -111,7 +121,9 @@ internal sealed partial class AddInSession
 
         lock (_annotationShapes)
         {
-            foreach (var id in _annotationShapes.Keys.Where(id => !live.Contains(id)).ToList())
+            foreach (var id in _annotationShapes.Keys
+                .Where(id => !live.Contains(id))
+                .ToList())
             {
                 _annotationShapes.Remove(id);
             }
@@ -123,6 +135,7 @@ internal sealed partial class AddInSession
             {
                 var cut = key.IndexOf('\0', StringComparison.Ordinal);
                 var owner = cut < 0 ? key : key[..cut];
+
                 if (!live.Contains(owner))
                 {
                     _attributeDrift.Remove(key);
@@ -144,6 +157,7 @@ internal sealed partial class AddInSession
     private void ForgetIgnoredAttributeState()
     {
         var kept = new List<string>();
+
         lock (_attributeFindings)
         {
             foreach (var id in _attributeFindings.Keys)
@@ -159,7 +173,10 @@ internal sealed partial class AddInSession
         {
             foreach (var id in _annotationShapes.Keys)
             {
-                if (!IsProjectIgnored(id, DisplayFromProjectId(id)) && !kept.Contains(id, StringComparer.OrdinalIgnoreCase))
+                if (
+                    !IsProjectIgnored(id, DisplayFromProjectId(id))
+                    && !kept.Contains(id, StringComparer.OrdinalIgnoreCase)
+                )
                 {
                     kept.Add(id);
                 }
@@ -176,8 +193,14 @@ internal sealed partial class AddInSession
     /// </summary>
     private void RememberAttributeDrift(string projectId, IReadOnlyList<EngineModule> modules)
     {
-        if ((!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
-            || IsProjectIgnored(projectId, DisplayFromProjectId(projectId), _projectVbaNames.GetValueOrDefault(projectId)))
+        if (
+            (!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
+            || IsProjectIgnored(
+                projectId,
+                DisplayFromProjectId(projectId),
+                _projectVbaNames.GetValueOrDefault(projectId)
+            )
+        )
         {
             return;
         }
@@ -185,16 +208,21 @@ internal sealed partial class AddInSession
         var findings = new List<Finding>();
         var saved = SavedModules.For(projectId);
         var shapes = new Dictionary<string, (string Kind, bool AnnotatedPredeclared)>(StringComparer.OrdinalIgnoreCase);
-        var drifts = new List<(string Key, IReadOnlyList<DriftItem> Drift)>(modules.Count);
+        var drifts = new List < (string Key, IReadOnlyList<DriftItem> Drift) > (modules.Count);
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var module in modules)
         {
             var annotations = AttributeAnnotations.Read(module.Source);
-            shapes[module.ModuleName] = (module.Type, annotations.Annotations.Any(one => one.Kind == AnnotationKind.PredeclaredId));
+            shapes[module.ModuleName] = (
+                module.Type,
+                annotations.Annotations.Any(one => one.Kind == AnnotationKind.PredeclaredId)
+            );
             var drift = DriftFor(saved, module.ModuleName, module.Type, module.Source, annotations);
             var key = DriftKey(projectId, module.ModuleName);
             keep.Add(key);
             drifts.Add((key, drift));
+
             foreach (var item in drift)
             {
                 if (FindingOf(item, module.ModuleName, module.Source, projectId) is { } finding)
@@ -204,13 +232,20 @@ internal sealed partial class AddInSession
             }
         }
 
-        if ((!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
-            || IsProjectIgnored(projectId, DisplayFromProjectId(projectId), _projectVbaNames.GetValueOrDefault(projectId)))
+        if (
+            (!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
+            || IsProjectIgnored(
+                projectId,
+                DisplayFromProjectId(projectId),
+                _projectVbaNames.GetValueOrDefault(projectId)
+            )
+        )
         {
             return;
         }
 
         var prefix = DriftKey(projectId, string.Empty);
+
         lock (_attributeDrift)
         {
             foreach (var stale in _attributeDrift.Keys
@@ -232,17 +267,22 @@ internal sealed partial class AddInSession
         }
 
         bool changed;
+
         lock (_attributeFindings)
         {
             var before = _attributeFindings.TryGetValue(projectId, out var held) ? held : [];
             changed = before.Count != findings.Count
-                || before.Zip(findings).Any(pair => pair.First != pair.Second);
+                || before
+                    .Zip(findings)
+                    .Any(pair => pair.First != pair.Second);
             _attributeFindings[projectId] = findings;
         }
 
         if (changed)
         {
-            Log.Verbose($"attributes: {System.IO.Path.GetFileName(projectId)} has {findings.Count} annotation finding(s)");
+            Log.Verbose(
+                $"attributes: {System.IO.Path.GetFileName(projectId)} has {findings.Count} annotation finding(s)"
+            );
             _editorSurface?.RunOnHostThread(() =>
             {
                 PublishFindingsToSurface();
@@ -254,7 +294,13 @@ internal sealed partial class AddInSession
     private static IReadOnlyList<DriftItem> DriftFor(SavedModules? saved, string module, string kind, string source) =>
         DriftFor(saved, module, kind, source, AttributeAnnotations.Read(source));
 
-    private static IReadOnlyList<DriftItem> DriftFor(SavedModules? saved, string module, string kind, string source, ModuleAnnotations annotations)
+    private static IReadOnlyList<DriftItem> DriftFor(
+        SavedModules? saved,
+        string module,
+        string kind,
+        string source,
+        ModuleAnnotations annotations
+    )
     {
         if (annotations.Annotations.Count == 0 && annotations.Problems.Count == 0 && saved?.Knows(module) != true)
         {
@@ -268,18 +314,30 @@ internal sealed partial class AddInSession
     private Finding? FindingOf(DriftItem item, string module, string source, string projectId)
     {
         var severity = EffectiveAttributeSeverity(item.Code, item.Severity);
+
         if (severity is null)
         {
             return null;
         }
 
         var length = LineLength(source, item.Line);
-        return new Finding(module, item.Code, item.Message, severity, item.Line, 1, item.Line, Math.Max(2, length + 1), projectId);
+        return new Finding(
+            module,
+            item.Code,
+            item.Message,
+            severity,
+            item.Line,
+            1,
+            item.Line,
+            Math.Max(2, length + 1),
+            projectId
+        );
     }
 
     private string? EffectiveAttributeSeverity(string code, string defaultSeverity)
     {
         var overrides = _settings.AnalysisRuleSeverityOverrides;
+
         if (overrides is null || !overrides.TryGetValue(code, out var asked))
         {
             return defaultSeverity;
@@ -292,7 +350,7 @@ internal sealed partial class AddInSession
             "warning" => "warning",
             "info" or "information" => "info",
             "hint" => "hint",
-            _ => defaultSeverity,
+            _ => defaultSeverity
         };
     }
 
@@ -303,12 +361,16 @@ internal sealed partial class AddInSession
     private void RefreshAttributeFindingsForSeverityOverrides()
     {
         var changed = false;
-        Dictionary<string, List<(string Module, IReadOnlyList<DriftItem> Drift)>> byProject = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, List<(string Module, IReadOnlyList<DriftItem> Drift)>> byProject = new(
+            StringComparer.OrdinalIgnoreCase
+        );
+
         lock (_attributeDrift)
         {
             foreach (var (key, drift) in _attributeDrift)
             {
                 var cut = key.IndexOf('\0', StringComparison.Ordinal);
+
                 if (cut <= 0)
                 {
                     continue;
@@ -316,6 +378,7 @@ internal sealed partial class AddInSession
 
                 var proj = key[..cut];
                 var mod = key[(cut + 1)..];
+
                 if (!byProject.TryGetValue(proj, out var list))
                 {
                     list = [];
@@ -331,28 +394,40 @@ internal sealed partial class AddInSession
             foreach (var (proj, entries) in byProject)
             {
                 var rebuilt = new List<Finding>();
+
                 foreach (var (mod, drift) in entries)
                 {
                     foreach (var item in drift)
                     {
                         var severity = EffectiveAttributeSeverity(item.Code, item.Severity);
+
                         if (severity is null)
                         {
                             continue;
                         }
 
                         var existing = _attributeFindings.TryGetValue(proj, out var prev)
-                            ? prev.Find(f => string.Equals(f.Module, mod, StringComparison.OrdinalIgnoreCase)
-                                && f.StartLine == item.Line
-                                && string.Equals(f.Code, item.Code, StringComparison.OrdinalIgnoreCase))
+                            ? prev.Find(
+                                f => string.Equals(f.Module, mod, StringComparison.OrdinalIgnoreCase)
+                                    && f.StartLine == item.Line
+                                    && string.Equals(f.Code, item.Code, StringComparison.OrdinalIgnoreCase)
+                            )
                             : null;
                         var endCol = existing?.EndColumn ?? 2;
-                        rebuilt.Add(new Finding(mod, item.Code, item.Message, severity, item.Line, 1, item.Line, endCol, proj));
+                        rebuilt.Add(
+                            new Finding(mod, item.Code, item.Message, severity, item.Line, 1, item.Line, endCol, proj)
+                        );
                     }
                 }
 
                 var before = _attributeFindings.TryGetValue(proj, out var held) ? held : [];
-                if (before.Count != rebuilt.Count || before.Zip(rebuilt).Any(pair => pair.First != pair.Second))
+
+                if (
+                    before.Count != rebuilt.Count
+                    || before
+                        .Zip(rebuilt)
+                        .Any(pair => pair.First != pair.Second)
+                )
                 {
                     changed = true;
                 }
@@ -374,16 +449,20 @@ internal sealed partial class AddInSession
         {
             return 0;
         }
+
         var start = OffsetOfLine(source, line);
         var end = source.IndexOf('\n', start);
+
         if (end < 0)
         {
             end = source.Length;
         }
+
         if (end > start && source[end - 1] == '\r')
         {
             end--;
         }
+
         return end - start;
     }
 
@@ -391,6 +470,7 @@ internal sealed partial class AddInSession
     private static int LineOfOffset(string source, int offset)
     {
         var line = 1;
+
         for (var at = 0; at < Math.Min(offset, source.Length); at++)
         {
             if (source[at] == '\n')
@@ -398,6 +478,7 @@ internal sealed partial class AddInSession
                 line++;
             }
         }
+
         return line;
     }
 
@@ -406,16 +487,20 @@ internal sealed partial class AddInSession
     {
         var offset = 0;
         var seen = 1;
+
         while (seen < line && offset < source.Length)
         {
             var next = source.IndexOf('\n', offset);
+
             if (next < 0)
             {
                 return source.Length;
             }
+
             offset = next + 1;
             seen++;
         }
+
         return offset;
     }
 
@@ -424,7 +509,13 @@ internal sealed partial class AddInSession
     /// engine's own. An annotation not applied offers the apply; an attribute nothing annotates
     /// offers the annotation as a text edit and the removal as a host action.
     /// </summary>
-    private SurfaceCodeAction[] AttributeCodeActions(string module, string? projectId, string source, int start, int end)
+    private SurfaceCodeAction[] AttributeCodeActions(
+        string module,
+        string? projectId,
+        string source,
+        int start,
+        int end
+    )
     {
         if (projectId is null)
         {
@@ -432,12 +523,14 @@ internal sealed partial class AddInSession
         }
 
         IReadOnlyList<DriftItem> drift;
+
         lock (_attributeDrift)
         {
             if (!_attributeDrift.TryGetValue(DriftKey(projectId, module), out var held))
             {
                 return [];
             }
+
             drift = held;
         }
 
@@ -451,30 +544,59 @@ internal sealed partial class AddInSession
         {
             var lineStart = OffsetOfLine(source, item.Line);
             var lineEnd = lineStart + LineLength(source, item.Line);
+
             switch (item.Kind)
             {
                 case DriftKind.AnnotationNotApplied when !offeredApply:
                     offeredApply = true;
-                    actions.Add(new SurfaceCodeAction(
-                        $"Apply annotations to {module}'s attributes now",
-                        IsPreferred: true, item.Code, lineStart, lineEnd, [],
-                        "applyAttributes", [module, display]));
+                    actions.Add(
+                        new SurfaceCodeAction(
+                            $"Apply annotations to {module}'s attributes now",
+                            IsPreferred: true,
+                            item.Code,
+                            lineStart,
+                            lineEnd,
+                            [],
+                            "applyAttributes",
+                            [module, display]
+                        )
+                    );
                     break;
 
                 case DriftKind.AttributeNotAnnotated when item.Annotation is { } kind:
-                {
-                    var argument = ArgumentFor(item, projectId, module);
-                    var annotation = new Annotation(kind, item.Line, argument, item.Target, item.Line);
-                    actions.Add(new SurfaceCodeAction(
-                        $"Add {annotation.Canonical} above",
-                        IsPreferred: true, item.Code, lineStart, lineEnd,
-                        [new SurfaceTextEdit(lineStart, lineStart, annotation.Canonical + "\r\n")]));
-                    actions.Add(new SurfaceCodeAction(
-                        $"Remove {AttributeDrift.AttributeName(kind)} from {item.Target ?? module}",
-                        IsPreferred: false, item.Code, lineStart, lineEnd, [],
-                        "removeAttribute", [module, display, kind.ToString(), item.Target, item.Occurrence.ToString()]));
-                    break;
-                }
+                    {
+                        var argument = ArgumentFor(item, projectId, module);
+                        var annotation = new Annotation(kind, item.Line, argument, item.Target, item.Line);
+                        actions.Add(
+                            new SurfaceCodeAction(
+                                $"Add {annotation.Canonical} above",
+                                IsPreferred: true,
+                                item.Code,
+                                lineStart,
+                                lineEnd,
+                                [new SurfaceTextEdit(lineStart, lineStart, annotation.Canonical + "\r\n")]
+                            )
+                        );
+                        actions.Add(
+                            new SurfaceCodeAction(
+                                $"Remove {AttributeDrift.AttributeName(kind)} from {item.Target ?? module}",
+                                IsPreferred: false,
+                                item.Code,
+                                lineStart,
+                                lineEnd,
+                                [],
+                                "removeAttribute",
+                                [
+                                    module,
+                                    display,
+                                    kind.ToString(),
+                                    item.Target,
+                                    item.Occurrence.ToString()
+                                ]
+                            )
+                        );
+                        break;
+                    }
             }
         }
 
@@ -489,7 +611,13 @@ internal sealed partial class AddInSession
     /// the apply when the class already says '@PredeclaredId, as add-and-apply when it does not.
     /// Worker thread: it reads the caches the pass filled and the saved package, nothing of COM.
     /// </summary>
-    private SurfaceCodeAction[] PredeclareCodeActions(string module, string? projectId, string source, int start, int end)
+    private SurfaceCodeAction[] PredeclareCodeActions(
+        string module,
+        string? projectId,
+        string source,
+        int start,
+        int end
+    )
     {
         if (projectId is null)
         {
@@ -499,16 +627,20 @@ internal sealed partial class AddInSession
         // Short-circuit before building a full LineStarts array (which can hit LOH on huge modules).
         var findings = _findings;
         var hasCandidate = false;
+
         foreach (var one in findings)
         {
-            if (string.Equals(one.Code, "undeclared-variable", StringComparison.Ordinal)
+            if (
+                string.Equals(one.Code, "undeclared-variable", StringComparison.Ordinal)
                 && string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
-                && (one.Project is null || string.Equals(one.Project, projectId, StringComparison.OrdinalIgnoreCase)))
+                && (one.Project is null || string.Equals(one.Project, projectId, StringComparison.OrdinalIgnoreCase))
+            )
             {
                 hasCandidate = true;
                 break;
             }
         }
+
         if (!hasCandidate)
         {
             return [];
@@ -517,12 +649,14 @@ internal sealed partial class AddInSession
         var lineStarts = TextPositions.LineStarts(source);
         var (fromLine, fromColumn) = TextPositions.ToLineColumn(lineStarts, start);
         var (toLine, toColumn) = TextPositions.ToLineColumn(lineStarts, end);
-        var finding = findings.FirstOrDefault(one =>
-            string.Equals(one.Code, "undeclared-variable", StringComparison.Ordinal)
-            && string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
-            && (one.Project is null || string.Equals(one.Project, projectId, StringComparison.OrdinalIgnoreCase))
-            && !(one.EndLine < fromLine || (one.EndLine == fromLine && one.EndColumn < fromColumn))
-            && !(one.StartLine > toLine || (one.StartLine == toLine && one.StartColumn > toColumn)));
+        var finding = findings.FirstOrDefault(
+            one => string.Equals(one.Code, "undeclared-variable", StringComparison.Ordinal)
+                && string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
+                && (one.Project is null || string.Equals(one.Project, projectId, StringComparison.OrdinalIgnoreCase))
+                && !(one.EndLine < fromLine || (one.EndLine == fromLine && one.EndColumn < fromColumn))
+                && !(one.StartLine > toLine || (one.StartLine == toLine && one.StartColumn > toColumn))
+        );
+
         if (finding is null)
         {
             return [];
@@ -530,17 +664,21 @@ internal sealed partial class AddInSession
 
         var nameStart = TextPositions.ToOffset(lineStarts, finding.StartLine, finding.StartColumn);
         var nameEnd = TextPositions.ToOffset(lineStarts, finding.EndLine, finding.EndColumn);
+
         if (nameEnd <= nameStart || nameEnd > source.Length)
         {
             return [];
         }
+
         var name = source[nameStart..nameEnd].Trim();
+
         if (name.Length == 0 || !name.All(c => char.IsLetterOrDigit(c) || c == '_'))
         {
             return [];
         }
 
         (string Kind, bool AnnotatedPredeclared) shape;
+
         lock (_annotationShapes)
         {
             if (!_annotationShapes.TryGetValue(projectId, out var shapes) || !shapes.TryGetValue(name, out shape))
@@ -548,22 +686,44 @@ internal sealed partial class AddInSession
                 return [];
             }
         }
-        if (!string.Equals(shape.Kind, "class", StringComparison.OrdinalIgnoreCase)
-            || SavedModules.For(projectId)?.PredeclaredIdOf(name) == true)
+
+        if (
+            !string.Equals(shape.Kind, "class", StringComparison.OrdinalIgnoreCase)
+                || SavedModules.For(projectId)?.PredeclaredIdOf(name)
+            == true
+        )
         {
             return [];
         }
 
         var display = DisplayFromProjectId(projectId);
         return shape.AnnotatedPredeclared
-            ? [new SurfaceCodeAction(
-                $"Apply {name}'s annotations to its attributes now (it says '@PredeclaredId)",
-                IsPreferred: true, finding.Code, nameStart, nameEnd, [],
-                "applyAttributes", [name, display])]
-            : [new SurfaceCodeAction(
-                $"Make {name} a predeclared class: add '@PredeclaredId and apply it now",
-                IsPreferred: true, finding.Code, nameStart, nameEnd, [],
-                "predeclareClass", [name, display])];
+            ?
+            [
+                new SurfaceCodeAction(
+                    $"Apply {name}'s annotations to its attributes now (it says '@PredeclaredId)",
+                    IsPreferred: true,
+                    finding.Code,
+                    nameStart,
+                    nameEnd,
+                    [],
+                    "applyAttributes",
+                    [name, display]
+                )
+            ]
+            :
+            [
+                new SurfaceCodeAction(
+                    $"Make {name} a predeclared class: add '@PredeclaredId and apply it now",
+                    IsPreferred: true,
+                    finding.Code,
+                    nameStart,
+                    nameEnd,
+                    [],
+                    "predeclareClass",
+                    [name, display]
+                )
+            ];
     }
 
     /// <summary>The text the missing annotation should carry: the attribute's current value.</summary>
@@ -573,14 +733,20 @@ internal sealed partial class AddInSession
         {
             return null;
         }
-        var actual = SavedModules.For(projectId)?.AttributesOf(module);
+
+        var actual = SavedModules
+            .For(projectId)
+            ?.AttributesOf(module);
         return kind switch
         {
             AnnotationKind.ModuleDescription => actual?.Description,
             AnnotationKind.Description => actual?.Member(item.Target ?? string.Empty).Description,
             AnnotationKind.ExcelHotkey => actual?.Member(item.Target ?? string.Empty).Hotkey,
-            _ => actual?.VariableDescriptions.TryGetValue(item.Target ?? string.Empty, out var text) == true ? text : null,
-        } ?? string.Empty;
+            _ => actual?.VariableDescriptions.TryGetValue(item.Target ?? string.Empty, out var text) == true
+                ? text
+                : null
+        }
+            ?? string.Empty;
     }
 
     /// <summary>
@@ -598,10 +764,12 @@ internal sealed partial class AddInSession
         var clamped = Math.Clamp(offset, 0, source.Length);
         var lineStart = clamped > 0 ? source.LastIndexOf('\n', clamped - 1) + 1 : 0;
         var lineEnd = source.IndexOf('\n', lineStart);
+
         if (lineEnd < 0)
         {
             lineEnd = source.Length;
         }
+
         if (lineEnd > lineStart && source[lineEnd - 1] == '\r')
         {
             lineEnd--;
@@ -609,7 +777,10 @@ internal sealed partial class AddInSession
 
         // Only a comment holding an at-sign can be one of ours, and that is decided from the one
         // line before the whole module is read for its annotations on every hover.
-        var lineText = source.AsSpan(lineStart, lineEnd - lineStart).TrimStart();
+        var lineText = source
+            .AsSpan(lineStart, lineEnd - lineStart)
+            .TrimStart();
+
         if (lineText.Length == 0 || lineText[0] != '\'' || lineText.IndexOf('@') < 0)
         {
             return null;
@@ -619,6 +790,7 @@ internal sealed partial class AddInSession
 
         var annotations = AttributeAnnotations.Read(source);
         var annotation = annotations.Annotations.FirstOrDefault(one => one.Line == line);
+
         if (annotation is null)
         {
             return null;
@@ -631,29 +803,40 @@ internal sealed partial class AddInSession
             AnnotationKind.PredeclaredId or AnnotationKind.Exposed => $"Attribute {attribute} = True",
             AnnotationKind.DefaultMember => $"Attribute {owner}{attribute} = 0",
             AnnotationKind.Enumerator => $"Attribute {owner}{attribute} = -4",
-            AnnotationKind.ExcelHotkey => $"Attribute {owner}{attribute} = {ModuleAttributes.Literal(ModuleAttributes.InvokeFuncFor(annotation.Argument ?? string.Empty))}",
-            _ => $"Attribute {owner}{attribute} = {ModuleAttributes.Literal(annotation.Argument ?? string.Empty)}",
+            AnnotationKind.ExcelHotkey =>
+                $"Attribute {owner}{attribute} = {ModuleAttributes.Literal(ModuleAttributes.InvokeFuncFor(annotation.Argument ?? string.Empty))}",
+            _ => $"Attribute {owner}{attribute} = {ModuleAttributes.Literal(annotation.Argument ?? string.Empty)}"
         };
 
         var saved = projectId is null ? null : SavedModules.For(projectId);
         var actual = saved?.Knows(module) == true ? saved.AttributesOf(module) : null;
         string now;
+
         if (actual is null)
         {
             now = "The saved workbook does not carry this module's attributes yet; save it, or apply the annotations.";
         }
+
         else
         {
             var member = actual.Member(annotation.Target ?? string.Empty);
             var value = annotation.Kind switch
             {
-                AnnotationKind.ModuleDescription => actual.Description is null ? null : ModuleAttributes.Literal(actual.Description),
+                AnnotationKind.ModuleDescription => actual.Description is null
+                    ? null
+                    : ModuleAttributes.Literal(actual.Description),
                 AnnotationKind.PredeclaredId => actual.PredeclaredId?.ToString(),
                 AnnotationKind.Exposed => actual.Exposed?.ToString(),
-                AnnotationKind.Description => member.Description is null ? null : ModuleAttributes.Literal(member.Description),
+                AnnotationKind.Description => member.Description is null
+                    ? null
+                    : ModuleAttributes.Literal(member.Description),
                 AnnotationKind.DefaultMember or AnnotationKind.Enumerator => member.UserMemId?.ToString(),
-                AnnotationKind.ExcelHotkey => member.Hotkey is null ? null : ModuleAttributes.Literal(ModuleAttributes.InvokeFuncFor(member.Hotkey)),
-                _ => actual.VariableDescriptions.TryGetValue(annotation.Target ?? string.Empty, out var text) ? ModuleAttributes.Literal(text) : null,
+                AnnotationKind.ExcelHotkey => member.Hotkey is null
+                    ? null
+                    : ModuleAttributes.Literal(ModuleAttributes.InvokeFuncFor(member.Hotkey)),
+                _ => actual.VariableDescriptions.TryGetValue(annotation.Target ?? string.Empty, out var text)
+                    ? ModuleAttributes.Literal(text)
+                    : null
             };
             now = value is null
                 ? $"The module has no {attribute}{(annotation.Target is null ? string.Empty : $" on {annotation.Target}")} yet."
@@ -662,21 +845,29 @@ internal sealed partial class AddInSession
 
         var documentation = annotation.Kind switch
         {
-            AnnotationKind.PredeclaredId => "A class with a default instance: its own name is an object, so `Registry.Lookup` works without New.",
+            AnnotationKind.PredeclaredId =>
+                "A class with a default instance: its own name is an object, so `Registry.Lookup` works without New.",
             AnnotationKind.Exposed => "A class other projects can see and create.",
-            AnnotationKind.DefaultMember => "The member VBA calls when the object is used without one: `bag(1)` means `bag.Item(1)`.",
+            AnnotationKind.DefaultMember =>
+                "The member VBA calls when the object is used without one: `bag(1)` means `bag.Item(1)`.",
             AnnotationKind.Enumerator => "The member For Each walks; conventionally `NewEnum` returning IUnknown.",
-            AnnotationKind.ExcelHotkey => "An Excel macro shortcut: a lower-case letter is Ctrl+letter, an upper-case one Ctrl+Shift+letter.",
-            AnnotationKind.VariableDescription => "The description the Object Browser shows for a module-level variable.",
-            _ => "The description the Object Browser and IntelliSense show.",
+            AnnotationKind.ExcelHotkey =>
+                "An Excel macro shortcut: a lower-case letter is Ctrl+letter, an upper-case one Ctrl+Shift+letter.",
+            AnnotationKind.VariableDescription =>
+                "The description the Object Browser shows for a module-level variable.",
+            _ => "The description the Object Browser and IntelliSense show."
         };
 
         return new SurfaceHoverPayload(
             annotation.Canonical,
-            [$"Writes {writes}", now],
+            [
+                $"Writes {writes}",
+                now
+            ],
             documentation,
             lineStart,
-            lineStart + LineLength(source, line));
+            lineStart + LineLength(source, line)
+        );
     }
 
     /// <summary>The page chose a fix or a menu item the host performs.</summary>
@@ -687,54 +878,80 @@ internal sealed partial class AddInSession
         switch (command)
         {
             case "toggleLocal":
-            {
-                if (_inBreak && int.TryParse(Arg(0), out var index)
-                    && Arg(1) is { Length: > 0 } expression
-                    && int.TryParse(Arg(2), out var depth))
                 {
-                    ToggleLocalFromPanel(index, expression, depth, Arg(3));
-                }
-                break;
-            }
-            case "applyAttributes":
-            {
-                var refused = ApplyAttributes(Arg(0) ?? string.Empty, Arg(1), out var changes, out var skipped);
-                _editorSurface?.Notify(refused ?? AppliedNotice(Arg(0) ?? string.Empty, changes, skipped));
-                break;
-            }
-            case "removeAttribute":
-            {
-                if (!Enum.TryParse<AnnotationKind>(Arg(2), ignoreCase: true, out var kind))
-                {
-                    _editorSurface?.Notify($"'{Arg(2)}' is not a known attribute annotation.");
+                    if (
+                        _inBreak
+                        && int.TryParse(Arg(0), out var index)
+                        && Arg(1) is { Length: > 0 } expression
+                        && int.TryParse(Arg(2), out var depth)
+                    )
+                    {
+                        ToggleLocalFromPanel(index, expression, depth, Arg(3));
+                    }
+
                     break;
                 }
-                var occurrence = int.TryParse(Arg(4), out var parsed) ? parsed : 0;
-                var refused = RemoveAttribute(Arg(0) ?? string.Empty, Arg(1), kind, Arg(3), occurrence, out var changes);
-                _editorSurface?.Notify(refused ?? (changes.Count == 0
-                    ? $"{Arg(0)} did not carry that attribute."
-                    : $"Removed from {Arg(0)}: {string.Join("; ", changes)}. Save the workbook to keep it."));
-                break;
-            }
+
+            case "applyAttributes":
+                {
+                    var refused = ApplyAttributes(Arg(0) ?? string.Empty, Arg(1), out var changes, out var skipped);
+                    _editorSurface?.Notify(refused ?? AppliedNotice(Arg(0) ?? string.Empty, changes, skipped));
+                    break;
+                }
+
+            case "removeAttribute":
+                {
+                    if (!Enum.TryParse<AnnotationKind>(Arg(2), ignoreCase: true, out var kind))
+                    {
+                        _editorSurface?.Notify($"'{Arg(2)}' is not a known attribute annotation.");
+                        break;
+                    }
+
+                    var occurrence = int.TryParse(Arg(4), out var parsed) ? parsed : 0;
+                    var refused = RemoveAttribute(
+                        Arg(0) ?? string.Empty,
+                        Arg(1),
+                        kind,
+                        Arg(3),
+                        occurrence,
+                        out var changes
+                    );
+                    _editorSurface?.Notify(
+                        refused
+                            ?? (changes.Count == 0
+                                ? $"{Arg(0)} did not carry that attribute."
+                                : $"Removed from {Arg(0)}: {string.Join("; ", changes)}. Save the workbook to keep it.")
+                    );
+                    break;
+                }
+
             case "predeclareClass":
-            {
-                var refused = PredeclareClass(Arg(0) ?? string.Empty, Arg(1));
-                _editorSurface?.Notify(refused
-                    ?? $"{Arg(0)} is a predeclared class now: '@PredeclaredId added and applied. Save the workbook to keep it.");
-                break;
-            }
+                {
+                    var refused = PredeclareClass(Arg(0) ?? string.Empty, Arg(1));
+                    _editorSurface?.Notify(
+                        refused
+                            ?? $"{Arg(0)} is a predeclared class now: '@PredeclaredId added and applied. Save the workbook to keep it."
+                    );
+                    break;
+                }
+
             // Not an attribute action, and it is here because this is the one dispatcher the
             // page's host-performed fixes arrive at; the work itself is in
             // AddInSession.References.cs. The engine names this one (missing-library-reference),
             // where the three above are the add-in's own findings.
             case "addLibraryReference":
-            {
-                var refused = AddLibraryReference(
-                    Arg(0) ?? string.Empty, Arg(1) ?? Arg(0) ?? string.Empty, Arg(2) ?? string.Empty,
-                    Arg(3), out var added);
-                _editorSurface?.Notify(refused ?? AddedReferenceNotice(Arg(1) ?? Arg(0) ?? "The library", added));
-                break;
-            }
+                {
+                    var refused = AddLibraryReference(
+                        Arg(0) ?? string.Empty,
+                        Arg(1) ?? Arg(0) ?? string.Empty,
+                        Arg(2) ?? string.Empty,
+                        Arg(3),
+                        out var added
+                    );
+                    _editorSurface?.Notify(refused ?? AddedReferenceNotice(Arg(1) ?? Arg(0) ?? "The library", added));
+                    break;
+                }
+
             default:
                 Log.Warn($"hostAction: '{command}' is not an action this host performs");
                 _editorSurface?.Notify($"'{command}' is not a known command.");
@@ -742,7 +959,11 @@ internal sealed partial class AddInSession
         }
     }
 
-    private static string AppliedNotice(string module, IReadOnlyList<AttributeChange> changes, IReadOnlyList<string> skipped)
+    private static string AppliedNotice(
+        string module,
+        IReadOnlyList<AttributeChange> changes,
+        IReadOnlyList<string> skipped
+    )
     {
         var said = changes.Count == 0
             ? $"{module}'s attributes already match its annotations."
@@ -754,21 +975,38 @@ internal sealed partial class AddInSession
     /// Writes a module's annotations into its attributes. Answers the refusal, or null when the
     /// module was rewritten (or already matched). Host thread.
     /// </summary>
-    private string? ApplyAttributes(string module, string? projectDisplay, out IReadOnlyList<AttributeChange> changes, out IReadOnlyList<string> skipped, bool settle = true)
+    private string? ApplyAttributes(
+        string module,
+        string? projectDisplay,
+        out IReadOnlyList<AttributeChange> changes,
+        out IReadOnlyList<string> skipped,
+        bool settle = true
+    )
     {
         changes = [];
         skipped = [];
-        return Reimport(module, projectDisplay, "apply",
+        return Reimport(
+            module,
+            projectDisplay,
+            "apply",
             (exported, source) =>
             {
                 var annotations = AttributeAnnotations.Read(source);
+
                 if (annotations.Annotations.Count == 0)
                 {
-                    return (null, $"{module} carries no attribute annotations. Add one - '@PredeclaredId, '@Description(\"...\") and the rest - above the module's first procedure or above a member, then apply.");
+                    return (
+                        null,
+                        $"{module} carries no attribute annotations. Add one - '@PredeclaredId, '@Description(\"...\") and the rest - above the module's first procedure or above a member, then apply."
+                    );
                 }
+
                 return (AttributeRewriter.Apply(exported, annotations), null);
             },
-            out changes, out skipped, settle);
+            out changes,
+            out skipped,
+            settle
+        );
     }
 
     /// <summary>
@@ -782,12 +1020,15 @@ internal sealed partial class AddInSession
         string? owner;
         int type;
         string source;
+
         using (var component = FindComponent(className, projectId, out var foundIn))
         {
             if (component is null)
             {
-                return $"There is no module named {className}" + (projectDisplay is null ? "." : $" in {projectDisplay}.");
+                return $"There is no module named {className}"
+                    + (projectDisplay is null ? "." : $" in {projectDisplay}.");
             }
+
             type = component.GetInt32("Type");
             owner = foundIn ?? projectId;
             source = ProjectReader.ReadSource(component) ?? string.Empty;
@@ -798,11 +1039,16 @@ internal sealed partial class AddInSession
             return $"{className} is not a class module, and only a class can be predeclared.";
         }
 
-        if (!AttributeAnnotations.Read(source).Annotations.Any(one => one.Kind == AnnotationKind.PredeclaredId))
+        if (
+            !AttributeAnnotations
+                .Read(source)
+                .Annotations.Any(one => one.Kind == AnnotationKind.PredeclaredId)
+        )
         {
             // The module's own line ending, so the one added line is like the rest.
             var newline = source.Contains('\n') && !source.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n";
             var refusedWrite = WriteModule(className, "'@PredeclaredId" + newline + source, owner, hostRewrite: true);
+
             if (refusedWrite is not null)
             {
                 return refusedWrite;
@@ -813,11 +1059,23 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>Takes one managed attribute off a module, a member or a variable. Host thread.</summary>
-    private string? RemoveAttribute(string module, string? projectDisplay, AnnotationKind kind, string? target, int occurrence, out IReadOnlyList<AttributeChange> changes)
+    private string? RemoveAttribute(
+        string module,
+        string? projectDisplay,
+        AnnotationKind kind,
+        string? target,
+        int occurrence,
+        out IReadOnlyList<AttributeChange> changes
+    )
     {
-        var refused = Reimport(module, projectDisplay, "remove",
+        var refused = Reimport(
+            module,
+            projectDisplay,
+            "remove",
             (exported, _) => (AttributeRewriter.Remove(exported, kind, target, occurrence), null),
-            out changes, out _);
+            out changes,
+            out _
+        );
         return refused;
     }
 
@@ -834,7 +1092,8 @@ internal sealed partial class AddInSession
         Func<string, string, (RewriteResult? Result, string? Refused)> rewrite,
         out IReadOnlyList<AttributeChange> changes,
         out IReadOnlyList<string> skipped,
-        bool settle = true)
+        bool settle = true
+    )
     {
         changes = [];
         skipped = [];
@@ -851,12 +1110,14 @@ internal sealed partial class AddInSession
 
         var projectId = ProjectIdFromDisplay(projectDisplay);
         using var component = FindComponent(module, projectId, out var foundIn);
+
         if (component is null)
         {
             return $"There is no module named {module}" + (projectDisplay is null ? "." : $" in {projectDisplay}.");
         }
 
         var type = component.GetInt32("Type");
+
         if (type is not (StandardModuleType or ClassModuleType or UserFormModuleType))
         {
             return $"{module} is a document module. The editor only takes attributes through an import, and a document module cannot be imported, so its annotations cannot be applied.";
@@ -866,6 +1127,7 @@ internal sealed partial class AddInSession
         var display = DisplayFromProjectId(owner);
         using var components = component.GetObject("Collection");
         using var project = components?.GetObject("Parent");
+
         if (project is null || components is null)
         {
             return $"{module}'s project would not open its component list.";
@@ -880,11 +1142,9 @@ internal sealed partial class AddInSession
         {
             ClassModuleType => ".cls",
             UserFormModuleType => ".frm",
-            _ => ".bas",
+            _ => ".bas"
         };
-        var staging = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(),
-            $"xlide-attributes-{Guid.NewGuid():N}");
+        var staging = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"xlide-attributes-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
         var temporary = System.IO.Path.Combine(staging, $"{module}{ext}");
 
@@ -897,12 +1157,14 @@ internal sealed partial class AddInSession
         // whatever else goes wrong; it is named to the developer instead.
         var removed = false;
         var keep = false;
+
         try
         {
             component.Invoke("Export", temporary);
             var exported = File.ReadAllText(temporary, ansi);
 
             var (result, refused) = rewrite(exported, source);
+
             if (refused is not null || result is null)
             {
                 return refused ?? "nothing to write";
@@ -937,7 +1199,12 @@ internal sealed partial class AddInSession
             var caretLine = wasShown ? shownLineBefore : 1;
             var caretColumn = wasShown ? shownColumnBefore : 1;
             var breakpoints = BreakpointsFor(module, display).ToArray();
-            foreach (var key in new[] { WrittenKey(module, display), WrittenKey(module, null) })
+
+            foreach (var key in new[]
+            {
+                WrittenKey(module, display),
+                WrittenKey(module, null)
+            })
             {
                 _breakpoints.Remove(key);
                 _writtenModules.Remove(key);
@@ -945,26 +1212,37 @@ internal sealed partial class AddInSession
 
             if (_pendingBreakpointRestores.Count > 0)
             {
-                var keepPending = _pendingBreakpointRestores.Where(entry =>
-                    !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))).ToList();
+                var keepPending = _pendingBreakpointRestores
+                    .Where(
+                        entry =>
+                            !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))
+                    )
+                    .ToList();
                 _pendingBreakpointRestores.Clear();
+
                 foreach (var entry in keepPending)
                 {
                     _pendingBreakpointRestores.Enqueue(entry);
                 }
             }
 
-            _deferredBreakpointRestores.RemoveAll(entry =>
-                string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+            _deferredBreakpointRestores.RemoveAll(
+                entry => string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase)
+            );
 
             if (_pendingUserBreakpointToggles.Count > 0)
             {
-                var keepToggles = _pendingUserBreakpointToggles.Where(entry =>
-                    !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))).ToList();
+                var keepToggles = _pendingUserBreakpointToggles
+                    .Where(
+                        entry =>
+                            !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))
+                    )
+                    .ToList();
                 _pendingUserBreakpointToggles.Clear();
+
                 foreach (var entry in keepToggles)
                 {
                     _pendingUserBreakpointToggles.Enqueue(entry);
@@ -980,32 +1258,39 @@ internal sealed partial class AddInSession
             // left and published the strip without the module, so the page closed its tab and
             // the GoTo below reopened it at the end of the strip with its caret at line one.
             string roundTrip;
+
             using (HoldCodePanes())
             {
                 components.InvokeWithObject("Remove", component);
                 removed = true;
+
                 try
                 {
                     components.Invoke("Import", temporary);
                 }
+
                 catch (Exception ex)
                 {
                     // THE MODULE IS OUT AND THE FILE IS ITS ONLY COPY. The export as it came goes
                     // back in before anything is said; if that fails too the outer catch keeps the
                     // file and names it.
-                    Log.Warn($"attributes: the editor refused the rewritten {module} ({ex.GetType().Name}: {ex.Message}); putting the original back");
+                    Log.Warn(
+                        $"attributes: the editor refused the rewritten {module} ({ex.GetType().Name}: {ex.Message}); putting the original back"
+                    );
                     File.WriteAllText(temporary, exported, ansi);
                     components.Invoke("Import", temporary);
                     removed = false;
+
                     if (breakpoints.Length > 0)
                     {
                         var key = WrittenKey(module, display);
-                        _breakpoints[key] = new BreakpointRecord(module, display, new SortedSet<int>(breakpoints));
+                        _breakpoints[key] = new BreakpointRecord(module, display, [.. breakpoints]);
                     }
 
                     if (wasShown)
                     {
                         GoTo(module, caretLine, caretColumn, display);
+
                         if (breakpoints.Length > 0)
                         {
                             foreach (var line in breakpoints.OrderBy(line => line))
@@ -1017,11 +1302,13 @@ internal sealed partial class AddInSession
                             UpdatePolling();
                         }
                     }
+
                     else
                     {
                         if (wasOpen)
                         {
                             GoTo(module, caretLine, caretColumn, display);
+
                             if (shownBefore is not null)
                             {
                                 GoTo(shownBefore, shownLineBefore, shownColumnBefore, shownProjectBefore);
@@ -1030,9 +1317,11 @@ internal sealed partial class AddInSession
 
                         if (breakpoints.Length > 0)
                         {
-                            _deferredBreakpointRestores.RemoveAll(entry =>
-                                string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-                                && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+                            _deferredBreakpointRestores.RemoveAll(
+                                entry => string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase)
+                            );
+
                             foreach (var line in breakpoints.OrderBy(line => line))
                             {
                                 _deferredBreakpointRestores.Add((module, owner, line));
@@ -1043,10 +1332,12 @@ internal sealed partial class AddInSession
                     ComponentsChanged();
                     return $"{module} could not take its attributes ({ex.Message}). Its code was put back as it was.";
                 }
+
                 removed = false;
                 Sync.ModuleSyncService.InvalidateExportedHeaders(owner, module);
 
                 using var imported = FindComponent(module, owner, out _);
+
                 if (imported is null)
                 {
                     keep = true;
@@ -1079,12 +1370,13 @@ internal sealed partial class AddInSession
                 if (breakpoints.Length > 0)
                 {
                     var key = WrittenKey(module, display);
-                    _breakpoints[key] = new BreakpointRecord(module, display, new SortedSet<int>(breakpoints));
+                    _breakpoints[key] = new BreakpointRecord(module, display, [.. breakpoints]);
                 }
 
                 if (wasShown)
                 {
                     GoTo(module, caretLine, caretColumn, display);
+
                     if (breakpoints.Length > 0)
                     {
                         if (_inBreak)
@@ -1101,11 +1393,13 @@ internal sealed partial class AddInSession
                         UpdatePolling();
                     }
                 }
+
                 else
                 {
                     if (wasOpen)
                     {
                         GoTo(module, caretLine, caretColumn, display);
+
                         if (shownBefore is not null)
                         {
                             GoTo(shownBefore, shownLineBefore, shownColumnBefore, shownProjectBefore);
@@ -1114,9 +1408,11 @@ internal sealed partial class AddInSession
 
                     if (breakpoints.Length > 0)
                     {
-                        _deferredBreakpointRestores.RemoveAll(entry =>
-                            string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+                        _deferredBreakpointRestores.RemoveAll(
+                            entry => string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase)
+                        );
+
                         foreach (var line in breakpoints.OrderBy(line => line))
                         {
                             _deferredBreakpointRestores.Add((module, owner, line));
@@ -1131,23 +1427,29 @@ internal sealed partial class AddInSession
             }
 
             RefreshAttributeDriftFor(owner, module, type, roundTrip);
+
             if (settle)
             {
                 _analysis?.Reanalyse();
             }
+
             return null;
         }
+
         catch (Exception ex)
         {
             Log.Warn($"attributes: {verb} on {module} failed ({ex.GetType().Name}: {ex.Message})");
             ComponentsChanged();
+
             if (removed)
             {
                 keep = true;
                 return $"{module} could not be rewritten ({ex.Message}), and the editor would not take it back. Its text is in {temporary}.";
             }
+
             return $"{module} could not be rewritten: {ex.Message}";
         }
+
         finally
         {
             try
@@ -1157,6 +1459,7 @@ internal sealed partial class AddInSession
                     Directory.Delete(staging, recursive: true);
                 }
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // A temp folder that would not go is not worth failing the developer over.
@@ -1186,14 +1489,17 @@ internal sealed partial class AddInSession
         {
             surface.FlushEdits();
             var shownDisplay = DisplayFromProjectId(projectId);
+
             foreach (var (module, project) in surface.OpenDocuments)
             {
                 if (project is not null && !string.Equals(project, shownDisplay, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
+
                 var text = surface.TextOf(module, project);
                 using var component = text is null ? null : FindComponent(module, projectId, out _);
+
                 if (component is not null)
                 {
                     RefreshAttributeDriftFor(projectId, module, component.GetInt32("Type"), text!);
@@ -1202,19 +1508,31 @@ internal sealed partial class AddInSession
         }
 
         List<string> pending;
+
         lock (_attributeDrift)
         {
-            if ((!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
-            || IsProjectIgnored(projectId, DisplayFromProjectId(projectId), _projectVbaNames.GetValueOrDefault(projectId)))
-        {
-            return;
-        }
+            if (
+                (!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
+                || IsProjectIgnored(
+                    projectId,
+                    DisplayFromProjectId(projectId),
+                    _projectVbaNames.GetValueOrDefault(projectId)
+                )
+            )
+            {
+                return;
+            }
 
-        var prefix = DriftKey(projectId, string.Empty);
-            pending = [.. _attributeDrift
-                .Where(pair => pair.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                    && pair.Value.Any(item => item.Kind == DriftKind.AnnotationNotApplied))
-                .Select(pair => pair.Key[prefix.Length..])];
+            var prefix = DriftKey(projectId, string.Empty);
+            pending =
+            [
+                .. _attributeDrift
+                    .Where(
+                        pair => pair.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                            && pair.Value.Any(item => item.Kind == DriftKind.AnnotationNotApplied)
+                    )
+                    .Select(pair => pair.Key[prefix.Length..])
+            ];
         }
 
         if (pending.Count == 0)
@@ -1236,20 +1554,30 @@ internal sealed partial class AddInSession
         // The drift cache may not have seen the imported text yet; each module is read now.
         var saved = SavedModules.For(projectId);
         var pending = new List<string>();
+
         foreach (var module in modules)
         {
             using var component = FindComponent(module, projectId, out _);
+
             if (component is null)
             {
                 continue;
             }
+
             var type = component.GetInt32("Type");
+
             if (type is not (StandardModuleType or ClassModuleType or UserFormModuleType))
             {
                 continue;
             }
+
             var source = ProjectReader.ReadSource(component) ?? string.Empty;
-            if (DriftFor(saved, module, ProjectReader.TypeName(type), source).Any(item => item.Kind == DriftKind.AnnotationNotApplied))
+
+            if (
+                DriftFor(saved, module, ProjectReader.TypeName(type), source).Any(
+                    item => item.Kind == DriftKind.AnnotationNotApplied
+                )
+            )
             {
                 pending.Add(module);
             }
@@ -1268,13 +1596,16 @@ internal sealed partial class AddInSession
         var display = DisplayFromProjectId(projectId);
         var written = new List<string>();
         var refusals = new List<string>();
+
         foreach (var module in modules)
         {
             var refused = ApplyAttributes(module, display, out var changes, out _, settle: false);
+
             if (refused is not null)
             {
                 refusals.Add($"{module}: {refused}");
             }
+
             else if (changes.Count > 0)
             {
                 written.Add($"{module} ({changes.Count})");
@@ -1289,6 +1620,7 @@ internal sealed partial class AddInSession
             Log.Info($"attributes: {when}, wrote annotations into {string.Join(", ", written)}");
             _editorSurface?.Notify($"Annotations written into {string.Join(", ", written)} {when}.");
         }
+
         if (refusals.Count > 0)
         {
             Log.Warn($"attributes: {when}, refused: {string.Join(" | ", refusals)}");
@@ -1306,14 +1638,19 @@ internal sealed partial class AddInSession
 
         var kind = ProjectReader.TypeName(type);
         var drift = DriftFor(SavedModules.For(projectId), module, kind, source);
+
         lock (_attributeDrift)
         {
             _attributeDrift[DriftKey(projectId, module)] = drift;
         }
+
         lock (_attributeFindings)
         {
             var held = _attributeFindings.TryGetValue(projectId, out var list) ? list : [];
-            var rebuilt = new List<Finding>(held.Where(finding => !string.Equals(finding.Module, module, StringComparison.OrdinalIgnoreCase)));
+            var rebuilt = new List<Finding>(
+                held.Where(finding => !string.Equals(finding.Module, module, StringComparison.OrdinalIgnoreCase))
+            );
+
             foreach (var item in drift)
             {
                 if (FindingOf(item, module, source, projectId) is { } finding)
@@ -1321,8 +1658,10 @@ internal sealed partial class AddInSession
                     rebuilt.Add(finding);
                 }
             }
+
             _attributeFindings[projectId] = rebuilt;
         }
+
         PublishFindingsToSurface();
         PublishMarkersToSurface(module);
     }
@@ -1336,6 +1675,7 @@ internal sealed partial class AddInSession
         refused = null;
         var projectId = ProjectIdFromDisplay(projectDisplay);
         using var component = FindComponent(module, projectId, out var foundIn);
+
         if (component is null)
         {
             refused = $"There is no module named {module}" + (projectDisplay is null ? "." : $" in {projectDisplay}.");
@@ -1358,14 +1698,54 @@ internal sealed partial class AddInSession
             type is StandardModuleType or ClassModuleType or UserFormModuleType,
             actual is not null,
             SavedModules.AssertedFor(owner, module) is not null,
-            [.. annotations.Annotations.Select(one => new DebugAnnotationRow(one.Kind.ToString(), one.Line, one.Argument, one.Target, one.TargetLine, one.Canonical))],
+            [
+                .. annotations.Annotations.Select(
+                    one => new DebugAnnotationRow(
+                        one.Kind.ToString(),
+                        one.Line,
+                        one.Argument,
+                        one.Target,
+                        one.TargetLine,
+                        one.Canonical
+                    )
+                )
+            ],
             [.. annotations.Problems.Select(one => new DebugAnnotationProblemRow(one.Line, one.Message))],
-            actual is null ? null : new DebugAttributeSetRow(
-                actual.Description,
-                actual.PredeclaredId,
-                actual.Exposed,
-                [.. actual.Members.Select(pair => new DebugMemberAttributesRow(pair.Key, pair.Value.Description, pair.Value.UserMemId, pair.Value.Hotkey))],
-                [.. actual.VariableDescriptions.Select(pair => new DebugVariableDescriptionRow(pair.Key, pair.Value))]),
-            [.. drift.Select(one => new DebugDriftRow(one.Code, one.Severity, one.Line, one.Message, one.Annotation?.ToString(), one.Target, one.Occurrence))]);
+            actual is null
+                ? null
+                : new DebugAttributeSetRow(
+                    actual.Description,
+                    actual.PredeclaredId,
+                    actual.Exposed,
+                    [
+                        .. actual.Members.Select(
+                            pair => new DebugMemberAttributesRow(
+                                pair.Key,
+                                pair.Value.Description,
+                                pair.Value.UserMemId,
+                                pair.Value.Hotkey
+                            )
+                        )
+                    ],
+                    [
+                        .. actual.VariableDescriptions.Select(
+                            pair => new DebugVariableDescriptionRow(pair.Key, pair.Value)
+                        )
+                    ]
+                ),
+            [
+                .. drift.Select(
+                    one => new DebugDriftRow(
+                        one.Code,
+                        one.Severity,
+                        one.Line,
+                        one.Message,
+                        one.Annotation?.ToString(),
+                        one.Target,
+                        one.Occurrence
+                    )
+                )
+            ]
+        );
     }
 }

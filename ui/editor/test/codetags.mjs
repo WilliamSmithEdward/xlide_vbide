@@ -20,22 +20,81 @@ await build({
   logLevel: "silent",
 });
 
-const {
-  countByTag,
-  filterCodeTags,
-  formatTagBadge,
-  groupCodeTags,
-  tagTone,
-} = await import(pathToFileURL(compiled).href);
+const { countByTag, filterCodeTags, formatTagBadge, groupCodeTags, tagTone } = await import(
+  pathToFileURL(compiled).href
+);
 
 const sample = [
-  { project: "Book1.xlsm", module: "Module2", line: 10, column: 2, tag: "NOTE", category: "Blain", subcategory: null, text: "Check rounding" },
-  { project: "Book1.xlsm", module: "Module1", line: 4, column: 2, tag: "TODO", category: "Feature", subcategory: "UI", text: "Add Tags tab" },
-  { project: "Book1.xlsm", module: "Module1", line: 8, column: 2, tag: "TODO", category: "feature", subcategory: "ui", text: "Polish icons" },
-  { project: "Book1.xlsm", module: "Module1", line: 12, column: 2, tag: "TODO", category: "Feature", subcategory: null, text: "Wire search" },
-  { project: "Book1.xlsm", module: "Module1", line: 2, column: 2, tag: "TODO", category: null, subcategory: null, text: "General task" },
-  { project: "Book1.xlsm", module: "Module2", line: 3, column: 2, tag: "BUG", category: "Important", subcategory: null, text: "Fix off-by-one" },
-  { project: "Book2.xlsm", module: "Module1", line: 5, column: 2, tag: "TAG", category: "Release", subcategory: "v1.2", text: "Verify live" },
+  {
+    project: "Book1.xlsm",
+    module: "Module2",
+    line: 10,
+    column: 2,
+    tag: "NOTE",
+    category: "Blain",
+    subcategory: null,
+    text: "Check rounding",
+  },
+  {
+    project: "Book1.xlsm",
+    module: "Module1",
+    line: 4,
+    column: 2,
+    tag: "TODO",
+    category: "Feature",
+    subcategory: "UI",
+    text: "Add Tags tab",
+  },
+  {
+    project: "Book1.xlsm",
+    module: "Module1",
+    line: 8,
+    column: 2,
+    tag: "TODO",
+    category: "feature",
+    subcategory: "ui",
+    text: "Polish icons",
+  },
+  {
+    project: "Book1.xlsm",
+    module: "Module1",
+    line: 12,
+    column: 2,
+    tag: "TODO",
+    category: "Feature",
+    subcategory: null,
+    text: "Wire search",
+  },
+  {
+    project: "Book1.xlsm",
+    module: "Module1",
+    line: 2,
+    column: 2,
+    tag: "TODO",
+    category: null,
+    subcategory: null,
+    text: "General task",
+  },
+  {
+    project: "Book1.xlsm",
+    module: "Module2",
+    line: 3,
+    column: 2,
+    tag: "BUG",
+    category: "Important",
+    subcategory: null,
+    text: "Fix off-by-one",
+  },
+  {
+    project: "Book2.xlsm",
+    module: "Module1",
+    line: 5,
+    column: 2,
+    tag: "TAG",
+    category: "Release",
+    subcategory: "v1.2",
+    text: "Verify live",
+  },
 ];
 
 const checks = [];
@@ -45,8 +104,14 @@ function check(name, fn) {
 
 check("formatTagBadge renders TAG, TAG|Category, and TAG|Category|Subcategory", () => {
   assert.equal(formatTagBadge({ tag: "TODO", category: null, subcategory: null }), "TODO");
-  assert.equal(formatTagBadge({ tag: "BUG", category: "Important", subcategory: null }), "BUG|Important");
-  assert.equal(formatTagBadge({ tag: "TAG", category: "Release", subcategory: "v1.2" }), "TAG|Release|v1.2");
+  assert.equal(
+    formatTagBadge({ tag: "BUG", category: "Important", subcategory: null }),
+    "BUG|Important",
+  );
+  assert.equal(
+    formatTagBadge({ tag: "TAG", category: "Release", subcategory: "v1.2" }),
+    "TAG|Release|v1.2",
+  );
 });
 
 check("tagTone maps each known tag to its visual tone", () => {
@@ -69,12 +134,15 @@ check("countByTag orders tags in canonical order", () => {
 
 check("groupCodeTags By Tag builds Tag -> Category -> Subcategory hierarchy folding case", () => {
   const tree = groupCodeTags(sample, "tag", false);
-  assert.deepEqual(tree.map((node) => [node.label, node.count]), [
-    ["TODO", 4],
-    ["BUG", 1],
-    ["NOTE", 1],
-    ["TAG", 1],
-  ]);
+  assert.deepEqual(
+    tree.map((node) => [node.label, node.count]),
+    [
+      ["TODO", 4],
+      ["BUG", 1],
+      ["NOTE", 1],
+      ["TAG", 1],
+    ],
+  );
 
   const todo = tree[0];
   assert.equal(todo.items.length, 1);
@@ -93,26 +161,41 @@ check("groupCodeTags By Tag builds Tag -> Category -> Subcategory hierarchy fold
   assert.equal(ui.label, "UI");
   assert.equal(ui.depth, 2);
   assert.equal(ui.count, 2);
-  assert.deepEqual(ui.items.map((item) => item.text), ["Add Tags tab", "Polish icons"]);
+  assert.deepEqual(
+    ui.items.map((item) => item.text),
+    ["Add Tags tab", "Polish icons"],
+  );
 });
 
-check("groupCodeTags By Module groups by project/module and labels project when multiple files show", () => {
-  const groups = groupCodeTags(sample, "module", true);
-  assert.deepEqual(groups.map((g) => [g.label, g.count]), [
-    ["Module1 (Book1.xlsm)", 4],
-    ["Module2 (Book1.xlsm)", 2],
-    ["Module1 (Book2.xlsm)", 1],
-  ]);
-  assert.deepEqual(groups[0].items.map((item) => item.line), [2, 4, 8, 12]);
-});
+check(
+  "groupCodeTags By Module groups by project/module and labels project when multiple files show",
+  () => {
+    const groups = groupCodeTags(sample, "module", true);
+    assert.deepEqual(
+      groups.map((g) => [g.label, g.count]),
+      [
+        ["Module1 (Book1.xlsm)", 4],
+        ["Module2 (Book1.xlsm)", 2],
+        ["Module1 (Book2.xlsm)", 1],
+      ],
+    );
+    assert.deepEqual(
+      groups[0].items.map((item) => item.line),
+      [2, 4, 8, 12],
+    );
+  },
+);
 
-check("filterCodeTags filters by tag keyword and substring across badge, text, module, and project", () => {
-  assert.equal(filterCodeTags(sample, { tag: "TODO", query: "" }).length, 4);
-  assert.equal(filterCodeTags(sample, { tag: null, query: "feature|ui" }).length, 2);
-  assert.equal(filterCodeTags(sample, { tag: null, query: "book2" }).length, 1);
-  assert.equal(filterCodeTags(sample, { tag: "BUG", query: "off-by-one" }).length, 1);
-  assert.equal(filterCodeTags(sample, { tag: "BUG", query: "rounding" }).length, 0);
-});
+check(
+  "filterCodeTags filters by tag keyword and substring across badge, text, module, and project",
+  () => {
+    assert.equal(filterCodeTags(sample, { tag: "TODO", query: "" }).length, 4);
+    assert.equal(filterCodeTags(sample, { tag: null, query: "feature|ui" }).length, 2);
+    assert.equal(filterCodeTags(sample, { tag: null, query: "book2" }).length, 1);
+    assert.equal(filterCodeTags(sample, { tag: "BUG", query: "off-by-one" }).length, 1);
+    assert.equal(filterCodeTags(sample, { tag: "BUG", query: "rounding" }).length, 0);
+  },
+);
 
 let failures = 0;
 for (const { name, fn } of checks) {

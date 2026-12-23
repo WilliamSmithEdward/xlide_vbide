@@ -32,7 +32,17 @@ const checks = [];
 const check = (name, body) => checks.push([name, body]);
 
 check("plain, shifted and named keys are Vim's in every mode", () => {
-  for (const key of ["'j'", "'G'", "':'", "Esc", "Enter", "Backspace", "Left", "Shift-Left", "Space"]) {
+  for (const key of [
+    "'j'",
+    "'G'",
+    "':'",
+    "Esc",
+    "Enter",
+    "Backspace",
+    "Left",
+    "Shift-Left",
+    "Space",
+  ]) {
     assert.equal(routeVimKey(key, normal), key, key);
     assert.equal(routeVimKey(key, insert), key, key);
   }
@@ -61,7 +71,14 @@ check("every other Ctrl chord stays the editor's, though the keymap binds it", (
 });
 
 check("a Ctrl chord with another modifier is the editor's too", () => {
-  for (const key of ["Shift-Ctrl-z", "Ctrl-Alt-d", "Shift-Ctrl-d", "Shift-Ctrl-q", "Ctrl-Space", "Ctrl-Enter"]) {
+  for (const key of [
+    "Shift-Ctrl-z",
+    "Ctrl-Alt-d",
+    "Shift-Ctrl-d",
+    "Shift-Ctrl-q",
+    "Ctrl-Space",
+    "Ctrl-Enter",
+  ]) {
     assert.equal(routeVimKey(key, normal), null, key);
   }
 });
@@ -70,13 +87,16 @@ check("Alt chords pass to the keymap, which binds none and lets them through", (
   assert.equal(routeVimKey("Alt-f", normal), "Alt-f");
 });
 
-check("a character typed with AltGr is that character, not the Ctrl+Alt chord it arrives as", () => {
-  const typed = (character) => ({ insertMode: false, altGraphCharacter: character });
-  assert.equal(routeVimKey("Ctrl-Alt-8", typed("[")), "'['");
-  assert.equal(routeVimKey("Ctrl-Alt-7", typed("{")), "'{'");
-  assert.equal(routeVimKey("Ctrl-Alt-q", typed("@")), "'@'");
-  assert.equal(routeVimKey("Ctrl-Alt-'", typed("'")), "'''");
-});
+check(
+  "a character typed with AltGr is that character, not the Ctrl+Alt chord it arrives as",
+  () => {
+    const typed = (character) => ({ insertMode: false, altGraphCharacter: character });
+    assert.equal(routeVimKey("Ctrl-Alt-8", typed("[")), "'['");
+    assert.equal(routeVimKey("Ctrl-Alt-7", typed("{")), "'{'");
+    assert.equal(routeVimKey("Ctrl-Alt-q", typed("@")), "'@'");
+    assert.equal(routeVimKey("Ctrl-Alt-'", typed("'")), "'''");
+  },
+);
 
 check("AltGr held over a key that types nothing is judged as the chord it is", () => {
   const held = { insertMode: false, altGraphCharacter: "ArrowLeft" };
@@ -137,5 +157,9 @@ try {
   await rm(scratch, { recursive: true, force: true });
 }
 
-console.log(failed === 0 ? `vim keys: ${checks.length} checks passed` : `vim keys: ${failed} of ${checks.length} FAILED`);
+console.log(
+  failed === 0
+    ? `vim keys: ${checks.length} checks passed`
+    : `vim keys: ${failed} of ${checks.length} FAILED`,
+);
 process.exit(failed === 0 ? 0 : 1);

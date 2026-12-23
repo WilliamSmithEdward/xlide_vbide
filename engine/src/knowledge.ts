@@ -63,9 +63,9 @@ export function objectModelKnowledge(params: KnowledgeModelParams): KnowledgeMod
             host,
             known: false,
             note:
-                `No object model is wired for '${host}', so the language service asserts `
-                + 'nothing about this host\'s own types - document modules get no host members '
-                + 'rather than another host\'s.',
+                `No object model is wired for '${host}', so the language service asserts ` +
+                "nothing about this host's own types - document modules get no host members " +
+                "rather than another host's.",
         };
     }
 
@@ -78,9 +78,9 @@ export function objectModelKnowledge(params: KnowledgeModelParams): KnowledgeMod
                 host,
                 known: true,
                 note:
-                    `No type named '${params.type}'. Names resolve as written in code, `
-                    + 'qualified, or through the model\'s aliases; the bare inventory lists '
-                    + 'every qualified name.',
+                    `No type named '${params.type}'. Names resolve as written in code, ` +
+                    "qualified, or through the model's aliases; the bare inventory lists " +
+                    'every qualified name.',
             };
         }
 

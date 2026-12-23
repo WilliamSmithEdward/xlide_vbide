@@ -20,39 +20,55 @@ const { check, done } = reporter();
 const CRLF = '\r\n';
 
 const LEDGER = [
-    'Option Explicit',                                                                  // 1
-    '',                                                                                 // 2
-    'Private held As Long',                                                             // 3
-    '',                                                                                 // 4
-    'Public Function Balance(ByVal opening As Long, ByVal movement As Long) As Long',   // 5
-    '    Balance = opening + movement',                                                 // 6
-    '    Debug.Print "Ledger.Balance"',                                                 // 7
-    'End Function',                                                                     // 8
-    '',                                                                                 // 9
-    'Public Sub Settle(ByVal amount As Long)',                                          // 10
-    '    Dim limit As Long',                                                            // 11
-    '    limit = 10',                                                                   // 12
-    '    Debug.Print limit, amount',                                                    // 13
-    '    Dim twice As Long',                                                            // 14
-    '    twice = 1',                                                                    // 15
-    '    twice = 2',                                                                    // 16
-    '    Debug.Print twice * 3',                                                        // 17
-    'End Sub',                                                                          // 18
-    '',                                                                                 // 19
-    'Public Sub Uses()',                                                                // 20
-    '    Debug.Print held',                                                             // 21
-    'End Sub',                                                                          // 22
+    'Option Explicit', // 1
+    '', // 2
+    'Private held As Long', // 3
+    '', // 4
+    'Public Function Balance(ByVal opening As Long, ByVal movement As Long) As Long', // 5
+    '    Balance = opening + movement', // 6
+    '    Debug.Print "Ledger.Balance"', // 7
+    'End Function', // 8
+    '', // 9
+    'Public Sub Settle(ByVal amount As Long)', // 10
+    '    Dim limit As Long', // 11
+    '    limit = 10', // 12
+    '    Debug.Print limit, amount', // 13
+    '    Dim twice As Long', // 14
+    '    twice = 1', // 15
+    '    twice = 2', // 16
+    '    Debug.Print twice * 3', // 17
+    'End Sub', // 18
+    '', // 19
+    'Public Sub Uses()', // 20
+    '    Debug.Print held', // 21
+    'End Sub', // 22
 ].join(CRLF);
 
 const OTHER = ['Option Explicit', '', 'Public Sub Elsewhere()', 'End Sub'].join(CRLF);
 const ISTORE = ['Option Explicit', '', 'Public Sub Save()', 'End Sub'].join(CRLF);
-const STORE = ['Option Explicit', '', 'Implements IStore', '', 'Public Label As String', 'Public Items(3) As Long'].join(CRLF);
-const DONE = ['Option Explicit', '', 'Implements IStore', '', 'Private Sub IStore_Save()', 'End Sub'].join(CRLF);
+const STORE = [
+    'Option Explicit',
+    '',
+    'Implements IStore',
+    '',
+    'Public Label As String',
+    'Public Items(3) As Long',
+].join(CRLF);
+const DONE = [
+    'Option Explicit',
+    '',
+    'Implements IStore',
+    '',
+    'Private Sub IStore_Save()',
+    'End Sub',
+].join(CRLF);
 const ALONE = ['Option Explicit', '', 'Public Sub Only()', 'End Sub'].join(CRLF);
 
 await call('initialize', {});
 await call('project/open', {
-    projectId: 'ledger', generation: 1, host: 'excel',
+    projectId: 'ledger',
+    generation: 1,
+    host: 'excel',
     modules: [
         { moduleName: 'Ledger', source: LEDGER, type: 'standard' },
         { moduleName: 'Other', source: OTHER, type: 'standard' },
@@ -62,7 +78,9 @@ await call('project/open', {
     ],
 });
 await call('project/open', {
-    projectId: 'alone', generation: 1, host: 'excel',
+    projectId: 'alone',
+    generation: 1,
+    host: 'excel',
     modules: [{ moduleName: 'Alone', source: ALONE, type: 'standard' }],
 });
 
@@ -71,7 +89,9 @@ function offsetOf(source, line, text) {
     const lines = source.split(CRLF);
     const column = lines[line - 1].indexOf(text);
     assert.ok(column >= 0, `'${text}' is not on line ${line}`);
-    return lines.slice(0, line - 1).reduce((sum, one) => sum + one.length + CRLF.length, 0) + column;
+    return (
+        lines.slice(0, line - 1).reduce((sum, one) => sum + one.length + CRLF.length, 0) + column
+    );
 }
 
 async function verdicts(projectId, moduleName, candidates) {
@@ -96,13 +116,19 @@ const onKeyword = await verdicts('ledger', 'Ledger', [
     { kind: 'inlineVariable', offset: endFunction },
 ]);
 
-check('a keyword under the caret is neither inlined nor made a parameter - the End Function the owner reported', () => {
-    withheld(onKeyword[0], /not a local/);
-    withheld(onKeyword[1], /not a local/);
-});
+check(
+    'a keyword under the caret is neither inlined nor made a parameter - the End Function the owner reported',
+    () => {
+        withheld(onKeyword[0], /not a local/);
+        withheld(onKeyword[1], /not a local/);
+    },
+);
 
 check('the verdicts come back in the order they were asked, kind for kind', () => {
-    assert.deepEqual(onKeyword.map((one) => one.kind), ['introduceParameter', 'inlineVariable']);
+    assert.deepEqual(
+        onKeyword.map((one) => one.kind),
+        ['introduceParameter', 'inlineVariable'],
+    );
 });
 
 /* ---- a name under the caret: offered where it applies, withheld where it does not --------------- */
@@ -145,16 +171,23 @@ check('a procedure another standard module would take is offered the move', () =
     offered(moves[0]);
 });
 
-check('one that reaches for a Private of its module is withheld, naming it, with no destination in the words', () => {
-    withheld(moves[1], /'held'.*Private to 'Ledger'.*any other module/);
-});
+check(
+    'one that reaches for a Private of its module is withheld, naming it, with no destination in the words',
+    () => {
+        withheld(moves[1], /'held'.*Private to 'Ledger'.*any other module/);
+    },
+);
 
-const [inAClass] = await verdicts('ledger', 'Done', [{ kind: 'moveToModule', offset: offsetOf(DONE, 5, 'IStore_Save') }]);
-check('a class member is withheld: only a standard module\'s procedures move', () => {
+const [inAClass] = await verdicts('ledger', 'Done', [
+    { kind: 'moveToModule', offset: offsetOf(DONE, 5, 'IStore_Save') },
+]);
+check("a class member is withheld: only a standard module's procedures move", () => {
     withheld(inAClass, /not a standard module/);
 });
 
-const [alone] = await verdicts('alone', 'Alone', [{ kind: 'moveToModule', offset: offsetOf(ALONE, 3, 'Only') }]);
+const [alone] = await verdicts('alone', 'Alone', [
+    { kind: 'moveToModule', offset: offsetOf(ALONE, 3, 'Only') },
+]);
 check('a project with nowhere else to go is withheld, saying so', () => {
     withheld(alone, /no other standard module/);
 });
@@ -163,7 +196,11 @@ check('a project with nowhere else to go is withheld, saying so', () => {
 
 const expression = offsetOf(LEDGER, 17, 'twice * 3');
 const selections = await verdicts('ledger', 'Ledger', [
-    { kind: 'extractVariable', startOffset: expression, endOffset: expression + 'twice * 3'.length },
+    {
+        kind: 'extractVariable',
+        startOffset: expression,
+        endOffset: expression + 'twice * 3'.length,
+    },
     { kind: 'extractVariable', startOffset: expression, endOffset: expression + 'twice *'.length },
     { kind: 'extractMethod', startLine: 11, endLine: 13 },
     { kind: 'extractMethod', startLine: 10, endLine: 11 },
@@ -181,7 +218,7 @@ check('whole statements are offered Extract Method, before any name has been typ
     offered(selections[2]);
 });
 
-check('a selection taking the procedure\'s own header line is withheld', () => {
+check("a selection taking the procedure's own header line is withheld", () => {
     withheld(selections[3], /Sub line/);
 });
 
@@ -205,10 +242,15 @@ check('an Implements line with members still owed is offered them', () => {
     offered(declarations[2]);
 });
 
-const [finished] = await verdicts('ledger', 'Done', [{ kind: 'implementInterface', interfaceName: 'IStore' }]);
-check('and one that owes nothing is withheld, which is the bulb not lighting on a finished class', () => {
-    withheld(finished, /already implements every member/);
-});
+const [finished] = await verdicts('ledger', 'Done', [
+    { kind: 'implementInterface', interfaceName: 'IStore' },
+]);
+check(
+    'and one that owes nothing is withheld, which is the bulb not lighting on a finished class',
+    () => {
+        withheld(finished, /already implements every member/);
+    },
+);
 
 /* ---- what is not a question --------------------------------------------------------------------- */
 
@@ -248,9 +290,11 @@ for (let run = 0; run < 60; run += 1) {
 samples.sort((a, b) => a - b);
 const median = samples[Math.floor(samples.length / 2)];
 const p95 = samples[Math.floor(samples.length * 0.95)];
-console.log(`     a caret's worth of verdicts: median ${median.toFixed(2)}ms, p95 ${p95.toFixed(2)}ms`);
+console.log(
+    `     a caret's worth of verdicts: median ${median.toFixed(2)}ms, p95 ${p95.toFixed(2)}ms`,
+);
 
-check('a caret\'s worth of verdicts stays well inside what a caret move can spend', () => {
+check("a caret's worth of verdicts stays well inside what a caret move can spend", () => {
     assert.ok(p95 < 50, `p95 ${p95.toFixed(2)}ms is past the 50ms budget`);
 });
 

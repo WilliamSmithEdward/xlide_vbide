@@ -47,6 +47,7 @@ public sealed class SavedModulesCostTests
         // path twice would measure the dictionary, which is the next test's job.
         var copy = Path.Combine(Path.GetTempPath(), $"xlide-cost-{Guid.NewGuid():N}.xlsm");
         File.Copy(fixture!, copy);
+
         try
         {
             // Warm the framework's zip and file machinery, so the figure is the walk rather than
@@ -55,6 +56,7 @@ public sealed class SavedModulesCostTests
 
             var again = Path.Combine(Path.GetTempPath(), $"xlide-cost-{Guid.NewGuid():N}.xlsm");
             File.Copy(fixture!, again);
+
             try
             {
                 var clock = Stopwatch.StartNew();
@@ -63,15 +65,19 @@ public sealed class SavedModulesCostTests
 
                 Assert.NotNull(read);
                 Assert.False(read!.PredeclaredIdOf("Gadget"));
-                Assert.True(clock.ElapsedMilliseconds < 250,
+                Assert.True(
+                    clock.ElapsedMilliseconds < 250,
                     $"walking a saved package took {clock.ElapsedMilliseconds}ms, which is no longer "
-                    + "the cost of a save");
+                        + "the cost of a save"
+                );
             }
+
             finally
             {
                 File.Delete(again);
             }
         }
+
         finally
         {
             File.Delete(copy);
@@ -89,6 +95,7 @@ public sealed class SavedModulesCostTests
         // A thousand passes, which is far more than a typing session produces. The point is that
         // the package is not walked again while the file has not moved.
         var clock = Stopwatch.StartNew();
+
         for (var pass = 0; pass < 1000; pass++)
         {
             _ = SavedModules.For(fixture);
@@ -96,8 +103,10 @@ public sealed class SavedModulesCostTests
 
         clock.Stop();
 
-        Assert.True(clock.ElapsedMilliseconds < 500,
+        Assert.True(
+            clock.ElapsedMilliseconds < 500,
             $"1000 passes cost {clock.ElapsedMilliseconds}ms, so something is re-walking the "
-            + "package rather than answering from the write time");
+                + "package rather than answering from the write time"
+        );
     }
 }

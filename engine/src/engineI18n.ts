@@ -57,10 +57,13 @@ const PLACEHOLDER_RE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = Object.freeze(
     Object.assign(Object.create(null) as Record<string, string>, {
-        'ui.commands.codeAction.addLibraryReference': 'Add a reference to the {library} object library',
-        'ui.engine.fixDryRun.refused': 'Not offered: applying it would leave an error that is not there now ({code}: {detail})',
+        'ui.commands.codeAction.addLibraryReference':
+            'Add a reference to the {library} object library',
+        'ui.engine.fixDryRun.refused':
+            'Not offered: applying it would leave an error that is not there now ({code}: {detail})',
         'ui.engine.moduleNotHeld': 'This module is not one the engine holds.',
-        'ui.engine.notWorkbookModule': "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
+        'ui.engine.notWorkbookModule':
+            "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
         'ui.engine.nothingSeeded': '(nothing)',
     }),
 );
@@ -80,10 +83,21 @@ export function normalizeEngineLocale(raw: unknown): EngineLanguageCode {
     if (Object.hasOwn(SAFE_LOCALE_STEMS, cleaned)) {
         return SAFE_LOCALE_STEMS[cleaned]!;
     }
-    if (cleaned === 'zh-hans' || cleaned.startsWith('zh-hans-') || cleaned.startsWith('zh-cn') || cleaned.startsWith('zh-sg')) {
+    if (
+        cleaned === 'zh-hans' ||
+        cleaned.startsWith('zh-hans-') ||
+        cleaned.startsWith('zh-cn') ||
+        cleaned.startsWith('zh-sg')
+    ) {
         return 'zh-cn';
     }
-    if (cleaned === 'zh-hant' || cleaned.startsWith('zh-hant-') || cleaned.startsWith('zh-tw') || cleaned.startsWith('zh-hk') || cleaned.startsWith('zh-mo')) {
+    if (
+        cleaned === 'zh-hant' ||
+        cleaned.startsWith('zh-hant-') ||
+        cleaned.startsWith('zh-tw') ||
+        cleaned.startsWith('zh-hk') ||
+        cleaned.startsWith('zh-mo')
+    ) {
         return 'zh-tw';
     }
     if (cleaned === 'ar-eg' || cleaned.startsWith('ar-eg-') || cleaned.startsWith('arz-')) {
@@ -128,17 +142,20 @@ export function engineUiT(
     key: string,
     params?: Readonly<Record<string, string | number | boolean | null | undefined>>,
 ): string {
-    const template = activeEngineUiOverrides?.get(key)
-        ?? (Object.hasOwn(CANONICAL_ENGINE_UI_MESSAGES, key) ? CANONICAL_ENGINE_UI_MESSAGES[key] : undefined)
-        ?? key;
+    const template =
+        activeEngineUiOverrides?.get(key) ??
+        (Object.hasOwn(CANONICAL_ENGINE_UI_MESSAGES, key)
+            ? CANONICAL_ENGINE_UI_MESSAGES[key]
+            : undefined) ??
+        key;
     if (!params) {
         return template;
     }
-    return template.replace(PLACEHOLDER_RE, (whole, name: string) => (
+    return template.replace(PLACEHOLDER_RE, (whole, name: string) =>
         Object.hasOwn(params, name) && params[name] !== undefined && params[name] !== null
             ? String(params[name])
-            : whole
-    ));
+            : whole,
+    );
 }
 
 function candidateLocaleDirectories(): string[] {

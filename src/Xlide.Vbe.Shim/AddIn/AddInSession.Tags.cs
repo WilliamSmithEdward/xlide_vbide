@@ -23,11 +23,8 @@ internal sealed partial class AddInSession
     private sealed class ProjectTagCache(string displayName, string? projectName = null)
     {
         public string DisplayName { get; set; } = displayName;
-
         public string? ProjectName { get; set; } = projectName;
-
-        public Dictionary<string, IReadOnlyList<CodeTag>> Modules { get; } =
-            new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, IReadOnlyList<CodeTag>> Modules { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly Dictionary<string, ProjectTagCache> _tagsSeen = new(StringComparer.OrdinalIgnoreCase);
@@ -36,8 +33,8 @@ internal sealed partial class AddInSession
 
     private static bool ShouldSkipTagsModule(string moduleName) =>
         string.IsNullOrEmpty(moduleName)
-        || string.Equals(moduleName, TestRunService.AssertModuleName, StringComparison.OrdinalIgnoreCase)
-        || TestRunService.IsGeneratedModule(moduleName);
+            || string.Equals(moduleName, TestRunService.AssertModuleName, StringComparison.OrdinalIgnoreCase)
+            || TestRunService.IsGeneratedModule(moduleName);
 
     /// <summary>
     /// Updates cached tags for one project from an analysis snapshot on the worker thread and
@@ -45,10 +42,10 @@ internal sealed partial class AddInSession
     /// </summary>
     private void RememberTags(string projectId, IReadOnlyList<EngineModule> modules)
     {
-        var display = DisplayFromProjectId(projectId)
-            ?? System.IO.Path.GetFileName(projectId);
+        var display = DisplayFromProjectId(projectId) ?? System.IO.Path.GetFileName(projectId);
 
         var moduleMap = new Dictionary<string, IReadOnlyList<CodeTag>>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var module in modules)
         {
             if (ShouldSkipTagsModule(module.ModuleName))
@@ -57,6 +54,7 @@ internal sealed partial class AddInSession
             }
 
             var scanned = CodeTags.Scan(module.Source);
+
             if (scanned.Count > 0)
             {
                 moduleMap[module.ModuleName] = scanned;
@@ -65,20 +63,24 @@ internal sealed partial class AddInSession
 
         SurfaceCodeTag[]? toPublish = null;
         string? publishedFingerprint = null;
+
         lock (_tagsSeen)
         {
             var vbaName = _projectVbaNames.GetValueOrDefault(projectId);
+
             if (!_tagsSeen.TryGetValue(projectId, out var project))
             {
                 project = new ProjectTagCache(display) { ProjectName = vbaName };
                 _tagsSeen[projectId] = project;
             }
+
             else
             {
                 if (!string.IsNullOrWhiteSpace(display))
                 {
                     project.DisplayName = display;
                 }
+
                 if (!string.IsNullOrWhiteSpace(vbaName))
                 {
                     project.ProjectName = vbaName;
@@ -86,6 +88,7 @@ internal sealed partial class AddInSession
             }
 
             project.Modules.Clear();
+
             foreach (var entry in moduleMap)
             {
                 project.Modules[entry.Key] = entry.Value;
@@ -93,6 +96,7 @@ internal sealed partial class AddInSession
 
             var composed = ComposeTagsLocked();
             var fingerprint = TagsFingerprintOf(composed);
+
             if (!string.Equals(fingerprint, _lastTagsFingerprint, StringComparison.Ordinal))
             {
                 _lastTagsFingerprint = fingerprint;
@@ -132,24 +136,27 @@ internal sealed partial class AddInSession
         }
 
         var scanned = CodeTags.Scan(source);
-        var display = DisplayFromProjectId(projectId)
-            ?? System.IO.Path.GetFileName(projectId);
+        var display = DisplayFromProjectId(projectId) ?? System.IO.Path.GetFileName(projectId);
 
         SurfaceCodeTag[]? toPublish = null;
+
         lock (_tagsSeen)
         {
             var vbaName = _projectVbaNames.GetValueOrDefault(projectId);
+
             if (!_tagsSeen.TryGetValue(projectId, out var project))
             {
                 project = new ProjectTagCache(display) { ProjectName = vbaName };
                 _tagsSeen[projectId] = project;
             }
+
             else
             {
                 if (!string.IsNullOrWhiteSpace(display))
                 {
                     project.DisplayName = display;
                 }
+
                 if (!string.IsNullOrWhiteSpace(vbaName))
                 {
                     project.ProjectName = vbaName;
@@ -157,6 +164,7 @@ internal sealed partial class AddInSession
             }
 
             project.Modules.TryGetValue(module, out var existing);
+
             if (SameTags(existing, scanned))
             {
                 return;
@@ -166,6 +174,7 @@ internal sealed partial class AddInSession
             {
                 project.Modules[module] = scanned;
             }
+
             else
             {
                 project.Modules.Remove(module);
@@ -173,6 +182,7 @@ internal sealed partial class AddInSession
 
             var composed = ComposeTagsLocked();
             var fingerprint = TagsFingerprintOf(composed);
+
             if (!string.Equals(fingerprint, _lastTagsFingerprint, StringComparison.Ordinal))
             {
                 _lastTagsFingerprint = fingerprint;
@@ -200,6 +210,7 @@ internal sealed partial class AddInSession
             }
 
             SurfaceCodeTag[] composed;
+
             lock (_tagsSeen)
             {
                 composed = ComposeTagsLocked();
@@ -208,6 +219,7 @@ internal sealed partial class AddInSession
 
             _editorSurface?.ShowTags(new SetTagsMessage("setTags", composed));
         }
+
         catch (Exception ex)
         {
             Log.Warn($"tags: could not publish tags, {ex.Message}");
@@ -221,6 +233,7 @@ internal sealed partial class AddInSession
     private void PublishCachedTags()
     {
         SurfaceCodeTag[] composed;
+
         lock (_tagsSeen)
         {
             composed = ComposeTagsLocked();
@@ -244,6 +257,7 @@ internal sealed partial class AddInSession
         var scannedProjects = new Dictionary<string, ProjectTagCache>(StringComparer.OrdinalIgnoreCase);
 
         using var projects = _editor.GetObject("VBProjects");
+
         if (projects is null)
         {
             return;
@@ -251,9 +265,11 @@ internal sealed partial class AddInSession
 
         var hadSkippedProject = false;
         var projectCount = projects.GetInt32("Count");
+
         for (var i = 1; i <= projectCount; i++)
         {
             using var project = projects!.GetItem(i);
+
             if (project is null)
             {
                 continue;
@@ -264,12 +280,14 @@ internal sealed partial class AddInSession
                 var (id, ownDisplay) = ProjectReader.Identity(project);
                 var projectName = project.GetString("Name");
                 var display = DisplayFromProjectId(id) ?? ownDisplay;
+
                 if (IsProjectIgnored(id, display, projectName) || ProjectReader.IsLocked(project))
                 {
                     continue;
                 }
 
                 using var components = project.GetObject("VBComponents");
+
                 if (components is null)
                 {
                     continue;
@@ -277,15 +295,18 @@ internal sealed partial class AddInSession
 
                 var entry = new ProjectTagCache(display, projectName);
                 var componentCount = components.GetInt32("Count");
+
                 for (var j = 1; j <= componentCount; j++)
                 {
                     using var component = components.GetItem(j);
+
                     if (component is null)
                     {
                         continue;
                     }
 
                     var moduleName = component.GetString("Name");
+
                     if (string.IsNullOrEmpty(moduleName) || ShouldSkipTagsModule(moduleName))
                     {
                         continue;
@@ -297,12 +318,14 @@ internal sealed partial class AddInSession
                         && string.Equals(moduleName, shownModule, StringComparison.OrdinalIgnoreCase);
 
                     var source = useLiveText ? shownText : ProjectReader.ReadSource(component);
+
                     if (string.IsNullOrEmpty(source))
                     {
                         continue;
                     }
 
                     var tags = CodeTags.Scan(source);
+
                     if (tags.Count > 0)
                     {
                         entry.Modules[moduleName] = tags;
@@ -311,6 +334,7 @@ internal sealed partial class AddInSession
 
                 scannedProjects[id] = entry;
             }
+
             catch (Exception ex)
             {
                 hadSkippedProject = true;
@@ -319,12 +343,14 @@ internal sealed partial class AddInSession
         }
 
         _tagsWalked = true;
+
         lock (_tagsSeen)
         {
             if (!hadSkippedProject)
             {
                 _tagsSeen.Clear();
             }
+
             foreach (var pair in scannedProjects)
             {
                 _tagsSeen[pair.Key] = pair.Value;
@@ -341,7 +367,10 @@ internal sealed partial class AddInSession
         lock (_tagsSeen)
         {
             var removed = false;
-            foreach (var id in _tagsSeen.Keys.Where(id => !live.Contains(id)).ToList())
+
+            foreach (var id in _tagsSeen.Keys
+                .Where(id => !live.Contains(id))
+                .ToList())
             {
                 _tagsSeen.Remove(id);
                 removed = true;
@@ -351,6 +380,7 @@ internal sealed partial class AddInSession
             {
                 var composed = ComposeTagsLocked();
                 var fingerprint = TagsFingerprintOf(composed);
+
                 if (!string.Equals(fingerprint, _lastTagsFingerprint, StringComparison.Ordinal))
                 {
                     _lastTagsFingerprint = fingerprint;
@@ -379,7 +409,10 @@ internal sealed partial class AddInSession
             }
 
             var removed = false;
-            foreach (var stale in project.Modules.Keys.Where(name => !keep.Contains(name)).ToList())
+
+            foreach (var stale in project.Modules.Keys
+                .Where(name => !keep.Contains(name))
+                .ToList())
             {
                 project.Modules.Remove(stale);
                 removed = true;
@@ -389,6 +422,7 @@ internal sealed partial class AddInSession
             {
                 var composed = ComposeTagsLocked();
                 var fingerprint = TagsFingerprintOf(composed);
+
                 if (!string.Equals(fingerprint, _lastTagsFingerprint, StringComparison.Ordinal))
                 {
                     _lastTagsFingerprint = fingerprint;
@@ -421,6 +455,7 @@ internal sealed partial class AddInSession
 
             var display = DisplayFromProjectId(projectId) ?? project.DisplayName;
             var vbaName = project.ProjectName ?? _projectVbaNames.GetValueOrDefault(projectId);
+
             if (IsProjectIgnored(projectId, display, vbaName))
             {
                 continue;
@@ -430,15 +465,18 @@ internal sealed partial class AddInSession
             {
                 foreach (var tag in tags)
                 {
-                    rows.Add(new SurfaceCodeTag(
-                        display,
-                        moduleName,
-                        tag.Line,
-                        tag.Column,
-                        tag.Tag,
-                        tag.Category,
-                        tag.Subcategory,
-                        tag.Text));
+                    rows.Add(
+                        new SurfaceCodeTag(
+                            display,
+                            moduleName,
+                            tag.Line,
+                            tag.Column,
+                            tag.Tag,
+                            tag.Category,
+                            tag.Subcategory,
+                            tag.Text
+                        )
+                    );
                 }
             }
         }
@@ -446,12 +484,14 @@ internal sealed partial class AddInSession
         rows.Sort(static (left, right) =>
         {
             var byProject = StringComparer.OrdinalIgnoreCase.Compare(left.Project, right.Project);
+
             if (byProject != 0)
             {
                 return byProject;
             }
 
             var byModule = StringComparer.OrdinalIgnoreCase.Compare(left.Module, right.Module);
+
             if (byModule != 0)
             {
                 return byModule;
@@ -472,15 +512,26 @@ internal sealed partial class AddInSession
         }
 
         var builder = new StringBuilder(rows.Length * 48);
+
         foreach (var row in rows)
         {
-            builder.Append(row.Project).Append('\0')
-                .Append(row.Module).Append('\0')
-                .Append(row.Line).Append(':').Append(row.Column).Append('\0')
-                .Append(row.Tag).Append('|')
-                .Append(row.Category).Append('|')
-                .Append(row.Subcategory).Append('\0')
-                .Append(row.Text).Append('\n');
+            builder
+                .Append(row.Project)
+                .Append('\0')
+                .Append(row.Module)
+                .Append('\0')
+                .Append(row.Line)
+                .Append(':')
+                .Append(row.Column)
+                .Append('\0')
+                .Append(row.Tag)
+                .Append('|')
+                .Append(row.Category)
+                .Append('|')
+                .Append(row.Subcategory)
+                .Append('\0')
+                .Append(row.Text)
+                .Append('\n');
         }
 
         return builder.ToString();

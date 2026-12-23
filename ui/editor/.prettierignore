@@ -1,0 +1,12 @@
+# Build outputs and dependencies
+dist/
+node_modules/
+package-lock.json
+.build-number
+
+# Vendored spec copy verified against manifest by npm run spec:check
+vendor/
+
+# StarfallCSS modules use custom directives (@template, @slot, @macro, @include)
+# validated by `starfall check --strict`, so Prettier ignores them.
+**/*.sf.css

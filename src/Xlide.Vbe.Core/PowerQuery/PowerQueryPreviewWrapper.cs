@@ -9,7 +9,8 @@ public sealed record PreviewDrillStep(
     int? Row = null,
     string? Column = null,
     string? Field = null,
-    int? Index = null);
+    int? Index = null
+);
 
 /// <summary>
 /// Prepares Power Query M expressions for safe, bounded live evaluation inside Excel's Mashup engine:
@@ -26,13 +27,11 @@ public static class PowerQueryPreviewWrapper
     public const int MaxMaxColumns = 200;
     public const int ChunkChars = 28000;
     public const int MaxDrillIndex = 100_000;
-
     private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
-        "and", "as", "each", "else", "error", "false", "if", "in", "is", "let", "meta",
-        "not", "null", "or", "otherwise", "section", "shared", "then", "true", "try", "type",
-        "#binary", "#date", "#datetime", "#datetimezone", "#duration", "#infinity", "#nan",
-        "#sections", "#shared", "#table", "#time",
+        "and", "as", "each", "else", "error", "false", "if", "in", "is", "let", "meta", "not", "null", "or",
+        "otherwise", "section", "shared", "then", "true", "try", "type", "#binary", "#date", "#datetime",
+        "#datetimezone", "#duration", "#infinity", "#nan", "#sections", "#shared", "#table", "#time"
     };
 
     private enum TokKind
@@ -40,7 +39,7 @@ public static class PowerQueryPreviewWrapper
         Word,
         QuotedIdent,
         String,
-        Symbol,
+        Symbol
     }
 
     private readonly record struct Tok(TokKind Kind, string Text, string? Unquoted, int Start, int End);
@@ -51,6 +50,7 @@ public static class PowerQueryPreviewWrapper
     public static string FormatMIdentifier(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
+
         if (IsPlainMIdentifier(name))
         {
             return name;
@@ -68,9 +68,11 @@ public static class PowerQueryPreviewWrapper
         var paren = 0;
         var bracket = 0;
         var brace = 0;
+
         for (var j = openIdx + 1; j < tokens.Count; j++)
         {
             var tok = tokens[j];
+
             if (tok.Kind != TokKind.Symbol)
             {
                 continue;
@@ -78,18 +80,38 @@ public static class PowerQueryPreviewWrapper
 
             switch (tok.Text)
             {
-                case "(": paren++; break;
-                case ")": if (paren > 0) paren--; break;
-                case "[": bracket++; break;
+                case "(":
+                    paren++;
+                    break;
+
+                case ")":
+                    if (paren > 0) paren--;
+
+                    break;
+
+                case "[":
+                    bracket++;
+                    break;
+
                 case "]":
                     if (paren == 0 && bracket == 0 && brace == 0)
                     {
                         return false;
                     }
+
                     if (bracket > 0) bracket--;
+
                     break;
-                case "{": brace++; break;
-                case "}": if (brace > 0) brace--; break;
+
+                case "{":
+                    brace++;
+                    break;
+
+                case "}":
+                    if (brace > 0) brace--;
+
+                    break;
+
                 case "=" when paren == 0 && bracket == 0 && brace == 0:
                     return true;
             }
@@ -98,11 +120,7 @@ public static class PowerQueryPreviewWrapper
         return false;
     }
 
-    public static bool TryRewriteForStep(
-        string formula,
-        string stepName,
-        out string rewritten,
-        out string? error)
+    public static bool TryRewriteForStep(string formula, string stepName, out string rewritten, out string? error)
     {
         rewritten = formula;
         error = null;
@@ -122,7 +140,8 @@ public static class PowerQueryPreviewWrapper
         List<Tok> tokens,
         string? stepName,
         out string rewritten,
-        out string? error)
+        out string? error
+    )
     {
         rewritten = formula;
         error = null;
@@ -135,6 +154,7 @@ public static class PowerQueryPreviewWrapper
 
         // Skip optional leading metadata record: [Key = Val] let ...
         var i = 0;
+
         if (tokens[i].Kind == TokKind.Symbol && tokens[i].Text == "[")
         {
             i = SkipBalanced(tokens, i, "[", "]");
@@ -156,7 +176,8 @@ public static class PowerQueryPreviewWrapper
 
         if (i >= tokens.Count || tokens[i].Kind != TokKind.Word || tokens[i].Text != "let")
         {
-            error = $"Formula does not begin with a top-level 'let' block, so step '{targetTrimmed}' cannot be isolated.";
+            error =
+                $"Formula does not begin with a top-level 'let' block, so step '{targetTrimmed}' cannot be isolated.";
             return false;
         }
 
@@ -175,48 +196,78 @@ public static class PowerQueryPreviewWrapper
         for (var idx = i + 1; idx < tokens.Count; idx++)
         {
             var t = tokens[idx];
+
             if (t.Kind == TokKind.Symbol)
             {
                 switch (t.Text)
                 {
-                    case "(": parenDepth++; break;
-                    case ")": if (parenDepth > 0) parenDepth--; break;
-                    case "[":
-                    {
-                        var isRecord = IsRecordLiteralOpen(tokens, idx);
-                        bracketStack.Push((isRecord, isRecord, parenDepth, braceDepth));
-                        bracketDepth++;
+                    case "(":
+                        parenDepth++;
                         break;
-                    }
+
+                    case ")":
+                        if (parenDepth > 0) parenDepth--;
+
+                        break;
+
+                    case "[":
+                        {
+                            var isRecord = IsRecordLiteralOpen(tokens, idx);
+                            bracketStack.Push((isRecord, isRecord, parenDepth, braceDepth));
+                            bracketDepth++;
+                            break;
+                        }
+
                     case "]":
                         if (bracketStack.Count > 0)
                         {
                             bracketStack.Pop();
                         }
+
                         if (bracketDepth > 0) bracketDepth--;
+
                         break;
-                    case "{": braceDepth++; break;
-                    case "}": if (braceDepth > 0) braceDepth--; break;
+
+                    case "{":
+                        braceDepth++;
+                        break;
+
+                    case "}":
+                        if (braceDepth > 0) braceDepth--;
+
+                        break;
+
                     case "=" when bracketStack.Count > 0:
-                    {
-                        var top = bracketStack.Peek();
-                        if (top.IsRecord && top.InRecordKey && parenDepth == top.ParenDepth && braceDepth == top.BraceDepth)
                         {
-                            bracketStack.Pop();
-                            bracketStack.Push((true, false, top.ParenDepth, top.BraceDepth));
+                            var top = bracketStack.Peek();
+
+                            if (
+                                top.IsRecord
+                                && top.InRecordKey
+                                && parenDepth == top.ParenDepth
+                                && braceDepth == top.BraceDepth
+                            )
+                            {
+                                bracketStack.Pop();
+                                bracketStack.Push((true, false, top.ParenDepth, top.BraceDepth));
+                            }
+
+                            break;
                         }
-                        break;
-                    }
+
                     case "," when bracketStack.Count > 0:
-                    {
-                        var top = bracketStack.Peek();
-                        if (top.IsRecord && parenDepth == top.ParenDepth && braceDepth == top.BraceDepth)
                         {
-                            bracketStack.Pop();
-                            bracketStack.Push((true, true, top.ParenDepth, top.BraceDepth));
+                            var top = bracketStack.Peek();
+
+                            if (top.IsRecord && parenDepth == top.ParenDepth && braceDepth == top.BraceDepth)
+                            {
+                                bracketStack.Pop();
+                                bracketStack.Push((true, true, top.ParenDepth, top.BraceDepth));
+                            }
+
+                            break;
                         }
-                        break;
-                    }
+
                     case "," when letDepth == 1 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0:
                         expectStep = true;
                         break;
@@ -252,10 +303,12 @@ public static class PowerQueryPreviewWrapper
 
             if (expectStep && letDepth == 1 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
             {
-                if ((t.Kind == TokKind.Word || t.Kind == TokKind.QuotedIdent)
+                if (
+                    (t.Kind == TokKind.Word || t.Kind == TokKind.QuotedIdent)
                     && idx + 1 < tokens.Count
                     && tokens[idx + 1].Kind == TokKind.Symbol
-                    && tokens[idx + 1].Text == "=")
+                    && tokens[idx + 1].Text == "="
+                )
                 {
                     var name = t.Kind == TokKind.QuotedIdent ? (t.Unquoted ?? t.Text) : t.Text;
                     steps.Add((name, t.Text));
@@ -271,10 +324,13 @@ public static class PowerQueryPreviewWrapper
         }
 
         string? matchedIdent = null;
+
         foreach (var step in steps)
         {
-            if (string.Equals(step.Name, target, StringComparison.Ordinal)
-                || string.Equals(step.RawIdent, targetTrimmed, StringComparison.Ordinal))
+            if (
+                string.Equals(step.Name, target, StringComparison.Ordinal)
+                || string.Equals(step.RawIdent, targetTrimmed, StringComparison.Ordinal)
+            )
             {
                 matchedIdent = step.RawIdent;
                 break;
@@ -297,9 +353,11 @@ public static class PowerQueryPreviewWrapper
         {
             foreach (var step in steps)
             {
-                if (string.Equals(step.Name, target, StringComparison.OrdinalIgnoreCase)
+                if (
+                    string.Equals(step.Name, target, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(step.Name, targetTrimmed, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(step.RawIdent, targetTrimmed, StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(step.RawIdent, targetTrimmed, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     matchedIdent = step.RawIdent;
                     break;
@@ -333,7 +391,8 @@ public static class PowerQueryPreviewWrapper
         int maxColumns,
         IReadOnlyList<PreviewDrillStep>? drillPath,
         out string wrappedFormula,
-        out string? error)
+        out string? error
+    )
     {
         wrappedFormula = string.Empty;
         error = null;
@@ -345,6 +404,7 @@ public static class PowerQueryPreviewWrapper
         }
 
         var tokens = Tokenize(formula);
+
         if (!TryRewriteForStepCore(formula, tokens, stepName, out var effectiveFormula, out error))
         {
             return false;
@@ -354,6 +414,7 @@ public static class PowerQueryPreviewWrapper
         var clampedCols = Math.Clamp(maxColumns <= 0 ? DefaultMaxColumns : maxColumns, 1, MaxMaxColumns);
 
         var drillBlock = BuildDrillStepsM(drillPath, out error);
+
         if (error is not null)
         {
             return false;
@@ -361,10 +422,17 @@ public static class PowerQueryPreviewWrapper
 
         var sb = new StringBuilder(effectiveFormula.Length + 4096);
         sb.AppendLine("let");
-        sb.Append("    __xlide_maxRows = ").Append(clampedRows.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
-        sb.Append("    __xlide_maxCols = ").Append(clampedCols.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
+        sb
+            .Append("    __xlide_maxRows = ")
+            .Append(clampedRows.ToString(CultureInfo.InvariantCulture))
+            .AppendLine(",");
+        sb
+            .Append("    __xlide_maxCols = ")
+            .Append(clampedCols.ToString(CultureInfo.InvariantCulture))
+            .AppendLine(",");
         sb.AppendLine("    __xlide_maxTextLen = 2000,");
-        sb.AppendLine("""
+        sb.AppendLine(
+            """
     __xlide_typeLabel = (t as type) as text =>
         if t = type any then "any"
         else if t = type text then "text"
@@ -458,11 +526,13 @@ public static class PowerQueryPreviewWrapper
             if __ft[HasError] then __xlide_fmtErr(__ft[Error])
             else __ft[Value],
     __xlide_eval = try (
-""");
+"""
+        );
         sb.AppendLine(effectiveFormula);
         sb.AppendLine("    ),");
         sb.AppendLine(drillBlock);
-        sb.AppendLine("""
+        sb.AppendLine(
+            """
     __xlide_payloadTry = try (
         if __xlide_drilled[HasError] then
             [
@@ -642,15 +712,18 @@ public static class PowerQueryPreviewWrapper
         else
             __xlide_payloadTry[Value],
     __xlide_json = Text.FromBinary(Json.FromValue(__xlide_payload)),
-""");
+"""
+        );
         sb.Append("    __xlide_chunks = Splitter.SplitTextByRepeatedLengths(");
         sb.Append(ChunkChars.ToString(CultureInfo.InvariantCulture));
         sb.AppendLine(")(__xlide_json),");
-        sb.AppendLine("""
+        sb.AppendLine(
+            """
     __xlide_out = #table(type table [Chunk = text], List.Transform(__xlide_chunks, each {_}))
 in
     __xlide_out
-""");
+"""
+        );
 
         wrappedFormula = sb.ToString();
         return true;
@@ -659,6 +732,7 @@ in
     private static string BuildDrillStepsM(IReadOnlyList<PreviewDrillStep>? drillPath, out string? error)
     {
         error = null;
+
         if (drillPath is null || drillPath.Count == 0)
         {
             return "    __xlide_drilled = __xlide_eval,";
@@ -672,61 +746,70 @@ in
 
         var sb = new StringBuilder();
         sb.AppendLine("    __xlide_d0 = __xlide_eval,");
+
         for (var i = 0; i < drillPath.Count; i++)
         {
             var hop = drillPath[i];
             var prev = $"__xlide_d{i}";
             var next = $"__xlide_d{i + 1}";
-            var kind = (hop.Kind ?? string.Empty).Trim().ToLowerInvariant();
+            var kind = (hop.Kind ?? string.Empty)
+                .Trim()
+                .ToLowerInvariant();
             string stepExpr;
 
             switch (kind)
             {
                 case "cell":
-                {
-                    if (hop.Row is null || hop.Row < 0 || hop.Row > MaxDrillIndex || string.IsNullOrEmpty(hop.Column))
                     {
-                        error = $"Drill hop {i} ('cell') requires row in [0, {MaxDrillIndex}] and a column name.";
-                        return string.Empty;
-                    }
+                        if (
+                            hop.Row is null
+                                || hop.Row < 0
+                                || hop.Row > MaxDrillIndex
+                                || string.IsNullOrEmpty(hop.Column)
+                        )
+                        {
+                            error = $"Drill hop {i} ('cell') requires row in [0, {MaxDrillIndex}] and a column name.";
+                            return string.Empty;
+                        }
 
-                    var rowIdx = hop.Row.Value.ToString(CultureInfo.InvariantCulture);
-                    var colLit = EscapeMString(hop.Column);
-                    stepExpr = $"Record.Field(Table.FirstN({prev}[Value], {rowIdx} + 1){{{rowIdx}}}, {colLit})";
-                    break;
-                }
+                        var rowIdx = hop.Row.Value.ToString(CultureInfo.InvariantCulture);
+                        var colLit = EscapeMString(hop.Column);
+                        stepExpr = $"Record.Field(Table.FirstN({prev}[Value], {rowIdx} + 1){{{rowIdx}}}, {colLit})";
+                        break;
+                    }
 
                 case "field":
-                {
-                    if (string.IsNullOrEmpty(hop.Field))
                     {
-                        error = $"Drill hop {i} ('field') requires field name.";
-                        return string.Empty;
-                    }
+                        if (string.IsNullOrEmpty(hop.Field))
+                        {
+                            error = $"Drill hop {i} ('field') requires field name.";
+                            return string.Empty;
+                        }
 
-                    stepExpr = $"Record.Field({prev}[Value], {EscapeMString(hop.Field)})";
-                    break;
-                }
+                        stepExpr = $"Record.Field({prev}[Value], {EscapeMString(hop.Field)})";
+                        break;
+                    }
 
                 case "item":
-                {
-                    if (hop.Index is null || hop.Index < 0 || hop.Index > MaxDrillIndex)
                     {
-                        error = $"Drill hop {i} ('item') requires index in [0, {MaxDrillIndex}].";
-                        return string.Empty;
-                    }
+                        if (hop.Index is null || hop.Index < 0 || hop.Index > MaxDrillIndex)
+                        {
+                            error = $"Drill hop {i} ('item') requires index in [0, {MaxDrillIndex}].";
+                            return string.Empty;
+                        }
 
-                    var idx = hop.Index.Value.ToString(CultureInfo.InvariantCulture);
-                    stepExpr = $"({prev}[Value]){{{idx}}}";
-                    break;
-                }
+                        var idx = hop.Index.Value.ToString(CultureInfo.InvariantCulture);
+                        stepExpr = $"({prev}[Value]){{{idx}}}";
+                        break;
+                    }
 
                 default:
                     error = $"Unknown drill hop kind '{hop.Kind}'. Expected cell, field, or item.";
                     return string.Empty;
             }
 
-            sb.Append("    ")
+            sb
+                .Append("    ")
                 .Append(next)
                 .Append(" = if ")
                 .Append(prev)
@@ -737,7 +820,10 @@ in
                 .AppendLine("),");
         }
 
-        sb.Append("    __xlide_drilled = __xlide_d").Append(drillPath.Count.ToString(CultureInfo.InvariantCulture)).Append(',');
+        sb
+            .Append("    __xlide_drilled = __xlide_d")
+            .Append(drillPath.Count.ToString(CultureInfo.InvariantCulture))
+            .Append(',');
         return sb.ToString();
     }
 
@@ -745,38 +831,49 @@ in
     {
         var sb = new StringBuilder(text.Length + 4);
         sb.Append('"');
+
         for (var i = 0; i < text.Length; i++)
         {
             var ch = text[i];
+
             switch (ch)
             {
                 case '"':
                     sb.Append("\"\"");
                     break;
+
                 case '\r':
                     sb.Append("#(cr)");
                     break;
+
                 case '\n':
                     sb.Append("#(lf)");
                     break;
+
                 case '\t':
                     sb.Append("#(tab)");
                     break;
+
                 case '\0':
                     sb.Append("#(0000)");
                     break;
+
                 case '\u0085':
                     sb.Append("#(0085)");
                     break;
+
                 case '\u2028':
                     sb.Append("#(2028)");
                     break;
+
                 case '\u2029':
                     sb.Append("#(2029)");
                     break;
+
                 case '#' when i + 1 < text.Length && text[i + 1] == '(':
                     sb.Append("#(#)");
                     break;
+
                 default:
                     sb.Append(ch);
                     break;
@@ -795,6 +892,7 @@ in
         }
 
         var segments = name.Split('.');
+
         foreach (var seg in segments)
         {
             if (seg.Length == 0 || Keywords.Contains(seg))
@@ -822,6 +920,7 @@ in
     private static int SkipBalanced(List<Tok> tokens, int openIdx, string openSym, string closeSym)
     {
         var depth = 0;
+
         for (var i = openIdx; i < tokens.Count; i++)
         {
             if (tokens[i].Kind == TokKind.Symbol)
@@ -830,9 +929,11 @@ in
                 {
                     depth++;
                 }
+
                 else if (tokens[i].Text == closeSym)
                 {
                     depth--;
+
                     if (depth == 0)
                     {
                         return i + 1;
@@ -853,6 +954,7 @@ in
         while (i < len)
         {
             var ch = src[i];
+
             if (char.IsWhiteSpace(ch))
             {
                 i++;
@@ -863,6 +965,7 @@ in
             if (ch == '/' && i + 1 < len && src[i + 1] == '/')
             {
                 i += 2;
+
                 while (i < len && src[i] != '\n' && src[i] != '\r')
                 {
                     i++;
@@ -875,6 +978,7 @@ in
             if (ch == '/' && i + 1 < len && src[i + 1] == '*')
             {
                 i += 2;
+
                 while (i + 1 < len && !(src[i] == '*' && src[i + 1] == '/'))
                 {
                     i++;
@@ -890,6 +994,7 @@ in
                 var start = i;
                 i += 2;
                 var inner = new StringBuilder();
+
                 while (i < len)
                 {
                     if (src[i] == '"')
@@ -924,6 +1029,7 @@ in
             {
                 var start = i;
                 i++;
+
                 while (i < len)
                 {
                     if (src[i] == '"')
@@ -950,18 +1056,19 @@ in
             {
                 var start = i;
                 i++;
+
                 while (i < len)
                 {
                     if (char.IsLetterOrDigit(src[i]) || src[i] == '_')
                     {
                         i++;
                     }
-                    else if (src[i] == '.'
-                        && i + 1 < len
-                        && (char.IsLetter(src[i + 1]) || src[i + 1] == '_'))
+
+                    else if (src[i] == '.' && i + 1 < len && (char.IsLetter(src[i + 1]) || src[i + 1] == '_'))
                     {
                         i++;
                     }
+
                     else
                     {
                         break;
@@ -995,18 +1102,25 @@ in
     }
 
     private static bool TryAppendMCharacterEscape(
-        ReadOnlySpan<char> src, int hashIndex, StringBuilder dest, out int nextIndex)
+        ReadOnlySpan<char> src,
+        int hashIndex,
+        StringBuilder dest,
+        out int nextIndex
+    )
     {
         nextIndex = hashIndex;
+
         if (hashIndex + 2 >= src.Length || src[hashIndex] != '#' || src[hashIndex + 1] != '(')
         {
             return false;
         }
 
         var close = -1;
+
         for (var j = hashIndex + 2; j < src.Length; j++)
         {
             var c = src[j];
+
             if (c == ')')
             {
                 close = j;
@@ -1032,6 +1146,7 @@ in
         {
             var comma = body.IndexOf(',');
             var part = comma >= 0 ? body[..comma] : body;
+
             if (part.IsEmpty)
             {
                 dest.Length = savedLength;
@@ -1042,26 +1157,34 @@ in
             {
                 dest.Append('\r');
             }
+
             else if (part.SequenceEqual("lf"))
             {
                 dest.Append('\n');
             }
+
             else if (part.SequenceEqual("tab"))
             {
                 dest.Append('\t');
             }
+
             else if (part.SequenceEqual("#"))
             {
                 dest.Append('#');
             }
-            else if (part.Length is 4 or 8
-                && IsAllHexDigits(part)
-                && uint.TryParse(part, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var scalar)
-                && Rune.TryCreate(scalar, out var rune))
+
+            else if (
+                part.Length is 4
+                    or 8
+                    && IsAllHexDigits(part)
+                    && uint.TryParse(part, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var scalar)
+                    && Rune.TryCreate(scalar, out var rune)
+            )
             {
                 var written = rune.EncodeToUtf16(utf16);
                 dest.Append(utf16[..written]);
             }
+
             else
             {
                 dest.Length = savedLength;

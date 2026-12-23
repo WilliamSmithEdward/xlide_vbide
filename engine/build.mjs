@@ -5,7 +5,7 @@
 // before anything else runs and reported plainly when it is missing.
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
@@ -28,7 +28,9 @@ const wantsPackage = process.argv.includes('--package');
 
 if (!existsSync(join(analyzerRoot, 'analysisWorkerLogic.ts'))) {
     console.error(`The analyzer source was not found at ${analyzerRoot}.`);
-    console.error('The engine builds against the editor extension checkout so both share one analyzer.');
+    console.error(
+        'The engine builds against the editor extension checkout so both share one analyzer.',
+    );
     console.error('Clone it next to this repository, or adjust the path in engine/build.mjs.');
     process.exit(1);
 }
@@ -79,8 +81,9 @@ if (pin) {
     const { sibling, pinned } = readFromPin(Object.keys(built.metafile.inputs), pin);
     if (sibling.length > 0) {
         console.error(
-            `The analyzer was pinned at ${pin}, but ${sibling.length} file(s) were read `
-            + `from the checkout next door instead, starting with ${sibling[0]}.`);
+            `The analyzer was pinned at ${pin}, but ${sibling.length} file(s) were read ` +
+                `from the checkout next door instead, starting with ${sibling[0]}.`,
+        );
         process.exit(1);
     }
 

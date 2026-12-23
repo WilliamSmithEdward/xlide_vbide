@@ -63,7 +63,8 @@ export function planLenses(
     const at = { line: procedure.header, column, procedure: procedure.name };
 
     // Only a Sub is ever a test; a Property that shares a test's name is not one.
-    const test = procedure.kind === "Sub" ? testsByName.get(procedure.name.toLowerCase()) : undefined;
+    const test =
+      procedure.kind === "Sub" ? testsByName.get(procedure.name.toLowerCase()) : undefined;
     if (test !== undefined) {
       planned.push({ kind: "runTest", ...at, test }, { kind: "debugTest", ...at, test });
     }

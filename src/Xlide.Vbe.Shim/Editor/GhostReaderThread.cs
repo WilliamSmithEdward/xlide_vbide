@@ -29,16 +29,16 @@ internal sealed class GhostReaderThread : IDisposable
 
     /// <summary>Set to ask for a fresh read; set once more to let the loop see the stop flag.</summary>
     private readonly AutoResetEvent _wake = new(initialState: true);
-
     private Thread? _thread;
     private volatile bool _stopping;
     private volatile bool _disposed;
-
     private readonly Lock _stateGate = new();
     private long _generation;
     private LocalsReader.LocalsSnapshot? _locals;
     private IReadOnlyList<WatchReader.WatchRow>? _watches;
+
     private sealed record ToggleRequest(int Index, string Expression, int Depth, string? Context);
+
     private ToggleRequest? _pendingToggle;
 
     private GhostReaderThread(nint localsWindow, nint watchWindow)
@@ -65,7 +65,7 @@ internal sealed class GhostReaderThread : IDisposable
         readers._thread = new Thread(readers.Run)
         {
             IsBackground = true,
-            Name = "xlide-ghost-reader",
+            Name = "xlide-ghost-reader"
         };
         readers._thread.Start();
         return readers;
@@ -83,6 +83,7 @@ internal sealed class GhostReaderThread : IDisposable
         {
             _wake.Set();
         }
+
         catch (ObjectDisposedException)
         {
             // Disposed concurrently during shutdown.
@@ -97,10 +98,12 @@ internal sealed class GhostReaderThread : IDisposable
         }
 
         Interlocked.Exchange(ref _pendingToggle, new ToggleRequest(index, expression, depth, context));
+
         try
         {
             _wake.Set();
         }
+
         catch (ObjectDisposedException)
         {
             // Disposed concurrently during shutdown.
@@ -136,52 +139,73 @@ internal sealed class GhostReaderThread : IDisposable
         try
         {
             locals = _localsWindow != 0 ? LocalsReader.Create(_localsWindow) : null;
+
             if (_localsWindow != 0)
             {
-                Log.Info(locals is null
-                    ? "locals: the ghost palette could not be read; the panel sits idle"
-                    : $"locals: ghost palette {_localsWindow:X} feeding the panel");
+                Log.Info(
+                    locals is null
+                        ? "locals: the ghost palette could not be read; the panel sits idle"
+                        : $"locals: ghost palette {_localsWindow:X} feeding the panel"
+                );
             }
 
             watches = _watchWindow != 0 ? WatchReader.Create(_watchWindow) : null;
+
             if (_watchWindow != 0)
             {
-                Log.Info(watches is null
-                    ? "watch: the ghost palette could not be read; the panel sits idle"
-                    : $"watch: ghost palette {_watchWindow:X} feeding the panel");
+                Log.Info(
+                    watches is null
+                        ? "watch: the ghost palette could not be read; the panel sits idle"
+                        : $"watch: ghost palette {_watchWindow:X} feeding the panel"
+                );
             }
 
             while (!_stopping)
             {
                 _wake.WaitOne();
+
                 if (_stopping)
                 {
                     break;
                 }
 
-                if (Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
+                if (
+                    Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
                     && Volatile.Read(ref _locals) is { } previous
-                    && string.Equals(previous.Context ?? string.Empty, toggle.Context ?? string.Empty, StringComparison.Ordinal)
-                    && toggle.Index >= 0 && toggle.Index < previous.Rows.Count
+                    && string.Equals(
+                        previous.Context ?? string.Empty,
+                        toggle.Context ?? string.Empty,
+                        StringComparison.Ordinal
+                    )
+                    && toggle.Index >= 0
+                    && toggle.Index < previous.Rows.Count
                     && previous.Rows[toggle.Index] is { } row
-                    && row.Expression == toggle.Expression && row.Depth == toggle.Depth)
+                    && row.Expression == toggle.Expression
+                    && row.Depth == toggle.Depth
+                )
                 {
                     var toggleStarted = Environment.TickCount64;
                     locals?.Toggle(toggle.Index, toggle.Expression, toggle.Depth);
-                    Log.Verbose($"locals: toggle '{toggle.Expression}' row {toggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms");
+                    Log.Verbose(
+                        $"locals: toggle '{toggle.Expression}' row {toggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms"
+                    );
                 }
 
                 long generation;
+
                 lock (_stateGate)
                 {
                     generation = _generation;
                 }
 
                 var readStarted = Environment.TickCount64;
+
                 if (locals?.Read() is { } snapshot)
                 {
                     var elapsed = Environment.TickCount64 - readStarted;
+
                     if (elapsed > 100) Log.Verbose($"locals: read {snapshot.Rows.Count} row(s) in {elapsed}ms");
+
                     lock (_stateGate)
                     {
                         if (_generation == generation)
@@ -203,12 +227,14 @@ internal sealed class GhostReaderThread : IDisposable
                 }
             }
         }
+
         catch (Exception ex)
         {
             // Nothing on this thread may escape: an unhandled exception here would take the
             // host process down. The panels go quiet; the log says why.
             Log.Error("ghost reader: the reading thread died", ex);
         }
+
         finally
         {
             locals?.Dispose();
@@ -229,10 +255,12 @@ internal sealed class GhostReaderThread : IDisposable
         }
 
         _stopping = true;
+
         try
         {
             _wake.Set();
         }
+
         catch (ObjectDisposedException)
         {
             // Already disposed.
@@ -242,6 +270,7 @@ internal sealed class GhostReaderThread : IDisposable
         // has to pump to answer, so waiting forever here would deadlock the host. An abandoned
         // background thread costs nothing worse than a stale log line at process exit.
         var joined = true;
+
         if (_thread is { } thread && !thread.Join(500))
         {
             joined = false;
@@ -250,6 +279,7 @@ internal sealed class GhostReaderThread : IDisposable
 
         _thread = null;
         _disposed = true;
+
         if (joined)
         {
             _wake.Dispose();

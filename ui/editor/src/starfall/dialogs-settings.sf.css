@@ -1,0 +1,697 @@
+// XLIDE Settings, Confirmations, Update, Tab Order & Extract Dialogs (#513 Milestone 9)
+
+@template xl-settings-card extends xl-modal-card {
+  @block layout {
+    @parent;
+    width: 640px;
+    max-width: calc(100vw - 24px);
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  @slot controls {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid $color.widget-border;
+  }
+
+  @slot rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@layer sf.utilities {
+  #settings-backdrop {
+    z-index: 90;
+  }
+
+  /* The Panes menu: the surface's own dropdown, with a tick column so the checked state
+  reads at a glance and the labels still line up when nothing is ticked. */
+
+  #panes-menu .panes-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  #panes-menu .panes-menu-item.disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  #panes-menu .panes-menu-tick {
+    flex: 0 0 auto;
+    width: 16px;
+    font-size: 13px;
+  }
+
+  .settings-controls .settings-filter-row {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .settings-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .settings-tab {
+    padding: 3px 9px;
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    opacity: 0.78;
+    font: inherit;
+    font-size: 12px;
+    @include xl-truncate-rules();
+    max-width: 190px;
+    cursor: pointer;
+  }
+
+  .settings-tab:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
+  .settings-tab.active {
+    opacity: 1;
+    border-color: $color.accent;
+    background: rgba(0, 120, 212, 0.15);
+  }
+
+  .settings-section-head {
+    padding: 9px 14px 5px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    opacity: 0.72;
+    background: rgba(128, 128, 128, 0.08);
+    border-top: 1px solid $color.widget-border;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+    @include xl-truncate-rules();
+  }
+
+  .settings-section-head:first-child {
+    border-top: 0;
+  }
+
+  .settings-section-head[hidden] {
+    display: none;
+  }
+
+  #settings-head,
+  #analysis-rules-head,
+  #snippets-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    font-weight: 600;
+    border-bottom: 1px solid $color.widget-border;
+  }
+
+  #settings-head > span,
+  #theme-head > span,
+  #refmap-head > span {
+    @include xl-truncate-rules();
+  }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 10px 16px;
+  }
+
+  .settings-row:hover {
+    background: rgba(128, 128, 128, 0.05);
+  }
+
+  .settings-row[hidden] {
+    display: none;
+  }
+
+  .settings-row + .settings-row {
+    border-top: 1px solid rgba(128, 128, 128, 0.12);
+  }
+
+  .settings-row-stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .settings-list-add-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .settings-list-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 8px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: inherit;
+    font: inherit;
+  }
+
+  .settings-list-add,
+  .settings-list-remove {
+    flex: 0 0 auto;
+    padding: 4px 8px;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: $color.secondary;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .settings-list-add:hover,
+  .settings-list-remove:hover {
+    background: $color.secondary-hover;
+  }
+
+  .settings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 140px;
+    overflow-y: auto;
+  }
+
+  .settings-list-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 6px;
+    border-radius: $radius.sm;
+    background: rgba(128, 128, 128, 0.08);
+  }
+
+  .settings-list-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+    @include xl-truncate-rules();
+  }
+
+  .settings-list-empty {
+    opacity: 0.65;
+    font-size: 12px;
+  }
+
+  #settings-card > .settings-list-empty {
+    padding: 10px 14px 14px;
+  }
+
+  #sync-folder-mismatch-card {
+    width: 440px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sync-mismatch-title {
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  /* Explanation prose wraps so no sentence is cut off. */
+  .sync-mismatch-body {
+    font-size: 12px;
+    line-height: 1.4;
+    opacity: 0.85;
+  }
+
+  .sync-mismatch-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .sync-mismatch-list li {
+    @include xl-truncate-rules();
+  }
+
+  .sync-mismatch-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .settings-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .settings-label {
+    display: block;
+    min-width: 0;
+    font-weight: 600;
+    @include xl-truncate-rules();
+  }
+
+  .settings-description {
+    margin-top: 2px;
+    opacity: 0.7;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  /* The label and its 'i', which sits on the baseline beside the words rather than above them. */
+  .settings-label-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /*
+   * 16px of ink inside a 24px target. The circle is the size this dialog's type wants; the button
+   * around it is the size a pointer wants, which is not the same number and should not be pretended
+   * to be. Anything smaller is a pixel hunt, and the label immediately beside it is a target too.
+   */
+  .settings-more {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    opacity: 0.55;
+    cursor: help;
+  }
+
+  .settings-more > span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font: 600 10px/1 $font.ui;
+  }
+
+  .settings-more:hover,
+  .settings-more[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  .settings-more:focus-visible {
+    @include xl-focus-ring-outer-rules();
+    border-radius: $radius.md;
+    opacity: 1;
+  }
+
+  /*
+   * Hidden by CLIPPING rather than by display:none, so the text stays in the accessibility tree for
+   * the aria-describedby that points at it. A tooltip removed from the tree describes nothing.
+   */
+  .settings-detail {
+    position: absolute;
+    top: calc(100% + 6px);
+    inset-inline-start: 0;
+    z-index: 5;
+    width: max-content;
+    max-width: min(360px, 70vw);
+    padding: 8px 10px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.md;
+    background: $color.hover-bg;
+    color: $color.hover-fg;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 1.45;
+    /* Paragraphs, so a choice and what it costs are not one wall of words. */
+    white-space: pre-line;
+
+    /* OUT OF THE LAYOUT, not merely out of sight. Clipped and transparent it was still an
+    absolutely positioned box hanging below its row, and once the card could scroll, the card's
+    scroll area grew to cover it: the dialog scrolled past its last row into 118px of nothing
+    (the owner's screenshot, 2026-09-13). The flip-above measurement still works, because it is
+    taken after the shown class is on. */
+    display: none;
+    pointer-events: none;
+  }
+
+  .settings-detail.shown {
+    display: block;
+    pointer-events: auto;
+  }
+
+  /* Flipped when the room below has run out, which the last row in the list regularly finds. */
+  .settings-detail.above {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+
+  .settings-row select {
+    box-sizing: border-box;
+    flex: 0 0 196px;
+    width: 196px;
+    max-width: 48%;
+    height: 28px;
+    @include xl-truncate-rules();
+    background: $color.dropdown-bg;
+    color: inherit;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+    padding: 3px 8px;
+    font: inherit;
+  }
+
+  .settings-row input[type="checkbox"] {
+    flex: 0 0 auto;
+    margin: 0;
+    width: 16px;
+    height: 16px;
+    accent-color: $color.accent;
+  }
+
+  /* The small centred card the page asks a question on: the unsaved-changes gate a closing tab
+  raises, and the confirmation before a component is removed. One set of rules for both, because
+  a second question styled on its own is how two dialogs come to look like two products.
+
+  The close gate keeps its element ids on top of these classes. Harnesses name those ids to
+  address that dialog specifically, and the styling moving to classes must not move them. */
+
+  /* .modal-backdrop, .modal-card, .modal-head, and .modal-card[role="alertdialog"] migrated to
+  src/starfall/modals.sf.css (#513 Milestone 6). */
+
+  #restore-panes-card {
+    width: 560px;
+  }
+
+  /* The two QUESTION cards are plain content in a card - no header, no body, no scroll box - so
+  the card itself is what holds them off its edges. Every other dialog has an inner layout that
+  pads its own parts, which is why the shared .modal-card carries none and why this one went
+  without: `#close-confirm-card` had no rule at all, and its buttons sat in the corner (the
+  owner, 2026-08-16, "padding for this modal is not right"). */
+  #remove-confirm-card {
+    width: 460px;
+    padding: 16px;
+  }
+
+  #designer-rename-card {
+    width: 380px;
+    padding: 16px;
+  }
+
+  .designer-rename-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 12px;
+  }
+
+  #close-confirm-card {
+    max-width: min(460px, calc(100vw - 40px));
+    padding: 16px;
+  }
+
+  /* The break-mode choice appends its heading, explanation and buttons directly to the card. */
+  #break-edit-card {
+    box-sizing: border-box;
+    width: 560px;
+    padding: 16px;
+  }
+
+  /* The tab-order card is the same shape of thing: a heading, a line of prose, a list and a button
+  row appended straight to the card, with no inner layout to pad its parts. So it went the same
+  way `#close-confirm-card` did - the list ran into the card's edge and the buttons sat in the
+  corner (the owner, 2026-08-18: "tab order modal needs padding"). A width, because a list of
+  control names should not resize the dialog as the selection moves between containers. */
+  #taborder-card {
+    width: 360px;
+    padding: 16px;
+  }
+
+  /* The extract dialog: a title, one labelled field, a refusal that appears under it, and the
+  shared button row. Same shape of thing as the two confirm cards, so it pads its own parts. */
+  #extract-card {
+    width: 380px;
+    padding: 16px;
+  }
+
+  #extract-label {
+    display: block;
+    margin-top: 12px;
+    margin-bottom: 4px;
+    font-size: 12px;
+    opacity: 0.85;
+  }
+
+  #extract-name {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 8px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: $color.input-fg;
+    font: inherit;
+  }
+
+  #extract-name:focus {
+    outline: none;
+    border-color: $color.accent;
+  }
+
+  /* Refused for a reason about the SELECTION, usually, so it gets room to be a sentence rather
+  than a word. The border carries the same meaning as the colour, because colour alone must
+  never be what says a field is wrong. */
+  #extract-name[aria-invalid="true"] {
+    border-color: $color.error-border;
+  }
+
+  #extract-problem {
+    margin: 8px 0 0;
+    padding: 6px 8px;
+    border-inline-start: 2px solid $color.error-border;
+    background: $color.error-bg;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  /* The update dialog: a heading with its X, a few lines of prose, the release notes in a box that
+  scrolls rather than grows, a progress bar while the installer downloads, and the shared button
+  row. Its parts are appended straight to the card, so the card pads them, like the other
+  question cards. Wide enough for a sentence about closing Excel to read as one. */
+  #update-backdrop {
+    z-index: 90;
+  }
+
+  #update-card {
+    box-sizing: border-box;
+    width: 520px;
+    padding: 16px;
+  }
+
+  #update-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    top: -16px;
+    margin: -16px -16px 0;
+    padding: 16px 16px 8px;
+    background: $color.surface-2;
+  }
+
+  #update-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    @include xl-truncate-rules();
+  }
+
+  .update-line {
+    margin: 8px 0 0;
+    line-height: 1.5;
+
+    /* Several of these lines carry a path, which has no space to break at, and a narrow window is
+    narrower than one: unbroken, it ran off the card's edge and gave the card a sideways bar. */
+    overflow-wrap: anywhere;
+  }
+
+  /* Four choices do not fit a narrow window in one row. They wrap as whole buttons, rather than
+  each folding its label in two to stay on the row. */
+  #update-buttons {
+    flex-wrap: wrap;
+  }
+
+  #update-buttons .modal-button {
+    white-space: nowrap;
+  }
+
+  .update-muted {
+    opacity: 0.7;
+    font-size: 12px;
+  }
+
+  .update-notes {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.bg;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .update-progress {
+    display: block;
+    width: 100%;
+    height: 6px;
+    margin-top: 8px;
+    accent-color: $color.progress;
+  }
+
+  .update-path {
+    font-size: 12px;
+  }
+
+  /* The About card's Updates row: the state in words, and the button beside it. */
+  #help-updates {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  /* The tab-order dialog's list: a rank, a name and a kind per row, in the order Tab walks them.
+  Scrolls rather than growing, because a form with forty controls is a form with forty rows. */
+  .taborder-list {
+    position: relative;
+    margin-top: 10px;
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+  }
+
+  .taborder-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 3px 8px;
+    cursor: grab;
+    /* The rows are dragged, so the pointer must not be handing the browser a text selection to
+    make instead - a drag down a list otherwise paints it blue and drops nothing. */
+    user-select: none;
+  }
+
+  /* A row Tab walks PAST - a Label, or anything with TabStop off. Dimmed rather than dropped,
+  because its place in the sequence is real: an accelerator moves focus to whatever follows it.
+  Dimming alone would be colour carrying the meaning on its own, so the rank column gets a
+  bracket around the number as well, and the row carries the sentence as a title. */
+  .taborder-row.passed-over .taborder-name,
+  .taborder-row.passed-over .taborder-kind {
+    opacity: 0.55;
+    font-style: italic;
+  }
+
+  .taborder-row.passed-over .taborder-rank::before {
+    content: "(";
+  }
+
+  .taborder-row.passed-over .taborder-rank::after {
+    content: ")";
+  }
+
+  /* The row under the hand while it is being carried: still legible, plainly not where it belongs
+  yet. The insertion line below is what says where it WILL belong. */
+  .taborder-row.lifting {
+    opacity: 0.45;
+    cursor: grabbing;
+  }
+
+  /* Where a drop would land. Two pixels and the accent colour, drawn across the list at the gap
+  between two rows - the same language the tab strip's own insertion marker speaks. */
+  .taborder-marker {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    margin-top: -1px;
+    background: $color.accent;
+    pointer-events: none;
+  }
+
+  .taborder-row:hover {
+    background: $color.hover;
+  }
+
+  .taborder-row.current {
+    background: $color.selection;
+    color: $color.on-selection;
+  }
+
+  /* Fixed width and tabular, so the numbers line up as a column rather than drifting with the
+  name beside them. */
+  /* Wide enough for a two-digit rank WITH the brackets a passed-over row wears, so the names stay
+  in one column whether or not the row above is one Tab stops on. */
+  .taborder-rank {
+    min-width: 30px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+  }
+
+  .taborder-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .taborder-kind {
+    flex: 0 0 auto;
+    opacity: 0.6;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Immediate, Locals, Watch, Tests, and Tags pane containers, toolbars, and subgrid tables
+  migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
+}

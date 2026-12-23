@@ -74,7 +74,8 @@ export interface MParseError {
 export interface MOutlineItem {
   readonly name: string;
   readonly rawName: string;
-  readonly kind: "Step" | "Function" | "Parameter" | "Query" | "Record" | "List" | "Table" | "Value";
+  readonly kind:
+    "Step" | "Function" | "Parameter" | "Query" | "Record" | "List" | "Table" | "Value";
   readonly line: number;
   readonly endLine: number;
   readonly detail: string;
@@ -107,8 +108,22 @@ const MAX_PARSE_CACHE = 256;
 const parseCache = new Map<string, MDocumentAnalysis>();
 
 const CONTINUATION_KEYWORDS = new Set([
-  "and", "or", "not", "each", "then", "else", "if", "in", "let",
-  "try", "otherwise", "meta", "as", "is", "error", "type",
+  "and",
+  "or",
+  "not",
+  "each",
+  "then",
+  "else",
+  "if",
+  "in",
+  "let",
+  "try",
+  "otherwise",
+  "meta",
+  "as",
+  "is",
+  "error",
+  "type",
 ]);
 
 function isIdentToken(tok: MToken | undefined): boolean {
@@ -127,7 +142,10 @@ function addBindingToScope(scope: MScope, binding: MBinding): void {
 }
 
 function summarizeExpression(source: string, start: number, end: number): string {
-  const slice = source.slice(start, Math.min(end, start + 240)).replace(/\s+/g, " ").trim();
+  const slice = source
+    .slice(start, Math.min(end, start + 240))
+    .replace(/\s+/g, " ")
+    .trim();
   return slice.length > 110 ? `${slice.slice(0, 107)}...` : slice;
 }
 
@@ -154,13 +172,22 @@ function detectOperationAndKind(
         depth--;
         if (depth === 0) {
           // Optional return type `(...) as nullable table =>`
-          let scan = i + 1;
+          const scan = i + 1;
           if (scan <= endIdx && tokens[scan]?.kind === "keyword" && tokens[scan]?.value === "as") {
             const afterType = skipTypeExpression(tokens, scan + 1, endIdx + 1);
-            if (afterType > scan + 1 && afterType <= endIdx && tokens[afterType]?.kind === "operator" && tokens[afterType]?.value === "=>") {
+            if (
+              afterType > scan + 1 &&
+              afterType <= endIdx &&
+              tokens[afterType]?.kind === "operator" &&
+              tokens[afterType]?.value === "=>"
+            ) {
               return { operation: "function", typeHint: "function", outlineKind: "Function" };
             }
-          } else if (scan <= endIdx && tokens[scan]?.kind === "operator" && tokens[scan]?.value === "=>") {
+          } else if (
+            scan <= endIdx &&
+            tokens[scan]?.kind === "operator" &&
+            tokens[scan]?.value === "=>"
+          ) {
             return { operation: "function", typeHint: "function", outlineKind: "Function" };
           }
           break;
@@ -217,7 +244,12 @@ function bindingToOutline(b: MBinding, tokens: readonly MToken[]): MOutlineItem 
     kind = b.typeHint === "function" ? "Function" : "Query";
   } else if (b.typeHint === "function" || b.operation === "function" || b.operation === "each") {
     kind = "Function";
-  } else if (b.typeHint.includes("table") || b.operation.startsWith("Table.") || b.operation.startsWith("Excel.") || b.operation === "#table") {
+  } else if (
+    b.typeHint.includes("table") ||
+    b.operation.startsWith("Table.") ||
+    b.operation.startsWith("Excel.") ||
+    b.operation === "#table"
+  ) {
     kind = "Table";
   } else if (b.typeHint.includes("list") || b.operation === "list") {
     kind = "List";
@@ -284,7 +316,11 @@ function tryParseFunctionHeader(
     if (afterType <= rtStart) {
       // Allow `as nullable CustomType =>` or `as CustomType =>`
       let probe = rtStart;
-      if (probe < endIdx && tokens[probe]?.kind === "identifier" && tokens[probe]?.value === "nullable") {
+      if (
+        probe < endIdx &&
+        tokens[probe]?.kind === "identifier" &&
+        tokens[probe]?.value === "nullable"
+      ) {
         probe++;
       }
       if (probe < endIdx && isIdentToken(tokens[probe])) {
@@ -320,7 +356,8 @@ function tryParseFunctionHeader(
       while (p < closeIdx) {
         const t = tokens[p]!;
         if (t.kind === "punct" && (t.value === "(" || t.value === "[" || t.value === "{")) nested++;
-        else if (t.kind === "punct" && (t.value === ")" || t.value === "]" || t.value === "}")) nested--;
+        else if (t.kind === "punct" && (t.value === ")" || t.value === "]" || t.value === "}"))
+          nested--;
         else if (nested === 0 && t.kind === "punct" && t.value === ",") {
           p++;
           break;
@@ -339,7 +376,8 @@ function tryParseFunctionHeader(
       while (p < closeIdx) {
         const t = tokens[p]!;
         if (t.kind === "punct" && (t.value === "(" || t.value === "[" || t.value === "{")) nested++;
-        else if (t.kind === "punct" && (t.value === ")" || t.value === "]" || t.value === "}")) nested--;
+        else if (t.kind === "punct" && (t.value === ")" || t.value === "]" || t.value === "}"))
+          nested--;
         else if (nested === 0 && t.kind === "punct" && t.value === ",") {
           break;
         }
@@ -471,7 +509,12 @@ function skipTypeExpression(tokens: readonly MToken[], startIdx: number, endIdx:
 
 function hasParameterMetadataTokens(tokens: readonly MToken[]): boolean {
   for (let i = 0; i < tokens.length - 4; i++) {
-    if (tokens[i]!.kind === "keyword" && tokens[i]!.value === "meta" && tokens[i + 1]!.kind === "punct" && tokens[i + 1]!.value === "[") {
+    if (
+      tokens[i]!.kind === "keyword" &&
+      tokens[i]!.value === "meta" &&
+      tokens[i + 1]!.kind === "punct" &&
+      tokens[i + 1]!.value === "["
+    ) {
       let depth = 1;
       let j = i + 2;
       while (j < tokens.length && depth > 0) {
@@ -568,11 +611,20 @@ export function parseMDocument(source: string): MDocumentAnalysis {
 
   const currentLetDepth = (): number => letDepthByDelim[letDepthByDelim.length - 1] ?? 0;
 
-  const flushIfsAt = (minDelimDepth: number, targetLetDepth: number | null, prevTok: MToken | undefined): void => {
+  const flushIfsAt = (
+    minDelimDepth: number,
+    targetLetDepth: number | null,
+    prevTok: MToken | undefined,
+  ): void => {
     while (ifStack.length > 0) {
       const top = ifStack[ifStack.length - 1]!;
       if (top.delimDepth < minDelimDepth) break;
-      if (targetLetDepth !== null && top.delimDepth === minDelimDepth && top.letDepth !== targetLetDepth) break;
+      if (
+        targetLetDepth !== null &&
+        top.delimDepth === minDelimDepth &&
+        top.letDepth !== targetLetDepth
+      )
+        break;
       ifStack.pop();
       if (!top.hasThen) {
         parseErrors.push({
@@ -613,7 +665,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       bracketStack.push({ tok, isFieldSelector: sel, inRecordKey: tok.value === "[" && !sel });
       if (sel) fieldSelectorDepth++;
       letDepthByDelim.push(0);
-    } else if (tok.kind === "punct" && (tok.value === ")" || tok.value === "]" || tok.value === "}")) {
+    } else if (
+      tok.kind === "punct" &&
+      (tok.value === ")" || tok.value === "]" || tok.value === "}")
+    ) {
       flushIfsAt(bracketStack.length, null, prevTok);
       const top = bracketStack[bracketStack.length - 1];
       if (!top) {
@@ -650,10 +705,19 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       const topBracket = bracketStack[bracketStack.length - 1];
       if (tok.kind === "punct" && tok.value === ",") {
         flushIfsAt(bracketStack.length, currentLetDepth(), prevTok);
-        if (topBracket && topBracket.tok.value === "[" && !topBracket.isFieldSelector && currentLetDepth() === 0) {
+        if (
+          topBracket &&
+          topBracket.tok.value === "[" &&
+          !topBracket.isFieldSelector &&
+          currentLetDepth() === 0
+        ) {
           topBracket.inRecordKey = true;
         }
-        if (nextTok && nextTok.kind === "punct" && (nextTok.value === ")" || nextTok.value === "]" || nextTok.value === "}")) {
+        if (
+          nextTok &&
+          nextTok.kind === "punct" &&
+          (nextTok.value === ")" || nextTok.value === "]" || nextTok.value === "}")
+        ) {
           parseErrors.push({
             code: "PQ114",
             message: `Trailing comma before '${nextTok.value}' is not allowed in Power Query M.`,
@@ -681,10 +745,20 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             letDepthByDelim[letDepthByDelim.length - 1] = ld - 1;
           }
         } else if (tok.value === "if") {
-          ifStack.push({ tok, delimDepth: bracketStack.length, letDepth: currentLetDepth(), hasThen: false });
+          ifStack.push({
+            tok,
+            delimDepth: bracketStack.length,
+            letDepth: currentLetDepth(),
+            hasThen: false,
+          });
         } else if (tok.value === "then") {
           const top = ifStack[ifStack.length - 1];
-          if (top && top.delimDepth === bracketStack.length && top.letDepth === currentLetDepth() && !top.hasThen) {
+          if (
+            top &&
+            top.delimDepth === bracketStack.length &&
+            top.letDepth === currentLetDepth() &&
+            !top.hasThen
+          ) {
             top.hasThen = true;
           }
         } else if (tok.value === "else") {
@@ -804,7 +878,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
     // Never treat multiline equality after operators, arrows, open brackets, or continuation keywords as a new step!
     if (prev.kind === "operator" && prev.value !== "?" && prev.value !== "!") return false;
     if (prev.kind === "keyword" && CONTINUATION_KEYWORDS.has(prev.value)) return false;
-    if (prev.kind === "punct" && (prev.value === "(" || prev.value === "[" || prev.value === "{" || prev.value === ",")) {
+    if (
+      prev.kind === "punct" &&
+      (prev.value === "(" || prev.value === "[" || prev.value === "{" || prev.value === ",")
+    ) {
       return false;
     }
     return true;
@@ -812,10 +889,20 @@ export function parseMDocument(source: string): MDocumentAnalysis {
 
   const findScopedBodyEnd = (bodyStart: number, endIdx: number): number =>
     findExpressionEnd(bodyStart, endIdx, (t, idx) => {
-      if (t.kind === "punct" && (t.value === "," || t.value === ";" || t.value === ")" || t.value === "]" || t.value === "}")) {
+      if (
+        t.kind === "punct" &&
+        (t.value === "," ||
+          t.value === ";" ||
+          t.value === ")" ||
+          t.value === "]" ||
+          t.value === "}")
+      ) {
         return true;
       }
-      if (t.kind === "keyword" && (t.value === "in" || t.value === "then" || t.value === "else" || t.value === "otherwise")) {
+      if (
+        t.kind === "keyword" &&
+        (t.value === "in" || t.value === "then" || t.value === "else" || t.value === "otherwise")
+      ) {
         return true;
       }
       if (
@@ -917,8 +1004,13 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         let nd = 0;
         for (let s = k; s < innerEnd; s++) {
           const ts = tokens[s]!;
-          if (ts.kind === "punct" && (ts.value === "(" || ts.value === "[" || ts.value === "{")) nd++;
-          else if (ts.kind === "punct" && (ts.value === ")" || ts.value === "]" || ts.value === "}")) nd--;
+          if (ts.kind === "punct" && (ts.value === "(" || ts.value === "[" || ts.value === "{"))
+            nd++;
+          else if (
+            ts.kind === "punct" &&
+            (ts.value === ")" || ts.value === "]" || ts.value === "}")
+          )
+            nd--;
           else if (nd === 0 && ts.kind === "operator" && ts.value === "=") {
             eqIdx = s;
             break;
@@ -930,8 +1022,13 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         let vd = 0;
         while (valEnd < innerEnd) {
           const tv = tokens[valEnd]!;
-          if (tv.kind === "punct" && (tv.value === "(" || tv.value === "[" || tv.value === "{")) vd++;
-          else if (tv.kind === "punct" && (tv.value === ")" || tv.value === "]" || tv.value === "}")) vd--;
+          if (tv.kind === "punct" && (tv.value === "(" || tv.value === "[" || tv.value === "{"))
+            vd++;
+          else if (
+            tv.kind === "punct" &&
+            (tv.value === ")" || tv.value === "]" || tv.value === "}")
+          )
+            vd--;
           else if (vd === 0 && tv.kind === "punct" && tv.value === ",") break;
           valEnd++;
         }
@@ -980,8 +1077,13 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             let pd = 0;
             while (pEnd < innerEnd) {
               const tp = tokens[pEnd]!;
-              if (tp.kind === "punct" && (tp.value === "(" || tp.value === "[" || tp.value === "{")) pd++;
-              else if (tp.kind === "punct" && (tp.value === ")" || tp.value === "]" || tp.value === "}")) pd--;
+              if (tp.kind === "punct" && (tp.value === "(" || tp.value === "[" || tp.value === "{"))
+                pd++;
+              else if (
+                tp.kind === "punct" &&
+                (tp.value === ")" || tp.value === "]" || tp.value === "}")
+              )
+                pd--;
               else if (pd === 0 && tp.kind === "punct" && tp.value === ",") break;
               pEnd++;
             }
@@ -1004,7 +1106,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
     }
 
     // Primitive type (`number`, `text`, `any`, `logical`, etc.) or `null`
-    if ((tok.kind === "identifier" || tok.kind === "keyword") && M_PRIMITIVE_TYPE_SET.has(tok.value)) {
+    if (
+      (tok.kind === "identifier" || tok.kind === "keyword") &&
+      M_PRIMITIVE_TYPE_SET.has(tok.value)
+    ) {
       return i + 1;
     }
 
@@ -1040,7 +1145,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         const closeBracket = depth === 0 ? j - 1 : endIdx;
         if (hasEqualsAtTop) {
           // Record literal: sibling fields are in scope for other fields in the same record
-          const recEndOffset = closeBracket < endIdx ? tokens[closeBracket]!.end : (tokens[endIdx - 1]?.end ?? source.length);
+          const recEndOffset =
+            closeBracket < endIdx
+              ? tokens[closeBracket]!.end
+              : (tokens[endIdx - 1]?.end ?? source.length);
           const recScope = createScope(parentScopeId, "record", tok.start, recEndOffset);
           const fieldSpecs: { binding: MBinding; valStart: number; valEnd: number }[] = [];
 
@@ -1050,8 +1158,13 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             let nd = 0;
             for (let s = k; s < closeBracket; s++) {
               const ts = tokens[s]!;
-              if (ts.kind === "punct" && (ts.value === "(" || ts.value === "[" || ts.value === "{")) nd++;
-              else if (ts.kind === "punct" && (ts.value === ")" || ts.value === "]" || ts.value === "}")) nd--;
+              if (ts.kind === "punct" && (ts.value === "(" || ts.value === "[" || ts.value === "{"))
+                nd++;
+              else if (
+                ts.kind === "punct" &&
+                (ts.value === ")" || ts.value === "]" || ts.value === "}")
+              )
+                nd--;
               else if (nd === 0 && ts.kind === "operator" && ts.value === "=") {
                 eqIdx = s;
                 break;
@@ -1060,7 +1173,8 @@ export function parseMDocument(source: string): MDocumentAnalysis {
               }
             }
             if (eqIdx < 0) {
-              while (k < closeBracket && !(tokens[k]!.kind === "punct" && tokens[k]!.value === ",")) k++;
+              while (k < closeBracket && !(tokens[k]!.kind === "punct" && tokens[k]!.value === ","))
+                k++;
               k++;
               continue;
             }
@@ -1069,8 +1183,13 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             let ld = 0;
             while (valEnd < closeBracket) {
               const tv = tokens[valEnd]!;
-              if (tv.kind === "punct" && (tv.value === "(" || tv.value === "[" || tv.value === "{")) vd++;
-              else if (tv.kind === "punct" && (tv.value === ")" || tv.value === "]" || tv.value === "}")) vd--;
+              if (tv.kind === "punct" && (tv.value === "(" || tv.value === "[" || tv.value === "{"))
+                vd++;
+              else if (
+                tv.kind === "punct" &&
+                (tv.value === ")" || tv.value === "]" || tv.value === "}")
+              )
+                vd--;
               else if (vd === 0 && tv.kind === "keyword" && tv.value === "let") ld++;
               else if (vd === 0 && tv.kind === "keyword" && tv.value === "in" && ld > 0) ld--;
               else if (vd === 0 && ld === 0 && tv.kind === "punct" && tv.value === ",") break;
@@ -1079,13 +1198,9 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             const fieldTok = tokens[k]!;
             const lastNameTok = tokens[Math.max(k, eqIdx - 1)]!;
             const fieldName =
-              eqIdx - k > 1
-                ? source.slice(fieldTok.start, lastNameTok.end).trim()
-                : fieldTok.value;
+              eqIdx - k > 1 ? source.slice(fieldTok.start, lastNameTok.end).trim() : fieldTok.value;
             const fieldRawName =
-              eqIdx - k > 1
-                ? source.slice(fieldTok.start, lastNameTok.end).trim()
-                : fieldTok.text;
+              eqIdx - k > 1 ? source.slice(fieldTok.start, lastNameTok.end).trim() : fieldTok.text;
             const fieldBinding: MBinding = {
               name: fieldName,
               rawName: fieldRawName,
@@ -1119,7 +1234,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           }
         } else {
           // Field access `[Col]` or projection `[[A],[B]]`
-          const endOff = closeBracket < endIdx ? tokens[closeBracket]!.end : (tokens[endIdx - 1]?.end ?? source.length);
+          const endOff =
+            closeBracket < endIdx
+              ? tokens[closeBracket]!.end
+              : (tokens[endIdx - 1]?.end ?? source.length);
           fieldSelectorSpans.push({ start: tok.start, end: endOff });
           // Also record inner `[Col]` spans inside projections `[[A], [B]]` so hover resolves individual columns.
           for (let k = i + 1; k < closeBracket; k++) {
@@ -1146,7 +1264,12 @@ export function parseMDocument(source: string): MDocumentAnalysis {
 
       // `let ... in ...` block
       if (tok.kind === "keyword" && tok.value === "let") {
-        const letScope = createScope(parentScopeId, "let", tok.start, tokens[endIdx - 1]?.end ?? source.length);
+        const letScope = createScope(
+          parentScopeId,
+          "let",
+          tok.start,
+          tokens[endIdx - 1]?.end ?? source.length,
+        );
 
         let cur = i + 1;
         let foundIn = false;
@@ -1260,7 +1383,11 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           const lastExprTok = clampedEndIdx > exprStartIdx ? tokens[clampedEndIdx - 1]! : eqTok;
           const exprStartOffset = tokens[exprStartIdx]?.start ?? eqTok.end;
           const exprEndOffset = lastExprTok.end;
-          const { operation, typeHint } = detectOperationAndKind(tokens, exprStartIdx, clampedEndIdx - 1);
+          const { operation, typeHint } = detectOperationAndKind(
+            tokens,
+            exprStartIdx,
+            clampedEndIdx - 1,
+          );
           const detail = operation || typeHint || "";
           const stepChildren: MBinding[] = [];
 
@@ -1349,7 +1476,14 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             }
           }
           // Preserve outer self-exclusions in the `in` expression of a nested `let`.
-          scanExpressionRange(cur, bodyEnd, letScope.id, isOuterDocumentLet ? collectInto : [], excludeSelfStarts, false);
+          scanExpressionRange(
+            cur,
+            bodyEnd,
+            letScope.id,
+            isOuterDocumentLet ? collectInto : [],
+            excludeSelfStarts,
+            false,
+          );
           afterLet = bodyEnd;
         }
 
@@ -1436,7 +1570,8 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         if (header) {
           const bodyStart = header.arrowIdx + 1;
           const bodyEnd = findScopedBodyEnd(bodyStart, endIdx);
-          const catchEndOffset = bodyEnd > i ? tokens[bodyEnd - 1]!.end : tokens[header.arrowIdx]!.end;
+          const catchEndOffset =
+            bodyEnd > i ? tokens[bodyEnd - 1]!.end : tokens[header.arrowIdx]!.end;
           const catchScope = createScope(parentScopeId, "catch", tok.start, catchEndOffset);
           for (const p of header.params) {
             addBindingToScope(catchScope, p);
@@ -1455,7 +1590,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       }
 
       // Scan type expressions after `type`, `as`, and `is` (preserving embedded custom type references)
-      if (tok.kind === "keyword" && (tok.value === "as" || tok.value === "is" || tok.value === "type")) {
+      if (
+        tok.kind === "keyword" &&
+        (tok.value === "as" || tok.value === "is" || tok.value === "type")
+      ) {
         const afterType = scanTypeExpression(i + 1, endIdx, parentScopeId, excludeSelfStarts);
         i = afterType > i + 1 ? afterType : i + 1;
         continue;
@@ -1496,7 +1634,9 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             i,
             endIdx,
             parentScopeId,
-            !isRecursiveSelf && excludeSelfStarts && excludeSelfStarts.size > 0 ? excludeSelfStarts : undefined,
+            !isRecursiveSelf && excludeSelfStarts && excludeSelfStarts.size > 0
+              ? excludeSelfStarts
+              : undefined,
           );
         }
         i++;
@@ -1523,7 +1663,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       const tk = tokens[k]!;
       if (tk.kind === "punct" && (tk.value === "(" || tk.value === "[" || tk.value === "{")) {
         depth++;
-      } else if (tk.kind === "punct" && (tk.value === ")" || tk.value === "]" || tk.value === "}")) {
+      } else if (
+        tk.kind === "punct" &&
+        (tk.value === ")" || tk.value === "]" || tk.value === "}")
+      ) {
         depth--;
         if (depth === 0 && tk.value === ")") {
           closeIdx = k;
@@ -1551,8 +1694,13 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       const lastFirst = segStart < argEndBoundary ? tokens[segStart]! : null;
       const lastStart = lastFirst
         ? lastFirst.start
-        : (commaIndices.length > 0 ? tokens[commaIndices[commaIndices.length - 1]!]!.end : openParenTok.end);
-      const lastEnd = closeIdx >= 0 ? tokens[closeIdx]!.start : (tokens[argEndBoundary - 1]?.end ?? source.length);
+        : commaIndices.length > 0
+          ? tokens[commaIndices[commaIndices.length - 1]!]!.end
+          : openParenTok.end;
+      const lastEnd =
+        closeIdx >= 0
+          ? tokens[closeIdx]!.start
+          : (tokens[argEndBoundary - 1]?.end ?? source.length);
       argRanges.push({ start: lastStart, end: lastEnd, firstToken: lastFirst });
     }
 
@@ -1623,7 +1771,11 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       }
       if (tokens[cur + 1]?.kind === "operator" && tokens[cur + 1]?.value === "=") {
         const exprStart = cur + 2;
-        const exprEnd = findExpressionEnd(exprStart, tokenCount, (t) => t.kind === "punct" && t.value === ";");
+        const exprEnd = findExpressionEnd(
+          exprStart,
+          tokenCount,
+          (t) => t.kind === "punct" && t.value === ";",
+        );
         const lastTok = exprEnd > exprStart ? tokens[exprEnd - 1]! : tokens[cur + 1]!;
         const { operation, typeHint } = detectOperationAndKind(tokens, exprStart, exprEnd - 1);
         const children: MBinding[] = [];
@@ -1639,14 +1791,25 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           detail: operation || typeHint || "shared",
           typeHint,
           operation,
-          preview: summarizeExpression(source, tokens[exprStart]?.start ?? nameTok.end, lastTok.end),
+          preview: summarizeExpression(
+            source,
+            tokens[exprStart]?.start ?? nameTok.end,
+            lastTok.end,
+          ),
           scopeId: secScope.id,
           children,
         };
         addBindingToScope(secScope, binding);
         allBindings.push(binding);
         topBindings.push(binding);
-        scanExpressionRange(exprStart, exprEnd, secScope.id, children, extendExcludeSet(undefined, binding.token.start), true);
+        scanExpressionRange(
+          exprStart,
+          exprEnd,
+          secScope.id,
+          children,
+          extendExcludeSet(undefined, binding.token.start),
+          true,
+        );
         cur = exprEnd + 1;
       } else {
         cur++;
@@ -1660,7 +1823,11 @@ export function parseMDocument(source: string): MDocumentAnalysis {
   let queryKind: MQueryKind = "query";
   if (hasParameterMetadataTokens(tokens)) {
     queryKind = "parameter";
-  } else if (tokens[0]?.kind === "punct" && tokens[0]?.value === "(" && tryParseFunctionHeader(tokens, 0, tokenCount, source, 0)) {
+  } else if (
+    tokens[0]?.kind === "punct" &&
+    tokens[0]?.value === "(" &&
+    tryParseFunctionHeader(tokens, 0, tokenCount, source, 0)
+  ) {
     queryKind = "function";
   } else if (tokens[0]?.kind === "keyword" && tokens[0]?.value === "each") {
     queryKind = "function";
@@ -1668,7 +1835,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
     tokens.length > 0 &&
     (tokens[0]!.kind === "number" ||
       tokens[0]!.kind === "string" ||
-      (tokens[0]!.kind === "keyword" && (tokens[0]!.value === "true" || tokens[0]!.value === "false" || tokens[0]!.value === "null")))
+      (tokens[0]!.kind === "keyword" &&
+        (tokens[0]!.value === "true" ||
+          tokens[0]!.value === "false" ||
+          tokens[0]!.value === "null")))
   ) {
     queryKind = "value";
   }
@@ -1711,10 +1881,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
   return analysis;
 }
 
-function isBindingExcluded(
-  tokenStart: number,
-  exclude?: number | ReadonlySet<number>,
-): boolean {
+function isBindingExcluded(tokenStart: number, exclude?: number | ReadonlySet<number>): boolean {
   if (exclude === undefined) return false;
   if (typeof exclude === "number") return tokenStart === exclude;
   return exclude.has(tokenStart);
@@ -1739,14 +1906,11 @@ export function resolveBindingInScope(
   return null;
 }
 
-export function findInnermostScopeAtOffset(
-  scopes: readonly MScope[],
-  offset: number,
-): MScope {
+export function findInnermostScopeAtOffset(scopes: readonly MScope[], offset: number): MScope {
   let best = scopes[0]!;
   for (const s of scopes) {
     if (offset >= s.startOffset && offset <= s.endOffset) {
-      if ((s.endOffset - s.startOffset) <= (best.endOffset - best.startOffset)) {
+      if (s.endOffset - s.startOffset <= best.endOffset - best.startOffset) {
         best = s;
       }
     }
@@ -1792,11 +1956,19 @@ function findIdentifierTokenAtOffset(
         return tok;
       }
       const left = mid > 0 ? tokens[mid - 1] : undefined;
-      if (left && offset === left.end && (left.kind === "identifier" || left.kind === "quotedIdentifier")) {
+      if (
+        left &&
+        offset === left.end &&
+        (left.kind === "identifier" || left.kind === "quotedIdentifier")
+      ) {
         return left;
       }
       const right = mid + 1 < tokens.length ? tokens[mid + 1] : undefined;
-      if (right && offset === right.start && (right.kind === "identifier" || right.kind === "quotedIdentifier")) {
+      if (
+        right &&
+        offset === right.start &&
+        (right.kind === "identifier" || right.kind === "quotedIdentifier")
+      ) {
         return right;
       }
       return undefined;
@@ -1850,10 +2022,7 @@ export function collectLocalBindingReferences(
   return out;
 }
 
-export function collectVisibleBindings(
-  scopes: readonly MScope[],
-  scopeId: number,
-): MBinding[] {
+export function collectVisibleBindings(scopes: readonly MScope[], scopeId: number): MBinding[] {
   const seen = new Set<string>();
   const out: MBinding[] = [];
   let curId: number | null = scopeId;

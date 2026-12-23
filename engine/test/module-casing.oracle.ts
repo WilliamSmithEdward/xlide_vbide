@@ -17,7 +17,10 @@ import {
     VBA_RUNTIME_OBJECTS,
     type VbaSymbol,
 } from '../../../xlide_vscode/src/analyzer';
-import { getExcelObjectModel, type HostObjectModel } from '../../../xlide_vscode/src/analyzer/host/excelObjectModel';
+import {
+    getExcelObjectModel,
+    type HostObjectModel,
+} from '../../../xlide_vscode/src/analyzer/host/excelObjectModel';
 import { getWordObjectModel } from '../../../xlide_vscode/src/analyzer/host/wordObjectModel';
 import { getPowerPointObjectModel } from '../../../xlide_vscode/src/analyzer/host/powerpointObjectModel';
 import { getAccessObjectModel } from '../../../xlide_vscode/src/analyzer/host/accessObjectModel';

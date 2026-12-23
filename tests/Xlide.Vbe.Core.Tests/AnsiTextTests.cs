@@ -39,10 +39,12 @@ public class AnsiTextTests
 
         // Every byte to a character and back, so an unedited file is carried through unchanged.
         var bytes = new byte[256];
+
         for (var at = 0; at < bytes.Length; at++)
         {
             bytes[at] = (byte)at;
         }
+
         Assert.Equal(bytes, fallback.GetBytes(fallback.GetString(bytes)));
     }
 }

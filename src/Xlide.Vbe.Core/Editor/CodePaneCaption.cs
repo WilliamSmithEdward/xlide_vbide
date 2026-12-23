@@ -29,6 +29,7 @@ public static class CodePaneCaption
         }
 
         var trimmed = caption.Trim();
+
         if (!trimmed.EndsWith(EnglishSuffix, StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -73,6 +74,7 @@ public static class CodePaneCaption
         }
 
         var fromSuffix = ComponentName(caption);
+
         if (fromSuffix is not null)
         {
             foreach (var component in openComponents)
@@ -95,6 +97,7 @@ public static class CodePaneCaption
         // matching docked VBE tool panes whose captions have no "(...)" code-pane suffix. Longest
         // first, so a component named "Sheet1" cannot claim a caption belonging to "Sheet10".
         var trimmed = caption.Trim();
+
         if (!trimmed.EndsWith(')'))
         {
             return null;
@@ -109,7 +112,10 @@ public static class CodePaneCaption
                 continue;
             }
 
-            var suffix = trimmed.AsSpan(component.Length).TrimStart();
+            var suffix = trimmed
+                .AsSpan(component.Length)
+                .TrimStart();
+
             if (suffix.Length < 3 || suffix[0] != '(' || suffix[^1] != ')')
             {
                 continue;

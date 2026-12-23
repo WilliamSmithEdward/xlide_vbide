@@ -12,25 +12,18 @@ namespace Xlide.Vbe.Core.Tests;
 public class ModuleTextTests
 {
     [Fact]
-    public void NothingIsTooLongInOrdinaryCode()
-    {
+    public void NothingIsTooLongInOrdinaryCode() =>
         Assert.Null(ModuleText.FirstLineTooLong("Option Explicit\r\n\r\nPublic Sub A()\r\nEnd Sub\r\n"));
-    }
 
     [Fact]
-    public void EmptyTextHasNoLineAtAll()
-    {
-        Assert.Null(ModuleText.FirstLineTooLong(string.Empty));
-    }
+    public void EmptyTextHasNoLineAtAll() => Assert.Null(ModuleText.FirstLineTooLong(string.Empty));
 
     [Theory]
     [InlineData(1)]
     [InlineData(1021)]
     [InlineData(1022)]
-    public void AWidthTheEditorHoldsIsNotReported(int width)
-    {
+    public void AWidthTheEditorHoldsIsNotReported(int width) =>
         Assert.Null(ModuleText.FirstLineTooLong(new string('a', width)));
-    }
 
     [Theory]
     [InlineData(1023)]
@@ -101,10 +94,7 @@ public class ModuleTextConversionTests
     private const string Body = "Option Explicit\n\nPublic Sub A()\nEnd Sub\n";
 
     [Fact]
-    public void AsciiCannotBeLost()
-    {
-        Assert.Null(ModuleText.FirstCharacterLost(Body, Body));
-    }
+    public void AsciiCannotBeLost() => Assert.Null(ModuleText.FirstCharacterLost(Body, Body));
 
     [Fact]
     public void NothingIsReportedWhenTheHostKeptItAll()
@@ -120,9 +110,7 @@ public class ModuleTextConversionTests
         // It completes parentheses and respells keywords, all of it ASCII. Comparing whole texts
         // would refuse a write over the editor's own tidying, which is why this asks about
         // presence rather than equality.
-        Assert.Null(ModuleText.FirstCharacterLost(
-            "public sub Grüße()\nEnd Sub",
-            "Public Sub Grüße()\r\nEnd Sub\r\n"));
+        Assert.Null(ModuleText.FirstCharacterLost("public sub Grüße()\nEnd Sub", "Public Sub Grüße()\r\nEnd Sub\r\n"));
     }
 
     [Theory]
@@ -169,7 +157,8 @@ public class ModuleTextConversionTests
     {
         var lost = ModuleText.FirstCharacterLost(
             "Option Explicit\n\n' ok\n' Проверка\n",
-            "Option Explicit\n\n' ok\n' ????????\n");
+            "Option Explicit\n\n' ok\n' ????????\n"
+        );
 
         Assert.NotNull(lost);
         Assert.Equal(4, lost.Value.Line);

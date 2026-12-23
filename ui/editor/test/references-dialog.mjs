@@ -35,7 +35,10 @@ try {
 
   assert.deepEqual(clampReferencesSize(900, 600, 1280, 800), { width: 900, height: 600 });
   assert.deepEqual(clampReferencesSize(2000, 1500, 1000, 700), { width: 976, height: 676 });
-  assert.deepEqual(clampReferencesSize(100, 100, 1000, 700), { width: REFERENCES_MIN_WIDTH, height: REFERENCES_MIN_HEIGHT });
+  assert.deepEqual(clampReferencesSize(100, 100, 1000, 700), {
+    width: REFERENCES_MIN_WIDTH,
+    height: REFERENCES_MIN_HEIGHT,
+  });
 
   console.log("references-dialog: 2/2 passed");
 } finally {

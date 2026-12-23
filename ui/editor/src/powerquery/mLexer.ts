@@ -77,11 +77,7 @@ function isDigit(ch: number): boolean {
 }
 
 function isHexDigit(ch: number): boolean {
-  return (
-    (ch >= 48 && ch <= 57) ||
-    (ch >= 65 && ch <= 70) ||
-    (ch >= 97 && ch <= 102)
-  );
+  return (ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 70) || (ch >= 97 && ch <= 102);
 }
 
 export function lexM(source: string): MLexResult {
@@ -299,7 +295,8 @@ export function lexM(source: string): MLexResult {
       advance();
       errors.push({
         code: "PQ005",
-        message: "Unexpected '#' (expected quoted identifier '#\"...\"' or intrinsic such as '#date').",
+        message:
+          "Unexpected '#' (expected quoted identifier '#\"...\"' or intrinsic such as '#date').",
         start,
         end: pos,
         startLine,
@@ -313,7 +310,11 @@ export function lexM(source: string): MLexResult {
 
     // Number literal (hex 0x... or decimal/float/exponent)
     if (isDigit(ch) || (ch === 46 && pos + 1 < len && isDigit(source.charCodeAt(pos + 1)))) {
-      if (ch === 48 && pos + 1 < len && (source.charCodeAt(pos + 1) === 120 || source.charCodeAt(pos + 1) === 88)) {
+      if (
+        ch === 48 &&
+        pos + 1 < len &&
+        (source.charCodeAt(pos + 1) === 120 || source.charCodeAt(pos + 1) === 88)
+      ) {
         advance();
         advance();
         let hexDigits = 0;
@@ -324,7 +325,8 @@ export function lexM(source: string): MLexResult {
         if (hexDigits === 0) {
           errors.push({
             code: "PQ005",
-            message: "Invalid hexadecimal number literal: expected at least one hex digit after '0x'.",
+            message:
+              "Invalid hexadecimal number literal: expected at least one hex digit after '0x'.",
             start,
             end: pos,
             startLine,
@@ -419,7 +421,11 @@ export function lexM(source: string): MLexResult {
       pushTok("operator", start, startLine, startCol);
       continue;
     }
-    if (ch === 60 && pos + 1 < len && (source.charCodeAt(pos + 1) === 62 || source.charCodeAt(pos + 1) === 61)) {
+    if (
+      ch === 60 &&
+      pos + 1 < len &&
+      (source.charCodeAt(pos + 1) === 62 || source.charCodeAt(pos + 1) === 61)
+    ) {
       advance();
       advance();
       pushTok("operator", start, startLine, startCol);
@@ -440,10 +446,14 @@ export function lexM(source: string): MLexResult {
 
     // Single-character punctuation
     if (
-      ch === 40 || ch === 41 || // ( )
-      ch === 91 || ch === 93 || // [ ]
-      ch === 123 || ch === 125 || // { }
-      ch === 44 || ch === 59 // , ;
+      ch === 40 ||
+      ch === 41 || // ( )
+      ch === 91 ||
+      ch === 93 || // [ ]
+      ch === 123 ||
+      ch === 125 || // { }
+      ch === 44 ||
+      ch === 59 // , ;
     ) {
       advance();
       pushTok("punct", start, startLine, startCol);
@@ -452,8 +462,17 @@ export function lexM(source: string): MLexResult {
 
     // Single-character operators
     if (
-      ch === 61 || ch === 43 || ch === 45 || ch === 42 || ch === 47 ||
-      ch === 38 || ch === 60 || ch === 62 || ch === 63 || ch === 64 || ch === 33
+      ch === 61 ||
+      ch === 43 ||
+      ch === 45 ||
+      ch === 42 ||
+      ch === 47 ||
+      ch === 38 ||
+      ch === 60 ||
+      ch === 62 ||
+      ch === 63 ||
+      ch === 64 ||
+      ch === 33
     ) {
       advance();
       pushTok("operator", start, startLine, startCol);

@@ -26,9 +26,7 @@ internal sealed class UpdateService : IDisposable
 {
     /// <summary>The feed is a few kilobytes; anything near this is not a release.</summary>
     private const int FeedLimit = 2 * 1024 * 1024;
-
     private const int BufferSize = 1 << 16;
-
     private readonly object _httpGate = new();
     private HttpClient? _http;
     private bool _disposed;
@@ -51,13 +49,14 @@ internal sealed class UpdateService : IDisposable
             AllowAutoRedirect = true,
             MaxAutomaticRedirections = 5,
             ConnectTimeout = TimeSpan.FromSeconds(15),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
         };
 
         // Deadlines are per call, below: a feed read is seconds and a download is minutes.
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(string.Create(CultureInfo.InvariantCulture,
-            $"xlide_vbide/{ProductVersion.Current}"));
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(
+            string.Create(CultureInfo.InvariantCulture, $"xlide_vbide/{ProductVersion.Current}")
+        );
         return client;
     }
 
@@ -75,7 +74,8 @@ internal sealed class UpdateService : IDisposable
 
         try
         {
-            using var response = await GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+            using var response = await GetHttpClient()
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
 
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
@@ -87,8 +87,12 @@ internal sealed class UpdateService : IDisposable
 
             if (!response.IsSuccessStatusCode)
             {
-                throw new UpdateException(string.Create(CultureInfo.InvariantCulture,
-                    $"the release feed answered {(int)response.StatusCode} {response.ReasonPhrase}"));
+                throw new UpdateException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"the release feed answered {(int)response.StatusCode} {response.ReasonPhrase}"
+                    )
+                );
             }
 
             if (response.Content.Headers.ContentLength is > FeedLimit)
@@ -96,11 +100,19 @@ internal sealed class UpdateService : IDisposable
                 throw new UpdateException("the release feed answered more than a release");
             }
 
-            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            await using var body = await response.Content
+                .ReadAsStreamAsync(deadline.Token)
+                .ConfigureAwait(false);
             using var text = new MemoryStream();
             var buffer = new byte[BufferSize];
             int read;
-            while ((read = await body.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) > 0)
+
+            while (
+                (read = await body
+                    .ReadAsync(buffer, deadline.Token)
+                    .ConfigureAwait(false))
+                > 0
+            )
             {
                 if (text.Length + read > FeedLimit)
                 {
@@ -112,14 +124,17 @@ internal sealed class UpdateService : IDisposable
 
             return System.Text.Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length);
         }
+
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
             throw new UpdateException("the release feed did not answer within 30 seconds");
         }
+
         catch (HttpRequestException ex)
         {
             throw new UpdateException($"the release feed could not be reached: {ex.Message.Trim()}");
         }
+
         catch (IOException ex)
         {
             throw new UpdateException($"the release feed could not be read: {ex.Message.Trim()}");
@@ -136,7 +151,8 @@ internal sealed class UpdateService : IDisposable
         Release release,
         string folder,
         Action<long> progress,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         ArgumentNullException.ThrowIfNull(release);
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
@@ -160,46 +176,78 @@ internal sealed class UpdateService : IDisposable
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, release.Installer.DownloadUrl);
-            using var response = await GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+            using var response = await GetHttpClient()
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
-                throw new UpdateException(string.Create(CultureInfo.InvariantCulture,
-                    $"the download answered {(int)response.StatusCode} {response.ReasonPhrase}"));
+                throw new UpdateException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"the download answered {(int)response.StatusCode} {response.ReasonPhrase}"
+                    )
+                );
             }
 
             if (response.Content.Headers.ContentLength is { } declared && declared != release.Installer.Size)
             {
-                throw new UpdateException(string.Create(CultureInfo.InvariantCulture,
-                    $"the download is {declared:N0} bytes where the release says {release.Installer.Size:N0}"));
+                throw new UpdateException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"the download is {declared:N0} bytes where the release says {release.Installer.Size:N0}"
+                    )
+                );
             }
 
-            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            await using var body = await response.Content
+                .ReadAsStreamAsync(deadline.Token)
+                .ConfigureAwait(false);
             string hex;
-            await using (var file = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, BufferSize, FileOptions.Asynchronous))
+
+            await using (var file = new FileStream(
+                partial,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                BufferSize,
+                FileOptions.Asynchronous
+            ))
             using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {
                 var buffer = new byte[BufferSize];
                 long received = 0;
                 int read;
-                while ((read = await body.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) > 0)
+
+                while (
+                    (read = await body
+                        .ReadAsync(buffer, deadline.Token)
+                        .ConfigureAwait(false))
+                    > 0
+                )
                 {
                     received += read;
+
                     if (received > release.Installer.Size)
                     {
                         throw new UpdateException("the download is longer than the release says");
                     }
 
                     hash.AppendData(buffer, 0, read);
-                    await file.WriteAsync(buffer.AsMemory(0, read), deadline.Token).ConfigureAwait(false);
+                    await file
+                        .WriteAsync(buffer.AsMemory(0, read), deadline.Token)
+                        .ConfigureAwait(false);
                     progress(received);
                 }
 
                 if (received != release.Installer.Size)
                 {
-                    throw new UpdateException(string.Create(CultureInfo.InvariantCulture,
-                        $"the download ended at {received:N0} of {release.Installer.Size:N0} bytes"));
+                    throw new UpdateException(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"the download ended at {received:N0} of {release.Installer.Size:N0} bytes"
+                        )
+                    );
                 }
 
                 hex = Convert.ToHexStringLower(hash.GetHashAndReset());
@@ -208,26 +256,31 @@ internal sealed class UpdateService : IDisposable
             if (!string.Equals(hex, release.Installer.Sha256, StringComparison.Ordinal))
             {
                 throw new UpdateException(
-                    "the download's SHA-256 does not match the digest the release published, so it was deleted");
+                    "the download's SHA-256 does not match the digest the release published, so it was deleted"
+                );
             }
 
             File.Move(partial, final, overwrite: true);
         }
+
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
             TryDelete(partial);
             throw new UpdateException("the download did not finish within 20 minutes");
         }
+
         catch (HttpRequestException ex)
         {
             TryDelete(partial);
             throw new UpdateException($"the download failed: {ex.Message.Trim()}");
         }
+
         catch (IOException ex)
         {
             TryDelete(partial);
             throw new UpdateException($"the download could not be written: {ex.Message.Trim()}");
         }
+
         catch
         {
             TryDelete(partial);
@@ -254,10 +307,11 @@ internal sealed class UpdateService : IDisposable
         var start = new ProcessStartInfo(path)
         {
             UseShellExecute = false,
-            WorkingDirectory = Path.GetDirectoryName(path) ?? string.Empty,
+            WorkingDirectory = Path.GetDirectoryName(path) ?? string.Empty
         };
 
         start.ArgumentList.Add("--close-hosts");
+
         if (reopen is { Length: > 0 })
         {
             start.ArgumentList.Add("--reopen");
@@ -282,10 +336,20 @@ internal sealed class UpdateService : IDisposable
                 return false;
             }
 
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous);
-            var hash = await SHA256.HashDataAsync(file, cancellation).ConfigureAwait(false);
+            await using var file = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                BufferSize,
+                FileOptions.Asynchronous
+            );
+            var hash = await SHA256
+                .HashDataAsync(file, cancellation)
+                .ConfigureAwait(false);
             return string.Equals(Convert.ToHexStringLower(hash), asset.Sha256, StringComparison.Ordinal);
         }
+
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
@@ -305,6 +369,7 @@ internal sealed class UpdateService : IDisposable
                 }
             }
         }
+
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // An old download left behind changes nothing about the one just verified.
@@ -317,6 +382,7 @@ internal sealed class UpdateService : IDisposable
         {
             File.Delete(path);
         }
+
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"update: {path} could not be removed ({ex.GetType().Name})");
@@ -326,6 +392,7 @@ internal sealed class UpdateService : IDisposable
     public void Dispose()
     {
         HttpClient? client;
+
         lock (_httpGate)
         {
             _disposed = true;

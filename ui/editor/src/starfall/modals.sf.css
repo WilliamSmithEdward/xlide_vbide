@@ -1,0 +1,408 @@
+// XLIDE Milestone 6: Modals, Popups & Floating Widgets (#513)
+// Shared DRY templates for modal backdrops, modal cards, confirmation alertdialogs,
+// modal headers/buttons/close controls, menu dropdowns, and the floating Find/Replace widget.
+
+// ---------------------------------------------------------------------------
+// 1. Modal Backdrop & Card (xl-modal-backdrop, xl-modal-card, xl-modal-close)
+// ---------------------------------------------------------------------------
+
+@macro xl-close-btn-rules() {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: $radius.md;
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+@template xl-modal-backdrop {
+  @block layout {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 20px;
+    box-sizing: border-box;
+    z-index: 95;
+  }
+
+  @block surface {
+    background: rgba(0, 0, 0, 0.35);
+  }
+}
+
+@template xl-modal-card {
+  @block layout {
+    box-sizing: border-box;
+    max-width: calc(100vw - 40px);
+    max-height: min(76vh, 100%);
+    @include xl-scroll-pane-rules();
+    font-size: 13px;
+
+    &[role="alertdialog"] {
+      box-sizing: border-box;
+      padding: 16px;
+    }
+
+    & .modal-head {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: $color.surface-2;
+    }
+
+    & .modal-title {
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    & .modal-detail {
+      margin-top: 6px;
+      opacity: 0.7;
+      font-size: 12px;
+    }
+
+    & .modal-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    & .modal-button {
+      @include xl-truncate-rules();
+      max-width: 100%;
+      border: 1px solid $color.button-border;
+      border-radius: $radius.sm;
+      background: $color.secondary;
+      color: $color.on-secondary;
+      font: inherit;
+      padding: 4px 12px;
+      cursor: pointer;
+    }
+
+    & .modal-button:hover {
+      background: $color.secondary-hover;
+    }
+
+    & .modal-button.primary {
+      border-color: $color.button-border;
+      background: $color.primary;
+      color: $color.on-primary;
+    }
+
+    & .modal-button.primary:hover {
+      background: $color.primary-hover;
+    }
+
+    & .modal-button.danger {
+      border-color: $color.button-border;
+      background: $color.error-border;
+      color: #ffffff;
+    }
+
+    & .modal-button.danger:hover {
+      background: color-mix(in srgb, $color.error-border 82%, black);
+    }
+
+    & .modal-button:focus-visible {
+      @include xl-focus-ring-outer-rules();
+    }
+
+    & .modal-button:disabled {
+      @include xl-disabled-rules();
+    }
+
+    & .modal-close {
+      @include xl-close-btn-rules();
+    }
+
+    & .modal-close:hover {
+      opacity: 1;
+      background: $color.toolbar-hover;
+    }
+
+    & .modal-close:focus-visible {
+      opacity: 1;
+      @include xl-focus-ring-inset-rules();
+    }
+
+    & select:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+
+    & select:focus-visible {
+      @include xl-focus-ring-rules();
+      border-color: $color.accent;
+    }
+  }
+
+  @block surface {
+    background: $color.surface-2;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.lg;
+    box-shadow: $shadow.modal;
+  }
+}
+
+@template xl-modal-close {
+  @block layout {
+    @include xl-close-btn-rules();
+
+    &:hover {
+      opacity: 1;
+      background: $color.toolbar-hover;
+    }
+
+    &:focus-visible {
+      opacity: 1;
+      @include xl-focus-ring-inset-rules();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Menu Dropdown & Context Menu Surface (xl-menu-dropdown)
+// ---------------------------------------------------------------------------
+
+@template xl-menu-dropdown {
+  @block layout {
+    position: fixed;
+    z-index: 110;
+    min-width: 200px;
+    max-width: 420px;
+    max-height: 75vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+
+  @block surface {
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+    border: 1px solid $color.menu-border;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Floating Find/Replace Search Widget (xl-search-widget)
+// ---------------------------------------------------------------------------
+
+@template xl-search-widget {
+  @block layout {
+    position: absolute;
+    top: 6px;
+    right: 24px;
+    z-index: 40;
+    box-sizing: border-box;
+    min-width: min(460px, calc(100% - 30px));
+    max-width: min(680px, calc(100% - 30px));
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px 6px;
+    font-size: 12px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    & select {
+      @include xl-truncate-rules();
+      max-width: 100%;
+      padding: 3px 8px;
+      border: 1px solid transparent;
+      border-radius: $radius.sm;
+      background: $color.input-bg;
+      color: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    & select option {
+      background: $color.menu-bg;
+      color: $color.menu-fg;
+    }
+
+    & select:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+
+    & select:focus-visible {
+      @include xl-focus-ring-rules();
+      border-color: $color.accent;
+    }
+  }
+
+  @block surface {
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.md;
+    background: $color.surface-2;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+
+  @slot head {
+    display: flex;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  @slot expand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.75;
+
+    &:hover {
+      background: $color.toolbar-hover;
+      opacity: 1;
+    }
+
+    & .codicon {
+      font-size: 14px;
+    }
+  }
+
+  @slot rows {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  @slot row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    & textarea {
+      flex: 1 1 auto;
+      min-width: 120px;
+      box-sizing: content-box;
+      padding: 3px 8px;
+      border: 1px solid transparent;
+      border-radius: $radius.sm;
+      background: $color.input-bg;
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      line-height: 16px;
+      resize: none;
+      white-space: pre;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+
+    & textarea:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+  }
+
+  @slot toggle {
+    padding: 3px 7px;
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    opacity: 0.7;
+
+    &[aria-pressed="true"] {
+      background: $color.option-active-bg;
+      opacity: 1;
+    }
+  }
+
+  @slot run {
+    @include xl-truncate-rules();
+    max-width: 100%;
+    padding: 3px 8px;
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+
+  @slot counter {
+    min-width: 58px;
+    text-align: right;
+    opacity: 0.7;
+    white-space: nowrap;
+  }
+
+  @slot icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.75;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    &:hover:not(:disabled) {
+      background: $color.toolbar-hover;
+      opacity: 1;
+    }
+
+    & .codicon {
+      font-size: 14px;
+    }
+  }
+
+  @slot results {
+    max-height: 40vh;
+    overflow-y: auto;
+    margin-top: 2px;
+    padding: 2px 0;
+    border-top: 1px solid $color.border-subtle;
+    font-size: 12px;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+}

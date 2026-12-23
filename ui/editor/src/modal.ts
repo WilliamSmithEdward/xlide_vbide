@@ -66,18 +66,22 @@ export function hasOpenModal(): boolean {
  * dialog rebuilds its whole plan table on refresh.
  */
 function focusRing(card: HTMLElement): HTMLElement[] {
-  return [...card.querySelectorAll<HTMLElement>(
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-  )].filter((one) => {
+  return [
+    ...card.querySelectorAll<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter((one) => {
     if (one.tabIndex < 0 || one.matches(":disabled")) {
       return false;
     }
     const style = getComputedStyle(one);
-    return (one.offsetParent !== null || style.position === "fixed") && style.visibility !== "hidden";
+    return (
+      (one.offsetParent !== null || style.position === "fixed") && style.visibility !== "hidden"
+    );
   });
 }
 
-var beforeOpenCallbacks: (() => void)[] | undefined;
+let beforeOpenCallbacks: (() => void)[] | undefined;
 
 /** Registers a hook invoked whenever a modal opens (for example, to dismiss an open menubar). */
 export function registerModalBeforeOpen(callback: () => void): void {
@@ -98,10 +102,12 @@ export function openModal(options: ModalOptions): OpenModal {
   const backdrop = document.createElement("div");
   backdrop.id = options.backdropId;
   backdrop.className = "modal-backdrop";
+  backdrop.dataset.sf = "xl-modal-backdrop";
 
   const card = document.createElement("div");
   card.id = options.cardId;
   card.className = "modal-card";
+  card.dataset.sf = "xl-modal-card";
   card.setAttribute("role", options.role ?? "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-label", options.label);
@@ -163,19 +169,22 @@ export function openModal(options: ModalOptions): OpenModal {
       // Escape first: a tooltip closes before the dialog behind it does. This listener is
       // captured on the document, so it runs BEFORE the control's own, and without standing
       // down here the control never saw the key - Escape on a Settings "i" closed Settings.
-      const opened = event.target instanceof Element
-        ? event.target.closest('[data-escape-first][aria-expanded="true"]')
-        : null;
+      const opened =
+        event.target instanceof Element
+          ? event.target.closest('[data-escape-first][aria-expanded="true"]')
+          : null;
       if (opened && card.contains(opened)) {
         return;
       }
 
       // A search/filter input with non-empty text clears itself on the first Escape before a
       // second Escape dismisses the modal.
-      if (event.target instanceof HTMLInputElement
-        && event.target.dataset.escapeClear !== undefined
-        && event.target.value.length > 0
-        && card.contains(event.target)) {
+      if (
+        event.target instanceof HTMLInputElement &&
+        event.target.dataset.escapeClear !== undefined &&
+        event.target.value.length > 0 &&
+        card.contains(event.target)
+      ) {
         return;
       }
 

@@ -40,7 +40,16 @@ export function setSystemColours(colours: SystemColour[]): void {
  * hues down seven lightnesses. Written as code rather than as sixty-four literals because a
  * hand-typed grid is a grid with a typo in it, and nothing here is anybody's brand palette.
  */
-const GREYS = ["#000000", "#404040", "#808080", "#a6a6a6", "#c0c0c0", "#d9d9d9", "#f0f0f0", "#ffffff"];
+const GREYS = [
+  "#000000",
+  "#404040",
+  "#808080",
+  "#a6a6a6",
+  "#c0c0c0",
+  "#d9d9d9",
+  "#f0f0f0",
+  "#ffffff",
+];
 const HUES = [0, 30, 60, 120, 180, 210, 270, 330];
 const LIGHTNESS = [22, 32, 42, 52, 62, 74, 86];
 
@@ -49,7 +58,9 @@ function hsl(hue: number, saturation: number, lightness: number): string {
   const channel = (n: number): string => {
     const k = (n + hue / 30) % 12;
     const value = lightness - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
-    return Math.round((value * 255) / 100).toString(16).padStart(2, "0");
+    return Math.round((value * 255) / 100)
+      .toString(16)
+      .padStart(2, "0");
   };
 
   return `#${channel(0)}${channel(8)}${channel(4)}`;
@@ -86,11 +97,11 @@ export function colourPickerState(): ColourPickerState | null {
   return open === null
     ? null
     : {
-      property: open.property,
-      value: open.value,
-      palette: open.root.querySelectorAll(".colour-swatch").length,
-      system: open.root.querySelectorAll(".colour-system-row").length,
-    };
+        property: open.property,
+        value: open.value,
+        palette: open.root.querySelectorAll(".colour-swatch").length,
+        system: open.root.querySelectorAll(".colour-system-row").length,
+      };
 }
 
 /** Picks by SPELLING - a `#rrggbb` from the palette or a system colour's name - through the same
@@ -102,8 +113,9 @@ export function pickColour(spelling: string): string | null {
   }
 
   const wanted = spelling.trim().toLowerCase();
-  const target = [...open.root.querySelectorAll<HTMLElement>(".colour-swatch, .colour-system-row")]
-    .find((one) => (one.dataset.value ?? "").toLowerCase() === wanted);
+  const target = [
+    ...open.root.querySelectorAll<HTMLElement>(".colour-swatch, .colour-system-row"),
+  ].find((one) => (one.dataset.value ?? "").toLowerCase() === wanted);
   if (!target) {
     return null;
   }
@@ -148,8 +160,11 @@ export function closeColourPicker(runAfterClose = true): void {
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (open && !open.root.contains(event.target as Node)
-    && !(event.target as HTMLElement)?.classList?.contains("prop-swatch")) {
+  if (
+    open &&
+    !open.root.contains(event.target as Node) &&
+    !(event.target as HTMLElement)?.classList?.contains("prop-swatch")
+  ) {
     closeColourPicker();
   }
 }
@@ -186,6 +201,7 @@ export function openColourPicker(options: {
 
   const root = document.createElement("div");
   root.className = "colour-picker";
+  root.dataset.sf = "xl-colour-picker";
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", `Color for ${options.property}`);
 
@@ -313,7 +329,10 @@ export function openColourPicker(options: {
   root.style.top = `${pos.top}px`;
 
   open = {
-    root, property: options.property, value: options.value, choose: options.onPick,
+    root,
+    property: options.property,
+    value: options.value,
+    choose: options.onPick,
     returnTo,
   };
   document.addEventListener("pointerdown", onPointerDown, true);
@@ -324,8 +343,9 @@ export function openColourPicker(options: {
   // Opened from the keyboard, the grid takes focus at whatever is currently set, so the arrows
   // start where the eye already is. Opened by a click, focus stays with the hand.
   if (options.focusFirst) {
-    const start = root.querySelector<HTMLElement>(".colour-swatch.current")
-      ?? root.querySelector<HTMLElement>(".colour-swatch");
+    const start =
+      root.querySelector<HTMLElement>(".colour-swatch.current") ??
+      root.querySelector<HTMLElement>(".colour-swatch");
     start?.focus();
   }
 
@@ -333,11 +353,16 @@ export function openColourPicker(options: {
   grid.addEventListener("keydown", (event) => {
     const cells = [...grid.querySelectorAll<HTMLElement>(".colour-swatch")];
     const at = cells.indexOf(document.activeElement as HTMLElement);
-    const step = event.key === "ArrowRight" ? 1
-      : event.key === "ArrowLeft" ? -1
-        : event.key === "ArrowDown" ? 8
-          : event.key === "ArrowUp" ? -8
-            : 0;
+    const step =
+      event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowLeft"
+          ? -1
+          : event.key === "ArrowDown"
+            ? 8
+            : event.key === "ArrowUp"
+              ? -8
+              : 0;
     if (step === 0 || at < 0) {
       return;
     }

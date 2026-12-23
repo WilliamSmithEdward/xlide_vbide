@@ -37,10 +37,23 @@
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
+import {
+  allFolders,
+  ancestorPaths,
+  buildFolderTree,
+  folderKey,
+  folderSegments,
+  type FolderNode,
+} from "./foldertree.js";
 import { memberGlyphElement, pqQueryGlyphClass, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
-import { buildWorkbookQueryHierarchy, loadTargetBadge, loadTargetLabel, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
+import {
+  buildWorkbookQueryHierarchy,
+  loadTargetBadge,
+  loadTargetLabel,
+  type PowerQueryItem,
+  type PowerQueryStore,
+} from "./powerquery/pqStore.js";
 
 export interface ExplorerPowerQueryHandlers {
   openCode(project: string, queryName: string, line?: number): void;
@@ -195,7 +208,18 @@ export interface ExplorerHandlers {
    * flag it sets is reset on the next pointerdown, not on a timer, so a drag ending outside
    * the tree cannot leave a click eaten later.
    */
-  dragRow(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragRow(
+    payload: {
+      module: string;
+      project?: string;
+      kind?: number;
+      line?: number;
+      member?: string;
+      face?: string;
+    },
+    start: PointerEvent,
+    became: () => void,
+  ): void;
   /** Dragging a project row out of the window exports a full reference map .txt (#494). */
   dragProject?: (project: string, start: PointerEvent, became: () => void) => void;
   /**
@@ -272,7 +296,12 @@ export class Explorer {
   private readonly collapsedFolders = new Set<string>();
 
   /** The procedure row wearing the caret's mark. See setCaret. */
-  private currentProcedure: { module: string; project: string | null; name: string; line: number } | null = null;
+  private currentProcedure: {
+    module: string;
+    project: string | null;
+    name: string;
+    line: number;
+  } | null = null;
 
   /** The tab strip above the tree, when the shell gave it one. */
   private readonly views: HTMLElement | null;
@@ -284,7 +313,8 @@ export class Explorer {
   private readonly collapsedPqGroups = new Set<string>();
   private readonly expandedPqQueries = new Set<string>();
   private activePqQuery: { project: string; name: string } | null = null;
-  private currentPqStep: { project: string; queryName: string; name: string; line: number } | null = null;
+  private currentPqStep: { project: string; queryName: string; name: string; line: number } | null =
+    null;
 
   /** The layout last drawn, so a settings echo that changed something else redraws nothing. */
   private drawnView: ExplorerView = currentSettings().explorerView;
@@ -355,7 +385,8 @@ export class Explorer {
       collapseBtn.className = "explorer-collapse-btn";
       collapseBtn.title = uiT("ui.vbide.explorer.collapseAll");
       collapseBtn.setAttribute("aria-label", uiT("ui.vbide.explorer.collapseAllAria"));
-      collapseBtn.innerHTML = '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
+      collapseBtn.innerHTML =
+        '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
       collapseBtn.addEventListener("click", () => this.collapseAll(true));
 
       topRow.append(tabs, this.sortControl(), collapseBtn);
@@ -406,7 +437,10 @@ export class Explorer {
       });
 
       views.replaceChildren(topRow, filterInput);
-      for (const [view, key] of [["tree", "ui.vbide.explorer.tabTree"], ["folders", "ui.vbide.explorer.tabFolders"]] as const) {
+      for (const [view, key] of [
+        ["tree", "ui.vbide.explorer.tabTree"],
+        ["folders", "ui.vbide.explorer.tabFolders"],
+      ] as const) {
         const tab = document.createElement("button");
         tab.type = "button";
         tab.className = "explorer-view";
@@ -421,7 +455,12 @@ export class Explorer {
         tabs.appendChild(tab);
       }
       tabs.addEventListener("keydown", (event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
+        if (
+          event.key !== "ArrowLeft" &&
+          event.key !== "ArrowRight" &&
+          event.key !== "Home" &&
+          event.key !== "End"
+        ) {
           return;
         }
         const buttons = [...tabs.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
@@ -433,11 +472,13 @@ export class Explorer {
           return;
         }
         event.preventDefault();
-        const nextIdx = event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? buttons.length - 1
-            : (currentIdx + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+        const nextIdx =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? buttons.length - 1
+              : (currentIdx + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) %
+                buttons.length;
         const target = buttons[nextIdx];
         if (target) {
           const nextView = target.dataset.view as "tree" | "folders" | undefined;
@@ -451,9 +492,11 @@ export class Explorer {
     }
 
     onSettingsApplied((settings) => {
-      if (settings.explorerView !== this.drawnView
-        || settings.explorerSort !== this.drawnSort
-        || settings.explorerPinPersonalToBottom !== this.drawnPinPersonal) {
+      if (
+        settings.explorerView !== this.drawnView ||
+        settings.explorerSort !== this.drawnSort ||
+        settings.explorerPinPersonalToBottom !== this.drawnPinPersonal
+      ) {
         this.drawnSort = settings.explorerSort;
         this.drawnPinPersonal = settings.explorerPinPersonalToBottom;
         if (this.sortSelect) {
@@ -490,9 +533,9 @@ export class Explorer {
 
       // Skip native scrollbar drags on this.root (which may not fire pointerup in WebView2).
       const onScrollbar =
-        event.target === this.root
-        || event.offsetX > this.root.clientWidth
-        || event.offsetY > this.root.clientHeight;
+        event.target === this.root ||
+        event.offsetX > this.root.clientWidth ||
+        event.offsetY > this.root.clientHeight;
       if (!onScrollbar) {
         this.pointerPressed = true;
         const pressToken = ++this.pointerPressToken;
@@ -524,7 +567,11 @@ export class Explorer {
       }
 
       const target = event.target as HTMLElement;
-      if (target.closest("[data-toggle], [data-add-project], [data-pq-root], [data-pq-group], [data-pq-toggle], [data-pq-modal], [data-pq-add]")) {
+      if (
+        target.closest(
+          "[data-toggle], [data-add-project], [data-pq-root], [data-pq-group], [data-pq-toggle], [data-pq-modal], [data-pq-add]",
+        )
+      ) {
         return;
       }
 
@@ -541,7 +588,9 @@ export class Explorer {
             face: "pq",
           },
           event,
-          () => { this.dragConsumedClick = true; },
+          () => {
+            this.dragConsumedClick = true;
+          },
         );
         return;
       }
@@ -555,7 +604,9 @@ export class Explorer {
             face: "pq",
           },
           event,
-          () => { this.dragConsumedClick = true; },
+          () => {
+            this.dragConsumedClick = true;
+          },
         );
         return;
       }
@@ -571,10 +622,10 @@ export class Explorer {
         ? { ...procedure, ...(spelled ? { member: spelled } : {}) }
         : component
           ? {
-            module: component,
-            ...(project ? { project } : {}),
-            ...(compKind !== undefined && Number.isFinite(compKind) ? { kind: compKind } : {}),
-          }
+              module: component,
+              ...(project ? { project } : {}),
+              ...(compKind !== undefined && Number.isFinite(compKind) ? { kind: compKind } : {}),
+            }
           : null;
 
       if (payload) {
@@ -623,7 +674,11 @@ export class Explorer {
         // Under the button rather than at the pointer, so the menu hangs off the control that
         // opened it however it was opened - including from the keyboard, where there is no pointer
         // and a click reports 0,0.
-        this.handlers.projectAdd(add.dataset.addProject, Math.round(box.left), Math.round(box.bottom));
+        this.handlers.projectAdd(
+          add.dataset.addProject,
+          Math.round(box.left),
+          Math.round(box.bottom),
+        );
         return;
       }
 
@@ -633,12 +688,19 @@ export class Explorer {
         this.pqHandlers?.newQuery(pqAdd.dataset.pqAdd);
         return;
       }
-      const pqModal = (event.target as HTMLElement).closest("[data-pq-modal]") as HTMLElement | null;
+      const pqModal = (event.target as HTMLElement).closest(
+        "[data-pq-modal]",
+      ) as HTMLElement | null;
       if (pqModal?.dataset.pqModal) {
-        this.pqHandlers?.openModal(pqModal.dataset.pqModal, pqModal.dataset.pqModalQuery || undefined);
+        this.pqHandlers?.openModal(
+          pqModal.dataset.pqModal,
+          pqModal.dataset.pqModalQuery || undefined,
+        );
         return;
       }
-      const pqToggle = (event.target as HTMLElement).closest("[data-pq-toggle]") as HTMLElement | null;
+      const pqToggle = (event.target as HTMLElement).closest(
+        "[data-pq-toggle]",
+      ) as HTMLElement | null;
       if (pqToggle?.dataset.pqToggle && pqToggle.dataset.pqProject) {
         const key = `${pqToggle.dataset.pqProject.toLowerCase()}\0${pqToggle.dataset.pqToggle.toLowerCase()}`;
         if (this.expandedPqQueries.has(key)) this.expandedPqQueries.delete(key);
@@ -649,10 +711,16 @@ export class Explorer {
       const pqStep = (event.target as HTMLElement).closest("[data-pq-step]") as HTMLElement | null;
       if (pqStep?.dataset.pqStep && pqStep.dataset.pqProject) {
         const line = Number(pqStep.dataset.pqStepLine ?? "1");
-        this.pqHandlers?.openCode(pqStep.dataset.pqProject, pqStep.dataset.pqStep, Number.isFinite(line) ? line : 1);
+        this.pqHandlers?.openCode(
+          pqStep.dataset.pqProject,
+          pqStep.dataset.pqStep,
+          Number.isFinite(line) ? line : 1,
+        );
         return;
       }
-      const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
+      const pqQuery = (event.target as HTMLElement).closest(
+        "[data-pq-query]",
+      ) as HTMLElement | null;
       if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
         const proj = pqQuery.dataset.pqProject;
         const name = pqQuery.dataset.pqQuery;
@@ -663,7 +731,9 @@ export class Explorer {
         this.pqHandlers?.openCode(proj, name);
         return;
       }
-      const pqGroup = (event.target as HTMLElement).closest("[data-pq-group]") as HTMLElement | null;
+      const pqGroup = (event.target as HTMLElement).closest(
+        "[data-pq-group]",
+      ) as HTMLElement | null;
       if (pqGroup?.dataset.pqGroup && pqGroup.dataset.pqProject) {
         const key = `${pqGroup.dataset.pqProject.toLowerCase()}\0${pqGroup.dataset.pqGroup}`;
         if (this.collapsedPqGroups.has(key)) this.collapsedPqGroups.delete(key);
@@ -682,9 +752,14 @@ export class Explorer {
 
       // Before the procedure test, because a designer row is not one and both are children of
       // the same component.
-      const designer = (event.target as HTMLElement).closest("[data-designer-module]") as HTMLElement | null;
+      const designer = (event.target as HTMLElement).closest(
+        "[data-designer-module]",
+      ) as HTMLElement | null;
       if (designer?.dataset.designerModule) {
-        this.handlers.openDesigner(designer.dataset.designerModule, designer.dataset.designerProject);
+        this.handlers.openDesigner(
+          designer.dataset.designerModule,
+          designer.dataset.designerProject,
+        );
         return;
       }
 
@@ -741,18 +816,24 @@ export class Explorer {
         return;
       }
 
-      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Home" ||
+        event.key === "End"
+      ) {
         const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
         const idx = items.indexOf(row);
         if (idx >= 0 && items.length > 0) {
           event.preventDefault();
-          const next = event.key === "Home"
-            ? items[0]
-            : event.key === "End"
-              ? items[items.length - 1]
-              : event.key === "ArrowDown"
-                ? items[Math.min(items.length - 1, idx + 1)]
-                : items[Math.max(0, idx - 1)];
+          const next =
+            event.key === "Home"
+              ? items[0]
+              : event.key === "End"
+                ? items[items.length - 1]
+                : event.key === "ArrowDown"
+                  ? items[Math.min(items.length - 1, idx + 1)]
+                  : items[Math.max(0, idx - 1)];
           next?.focus();
         }
         return;
@@ -769,7 +850,9 @@ export class Explorer {
           if (!(this.expandedProjects.get(project) ?? false)) {
             this.expandedProjects.set(project, true);
             this.render();
-            this.root.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)?.focus();
+            this.root
+              .querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)
+              ?.focus();
           } else {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
@@ -788,13 +871,20 @@ export class Explorer {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
             const next = items[idx + 1];
-            if (next && Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))) {
+            if (
+              next &&
+              Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))
+            ) {
               next.focus();
             }
           }
           return;
         }
-        if (row.classList.contains("tree-pq-group") && row.dataset.pqGroup && row.dataset.pqProject) {
+        if (
+          row.classList.contains("tree-pq-group") &&
+          row.dataset.pqGroup &&
+          row.dataset.pqProject
+        ) {
           event.preventDefault();
           const gid = row.dataset.pqGroup;
           const proj = row.dataset.pqProject;
@@ -802,20 +892,29 @@ export class Explorer {
           if (row.getAttribute("aria-expanded") !== "true") {
             this.collapsedPqGroups.delete(gKey);
             this.render(true);
-            this.root.querySelector<HTMLElement>(
-              `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
-            )?.focus();
+            this.root
+              .querySelector<HTMLElement>(
+                `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
+              )
+              ?.focus();
           } else {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
             const next = items[idx + 1];
-            if (next && Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))) {
+            if (
+              next &&
+              Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))
+            ) {
               next.focus();
             }
           }
           return;
         }
-        if (row.classList.contains("tree-pq-item") && row.dataset.pqQuery && row.dataset.pqProject) {
+        if (
+          row.classList.contains("tree-pq-item") &&
+          row.dataset.pqQuery &&
+          row.dataset.pqProject
+        ) {
           event.preventDefault();
           const qName = row.dataset.pqQuery;
           const proj = row.dataset.pqProject;
@@ -823,9 +922,11 @@ export class Explorer {
           if (row.getAttribute("aria-expanded") === "false") {
             this.expandedPqQueries.add(expandKey);
             this.render();
-            this.root.querySelector<HTMLElement>(
-              `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
-            )?.focus();
+            this.root
+              .querySelector<HTMLElement>(
+                `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+              )
+              ?.focus();
           } else if (row.getAttribute("aria-expanded") === "true") {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
@@ -833,13 +934,20 @@ export class Explorer {
           }
           return;
         }
-        if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
+        if (
+          row.classList.contains("tree-folder") &&
+          row.dataset.folder !== undefined &&
+          row.dataset.folderProject
+        ) {
           event.preventDefault();
           const { folder, folderProject } = row.dataset;
           if (row.getAttribute("aria-expanded") !== "true") {
             this.toggleFolder(folderProject, folder);
-            this.root.querySelector<HTMLElement>(
-              `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`)?.focus();
+            this.root
+              .querySelector<HTMLElement>(
+                `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`,
+              )
+              ?.focus();
           } else {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
@@ -854,8 +962,9 @@ export class Explorer {
           if (row.getAttribute("aria-expanded") !== "true") {
             this.toggleModule(compName, proj);
             const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
-            this.root.querySelector<HTMLElement>(
-              `[data-component="${CSS.escape(compName)}"]${projSel}`)?.focus();
+            this.root
+              .querySelector<HTMLElement>(`[data-component="${CSS.escape(compName)}"]${projSel}`)
+              ?.focus();
           } else {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
@@ -873,7 +982,9 @@ export class Explorer {
             const project = row.dataset.project;
             this.expandedProjects.set(project, false);
             this.render();
-            this.root.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)?.focus();
+            this.root
+              .querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)
+              ?.focus();
           }
           return;
         }
@@ -889,16 +1000,22 @@ export class Explorer {
           }
           return;
         }
-        if (row.classList.contains("tree-pq-group") && row.dataset.pqGroup && row.dataset.pqProject) {
+        if (
+          row.classList.contains("tree-pq-group") &&
+          row.dataset.pqGroup &&
+          row.dataset.pqProject
+        ) {
           event.preventDefault();
           const gid = row.dataset.pqGroup;
           const proj = row.dataset.pqProject;
           if (row.getAttribute("aria-expanded") === "true") {
             this.collapsedPqGroups.add(`${proj.toLowerCase()}\0${gid}`);
             this.render(true);
-            this.root.querySelector<HTMLElement>(
-              `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
-            )?.focus();
+            this.root
+              .querySelector<HTMLElement>(
+                `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
+              )
+              ?.focus();
           } else {
             this.previousAncestorTreeItem(row)?.focus();
           }
@@ -908,34 +1025,49 @@ export class Explorer {
           event.preventDefault();
           const qName = row.dataset.pqStep;
           const proj = row.dataset.pqProject;
-          this.root.querySelector<HTMLElement>(
-            `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
-          )?.focus();
+          this.root
+            .querySelector<HTMLElement>(
+              `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+            )
+            ?.focus();
           return;
         }
-        if (row.classList.contains("tree-pq-item") && row.dataset.pqQuery && row.dataset.pqProject) {
+        if (
+          row.classList.contains("tree-pq-item") &&
+          row.dataset.pqQuery &&
+          row.dataset.pqProject
+        ) {
           event.preventDefault();
           const qName = row.dataset.pqQuery;
           const proj = row.dataset.pqProject;
           if (row.getAttribute("aria-expanded") === "true") {
             this.expandedPqQueries.delete(`${proj.toLowerCase()}\0${qName.toLowerCase()}`);
             this.render();
-            this.root.querySelector<HTMLElement>(
-              `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
-            )?.focus();
+            this.root
+              .querySelector<HTMLElement>(
+                `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+              )
+              ?.focus();
           } else {
             const parent = this.previousAncestorTreeItem(row);
             parent?.focus();
           }
           return;
         }
-        if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
+        if (
+          row.classList.contains("tree-folder") &&
+          row.dataset.folder !== undefined &&
+          row.dataset.folderProject
+        ) {
           event.preventDefault();
           const { folder, folderProject } = row.dataset;
           if (row.getAttribute("aria-expanded") === "true") {
             this.toggleFolder(folderProject, folder);
-            this.root.querySelector<HTMLElement>(
-              `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`)?.focus();
+            this.root
+              .querySelector<HTMLElement>(
+                `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`,
+              )
+              ?.focus();
           } else {
             this.previousAncestorTreeItem(row)?.focus();
           }
@@ -946,8 +1078,9 @@ export class Explorer {
           event.preventDefault();
           const proj = row.dataset.procProject ?? row.dataset.designerProject;
           const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
-          this.root.querySelector<HTMLElement>(
-            `[data-component="${CSS.escape(parentMod)}"]${projSel}`)?.focus();
+          this.root
+            .querySelector<HTMLElement>(`[data-component="${CSS.escape(parentMod)}"]${projSel}`)
+            ?.focus();
           return;
         }
         const compName = row.dataset.component;
@@ -957,8 +1090,9 @@ export class Explorer {
             const proj = row.dataset.inProject;
             this.toggleModule(compName, proj);
             const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
-            this.root.querySelector<HTMLElement>(
-              `[data-component="${CSS.escape(compName)}"]${projSel}`)?.focus();
+            this.root
+              .querySelector<HTMLElement>(`[data-component="${CSS.escape(compName)}"]${projSel}`)
+              ?.focus();
           } else {
             this.previousAncestorTreeItem(row)?.focus();
           }
@@ -984,7 +1118,9 @@ export class Explorer {
         return;
       }
 
-      if ((event.target as HTMLElement).closest("[data-add-project], [data-pq-modal], [data-pq-add]")) {
+      if (
+        (event.target as HTMLElement).closest("[data-add-project], [data-pq-modal], [data-pq-add]")
+      ) {
         return;
       }
 
@@ -1007,9 +1143,11 @@ export class Explorer {
         if (this.collapsedPqGroups.has(gKey)) this.collapsedPqGroups.delete(gKey);
         else this.collapsedPqGroups.add(gKey);
         this.render();
-        this.root.querySelector<HTMLElement>(
-          `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
-        )?.focus();
+        this.root
+          .querySelector<HTMLElement>(
+            `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
+          )
+          ?.focus();
         return;
       }
 
@@ -1022,9 +1160,11 @@ export class Explorer {
           if (this.expandedPqQueries.has(expandKey)) this.expandedPqQueries.delete(expandKey);
           else this.expandedPqQueries.add(expandKey);
           this.render();
-          this.root.querySelector<HTMLElement>(
-            `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
-          )?.focus();
+          this.root
+            .querySelector<HTMLElement>(
+              `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+            )
+            ?.focus();
         } else {
           this.pqHandlers?.openCode(proj, qName);
         }
@@ -1043,17 +1183,26 @@ export class Explorer {
 
         // The rebuild threw away the element the keyboard was on, and focus went to the body with
         // it: the next Tab would start from the top of the page rather than from the tree.
-        (this.root.querySelector(`[data-project="${CSS.escape(project)}"]`) as HTMLElement | null)?.focus();
+        (
+          this.root.querySelector(`[data-project="${CSS.escape(project)}"]`) as HTMLElement | null
+        )?.focus();
         return;
       }
 
       // A folder row is a treeitem the same way, and keeps the keyboard the same way.
-      if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
+      if (
+        row.classList.contains("tree-folder") &&
+        row.dataset.folder !== undefined &&
+        row.dataset.folderProject
+      ) {
         event.preventDefault();
         const { folder, folderProject } = row.dataset;
         this.toggleFolder(folderProject, folder);
-        (this.root.querySelector(
-          `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`) as HTMLElement | null)?.focus();
+        (
+          this.root.querySelector(
+            `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`,
+          ) as HTMLElement | null
+        )?.focus();
       }
     });
 
@@ -1066,10 +1215,17 @@ export class Explorer {
         return;
       }
 
-      const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
+      const pqQuery = (event.target as HTMLElement).closest(
+        "[data-pq-query]",
+      ) as HTMLElement | null;
       if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
         event.preventDefault();
-        this.pqHandlers?.queryContext(pqQuery.dataset.pqProject, pqQuery.dataset.pqQuery, event.clientX, event.clientY);
+        this.pqHandlers?.queryContext(
+          pqQuery.dataset.pqProject,
+          pqQuery.dataset.pqQuery,
+          event.clientX,
+          event.clientY,
+        );
         return;
       }
       const pqRoot = (event.target as HTMLElement).closest("[data-pq-root]") as HTMLElement | null;
@@ -1091,7 +1247,8 @@ export class Explorer {
           Number(item.dataset.kind ?? "0"),
           event.clientX,
           event.clientY,
-          item.dataset.inProject);
+          item.dataset.inProject,
+        );
         return;
       }
 
@@ -1109,28 +1266,35 @@ export class Explorer {
    * Highlights the destination project header row when dragging an exportable component over
    * another open, unlocked project in the Explorer (#493). Returns the target project name or null.
    */
-  highlightProjectDropTarget(clientX: number, clientY: number, sourceProject: string | null): string | null {
+  highlightProjectDropTarget(
+    clientX: number,
+    clientY: number,
+    sourceProject: string | null,
+  ): string | null {
     const stack = document.elementsFromPoint(clientX, clientY);
     let targetProject: string | null = null;
     for (const el of stack) {
       if (!(el instanceof HTMLElement) || !this.root.contains(el)) {
         continue;
       }
-      const proj = el.dataset.project
-        ?? el.dataset.inProject
-        ?? el.dataset.folderProject
-        ?? el.dataset.pqProject
-        ?? el.dataset.pqRoot
-        ?? null;
+      const proj =
+        el.dataset.project ??
+        el.dataset.inProject ??
+        el.dataset.folderProject ??
+        el.dataset.pqProject ??
+        el.dataset.pqRoot ??
+        null;
       if (proj) {
         targetProject = proj;
         break;
       }
     }
 
-    if (!targetProject
-      || (sourceProject !== null && targetProject.toLowerCase() === sourceProject.toLowerCase())
-      || this.isProjectLocked(targetProject)) {
+    if (
+      !targetProject ||
+      (sourceProject !== null && targetProject.toLowerCase() === sourceProject.toLowerCase()) ||
+      this.isProjectLocked(targetProject)
+    ) {
       this.clearProjectDropTarget();
       return null;
     }
@@ -1153,9 +1317,7 @@ export class Explorer {
 
   /** Names of all currently open unlocked projects in display order (#494). */
   unlockedProjects(): string[] {
-    return this.projects
-      .filter((p) => !p.locked)
-      .map((p) => p.name);
+    return this.projects.filter((p) => !p.locked).map((p) => p.name);
   }
 
   /** Clears any active inter-project drop highlight in the Explorer (#493). */
@@ -1240,8 +1402,11 @@ export class Explorer {
       }
     }
 
-    const names = new Set(projects.flatMap((project) =>
-      project.components.map((component) => problemCountKey(project.name, component.name))));
+    const names = new Set(
+      projects.flatMap((project) =>
+        project.components.map((component) => problemCountKey(project.name, component.name)),
+      ),
+    );
     for (const known of [...this.outlines.keys()]) {
       if (!names.has(known)) {
         this.outlines.delete(known);
@@ -1260,10 +1425,15 @@ export class Explorer {
     if (this.selected !== null) {
       const owner = this.ownerOf(this.selected, this.selectedProject ?? undefined);
       if (!owner || !names.has(problemCountKey(owner.name, this.selected))) {
-        const activeOwner = this.active !== null
-          ? this.ownerOf(this.active, this.activeProject ?? undefined)
-          : undefined;
-        if (this.active !== null && activeOwner && names.has(problemCountKey(activeOwner.name, this.active))) {
+        const activeOwner =
+          this.active !== null
+            ? this.ownerOf(this.active, this.activeProject ?? undefined)
+            : undefined;
+        if (
+          this.active !== null &&
+          activeOwner &&
+          names.has(problemCountKey(activeOwner.name, this.active))
+        ) {
           this.selected = this.active;
           this.selectedProject = this.activeProject;
         } else {
@@ -1304,7 +1474,9 @@ export class Explorer {
     const lower = name.toLowerCase();
     return project
       ? this.projects.find((one) => one.name.toLowerCase() === project.toLowerCase())
-      : this.projects.find((one) => one.components.some((component) => component.name.toLowerCase() === lower));
+      : this.projects.find((one) =>
+          one.components.some((component) => component.name.toLowerCase() === lower),
+        );
   }
 
   /** The last projects payload applied, so an identical republish is a no-op. */
@@ -1383,8 +1555,9 @@ export class Explorer {
   setProblemCounts(counts: Map<string, number>): void {
     // Identical counts arrive constantly and must change nothing: neither a redraw of a large
     // unfolded list, nor a re-parse of its module.
-    const same = counts.size === this.problemCounts.size
-      && [...counts].every(([name, count]) => this.problemCounts.get(name) === count);
+    const same =
+      counts.size === this.problemCounts.size &&
+      [...counts].every(([name, count]) => this.problemCounts.get(name) === count);
     if (same) {
       return;
     }
@@ -1498,14 +1671,17 @@ export class Explorer {
 
     const soleProject = this.projects.length <= 1;
 
-    const hasOpenPq = this.expandedPqQueries.size > 0
-      || this.expandedPqSections.size > 0;
+    const hasOpenPq = this.expandedPqQueries.size > 0 || this.expandedPqSections.size > 0;
 
-    const wasUnfolded = this.expandedModule !== null
-      || hasOpenPq
-      || (!soleProject && [...this.expandedProjects.values()].some((open) => open))
-      || this.projects.some((project) =>
-        allFolders(this.folderTreeOf(project)).some((folder) => this.isFolderExpanded(project.name, folder.path)));
+    const wasUnfolded =
+      this.expandedModule !== null ||
+      hasOpenPq ||
+      (!soleProject && [...this.expandedProjects.values()].some((open) => open)) ||
+      this.projects.some((project) =>
+        allFolders(this.folderTreeOf(project)).some((folder) =>
+          this.isFolderExpanded(project.name, folder.path),
+        ),
+      );
 
     if (!wasUnfolded) {
       return;
@@ -1559,10 +1735,13 @@ export class Explorer {
       selected: this.selected,
       active: this.active,
       attentionProject: this.attentionProject,
-      unfolded: this.expandedModule === null ? null : {
-        module: this.expandedModule,
-        project: this.unfoldedProject(),
-      },
+      unfolded:
+        this.expandedModule === null
+          ? null
+          : {
+              module: this.expandedModule,
+              project: this.unfoldedProject(),
+            },
       follows: currentSettings().treeFollowsEditor,
       view: currentSettings().explorerView,
       sort: currentSettings().explorerSort,
@@ -1570,7 +1749,7 @@ export class Explorer {
       projects: this.projects.map((project) => ({
         name: project.name,
         locked: project.locked === true,
-      ignored: project.ignored === true,
+        ignored: project.ignored === true,
         expanded: !project.locked && (this.expandedProjects.get(project.name) ?? false),
         folders: allFolders(this.folderTreeOf(project)).map((folder) => ({
           path: folder.path,
@@ -1583,24 +1762,29 @@ export class Explorer {
           folder: component.folder ?? null,
           problems: this.problemCounts.get(problemCountKey(project.name, component.name)) ?? 0,
           unfolded: this.isUnfolded(component.name, project.name),
-          procedures: (this.outlines.get(problemCountKey(project.name, component.name)) ?? []).map((one) => ({ ...one })),
+          procedures: (this.outlines.get(problemCountKey(project.name, component.name)) ?? []).map(
+            (one) => ({ ...one }),
+          ),
         })),
       })),
       ...(this.pqStore
         ? {
-          powerQuery: {
-            supported: this.pqStore.isSupported(),
-            activeQuery: this.activePqQuery ? { ...this.activePqQuery } : null,
-            currentStep: this.currentPqStep ? { ...this.currentPqStep } : null,
-            workbooks: this.pqStore.getSnapshot().workbooks.map((wb) => ({
-              project: wb.display,
-              queries: wb.queries.length,
-              expanded: this.expandedPqSections.has(wb.display.toLowerCase()),
-              dirty: wb.queries.filter((q) => this.pqStore!.isDirty(wb.display, q.name)).length,
-              problems: wb.queries.reduce((sum, q) => sum + this.pqStore!.getDiagnostics(wb.display, q.name).length, 0),
-            })),
-          },
-        }
+            powerQuery: {
+              supported: this.pqStore.isSupported(),
+              activeQuery: this.activePqQuery ? { ...this.activePqQuery } : null,
+              currentStep: this.currentPqStep ? { ...this.currentPqStep } : null,
+              workbooks: this.pqStore.getSnapshot().workbooks.map((wb) => ({
+                project: wb.display,
+                queries: wb.queries.length,
+                expanded: this.expandedPqSections.has(wb.display.toLowerCase()),
+                dirty: wb.queries.filter((q) => this.pqStore!.isDirty(wb.display, q.name)).length,
+                problems: wb.queries.reduce(
+                  (sum, q) => sum + this.pqStore!.getDiagnostics(wb.display, q.name).length,
+                  0,
+                ),
+              })),
+            },
+          }
         : {}),
     };
   }
@@ -1608,7 +1792,12 @@ export class Explorer {
   /** Opens or shuts a folder the way its row does. False when no such folder is drawn. */
   setFolderExpanded(named: string, path: string, open: boolean): boolean {
     const project = this.projects.find((one) => one.name === named);
-    if (!project || !allFolders(this.folderTreeOf(project)).some((folder) => folderKey(folder.path) === folderKey(path))) {
+    if (
+      !project ||
+      !allFolders(this.folderTreeOf(project)).some(
+        (folder) => folderKey(folder.path) === folderKey(path),
+      )
+    ) {
       return false;
     }
 
@@ -1629,14 +1818,22 @@ export class Explorer {
    * the line only picks between rows of one name, which is what a property's Get and Let are.
    * Null clears the mark - the caret left every procedure, or the editor is empty.
    */
-  setCaret(module: string | null, project: string | null, line: number, procedure: string | null): void {
-    const next = module !== null && procedure !== null ? { module, project, name: procedure, line } : null;
-    const same = (this.currentProcedure === null && next === null)
-      || (this.currentProcedure !== null && next !== null
-        && this.currentProcedure.module === next.module
-        && this.currentProcedure.project === next.project
-        && this.currentProcedure.name === next.name
-        && this.markedRow(this.currentProcedure) === this.markedRow(next));
+  setCaret(
+    module: string | null,
+    project: string | null,
+    line: number,
+    procedure: string | null,
+  ): void {
+    const next =
+      module !== null && procedure !== null ? { module, project, name: procedure, line } : null;
+    const same =
+      (this.currentProcedure === null && next === null) ||
+      (this.currentProcedure !== null &&
+        next !== null &&
+        this.currentProcedure.module === next.module &&
+        this.currentProcedure.project === next.project &&
+        this.currentProcedure.name === next.name &&
+        this.markedRow(this.currentProcedure) === this.markedRow(next));
     this.currentProcedure = next;
     if (!same && !this.moveMark(next)) {
       this.render();
@@ -1655,13 +1852,19 @@ export class Explorer {
    * False when the module's rows are drawn and none of them is the one, which the render that
    * follows settles the way it always did.
    */
-  private moveMark(next: { module: string; project: string | null; name: string; line: number } | null): boolean {
+  private moveMark(
+    next: { module: string; project: string | null; name: string; line: number } | null,
+  ): boolean {
     const line = next === null ? null : this.markedRow(next);
     let target: HTMLElement | null = null;
     if (next !== null && line !== null) {
-      for (const row of this.root.querySelectorAll<HTMLElement>(`.tree-proc[data-proc-line="${line}"]`)) {
-        if (row.dataset.procModule === next.module
-          && (next.project === null || row.dataset.procProject === next.project)) {
+      for (const row of this.root.querySelectorAll<HTMLElement>(
+        `.tree-proc[data-proc-line="${line}"]`,
+      )) {
+        if (
+          row.dataset.procModule === next.module &&
+          (next.project === null || row.dataset.procProject === next.project)
+        ) {
           target = row;
           break;
         }
@@ -1672,9 +1875,10 @@ export class Explorer {
       // collapsed ancestor or a same-named module in another project does not trigger a full tree
       // rebuild on every caret move.
       if (target === null && this.expandedModule === next.module) {
-        const selector = next.project !== null
-          ? `.tree-proc[data-proc-module="${CSS.escape(next.module)}"][data-proc-project="${CSS.escape(next.project)}"]`
-          : `.tree-proc[data-proc-module="${CSS.escape(next.module)}"]`;
+        const selector =
+          next.project !== null
+            ? `.tree-proc[data-proc-module="${CSS.escape(next.module)}"][data-proc-project="${CSS.escape(next.project)}"]`
+            : `.tree-proc[data-proc-module="${CSS.escape(next.module)}"]`;
         if (this.root.querySelector(selector) !== null) {
           return false;
         }
@@ -1700,9 +1904,17 @@ export class Explorer {
   }
 
   /** The line of the outline row the mark sits on, resolved the same way the render resolves it. */
-  private markedRow(current: { module: string; project: string | null; name: string; line: number }): number | null {
-    const rows = (this.outlines.get(problemCountKey(current.project ?? this.unfoldedProject(), current.module)) ?? [])
-      .filter((one) => one.name === current.name);
+  private markedRow(current: {
+    module: string;
+    project: string | null;
+    name: string;
+    line: number;
+  }): number | null {
+    const rows = (
+      this.outlines.get(
+        problemCountKey(current.project ?? this.unfoldedProject(), current.module),
+      ) ?? []
+    ).filter((one) => one.name === current.name);
     if (rows.length === 0) {
       return null;
     }
@@ -1732,7 +1944,9 @@ export class Explorer {
   /** The folder path a component belongs to in Folders view: its '@Folder annotation when the
    * project uses annotations, or its component-kind folder otherwise. */
   private effectiveFolder(project: ExplorerProject, component: ExplorerComponent): string | null {
-    return this.hasExplicitFolders(project) ? (component.folder ?? null) : kindFolderName(component.kind);
+    return this.hasExplicitFolders(project)
+      ? (component.folder ?? null)
+      : kindFolderName(component.kind);
   }
 
   /** The project's modules arranged into folders, respecting the active sort order. Projects with
@@ -1755,12 +1969,18 @@ export class Explorer {
       tree = buildFolderTree(project.components, order);
     } else {
       tree = buildFolderTree(
-        project.components.map((component) => ({ ...component, folder: kindFolderName(component.kind) })),
+        project.components.map((component) => ({
+          ...component,
+          folder: kindFolderName(component.kind),
+        })),
         order,
       );
       if (sort !== "name") {
-        tree.folders.sort((a, b) => kindFolderOrder(a.name) - kindFolderOrder(b.name)
-          || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+        tree.folders.sort(
+          (a, b) =>
+            kindFolderOrder(a.name) - kindFolderOrder(b.name) ||
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+        );
       }
     }
 
@@ -1825,13 +2045,19 @@ export class Explorer {
     }
 
     const name = this.expandedModule;
-    return this.projects.find((project) =>
-      project.components.some((component) => component.name.toLowerCase() === name.toLowerCase()))?.name ?? null;
+    return (
+      this.projects.find((project) =>
+        project.components.some((component) => component.name.toLowerCase() === name.toLowerCase()),
+      )?.name ?? null
+    );
   }
 
   /** Whether this project's copy of the module is the one unfolded. */
   private isUnfolded(module: string, project: string): boolean {
-    if (this.expandedModule === null || this.expandedModule.toLowerCase() !== module.toLowerCase()) {
+    if (
+      this.expandedModule === null ||
+      this.expandedModule.toLowerCase() !== module.toLowerCase()
+    ) {
       return false;
     }
     const unfolded = this.unfoldedProject();
@@ -1881,7 +2107,7 @@ export class Explorer {
     try {
       // Asked of one project and filed under it: two workbooks can each hold a module of this
       // name, and an answer filed by the name alone listed one's procedures under the other.
-      const procedures = await this.handlers.outline(module, (asked ?? owner) ?? undefined);
+      const procedures = await this.handlers.outline(module, asked ?? owner ?? undefined);
       if (
         this.expandedModule !== null &&
         this.expandedModule.toLowerCase() === module.toLowerCase() &&
@@ -1904,11 +2130,19 @@ export class Explorer {
     }
   }
 
-  private applyOutline(module: string, project: string | null, procedures: ExplorerProcedure[] | null): void {
+  private applyOutline(
+    module: string,
+    project: string | null,
+    procedures: ExplorerProcedure[] | null,
+  ): void {
     // No answer is not an answer: a timeout or a host failure says nothing about the module,
     // and what is already unfolded stays. Only a real answer may replace it - including a real
     // empty one, which is a module whose procedures were genuinely deleted.
-    if (procedures === null || this.expandedModule === null || this.expandedModule.toLowerCase() !== module.toLowerCase()) {
+    if (
+      procedures === null ||
+      this.expandedModule === null ||
+      this.expandedModule.toLowerCase() !== module.toLowerCase()
+    ) {
       return;
     }
 
@@ -1916,12 +2150,18 @@ export class Explorer {
     // of them confirm what is already on screen.
     const key = problemCountKey(project, module);
     const known = this.outlines.get(key);
-    if (known && known.length === procedures.length
-      && known.every((procedure, i) => procedure.name === procedures[i]?.name
-        && procedure.kind === procedures[i]?.kind
-        && procedure.line === procedures[i]?.line
-        && procedure.visibility === procedures[i]?.visibility
-        && procedure.detail === procedures[i]?.detail)) {
+    if (
+      known &&
+      known.length === procedures.length &&
+      known.every(
+        (procedure, i) =>
+          procedure.name === procedures[i]?.name &&
+          procedure.kind === procedures[i]?.kind &&
+          procedure.line === procedures[i]?.line &&
+          procedure.visibility === procedures[i]?.visibility &&
+          procedure.detail === procedures[i]?.detail,
+      )
+    ) {
       return;
     }
 
@@ -1940,9 +2180,10 @@ export class Explorer {
 
     // Rebuilding the rows resets the scroll and drops keyboard focus; capture both first.
     const scrollTop = this.root.scrollTop;
-    const focused = document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement)
-      ? document.activeElement.closest<HTMLElement>('[role="treeitem"]')
-      : null;
+    const focused =
+      document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement)
+        ? document.activeElement.closest<HTMLElement>('[role="treeitem"]')
+        : null;
     const focusSelector = focused ? this.selectorForTreeItem(focused) : null;
 
     // Built off the page and put in at once: a row appended to the live tree is a row the
@@ -1954,25 +2195,36 @@ export class Explorer {
 
     const needle = this.filterText;
     let matchedAny = false;
-    const orderedProjects = orderExplorerProjects(this.projects, currentSettings().explorerPinPersonalToBottom);
+    const orderedProjects = orderExplorerProjects(
+      this.projects,
+      currentSettings().explorerPinPersonalToBottom,
+    );
     for (const project of orderedProjects) {
       if (needle.length > 0) {
         if (project.locked) {
           continue;
         }
-        const matching = project.components.filter((c) =>
-          c.name.toLowerCase().includes(needle)
-          || (c.caption ?? "").toLowerCase().includes(needle)
-          || (c.folder ?? "").toLowerCase().includes(needle));
-        const pqWb = this.pqStore?.isSupported() ? this.pqStore.findWorkbook(project.name) : undefined;
-        const pqGroupNames = pqWb ? new Map(pqWb.groups.map((g) => [g.id, g.name.toLowerCase()])) : null;
+        const matching = project.components.filter(
+          (c) =>
+            c.name.toLowerCase().includes(needle) ||
+            (c.caption ?? "").toLowerCase().includes(needle) ||
+            (c.folder ?? "").toLowerCase().includes(needle),
+        );
+        const pqWb = this.pqStore?.isSupported()
+          ? this.pqStore.findWorkbook(project.name)
+          : undefined;
+        const pqGroupNames = pqWb
+          ? new Map(pqWb.groups.map((g) => [g.id, g.name.toLowerCase()]))
+          : null;
         const matchingPq = pqWb
-          ? pqWb.queries.filter((q) =>
-              q.name.toLowerCase().includes(needle)
-              || q.description.toLowerCase().includes(needle)
-              || (q.groupId ? (pqGroupNames?.get(q.groupId)?.includes(needle) ?? false) : false)
-              || loadTargetLabel(q.connection).toLowerCase().includes(needle)
-              || loadTargetBadge(q.connection).toLowerCase().includes(needle))
+          ? pqWb.queries.filter(
+              (q) =>
+                q.name.toLowerCase().includes(needle) ||
+                q.description.toLowerCase().includes(needle) ||
+                (q.groupId ? (pqGroupNames?.get(q.groupId)?.includes(needle) ?? false) : false) ||
+                loadTargetLabel(q.connection).toLowerCase().includes(needle) ||
+                loadTargetBadge(q.connection).toLowerCase().includes(needle),
+            )
           : [];
         if (matching.length === 0 && matchingPq.length === 0) {
           continue;
@@ -1996,12 +2248,19 @@ export class Explorer {
       }
 
       if (view === "folders") {
-        this.renderFolder(this.folderTreeOf(project), project.name, 0, !this.hasExplicitFolders(project));
+        this.renderFolder(
+          this.folderTreeOf(project),
+          project.name,
+          0,
+          !this.hasExplicitFolders(project),
+        );
         this.renderPowerQuerySection(project.name, "");
         continue;
       }
 
-      for (const component of [...project.components].sort(moduleOrder(currentSettings().explorerSort))) {
+      for (const component of [...project.components].sort(
+        moduleOrder(currentSettings().explorerSort),
+      )) {
         this.renderModule(component, project.name, 0);
       }
       this.renderPowerQuerySection(project.name, "");
@@ -2085,7 +2344,12 @@ export class Explorer {
   private rows: DocumentFragment = document.createDocumentFragment();
 
   /** A folder's contents: its folders first, then its modules, each one level deeper. */
-  private renderFolder(node: FolderNode<ExplorerComponent>, project: string, depth: number, isKindFallback = false): void {
+  private renderFolder(
+    node: FolderNode<ExplorerComponent>,
+    project: string,
+    depth: number,
+    isKindFallback = false,
+  ): void {
     for (const folder of node.folders) {
       const isOpen = this.isFolderExpanded(project, folder.path);
       this.rows.appendChild(this.folderRow(folder, project, depth, isOpen, isKindFallback));
@@ -2120,14 +2384,22 @@ export class Explorer {
 
     // The caret's mark, on one row: the one markedRow resolves for the module the caret is in.
     const current = this.currentProcedure;
-    const marked = current !== null && current.module === component.name
-      && (current.project === null || current.project === project)
-      ? this.markedRow(current)
-      : null;
+    const marked =
+      current !== null &&
+      current.module === component.name &&
+      (current.project === null || current.project === project)
+        ? this.markedRow(current)
+        : null;
 
-    for (const procedure of orderMembers(this.outlines.get(problemCountKey(project, component.name)) ?? [], currentSettings().explorerSort)) {
-      const isCurrent = marked !== null && procedure.line === marked && procedure.name === current!.name;
-      this.rows.appendChild(this.procedureRow(component.name, procedure, project, depth, isCurrent));
+    for (const procedure of orderMembers(
+      this.outlines.get(problemCountKey(project, component.name)) ?? [],
+      currentSettings().explorerSort,
+    )) {
+      const isCurrent =
+        marked !== null && procedure.line === marked && procedure.name === current!.name;
+      this.rows.appendChild(
+        this.procedureRow(component.name, procedure, project, depth, isCurrent),
+      );
     }
   }
 
@@ -2137,7 +2409,13 @@ export class Explorer {
    * the way the project row does. The tooltip is the annotation that makes the folder, which is
    * what a developer types into a module to put it here.
    */
-  private folderRow(folder: FolderNode<ExplorerComponent>, project: string, depth: number, isOpen: boolean, isKindFallback = false): HTMLElement {
+  private folderRow(
+    folder: FolderNode<ExplorerComponent>,
+    project: string,
+    depth: number,
+    isOpen: boolean,
+    isKindFallback = false,
+  ): HTMLElement {
     const row = document.createElement("div");
     row.className = "tree-folder";
     row.dataset.folder = folder.path;
@@ -2169,9 +2447,10 @@ export class Explorer {
       const count = countModules(folder);
       const badge = document.createElement("span");
       badge.className = "tree-kind";
-      badge.textContent = count === 1
-        ? uiT("ui.views.explorer.oneModule")
-        : uiT("ui.views.explorer.manyModules", { count });
+      badge.textContent =
+        count === 1
+          ? uiT("ui.views.explorer.oneModule")
+          : uiT("ui.views.explorer.manyModules", { count });
       row.appendChild(badge);
     }
 
@@ -2199,15 +2478,22 @@ export class Explorer {
     row.dataset.project = name;
     row.tabIndex = 0;
     row.title = locked
-      ? (ignored ? `${name} is locked and ignored. Activate to enter its password.` : `${name} is locked. Activate to enter its password.`)
-      : (ignored ? `${name} (ignored)` : name);
+      ? ignored
+        ? `${name} is locked and ignored. Activate to enter its password.`
+        : `${name} is locked. Activate to enter its password.`
+      : ignored
+        ? `${name} (ignored)`
+        : name;
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-level", "1");
     row.setAttribute("aria-expanded", String(isOpen));
     if (locked) {
-      row.setAttribute("aria-label", ignored
-        ? `${name}, locked, ignored. Press Enter to unlock.`
-        : `${name}, locked. Press Enter to unlock.`);
+      row.setAttribute(
+        "aria-label",
+        ignored
+          ? `${name}, locked, ignored. Press Enter to unlock.`
+          : `${name}, locked. Press Enter to unlock.`,
+      );
     } else if (ignored) {
       row.setAttribute("aria-label", `${name}, ignored`);
     }
@@ -2266,18 +2552,18 @@ export class Explorer {
     // Name AND project (case-insensitive). See activeProject.
     const compLower = component.name.toLowerCase();
     const projLower = project.toLowerCase();
-    const isActive = this.active !== null
-      && this.activeProject !== null
-      && compLower === this.active.toLowerCase()
-      && projLower === this.activeProject.toLowerCase();
-    const isSelected = this.selected !== null
-      && this.selectedProject !== null
-      && compLower === this.selected.toLowerCase()
-      && projLower === this.selectedProject.toLowerCase();
+    const isActive =
+      this.active !== null &&
+      this.activeProject !== null &&
+      compLower === this.active.toLowerCase() &&
+      projLower === this.activeProject.toLowerCase();
+    const isSelected =
+      this.selected !== null &&
+      this.selectedProject !== null &&
+      compLower === this.selected.toLowerCase() &&
+      projLower === this.selectedProject.toLowerCase();
 
-    button.className = "tree-item"
-      + (isActive ? " active" : "")
-      + (isSelected ? " selected" : "");
+    button.className = "tree-item" + (isActive ? " active" : "") + (isSelected ? " selected" : "");
     button.dataset.component = component.name;
     button.dataset.inProject = project;
     button.dataset.kind = String(component.kind);
@@ -2395,7 +2681,13 @@ export class Explorer {
     }
   }
 
-  private procedureRow(module: string, procedure: ExplorerProcedure, project: string, depth = 0, isCurrent = false): HTMLElement {
+  private procedureRow(
+    module: string,
+    procedure: ExplorerProcedure,
+    project: string,
+    depth = 0,
+    isCurrent = false,
+  ): HTMLElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "tree-item tree-proc" + (isCurrent ? " current" : "");
@@ -2424,10 +2716,14 @@ export class Explorer {
     nameEl.className = "tree-proc-name";
     nameEl.textContent = procedure.name;
 
-    const kindShort = procedure.kind === "Property Get" ? "Get"
-      : procedure.kind === "Property Let" ? "Let"
-        : procedure.kind === "Property Set" ? "Set"
-          : procedure.kind;
+    const kindShort =
+      procedure.kind === "Property Get"
+        ? "Get"
+        : procedure.kind === "Property Let"
+          ? "Let"
+          : procedure.kind === "Property Set"
+            ? "Set"
+            : procedure.kind;
     const metaEl = document.createElement("span");
     metaEl.className = "tree-proc-kind";
     metaEl.textContent = kindShort;
@@ -2506,14 +2802,22 @@ export class Explorer {
   }
 
   /** Marks the active M step row under an unfolded Power Query without rebuilding the tree. */
-  setPowerQueryCaret(project: string | null, queryName: string | null, line: number, stepName: string | null): void {
-    const next = project && queryName && stepName ? { project, queryName, name: stepName, line } : null;
-    const same = (this.currentPqStep === null && next === null)
-      || (this.currentPqStep !== null && next !== null
-        && this.currentPqStep.project.toLowerCase() === next.project.toLowerCase()
-        && this.currentPqStep.queryName.toLowerCase() === next.queryName.toLowerCase()
-        && this.currentPqStep.name === next.name
-        && this.currentPqStep.line === next.line);
+  setPowerQueryCaret(
+    project: string | null,
+    queryName: string | null,
+    line: number,
+    stepName: string | null,
+  ): void {
+    const next =
+      project && queryName && stepName ? { project, queryName, name: stepName, line } : null;
+    const same =
+      (this.currentPqStep === null && next === null) ||
+      (this.currentPqStep !== null &&
+        next !== null &&
+        this.currentPqStep.project.toLowerCase() === next.project.toLowerCase() &&
+        this.currentPqStep.queryName.toLowerCase() === next.queryName.toLowerCase() &&
+        this.currentPqStep.name === next.name &&
+        this.currentPqStep.line === next.line);
     this.currentPqStep = next;
     if (same) {
       return;
@@ -2564,23 +2868,28 @@ export class Explorer {
       groupNameById.set(g.id, g.name);
     }
 
-    const filteredQueries = needle.length > 0
-      ? wb.queries.filter((q) => {
-          const groupName = q.groupId ? (groupNameById.get(q.groupId) ?? "") : "";
-          const loadBadge = loadTargetBadge(q.connection);
-          const loadLabel = loadTargetLabel(q.connection);
-          return q.name.toLowerCase().includes(needle)
-            || q.description.toLowerCase().includes(needle)
-            || groupName.toLowerCase().includes(needle)
-            || loadBadge.toLowerCase().includes(needle)
-            || loadLabel.toLowerCase().includes(needle);
-        })
-      : wb.queries;
+    const filteredQueries =
+      needle.length > 0
+        ? wb.queries.filter((q) => {
+            const groupName = q.groupId ? (groupNameById.get(q.groupId) ?? "") : "";
+            const loadBadge = loadTargetBadge(q.connection);
+            const loadLabel = loadTargetLabel(q.connection);
+            return (
+              q.name.toLowerCase().includes(needle) ||
+              q.description.toLowerCase().includes(needle) ||
+              groupName.toLowerCase().includes(needle) ||
+              loadBadge.toLowerCase().includes(needle) ||
+              loadLabel.toLowerCase().includes(needle)
+            );
+          })
+        : wb.queries;
 
     const sort = currentSettings().explorerSort;
     const sortPq = (list: readonly PowerQueryItem[]): PowerQueryItem[] => {
       if (sort === "name") {
-        return [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+        return [...list].sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+        );
       }
       if (sort === "kind") {
         const rankOf = (q: PowerQueryItem): number => {
@@ -2591,12 +2900,18 @@ export class Explorer {
           if (kind === "value") return 2;
           return 3;
         };
-        return [...list].sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+        return [...list].sort(
+          (a, b) =>
+            rankOf(a) - rankOf(b) ||
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+        );
       }
       return [...list];
     };
     const queries = sortPq(filteredQueries);
-    const isOpen = (needle.length > 0 && queries.length > 0) || this.expandedPqSections.has(project.toLowerCase());
+    const isOpen =
+      (needle.length > 0 && queries.length > 0) ||
+      this.expandedPqSections.has(project.toLowerCase());
 
     const row = document.createElement("div");
     row.className = "tree-folder tree-pq-root";
@@ -2605,9 +2920,10 @@ export class Explorer {
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-level", "2");
     row.setAttribute("aria-expanded", String(isOpen));
-    row.title = wb.queries.length === 1
-      ? uiT("ui.vbide.explorer.pqRootTitleOne", { project })
-      : uiT("ui.vbide.explorer.pqRootTitleMany", { count: wb.queries.length, project });
+    row.title =
+      wb.queries.length === 1
+        ? uiT("ui.vbide.explorer.pqRootTitleOne", { project })
+        : uiT("ui.vbide.explorer.pqRootTitleMany", { count: wb.queries.length, project });
 
     const chevron = document.createElement("span");
     chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
@@ -2735,7 +3051,8 @@ export class Explorer {
     const issueCount = diags.length;
 
     const row = document.createElement("div");
-    row.className = "tree-item tree-pq-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "");
+    row.className =
+      "tree-item tree-pq-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "");
     row.dataset.pqQuery = q.name;
     row.dataset.pqProject = project;
     row.tabIndex = 0;
@@ -2792,11 +3109,12 @@ export class Explorer {
     for (const step of steps) {
       const sRow = document.createElement("button");
       sRow.type = "button";
-      const isCurrentStep = this.currentPqStep !== null
-        && this.currentPqStep.project.toLowerCase() === project.toLowerCase()
-        && this.currentPqStep.queryName.toLowerCase() === q.name.toLowerCase()
-        && this.currentPqStep.name === step.name
-        && this.currentPqStep.line === step.line;
+      const isCurrentStep =
+        this.currentPqStep !== null &&
+        this.currentPqStep.project.toLowerCase() === project.toLowerCase() &&
+        this.currentPqStep.queryName.toLowerCase() === q.name.toLowerCase() &&
+        this.currentPqStep.name === step.name &&
+        this.currentPqStep.line === step.line;
       sRow.className = "tree-item tree-proc tree-pq-step" + (isCurrentStep ? " current" : "");
       if (isCurrentStep) {
         sRow.setAttribute("aria-current", "location");
@@ -2862,7 +3180,9 @@ export function componentOrder(a: ExplorerComponent, b: ExplorerComponent): numb
 }
 
 /** Module comparator for the active explorer sort setting. */
-export function moduleOrder(sort: ExplorerSort): (a: ExplorerComponent, b: ExplorerComponent) => number {
+export function moduleOrder(
+  sort: ExplorerSort,
+): (a: ExplorerComponent, b: ExplorerComponent) => number {
   if (sort === "name") {
     return (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
   }
@@ -2899,7 +3219,9 @@ function kindFolderOrder(name: string): number {
 
 /** How many modules a folder holds, its subfolders included. */
 function countModules(folder: FolderNode<ExplorerComponent>): number {
-  return folder.modules.length + folder.folders.reduce((sum, child) => sum + countModules(child), 0);
+  return (
+    folder.modules.length + folder.folders.reduce((sum, child) => sum + countModules(child), 0)
+  );
 }
 
 /**
@@ -2931,8 +3253,10 @@ function diffExcerpt(before: string, after: string): string {
 
   const window = (text: string): string =>
     text.slice(Math.max(0, at - 24), at + 48).replaceAll('"', "'");
-  return `${before.length} -> ${after.length} chars, first diff at ${at}:`
-    + ` was "${window(before)}" now "${window(after)}"`;
+  return (
+    `${before.length} -> ${after.length} chars, first diff at ${at}:` +
+    ` was "${window(before)}" now "${window(after)}"`
+  );
 }
 
 /** The entries that differ between two count maps, capped so the log line stays a line. */

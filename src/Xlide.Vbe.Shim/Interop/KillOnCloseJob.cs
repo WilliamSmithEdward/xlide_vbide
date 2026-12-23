@@ -23,6 +23,7 @@ internal sealed partial class KillOnCloseJob : IDisposable
     public static KillOnCloseJob? Create()
     {
         var handle = CreateJobObject(0, null);
+
         if (handle == 0)
         {
             return null;
@@ -30,7 +31,7 @@ internal sealed partial class KillOnCloseJob : IDisposable
 
         var information = new ExtendedLimitInformation
         {
-            BasicLimitInformation = new BasicLimitInformation { LimitFlags = LimitKillOnJobClose },
+            BasicLimitInformation = new BasicLimitInformation { LimitFlags = LimitKillOnJobClose }
         };
 
         var size = Marshal.SizeOf<ExtendedLimitInformation>();
@@ -46,6 +47,7 @@ internal sealed partial class KillOnCloseJob : IDisposable
                 return null;
             }
         }
+
         finally
         {
             Marshal.FreeHGlobal(buffer);
@@ -111,7 +113,12 @@ internal sealed partial class KillOnCloseJob : IDisposable
         public nuint PeakJobMemoryUsed;
     }
 
-    [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(
+        "kernel32.dll",
+        EntryPoint = "CreateJobObjectW",
+        SetLastError = true,
+        StringMarshalling = StringMarshalling.Utf16
+    )]
     private static partial nint CreateJobObject(nint attributes, string? name);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]

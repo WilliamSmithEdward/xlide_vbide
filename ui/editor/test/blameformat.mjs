@@ -25,8 +25,8 @@ await build({
   logLevel: "silent",
 });
 
-const { blameDate, blameHint, blameHover, blameReadingOf, shortHashOf, UNCOMMITTED_HINT }
-  = await import(pathToFileURL(compiled).href);
+const { blameDate, blameHint, blameHover, blameReadingOf, shortHashOf, UNCOMMITTED_HINT } =
+  await import(pathToFileURL(compiled).href);
 
 const checks = [];
 function check(name, fn) {
@@ -71,8 +71,12 @@ check("an empty row hints nothing rather than a row of commas", () => {
 check("the hover carries the short hash, the author and stamp, then the summary", () => {
   assert.equal(
     blameHover(ROW),
-    "**5bbbd77** William Smith, 2026-09-08T23:30:00+10:00\n\nThe record-cost bound measures the shape, not the runner");
-  assert.equal(blameHover({ ...ROW, summary: "" }), "**5bbbd77** William Smith, 2026-09-08T23:30:00+10:00");
+    "**5bbbd77** William Smith, 2026-09-08T23:30:00+10:00\n\nThe record-cost bound measures the shape, not the runner",
+  );
+  assert.equal(
+    blameHover({ ...ROW, summary: "" }),
+    "**5bbbd77** William Smith, 2026-09-08T23:30:00+10:00",
+  );
 });
 
 check("the uncommitted hint is a constant the css class pairs with", () => {
@@ -84,9 +88,30 @@ check("a reply is coerced: rows sorted by line, bad rows dropped, uncommitted de
     detail: "blamed",
     head: "5bbbd77",
     lines: [
-      { line: 9, hash: "b", short: "bbbbbbb", author: "B", when: "2026-09-01T00:00:00Z", summary: "two" },
-      { line: 2, hash: "a", short: "aaaaaaa", author: "A", when: "2026-08-01T00:00:00Z", summary: "one" },
-      { line: 0, hash: "x", short: "xxxxxxx", author: "X", when: "", summary: "zero is not a line" },
+      {
+        line: 9,
+        hash: "b",
+        short: "bbbbbbb",
+        author: "B",
+        when: "2026-09-01T00:00:00Z",
+        summary: "two",
+      },
+      {
+        line: 2,
+        hash: "a",
+        short: "aaaaaaa",
+        author: "A",
+        when: "2026-08-01T00:00:00Z",
+        summary: "one",
+      },
+      {
+        line: 0,
+        hash: "x",
+        short: "xxxxxxx",
+        author: "X",
+        when: "",
+        summary: "zero is not a line",
+      },
       { line: "not a number" },
       null,
       "junk",
@@ -95,21 +120,39 @@ check("a reply is coerced: rows sorted by line, bad rows dropped, uncommitted de
   });
 
   assert.equal(reading.head, "5bbbd77");
-  assert.deepEqual(reading.lines.map((row) => row.line), [2, 9]);
-  assert.deepEqual(reading.lines.map((row) => row.author), ["A", "B"]);
+  assert.deepEqual(
+    reading.lines.map((row) => row.line),
+    [2, 9],
+  );
+  assert.deepEqual(
+    reading.lines.map((row) => row.author),
+    ["A", "B"],
+  );
   assert.deepEqual(reading.uncommitted, [5, 6]);
 });
 
 check("a missing, errored or malformed reply reads as nothing committed", () => {
   assert.deepEqual(blameReadingOf(undefined), { head: "", lines: [], uncommitted: [] });
   assert.deepEqual(blameReadingOf(null), { head: "", lines: [], uncommitted: [] });
-  assert.deepEqual(blameReadingOf({ error: "git was not found" }), { head: "", lines: [], uncommitted: [] });
-  assert.deepEqual(blameReadingOf({ lines: "nope", uncommitted: 7 }), { head: "", lines: [], uncommitted: [] });
+  assert.deepEqual(blameReadingOf({ error: "git was not found" }), {
+    head: "",
+    lines: [],
+    uncommitted: [],
+  });
+  assert.deepEqual(blameReadingOf({ lines: "nope", uncommitted: 7 }), {
+    head: "",
+    lines: [],
+    uncommitted: [],
+  });
 });
 
 check("a row with fields of the wrong type keeps its line and blanks the rest", () => {
-  const reading = blameReadingOf({ lines: [{ line: 3, hash: 12, author: null, when: {}, summary: [] }] });
-  assert.deepEqual(reading.lines, [{ line: 3, hash: "", short: "", author: "", when: "", summary: "" }]);
+  const reading = blameReadingOf({
+    lines: [{ line: 3, hash: 12, author: null, when: {}, summary: [] }],
+  });
+  assert.deepEqual(reading.lines, [
+    { line: 3, hash: "", short: "", author: "", when: "", summary: "" },
+  ]);
 });
 
 let failures = 0;

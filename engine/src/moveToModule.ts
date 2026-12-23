@@ -16,7 +16,12 @@
  * about differently.
  */
 
-import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode } from '../../../xlide_vscode/src/analyzer';
+import {
+    parseModule,
+    type BodyNode,
+    type ModuleNode,
+    type ProcedureNode,
+} from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import {
     applyOffsetEdits,
@@ -33,7 +38,14 @@ export function moveToModuleOffered(
     offset: number,
     moduleType?: string,
 ): string | null {
-    const leaving = leavingFrom(symbolsWhenNeeded, moduleName, source, offset, undefined, moduleType);
+    const leaving = leavingFrom(
+        symbolsWhenNeeded,
+        moduleName,
+        source,
+        offset,
+        undefined,
+        moduleType,
+    );
     if ('refused' in leaving) {
         return leaving.refused;
     }
@@ -41,12 +53,21 @@ export function moveToModuleOffered(
     const { symbols, module, procedure } = leaving;
     let first: string | null = null;
     for (const held of symbols.modules) {
-        if (held.moduleName.toLowerCase() === moduleName.toLowerCase()
-            || !isStandard(symbols, held.moduleName)) {
+        if (
+            held.moduleName.toLowerCase() === moduleName.toLowerCase() ||
+            !isStandard(symbols, held.moduleName)
+        ) {
             continue;
         }
 
-        const arriving = arrivingAt(symbols, moduleName, source, module, procedure, held.moduleName);
+        const arriving = arrivingAt(
+            symbols,
+            moduleName,
+            source,
+            module,
+            procedure,
+            held.moduleName,
+        );
         if (!('refused' in arriving)) {
             return null;
         }
@@ -56,8 +77,10 @@ export function moveToModuleOffered(
         }
     }
 
-    return first
-        ?? `There is no other standard module in this project for '${procedure.name}' to move into.`;
+    return (
+        first ??
+        `There is no other standard module in this project for '${procedure.name}' to move into.`
+    );
 }
 
 export function moveToModuleFor(
@@ -108,7 +131,14 @@ export function moveToModuleFor(
         }
     }
 
-    const qualified = requalifiedHits(symbols, moduleName, source, procedure, targetName, targetSource);
+    const qualified = requalifiedHits(
+        symbols,
+        moduleName,
+        source,
+        procedure,
+        targetName,
+        targetSource,
+    );
     const sourceKey = moduleName.toLowerCase();
     const targetKey = targetName.toLowerCase();
     const sourceHits = qualified.hitsByModule.get(sourceKey) ?? [];
@@ -128,25 +158,30 @@ export function moveToModuleFor(
     );
     const afterCut = applyQualifierEdits(
         source.slice(to),
-        shiftHits(sourceHits.filter((hit) => hit.start >= to), to),
+        shiftHits(
+            sourceHits.filter((hit) => hit.start >= to),
+            to,
+        ),
         targetName,
     );
     const movedSlice = applyQualifierEdits(
         source.slice(from, to),
-        shiftHits(sourceHits.filter((hit) => hit.start >= from && hit.end <= to), from),
+        shiftHits(
+            sourceHits.filter((hit) => hit.start >= from && hit.end <= to),
+            from,
+        ),
         targetName,
     );
-    const editedTarget = applyQualifierEdits(
-        targetSource,
-        targetHits,
-        targetName,
-    );
+    const editedTarget = applyQualifierEdits(targetSource, targetHits, targetName);
     requalifiedCount += beforeCut.count + afterCut.count + movedSlice.count + editedTarget.count;
 
     const text = movedSlice.source.replace(/\s+$/, '');
     const without = beforeCut.source + afterCut.source;
     const targetEol = editedTarget.source.includes('\r\n') ? '\r\n' : eol;
-    const tail = editedTarget.source.length === 0 || editedTarget.source.endsWith(targetEol) ? '' : targetEol;
+    const tail =
+        editedTarget.source.length === 0 || editedTarget.source.endsWith(targetEol)
+            ? ''
+            : targetEol;
     const withIt = `${editedTarget.source}${tail}${targetEol}${text.split(/\r\n|\r|\n/).join(targetEol)}${targetEol}`;
 
     const modules = [
@@ -182,7 +217,8 @@ export function moveToModuleFor(
 }
 
 /** Said the same way whichever of the two modules carries it. */
-const PRIVATE_MODULE = 'One of these modules declares Option Private Module, which changes what its Public members can reach from outside. This one has to be done by hand.';
+const PRIVATE_MODULE =
+    'One of these modules declares Option Private Module, which changes what its Public members can reach from outside. This one has to be done by hand.';
 
 /**
  * The half of a move the procedure decides on its own: a whole procedure at the caret, in a
@@ -202,20 +238,25 @@ function leavingFrom(
     // Reject non-standard modules before parsing or building project symbols when the caller knows
     // the module type, and reject out-of-procedure carets before building project symbols.
     if (moduleType !== undefined && !isStandardType(moduleType)) {
-        return { refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.` };
+        return {
+            refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.`,
+        };
     }
 
     const module = parseModule(source);
     const procedure = module.members.find(
-        (member): member is ProcedureNode => member.kind === 'Procedure'
-            && member.span.start <= offset && member.span.end >= offset);
+        (member): member is ProcedureNode =>
+            member.kind === 'Procedure' && member.span.start <= offset && member.span.end >= offset,
+    );
 
     if (!procedure) {
         return { refused: 'Put the caret inside the procedure to move.' };
     }
 
     if (!procedure.closed) {
-        return { refused: `'${procedure.name}' has no closing End, so there is nothing whole to move.` };
+        return {
+            refused: `'${procedure.name}' has no closing End, so there is nothing whole to move.`,
+        };
     }
 
     if (hasPrivateModuleOption(module)) {
@@ -224,12 +265,17 @@ function leavingFrom(
 
     // A Property Get/Let/Set pair shares one symbol name; moving only one accessor would split the
     // property across two modules.
-    if (procedure.procKind === 'PropertyGet'
-        || procedure.procKind === 'PropertyLet'
-        || procedure.procKind === 'PropertySet') {
-        const hasSiblingAccessor = module.members.some((member) => member !== procedure
-            && member.kind === 'Procedure'
-            && member.name.toLowerCase() === procedure.name.toLowerCase());
+    if (
+        procedure.procKind === 'PropertyGet' ||
+        procedure.procKind === 'PropertyLet' ||
+        procedure.procKind === 'PropertySet'
+    ) {
+        const hasSiblingAccessor = module.members.some(
+            (member) =>
+                member !== procedure &&
+                member.kind === 'Procedure' &&
+                member.name.toLowerCase() === procedure.name.toLowerCase(),
+        );
         if (hasSiblingAccessor) {
             return {
                 refused: `'${procedure.name}' has sibling Property accessors in '${moduleName}'. Move all accessors together by hand so the property is not split across modules.`,
@@ -243,26 +289,38 @@ function leavingFrom(
     const stranded = [...kept.keys()].filter((one) => mentioned.has(one));
 
     if (stranded.length > 0) {
-        const names = stranded.slice(0, 4).map((one) => `'${kept.get(one)}'`).join(', ');
+        const names = stranded
+            .slice(0, 4)
+            .map((one) => `'${kept.get(one)}'`)
+            .join(', ');
         const more = stranded.length > 4 ? `, and ${stranded.length - 4} more` : '';
         const elsewhere = targetName ? `'${targetName}'` : 'any other module';
-        return { refused: `'${procedure.name}' uses ${names}${more}, which ${stranded.length === 1 ? 'is' : 'are'} Private to '${moduleName}' and would not be reachable from ${elsewhere}.` };
+        return {
+            refused: `'${procedure.name}' uses ${names}${more}, which ${stranded.length === 1 ? 'is' : 'are'} Private to '${moduleName}' and would not be reachable from ${elsewhere}.`,
+        };
     }
 
     // Build project symbols only after every local guard has passed.
-    const symbols = typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
+    const symbols =
+        typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
 
     // Standard modules both ways. A procedure in a class or a form is a MEMBER of that type -
     // moving it changes what the type can do, which is a design change rather than a relocation -
     // and a document module's procedures are the document's.
     if (!isStandard(symbols, moduleName)) {
-        return { refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.` };
+        return {
+            refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.`,
+        };
     }
 
     // An event handler belongs to whatever raises the event, and its name is the binding.
-    if (/^[\p{L}_][\p{L}\p{M}\p{N}_]*_[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(procedure.name)
-        && symbols.byModule.has(procedure.name.slice(0, procedure.name.indexOf('_')).toLowerCase())) {
-        return { refused: `'${procedure.name}' reads as an event handler for '${procedure.name.slice(0, procedure.name.indexOf('_'))}', and a handler is bound to the thing that raises it.` };
+    if (
+        /^[\p{L}_][\p{L}\p{M}\p{N}_]*_[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(procedure.name) &&
+        symbols.byModule.has(procedure.name.slice(0, procedure.name.indexOf('_')).toLowerCase())
+    ) {
+        return {
+            refused: `'${procedure.name}' reads as an event handler for '${procedure.name.slice(0, procedure.name.indexOf('_'))}', and a handler is bound to the thing that raises it.`,
+        };
     }
 
     // A Private procedure that still has callers in this module cannot leave without breaking them.
@@ -310,7 +368,9 @@ function arrivingAt(
     }
 
     if (!isStandard(symbols, targetName)) {
-        return { refused: `'${targetName}' is not a standard module, so a procedure moved into it would become one of its members.` };
+        return {
+            refused: `'${targetName}' is not a standard module, so a procedure moved into it would become one of its members.`,
+        };
     }
 
     const targetSource = target.source ?? '';
@@ -327,7 +387,9 @@ function arrivingAt(
 
     const collision = moduleNameCollisionKind(targetModule, procedure.name.toLowerCase());
     if (collision === 'procedure') {
-        return { refused: `'${targetName}' already declares a procedure called '${procedure.name}'.` };
+        return {
+            refused: `'${targetName}' already declares a procedure called '${procedure.name}'.`,
+        };
     }
     if (collision === 'declaration') {
         return { refused: `'${targetName}' already declares '${procedure.name}'.` };
@@ -341,21 +403,32 @@ function arrivingAt(
     const sourcePublics = publicNamesOf(sourceModule, procedure);
     if (targetPrivates.size > 0 || (targetPublics.size > 0 && sourcePublics.size > 0)) {
         const localNames = localAndParamNamesOf(procedure);
-        const usedBare = bareNamesInExpression(source.slice(procedure.span.start, procedure.span.end));
-        const shadowedPrivate = [...targetPrivates.keys()]
-            .filter((one) => !localNames.has(one) && usedBare.has(one));
+        const usedBare = bareNamesInExpression(
+            source.slice(procedure.span.start, procedure.span.end),
+        );
+        const shadowedPrivate = [...targetPrivates.keys()].filter(
+            (one) => !localNames.has(one) && usedBare.has(one),
+        );
         if (shadowedPrivate.length > 0) {
-            const names = shadowedPrivate.slice(0, 4).map((one) => `'${targetPrivates.get(one)}'`).join(', ');
-            const more = shadowedPrivate.length > 4 ? `, and ${shadowedPrivate.length - 4} more` : '';
+            const names = shadowedPrivate
+                .slice(0, 4)
+                .map((one) => `'${targetPrivates.get(one)}'`)
+                .join(', ');
+            const more =
+                shadowedPrivate.length > 4 ? `, and ${shadowedPrivate.length - 4} more` : '';
             return {
                 refused: `'${targetName}' declares Private ${names}${more}, which would shadow what '${procedure.name}' references.`,
             };
         }
 
-        const shadowedPublic = [...targetPublics.keys()]
-            .filter((one) => sourcePublics.has(one) && !localNames.has(one) && usedBare.has(one));
+        const shadowedPublic = [...targetPublics.keys()].filter(
+            (one) => sourcePublics.has(one) && !localNames.has(one) && usedBare.has(one),
+        );
         if (shadowedPublic.length > 0) {
-            const names = shadowedPublic.slice(0, 4).map((one) => `'${targetPublics.get(one)}'`).join(', ');
+            const names = shadowedPublic
+                .slice(0, 4)
+                .map((one) => `'${targetPublics.get(one)}'`)
+                .join(', ');
             const more = shadowedPublic.length > 4 ? `, and ${shadowedPublic.length - 4} more` : '';
             return {
                 refused: `'${targetName}' declares Public ${names}${more}, which would shadow what '${procedure.name}' references.`,
@@ -378,8 +451,10 @@ function isStandard(symbols: ProjectSymbols, moduleName: string): boolean {
 }
 
 function hasPrivateModuleOption(module: ModuleNode): boolean {
-    return module.members.some((member) => member.kind === 'Option'
-        && /^private\s+module\b/i.test(member.optionText.trim()));
+    return module.members.some(
+        (member) =>
+            member.kind === 'Option' && /^private\s+module\b/i.test(member.optionText.trim()),
+    );
 }
 
 function moduleOptionsOf(module: ModuleNode): {
@@ -413,7 +488,10 @@ function moduleOptionsOf(module: ModuleNode): {
         }
 
         if (member.kind === 'Statement') {
-            const defMatch = /^\s*(Def(?:Bool|Byte|Int|LngLng|LngPtr|Lng|Cur|Sng|Dbl|Dec|Date|Str|Obj|Var))\s+(.+)$/i.exec(member.raw.trim());
+            const defMatch =
+                /^\s*(Def(?:Bool|Byte|Int|LngLng|LngPtr|Lng|Cur|Sng|Dbl|Dec|Date|Str|Obj|Var))\s+(.+)$/i.exec(
+                    member.raw.trim(),
+                );
             if (!defMatch) {
                 continue;
             }
@@ -425,7 +503,7 @@ function moduleOptionsOf(module: ModuleNode): {
                     continue;
                 }
                 const from = (rangeMatch[1] as string).toLowerCase().charCodeAt(0);
-                const to = (rangeMatch[2] ?? rangeMatch[1] as string).toLowerCase().charCodeAt(0);
+                const to = (rangeMatch[2] ?? (rangeMatch[1] as string)).toLowerCase().charCodeAt(0);
                 for (let ch = Math.min(from, to); ch <= Math.max(from, to); ch += 1) {
                     defTypes.set(String.fromCharCode(ch), defKind);
                 }
@@ -533,7 +611,8 @@ function privateNamesOf(module: ModuleNode, moving?: ProcedureNode): Map<string,
             case 'Enum':
                 if (/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
                     names.set(member.name.toLowerCase(), member.name);
-                    for (const item of (member as { members?: readonly { name?: string }[] }).members ?? []) {
+                    for (const item of (member as { members?: readonly { name?: string }[] })
+                        .members ?? []) {
                         if (item.name) {
                             names.set(item.name.toLowerCase(), item.name);
                         }
@@ -586,7 +665,8 @@ function publicNamesOf(module: ModuleNode, moving?: ProcedureNode): Map<string, 
             case 'Enum':
                 if (!/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
                     names.set(member.name.toLowerCase(), member.name);
-                    for (const item of (member as { members?: readonly { name?: string }[] }).members ?? []) {
+                    for (const item of (member as { members?: readonly { name?: string }[] })
+                        .members ?? []) {
                         if (item.name) {
                             names.set(item.name.toLowerCase(), item.name);
                         }
@@ -634,7 +714,10 @@ function requalifiedHits(
     const wsOrCont = '(?:[ \\t]+_[ \\t]*(?:\\r\\n|\\r|\\n)|[ \\t])*';
     // Unicode-aware identifier boundary (matching VBA identifiers) with optional line continuations
     // between module qualifier, dot, and member name.
-    const qualifierRe = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedModule}(${wsOrCont}\\.${wsOrCont})$`, 'iu');
+    const qualifierRe = new RegExp(
+        `(?<![\\p{L}\\p{M}\\p{N}_])${escapedModule}(${wsOrCont}\\.${wsOrCont})$`,
+        'iu',
+    );
     const hitsByModule = new Map<string, QualifierHit[]>();
     const namesByKey = new Map<string, string>();
 
@@ -647,8 +730,12 @@ function requalifiedHits(
 
     const textFor = (named: string): string | undefined => {
         const lower = named.toLowerCase();
-        if (lower === moduleName.toLowerCase()) { return source; }
-        if (lower === targetName.toLowerCase()) { return targetSource; }
+        if (lower === moduleName.toLowerCase()) {
+            return source;
+        }
+        if (lower === targetName.toLowerCase()) {
+            return targetSource;
+        }
         return symbols.byModule.get(lower)?.source;
     };
 
@@ -706,7 +793,12 @@ function applyQualifierEdits(
     const edits: { start: number; end: number; text: string }[] = [];
 
     for (const hit of hits) {
-        if (seenEnds.has(hit.end) || hit.start < 0 || hit.end > text.length || hit.start > hit.end) {
+        if (
+            seenEnds.has(hit.end) ||
+            hit.start < 0 ||
+            hit.end > text.length ||
+            hit.start > hit.end
+        ) {
             continue;
         }
         seenEnds.add(hit.end);

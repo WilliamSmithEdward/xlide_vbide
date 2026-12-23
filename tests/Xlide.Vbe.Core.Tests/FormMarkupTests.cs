@@ -21,28 +21,58 @@ public class FormMarkupTests
         new(path, value ? "True" : "False", PropertyValueKind.Flag);
 
     private static ControlSpec Control(
-        string type, string name, string? caption = null, string? parent = null,
-        double? left = null, double? top = null, double? width = null, double? height = null,
-        params PropertySpec[] properties) =>
-        new(type, name, caption, left, top, width, height, parent, properties);
+        string type,
+        string name,
+        string? caption = null,
+        string? parent = null,
+        double? left = null,
+        double? top = null,
+        double? width = null,
+        double? height = null,
+        params PropertySpec[] properties
+    ) => new(type, name, caption, left, top, width, height, parent, properties);
 
-    private static FormSpec Sample() => new(
-        "EntryForm", "Quarter Entry", 360, 320,
-        [Number("BackColor", "-2147483633")],
-        [
-            Control("Label", "NameLabel", "Customer", null, 12, 14, 66, 16),
-            Control("TextBox", "NameBox", null, null, 84, 12, 120, 20,
-                Flag("Enabled", true), Number("Font.Size", "12")),
-            Control("Frame", "Options", "Freight", null, 12, 112, 92, 66),
-            Control("OptionButton", "PickGround", "Ground", "Options", 8, 14, 76, 16),
-            Control("OptionButton", "PickAir", "Air", "Options", 8, 34, 76, 16),
-            Control("MultiPage", "Wizard", null, null, 12, 188, 192, 86),
-            Control("Page", "Page1", "Page1", "Wizard"),
-            Control("CheckBox", "Agree", "Agreed", "Page1", 8, 8, 100, 16),
-            Control("Page", "Page2", "Page2", "Wizard"),
-            Control("CommandButton", "OkButton", "Start", null, 262, 250, 72, 24,
-                Text("ControlTipText", "Runs the build")),
-        ]);
+    private static FormSpec Sample() =>
+        new(
+            "EntryForm",
+            "Quarter Entry",
+            360,
+            320,
+            [Number("BackColor", "-2147483633")],
+            [
+                Control("Label", "NameLabel", "Customer", null, 12, 14, 66, 16),
+                Control(
+                    "TextBox",
+                    "NameBox",
+                    null,
+                    null,
+                    84,
+                    12,
+                    120,
+                    20,
+                    Flag("Enabled", true),
+                    Number("Font.Size", "12")
+                ),
+                Control("Frame", "Options", "Freight", null, 12, 112, 92, 66),
+                Control("OptionButton", "PickGround", "Ground", "Options", 8, 14, 76, 16),
+                Control("OptionButton", "PickAir", "Air", "Options", 8, 34, 76, 16),
+                Control("MultiPage", "Wizard", null, null, 12, 188, 192, 86),
+                Control("Page", "Page1", "Page1", "Wizard"),
+                Control("CheckBox", "Agree", "Agreed", "Page1", 8, 8, 100, 16),
+                Control("Page", "Page2", "Page2", "Wizard"),
+                Control(
+                    "CommandButton",
+                    "OkButton",
+                    "Start",
+                    null,
+                    262,
+                    250,
+                    72,
+                    24,
+                    Text("ControlTipText", "Runs the build")
+                )
+            ]
+        );
 
     /// <summary>
     /// A colour is spelled two ways because it IS two things. A literal is `#rrggbb`; a system
@@ -116,14 +146,16 @@ public class FormMarkupTests
     [Fact]
     public void TheDialectKeepsVbasStringsAndFlags()
     {
-        var parsed = FormMarkup.Parse(""""
+        var parsed = FormMarkup.Parse(
+            """"
             <!-- A comment above the form, and one inside it. -->
             <Form Name="Entry" Caption="It's ""quoted""" Width=100 Height=80>
                 <!-- the caption above holds an apostrophe AND doubled quotes -->
                 <Label Name="Hint" Caption="say ' nothing" Left=1 Top=2 Width=3 Height=4
                        ForeColor=ButtonFace Visible=False />
             </Form>
-            """");
+            """"
+        );
 
         Assert.Equal("It's \"quoted\"", parsed.Caption);
         var hint = Assert.Single(parsed.Controls);
@@ -142,14 +174,16 @@ public class FormMarkupTests
     [Fact]
     public void AnElementMayWrapAcrossLines()
     {
-        var parsed = FormMarkup.Parse("""
+        var parsed = FormMarkup.Parse(
+            """
             <Form Name="F">
                 <TextBox Name="Box"
                          Left=1 Top=2 Width=3 Height=4
                          MaxLength=12
                          ControlSource="Sheet1!A1" />
             </Form>
-            """);
+            """
+        );
 
         var box = Assert.Single(parsed.Controls);
         Assert.Equal(1, box.Left);
@@ -182,11 +216,28 @@ public class FormMarkupTests
     [Fact]
     public void ALiteralPrintsAsHexAndASystemColourAsItsName()
     {
-        var printed = FormMarkup.Print(new FormSpec(
-            "F", null, null, null,
-            [new PropertySpec("BackColor", "12639424", PropertyValueKind.Colour)],
-            [Control("Label", "L", null, null, null, null, null, null,
-                new PropertySpec("ForeColor", unchecked((int)0x8000000F).ToString(), PropertyValueKind.Colour))]));
+        var printed = FormMarkup.Print(
+            new FormSpec(
+                "F",
+                null,
+                null,
+                null,
+                [new PropertySpec("BackColor", "12639424", PropertyValueKind.Colour)],
+                [
+                    Control(
+                        "Label",
+                        "L",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new PropertySpec("ForeColor", unchecked((int)0x8000000F).ToString(), PropertyValueKind.Colour)
+                    )
+                ]
+            )
+        );
 
         Assert.Contains("BackColor=\"#c0dcc0\"", printed);
         Assert.Contains("ForeColor=\"ButtonFace\"", printed);
@@ -200,8 +251,9 @@ public class FormMarkupTests
     [Fact]
     public void AColourThatIsNotOneIsRefusedByItsLine()
     {
-        var refused = Assert.Throws<FormMarkupException>(() =>
-            FormMarkup.Parse("<Form Name=\"F\">\n    <Label Name=\"L\" BackColor=#ggg />\n</Form>\n"));
+        var refused = Assert.Throws<FormMarkupException>(
+            () => FormMarkup.Parse("<Form Name=\"F\">\n    <Label Name=\"L\" BackColor=#ggg />\n</Form>\n")
+        );
 
         Assert.Equal(2, refused.Line);
         Assert.Contains("#rrggbb", refused.Reason);
@@ -250,14 +302,16 @@ public class FormMarkupTests
     [Fact]
     public void SteppingBackOutOfAContainerLandsOnTheForm()
     {
-        var parsed = FormMarkup.Parse("""
+        var parsed = FormMarkup.Parse(
+            """
             <Form Name="F">
                 <Frame Name="Box" Left=1 Top=1 Width=50 Height=50>
                     <Label Name="Inner" Left=2 Top=2 Width=10 Height=10 />
                 </Frame>
                 <Label Name="Outer" Left=60 Top=1 Width=10 Height=10 />
             </Form>
-            """);
+            """
+        );
 
         Assert.Equal("Box", parsed.Controls.Single(control => control.Name == "Inner").Parent);
         Assert.Null(parsed.Controls.Single(control => control.Name == "Outer").Parent);
@@ -281,18 +335,20 @@ public class FormMarkupTests
     public void CaseIsAsForgivingAsTheHost()
     {
         var parsed = FormMarkup.Parse(
-            "<form name=\"F\" CAPTION=\"hi\" width=10 height=10>\n    <LABEL Name=\"Hint\" LEFT=1 top=2 />\n</FORM>\n");
+            "<form name=\"F\" CAPTION=\"hi\" width=10 height=10>\n    <LABEL Name=\"Hint\" LEFT=1 top=2 />\n</FORM>\n"
+        );
         Assert.Equal("hi", parsed.Caption);
         Assert.Equal(1, Assert.Single(parsed.Controls).Left);
     }
 
     [Fact]
-    public void LintOfACleanDocumentFindsNothing()
-    {
-        Assert.Empty(FormMarkup.Lint(
-            "<Form Name=\"F\" Caption=\"hi\" Width=100 Height=100>\n"
-            + "    <Label Name=\"Hint\" Left=1 Top=2 Width=3 Height=4 />\n</Form>\n"));
-    }
+    public void LintOfACleanDocumentFindsNothing() =>
+        Assert.Empty(
+            FormMarkup.Lint(
+                "<Form Name=\"F\" Caption=\"hi\" Width=100 Height=100>\n"
+                    + "    <Label Name=\"Hint\" Left=1 Top=2 Width=3 Height=4 />\n</Form>\n"
+            )
+        );
 
     [Fact]
     public void LintCollectsEveryRefusalWhereParseStopsAtTheFirst()
@@ -301,9 +357,10 @@ public class FormMarkupTests
         // because each round retires exactly the line the parser refused.
         var findings = FormMarkup.Lint(
             "<Form Name=\"F\" Width=100 Height=100>\n"
-            + "    <Label Name=\"A\" Left=banana Top=1 />\n"
-            + "    <Label Name=\"B\" Left=1 Top=2 Width=3 Height=4 />\n"
-            + "    <Label Name=\"C\" Width=pear Height=1 />\n</Form>\n");
+                + "    <Label Name=\"A\" Left=banana Top=1 />\n"
+                + "    <Label Name=\"B\" Left=1 Top=2 Width=3 Height=4 />\n"
+                + "    <Label Name=\"C\" Width=pear Height=1 />\n</Form>\n"
+        );
 
         Assert.Equal(2, findings.Count);
         Assert.Equal(2, findings[0].Line);
@@ -316,8 +373,9 @@ public class FormMarkupTests
     {
         var findings = FormMarkup.Lint(
             "<Form Name=\"F\" Width=100 Height=100>\n"
-            + "    <Label Name=\"Twin\" Left=1 Top=1 Width=2 Height=2 />\n"
-            + "    <TextBox Name=\"Twin\" Left=9 Top=9 Width=2 Height=2 />\n</Form>\n");
+                + "    <Label Name=\"Twin\" Left=1 Top=1 Width=2 Height=2 />\n"
+                + "    <TextBox Name=\"Twin\" Left=9 Top=9 Width=2 Height=2 />\n</Form>\n"
+        );
 
         var duplicate = Assert.Single(findings);
         Assert.Equal(3, duplicate.Line);
@@ -333,8 +391,9 @@ public class FormMarkupTests
         // refuses one structurally, and the lint never re-judges the grammar.
         var findings = FormMarkup.Lint(
             "<Form Name=\"F\" Width=100 Height=100>\n"
-            + "    <Gadget Name=\"Widget\" Left=1 Top=1 Width=2 Height=2 />\n"
-            + "    <Page Name=\"Stray\" Caption=\"P\" />\n</Form>\n");
+                + "    <Gadget Name=\"Widget\" Left=1 Top=1 Width=2 Height=2 />\n"
+                + "    <Page Name=\"Stray\" Caption=\"P\" />\n</Form>\n"
+        );
 
         Assert.Equal(2, findings.Count);
         var widget = findings.Single(finding => finding.Line == 2);
@@ -346,12 +405,13 @@ public class FormMarkupTests
     }
 
     [Fact]
-    public void LintForgivesAForeignTypeThatNamesItsProgId()
-    {
-        Assert.Empty(FormMarkup.Lint(
-            "<Form Name=\"F\" Width=100 Height=100>\n"
-            + "    <Gadget Name=\"Widget\" Left=1 Top=1 Width=2 Height=2 ProgId=\"Vendor.Widget.1\" />\n</Form>\n"));
-    }
+    public void LintForgivesAForeignTypeThatNamesItsProgId() =>
+        Assert.Empty(
+            FormMarkup.Lint(
+                "<Form Name=\"F\" Width=100 Height=100>\n"
+                    + "    <Gadget Name=\"Widget\" Left=1 Top=1 Width=2 Height=2 ProgId=\"Vendor.Widget.1\" />\n</Form>\n"
+            )
+        );
 
     [Fact]
     public void LintRefusesANameMsFormsWouldNotTake()
@@ -360,8 +420,9 @@ public class FormMarkupTests
         // squiggle is the difference between a typo and a mystery.
         var findings = FormMarkup.Lint(
             "<Form Name=\"F\" Width=100 Height=100>\n"
-            + "    <Label Name=\"_Leading\" Left=1 Top=1 Width=2 Height=2 />\n"
-            + "    <Label Name=\"9Lives\" Left=3 Top=3 Width=2 Height=2 />\n</Form>\n");
+                + "    <Label Name=\"_Leading\" Left=1 Top=1 Width=2 Height=2 />\n"
+                + "    <Label Name=\"9Lives\" Left=3 Top=3 Width=2 Height=2 />\n</Form>\n"
+        );
 
         Assert.Equal(2, findings.Count);
         Assert.All(findings, finding => Assert.Equal(FormMarkupSeverity.Error, finding.Severity));
@@ -379,30 +440,54 @@ public class FormMarkupTests
     }
 
     [Fact]
-    public void AnOrdinaryNameIsNotSquiggled()
-    {
-        Assert.Empty(FormMarkup.Lint(
-            "<Form Name=\"F\" Width=100 Height=100>\n"
-            + "    <Label Name=\"Name_2\" Left=1 Top=1 Width=2 Height=2 />\n"
-            + "    <TextBox Name=\"b\" Left=3 Top=3 Width=2 Height=2 />\n</Form>\n"));
-    }
+    public void AnOrdinaryNameIsNotSquiggled() =>
+        Assert.Empty(
+            FormMarkup.Lint(
+                "<Form Name=\"F\" Width=100 Height=100>\n"
+                    + "    <Label Name=\"Name_2\" Left=1 Top=1 Width=2 Height=2 />\n"
+                    + "    <TextBox Name=\"b\" Left=3 Top=3 Width=2 Height=2 />\n</Form>\n"
+            )
+        );
 
     [Fact]
     public void QuotedTextPropertiesStartingWithHashHexOrColourNamesRoundTripLosslessly()
     {
         var spec = new FormSpec(
-            "EntryForm", null, 300, 200, [],
+            "EntryForm",
+            null,
+            300,
+            200,
+            [],
             [
-                Control("TextBox", "Pwd", null, null, 10, 10, 80, 20,
+                Control(
+                    "TextBox",
+                    "Pwd",
+                    null,
+                    null,
+                    10,
+                    10,
+                    80,
+                    20,
                     Text("PasswordChar", "#"),
                     Text("ControlTipText", "# of items"),
                     Text("Tag", "&Help"),
                     Text("Value", "#bad"),
-                    Text("GroupName", "Desktop")),
-                Control("TextBox", "Note", null, null, 10, 40, 80, 20,
+                    Text("GroupName", "Desktop")
+                ),
+                Control(
+                    "TextBox",
+                    "Note",
+                    null,
+                    null,
+                    10,
+                    40,
+                    80,
+                    20,
                     Text("Value", "Highlight"),
-                    Text("Tag", "Tooltip")),
-            ]);
+                    Text("Tag", "Tooltip")
+                )
+            ]
+        );
 
         var printed = FormMarkup.Print(spec);
         var reparsed = FormMarkup.Parse(printed);
@@ -424,19 +509,26 @@ public class FormMarkupTests
     public void PrintDoesNotStackOverflowOnDuplicateNestedContainerNamesOrDuplicateSiblingPages()
     {
         var nestedDup = FormMarkup.Parse(
-            "<Form Name=\"F\">\n    <Frame Name=\"A\">\n        <Frame Name=\"A\" />\n    </Frame>\n</Form>\n");
+            "<Form Name=\"F\">\n    <Frame Name=\"A\">\n        <Frame Name=\"A\" />\n    </Frame>\n</Form>\n"
+        );
         var printedDup = FormMarkup.Print(nestedDup);
         Assert.Contains("<Frame Name=\"A\">", printedDup);
 
-        var twoMultiPages = new FormSpec("F", null, 300, 200, [],
-        [
-            Control("MultiPage", "M1", null, null, 10, 10, 100, 80),
-            Control("Page", "Page1", "P1", "M1"),
-            Control("Label", "L1", "One", "Page1", 4, 4, 40, 16),
-            Control("MultiPage", "M2", null, null, 120, 10, 100, 80),
-            Control("Page", "Page1", "P1", "M2"),
-            Control("Label", "L2", "Two", "Page1", 4, 4, 40, 16),
-        ]);
+        var twoMultiPages = new FormSpec(
+            "F",
+            null,
+            300,
+            200,
+            [],
+            [
+                Control("MultiPage", "M1", null, null, 10, 10, 100, 80),
+                Control("Page", "Page1", "P1", "M1"),
+                Control("Label", "L1", "One", "Page1", 4, 4, 40, 16),
+                Control("MultiPage", "M2", null, null, 120, 10, 100, 80),
+                Control("Page", "Page1", "P1", "M2"),
+                Control("Label", "L2", "Two", "Page1", 4, 4, 40, 16)
+            ]
+        );
         var printedPages = FormMarkup.Print(twoMultiPages);
         Assert.Equal(1, printedPages.Split("Name=\"L1\"").Length - 1);
         Assert.Equal(1, printedPages.Split("Name=\"L2\"").Length - 1);
@@ -446,10 +538,12 @@ public class FormMarkupTests
     public void LintStopsAfterBrokenRootFormTagInsteadOfCascading()
     {
         var lines = new List<string> { "<Form Name=\"F\" Width=360>" };
+
         for (var i = 0; i < 40; i++)
         {
             lines.Add($"    <Label Name=\"L{i}\" Left=1 Top={i * 10} Width=20 Height=10 />");
         }
+
         lines.Add("</Form>");
 
         var findings = FormMarkup.Lint(string.Join("\n", lines));
@@ -461,6 +555,7 @@ public class FormMarkupTests
     public void LintStopsOnceOnUnclosedFormOrContainerInsteadOfCascadingBackwards()
     {
         var lines = new List<string> { "<Form Name=\"F\" Width=360 Height=200>" };
+
         for (var i = 0; i < 40; i++)
         {
             lines.Add($"    <Label Name=\"L{i}\" Left=1 Top={i * 10} Width=20 Height=10 />");
@@ -473,10 +568,11 @@ public class FormMarkupTests
 
         var unclosedFrame = FormMarkup.Lint(
             "<Form Name=\"F\" Width=360 Height=200>\n"
-            + "    <Frame Name=\"Box\" Left=1 Top=1 Width=100 Height=100>\n"
-            + "        <Label Name=\"A\" Left=2 Top=2 Width=20 Height=10 />\n"
-            + "        <Label Name=\"B\" Left=2 Top=14 Width=20 Height=10 />\n"
-            + "</Form>\n");
+                + "    <Frame Name=\"Box\" Left=1 Top=1 Width=100 Height=100>\n"
+                + "        <Label Name=\"A\" Left=2 Top=2 Width=20 Height=10 />\n"
+                + "        <Label Name=\"B\" Left=2 Top=14 Width=20 Height=10 />\n"
+                + "</Form>\n"
+        );
         Assert.True(unclosedFrame.Count <= 2, $"expected at most 2 findings, got {unclosedFrame.Count}");
         Assert.Contains(unclosedFrame, f => f.Line == 2 && f.Message.Contains("never closed"));
     }
@@ -484,8 +580,7 @@ public class FormMarkupTests
     [Fact]
     public void QuotedBooleansRemainTextAndNonFiniteNumbersAreRefused()
     {
-        var markup =
-            "<Form Name=\"F\" Width=200 Height=120>\n"
+        var markup = "<Form Name=\"F\" Width=200 Height=120>\n"
             + "    <TextBox Name=\"T\" Left=10 Top=10 Width=80 Height=20 Value=\"true\" Tag=\" false \" Enabled=False />\n"
             + "</Form>\n";
 
@@ -502,12 +597,9 @@ public class FormMarkupTests
         Assert.Equal(PropertyValueKind.Flag, enabled.Kind);
         Assert.Equal("False", enabled.Value);
 
-        Assert.Throws<FormMarkupException>(() => FormMarkup.Parse(
-            "<Form Name=\"F\" Width=NaN Height=120 />\n"));
-        Assert.Throws<FormMarkupException>(() => FormMarkup.Parse(
-            "<Form Name=\"F\" Width=Infinity Height=120 />\n"));
-        var withNanProp = FormMarkup.Parse(
-            "<Form Name=\"F\" Width=200 Height=120 MaxLength=NaN />\n");
+        Assert.Throws<FormMarkupException>(() => FormMarkup.Parse("<Form Name=\"F\" Width=NaN Height=120 />\n"));
+        Assert.Throws<FormMarkupException>(() => FormMarkup.Parse("<Form Name=\"F\" Width=Infinity Height=120 />\n"));
+        var withNanProp = FormMarkup.Parse("<Form Name=\"F\" Width=200 Height=120 MaxLength=NaN />\n");
         var nanProp = Assert.Single(withNanProp.Properties);
         Assert.NotEqual(PropertyValueKind.Number, nanProp.Kind);
     }
@@ -515,8 +607,7 @@ public class FormMarkupTests
     [Fact]
     public void LintBlanksFullMultiLineTagAndAnchorsDuplicateNamesByParsedLine()
     {
-        var multiLineBroken =
-            "<Form Name=\"F\" Width=200 Height=120>\n"
+        var multiLineBroken = "<Form Name=\"F\" Width=200 Height=120>\n"
             + "    <Label\n"
             + "        Name=\"A\"\n"
             + "        Width=bogus />\n"
@@ -528,8 +619,7 @@ public class FormMarkupTests
         Assert.Equal(2, only.Line);
         Assert.Contains("Width", only.Message);
 
-        var duplicates =
-            "<Form Name=\"F\" Width=200 Height=120>\n"
+        var duplicates = "<Form Name=\"F\" Width=200 Height=120>\n"
             + "    <Label Name=\"Decoy\" Caption=\"Name=&quot;Dup&quot;\" Left=1 Top=1 Width=40 Height=12 />\n"
             + "    <Label Name = \"Dup\" Left=1 Top=20 Width=40 Height=12 />\n"
             + "    <Label Name = \"Dup\" Left=1 Top=40 Width=40 Height=12 />\n"
@@ -537,14 +627,20 @@ public class FormMarkupTests
             + "</Form>\n";
 
         var dupFindings = FormMarkup.Lint(duplicates);
-        Assert.Equal([4, 5], dupFindings.Select(f => f.Line).OrderBy(n => n).ToArray());
+        Assert.Equal(
+            [4, 5],
+            [
+                .. dupFindings
+                    .Select(f => f.Line)
+                    .OrderBy(n => n)
+            ]
+        );
     }
 
     [Fact]
     public void LintBlanksMultiLineContainmentAndStopsCascadingOnMisspelledOrEarlyClosedForm()
     {
-        var badMultiLineChild =
-            "<Form Name=\"F\" Width=200 Height=120>\n"
+        var badMultiLineChild = "<Form Name=\"F\" Width=200 Height=120>\n"
             + "    <MultiPage Name=\"MP\" Left=1 Top=1 Width=180 Height=100>\n"
             + "        <CommandButton\n"
             + "            Name=\"Bad\"\n"
@@ -558,8 +654,7 @@ public class FormMarkupTests
         Assert.Equal(3, onlyContainment.Line);
         Assert.Contains("MultiPage", onlyContainment.Message);
 
-        var misspelledForm =
-            "<Frm Name=\"F\" Width=200 Height=120>\n"
+        var misspelledForm = "<Frm Name=\"F\" Width=200 Height=120>\n"
             + "    <Label Name=\"A\" Left=1 Top=1 Width=40 Height=12 />\n"
             + "    <Label Name=\"B\" Left=1 Top=20 Width=40 Height=12 />\n"
             + "    <Label Name=\"C\" Left=1 Top=40 Width=40 Height=12 />\n"
@@ -568,8 +663,7 @@ public class FormMarkupTests
         Assert.Single(misspelledFindings);
         Assert.Equal(1, misspelledFindings[0].Line);
 
-        var earlyClose =
-            "<Form Name=\"F\" Width=200 Height=120>\n"
+        var earlyClose = "<Form Name=\"F\" Width=200 Height=120>\n"
             + "</Form>\n"
             + "    <Label Name=\"A\" Left=1 Top=1 Width=40 Height=12 />\n"
             + "    <Label Name=\"B\" Left=1 Top=20 Width=40 Height=12 />\n"
@@ -589,15 +683,7 @@ public class FormMarkupTests
             240,
             [Text("Tag", "C:\\temp\\new\t&OK\r\nLiteral &#10; here")],
             [
-                Control(
-                    "CommandButton",
-                    "cmdAlleConnectorenAnwaehlen",
-                    "Alle anwählen\r\n",
-                    null,
-                    162,
-                    180,
-                    78,
-                    18),
+                Control("CommandButton", "cmdAlleConnectorenAnwaehlen", "Alle anwählen\r\n", null, 162, 180, 78, 18),
                 Control(
                     "Label",
                     "lblPatternHint",
@@ -607,11 +693,17 @@ public class FormMarkupTests
                     126,
                     378,
                     12,
-                    Text("ControlTipText", "Line 1\nLine 2 & \"quoted\"")),
-            ]);
+                    Text("ControlTipText", "Line 1\nLine 2 & \"quoted\"")
+                )
+            ]
+        );
 
         var printed = FormMarkup.Print(spec);
-        var printedLines = printed.TrimEnd('\r', '\n').Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var printedLines = printed
+            .TrimEnd('\r', '\n')
+            .Split('\n')
+            .Select(l => l.TrimEnd('\r'))
+            .ToArray();
 
         // <Form>, <CommandButton />, <Label />, </Form>: strictly 4 unfragmented lines (#454).
         Assert.Equal(4, printedLines.Length);
@@ -628,15 +720,17 @@ public class FormMarkupTests
         Assert.Equal(162, reparsed.Controls[0].Left);
         Assert.Equal(
             "Die Randabstände und die Elementgröße werden aus der Vorlagengeometrie übernommen.\r\n",
-            reparsed.Controls[1].Caption);
+            reparsed.Controls[1].Caption
+        );
         Assert.Equal("Line 1\nLine 2 & \"quoted\"", Assert.Single(reparsed.Controls[1].Properties).Value);
         Assert.Equal(printed, FormMarkup.Print(reparsed));
 
         // Hex character references (&#x0D;&#x0A;) also decode cleanly and canonicalize on Print.
         var fromHex = FormMarkup.Parse(
             "<Form Name=\"F\" Width=\"100\" Height=\"80\">\n"
-            + "    <Label Name=\"L1\" Caption=\"A&#x0D;&#x0A;B\" Left=\"1\" Top=\"2\" Width=\"10\" Height=\"10\" />\n"
-            + "</Form>\n");
+                + "    <Label Name=\"L1\" Caption=\"A&#x0D;&#x0A;B\" Left=\"1\" Top=\"2\" Width=\"10\" Height=\"10\" />\n"
+                + "</Form>\n"
+        );
         Assert.Equal("A\r\nB", Assert.Single(fromHex.Controls).Caption);
     }
 }

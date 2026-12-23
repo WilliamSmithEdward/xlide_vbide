@@ -14,7 +14,7 @@ const marker = /(?:^|[\\/])xlide_vscode[\\/]src[\\/]/i;
 
 /** The pinned analyzer's root, or null when nothing is pinned and the checkout next door is read. */
 export const analyzerPin = () =>
-    (process.env.XLIDE_ANALYZER_ROOT ? resolve(process.env.XLIDE_ANALYZER_ROOT) : null);
+    process.env.XLIDE_ANALYZER_ROOT ? resolve(process.env.XLIDE_ANALYZER_ROOT) : null;
 
 /** Whether `file` resolves inside the `pin` directory (with a strict path-separator boundary). */
 export function isInsidePin(file, pin) {
@@ -43,8 +43,15 @@ export function pinnedTarget(full, pin) {
         return { moved: false };
     }
 
-    const tail = full.slice(found.index + found[0].length).split('\\').join('/');
-    for (const candidate of [join(pin, tail), join(pin, `${tail}.ts`), join(pin, tail, 'index.ts')]) {
+    const tail = full
+        .slice(found.index + found[0].length)
+        .split('\\')
+        .join('/');
+    for (const candidate of [
+        join(pin, tail),
+        join(pin, `${tail}.ts`),
+        join(pin, tail, 'index.ts'),
+    ]) {
         if (existsSync(candidate) && statSync(candidate).isFile()) {
             return { moved: true, target: candidate, tail };
         }
@@ -66,7 +73,11 @@ export function pinnedAnalyzerPlugin(pin) {
 
                 return redirect.target
                     ? { path: redirect.target }
-                    : { errors: [{ text: `the pinned analyzer at ${pin} has no ${redirect.tail}` }] };
+                    : {
+                          errors: [
+                              { text: `the pinned analyzer at ${pin} has no ${redirect.tail}` },
+                          ],
+                      };
             });
         },
     };

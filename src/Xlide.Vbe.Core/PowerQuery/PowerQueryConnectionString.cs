@@ -11,7 +11,7 @@ public static class PowerQueryConnectionString
     /// <summary>True when <paramref name="connString"/> targets the Power Query Mashup OLE DB provider.</summary>
     public static bool IsMashupProvider(string? connString) =>
         !string.IsNullOrWhiteSpace(connString)
-        && connString.Contains("Microsoft.Mashup.OleDb", StringComparison.OrdinalIgnoreCase);
+            && connString.Contains("Microsoft.Mashup.OleDb", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Extracts the unquoted value of <paramref name="key"/> from an OLE DB connection string,
@@ -98,6 +98,7 @@ public static class PowerQueryConnectionString
             }
 
             var seg = segments[i];
+
             if (seg.Key is not null && string.Equals(seg.Key, "Location", StringComparison.OrdinalIgnoreCase))
             {
                 sb.Append(seg.RawKey);
@@ -105,6 +106,7 @@ public static class PowerQueryConnectionString
                 sb.Append(FormatPropertyValue(newQueryName));
                 replaced = true;
             }
+
             else
             {
                 sb.Append(seg.RawSegment);
@@ -131,11 +133,12 @@ public static class PowerQueryConnectionString
 
             var segStart = i;
             var eqPos = -1;
-            char quote = '\0';
+            var quote = '\0';
 
             while (i < len)
             {
                 var ch = text[i];
+
                 if (quote != '\0')
                 {
                     if (ch == quote)
@@ -162,6 +165,7 @@ public static class PowerQueryConnectionString
                 {
                     eqPos = i;
                     i++;
+
                     while (i < len && char.IsWhiteSpace(text[i]))
                     {
                         i++;
@@ -180,6 +184,7 @@ public static class PowerQueryConnectionString
             }
 
             var rawSeg = text[segStart..i];
+
             if (eqPos > segStart)
             {
                 var rawKey = text[segStart..eqPos];
@@ -188,6 +193,7 @@ public static class PowerQueryConnectionString
                 var val = UnquoteValue(rawVal);
                 list.Add(new Segment(rawSeg, rawKey, key, val));
             }
+
             else
             {
                 list.Add(new Segment(rawSeg, null, null, null));

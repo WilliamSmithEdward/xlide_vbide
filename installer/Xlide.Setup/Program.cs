@@ -1,7 +1,7 @@
+using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
-using Microsoft.Win32;
 using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Hosting;
 using Xlide.Vbe.Core.Registration;
@@ -44,7 +44,7 @@ internal static class Program
         ("EXCEL", "Excel"),
         ("WINWORD", "Word"),
         ("POWERPNT", "PowerPoint"),
-        ("MSACCESS", "Access"),
+        ("MSACCESS", "Access")
     ];
 
     /// <summary>
@@ -60,7 +60,13 @@ internal static class Program
         // updater: it answers and exits, touching nothing.
         if (args.Contains("--version", StringComparer.OrdinalIgnoreCase))
         {
-            Console.WriteLine(Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0");
+            Console.WriteLine(
+                Assembly
+                    .GetExecutingAssembly()
+                    .GetName()
+                    .Version?.ToString(3)
+                    ?? "0.0.0"
+            );
             return 0;
         }
 
@@ -77,6 +83,7 @@ internal static class Program
             {
                 return uninstall ? RemoveOverlayRegistration() : WriteOverlayRegistration(ShimArgument(args));
             }
+
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"The overlay step failed: {ex.Message}");
@@ -117,6 +124,7 @@ internal static class Program
 
             return result;
         }
+
         catch (Exception ex)
         {
             Console.Error.WriteLine();
@@ -160,12 +168,15 @@ internal static class Program
         {
             var name = Path.GetFileNameWithoutExtension(path);
             return Path.IsPathFullyQualified(path)
-                && Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                && Path
+                    .GetExtension(path)
+                    .Equals(".exe", StringComparison.OrdinalIgnoreCase)
                 && Hosts.Any(host => host.Process.Equals(name, StringComparison.OrdinalIgnoreCase))
                 && File.Exists(path)
                 ? path
                 : null;
         }
+
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
             return null;
@@ -181,6 +192,7 @@ internal static class Program
         try
         {
             var start = new ProcessStartInfo(host) { UseShellExecute = false };
+
             if (file is { Length: > 0 } && Path.IsPathFullyQualified(file) && File.Exists(file))
             {
                 start.ArgumentList.Add(file);
@@ -190,8 +202,14 @@ internal static class Program
             Console.WriteLine($"Opening {Path.GetFileNameWithoutExtension(host)} again.");
             return started is not null;
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
-                                       or ArgumentException or IOException or UnauthorizedAccessException)
+
+        catch (Exception ex) when (
+            ex is System.ComponentModel.Win32Exception
+                or InvalidOperationException
+                or ArgumentException
+                or IOException
+                or UnauthorizedAccessException
+        )
         {
             Console.Error.WriteLine($"Could not open {host} again: {ex.Message}");
             return false;
@@ -203,6 +221,7 @@ internal static class Program
     private static int Install(bool silent)
     {
         var payload = ReadPayloadManifest();
+
         if (payload.Count == 0)
         {
             Console.Error.WriteLine("This installer was built without a payload and cannot install anything.");
@@ -218,7 +237,11 @@ internal static class Program
             return 3;
         }
 
-        if (!payload.Any(entry => string.Equals(entry.Name, ProductIdentity.ShimFileName, StringComparison.OrdinalIgnoreCase)))
+        if (
+            !payload.Any(
+                entry => string.Equals(entry.Name, ProductIdentity.ShimFileName, StringComparison.OrdinalIgnoreCase)
+            )
+        )
         {
             throw new InvalidOperationException($"The payload did not contain {ProductIdentity.ShimFileName}.");
         }
@@ -226,6 +249,7 @@ internal static class Program
         var self = Environment.ProcessPath;
         var runningFromTarget = self is not null && IsPathUnder(self, target);
         long installedBytes;
+
         if (runningFromTarget)
         {
             // Fallback when launched directly from inside the install folder itself: keep the
@@ -234,6 +258,7 @@ internal static class Program
             Directory.CreateDirectory(target);
             installedBytes = WritePayloadFiles(target, payload, silent);
         }
+
         else
         {
             // Stage into a sibling folder on the same volume, then swap atomically with rollback
@@ -246,6 +271,7 @@ internal static class Program
         // list pointing at an executable that is no longer there. Deleting a program folder is a
         // thing people do; the entry has to survive it and still be able to clean up what is left.
         var uninstaller = Path.Combine(DataFolder(), UninstallerFileName);
+
         if (self is not null && !string.Equals(self, uninstaller, StringComparison.OrdinalIgnoreCase))
         {
             Directory.CreateDirectory(DataFolder());
@@ -253,6 +279,7 @@ internal static class Program
         }
 
         var shim = Path.Combine(target, ProductIdentity.ShimFileName);
+
         if (!File.Exists(shim))
         {
             throw new InvalidOperationException($"The payload did not contain {ProductIdentity.ShimFileName}.");
@@ -262,9 +289,12 @@ internal static class Program
         WriteUninstallEntry(target, uninstaller, installedBytes);
 
         Report(silent, string.Empty);
-        Report(silent, bothWidths
-            ? "Registered for the current user, for 64-bit and 32-bit Office. No administrator rights were needed."
-            : "Registered for the current user, for 64-bit Office. No administrator rights were needed.");
+        Report(
+            silent,
+            bothWidths
+                ? "Registered for the current user, for 64-bit and 32-bit Office. No administrator rights were needed."
+                : "Registered for the current user, for 64-bit Office. No administrator rights were needed."
+        );
 
         if (!bothWidths)
         {
@@ -313,7 +343,9 @@ internal static class Program
         if (!removed)
         {
             Console.Error.WriteLine();
-            Console.Error.WriteLine($"Files remain under {target}, so {ProductIdentity.FriendlyName} is still listed in Settings.");
+            Console.Error.WriteLine(
+                $"Files remain under {target}, so {ProductIdentity.FriendlyName} is still listed in Settings."
+            );
             Console.Error.WriteLine("Close anything using them and run the uninstall again.");
             return 4;
         }
@@ -327,6 +359,7 @@ internal static class Program
         {
             TryDeleteDirectory(data);
         }
+
         else
         {
             // The retained uninstaller goes even when the logs stay. Keeping data means keeping
@@ -339,18 +372,18 @@ internal static class Program
         return 0;
     }
 
-    private static string DefaultInstallFolder() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Programs",
-        "xlide");
+    private static string DefaultInstallFolder() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "xlide");
 
     /// <summary>
     /// Logs, the browser surface's cache, and the retained uninstaller. Separate from the program
     /// files on purpose: this is the copy that has to still be there when the other folder is not.
     /// </summary>
-    private static string DataFolder() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        ProductIdentity.DataFolderName);
+    private static string DataFolder() =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            ProductIdentity.DataFolderName
+        );
 
     private static List<PayloadEntry> ReadPayloadManifest()
     {
@@ -366,6 +399,7 @@ internal static class Program
 
             var name = resource[PayloadPrefix.Length..];
             var compressed = name.EndsWith(CompressedSuffix, StringComparison.OrdinalIgnoreCase);
+
             if (compressed)
             {
                 name = name[..^CompressedSuffix.Length];
@@ -376,6 +410,7 @@ internal static class Program
             // uncompressed entry is still honoured, so a payload staged by hand installs too.
             // If both exist for the same path, prefer the compressed entry and ignore the duplicate.
             var relative = name.Replace('/', Path.DirectorySeparatorChar);
+
             if (!byPath.TryGetValue(relative, out var existing) || (compressed && !existing.Compressed))
             {
                 byPath[relative] = new PayloadEntry(relative, resource, compressed);
@@ -397,12 +432,14 @@ internal static class Program
     private static bool ApplyRegistration(string installFolder)
     {
         var shim = Path.Combine(installFolder, ProductIdentity.ShimFileName);
+
         foreach (var entry in RegistrationPlan.Build(shim, HostBitness.X64, RegistryScope.CurrentUser))
         {
             WriteEntry(Registry.CurrentUser, entry.Path, entry);
         }
 
         var shim32 = InstallLayout.X86ShimPath(installFolder);
+
         if (!File.Exists(shim32))
         {
             return false;
@@ -423,8 +460,13 @@ internal static class Program
 
         if (entry.IsDword)
         {
-            key.SetValue(entry.Name, int.Parse(entry.Value, System.Globalization.CultureInfo.InvariantCulture), RegistryValueKind.DWord);
+            key.SetValue(
+                entry.Name,
+                int.Parse(entry.Value, System.Globalization.CultureInfo.InvariantCulture),
+                RegistryValueKind.DWord
+            );
         }
+
         else
         {
             key.SetValue(entry.Name, entry.Value, RegistryValueKind.String);
@@ -442,6 +484,7 @@ internal static class Program
     private static void SupplementOverlay(string shimPath, bool silent)
     {
         using var overlay = Registry.LocalMachine.OpenSubKey(RegistrationPlan.OverlayVbaKey);
+
         if (overlay is null)
         {
             return;
@@ -457,9 +500,13 @@ internal static class Program
                 WriteOverlayRegistration(shimPath);
                 ReportOverlayWritten(silent);
             }
+
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
             {
-                Report(silent, $"Click-to-Run overlay key is not writable ({ex.Message.Trim()}); per-user registration stands.");
+                Report(
+                    silent,
+                    $"Click-to-Run overlay key is not writable ({ex.Message.Trim()}); per-user registration stands."
+                );
             }
         }
     }
@@ -467,13 +514,17 @@ internal static class Program
     private static void ReportOverlayWritten(bool silent)
     {
         Report(silent, "Registered inside Office's Click-to-Run overlay as well.");
-        Report(silent, "Office updates can rebuild that overlay; if xlide disappears after one, run this installer again.");
+        Report(
+            silent,
+            "Office updates can rebuild that overlay; if xlide disappears after one, run this installer again."
+        );
     }
 
     /// <summary>Removes the overlay supplement, elevating only when there is one to remove.</summary>
     private static void RemoveOverlaySupplement(bool silent)
     {
-        var addInKey = $@"{RegistrationPlan.OverlayPath(RegistrationPlan.AddInsKeyPath(HostBitness.X64))}\{ProductIdentity.AddInProgId}";
+        var addInKey =
+            $@"{RegistrationPlan.OverlayPath(RegistrationPlan.AddInsKeyPath(HostBitness.X64))}\{ProductIdentity.AddInProgId}";
 
         using (var probe = Registry.LocalMachine.OpenSubKey(addInKey))
         {
@@ -490,6 +541,7 @@ internal static class Program
                 RemoveOverlayRegistration();
                 return;
             }
+
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
             {
                 Report(silent, $"Could not remove overlay registration under HKLM\\{addInKey} ({ex.Message.Trim()}).");
@@ -517,13 +569,14 @@ internal static class Program
         var classes = RegistrationPlan.OverlayPath(RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser));
 
         foreach (var path in new[]
-                 {
-                     $@"{RegistrationPlan.OverlayPath(RegistrationPlan.AddInsKeyPath(HostBitness.X64))}\{ProductIdentity.AddInProgId}",
-                     $@"{classes}\CLSID\{{{ProductIdentity.AddInClsid}}}",
-                     $@"{classes}\{ProductIdentity.AddInProgId}",
-                 })
+        {
+            $@"{RegistrationPlan.OverlayPath(RegistrationPlan.AddInsKeyPath(HostBitness.X64))}\{ProductIdentity.AddInProgId}",
+            $@"{classes}\CLSID\{{{ProductIdentity.AddInClsid}}}",
+            $@"{classes}\{ProductIdentity.AddInProgId}"
+        })
         {
             using var probe = Registry.LocalMachine.OpenSubKey(path);
+
             if (probe is null)
             {
                 continue;
@@ -543,9 +596,7 @@ internal static class Program
             if (args[i].Equals("--shim", StringComparison.OrdinalIgnoreCase))
             {
                 var path = Path.GetFullPath(args[i + 1]);
-                return File.Exists(path)
-                    ? path
-                    : throw new FileNotFoundException($"No shim at {path}.", path);
+                return File.Exists(path) ? path : throw new FileNotFoundException($"No shim at {path}.", path);
             }
         }
 
@@ -555,8 +606,9 @@ internal static class Program
     private static bool IsElevated()
     {
         using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-        return new System.Security.Principal.WindowsPrincipal(identity)
-            .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(
+            System.Security.Principal.WindowsBuiltInRole.Administrator
+        );
     }
 
     private static void RemoveRegistration()
@@ -576,7 +628,11 @@ internal static class Program
         using var key = Registry.CurrentUser.CreateSubKey(UninstallKey, writable: true)
             ?? throw new InvalidOperationException("Could not write the uninstall entry.");
 
-        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0";
+        var version = Assembly
+            .GetExecutingAssembly()
+            .GetName()
+            .Version?.ToString(3)
+            ?? "0.1.0";
 
         key.SetValue("DisplayName", ProductIdentity.FriendlyName);
         key.SetValue("DisplayVersion", version);
@@ -597,6 +653,7 @@ internal static class Program
     private static void DeleteKeyIfPresent(string path)
     {
         using var probe = Registry.CurrentUser.OpenSubKey(path);
+
         if (probe is null)
         {
             return;
@@ -617,14 +674,20 @@ internal static class Program
         try
         {
             var attrs = File.GetAttributes(path);
+
             if ((attrs & FileAttributes.ReadOnly) != 0)
             {
                 File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException)
-        {
-        }
+
+        catch (Exception ex) when (
+            ex is IOException
+                or UnauthorizedAccessException
+                or FileNotFoundException
+                or DirectoryNotFoundException
+        )
+        { }
     }
 
     private static bool TryDeleteDirectory(string path)
@@ -632,7 +695,11 @@ internal static class Program
         // The process that handed this uninstall over may still be exiting, and its image stays
         // mapped until it does. A few short retries cover the handover rather than reporting a
         // failure that would have resolved itself in a fraction of a second.
-        for (var attempt = 0; ; attempt++)
+        for (
+            var attempt = 0;
+            ;
+            attempt++
+        )
         {
             if (!Directory.Exists(path))
             {
@@ -648,7 +715,12 @@ internal static class Program
                         TryClearReadOnly(file);
                         File.Delete(file);
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+
+                    catch (Exception ex) when (
+                        ex is IOException
+                            or UnauthorizedAccessException
+                            or DirectoryNotFoundException
+                    )
                     {
                         // Reported by the directory removal below rather than one line per file.
                     }
@@ -659,6 +731,7 @@ internal static class Program
                     TryClearReadOnly(dir);
                 }
             }
+
             catch (DirectoryNotFoundException)
             {
                 if (!Directory.Exists(path))
@@ -666,6 +739,7 @@ internal static class Program
                     return true;
                 }
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Transient disappearance or locked child; retry below.
@@ -677,10 +751,12 @@ internal static class Program
                 Directory.Delete(path, recursive: true);
                 return true;
             }
+
             catch (DirectoryNotFoundException)
             {
                 return true;
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 if (attempt >= 20)
@@ -700,6 +776,7 @@ internal static class Program
         {
             File.Delete(path);
         }
+
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Nothing here is load-bearing once the registration is gone.
@@ -715,7 +792,9 @@ internal static class Program
     private static bool IsPathUnder(string filePath, string folderPath)
     {
         var fullFile = Path.GetFullPath(filePath);
-        var fullFolder = Path.GetFullPath(folderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+        var fullFolder = Path
+            .GetFullPath(folderPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         return fullFile.StartsWith(fullFolder, StringComparison.OrdinalIgnoreCase);
     }
@@ -723,11 +802,19 @@ internal static class Program
     private static void CleanupStaleTempInstallers()
     {
         var self = Environment.ProcessPath;
+
         try
         {
             foreach (var candidate in Directory.EnumerateFiles(Path.GetTempPath(), "xlide-setup-*.exe"))
             {
-                if (self is not null && string.Equals(Path.GetFullPath(candidate), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase))
+                if (
+                    self is not null
+                        && string.Equals(
+                            Path.GetFullPath(candidate),
+                            Path.GetFullPath(self),
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                )
                 {
                     continue;
                 }
@@ -735,9 +822,8 @@ internal static class Program
                 TryDeleteFile(candidate);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static bool RelaunchFromTemp(bool silent, bool keepData)
@@ -747,9 +833,7 @@ internal static class Program
         // Either folder: the program files, and the data folder where the retained uninstaller
         // lives. Both are removed by an uninstall, so running from inside either one means this
         // process is standing on something it is about to delete.
-        if (self is null ||
-            !(IsPathUnder(self, DefaultInstallFolder()) ||
-              IsPathUnder(self, DataFolder())))
+        if (self is null || !(IsPathUnder(self, DefaultInstallFolder()) || IsPathUnder(self, DataFolder())))
         {
             return false;
         }
@@ -757,10 +841,12 @@ internal static class Program
         // Reuse one predictable temp path when free so repeated uninstalls do not accumulate
         // per-PID installer copies in %TEMP%.
         var staged = Path.Combine(Path.GetTempPath(), "xlide-setup-uninstall.exe");
+
         try
         {
             File.Copy(self, staged, overwrite: true);
         }
+
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             staged = Path.Combine(Path.GetTempPath(), $"xlide-setup-{Environment.ProcessId}.exe");
@@ -826,7 +912,9 @@ internal static class Program
 
         Console.WriteLine();
         Console.WriteLine($"{host} is open (process {processId}).");
-        Console.WriteLine($"Close {host} and this continues on its own. F force closes it (unsaved work is lost). Esc cancels.");
+        Console.WriteLine(
+            $"Close {host} and this continues on its own. F force closes it (unsaved work is lost). Esc cancels."
+        );
         var waitingFor = host;
 
         while (IsHostRunning(out _, out host))
@@ -857,6 +945,7 @@ internal static class Program
                     }
                 }
             }
+
             catch (InvalidOperationException)
             {
                 Console.WriteLine();
@@ -887,6 +976,7 @@ internal static class Program
             foreach (var process in Process.GetProcessesByName(processName))
             {
                 Console.WriteLine($"Force closing {name} (process {process.Id}).");
+
                 try
                 {
                     // The tree, because Office starts helpers, and one surviving child can keep a
@@ -894,13 +984,16 @@ internal static class Program
                     ProcessTree.KillSparing(
                         process,
                         Environment.ProcessId,
-                        (id, ex) => Console.Error.WriteLine($"Could not end process {id}: {ex.Message}"));
+                        (id, ex) => Console.Error.WriteLine($"Could not end process {id}: {ex.Message}")
+                    );
                     process.WaitForExit(10_000);
                 }
+
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
                     Console.Error.WriteLine($"Could not end process {process.Id}: {ex.Message}");
                 }
+
                 finally
                 {
                     process.Dispose();
@@ -923,6 +1016,7 @@ internal static class Program
         foreach (var entry in payload)
         {
             using var stream = assembly.GetManifestResourceStream(entry.ResourceName);
+
             if (stream is null)
             {
                 continue;
@@ -931,6 +1025,7 @@ internal static class Program
             var destination = Path.Combine(folder, entry.Name);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             long written;
+
             using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920))
             {
                 if (entry.Compressed)
@@ -938,6 +1033,7 @@ internal static class Program
                     using var brotli = new BrotliStream(stream, CompressionMode.Decompress);
                     brotli.CopyTo(output);
                 }
+
                 else
                 {
                     stream.CopyTo(output);
@@ -962,13 +1058,16 @@ internal static class Program
         // Sweep stale staging/backup directories left behind by interrupted prior installs.
         SweepStaleStagingDirectories(parent);
 
-        var runId = Guid.NewGuid().ToString("N");
+        var runId = Guid
+            .NewGuid()
+            .ToString("N");
         var staged = Path.Combine(parent, $"xlide.new-{runId}");
         var backup = Path.Combine(parent, $"xlide.old-{runId}");
 
         var movedPrevious = false;
         var movedNew = false;
         long totalBytes;
+
         try
         {
             Directory.CreateDirectory(staged);
@@ -982,7 +1081,8 @@ internal static class Program
                 {
                     throw new InvalidOperationException(
                         $"{target} has files in use and could not be replaced. Close whatever is using it and run this again.",
-                        moveError);
+                        moveError
+                    );
                 }
 
                 movedPrevious = true;
@@ -992,18 +1092,23 @@ internal static class Program
             {
                 throw new InvalidOperationException(
                     $"Could not move the staged files into {target}. Antivirus or another process may be scanning the folder; try again.",
-                    placeError);
+                    placeError
+                );
             }
 
             movedNew = true;
         }
+
         catch
         {
             if (movedPrevious && !movedNew && !Directory.Exists(target) && Directory.Exists(backup))
             {
                 if (!TryMoveDirectoryWithRetry(backup, target, out _))
                 {
-                    Report(silent, $"Previous installation could not be restored automatically; backup remains at {backup}.");
+                    Report(
+                        silent,
+                        $"Previous installation could not be restored automatically; backup remains at {backup}."
+                    );
                 }
             }
 
@@ -1021,6 +1126,7 @@ internal static class Program
             {
                 TryDeleteDirectory(backup);
             }
+
             catch (Exception)
             {
                 // Never abort registration of the swapped installation over backup cleanup.
@@ -1042,9 +1148,8 @@ internal static class Program
                 }
             }
         }
-        catch (Exception)
-        {
-        }
+
+        catch (Exception) { }
     }
 
     private static bool TryMoveDirectoryWithRetry(string source, string destination, out Exception? error)
@@ -1057,6 +1162,7 @@ internal static class Program
                 error = null;
                 return true;
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 if (attempt >= 20)
@@ -1092,23 +1198,30 @@ internal static class Program
                 // Refusing here beats installing over the top of it. A half-replaced folder is an
                 // installation nobody can reason about, including us when it is reported.
                 throw new InvalidOperationException(
-                    $"{file} is in use and could not be replaced. Close whatever is using it and run this again.", deleteError);
+                    $"{file} is in use and could not be replaced. Close whatever is using it and run this again.",
+                    deleteError
+                );
             }
 
             removed++;
         }
 
         foreach (var directory in Directory
-                     .EnumerateDirectories(target, "*", SearchOption.AllDirectories)
-                     .OrderByDescending(d => d.Length))
+            .EnumerateDirectories(target, "*", SearchOption.AllDirectories)
+            .OrderByDescending(d => d.Length))
         {
             try
             {
-                if (!Directory.EnumerateFileSystemEntries(directory).Any())
+                if (
+                    !Directory
+                        .EnumerateFileSystemEntries(directory)
+                        .Any()
+                )
                 {
                     Directory.Delete(directory);
                 }
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // An empty folder left behind changes nothing about what runs.
@@ -1131,6 +1244,7 @@ internal static class Program
                 error = null;
                 return true;
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 if (attempt >= 20)
@@ -1154,6 +1268,7 @@ internal static class Program
         foreach (var (processName, name) in Hosts)
         {
             var matches = Process.GetProcessesByName(processName);
+
             try
             {
                 if (matches.Length > 0)
@@ -1163,6 +1278,7 @@ internal static class Program
                     return true;
                 }
             }
+
             finally
             {
                 foreach (var process in matches)
@@ -1182,13 +1298,14 @@ internal static class Program
         const string clients = @"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
         foreach (var (hive, subKey) in new (RegistryKey Hive, string SubKey)[]
-                 {
-                     (Registry.LocalMachine, $@"SOFTWARE\WOW6432Node\{clients}"),
-                     (Registry.LocalMachine, $@"SOFTWARE\{clients}"),
-                     (Registry.CurrentUser, $@"SOFTWARE\{clients}"),
-                 })
+        {
+            (Registry.LocalMachine, $@"SOFTWARE\WOW6432Node\{clients}"),
+            (Registry.LocalMachine, $@"SOFTWARE\{clients}"),
+            (Registry.CurrentUser, $@"SOFTWARE\{clients}")
+        })
         {
             using var root = hive.OpenSubKey(subKey);
+
             if (root?.GetValue("pv") is string version && version.Length > 0 && version != "0.0.0.0")
             {
                 return true;
@@ -1220,6 +1337,7 @@ internal static class Program
         {
             Console.ReadKey(intercept: true);
         }
+
         catch (InvalidOperationException)
         {
             // No console is attached. Nothing to wait for.

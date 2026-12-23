@@ -61,7 +61,11 @@ export function registerSnippetCompletion(
       }
 
       const range = new monaco.Range(
-        position.lineNumber, position.column - word.length, position.lineNumber, position.column);
+        position.lineNumber,
+        position.column - word.length,
+        position.lineNumber,
+        position.column,
+      );
       return { suggestions: all.map((snippet) => snippetSuggestion(snippet, range, leads)) };
     },
   });

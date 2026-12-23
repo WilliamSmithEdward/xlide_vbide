@@ -19,7 +19,8 @@ public sealed record ChangeEntryReply(
     [property: JsonPropertyName("added")] int Added,
     [property: JsonPropertyName("removed")] int Removed,
     [property: JsonPropertyName("from")] string? From,
-    [property: JsonPropertyName("held")] bool Held);
+    [property: JsonPropertyName("held")] bool Held
+);
 
 /// <summary>
 /// One round: a stretch of writes by one hand, ended by a snapshot, by the hand changing, by a
@@ -33,7 +34,8 @@ public sealed record ChangeRoundReply(
     [property: JsonPropertyName("label")] string? Label,
     [property: JsonPropertyName("open")] bool Open,
     [property: JsonPropertyName("accepted")] bool Accepted,
-    [property: JsonPropertyName("entries")] ChangeEntryReply[] Entries);
+    [property: JsonPropertyName("entries")] ChangeEntryReply[] Entries
+);
 
 /// <summary>
 /// The change log's answer: which project it is about, where it is kept, the newest round marked
@@ -58,7 +60,8 @@ public sealed record ChangeLogReply(
     /// </summary>
     [property: JsonPropertyName("total")] int Total = 0,
     /// <summary>The changes since the accept mark, summed - or null when nothing has changed.</summary>
-    [property: JsonPropertyName("sinceAccept")] ChangeSinceReply? SinceAccept = null);
+    [property: JsonPropertyName("sinceAccept")] ChangeSinceReply? SinceAccept = null
+);
 
 /// <summary>One text the change log kept, asked for by round and module.</summary>
 public sealed record ChangeTextReply(
@@ -67,7 +70,8 @@ public sealed record ChangeTextReply(
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("which")] string Which,
     [property: JsonPropertyName("held")] bool Held,
-    [property: JsonPropertyName("text")] string? Text);
+    [property: JsonPropertyName("text")] string? Text
+);
 
 /// <summary>
 /// One module's change, lined up side by side - the same rows the import/export dialog draws,
@@ -78,13 +82,15 @@ public sealed record ChangeDiffReply(
     [property: JsonPropertyName("round")] int Round,
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("held")] bool Held,
-    [property: JsonPropertyName("rows")] Sync.SyncDiffRow[] Rows);
+    [property: JsonPropertyName("rows")] Sync.SyncDiffRow[] Rows
+);
 
 /// <summary>One module's share of the changes since the accept mark.</summary>
 public sealed record ChangeSinceEntry(
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("added")] int Added,
-    [property: JsonPropertyName("removed")] int Removed);
+    [property: JsonPropertyName("removed")] int Removed
+);
 
 /// <summary>
 /// Everything since the accept mark, summed: what the Reject button would take back, worn as a
@@ -94,14 +100,16 @@ public sealed record ChangeSinceReply(
     [property: JsonPropertyName("files")] int Files,
     [property: JsonPropertyName("added")] int Added,
     [property: JsonPropertyName("removed")] int Removed,
-    [property: JsonPropertyName("entries")] ChangeSinceEntry[] Entries);
+    [property: JsonPropertyName("entries")] ChangeSinceEntry[] Entries
+);
 
 /// <summary>One module a restore touched or could not, and what happened to it.</summary>
 public sealed record ChangeRestoreOutcome(
     [property: JsonPropertyName("module")] string Module,
     /// <summary>written | added | removed | renamed | unchanged | skipped | failed.</summary>
     [property: JsonPropertyName("did")] string Did,
-    [property: JsonPropertyName("why")] string? Why);
+    [property: JsonPropertyName("why")] string? Why
+);
 
 /// <summary>
 /// What a restore did: the boundary it aimed at, each module's outcome, and the round the whole
@@ -113,7 +121,8 @@ public sealed record ChangeRestoreReply(
     [property: JsonPropertyName("restored")] int Restored,
     [property: JsonPropertyName("skipped")] int Skipped,
     [property: JsonPropertyName("outcomes")] ChangeRestoreOutcome[] Outcomes,
-    [property: JsonPropertyName("newRound")] int NewRound);
+    [property: JsonPropertyName("newRound")] int NewRound
+);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ChangeEntryReply))]

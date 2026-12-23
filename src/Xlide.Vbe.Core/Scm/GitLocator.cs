@@ -15,7 +15,11 @@ public static class GitLocator
     /// twice is offered once, because probing it again cannot answer differently.
     /// </summary>
     public static IReadOnlyList<string> Candidates(
-        string? pathVariable, string? programFiles, string? programFilesX86, string? localAppData)
+        string? pathVariable,
+        string? programFiles,
+        string? programFilesX86,
+        string? localAppData
+    )
     {
         var candidates = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -28,13 +32,17 @@ public static class GitLocator
             }
 
             // A PATH entry may be quoted, which cmd.exe tolerates and Path.Combine does not.
-            var root = folder.Trim().Trim('"');
+            var root = folder
+                .Trim()
+                .Trim('"');
+
             if (root.Length == 0)
             {
                 return;
             }
 
             var path = Path.Combine([root, .. below, ProductIdentity.GitFileName]);
+
             if (seen.Add(path))
             {
                 candidates.Add(path);
@@ -43,7 +51,9 @@ public static class GitLocator
 
         var entries = (pathVariable ?? string.Empty).Split(
             Path.PathSeparator,
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+        );
+
         foreach (var entry in entries)
         {
             Offer(entry);
@@ -72,8 +82,12 @@ public static class GitLocator
         var directory = Path.GetDirectoryName(found);
         var root = directory is null ? null : Path.GetDirectoryName(directory);
         var launcher = directory is null ? string.Empty : Path.GetFileName(directory);
-        if (root is null
-            || !(launcher.Equals("cmd", StringComparison.OrdinalIgnoreCase) || launcher.Equals("bin", StringComparison.OrdinalIgnoreCase)))
+
+        if (
+            root is null
+                || !(launcher.Equals("cmd", StringComparison.OrdinalIgnoreCase)
+                    || launcher.Equals("bin", StringComparison.OrdinalIgnoreCase))
+        )
         {
             return null;
         }
@@ -81,6 +95,7 @@ public static class GitLocator
         foreach (var arch in new[] { "ucrt64", "mingw64", "clangarm64", "mingw32" })
         {
             var real = Path.Combine(root, arch, "bin", ProductIdentity.GitFileName);
+
             if (exists(real))
             {
                 return real;
@@ -101,6 +116,10 @@ public static class GitLocator
         var bin = Path.GetDirectoryName(realBinary) ?? string.Empty;
         var arch = Path.GetDirectoryName(bin) ?? string.Empty;
         var root = Path.GetDirectoryName(arch) ?? string.Empty;
-        return [bin, Path.Combine(root, "usr", "bin")];
+        return
+        [
+            bin,
+            Path.Combine(root, "usr", "bin")
+        ];
     }
 }

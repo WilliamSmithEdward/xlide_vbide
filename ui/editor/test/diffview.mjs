@@ -15,10 +15,7 @@ test("identical lines produce a single unchanged segment", () => {
 });
 
 test("single identifier replacement highlights only the changed token", () => {
-  const { left, right } = diffInlineSegments(
-    'If name = "" Then',
-    "If name = vbNullString Then",
-  );
+  const { left, right } = diffInlineSegments('If name = "" Then', "If name = vbNullString Then");
   assert.deepEqual(left, [
     { text: "If name = ", changed: false },
     { text: '""', changed: true },
@@ -77,7 +74,13 @@ test("very long differing lines stay bounded and preserve exact text", () => {
 
 test("formatUnifiedDiff produces standard unified lines", () => {
   const text = formatUnifiedDiff("Module1", [
-    { leftNumber: 1, rightNumber: 1, left: "Option Explicit", right: "Option Explicit", kind: "equal" },
+    {
+      leftNumber: 1,
+      rightNumber: 1,
+      left: "Option Explicit",
+      right: "Option Explicit",
+      kind: "equal",
+    },
     { leftNumber: 2, rightNumber: 2, left: 'x = ""', right: "x = vbNullString", kind: "changed" },
   ]);
   assert.equal(

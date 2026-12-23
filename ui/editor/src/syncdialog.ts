@@ -49,7 +49,10 @@ interface SyncPlan {
 }
 
 /** How the host is reached. One function, because there is only one kind of request. */
-export type SyncRequest = (args: Record<string, string>, body?: string) => Promise<Record<string, unknown>>;
+export type SyncRequest = (
+  args: Record<string, string>,
+  body?: string,
+) => Promise<Record<string, unknown>>;
 
 /** The projects this session has open, and the one the developer is looking at. */
 export interface OpenProjects {
@@ -156,14 +159,17 @@ export function openSyncDialog(
       closed();
     },
   });
+  card.dataset.sf = "xl-sync-card";
 
   // ---- head -------------------------------------------------------------------------------
   const head = document.createElement("div");
   head.id = "sync-head";
   head.className = "modal-head";
+  head.dataset.sf = "@head";
 
   const title = document.createElement("span");
   title.id = "sync-title";
+  title.dataset.sf = "@title";
   title.textContent = "Import and export";
 
   const close = document.createElement("button");
@@ -181,7 +187,12 @@ export function openSyncDialog(
   directions.setAttribute("role", "radiogroup");
   directions.setAttribute("aria-label", "Direction");
 
-  const makeDirection = (value: "export" | "import", icon: string, label: string, hint: string): HTMLButtonElement => {
+  const makeDirection = (
+    value: "export" | "import",
+    icon: string,
+    label: string,
+    hint: string,
+  ): HTMLButtonElement => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "sync-direction";
@@ -390,9 +401,10 @@ export function openSyncDialog(
   layoutHint.className = "sync-row-hint";
 
   const drawLayoutHint = (): void => {
-    layoutHint.textContent = layoutSelect.value === "flat"
-      ? "Every module file stays directly in the sync root folder."
-      : "Modules with Rubberduck '@Folder annotations are placed in matching subfolders.";
+    layoutHint.textContent =
+      layoutSelect.value === "flat"
+        ? "Every module file stays directly in the sync root folder."
+        : "Modules with Rubberduck '@Folder annotations are placed in matching subfolders.";
   };
   drawLayoutHint();
 
@@ -429,11 +441,13 @@ export function openSyncDialog(
     if (needle.length === 0) {
       return all;
     }
-    return all.filter((item) =>
-      item.module.toLowerCase().includes(needle)
-      || item.file.toLowerCase().includes(needle)
-      || item.status.toLowerCase().includes(needle)
-      || item.detail.toLowerCase().includes(needle));
+    return all.filter(
+      (item) =>
+        item.module.toLowerCase().includes(needle) ||
+        item.file.toLowerCase().includes(needle) ||
+        item.status.toLowerCase().includes(needle) ||
+        item.detail.toLowerCase().includes(needle),
+    );
   };
 
   const selectAll = document.createElement("button");
@@ -526,11 +540,20 @@ export function openSyncDialog(
       return;
     }
 
-    const next = event.key === "ArrowDown" ? (found < 0 ? 0 : Math.min(items.length - 1, found + 1))
-      : event.key === "ArrowUp" ? (found < 0 ? items.length - 1 : Math.max(0, found - 1))
-      : event.key === "Home" ? 0
-      : event.key === "End" ? items.length - 1
-      : -1;
+    const next =
+      event.key === "ArrowDown"
+        ? found < 0
+          ? 0
+          : Math.min(items.length - 1, found + 1)
+        : event.key === "ArrowUp"
+          ? found < 0
+            ? items.length - 1
+            : Math.max(0, found - 1)
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? items.length - 1
+              : -1;
 
     if (next < 0) {
       return;
@@ -569,8 +592,8 @@ export function openSyncDialog(
   headerText.textContent = "Attributes";
   headerToggle.append(headerCheck, headerText);
   headerToggle.title =
-    "The VERSION and Attribute lines a file carries. They are what makes an exported file come back "
-    + "as the same kind of module, and they are rarely edited by hand, so they are hidden by default.";
+    "The VERSION and Attribute lines a file carries. They are what makes an exported file come back " +
+    "as the same kind of module, and they are rarely edited by hand, so they are hidden by default.";
 
   const copyDiffBtn = document.createElement("button");
   copyDiffBtn.type = "button";
@@ -624,7 +647,9 @@ export function openSyncDialog(
 
   // ---- behaviour --------------------------------------------------------------------------
   const actionable = (item: SyncItem): boolean =>
-    item.status !== "unchanged" && item.status !== "skipping-import" && item.status !== "read-error";
+    item.status !== "unchanged" &&
+    item.status !== "skipping-import" &&
+    item.status !== "read-error";
 
   const say = (text: string, tone: "" | "error" | "good" = ""): void => {
     status.textContent = text;
@@ -639,15 +664,16 @@ export function openSyncDialog(
     }
 
     modeSelect.replaceChildren();
-    const choices = direction === "export"
-      ? [
-        { value: "exportAll", label: "Keep them" },
-        { value: "trueUp", label: "Delete them" },
-      ]
-      : [
-        { value: "updateOnly", label: "Keep them" },
-        { value: "trueUpStandardClass", label: "Delete them" },
-      ];
+    const choices =
+      direction === "export"
+        ? [
+            { value: "exportAll", label: "Keep them" },
+            { value: "trueUp", label: "Delete them" },
+          ]
+        : [
+            { value: "updateOnly", label: "Keep them" },
+            { value: "trueUpStandardClass", label: "Delete them" },
+          ];
 
     for (const choice of choices) {
       const option = document.createElement("option");
@@ -661,9 +687,8 @@ export function openSyncDialog(
 
     // PLURAL, because this is a rule about a class of things and not about one file. "A file with
     // no module" reads as though the dialog has one in mind and is asking what to do with it.
-    modeLabel.textContent = direction === "export"
-      ? "Files with no module"
-      : "Modules with no file";
+    modeLabel.textContent =
+      direction === "export" ? "Files with no module" : "Modules with no file";
 
     drawModeHint();
   }
@@ -679,15 +704,16 @@ export function openSyncDialog(
   function drawModeHint(): void {
     const deleting = modeSelect.value === "trueUp" || modeSelect.value === "trueUpStandardClass";
 
-    modeHint.textContent = direction === "export"
-      ? deleting
-        ? "Files in the folder that no longer match a module are deleted, so the folder ends up "
-          + "matching the project exactly."
-        : "Files in the folder that no longer match a module are left where they are."
-      : deleting
-        ? "Modules with no file are removed from the project. Only standard and class modules are "
-          + "ever removed; sheets, document modules and forms are always left alone."
-        : "Modules with no file are left in the project.";
+    modeHint.textContent =
+      direction === "export"
+        ? deleting
+          ? "Files in the folder that no longer match a module are deleted, so the folder ends up " +
+            "matching the project exactly."
+          : "Files in the folder that no longer match a module are left where they are."
+        : deleting
+          ? "Modules with no file are removed from the project. Only standard and class modules are " +
+            "ever removed; sheets, document modules and forms are always left alone."
+          : "Modules with no file are left in the project.";
   }
 
   function drawList(): void {
@@ -699,9 +725,10 @@ export function openSyncDialog(
     if (allItems.length === 0) {
       const empty = document.createElement("div");
       empty.className = "sync-empty";
-      empty.textContent = direction === "export"
-        ? "This project has no modules to export."
-        : "There are no .bas or .cls files in this folder.";
+      empty.textContent =
+        direction === "export"
+          ? "This project has no modules to export."
+          : "There are no .bas or .cls files in this folder.";
       fragment.appendChild(empty);
     } else if (items.length === 0) {
       const empty = document.createElement("div");
@@ -809,9 +836,10 @@ export function openSyncDialog(
     const allItems = plan?.items ?? [];
     const shown = visibleItems();
     const willAct = allItems.filter((item) => ticked.has(item.id)).length;
-    counts.textContent = shown.length !== allItems.length
-      ? `${shown.length} of ${allItems.length} modules, ${willAct} selected`
-      : `${allItems.length} module${allItems.length === 1 ? "" : "s"}, ${willAct} selected`;
+    counts.textContent =
+      shown.length !== allItems.length
+        ? `${shown.length} of ${allItems.length} modules, ${willAct} selected`
+        : `${allItems.length} module${allItems.length === 1 ? "" : "s"}, ${willAct} selected`;
     apply.disabled = busy || willAct === 0;
   }
 
@@ -957,7 +985,11 @@ export function openSyncDialog(
     drawDiff();
 
     const willAct = plan.items.filter((item) => ticked.has(item.id)).length;
-    say(willAct === 0 ? "Everything already matches." : `${willAct} of ${plan.items.length} would change.`);
+    say(
+      willAct === 0
+        ? "Everything already matches."
+        : `${willAct} of ${plan.items.length} would change.`,
+    );
     drawWarnings();
 
     if (wanted) {
@@ -1055,9 +1087,10 @@ export function openSyncDialog(
 
       const summary = document.createElement("div");
       summary.className = "sync-mismatch-body";
-      summary.textContent = mismatched.length === 1
-        ? "1 selected module sits in a different subfolder on disk than its '@Folder annotation declares."
-        : `${mismatched.length} selected modules sit in different subfolders on disk than their '@Folder annotations declare.`;
+      summary.textContent =
+        mismatched.length === 1
+          ? "1 selected module sits in a different subfolder on disk than its '@Folder annotation declares."
+          : `${mismatched.length} selected modules sit in different subfolders on disk than their '@Folder annotations declare.`;
 
       const examples = document.createElement("ul");
       examples.className = "sync-mismatch-list";
@@ -1216,13 +1249,20 @@ export function openSyncDialog(
       })),
     }),
     press: (control) => {
-      const button = control === "apply" ? apply
-        : control === "close" ? close
-        : control === "all" ? selectAll
-        : control === "none" ? selectNone
-        : control === "export" ? exportButton
-        : control === "import" ? importButton
-        : null;
+      const button =
+        control === "apply"
+          ? apply
+          : control === "close"
+            ? close
+            : control === "all"
+              ? selectAll
+              : control === "none"
+                ? selectNone
+                : control === "export"
+                  ? exportButton
+                  : control === "import"
+                    ? importButton
+                    : null;
       button?.click();
       return button !== null;
     },
@@ -1232,7 +1272,9 @@ export function openSyncDialog(
         return false;
       }
 
-      const box = list.querySelector<HTMLInputElement>(`[data-id="${CSS.escape(item.id)}"] .sync-tick`);
+      const box = list.querySelector<HTMLInputElement>(
+        `[data-id="${CSS.escape(item.id)}"] .sync-tick`,
+      );
       if (!box) {
         return false;
       }

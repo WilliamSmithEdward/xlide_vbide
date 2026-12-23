@@ -22,10 +22,7 @@ internal sealed class WatchReader : GhostWindowReader
     /// <summary>One row of the Watches window, its four columns separated.</summary>
     public readonly record struct WatchRow(string Expression, string Value, string Type, string Context);
 
-    private WatchReader(nint window)
-        : base(window, "watch")
-    {
-    }
+    private WatchReader(nint window) : base(window, "watch") { }
 
     /// <summary>
     /// Prepares a reader for the window, or null when the accessibility interface cannot reach
@@ -39,6 +36,7 @@ internal sealed class WatchReader : GhostWindowReader
         }
 
         var reader = new WatchReader(window);
+
         if (!reader.Connect())
         {
             reader.Dispose();
@@ -53,15 +51,13 @@ internal sealed class WatchReader : GhostWindowReader
     {
         List<WatchRow>? rows = null;
 
-        var walked = TryWalk(
-            type => type == UiAutomationIds.ListItemControl,
-            element =>
+        var walked = TryWalk(type => type == UiAutomationIds.ListItemControl, element =>
+        {
+            if (ParseRow(element.Text) is { } row)
             {
-                if (ParseRow(element.Text) is { } row)
-                {
-                    (rows ??= []).Add(row);
-                }
-            });
+                (rows ??= []).Add(row);
+            }
+        });
 
         return walked ? rows is null ? [] : rows : null;
     }
@@ -85,12 +81,14 @@ internal sealed class WatchReader : GhostWindowReader
         const string contextHeader = " Context ";
 
         var valueAt = text.IndexOf(valueHeader, StringComparison.Ordinal);
+
         if (valueAt < 0)
         {
             return null;
         }
 
         var expression = text[..valueAt].Trim();
+
         if (expression.Length == 0)
         {
             return null;
@@ -98,18 +96,21 @@ internal sealed class WatchReader : GhostWindowReader
 
         var valueStart = valueAt + valueHeader.Length;
         var contextAt = text.LastIndexOf(contextHeader, StringComparison.Ordinal);
+
         if (contextAt < valueStart - 1)
         {
             return null;
         }
 
         var typeAt = text.LastIndexOf(typeHeader, contextAt, StringComparison.Ordinal);
+
         if (typeAt < valueStart - 1)
         {
             return null;
         }
 
         var typeStart = typeAt + typeHeader.Length;
+
         if (typeStart - 1 > contextAt)
         {
             return null;

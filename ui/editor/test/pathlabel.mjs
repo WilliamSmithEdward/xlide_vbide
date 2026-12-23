@@ -60,7 +60,8 @@ check("the end, which names the folder, has the larger share", () => {
 check("forward slashes are separators too", () => {
   assert.equal(
     shortenPath("/home/someone/projects/xlide/artifacts/fixtures/scmfixture"),
-    "/home/someone/.../fixtures/scmfixture");
+    "/home/someone/.../fixtures/scmfixture",
+  );
 });
 
 check("a name with no separator in it is cut by characters, keeping both ends", () => {
@@ -70,11 +71,24 @@ check("a name with no separator in it is cut by characters, keeping both ends", 
 
 check("a last folder longer than its share keeps its own end", () => {
   const shortened = shortenPath("C:\\x\\a-very-long-final-folder-name-that-goes-on-and-on");
-  assert.ok(shortened.startsWith("C:\\x\\...") && shortened.endsWith("that-goes-on-and-on"), shortened);
+  assert.ok(
+    shortened.startsWith("C:\\x\\...") && shortened.endsWith("that-goes-on-and-on"),
+    shortened,
+  );
 });
 
 check("nothing it shortens comes back longer than was asked for", () => {
-  const segments = ["C:", "Users", "someone", "OneDrive - Contoso", "Documents", "Finance", "2026", "Q3 close", "models"];
+  const segments = [
+    "C:",
+    "Users",
+    "someone",
+    "OneDrive - Contoso",
+    "Documents",
+    "Finance",
+    "2026",
+    "Q3 close",
+    "models",
+  ];
   for (let count = 2; count <= segments.length; count += 1) {
     const whole = segments.slice(0, count).join("\\");
     for (const most of [20, 30, 40, 60]) {

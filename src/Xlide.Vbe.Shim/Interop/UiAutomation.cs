@@ -22,31 +22,65 @@ namespace Xlide.Vbe.Shim.Interop;
 internal partial interface IUIAutomation
 {
     // 1..3
-    [PreserveSig] int CompareElements(nint first, nint second, out int areSame);
-    [PreserveSig] int CompareRuntimeIds(nint first, nint second, out int areSame);
-    [PreserveSig] int GetRootElement(out nint root);
+    [PreserveSig]
+    int CompareElements(nint first, nint second, out int areSame);
+
+    [PreserveSig]
+    int CompareRuntimeIds(nint first, nint second, out int areSame);
+
+    [PreserveSig]
+    int GetRootElement(out nint root);
 
     // 4
-    [PreserveSig] int ElementFromHandle(nint window, out nint element);
+    [PreserveSig]
+    int ElementFromHandle(nint window, out nint element);
 
     // 5..18
-    [PreserveSig] int ElementFromPoint(long point, out nint element);
-    [PreserveSig] int GetFocusedElement(out nint element);
-    [PreserveSig] int GetRootElementBuildCache(nint request, out nint element);
-    [PreserveSig] int ElementFromHandleBuildCache(nint window, nint request, out nint element);
-    [PreserveSig] int ElementFromPointBuildCache(long point, nint request, out nint element);
-    [PreserveSig] int GetFocusedElementBuildCache(nint request, out nint element);
-    [PreserveSig] int CreateTreeWalker(nint condition, out nint walker);
-    [PreserveSig] int GetControlViewWalker(out nint walker);
-    [PreserveSig] int GetContentViewWalker(out nint walker);
-    [PreserveSig] int GetRawViewWalker(out nint walker);
-    [PreserveSig] int GetRawViewCondition(out nint condition);
-    [PreserveSig] int GetControlViewCondition(out nint condition);
-    [PreserveSig] int GetContentViewCondition(out nint condition);
-    [PreserveSig] int CreateCacheRequest(out nint request);
+    [PreserveSig]
+    int ElementFromPoint(long point, out nint element);
+
+    [PreserveSig]
+    int GetFocusedElement(out nint element);
+
+    [PreserveSig]
+    int GetRootElementBuildCache(nint request, out nint element);
+
+    [PreserveSig]
+    int ElementFromHandleBuildCache(nint window, nint request, out nint element);
+
+    [PreserveSig]
+    int ElementFromPointBuildCache(long point, nint request, out nint element);
+
+    [PreserveSig]
+    int GetFocusedElementBuildCache(nint request, out nint element);
+
+    [PreserveSig]
+    int CreateTreeWalker(nint condition, out nint walker);
+
+    [PreserveSig]
+    int GetControlViewWalker(out nint walker);
+
+    [PreserveSig]
+    int GetContentViewWalker(out nint walker);
+
+    [PreserveSig]
+    int GetRawViewWalker(out nint walker);
+
+    [PreserveSig]
+    int GetRawViewCondition(out nint condition);
+
+    [PreserveSig]
+    int GetControlViewCondition(out nint condition);
+
+    [PreserveSig]
+    int GetContentViewCondition(out nint condition);
+
+    [PreserveSig]
+    int CreateCacheRequest(out nint request);
 
     // 19
-    [PreserveSig] int CreateTrueCondition(out nint condition);
+    [PreserveSig]
+    int CreateTrueCondition(out nint condition);
 }
 
 /// <summary>IUIAutomationElement. Finding a descendant, and asking it for a pattern.</summary>
@@ -55,31 +89,60 @@ internal partial interface IUIAutomation
 internal partial interface IUIAutomationElement
 {
     // 1..2
-    [PreserveSig] int SetFocus();
-    [PreserveSig] int GetRuntimeId(out nint runtimeId);
+    [PreserveSig]
+    int SetFocus();
+
+    [PreserveSig]
+    int GetRuntimeId(out nint runtimeId);
 
     // 3
-    [PreserveSig] int FindFirst(int scope, nint condition, out nint found);
+    [PreserveSig]
+    int FindFirst(int scope, nint condition, out nint found);
 
     // 4..13
-    [PreserveSig] int FindAll(int scope, nint condition, out nint found);
-    [PreserveSig] int FindFirstBuildCache(int scope, nint condition, nint request, out nint found);
-    [PreserveSig] int FindAllBuildCache(int scope, nint condition, nint request, out nint found);
-    [PreserveSig] int BuildUpdatedCache(nint request, out nint updated);
-    [PreserveSig] int GetCurrentPropertyValue(int propertyId, out UiVariant value);
-    [PreserveSig] int GetCurrentPropertyValueEx(int propertyId, int ignoreDefault, out ComVariantBlock value);
-    [PreserveSig] int GetCachedPropertyValue(int propertyId, out UiVariant value);
-    [PreserveSig] int GetCachedPropertyValueEx(int propertyId, int ignoreDefault, out ComVariantBlock value);
-    [PreserveSig] int GetCurrentPatternAs(int patternId, in Guid interfaceId, out nint pattern);
-    [PreserveSig] int GetCachedPatternAs(int patternId, in Guid interfaceId, out nint pattern);
+    [PreserveSig]
+    int FindAll(int scope, nint condition, out nint found);
+
+    [PreserveSig]
+    int FindFirstBuildCache(int scope, nint condition, nint request, out nint found);
+
+    [PreserveSig]
+    int FindAllBuildCache(int scope, nint condition, nint request, out nint found);
+
+    [PreserveSig]
+    int BuildUpdatedCache(nint request, out nint updated);
+
+    [PreserveSig]
+    int GetCurrentPropertyValue(int propertyId, out UiVariant value);
+
+    [PreserveSig]
+    int GetCurrentPropertyValueEx(int propertyId, int ignoreDefault, out ComVariantBlock value);
+
+    [PreserveSig]
+    int GetCachedPropertyValue(int propertyId, out UiVariant value);
+
+    [PreserveSig]
+    int GetCachedPropertyValueEx(int propertyId, int ignoreDefault, out ComVariantBlock value);
+
+    [PreserveSig]
+    int GetCurrentPatternAs(int patternId, in Guid interfaceId, out nint pattern);
+
+    [PreserveSig]
+    int GetCachedPatternAs(int patternId, in Guid interfaceId, out nint pattern);
 
     // 14
-    [PreserveSig] int GetCurrentPattern(int patternId, out nint pattern);
+    [PreserveSig]
+    int GetCurrentPattern(int patternId, out nint pattern);
 
     // 15..17
-    [PreserveSig] int GetCachedPattern(int patternId, out nint pattern);
-    [PreserveSig] int GetCachedParent(out nint parent);
-    [PreserveSig] int GetCachedChildren(out nint children);
+    [PreserveSig]
+    int GetCachedPattern(int patternId, out nint pattern);
+
+    [PreserveSig]
+    int GetCachedParent(out nint parent);
+
+    [PreserveSig]
+    int GetCachedChildren(out nint children);
 }
 
 /// <summary>
@@ -91,15 +154,32 @@ internal partial interface IUIAutomationElement
 internal partial interface IUIAutomationCacheRequest
 {
     // 1..9
-    [PreserveSig] int AddProperty(int propertyId);
-    [PreserveSig] int AddPattern(int patternId);
-    [PreserveSig] int Clone(out nint cloned);
-    [PreserveSig] int GetTreeScope(out int scope);
-    [PreserveSig] int SetTreeScope(int scope);
-    [PreserveSig] int GetTreeFilter(out nint filter);
-    [PreserveSig] int SetTreeFilter(nint filter);
-    [PreserveSig] int GetAutomationElementMode(out int mode);
-    [PreserveSig] int SetAutomationElementMode(int mode);
+    [PreserveSig]
+    int AddProperty(int propertyId);
+
+    [PreserveSig]
+    int AddPattern(int patternId);
+
+    [PreserveSig]
+    int Clone(out nint cloned);
+
+    [PreserveSig]
+    int GetTreeScope(out int scope);
+
+    [PreserveSig]
+    int SetTreeScope(int scope);
+
+    [PreserveSig]
+    int GetTreeFilter(out nint filter);
+
+    [PreserveSig]
+    int SetTreeFilter(nint filter);
+
+    [PreserveSig]
+    int GetAutomationElementMode(out int mode);
+
+    [PreserveSig]
+    int SetAutomationElementMode(int mode);
 }
 
 /// <summary>IUIAutomationTextPattern. Only the whole-document range is needed.</summary>
@@ -108,13 +188,21 @@ internal partial interface IUIAutomationCacheRequest
 internal partial interface IUIAutomationTextPattern
 {
     // 1..4
-    [PreserveSig] int RangeFromPoint(long point, out nint range);
-    [PreserveSig] int RangeFromChild(nint child, out nint range);
-    [PreserveSig] int GetSelection(out nint ranges);
-    [PreserveSig] int GetVisibleRanges(out nint ranges);
+    [PreserveSig]
+    int RangeFromPoint(long point, out nint range);
+
+    [PreserveSig]
+    int RangeFromChild(nint child, out nint range);
+
+    [PreserveSig]
+    int GetSelection(out nint ranges);
+
+    [PreserveSig]
+    int GetVisibleRanges(out nint ranges);
 
     // 5
-    [PreserveSig] int GetDocumentRange(out nint range);
+    [PreserveSig]
+    int GetDocumentRange(out nint range);
 }
 
 /// <summary>IUIAutomationTextRange. Only the text is needed.</summary>
@@ -123,24 +211,49 @@ internal partial interface IUIAutomationTextPattern
 internal partial interface IUIAutomationTextRange
 {
     // 1..9
-    [PreserveSig] int Clone(out nint range);
-    [PreserveSig] int Compare(nint other, out int areSame);
-    [PreserveSig] int CompareEndpoints(int endpoint, nint other, int otherEndpoint, out int result);
-    [PreserveSig] int ExpandToEnclosingUnit(int unit);
-    [PreserveSig] int FindAttribute(int attribute, ComVariantBlock value, int backward, out nint found);
-    [PreserveSig] int FindText(nint text, int backward, int ignoreCase, out nint found);
-    [PreserveSig] int GetAttributeValue(int attribute, out ComVariantBlock value);
-    [PreserveSig] int GetBoundingRectangles(out nint rectangles);
-    [PreserveSig] int GetEnclosingElement(out nint element);
+    [PreserveSig]
+    int Clone(out nint range);
+
+    [PreserveSig]
+    int Compare(nint other, out int areSame);
+
+    [PreserveSig]
+    int CompareEndpoints(int endpoint, nint other, int otherEndpoint, out int result);
+
+    [PreserveSig]
+    int ExpandToEnclosingUnit(int unit);
+
+    [PreserveSig]
+    int FindAttribute(int attribute, ComVariantBlock value, int backward, out nint found);
+
+    [PreserveSig]
+    int FindText(nint text, int backward, int ignoreCase, out nint found);
+
+    [PreserveSig]
+    int GetAttributeValue(int attribute, out ComVariantBlock value);
+
+    [PreserveSig]
+    int GetBoundingRectangles(out nint rectangles);
+
+    [PreserveSig]
+    int GetEnclosingElement(out nint element);
 
     // 10
-    [PreserveSig] int GetText(int maxLength, out nint text);
+    [PreserveSig]
+    int GetText(int maxLength, out nint text);
 
     // 11..14. Selection places the Immediate caret without global keyboard state.
-    [PreserveSig] int Move(int unit, int count, out int moved);
-    [PreserveSig] int MoveEndpointByUnit(int endpoint, int unit, int count, out int moved);
-    [PreserveSig] int MoveEndpointByRange(int endpoint, nint range, int targetEndpoint);
-    [PreserveSig] int Select();
+    [PreserveSig]
+    int Move(int unit, int count, out int moved);
+
+    [PreserveSig]
+    int MoveEndpointByUnit(int endpoint, int unit, int count, out int moved);
+
+    [PreserveSig]
+    int MoveEndpointByRange(int endpoint, nint range, int targetEndpoint);
+
+    [PreserveSig]
+    int Select();
 }
 
 /// <summary>IUIAutomationElementArray. What FindAll answers with.</summary>
@@ -149,8 +262,11 @@ internal partial interface IUIAutomationTextRange
 internal partial interface IUIAutomationElementArray
 {
     // 1..2
-    [PreserveSig] int GetLength(out int length);
-    [PreserveSig] int GetElement(int index, out nint element);
+    [PreserveSig]
+    int GetLength(out int length);
+
+    [PreserveSig]
+    int GetElement(int index, out nint element);
 }
 
 /// <summary>
@@ -162,16 +278,35 @@ internal partial interface IUIAutomationElementArray
 internal partial interface IUIAutomationTreeWalker
 {
     // 1..10
-    [PreserveSig] int GetParentElement(nint element, out nint parent);
-    [PreserveSig] int GetFirstChildElement(nint element, out nint first);
-    [PreserveSig] int GetLastChildElement(nint element, out nint last);
-    [PreserveSig] int GetNextSiblingElement(nint element, out nint next);
-    [PreserveSig] int GetPreviousSiblingElement(nint element, out nint previous);
-    [PreserveSig] int NormalizeElement(nint element, out nint normalized);
-    [PreserveSig] int GetParentElementBuildCache(nint element, nint request, out nint parent);
-    [PreserveSig] int GetFirstChildElementBuildCache(nint element, nint request, out nint first);
-    [PreserveSig] int GetLastChildElementBuildCache(nint element, nint request, out nint last);
-    [PreserveSig] int GetNextSiblingElementBuildCache(nint element, nint request, out nint next);
+    [PreserveSig]
+    int GetParentElement(nint element, out nint parent);
+
+    [PreserveSig]
+    int GetFirstChildElement(nint element, out nint first);
+
+    [PreserveSig]
+    int GetLastChildElement(nint element, out nint last);
+
+    [PreserveSig]
+    int GetNextSiblingElement(nint element, out nint next);
+
+    [PreserveSig]
+    int GetPreviousSiblingElement(nint element, out nint previous);
+
+    [PreserveSig]
+    int NormalizeElement(nint element, out nint normalized);
+
+    [PreserveSig]
+    int GetParentElementBuildCache(nint element, nint request, out nint parent);
+
+    [PreserveSig]
+    int GetFirstChildElementBuildCache(nint element, nint request, out nint first);
+
+    [PreserveSig]
+    int GetLastChildElementBuildCache(nint element, nint request, out nint last);
+
+    [PreserveSig]
+    int GetNextSiblingElementBuildCache(nint element, nint request, out nint next);
 }
 
 /// <summary>IUIAutomationSelectionPattern. Which row a list has selected.</summary>
@@ -180,7 +315,8 @@ internal partial interface IUIAutomationTreeWalker
 internal partial interface IUIAutomationSelectionPattern
 {
     // 1
-    [PreserveSig] int GetCurrentSelection(out nint elements);
+    [PreserveSig]
+    int GetCurrentSelection(out nint elements);
 }
 
 /// <summary>IUIAutomationSelectionItemPattern. Selecting a row, which also scrolls it into view.</summary>
@@ -189,7 +325,8 @@ internal partial interface IUIAutomationSelectionPattern
 internal partial interface IUIAutomationSelectionItemPattern
 {
     // 1
-    [PreserveSig] int Select();
+    [PreserveSig]
+    int Select();
 }
 
 /// <summary>IUIAutomationScrollPattern. Moving a list by a line, and putting it back.</summary>
@@ -198,10 +335,17 @@ internal partial interface IUIAutomationSelectionItemPattern
 internal partial interface IUIAutomationScrollPattern
 {
     // 1..4
-    [PreserveSig] int Scroll(int horizontalAmount, int verticalAmount);
-    [PreserveSig] int SetScrollPercent(double horizontalPercent, double verticalPercent);
-    [PreserveSig] int GetCurrentHorizontalScrollPercent(out double percent);
-    [PreserveSig] int GetCurrentVerticalScrollPercent(out double percent);
+    [PreserveSig]
+    int Scroll(int horizontalAmount, int verticalAmount);
+
+    [PreserveSig]
+    int SetScrollPercent(double horizontalPercent, double verticalPercent);
+
+    [PreserveSig]
+    int GetCurrentHorizontalScrollPercent(out double percent);
+
+    [PreserveSig]
+    int GetCurrentVerticalScrollPercent(out double percent);
 }
 
 /// <summary>
@@ -246,7 +390,6 @@ internal struct UiVariant
     /// wide as the variant the callee writes, at either pointer size.
     /// </summary>
     public nint ValueRest;
-
     public const ushort TypeBstr = 8;
     public const ushort TypeInt32 = 3;
     public const ushort TypeInt32Array = 0x2003;
@@ -271,6 +414,7 @@ internal struct UiVariant
         {
             return Type == TypeInt32 ? (int)Value : fallback;
         }
+
         finally
         {
             Clear();
@@ -289,6 +433,7 @@ internal struct UiVariant
 
             return System.Runtime.InteropServices.Marshal.PtrToStringBSTR(Value);
         }
+
         finally
         {
             Clear();
@@ -306,6 +451,7 @@ internal struct UiVariant
             }
 
             var values = new double[4];
+
             for (var index = 0; index < values.Length; index++)
             {
                 if (SafeArrayGetElement(Value, in index, out values[index]) < 0)
@@ -316,6 +462,7 @@ internal struct UiVariant
 
             return (values[0], values[1], values[2], values[3]);
         }
+
         finally
         {
             Clear();
@@ -341,6 +488,7 @@ internal struct UiVariant
             }
 
             var parts = new string[Math.Max(0, upper - lower + 1)];
+
             for (var index = lower; index <= upper; index++)
             {
                 if (SafeArrayGetElement(Value, in index, out int part) < 0)
@@ -353,6 +501,7 @@ internal struct UiVariant
 
             return string.Join('.', parts);
         }
+
         finally
         {
             Clear();
@@ -380,7 +529,6 @@ internal static class UiAutomationIds
 {
     /// <summary>CLSID_CUIAutomation.</summary>
     public static readonly Guid AutomationClass = new("ff48dba4-60ef-4201-aa87-54103eef594e");
-
     public static readonly Guid Automation = new("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee");
     public static readonly Guid Element = new("d22108aa-8ac5-49a5-837b-37bbb3d7591e");
     public static readonly Guid TextPattern = new("32eba289-3583-42c9-9c59-3b6d9a1e9b6a");

@@ -44,7 +44,6 @@ public sealed class GitCatFileTests
 
 
         """;
-
     private static readonly string[] Requested = ["HEAD:Books.bas", "HEAD:Ledger.bas", "HEAD:Account.cls"];
 
     private static byte[] Bytes(string text) =>
@@ -57,7 +56,10 @@ public sealed class GitCatFileTests
 
         Assert.Equal(2, files.Count);
         Assert.StartsWith(
-            "Attribute VB_Name = \"Books\"\nOption Explicit\n", files["HEAD:Books.bas"], StringComparison.Ordinal);
+            "Attribute VB_Name = \"Books\"\nOption Explicit\n",
+            files["HEAD:Books.bas"],
+            StringComparison.Ordinal
+        );
         Assert.EndsWith("Public Sub Close()\nEnd Sub\n", files["HEAD:Books.bas"], StringComparison.Ordinal);
         Assert.Equal(130, Encoding.UTF8.GetByteCount(files["HEAD:Books.bas"]));
 
@@ -77,8 +79,10 @@ public sealed class GitCatFileTests
         byte[] output =
         [
             .. Encoding.UTF8.GetBytes("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blob 8\n"),
-            0xEF, 0xBB, 0xBF,
-            .. Encoding.UTF8.GetBytes("hello\n"),
+            0xEF,
+            0xBB,
+            0xBF,
+            .. Encoding.UTF8.GetBytes("hello\n")
         ];
 
         var files = GitCatFile.ParseBatch(output, ["HEAD:Marked.bas"]);

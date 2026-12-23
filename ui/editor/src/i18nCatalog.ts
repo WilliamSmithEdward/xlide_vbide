@@ -13,9 +13,11 @@ import { registerCanonicalUiMessages } from "./i18n.js";
 export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   // Shared engine-synthesized UI strings (also read by `engine/src/engineI18n.ts`)
   "ui.commands.codeAction.addLibraryReference": "Add a reference to the {library} object library",
-  "ui.engine.fixDryRun.refused": "Not offered: applying it would leave an error that is not there now ({code}: {detail})",
+  "ui.engine.fixDryRun.refused":
+    "Not offered: applying it would leave an error that is not there now ({code}: {detail})",
   "ui.engine.moduleNotHeld": "This module is not one the engine holds.",
-  "ui.engine.notWorkbookModule": "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
+  "ui.engine.notWorkbookModule":
+    "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
   "ui.engine.nothingSeeded": "(nothing)",
 
   // Static shell & accessibility landmarks (`ui/editor/index.html`)
@@ -58,12 +60,15 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.shell.filterTestsOutcomeAria": "Filter tests by outcome",
   "ui.vbide.shell.changeLogAria": "Change log",
   "ui.vbide.shell.changesSnapshot": "Snapshot",
-  "ui.vbide.shell.changesSnapshotTitle": "End the current round. Later writes are counted separately from these.",
+  "ui.vbide.shell.changesSnapshotTitle":
+    "End the current round. Later writes are counted separately from these.",
   "ui.vbide.shell.changesAccept": "Accept",
-  "ui.vbide.shell.changesAcceptTitle": "Mark these rounds as reviewed. They stay in the log, and new ones appear above them.",
+  "ui.vbide.shell.changesAcceptTitle":
+    "Mark these rounds as reviewed. They stay in the log, and new ones appear above them.",
   "ui.vbide.shell.changesReject": "Reject",
   "ui.vbide.shell.changesRejectTitle": "Put every module back the way it was at the accept mark.",
-  "ui.vbide.shell.changesSummaryTitle": "Everything since the accept mark, summed. Click for the changed modules; click a module to see its changes highlighted in the editor.",
+  "ui.vbide.shell.changesSummaryTitle":
+    "Everything since the accept mark, summed. Click for the changed modules; click a module to see its changes highlighted in the editor.",
   "ui.vbide.shell.showChangesFromAria": "Show changes from",
   "ui.vbide.shell.roundsAria": "Rounds",
   "ui.vbide.shell.whatChangedAria": "What changed",
@@ -203,7 +208,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.status.revealModule": "Reveal active module in Explorer (right-click for actions)",
   "ui.vbide.status.goToSymbol": "Go to Symbol in Module (Ctrl+Shift+O)",
   "ui.vbide.status.paused": "Paused",
-  "ui.vbide.status.pausedTitle": "Debugger paused in break mode (F5 to continue, Shift+F5 to reset)",
+  "ui.vbide.status.pausedTitle":
+    "Debugger paused in break mode (F5 to continue, Shift+F5 to reset)",
   "ui.vbide.status.running": "Running",
   "ui.vbide.status.runningTitle": "VBA project is running (Ctrl+F5 to break, Shift+F5 to reset)",
   "ui.vbide.zoom.in": "Zoom In",
@@ -211,7 +217,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.zoom.reset": "Reset Zoom",
   "ui.vbide.zoom.outTitle": "Zoom out (Ctrl+-)",
   "ui.vbide.zoom.inTitle": "Zoom in (Ctrl+=)",
-  "ui.vbide.zoom.levelTitle": "Code zoom {drawn}%. Click to choose a level; Ctrl+0 returns to 100%.",
+  "ui.vbide.zoom.levelTitle":
+    "Code zoom {drawn}%. Click to choose a level; Ctrl+0 returns to 100%.",
 
   // Workspace tabs (`workspace.ts`)
   "ui.vbide.tabs.openModulesAria": "Open modules",
@@ -353,20 +360,24 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.confirm.closeSaveTitle": "Do you want to save the changes you made to {name}?",
   "ui.vbide.confirm.closeApplyPqTitle": "Do you want to apply the changes you made to {name}?",
   "ui.vbide.confirm.closeSaveDetail": "Your changes will be lost if you don't save them.",
-  "ui.vbide.confirm.closeApplyPqDetail": "Your unapplied Power Query edits will be lost if you don't save them.",
+  "ui.vbide.confirm.closeApplyPqDetail":
+    "Your unapplied Power Query edits will be lost if you don't save them.",
   "ui.vbide.confirm.restorePanesLabel": "Restore default pane layout?",
   "ui.vbide.confirm.restorePanesTitle": "Are you sure you want to restore the default pane layout?",
-  "ui.vbide.confirm.restorePanesDetail": "This resets pane positions, sizes, active tabs, and closed panes. The default layout will be saved for future Office sessions. Your code and editor settings are unchanged.",
+  "ui.vbide.confirm.restorePanesDetail":
+    "This resets pane positions, sizes, active tabs, and closed panes. The default layout will be saved for future Office sessions. Your code and editor settings are unchanged.",
   "ui.vbide.confirm.restoreDefaultsBtn": "Restore defaults",
   "ui.vbide.confirm.breakEditLabel": "Code edit requires Reset",
   "ui.vbide.confirm.breakEditTitle": "Reset VBA to apply changes to {name}?",
-  "ui.vbide.confirm.breakEditDetail": "This edit cannot be applied to the paused run. Reset ends the run and applies your code. Keep debugging leaves the edit in XLIDE until you reset or undo it.",
+  "ui.vbide.confirm.breakEditDetail":
+    "This edit cannot be applied to the paused run. Reset ends the run and applies your code. Keep debugging leaves the edit in XLIDE until you reset or undo it.",
   "ui.vbide.confirm.keepDebugging": "Keep debugging",
   "ui.vbide.confirm.resetAndApply": "Reset and apply",
 
   // Search & Replace widget (`searchwidget.ts`)
   "ui.webviews.moduleSearch.findPlaceholder": "Find",
-  "ui.vbide.search.findAria": "Search text (Ctrl+Enter for new line, Alt+Up/Down for history, Alt+Enter to select all matches)",
+  "ui.vbide.search.findAria":
+    "Search text (Ctrl+Enter for new line, Alt+Up/Down for history, Alt+Enter to select all matches)",
   "ui.vbide.search.matchCase": "Match case (Alt+C)",
   "ui.vbide.search.wholeWord": "Whole word (Alt+W)",
   "ui.vbide.search.useRegex": "Use regular expression (Alt+R)",
@@ -383,7 +394,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.search.nextMatch": "Next match (Enter)",
   "ui.vbide.search.closeEscape": "Close (Escape)",
   "ui.vbide.search.replacePlaceholder": "Replace",
-  "ui.vbide.search.replaceAria": "Replacement text (Ctrl+Enter for new line, Alt+Up/Down for history)",
+  "ui.vbide.search.replaceAria":
+    "Replacement text (Ctrl+Enter for new line, Alt+Up/Down for history)",
   "ui.vbide.search.preserveCase": "Preserve case when replacing (Alt+P)",
   "ui.webviews.moduleSearch.replaceOne": "Replace",
   "ui.webviews.moduleSearch.replaceAll": "Replace All",
@@ -391,7 +403,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.search.widenToModuleTitle": "Widen search scope to the entire module",
   "ui.vbide.search.scopeNoSelectionHint": "No selection (select text in editor)",
   "ui.vbide.search.scopeInSelections": "In {count} selections",
-  "ui.vbide.search.scopeInSelectionSingleLine": "In selection (line {line}, cols {startCol}-{endCol})",
+  "ui.vbide.search.scopeInSelectionSingleLine":
+    "In selection (line {line}, cols {startCol}-{endCol})",
   "ui.vbide.search.scopeInSelectionLines": "In selection ({count} lines, {start}-{end})",
   "ui.vbide.search.scopeInProcedureSingleLine": "In {label} (line {line})",
   "ui.vbide.search.scopeInProcedureLines": "In {label} (lines {start}-{end})",
@@ -410,9 +423,11 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   // Quick Open (`quickopen.ts`)
   "ui.vbide.quickOpen.title": "Quick Open Module",
   "ui.vbide.quickOpen.placeholder": "Go to module by name, sheet caption, or folder...",
-  "ui.vbide.quickOpen.placeholderWithPq": "Go to module or Power Query by name, sheet caption, or folder...",
+  "ui.vbide.quickOpen.placeholderWithPq":
+    "Go to module or Power Query by name, sheet caption, or folder...",
   "ui.vbide.quickOpen.hint": "Enter to open code · Ctrl+Enter to open Form Designer · Esc to close",
-  "ui.vbide.quickOpen.hintWithPq": "Enter to open code · Ctrl+Enter for Designer or PQ Workbench · Esc to close",
+  "ui.vbide.quickOpen.hintWithPq":
+    "Enter to open code · Ctrl+Enter for Designer or PQ Workbench · Esc to close",
   "ui.vbide.quickOpen.emptyOpen": "No open modules.",
   "ui.vbide.quickOpen.noMatches": "No matching modules.",
   "ui.vbide.quickOpen.noMatchesNamed": 'No modules matching "{query}".',
@@ -421,7 +436,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.title": "Settings",
   "ui.vbide.settings.resetAll.button": "Reset all settings",
   "ui.vbide.settings.resetAll.confirmTitle": "Reset all settings?",
-  "ui.vbide.settings.resetAll.confirmDetail": "This will reset all editor preferences, theme and custom color schemes, custom keyboard shortcuts, toolbar customizations, and pane layouts back to XLIDE's defaults. Are you sure?",
+  "ui.vbide.settings.resetAll.confirmDetail":
+    "This will reset all editor preferences, theme and custom color schemes, custom keyboard shortcuts, toolbar customizations, and pane layouts back to XLIDE's defaults. Are you sure?",
   "ui.vbide.settings.cat.all": "All",
   "ui.vbide.settings.cat.appearance": "Appearance",
   "ui.vbide.settings.cat.editor": "Editor",
@@ -435,7 +451,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.noMatches": 'No settings matching "{query}".',
   "ui.vbide.settings.aboutOption": "About {label}",
   "ui.views.sidebar.language": "Language",
-  "ui.vbide.settings.language.description": "Display language for the XLIDE interface and VBA/Power Query analyzer messages. Non-English translations are AI generated.",
+  "ui.vbide.settings.language.description":
+    "Display language for the XLIDE interface and VBA/Power Query analyzer messages. Non-English translations are AI generated.",
   "ui.vbide.settings.theme.label": "Theme",
   "ui.vbide.settings.theme.useSystem": "Use system",
   "ui.vbide.settings.theme.light": "Light",
@@ -447,43 +464,59 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.theme.groupPair": "Two-color themes",
   "ui.vbide.settings.theme.groupColor": "Color themes",
   "ui.vbide.settings.blockLayout.label": "Smart Enter block layout",
-  "ui.vbide.settings.blockLayout.description": "'Comfy' opens spacer lines around the editable body; 'compact' places the body directly above the closer.",
+  "ui.vbide.settings.blockLayout.description":
+    "'Comfy' opens spacer lines around the editable body; 'compact' places the body directly above the closer.",
   "ui.vbide.settings.blockLayout.comfy": "Comfy",
   "ui.vbide.settings.blockLayout.compact": "Compact",
   "ui.vbide.settings.continueComment.label": "Continue comments on Enter",
-  "ui.vbide.settings.continueComment.description": "When the line above is a comment, a new line begins with an apostrophe to continue it.",
+  "ui.vbide.settings.continueComment.description":
+    "When the line above is a comment, a new line begins with an apostrophe to continue it.",
   "ui.vbide.settings.mirrorComment.label": "Mirror comment spacing",
-  "ui.vbide.settings.mirrorComment.description": "A continued comment also repeats the spaces after the apostrophe, so the text lines up.",
+  "ui.vbide.settings.mirrorComment.description":
+    "A continued comment also repeats the spaces after the apostrophe, so the text lines up.",
   "ui.vbide.settings.optionExplicit.label": "Start new modules with Option Explicit",
-  "ui.vbide.settings.optionExplicit.description": "Every module xlide creates begins with Option Explicit, the way the editor's own Require Variable Declaration option would. Restoring from the change log is never affected: a restore brings back exactly what was recorded.",
+  "ui.vbide.settings.optionExplicit.description":
+    "Every module xlide creates begins with Option Explicit, the way the editor's own Require Variable Declaration option would. Restoring from the change log is never affected: a restore brings back exactly what was recorded.",
   "ui.vbide.settings.treeFollows.label": "Explorer follows the editor",
-  "ui.vbide.settings.treeFollows.description": "The module you are working on unfolds its procedures in the tree, the folders on the way to it open while the others fold, and everything folds away when the last tab closes. Off leaves the tree exactly as you left it.",
+  "ui.vbide.settings.treeFollows.description":
+    "The module you are working on unfolds its procedures in the tree, the folders on the way to it open while the others fold, and everything folds away when the last tab closes. Off leaves the tree exactly as you left it.",
   "ui.vbide.settings.outlineAutoExpand.label": "Auto-expand active member in Outline",
-  "ui.vbide.settings.outlineAutoExpand.description": "Moving the caret inside a procedure, Enum, or Type automatically expands that member in the Outline pane to show its parameters, locals, or fields, and scrolls it into view. Off keeps Outline expansion manual.",
+  "ui.vbide.settings.outlineAutoExpand.description":
+    "Moving the caret inside a procedure, Enum, or Type automatically expands that member in the Outline pane to show its parameters, locals, or fields, and scrolls it into view. Off keeps Outline expansion manual.",
   "ui.vbide.settings.codeLens.label": "Show lenses above procedures",
-  "ui.vbide.settings.codeLens.description": "Run test and Debug test above each test, and above every procedure a count of the places that use it, which opens the list when clicked. When off, nothing is drawn and no counts are worked out.",
+  "ui.vbide.settings.codeLens.description":
+    "Run test and Debug test above each test, and above every procedure a count of the places that use it, which opens the list when clicked. When off, nothing is drawn and no counts are worked out.",
   "ui.vbide.settings.minimap.label": "Show the minimap",
-  "ui.vbide.settings.minimap.description": "The outline of the whole module at the right of each code editor, with the part on screen marked. Applies to every editor group. Toggle Minimap in the command palette (F1) switches it from the editor.",
+  "ui.vbide.settings.minimap.description":
+    "The outline of the whole module at the right of each code editor, with the part on screen marked. Applies to every editor group. Toggle Minimap in the command palette (F1) switches it from the editor.",
   "ui.vbide.settings.vimMode.label": "Vim mode",
-  "ui.vbide.settings.vimMode.description": "Vim's modes and keys in the code editors, with the mode shown in the status bar. Ctrl shortcuts and the function keys keep their usual meaning.",
+  "ui.vbide.settings.vimMode.description":
+    "Vim's modes and keys in the code editors, with the mode shown in the status bar. Ctrl shortcuts and the function keys keep their usual meaning.",
   "ui.vbide.settings.applyAttributes.label": "Apply annotations to attributes on save",
-  "ui.vbide.settings.applyAttributes.description": "Saving the file first writes each module's '@PredeclaredId, '@Description and the other attribute annotations into the attributes the code pane cannot show; importing a module does the same. When off, a mismatch stays in the Problems pane with its quick fix.",
+  "ui.vbide.settings.applyAttributes.description":
+    "Saving the file first writes each module's '@PredeclaredId, '@Description and the other attribute annotations into the attributes the code pane cannot show; importing a module does the same. When off, a mismatch stays in the Problems pane with its quick fix.",
   "ui.vbide.settings.updateCheck.label": "Check for updates when the editor opens",
-  "ui.vbide.settings.updateCheck.description": "Asks GitHub for the newest release once per Office session and offers it when it is newer than this build. When off, Check for updates under Settings on the toolbar still checks.",
+  "ui.vbide.settings.updateCheck.description":
+    "Asks GitHub for the newest release once per Office session and offers it when it is newer than this build. When off, Check for updates under Settings on the toolbar still checks.",
   "ui.vbide.settings.editorFontFamily.label": "Editor font",
-  "ui.vbide.settings.editorFontFamily.description": "Monospace font family for code editors. Leave on Default for Cascadia Mono / Consolas.",
+  "ui.vbide.settings.editorFontFamily.description":
+    "Monospace font family for code editors. Leave on Default for Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.default": "Default (Cascadia Mono / Consolas)",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Installed monospace fonts",
   "ui.vbide.settings.editorZoom.label": "Editor zoom",
-  "ui.vbide.settings.editorZoom.description": "The size of the code text, as a percentage. Applies to the code editors and the form designer's markup. Ctrl+mouse wheel, Ctrl+= and Ctrl+- change it from the editor, Ctrl+0 returns to 100, and the status bar shows it.",
+  "ui.vbide.settings.editorZoom.description":
+    "The size of the code text, as a percentage. Applies to the code editors and the form designer's markup. Ctrl+mouse wheel, Ctrl+= and Ctrl+- change it from the editor, Ctrl+0 returns to 100, and the status bar shows it.",
   "ui.vbide.settings.uiFontSize.label": "Interface text size",
-  "ui.vbide.settings.uiFontSize.description": "The size of the text everywhere that is not the code, in pixels: the Project Explorer, the panes, the menus, the tabs, the dialogs and the Object Browser. Rows, icons and spacing scale with it. The code keeps its own size, which is Editor zoom.",
+  "ui.vbide.settings.uiFontSize.description":
+    "The size of the text everywhere that is not the code, in pixels: the Project Explorer, the panes, the menus, the tabs, the dialogs and the Object Browser. Rows, icons and spacing scale with it. The code keeps its own size, which is Editor zoom.",
   "ui.vbide.settings.indentSize.label": "Indent size",
-  "ui.vbide.settings.indentSize.description": "One indent level, in spaces. Used by typing, by smart Enter, by Backspace, and by formatting.",
+  "ui.vbide.settings.indentSize.description":
+    "One indent level, in spaces. Used by typing, by smart Enter, by Backspace, and by formatting.",
   "ui.vbide.settings.gridSize.label": "Grid size",
   "ui.vbide.settings.gridSize.description": "The designer's grid spacing, in points.",
   "ui.vbide.settings.ignored.label": "Ignored projects",
-  "ui.vbide.settings.ignored.description": "Projects excluded from linting, Problems, and the Tests pane. Enter a full path or file name (for example FUNCRES.XLAM), or right-click a project in the explorer.",
+  "ui.vbide.settings.ignored.description":
+    "Projects excluded from linting, Problems, and the Tests pane. Enter a full path or file name (for example FUNCRES.XLAM), or right-click a project in the explorer.",
   "ui.vbide.settings.ignored.placeholder": "Full path or file name (e.g. FUNCRES.XLAM)",
   "ui.vbide.settings.ignored.add": "Add",
   "ui.vbide.settings.ignored.remove": "Remove",
@@ -492,19 +525,23 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
 
   // Analyzer Rules, Snippets, References, Extract, About, Sponsor, Update dialogs
   "ui.vbide.rules.title": "Analyzer rules",
-  "ui.vbide.rules.scope": "For this machine: saved in your user settings and applied to every project you open. To silence one finding at one line instead, use the inline suppression comment: it travels with the code.",
+  "ui.vbide.rules.scope":
+    "For this machine: saved in your user settings and applied to every project you open. To silence one finding at one line instead, use the inline suppression comment: it travels with the code.",
   "ui.vbide.rules.searchPlaceholder": "Filter rules by code, title, or category",
   "ui.vbide.rules.modifiedOnly": "Modified only ({count})",
   "ui.vbide.rules.resetOverrides": "Reset overrides",
   "ui.vbide.rules.loading": "Reading the rule catalog...",
   "ui.vbide.rules.asWarning": "as warning",
-  "ui.vbide.rules.engineNotRunning": "The rules could not be loaded. The analysis engine is not running.",
+  "ui.vbide.rules.engineNotRunning":
+    "The rules could not be loaded. The analysis engine is not running.",
   "ui.vbide.rules.noModified": "No rules have machine overrides.",
   "ui.vbide.rules.noMatches": 'Nothing matches "{query}".',
   "ui.vbide.rules.alwaysOn": "Always on",
-  "ui.vbide.rules.alwaysOnWhy": "These mirror VBE compile failures or deterministic runtime errors, so the analyzer allows no override. An inline suppression comment still works on a single finding.",
+  "ui.vbide.rules.alwaysOnWhy":
+    "These mirror VBE compile failures or deterministic runtime errors, so the analyzer allows no override. An inline suppression comment still works on a single finding.",
   "ui.vbide.snippets.title": "Code snippets",
-  "ui.vbide.snippets.about": "Type a snippet's keyword in a module and pick it from the completion list to put its code in. In the code, $1 and $2 are places Tab moves to, ${1:name} is one that starts with text in it, and $0 is where the cursor ends. Write \\$ for a dollar sign. Saved for you on this machine, for every Office application.",
+  "ui.vbide.snippets.about":
+    "Type a snippet's keyword in a module and pick it from the completion list to put its code in. In the code, $1 and $2 are places Tab moves to, ${1:name} is one that starts with text in it, and $0 is where the cursor ends. Write \\$ for a dollar sign. Saved for you on this machine, for every Office application.",
   "ui.vbide.snippets.filterPlaceholder": "Filter snippets...",
   "ui.vbide.snippets.new": "New snippet",
   "ui.vbide.snippets.keyword": "Keyword",
@@ -532,7 +569,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.extract.extract": "Extract",
   "ui.vbide.extract.extracting": "Extracting...",
   "ui.vbide.extract.emptyName": "Give the new procedure a name.",
-  "ui.vbide.help.blurb": "A modern editing surface for VBA, inside the Visual Basic Editor. The native editor keeps running underneath as the text of record, the compile target, and the debugger.",
+  "ui.vbide.help.blurb":
+    "A modern editing surface for VBA, inside the Visual Basic Editor. The native editor keeps running underneath as the text of record, the compile target, and the debugger.",
   "ui.vbide.help.devBuild": "development build",
   "ui.vbide.help.version": "Version",
   "ui.vbide.help.build": "Build",
@@ -543,7 +581,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.help.keysTitle": "Keys worth knowing",
   "ui.vbide.help.filterShortcuts": "Filter shortcuts...",
   "ui.vbide.help.copyDiagnostics": "Copy diagnostics",
-  "ui.vbide.sponsor.blurb": "VBA has always treated me well. It is how I first grew professional as a programmer, and xlide is what I wish it had come with. If it has been useful, here is where to say so.",
+  "ui.vbide.sponsor.blurb":
+    "VBA has always treated me well. It is how I first grew professional as a programmer, and xlide is what I wish it had come with. If it has been useful, here is where to say so.",
   "ui.vbide.sponsor.copy": "Copy",
   "ui.vbide.sponsor.copied": "Copied",
   "ui.vbide.sponsor.thanks": "Nothing here is ever required. Thank you for using it either way.",
@@ -556,7 +595,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.lens.referencesOne": "1 reference",
   "ui.vbide.lens.referencesMany": "{count} references",
   "ui.vbide.lens.runTestTooltip": "Run {procedure} and show the outcome in the Tests pane",
-  "ui.vbide.lens.debugTestTooltip": "Run {procedure} under the debugger, stopping at its first line",
+  "ui.vbide.lens.debugTestTooltip":
+    "Run {procedure} under the debugger, stopping at its first line",
   "ui.vbide.lens.referencesTooltip": "Show where {procedure} is used",
 
   // Object Browser (`objectbrowser.ts`)
@@ -626,7 +666,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.sectionDebug": "Active & Debug States",
   "ui.vbide.themes.sectionGuides": "Indent Guides",
   "ui.vbide.themes.statusBuiltIn": "Built-in theme",
-  "ui.vbide.themes.statusBuiltInModified": "Previewing edits on a built-in theme (click Save as new to keep)",
+  "ui.vbide.themes.statusBuiltInModified":
+    "Previewing edits on a built-in theme (click Save as new to keep)",
   "ui.vbide.themes.statusCustom": "Custom theme",
   "ui.vbide.themes.statusUnsaved": "Unsaved changes",
   "ui.vbide.themes.token.keyword": "Keywords",
@@ -651,31 +692,40 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.color.indentGuideActive": "Active indent guide",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Switch to native VBE",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window",
-  "ui.vbide.immediate.nativeOpenBanner": "Native Immediate window is open. Output is paused here while it is popped out.",
+  "ui.vbide.immediate.nativeOpenBanner":
+    "Native Immediate window is open. Output is paused here while it is popped out.",
   "ui.vbide.immediate.closeNative": "Close native window",
   "ui.vbide.settings.indentGuideStyle.label": "Indent guides",
-  "ui.vbide.settings.indentGuideStyle.description": "Visual style of indentation guides in code editors. Dashed and dotted styles highlight the active block with a solid line.",
+  "ui.vbide.settings.indentGuideStyle.description":
+    "Visual style of indentation guides in code editors. Dashed and dotted styles highlight the active block with a solid line.",
   "ui.vbide.settings.indentGuideStyle.solid": "Solid (default)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Dashed (solid active)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Dotted (solid active)",
   "ui.vbide.settings.indentGuideStyle.off": "Off",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Hide problem badges in Explorer",
-  "ui.vbide.settings.explorerHideProblemBadges.description": "Hide the red problem count badges on Explorer rows while keeping the Problems pane active.",
+  "ui.vbide.settings.explorerHideProblemBadges.description":
+    "Hide the red problem count badges on Explorer rows while keeping the Problems pane active.",
   "ui.vbide.settings.editorHideTabProblemBadges.label": "Hide problem badges on editor tabs",
-  "ui.vbide.settings.editorHideTabProblemBadges.description": "Hide the red problem count badges on open editor tabs while keeping the Problems pane active.",
+  "ui.vbide.settings.editorHideTabProblemBadges.description":
+    "Hide the red problem count badges on open editor tabs while keeping the Problems pane active.",
   "ui.vbide.settings.immediateFreeEditMode.label": "Free-edit Immediate window",
-  "ui.vbide.settings.immediateFreeEditMode.description": "Use a native VBE-style single editable buffer in the Immediate pane where Enter runs the current line and Ctrl+Enter inserts a newline.",
+  "ui.vbide.settings.immediateFreeEditMode.description":
+    "Use a native VBE-style single editable buffer in the Immediate pane where Enter runs the current line and Ctrl+Enter inserts a newline.",
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Omit loop variable on Next",
-  "ui.vbide.settings.smartEnterOmitNextVariable.description": "When Smart Enter closes a For or For Each loop, insert plain Next instead of Next <var>.",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description":
+    "When Smart Enter closes a For or For Each loop, insert plain Next instead of Next <var>.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Auto-insert On Error GoTo 0",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "When pressing Enter after On Error Resume Next, insert a blank line followed by On Error GoTo 0 if none exists below.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description":
+    "When pressing Enter after On Error Resume Next, insert a blank line followed by On Error GoTo 0 if none exists below.",
   "ui.vbide.settings.autoAlignAsKeywords.label": "Auto-align 'As' keywords",
-  "ui.vbide.settings.autoAlignAsKeywords.description": "Automatically align As keywords in declarations and multi-line procedure parameter lists when pressing Enter or formatting a module.",
+  "ui.vbide.settings.autoAlignAsKeywords.description":
+    "Automatically align As keywords in declarations and multi-line procedure parameter lists when pressing Enter or formatting a module.",
   "ui.vbide.immediate.freeEditToggle": "Toggle free-edit single-buffer mode",
   "ui.vbide.immediate.freeEditHint": "Enter: run line · Ctrl+Enter: new line",
   "ui.vbide.immediate.copyAll": "Copy all Immediate output",
   "ui.vbide.settings.explorerPinPersonalToBottom.label": "Pin PERSONAL.XLSB to bottom",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Always list PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top.",
+  "ui.vbide.settings.explorerPinPersonalToBottom.description":
+    "Always list PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top.",
   "ui.vbide.toolbar.tray.aria": "Custom toolbar",
   "ui.vbide.toolbar.tray.add": "Add command to toolbar",
   "ui.vbide.toolbar.tray.pickerTitle": "Add commands to toolbar",
@@ -703,7 +753,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.hotkeys.recordingPrompt": "Press keys...",
   "ui.vbide.hotkeys.unbound": "Not set",
   "ui.vbide.hotkeys.conflictWarning": "{key} is also assigned to {command}.",
-  "ui.vbide.hotkeys.noMatches": "No shortcuts matching \"{query}\".",
+  "ui.vbide.hotkeys.noMatches": 'No shortcuts matching "{query}".',
   "ui.vbide.hotkeys.noCustomized": "No customized shortcuts yet.",
   "ui.vbide.hotkeys.sectionReadonly": "Built-in shortcuts (read-only)",
   "ui.vbide.hotkeys.readonlyTooltip": "Built-in shortcut (cannot be changed)",

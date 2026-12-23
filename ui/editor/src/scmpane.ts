@@ -101,7 +101,10 @@ export interface ScmStatus {
 }
 
 /** How the pane reaches the host: the route's arguments, and the body an action may want. */
-export type ScmRequest = (args: Record<string, string>, body?: string) => Promise<Record<string, unknown>>;
+export type ScmRequest = (
+  args: Record<string, string>,
+  body?: string,
+) => Promise<Record<string, unknown>>;
 
 /** The editor's blame layer, as the pane's Blame button presses it for the active module. */
 export interface BlameControl {
@@ -132,7 +135,15 @@ export interface ScmPaneProbe {
     rows: ScmRow[];
     ticked: string[];
     outside: ScmOutsideRow[];
-    commits: { hash: string; short: string; author: string; when: string; subject: string; files: ScmCommitFile[]; open: boolean }[];
+    commits: {
+      hash: string;
+      short: string;
+      author: string;
+      when: string;
+      subject: string;
+      files: ScmCommitFile[];
+      open: boolean;
+    }[];
     conflicts: string[];
     lastCommit: string | null;
     suggestedMessage: string;
@@ -200,15 +211,19 @@ function focusKeyOf(element: HTMLElement): string {
     return `#${element.id}`;
   }
 
-  const kind = element.classList.contains("scm-tick") ? "tick"
-    : element.classList.contains("scm-commit-head") ? "head"
-      : element.classList.contains("scm-commit-file") ? "file"
-        : element.classList.contains("scm-entry") ? "row"
+  const kind = element.classList.contains("scm-tick")
+    ? "tick"
+    : element.classList.contains("scm-commit-head")
+      ? "head"
+      : element.classList.contains("scm-commit-file")
+        ? "file"
+        : element.classList.contains("scm-entry")
+          ? "row"
           : element.tagName.toLowerCase();
   const module = element.closest<HTMLElement>("[data-module]")?.dataset.module ?? "";
   const short = element.closest<HTMLElement>("[data-short]")?.dataset.short ?? "";
   // A button with neither id nor row (Retry, Read it now) is known by what it says.
-  const said = kind === "button" ? element.textContent ?? "" : "";
+  const said = kind === "button" ? (element.textContent ?? "") : "";
   return `${kind}|${module.toLowerCase()}|${short}|${said}`;
 }
 
@@ -236,10 +251,14 @@ function whenOf(iso: string): string {
     : at.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 }
 
-const asString = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
-const asNumber = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const asString = (value: unknown, fallback = ""): string =>
+  typeof value === "string" ? value : fallback;
+const asNumber = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) ? value : 0;
 const asArray = (value: unknown): Record<string, unknown>[] =>
-  Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === "object" && one !== null) : [];
+  Array.isArray(value)
+    ? value.filter((one): one is Record<string, unknown> => typeof one === "object" && one !== null)
+    : [];
 
 /**
  * A status from the wire, or null when the reply is not one.
@@ -258,12 +277,14 @@ function statusOf(raw: unknown): ScmStatus | null {
     return null;
   }
 
-  const identity = typeof reply.identity === "object" && reply.identity !== null
-    ? reply.identity as Record<string, unknown>
-    : null;
-  const last = typeof reply.lastCommit === "object" && reply.lastCommit !== null
-    ? reply.lastCommit as Record<string, unknown>
-    : null;
+  const identity =
+    typeof reply.identity === "object" && reply.identity !== null
+      ? (reply.identity as Record<string, unknown>)
+      : null;
+  const last =
+    typeof reply.lastCommit === "object" && reply.lastCommit !== null
+      ? (reply.lastCommit as Record<string, unknown>)
+      : null;
 
   return {
     detail: asString(reply.detail),
@@ -302,15 +323,17 @@ function statusOf(raw: unknown): ScmStatus | null {
       upstream: typeof row.upstream === "string" && row.upstream.length > 0 ? row.upstream : null,
       remote: asString(row.remote),
     })),
-    conflicts: Array.isArray(reply.conflicts) ? reply.conflicts.filter((one): one is string => typeof one === "string") : [],
+    conflicts: Array.isArray(reply.conflicts)
+      ? reply.conflicts.filter((one): one is string => typeof one === "string")
+      : [],
     lastCommit: last
       ? {
-        hash: asString(last.hash),
-        short: asString(last.short),
-        author: asString(last.author),
-        when: asString(last.when),
-        subject: asString(last.subject),
-      }
+          hash: asString(last.hash),
+          short: asString(last.short),
+          author: asString(last.author),
+          when: asString(last.when),
+          subject: asString(last.subject),
+        }
       : null,
     undoBlocked: asString(reply.undoBlocked),
     suggestedMessage: asString(reply.suggestedMessage),
@@ -338,8 +361,7 @@ function commitsOf(raw: unknown): ScmCommit[] {
 
 /** What the comparison strip is showing: a live row against the head, or a commit's file. */
 type Showing =
-  | { kind: "row"; module: string }
-  | { kind: "file"; short: string; hash: string; module: string };
+  { kind: "row"; module: string } | { kind: "file"; short: string; hash: string; module: string };
 
 /** How many commits the history lists. The list says when there are more. */
 const LOG_LIMIT = 50;
@@ -430,7 +452,8 @@ export class ScmPane {
     private readonly root: HTMLElement,
     private readonly ask: ScmRequest,
     private readonly files: OpenFiles,
-    private readonly blame: BlameControl) {
+    private readonly blame: BlameControl,
+  ) {
     this.list = root.querySelector("#scm-list") as HTMLElement;
     this.diff = root.querySelector("#scm-diff") as HTMLElement;
     this.notice = root.querySelector("#scm-notice") as HTMLElement;
@@ -503,7 +526,11 @@ export class ScmPane {
       walking = false;
     });
     this.branch.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " " || (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp"))) {
+      if (
+        event.key === "Enter" ||
+        event.key === " " ||
+        (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp"))
+      ) {
         // Enter settles a walk; Space and Alt+Arrow open the list, whose pick is deliberate.
         walking = false;
         if (event.key === "Enter" && pending) {
@@ -516,8 +543,14 @@ export class ScmPane {
           pending = false;
           this.branch.value = this.state?.branch ?? "";
         }
-      } else if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End"
-        || event.key === "PageUp" || event.key === "PageDown" || (event.key.length === 1 && !event.ctrlKey && !event.metaKey)) {
+      } else if (
+        event.key.startsWith("Arrow") ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        event.key === "PageUp" ||
+        event.key === "PageDown" ||
+        (event.key.length === 1 && !event.ctrlKey && !event.metaKey)
+      ) {
         walking = true;
       }
     });
@@ -668,7 +701,10 @@ export class ScmPane {
    * One round trip: the status, or an action whose reply embeds the status. Then, when there
    * is a repository, the history. Busy-gated, so two presses are one ask.
    */
-  private run(args: Record<string, string> = {}, body = ""): Promise<Record<string, unknown> | null> {
+  private run(
+    args: Record<string, string> = {},
+    body = "",
+  ): Promise<Record<string, unknown> | null> {
     if (this.busy) {
       return Promise.resolve(null);
     }
@@ -683,7 +719,10 @@ export class ScmPane {
     return task;
   }
 
-  private async runCore(args: Record<string, string> = {}, body = ""): Promise<Record<string, unknown> | null> {
+  private async runCore(
+    args: Record<string, string> = {},
+    body = "",
+  ): Promise<Record<string, unknown> | null> {
     this.busy = true;
     this.asked = true;
     this.enable();
@@ -867,7 +906,8 @@ export class ScmPane {
   private enable(): void {
     const ready = this.state?.state === "ready" && !this.busy;
     this.refresh.disabled = this.busy;
-    this.commit.disabled = !ready || this.tickedModules().length === 0 || this.message.value.trim() === "";
+    this.commit.disabled =
+      !ready || this.tickedModules().length === 0 || this.message.value.trim() === "";
     this.exportButton.disabled = !ready;
     this.importButton.disabled = !ready || (this.state?.outside.length ?? 0) === 0;
     // The remote verbs need a remote, and without one a press would only be refused; the remote
@@ -902,7 +942,7 @@ export class ScmPane {
   private dragList(): void {
     this.splitter.setAttribute("aria-valuemin", String(LIST_FLOOR));
     this.loadListWidth();
-    watchUiPreference("sourceControl", raw => {
+    watchUiPreference("sourceControl", (raw) => {
       writeUiPreference("sourceControl", raw);
       this.loadListWidth();
     });
@@ -927,7 +967,8 @@ export class ScmPane {
     });
 
     this.splitter.addEventListener("keydown", (event) => {
-      const step = event.key === "ArrowLeft" ? -LIST_STEP : event.key === "ArrowRight" ? LIST_STEP : 0;
+      const step =
+        event.key === "ArrowLeft" ? -LIST_STEP : event.key === "ArrowRight" ? LIST_STEP : 0;
       if (step === 0) {
         return;
       }
@@ -986,7 +1027,10 @@ export class ScmPane {
       // once: this runs on every drag, and a broken store would otherwise fill the console.
       if (!this.warnedAboutStorage) {
         this.warnedAboutStorage = true;
-        console.warn("[xlide] the Source Control pane's divider could not be saved; it will not survive a reload", error);
+        console.warn(
+          "[xlide] the Source Control pane's divider could not be saved; it will not survive a reload",
+          error,
+        );
       }
     }
   }
@@ -1004,7 +1048,9 @@ export class ScmPane {
     const at = document.activeElement;
     const focused = at instanceof HTMLElement && this.list.contains(at) ? focusKeyOf(at) : null;
     const typed = new Map<string, { value: string; start: number | null; end: number | null }>();
-    for (const input of this.list.querySelectorAll<HTMLInputElement>("input[id]:not([type=checkbox])")) {
+    for (const input of this.list.querySelectorAll<HTMLInputElement>(
+      "input[id]:not([type=checkbox])",
+    )) {
       if (input.value !== input.dataset.drawn) {
         typed.set(input.id, { value: input.value, ...selectionOf(input) });
       }
@@ -1012,7 +1058,9 @@ export class ScmPane {
 
     this.drawNow();
 
-    for (const input of this.list.querySelectorAll<HTMLInputElement>("input[id]:not([type=checkbox])")) {
+    for (const input of this.list.querySelectorAll<HTMLInputElement>(
+      "input[id]:not([type=checkbox])",
+    )) {
       input.dataset.drawn = input.value;
       const held = typed.get(input.id);
       if (held) {
@@ -1042,7 +1090,8 @@ export class ScmPane {
   private drawNow(): void {
     const state = this.state;
     const projectName = state?.project ?? "";
-    const scrollTop = projectName !== "" && projectName === this.lastDrawnProject ? this.list.scrollTop : 0;
+    const scrollTop =
+      projectName !== "" && projectName === this.lastDrawnProject ? this.list.scrollTop : 0;
     this.lastDrawnProject = projectName;
 
     this.title.textContent = projectName;
@@ -1106,10 +1155,14 @@ export class ScmPane {
     }
 
     if (state.outside.length > 0) {
-      fragment.appendChild(this.drawSection(
-        "Folder", state.outside.length,
-        "Modules whose file in the folder differs from the live text: a checkout, a pull, or an "
-          + "edit in another editor. Import reads them into the project; Export overwrites them."));
+      fragment.appendChild(
+        this.drawSection(
+          "Folder",
+          state.outside.length,
+          "Modules whose file in the folder differs from the live text: a checkout, a pull, or an " +
+            "edit in another editor. Import reads them into the project; Export overwrites them.",
+        ),
+      );
       for (const row of state.outside) {
         fragment.appendChild(this.drawOutsideRow(row));
       }
@@ -1144,7 +1197,10 @@ export class ScmPane {
     const state = this.state;
     const branches = state?.state === "ready" ? state.branches : [];
     const current = state?.branch ?? "";
-    const signature = JSON.stringify([branches.map((one) => `${one.remote}/${one.name}/${one.upstream ?? ""}`), current]);
+    const signature = JSON.stringify([
+      branches.map((one) => `${one.remote}/${one.name}/${one.upstream ?? ""}`),
+      current,
+    ]);
     if (this.branch.dataset.signature !== signature) {
       this.branch.dataset.signature = signature;
       this.branch.replaceChildren();
@@ -1192,12 +1248,15 @@ export class ScmPane {
     // ALWAYS, not only on a rebuild: a refused checkout leaves the options as they were and the
     // select showing the branch that was picked, which is exactly the one that is not current.
     this.branch.value = current;
-    const behind = state && state.upstream
-      ? state.upstreamGone
-        ? ` Its upstream ${state.upstream} is gone from the remote.`
-        : ` ${state.ahead} ahead, ${state.behind} behind ${state.upstream}.`
+    const behind =
+      state && state.upstream
+        ? state.upstreamGone
+          ? ` Its upstream ${state.upstream} is gone from the remote.`
+          : ` ${state.ahead} ahead, ${state.behind} behind ${state.upstream}.`
+        : "";
+    this.branch.title = current
+      ? `Branch ${current}.${behind} Pick another to check it out, or make one.`
       : "";
-    this.branch.title = current ? `Branch ${current}.${behind} Pick another to check it out, or make one.` : "";
   }
 
   private drawSection(name: string, count: number, hint: string): HTMLElement {
@@ -1245,9 +1304,11 @@ export class ScmPane {
   }
 
   private allChangesSelected(): boolean {
-    return this.state !== null
-      && this.state.rows.length > 0
-      && this.state.rows.every((row) => !this.unticked.has(row.module.toLowerCase()));
+    return (
+      this.state !== null &&
+      this.state.rows.length > 0 &&
+      this.state.rows.every((row) => !this.unticked.has(row.module.toLowerCase()))
+    );
   }
 
   private syncChangesToggleButton(): void {
@@ -1265,7 +1326,10 @@ export class ScmPane {
     entry.className = "scm-entry";
     entry.dataset.module = row.module;
     entry.setAttribute("role", "listitem");
-    if (this.showing?.kind === "row" && this.showing.module.toLowerCase() === row.module.toLowerCase()) {
+    if (
+      this.showing?.kind === "row" &&
+      this.showing.module.toLowerCase() === row.module.toLowerCase()
+    ) {
       entry.classList.add("scm-entry-showing");
     }
 
@@ -1291,7 +1355,9 @@ export class ScmPane {
 
     const status = document.createElement("span");
     status.className = `scm-status scm-status-${row.status}`;
-    status.textContent = row.from ? `renamed from ${row.from}` : STATUS_WORD[row.status] ?? row.status;
+    status.textContent = row.from
+      ? `renamed from ${row.from}`
+      : (STATUS_WORD[row.status] ?? row.status);
 
     entry.append(tick, name, status);
     entry.title = `${row.module} (${row.kind}), ${row.file}. Click or press Enter to compare with the branch head`;
@@ -1313,18 +1379,24 @@ export class ScmPane {
         tick.dispatchEvent(new Event("change"));
         return;
       }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Home" ||
+        event.key === "End"
+      ) {
         const rows = [...this.list.querySelectorAll<HTMLElement>('.scm-entry[tabindex="0"]')];
         const idx = rows.indexOf(entry);
         if (idx >= 0 && rows.length > 0) {
           event.preventDefault();
-          const next = event.key === "Home"
-            ? rows[0]
-            : event.key === "End"
-              ? rows[rows.length - 1]
-              : event.key === "ArrowDown"
-                ? rows[Math.min(rows.length - 1, idx + 1)]
-                : rows[Math.max(0, idx - 1)];
+          const next =
+            event.key === "Home"
+              ? rows[0]
+              : event.key === "End"
+                ? rows[rows.length - 1]
+                : event.key === "ArrowDown"
+                  ? rows[Math.min(rows.length - 1, idx + 1)]
+                  : rows[Math.max(0, idx - 1)];
           next?.focus();
         }
       }
@@ -1383,7 +1455,14 @@ export class ScmPane {
     clock.textContent = whenOf(commit.when);
 
     head.append(short, subject, author, clock);
-    head.title = [commit.hash, `${commit.author} <${commit.email}>`, commit.when, "", commit.subject, commit.body]
+    head.title = [
+      commit.hash,
+      `${commit.author} <${commit.email}>`,
+      commit.when,
+      "",
+      commit.subject,
+      commit.body,
+    ]
       .filter((line, index) => index < 4 || line.length > 0)
       .join("\n")
       .trimEnd();
@@ -1401,15 +1480,21 @@ export class ScmPane {
       showContextMenu(event.clientX, event.clientY, [
         {
           label: "Copy Commit Hash",
-          run: () => { void navigator.clipboard?.writeText(commit.hash).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(commit.hash).catch(() => {});
+          },
         },
         {
           label: "Copy Short Hash",
-          run: () => { void navigator.clipboard?.writeText(commit.short).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(commit.short).catch(() => {});
+          },
         },
         {
           label: "Copy Commit Message",
-          run: () => { void navigator.clipboard?.writeText(fullMessage).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(fullMessage).catch(() => {});
+          },
         },
       ]);
     });
@@ -1430,10 +1515,11 @@ export class ScmPane {
       undo.className = "scm-undo";
       undo.textContent = "Undo";
       undo.disabled = this.busy || state.undoBlocked !== "";
-      undo.title = state.undoBlocked !== ""
-        ? `Cannot undo: ${state.undoBlocked}`
-        : "Take this commit back: the branch goes back one commit, its changes return to the rows, and its "
-          + "message to the box. Nothing is deleted.";
+      undo.title =
+        state.undoBlocked !== ""
+          ? `Cannot undo: ${state.undoBlocked}`
+          : "Take this commit back: the branch goes back one commit, its changes return to the rows, and its " +
+            "message to the box. Nothing is deleted.";
       undo.addEventListener("click", (event) => {
         event.stopPropagation();
         void this.run({ action: "undo" });
@@ -1464,9 +1550,11 @@ export class ScmPane {
     entry.className = "scm-entry scm-commit-file";
     entry.dataset.module = file.module;
     entry.dataset.short = commit.short;
-    if (this.showing?.kind === "file"
-      && this.showing.short === commit.short
-      && this.showing.module.toLowerCase() === file.module.toLowerCase()) {
+    if (
+      this.showing?.kind === "file" &&
+      this.showing.short === commit.short &&
+      this.showing.module.toLowerCase() === file.module.toLowerCase()
+    ) {
       entry.classList.add("scm-entry-showing");
     }
 
@@ -1510,13 +1598,15 @@ export class ScmPane {
       const said = document.createElement("div");
       said.className = "scm-state-text";
       said.textContent = `${state.remote}: ${state.remoteUrl}`;
-      acts.appendChild(button("scm-remote-change", "Change", () => {
-        this.remoteEditing = true;
-        this.draw();
-        const input = this.root.querySelector<HTMLInputElement>("#scm-remote-url");
-        input?.focus();
-        input?.select();
-      }));
+      acts.appendChild(
+        button("scm-remote-change", "Change", () => {
+          this.remoteEditing = true;
+          this.draw();
+          const input = this.root.querySelector<HTMLInputElement>("#scm-remote-url");
+          input?.focus();
+          input?.select();
+        }),
+      );
       box.append(said, acts);
       return box;
     }
@@ -1525,8 +1615,8 @@ export class ScmPane {
     text.className = "scm-state-text";
     text.textContent = attached
       ? `Re-point ${state.remote}. The first push after that sets the upstream again.`
-      : "No remote. Paste the URL of an empty repository on GitHub or elsewhere; the first push "
-        + "sets the upstream, and git's credential manager signs you in.";
+      : "No remote. Paste the URL of an empty repository on GitHub or elsewhere; the first push " +
+        "sets the upstream, and git's credential manager signs you in.";
     const input = document.createElement("input");
     input.id = "scm-remote-url";
     input.type = "url";
@@ -1551,10 +1641,12 @@ export class ScmPane {
     });
     acts.appendChild(attach);
     if (attached) {
-      acts.appendChild(button("scm-remote-cancel", "Cancel", () => {
-        this.remoteEditing = false;
-        this.draw();
-      }));
+      acts.appendChild(
+        button("scm-remote-cancel", "Cancel", () => {
+          this.remoteEditing = false;
+          this.draw();
+        }),
+      );
     }
 
     box.append(text, label, acts);
@@ -1588,26 +1680,35 @@ export class ScmPane {
 
     switch (state.state) {
       case "noGit":
-        text.textContent = "Git was not found. Install Git for Windows from git-scm.com/download/win, "
-          + "then press Refresh. Its credential manager is what signs you in to a remote.";
+        text.textContent =
+          "Git was not found. Install Git for Windows from git-scm.com/download/win, " +
+          "then press Refresh. Its credential manager is what signs you in to a remote.";
         break;
       case "noProject":
         text.textContent = "No project is open.";
         break;
       case "unsaved":
-        text.textContent = "Save the file first. Source control needs a saved file to keep the "
-          + "repository folder against.";
+        text.textContent =
+          "Save the file first. Source control needs a saved file to keep the " +
+          "repository folder against.";
         break;
       case "noFolder": {
-        text.textContent = "Choose the folder this project's modules are exported to. A repository is "
-          + "initialised there, or the folder joins the repository above it.";
-        acts.appendChild(button("scm-browse", "Choose folder", () => void this.run({ action: "browse" })));
+        text.textContent =
+          "Choose the folder this project's modules are exported to. A repository is " +
+          "initialised there, or the folder joins the repository above it.";
+        acts.appendChild(
+          button("scm-browse", "Choose folder", () => void this.run({ action: "browse" })),
+        );
         const offered = state.suggestedFolder || state.folder;
         if (offered) {
           // THE DRIVE AND THE FOLDER'S OWN NAME, the middle given way: the whole path stretched the
           // button across the pane (the owner's screenshot, 2026-09-10). The tooltip keeps the
           // path whole, and so does the click - only what is drawn is shortened.
-          const use = button("scm-use-folder", `Use ${shortenPath(offered)}`, () => void this.run({ action: "settings", folder: offered }));
+          const use = button(
+            "scm-use-folder",
+            `Use ${shortenPath(offered)}`,
+            () => void this.run({ action: "settings", folder: offered }),
+          );
           use.title = offered;
           acts.appendChild(use);
         }
@@ -1616,14 +1717,16 @@ export class ScmPane {
       case "noRepository": {
         text.textContent = `${state.folder} is not inside a git repository.`;
         const init = button("scm-init", "Initialize", () => void this.run({ action: "init" }));
-        init.title = "git init in the folder on a branch named main, with core.autocrlf off and a .gitignore "
-          + "for the export's lock files";
+        init.title =
+          "git init in the folder on a branch named main, with core.autocrlf off and a .gitignore " +
+          "for the export's lock files";
         acts.appendChild(init);
         break;
       }
       case "noIdentity": {
-        text.textContent = "Git needs to know who commits. The name and email are written to this "
-          + "repository's configuration.";
+        text.textContent =
+          "Git needs to know who commits. The name and email are written to this " +
+          "repository's configuration.";
         const name = document.createElement("input");
         name.id = "scm-identity-name";
         name.type = "text";
@@ -1668,8 +1771,9 @@ export class ScmPane {
         break;
       }
       case "conflicted": {
-        text.textContent = "The folder has conflicts from a pull. Resolve them outside, or abort the "
-          + "merge. Import is held until the folder is clean.";
+        text.textContent =
+          "The folder has conflicts from a pull. Resolve them outside, or abort the " +
+          "merge. Import is held until the folder is clean.";
         for (const file of state.conflicts) {
           const line = document.createElement("div");
           line.className = "scm-conflict";
@@ -1716,23 +1820,35 @@ export class ScmPane {
     try {
       answer = await this.ask(this.withProject({ action: "diff", module }));
     } catch (failed) {
-      if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "row" || this.showing.module !== module) {
+      if (
+        seq !== this.diffSeq ||
+        this.file.value !== askedProject ||
+        this.showing?.kind !== "row" ||
+        this.showing.module !== module
+      ) {
         return;
       }
       this.drawDiff(
         [],
         `${module} against ${this.state?.branch || "HEAD"}`,
-        failed instanceof Error ? failed.message : String(failed));
+        failed instanceof Error ? failed.message : String(failed),
+      );
       return;
     }
-    if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "row" || this.showing.module !== module) {
+    if (
+      seq !== this.diffSeq ||
+      this.file.value !== askedProject ||
+      this.showing?.kind !== "row" ||
+      this.showing.module !== module
+    ) {
       return;
     }
 
     this.drawDiff(
       (answer.rows as SyncDiffLine[] | undefined) ?? [],
       `${module} against ${this.state?.branch || "HEAD"}`,
-      asString(answer.error) || asString(answer.detail));
+      asString(answer.error) || asString(answer.detail),
+    );
   }
 
   /** A commit's file: the text at that commit against the live module, with the ways out. */
@@ -1740,7 +1856,12 @@ export class ScmPane {
     return this.openFileAt(commit.short, commit.hash, module);
   }
 
-  private async openFileAt(short: string, hash: string, module: string, quiet = false): Promise<void> {
+  private async openFileAt(
+    short: string,
+    hash: string,
+    module: string,
+    quiet = false,
+  ): Promise<void> {
     if (!quiet) {
       this.showing = { kind: "file", short, hash, module };
       this.shownRows = null;
@@ -1753,23 +1874,37 @@ export class ScmPane {
     try {
       answer = await this.ask(this.withProject({ action: "show", module, ref: hash }));
     } catch (failed) {
-      if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
+      if (
+        seq !== this.diffSeq ||
+        this.file.value !== askedProject ||
+        this.showing?.kind !== "file" ||
+        this.showing.short !== short ||
+        this.showing.module !== module
+      ) {
         return;
       }
       this.drawDiff(
         [],
         `${module} @ ${short} against the live module`,
-        failed instanceof Error ? failed.message : String(failed));
+        failed instanceof Error ? failed.message : String(failed),
+      );
       return;
     }
-    if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
+    if (
+      seq !== this.diffSeq ||
+      this.file.value !== askedProject ||
+      this.showing?.kind !== "file" ||
+      this.showing.short !== short ||
+      this.showing.module !== module
+    ) {
       return;
     }
 
     this.drawDiff(
       (answer.rows as SyncDiffLine[] | undefined) ?? [],
       `${module} @ ${short} against the live module`,
-      asString(answer.error) || asString(answer.detail));
+      asString(answer.error) || asString(answer.detail),
+    );
   }
 
   private drawDiff(rows?: SyncDiffLine[], title?: string, detail?: string): void {
@@ -1782,22 +1917,27 @@ export class ScmPane {
     }
 
     const showingKey = this.showing
-      ? (this.showing.kind === "file"
+      ? this.showing.kind === "file"
         ? `file:${this.showing.hash}:${this.showing.module}`
-        : `row:${this.showing.module}`)
+        : `row:${this.showing.module}`
       : "";
 
     if (rows === undefined) {
       const state = this.state;
-      const hintText = !state || state.state !== "ready"
-        ? ""
-        : this.showing
-          ? "Comparing..."
-          : state.rows.length > 0 || this.commits.length > 0
-            ? "Pick a change to compare it with the branch head, or a commit's file to compare it with the live module."
-            : "";
+      const hintText =
+        !state || state.state !== "ready"
+          ? ""
+          : this.showing
+            ? "Comparing..."
+            : state.rows.length > 0 || this.commits.length > 0
+              ? "Pick a change to compare it with the branch head, or a commit's file to compare it with the live module."
+              : "";
       const emptyKey = `empty:${hintText}`;
-      if (this.renderedDiffRows === null && this.renderedDiffKey === emptyKey && this.diff.children.length > 0) {
+      if (
+        this.renderedDiffRows === null &&
+        this.renderedDiffKey === emptyKey &&
+        this.diff.children.length > 0
+      ) {
         return;
       }
       this.renderedDiffRows = null;
@@ -1813,7 +1953,11 @@ export class ScmPane {
     const nextTitle = title ?? "";
     const nextDetail = detail ?? "";
     const diffKey = `rows:${showingKey}:${nextTitle}:${nextDetail}`;
-    if (this.renderedDiffRows === rows && this.renderedDiffKey === diffKey && this.diff.children.length > 0) {
+    if (
+      this.renderedDiffRows === rows &&
+      this.renderedDiffKey === diffKey &&
+      this.diff.children.length > 0
+    ) {
       return;
     }
 
@@ -1840,7 +1984,9 @@ export class ScmPane {
       copyBtn.setAttribute("aria-label", "Copy unified diff");
       copyBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
       copyBtn.addEventListener("click", () => {
-        void navigator.clipboard?.writeText(formatUnifiedDiff(title ?? "diff", rows)).catch(() => {});
+        void navigator.clipboard
+          ?.writeText(formatUnifiedDiff(title ?? "diff", rows))
+          .catch(() => {});
       });
       head.appendChild(copyBtn);
     }
@@ -1854,7 +2000,9 @@ export class ScmPane {
       open.textContent = "Open this version";
       open.title = `${showing.module} @ ${showing.short} in a read-only tab`;
       open.addEventListener("click", () => {
-        void this.ask(this.withProject({ action: "open", module: showing.module, ref: showing.hash }))
+        void this.ask(
+          this.withProject({ action: "open", module: showing.module, ref: showing.hash }),
+        )
           .then((answer) => {
             if (answer && typeof answer.error === "string" && answer.error.length > 0) {
               this.setNotice(answer.error, true);
@@ -1918,8 +2066,9 @@ export class ScmPane {
     const said = document.createElement("div");
     said.id = "scm-branch-consequence";
     said.className = "modal-detail";
-    said.textContent = `Made from ${from}, ${at}. Your modules do not change. `
-      + "The first push sets its upstream.";
+    said.textContent =
+      `Made from ${from}, ${at}. Your modules do not change. ` +
+      "The first push sets its upstream.";
     card.setAttribute("aria-describedby", said.id);
 
     const input = document.createElement("input");
@@ -2100,9 +2249,10 @@ export class ScmPane {
     const said = document.createElement("div");
     said.id = "scm-restore-consequence";
     said.className = "modal-detail";
-    said.textContent = "The module's code goes back to that commit. The current code is recorded "
-      + "in the Changes pane first, so this can be undone. Only code is restored, "
-      + "not a form's design.";
+    said.textContent =
+      "The module's code goes back to that commit. The current code is recorded " +
+      "in the Changes pane first, so this can be undone. Only code is restored, " +
+      "not a form's design.";
     card.setAttribute("aria-describedby", said.id);
 
     const buttons = document.createElement("div");
@@ -2134,7 +2284,11 @@ export class ScmPane {
   }
 
   private async runRestore(
-    showing: Showing & { kind: "file" }, askedProject: string, card: HTMLElement, dismiss: () => void): Promise<void> {
+    showing: Showing & { kind: "file" },
+    askedProject: string,
+    card: HTMLElement,
+    dismiss: () => void,
+  ): Promise<void> {
     while (this.inFlightRun) {
       await this.inFlightRun;
     }
@@ -2149,7 +2303,11 @@ export class ScmPane {
       this.busy = true;
       this.enable();
       try {
-        const args: Record<string, string> = { action: "restore", module: showing.module, ref: showing.hash };
+        const args: Record<string, string> = {
+          action: "restore",
+          module: showing.module,
+          ref: showing.hash,
+        };
         return await this.ask(askedProject ? { project: askedProject, ...args } : args);
       } catch (failed) {
         return { error: failed instanceof Error ? failed.message : String(failed) };
@@ -2188,7 +2346,11 @@ export class ScmPane {
     detail.id = "scm-restore-outcome";
     const did = asString(outcome.did);
     const why = asString(outcome.why);
-    detail.textContent = did ? (why ? `${showing.module}: ${did} - ${why}` : `${showing.module}: ${did}`) : "";
+    detail.textContent = did
+      ? why
+        ? `${showing.module}: ${did} - ${why}`
+        : `${showing.module}: ${did}`
+      : "";
 
     const done = document.createElement("button");
     done.type = "button";
@@ -2227,7 +2389,9 @@ export class ScmPane {
         upstream: this.state?.upstream
           ? { name: this.state.upstream, ahead: this.state.ahead, behind: this.state.behind }
           : null,
-        branches: (this.state?.branches ?? []).map((one) => (one.remote ? `${one.remote}/${one.name}` : one.name)),
+        branches: (this.state?.branches ?? []).map((one) =>
+          one.remote ? `${one.remote}/${one.name}` : one.name,
+        ),
         head: this.state?.head ?? "",
         undoable: (() => {
           const undo = this.list.querySelector<HTMLButtonElement>("#scm-undo");
@@ -2251,11 +2415,12 @@ export class ScmPane {
         conflicts: [...(this.state?.conflicts ?? [])],
         lastCommit: this.state?.lastCommit?.short ?? null,
         suggestedMessage: this.state?.suggestedMessage ?? "",
-        showing: this.showing === null
-          ? null
-          : this.showing.kind === "row"
-            ? this.showing.module
-            : `${this.showing.module}@${this.showing.short}`,
+        showing:
+          this.showing === null
+            ? null
+            : this.showing.kind === "row"
+              ? this.showing.module
+              : `${this.showing.module}@${this.showing.short}`,
         message: this.message.value,
         busy: this.busy,
         behind: this.hostStamp > this.drawnStamp,
@@ -2266,22 +2431,38 @@ export class ScmPane {
       }),
       press: (control) => {
         switch (control) {
-          case "refresh": return press(this.refresh);
-          case "commit": return press(this.commit);
-          case "undo": return press(this.list.querySelector<HTMLButtonElement>("#scm-undo"));
-          case "export": return press(this.exportButton);
-          case "import": return press(this.importButton);
-          case "fetch": return press(this.fetch);
-          case "pull": return press(this.pull);
-          case "push": return press(this.push);
-          case "blame": return press(this.blameButton);
-          case "init": return press(this.list.querySelector<HTMLButtonElement>("#scm-init"));
-          case "abort": return press(this.list.querySelector<HTMLButtonElement>("#scm-abort"));
-          case "browse": return press(this.list.querySelector<HTMLButtonElement>("#scm-browse"));
-          case "use": return press(this.list.querySelector<HTMLButtonElement>("#scm-use-folder"));
-          case "identity": return press(this.list.querySelector<HTMLButtonElement>("#scm-identity-save"));
-          case "remote": return press(this.list.querySelector<HTMLButtonElement>("#scm-remote-attach"));
-          case "open": return press(this.diff.querySelector<HTMLButtonElement>("#scm-open-version"));
+          case "refresh":
+            return press(this.refresh);
+          case "commit":
+            return press(this.commit);
+          case "undo":
+            return press(this.list.querySelector<HTMLButtonElement>("#scm-undo"));
+          case "export":
+            return press(this.exportButton);
+          case "import":
+            return press(this.importButton);
+          case "fetch":
+            return press(this.fetch);
+          case "pull":
+            return press(this.pull);
+          case "push":
+            return press(this.push);
+          case "blame":
+            return press(this.blameButton);
+          case "init":
+            return press(this.list.querySelector<HTMLButtonElement>("#scm-init"));
+          case "abort":
+            return press(this.list.querySelector<HTMLButtonElement>("#scm-abort"));
+          case "browse":
+            return press(this.list.querySelector<HTMLButtonElement>("#scm-browse"));
+          case "use":
+            return press(this.list.querySelector<HTMLButtonElement>("#scm-use-folder"));
+          case "identity":
+            return press(this.list.querySelector<HTMLButtonElement>("#scm-identity-save"));
+          case "remote":
+            return press(this.list.querySelector<HTMLButtonElement>("#scm-remote-attach"));
+          case "open":
+            return press(this.diff.querySelector<HTMLButtonElement>("#scm-open-version"));
           case "restore": {
             // The real gesture: the head's button, then the confirm the card raises.
             if (!press(this.diff.querySelector<HTMLButtonElement>("#scm-restore"))) {
@@ -2294,7 +2475,9 @@ export class ScmPane {
         }
       },
       chooseFile: (name) => {
-        const option = [...this.file.options].find((one) => one.value.toLowerCase() === name.toLowerCase());
+        const option = [...this.file.options].find(
+          (one) => one.value.toLowerCase() === name.toLowerCase(),
+        );
         if (!option) {
           return false;
         }
@@ -2305,7 +2488,8 @@ export class ScmPane {
       },
       tick: (module, on) => {
         const box = this.list.querySelector<HTMLInputElement>(
-          `.scm-entry[data-module="${CSS.escape(module)}"] > .scm-tick`);
+          `.scm-entry[data-module="${CSS.escape(module)}"] > .scm-tick`,
+        );
         if (!box) {
           return false;
         }
@@ -2327,7 +2511,8 @@ export class ScmPane {
       },
       show: (module) => {
         const row = this.list.querySelector<HTMLElement>(
-          `.scm-entry[data-module="${CSS.escape(module)}"]:not([data-outside])`);
+          `.scm-entry[data-module="${CSS.escape(module)}"]:not([data-outside])`,
+        );
         if (!row || row.classList.contains("scm-commit-file")) {
           return false;
         }
@@ -2337,13 +2522,15 @@ export class ScmPane {
       },
       openCommit: (short) => {
         const head = this.list.querySelector<HTMLButtonElement>(
-          `.scm-commit[data-short="${CSS.escape(short)}"] > .scm-commit-top > .scm-commit-head`);
+          `.scm-commit[data-short="${CSS.escape(short)}"] > .scm-commit-top > .scm-commit-head`,
+        );
         head?.click();
         return head !== null;
       },
       showFile: (short, module) => {
         const file = this.list.querySelector<HTMLButtonElement>(
-          `.scm-commit-file[data-short="${CSS.escape(short)}"][data-module="${CSS.escape(module)}"]`);
+          `.scm-commit-file[data-short="${CSS.escape(short)}"][data-module="${CSS.escape(module)}"]`,
+        );
         file?.click();
         return file !== null;
       },

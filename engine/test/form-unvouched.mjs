@@ -47,18 +47,20 @@ const form = (implicitMembers) => ({
     ...(implicitMembers === undefined ? {} : { implicitMembers }),
 });
 
-const diagnose = (projectId, generation) => call('textDocument/diagnostics', {
-    documentKey: `${projectId}/frmLoan`,
-    projectId,
-    generation,
-    source: BEHIND,
-    moduleName: 'frmLoan',
-    moduleType: 'userform',
-});
+const diagnose = (projectId, generation) =>
+    call('textDocument/diagnostics', {
+        documentKey: `${projectId}/frmLoan`,
+        projectId,
+        generation,
+        source: BEHIND,
+        moduleName: 'frmLoan',
+        moduleType: 'userform',
+    });
 
-const undeclared = (answer) => (answer.diagnostics ?? [])
-    .filter((one) => /not defined|undeclared/i.test(one.message))
-    .map((one) => one.message);
+const undeclared = (answer) =>
+    (answer.diagnostics ?? [])
+        .filter((one) => /not defined|undeclared/i.test(one.message))
+        .map((one) => one.message);
 
 await call('initialize', {});
 
@@ -67,16 +69,21 @@ await call('initialize', {});
 await call('project/open', {
     projectId: 'Vouched',
     generation: 1,
-    modules: [form([
-        { name: 'txtAmount', type: 'MSForms.TextBox' },
-        { name: 'lblPreview', type: 'MSForms.Label' },
-    ])],
+    modules: [
+        form([
+            { name: 'txtAmount', type: 'MSForms.TextBox' },
+            { name: 'lblPreview', type: 'MSForms.Label' },
+        ]),
+    ],
 });
 
 const vouched = await diagnose('Vouched', 1);
 check('a form whose controls are seeded reports nothing against its own code-behind', () => {
-    assert.deepEqual(undeclared(vouched), [],
-        `expected silence; got ${JSON.stringify(vouched.diagnostics)}`);
+    assert.deepEqual(
+        undeclared(vouched),
+        [],
+        `expected silence; got ${JSON.stringify(vouched.diagnostics)}`,
+    );
 });
 
 // ---- the control list is VOUCHED-FOR EMPTY ---------------------------------------------------
@@ -87,8 +94,10 @@ check('a form whose controls are seeded reports nothing against its own code-beh
 await call('project/open', { projectId: 'Empty', generation: 1, modules: [form([])] });
 const empty = await diagnose('Empty', 1);
 check('a form vouched for as EMPTY does report its code-behind as undeclared', () => {
-    assert.ok(undeclared(empty).length > 0,
-        `expected findings against a genuinely empty form; got ${JSON.stringify(empty.diagnostics)}`);
+    assert.ok(
+        undeclared(empty).length > 0,
+        `expected findings against a genuinely empty form; got ${JSON.stringify(empty.diagnostics)}`,
+    );
 });
 
 // ---- and the list is UNKNOWN ------------------------------------------------------------------
@@ -100,11 +109,17 @@ check('a form vouched for as EMPTY does report its code-behind as undeclared', (
 await call('project/open', { projectId: 'Unknown', generation: 1, modules: [form(undefined)] });
 const unknown = await diagnose('Unknown', 1);
 
-check('a form whose designer could not be READ makes no undeclared claim about its controls', () => {
-    assert.deepEqual(undeclared(unknown), [],
-        'a form with no control list is a form whose names cannot be judged. Got '
-        + `${JSON.stringify(unknown.diagnostics)}`);
-});
+check(
+    'a form whose designer could not be READ makes no undeclared claim about its controls',
+    () => {
+        assert.deepEqual(
+            undeclared(unknown),
+            [],
+            'a form with no control list is a form whose names cannot be judged. Got ' +
+                `${JSON.stringify(unknown.diagnostics)}`,
+        );
+    },
+);
 
 await stop();
 done();

@@ -121,7 +121,9 @@ export class ScopeSelect {
   }
 
   private resolveAriaLabel(): string {
-    return typeof this.ariaLabelSource === "function" ? this.ariaLabelSource() : this.ariaLabelSource;
+    return typeof this.ariaLabelSource === "function"
+      ? this.ariaLabelSource()
+      : this.ariaLabelSource;
   }
 
   private resolveNoun(): string {
@@ -139,7 +141,11 @@ export class ScopeSelect {
    * module, or null when the active tab is not a module the pane knows; `files` are the open
    * files in the order the pane lists them.
    */
-  setEntries(entries: ScopeEntry[], current: { key: string; name: string; file: string } | null, files: ScopeFile[]): void {
+  setEntries(
+    entries: ScopeEntry[],
+    current: { key: string; name: string; file: string } | null,
+    files: ScopeFile[],
+  ): void {
     this.entries = entries;
     this.known = files;
     this.currentKey = current?.key ?? null;
@@ -147,11 +153,16 @@ export class ScopeSelect {
     this.currentFile = current?.file ?? null;
 
     const total = files.reduce((sum, file) => sum + file.count, 0);
-    const fileSignature = JSON.stringify([getActiveUiLanguage(), total, files.map((file) => [file.name, file.count])]);
+    const fileSignature = JSON.stringify([
+      getActiveUiLanguage(),
+      total,
+      files.map((file) => [file.name, file.count]),
+    ]);
     if (fileSignature !== this.fileSignature) {
       this.fileSignature = fileSignature;
       const chosen = this.files.value || SCOPE_ALL_FILES;
-      const keep = chosen === SCOPE_ALL_FILES || files.some((file) => fileKey(file.name) === chosen);
+      const keep =
+        chosen === SCOPE_ALL_FILES || files.some((file) => fileKey(file.name) === chosen);
 
       const options = [option(SCOPE_ALL_FILES, uiT("ui.vbide.scope.allFiles", { total }))];
       for (const file of files) {
@@ -159,7 +170,7 @@ export class ScopeSelect {
       }
 
       this.files.replaceChildren(...options);
-      this.files.value = files.length < 2 ? SCOPE_ALL_FILES : (keep ? chosen : SCOPE_ALL_FILES);
+      this.files.value = files.length < 2 ? SCOPE_ALL_FILES : keep ? chosen : SCOPE_ALL_FILES;
 
       // One file is not a choice; the module select speaks for the whole session on its own.
       this.files.hidden = files.length < 2;
@@ -209,9 +220,10 @@ export class ScopeSelect {
    */
   private buildModules(reset: boolean): void {
     const file = this.files.value;
-    const mine = file === SCOPE_ALL_FILES
-      ? this.entries
-      : this.entries.filter((entry) => fileKey(entry.file) === file);
+    const mine =
+      file === SCOPE_ALL_FILES
+        ? this.entries
+        : this.entries.filter((entry) => fileKey(entry.file) === file);
     const total = mine.reduce((sum, entry) => sum + entry.count, 0);
 
     // A module name is only unique inside its file, so across files a shared name says which -
@@ -226,7 +238,12 @@ export class ScopeSelect {
     const keepEmptyCurrent = current === null && this.modules.value === SCOPE_CURRENT;
     const signature = JSON.stringify([
       getActiveUiLanguage(),
-      file, total, keepEmptyCurrent, current?.key ?? "", current?.name ?? "", current?.count ?? -1,
+      file,
+      total,
+      keepEmptyCurrent,
+      current?.key ?? "",
+      current?.name ?? "",
+      current?.count ?? -1,
       mine.map((entry) => [entry.key, entry.name, entry.file, entry.count]),
     ]);
     if (signature === this.moduleSignature && !reset) {
@@ -235,13 +252,20 @@ export class ScopeSelect {
     this.moduleSignature = signature;
 
     const chosen = this.modules.value || SCOPE_ALL;
-    const keep = !reset
-      && (chosen === SCOPE_ALL || chosen === SCOPE_CURRENT
-        || mine.some((entry) => entry.key === chosen));
+    const keep =
+      !reset &&
+      (chosen === SCOPE_ALL ||
+        chosen === SCOPE_CURRENT ||
+        mine.some((entry) => entry.key === chosen));
 
     const options = [option(SCOPE_ALL, uiT("ui.vbide.scope.allModules", { total }))];
     if (current !== null) {
-      options.push(option(SCOPE_CURRENT, uiT("ui.vbide.scope.currentModuleNamed", { name: current.name, count: current.count })));
+      options.push(
+        option(
+          SCOPE_CURRENT,
+          uiT("ui.vbide.scope.currentModuleNamed", { name: current.name, count: current.count }),
+        ),
+      );
     } else if (keep && chosen === SCOPE_CURRENT) {
       // Chosen, and for the moment there is no current module (the last tab closed, or the
       // file chosen does not hold it). The option stays so the choice does: without it the
@@ -251,7 +275,9 @@ export class ScopeSelect {
 
     for (const entry of mine) {
       const shared = (seen.get(entry.name.toLowerCase()) ?? 0) > 1;
-      options.push(option(entry.key, `${entry.name}${shared ? ` - ${entry.file}` : ""} (${entry.count})`));
+      options.push(
+        option(entry.key, `${entry.name}${shared ? ` - ${entry.file}` : ""} (${entry.count})`),
+      );
     }
 
     this.modules.replaceChildren(...options);
@@ -284,10 +310,16 @@ export class ScopeSelect {
     this.files.classList.toggle("scope-narrowed", narrowedFile);
     this.modules.classList.toggle("scope-narrowed", narrowedModule);
     this.files.title = narrowedFile
-      ? uiT("ui.vbide.scope.showingFileOnly", { noun, file: this.fileName() ?? uiT("ui.vbide.scope.oneFile") })
+      ? uiT("ui.vbide.scope.showingFileOnly", {
+          noun,
+          file: this.fileName() ?? uiT("ui.vbide.scope.oneFile"),
+        })
       : uiT("ui.vbide.scope.showingAllFiles", { noun });
     this.modules.title = narrowedModule
-      ? uiT("ui.vbide.scope.showingModuleOnly", { noun, module: this.moduleName() ?? uiT("ui.vbide.scope.oneModule") })
+      ? uiT("ui.vbide.scope.showingModuleOnly", {
+          noun,
+          module: this.moduleName() ?? uiT("ui.vbide.scope.oneModule"),
+        })
       : uiT("ui.vbide.scope.showingAllModules", { noun });
   }
 
@@ -381,7 +413,7 @@ export class ScopeSelect {
   private moduleName(): string | null {
     return this.modules.value === SCOPE_CURRENT
       ? this.currentName
-      : this.entries.find((entry) => entry.key === this.modules.value)?.name ?? null;
+      : (this.entries.find((entry) => entry.key === this.modules.value)?.name ?? null);
   }
 }
 

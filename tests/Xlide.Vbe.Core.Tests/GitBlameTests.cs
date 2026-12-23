@@ -158,9 +158,10 @@ public sealed class GitBlameTests
 
         """;
 
-    private static string Captured(string text) => text
-        .Replace("\r\n", "\n", StringComparison.Ordinal)
-        .Replace("<TAB>", "\t", StringComparison.Ordinal);
+    private static string Captured(string text) =>
+        text
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace("<TAB>", "\t", StringComparison.Ordinal);
 
     [Fact]
     public void EveryLineIsChargedToItsCommitInTheFilesOwnNumbering()
@@ -170,7 +171,8 @@ public sealed class GitBlameTests
         Assert.Equal(Enumerable.Range(1, 9), lines.Select(one => one.Line));
         Assert.Equal(
             ["26b56c1", "01571f5", "01571f5", "01571f5", "92eb6bb", "92eb6bb", "92eb6bb", "92eb6bb", "01571f5"],
-            lines.Select(one => one.ShortHash));
+            lines.Select(one => one.ShortHash)
+        );
 
         var header = lines[0];
         Assert.Equal("26b56c1d18902dafcc582ce7fde57d8c71d4635f", header.Hash);
@@ -226,10 +228,7 @@ public sealed class GitBlameTests
     }
 
     [Fact]
-    public void NoOutputIsNoLines()
-    {
-        Assert.Empty(GitBlame.ParsePorcelain(string.Empty));
-    }
+    public void NoOutputIsNoLines() => Assert.Empty(GitBlame.ParsePorcelain(string.Empty));
 
     [Fact]
     public void TheHeaderLineMapsNowhereAndALocalEditIsUncommitted()
@@ -239,8 +238,7 @@ public sealed class GitBlameTests
         var live = "Option Explicit\r\n\r\nPublic Sub Post()\r\n    Debug.Print \"Ledger posts\"\r\nEnd Sub\r\n"
             + "\r\nPublic Sub Close()\r\n    ' not yet\r\nEnd Sub";
 
-        var map = GitBlame.MapToLive(
-            GitBlame.ParsePorcelain(Captured(BooksAtHead)), Captured(BooksFile), live);
+        var map = GitBlame.MapToLive(GitBlame.ParsePorcelain(Captured(BooksAtHead)), Captured(BooksFile), live);
 
         Assert.Equal([8], map.Uncommitted);
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 9], map.Lines.Select(one => one.Line));
@@ -266,8 +264,7 @@ public sealed class GitBlameTests
         var live = "Option Explicit\n\nPublic Sub Post()\n    Debug.Print \"Books posts\"\nEnd Sub\n"
             + "\nPublic Sub Close()\nEnd Sub";
 
-        var map = GitBlame.MapToLive(
-            GitBlame.ParsePorcelain(Captured(BooksAtHead)), Captured(BooksFile), live);
+        var map = GitBlame.MapToLive(GitBlame.ParsePorcelain(Captured(BooksAtHead)), Captured(BooksFile), live);
 
         Assert.Equal([4], map.Uncommitted);
         Assert.Equal(7, map.Lines.Count);
@@ -281,12 +278,24 @@ public sealed class GitBlameTests
         // common-tail trim from engaging, the whole module fell into the over-cap path, and every
         // line of an untouched module read as uncommitted (found in review, 2026-09-08).
         var code = string.Join(
-            "\r\n", Enumerable.Range(1, 2100).Select(at => $"    Debug.Print {at}"));
+            "\r\n",
+            Enumerable
+                .Range(1, 2100)
+                .Select(at => $"    Debug.Print {at}")
+        );
         var file = "Attribute VB_Name = \"Big\"\r\n" + code + "\r\n";
-        var blamed = Enumerable.Range(1, 2101)
-            .Select(line => new BlameLine(
-                line, "01571f56966ec45e571e2062667336765c0fdbf0", "01571f5", "Ada",
-                "2026-09-01T09:15:00+01:00", "big"))
+        var blamed = Enumerable
+            .Range(1, 2101)
+            .Select(
+                line => new BlameLine(
+                    line,
+                    "01571f56966ec45e571e2062667336765c0fdbf0",
+                    "01571f5",
+                    "Ada",
+                    "2026-09-01T09:15:00+01:00",
+                    "big"
+                )
+            )
             .ToList();
 
         var map = GitBlame.MapToLive(blamed, file, code);
@@ -338,21 +347,11 @@ public sealed class GitBlameTests
     {
         var fileLines = new List<string>
         {
-            "VERSION 1.0 CLASS",
-            "BEGIN",
-            "  MultiUse = -1  'True",
-            "END",
-            "Attribute VB_Name = \"BigClass\"",
-            "Attribute VB_Exposed = False",
-            "Option Explicit",
-            "Public Sub Work()",
-            "Attribute Work.VB_Description = \"Hidden description\"",
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"BigClass\"",
+            "Attribute VB_Exposed = False", "Option Explicit", "Public Sub Work()",
+            "Attribute Work.VB_Description = \"Hidden description\""
         };
-        var liveLines = new List<string>
-        {
-            "Option Explicit",
-            "Public Sub Work()",
-        };
+        var liveLines = new List<string> { "Option Explicit", "Public Sub Work()" };
 
         for (var i = 1; i <= 2_100; i++)
         {
@@ -364,10 +363,18 @@ public sealed class GitBlameTests
         fileLines.Add("End Sub");
         liveLines.Add("End Sub");
 
-        var blamed = Enumerable.Range(1, fileLines.Count)
-            .Select(line => new BlameLine(
-                line, "01571f56966ec45e571e2062667336765c0fdbf0", "01571f5", "Ada",
-                "2026-09-01T09:15:00+01:00", $"line {line}"))
+        var blamed = Enumerable
+            .Range(1, fileLines.Count)
+            .Select(
+                line => new BlameLine(
+                    line,
+                    "01571f56966ec45e571e2062667336765c0fdbf0",
+                    "01571f5",
+                    "Ada",
+                    "2026-09-01T09:15:00+01:00",
+                    $"line {line}"
+                )
+            )
             .ToList();
 
         var map = GitBlame.MapToLive(blamed, string.Join("\r\n", fileLines) + "\r\n", string.Join("\r\n", liveLines));

@@ -24,7 +24,8 @@ public sealed record Release(
     Uri PageUrl,
     string Notes,
     string PublishedAt,
-    ReleaseAsset Installer);
+    ReleaseAsset Installer
+);
 
 /// <summary>What a release means for the build that is running.</summary>
 public enum UpdateVerdict
@@ -36,7 +37,7 @@ public enum UpdateVerdict
     Skipped,
 
     /// <summary>This build is the release, or newer than it (a development build usually is).</summary>
-    UpToDate,
+    UpToDate
 }
 
 /// <summary>
@@ -72,10 +73,18 @@ public sealed class UpdateSource
     public static UpdateSource Loopback(Uri feedUrl)
     {
         ArgumentNullException.ThrowIfNull(feedUrl);
-        if (!feedUrl.IsAbsoluteUri || feedUrl.Scheme != Uri.UriSchemeHttp || !feedUrl.IsLoopback
-            || !string.Equals(feedUrl.Host, "127.0.0.1", StringComparison.Ordinal))
+
+        if (
+            !feedUrl.IsAbsoluteUri
+            || feedUrl.Scheme != Uri.UriSchemeHttp
+            || !feedUrl.IsLoopback
+            || !string.Equals(feedUrl.Host, "127.0.0.1", StringComparison.Ordinal)
+        )
         {
-            throw new ArgumentException("A loopback feed is http://127.0.0.1:<port>/... and nothing else.", nameof(feedUrl));
+            throw new ArgumentException(
+                "A loopback feed is http://127.0.0.1:<port>/... and nothing else.",
+                nameof(feedUrl)
+            );
         }
 
         return new UpdateSource(feedUrl, loopback: true);
@@ -85,6 +94,7 @@ public sealed class UpdateSource
     public bool AllowsDownload(Uri url)
     {
         ArgumentNullException.ThrowIfNull(url);
+
         if (_loopback)
         {
             return SameOrigin(url);
@@ -100,6 +110,7 @@ public sealed class UpdateSource
     public bool AllowsPage(Uri url)
     {
         ArgumentNullException.ThrowIfNull(url);
+
         if (_loopback)
         {
             return SameOrigin(url);
@@ -113,9 +124,9 @@ public sealed class UpdateSource
 
     private bool SameOrigin(Uri url) =>
         url.IsAbsoluteUri
-        && url.Scheme == FeedUrl.Scheme
-        && string.Equals(url.Host, FeedUrl.Host, StringComparison.OrdinalIgnoreCase)
-        && url.Port == FeedUrl.Port;
+            && url.Scheme == FeedUrl.Scheme
+            && string.Equals(url.Host, FeedUrl.Host, StringComparison.OrdinalIgnoreCase)
+            && url.Port == FeedUrl.Port;
 }
 
 /// <summary>
@@ -137,12 +148,16 @@ public static partial class ReleaseFeed
     public const int NotesLimit = 6000;
 
     /// <summary>The API address of the newest release.</summary>
-    public static string LatestReleaseApiUrl { get; } = string.Create(CultureInfo.InvariantCulture,
-        $"https://api.github.com/repos/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}/releases/latest");
+    public static string LatestReleaseApiUrl { get; } = string.Create(
+        CultureInfo.InvariantCulture,
+        $"https://api.github.com/repos/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}/releases/latest"
+    );
 
     /// <summary>Every path under the repository on github.com starts with this.</summary>
-    internal static string RepositoryPathPrefix { get; } = string.Create(CultureInfo.InvariantCulture,
-        $"/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}/");
+    internal static string RepositoryPathPrefix { get; } = string.Create(
+        CultureInfo.InvariantCulture,
+        $"/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}/"
+    );
 
     /// <summary>Every release asset's download path starts with this.</summary>
     internal static string DownloadPathPrefix { get; } = RepositoryPathPrefix + "releases/download/";
@@ -170,10 +185,12 @@ public static partial class ReleaseFeed
         }
 
         JsonDocument document;
+
         try
         {
             document = JsonDocument.Parse(json);
         }
+
         catch (JsonException)
         {
             refusal = "the release feed did not answer JSON";
@@ -183,6 +200,7 @@ public static partial class ReleaseFeed
         using (document)
         {
             var root = document.RootElement;
+
             if (root.ValueKind != JsonValueKind.Object)
             {
                 refusal = "the release feed did not answer a release";
@@ -196,6 +214,7 @@ public static partial class ReleaseFeed
             }
 
             var tag = Text(root, "tag_name");
+
             if (!ProductVersion.TryParse(tag, out var version))
             {
                 refusal = tag is null ? "the release has no tag" : $"the release tag '{tag}' is not a version";
@@ -215,10 +234,13 @@ public static partial class ReleaseFeed
             }
 
             ReleaseAsset? installer = null;
+
             foreach (var asset in assets.EnumerateArray())
             {
-                if (asset.ValueKind != JsonValueKind.Object
-                    || !string.Equals(Text(asset, "name"), InstallerAssetName, StringComparison.Ordinal))
+                if (
+                    asset.ValueKind != JsonValueKind.Object
+                    || !string.Equals(Text(asset, "name"), InstallerAssetName, StringComparison.Ordinal)
+                )
                 {
                     continue;
                 }
@@ -228,6 +250,7 @@ public static partial class ReleaseFeed
                     && sizeValue.TryGetInt64(out var bytes)
                     ? bytes
                     : 0;
+
                 if (size <= 0)
                 {
                     refusal = $"the release's {InstallerAssetName} has no size";
@@ -236,20 +259,28 @@ public static partial class ReleaseFeed
 
                 var digest = Text(asset, "digest");
                 var hash = digest is not null ? Sha256Digest().Match(digest) : null;
+
                 if (hash is not { Success: true })
                 {
                     refusal = $"the release's {InstallerAssetName} carries no sha256 digest";
                     return null;
                 }
 
-                if (!Uri.TryCreate(Text(asset, "browser_download_url"), UriKind.Absolute, out var download)
-                    || !source.AllowsDownload(download))
+                if (
+                    !Uri.TryCreate(Text(asset, "browser_download_url"), UriKind.Absolute, out var download)
+                    || !source.AllowsDownload(download)
+                )
                 {
                     refusal = $"the release's {InstallerAssetName} is not on the repository's download path";
                     return null;
                 }
 
-                installer = new ReleaseAsset(InstallerAssetName, size, hash.Groups["hex"].Value.ToLowerInvariant(), download);
+                installer = new ReleaseAsset(
+                    InstallerAssetName,
+                    size,
+                    hash.Groups["hex"].Value.ToLowerInvariant(),
+                    download
+                );
                 break;
             }
 
@@ -259,7 +290,10 @@ public static partial class ReleaseFeed
                 return null;
             }
 
-            var notes = (Text(root, "body") ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+            var notes = (Text(root, "body") ?? string.Empty)
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Trim();
+
             if (notes.Length > NotesLimit)
             {
                 notes = notes[..NotesLimit].TrimEnd() + "\n...";
@@ -271,7 +305,8 @@ public static partial class ReleaseFeed
                 page,
                 notes,
                 Text(root, "published_at") ?? string.Empty,
-                installer);
+                installer
+            );
         }
     }
 

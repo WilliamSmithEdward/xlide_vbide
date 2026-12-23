@@ -11,8 +11,7 @@ namespace Xlide.Vbe.Core.Tests;
 public sealed class GitStatusTests
 {
     /// <summary>xlide_vbide on main, 2026-09-08, with two untracked files in the tree.</summary>
-    private const string OnMain =
-        "# branch.oid 5bbbd77cafad268c3e2e1cc25f39859b4db2960c<NUL># branch.head main<NUL>"
+    private const string OnMain = "# branch.oid 5bbbd77cafad268c3e2e1cc25f39859b4db2960c<NUL># branch.head main<NUL>"
         + "# branch.upstream origin/main<NUL># branch.ab +0 -0<NUL>? docs/source-control.md<NUL>"
         + "? ui/editor/src/blameformat.ts<NUL>";
 
@@ -20,15 +19,13 @@ public sealed class GitStatusTests
     private const string Unborn = "# branch.oid (initial)<NUL># branch.head main<NUL>";
 
     /// <summary>A merge of `topic` into `main` that stopped on Account.cls.</summary>
-    private const string Conflicted =
-        "# branch.oid 7e2ae45f52f563ca097f4f3b61c522bc1e743ebd<NUL># branch.head main<NUL>"
+    private const string Conflicted = "# branch.oid 7e2ae45f52f563ca097f4f3b61c522bc1e743ebd<NUL># branch.head main<NUL>"
         + "u UU N... 100644 100644 100644 100644 62789feb1e1db826f9f20533c0e96ab6fc65f225 "
         + "bc4ec8ac24799ba087c8debfcb2537b877575ef3 b3b62e5cec220972cbad7cfebcf5bbdd141b017c "
         + "Account.cls<NUL>? Books.bas.tmp<NUL>? Scratch.bas<NUL>";
 
     /// <summary>`git checkout --detach HEAD~1` then `git mv Account.cls Acct.cls`.</summary>
-    private const string DetachedWithRename =
-        "# branch.oid 26b56c1d18902dafcc582ce7fde57d8c71d4635f<NUL># branch.head (detached)<NUL>"
+    private const string DetachedWithRename = "# branch.oid 26b56c1d18902dafcc582ce7fde57d8c71d4635f<NUL># branch.head (detached)<NUL>"
         + "2 R. N... 100644 100644 100644 62789feb1e1db826f9f20533c0e96ab6fc65f225 "
         + "62789feb1e1db826f9f20533c0e96ab6fc65f225 R100 Acct.cls<NUL>Account.cls<NUL>"
         + "? Books.bas.tmp<NUL>? Scratch.bas<NUL>";
@@ -58,9 +55,12 @@ public sealed class GitStatusTests
         // `git push origin --delete feature` elsewhere, then `git fetch --prune` here: the
         // upstream line stays, the counts line goes. Zero ahead here must not read as "on the
         // upstream", or the head's Undo would be refused as already pushed.
-        var state = GitStatus.Parse(Captured(
-            "# branch.oid 5bbbd77cafad268c3e2e1cc25f39859b4db2960c<NUL># branch.head feature<NUL>"
-            + "# branch.upstream origin/feature<NUL>"));
+        var state = GitStatus.Parse(
+            Captured(
+                "# branch.oid 5bbbd77cafad268c3e2e1cc25f39859b4db2960c<NUL># branch.head feature<NUL>"
+                    + "# branch.upstream origin/feature<NUL>"
+            )
+        );
 
         Assert.Equal("origin/feature", state.Upstream);
         Assert.True(state.UpstreamGone);
@@ -106,9 +106,10 @@ public sealed class GitStatusTests
         // with a space would produce.
         var output = Captured(
             "# branch.oid 5bbbd77cafad268c3e2e1cc25f39859b4db2960c<NUL># branch.head feature<NUL>"
-            + "# branch.upstream origin/feature<NUL># branch.ab +3 -1<NUL>"
-            + "1 .M N... 100644 100644 100644 62789feb1e1db826f9f20533c0e96ab6fc65f225 "
-            + "62789feb1e1db826f9f20533c0e96ab6fc65f225 My Module.bas<NUL>");
+                + "# branch.upstream origin/feature<NUL># branch.ab +3 -1<NUL>"
+                + "1 .M N... 100644 100644 100644 62789feb1e1db826f9f20533c0e96ab6fc65f225 "
+                + "62789feb1e1db826f9f20533c0e96ab6fc65f225 My Module.bas<NUL>"
+        );
 
         var state = GitStatus.Parse(output);
 

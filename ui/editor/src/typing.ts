@@ -52,7 +52,9 @@ const CANONICAL_LINE_IDLE_DELAY_MS = 200;
  * below is queued rather than called.
  */
 function settled(): Promise<void> {
-  return new Promise((resolve) => { queueMicrotask(resolve); });
+  return new Promise((resolve) => {
+    queueMicrotask(resolve);
+  });
 }
 
 /**
@@ -82,10 +84,18 @@ let nextEditorScope = 1;
 const insertedClosers = new WeakMap<monaco.editor.ITextModel, Map<string, string>>();
 
 function trackInsertedCloser(model: monaco.editor.ITextModel, line: number): void {
-  const [id] = model.deltaDecorations([], [{
-    range: new monaco.Range(line, 1, line, 1),
-    options: { isWholeLine: true, stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
-  }]);
+  const [id] = model.deltaDecorations(
+    [],
+    [
+      {
+        range: new monaco.Range(line, 1, line, 1),
+        options: {
+          isWholeLine: true,
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        },
+      },
+    ],
+  );
   if (!id) {
     return;
   }
@@ -122,8 +132,11 @@ function insertedCloserBelow(
       continue;
     }
     const line = range.startLineNumber;
-    if (line > typedLine && (!best || line < best.line)
-      && closerKind(lexerStrippedLine(written)) === kind) {
+    if (
+      line > typedLine &&
+      (!best || line < best.line) &&
+      closerKind(lexerStrippedLine(written)) === kind
+    ) {
       best = { id, line };
     }
   }
@@ -157,7 +170,13 @@ function closerKind(line: string): string | null {
 }
 
 /** The procedure kinds whose closers balance across the whole module rather than within one. */
-const PROCEDURE_CLOSERS = new Set(["end sub", "end function", "end property", "end type", "end enum"]);
+const PROCEDURE_CLOSERS = new Set([
+  "end sub",
+  "end function",
+  "end property",
+  "end type",
+  "end enum",
+]);
 
 /**
  * Whether the code around a typed closer now holds more closers of its kind than openers - the
@@ -165,20 +184,34 @@ const PROCEDURE_CLOSERS = new Set(["end sub", "end function", "end property", "e
  * closers, and across the module for procedure closers; openers are what Smart Enter itself
  * recognises, so the two agree on what a block is.
  */
-function closersOutnumberOpeners(model: monaco.editor.ITextModel, typedLine: number, kind: string): boolean {
+function closersOutnumberOpeners(
+  model: monaco.editor.ITextModel,
+  typedLine: number,
+  kind: string,
+): boolean {
   const lines = lexerStrippedLines(model.getValue());
   let from = 0;
   let to = lines.length - 1;
 
   if (!PROCEDURE_CLOSERS.has(kind)) {
-    const header = /^\s*(?:(?:public|private|friend|static)\s+)*(?:sub|function|property\s+(?:get|let|set))\b/i;
+    const header =
+      /^\s*(?:(?:public|private|friend|static)\s+)*(?:sub|function|property\s+(?:get|let|set))\b/i;
     const footer = /^\s*end\s+(?:sub|function|property)\b/i;
     for (let at = typedLine - 1; at >= 0; at--) {
-      if (header.test(lines[at] ?? "")) { from = at; break; }
-      if (at < typedLine - 1 && footer.test(lines[at] ?? "")) { from = at + 1; break; }
+      if (header.test(lines[at] ?? "")) {
+        from = at;
+        break;
+      }
+      if (at < typedLine - 1 && footer.test(lines[at] ?? "")) {
+        from = at + 1;
+        break;
+      }
     }
     for (let at = typedLine - 1; at < lines.length; at++) {
-      if (at > typedLine - 1 && header.test(lines[at] ?? "")) { to = at - 1; break; }
+      if (at > typedLine - 1 && header.test(lines[at] ?? "")) {
+        to = at - 1;
+        break;
+      }
     }
   }
 
@@ -266,8 +299,9 @@ class TypingAutomation {
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyCode.Tab,
         command: tabCommand,
-        when: `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`
-          + " && !editorTabMovesFocus && !inlineSuggestionVisible",
+        when:
+          `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode` +
+          " && !editorTabMovesFocus && !inlineSuggestionVisible",
       }),
       monaco.editor.registerCommand(backspaceCommand, () => this.smartBackspace()),
       monaco.editor.addKeybindingRule({
@@ -377,10 +411,13 @@ class TypingAutomation {
       clearTimeout(existing);
     }
 
-    this.timers.set(key, setTimeout(() => {
-      this.timers.delete(key);
-      void this.recaseLine(model, line, false);
-    }, delayMs));
+    this.timers.set(
+      key,
+      setTimeout(() => {
+        this.timers.delete(key);
+        void this.recaseLine(model, line, false);
+      }, delayMs),
+    );
   }
 
   /** Asks for a whole line's case corrections; leaving a line also completes a bare header. */
@@ -392,9 +429,11 @@ class TypingAutomation {
     this.cancelRecase(model, line);
     // The host must already hold the edit these offsets belong to; see settled().
     await settled();
-    if (this.editor.getModel() !== model
-      || model !== this.bridge.hostActiveModel()
-      || !this.touched.has(this.lineKey(model, line))) {
+    if (
+      this.editor.getModel() !== model ||
+      model !== this.bridge.hostActiveModel() ||
+      !this.touched.has(this.lineKey(model, line))
+    ) {
       return;
     }
     if (line < 1 || line > model.getLineCount()) {
@@ -431,9 +470,11 @@ class TypingAutomation {
   ): Promise<void> {
     // The host must already hold the edit this offset belongs to; see settled().
     await settled();
-    if (this.editor.getModel() !== model
-      || model !== this.bridge.hostActiveModel()
-      || !this.touched.has(this.lineKey(model, position.lineNumber))) {
+    if (
+      this.editor.getModel() !== model ||
+      model !== this.bridge.hostActiveModel() ||
+      !this.touched.has(this.lineKey(model, position.lineNumber))
+    ) {
       return;
     }
     if (position.lineNumber > model.getLineCount()) {
@@ -444,8 +485,9 @@ class TypingAutomation {
     const offset = model.getOffsetAt({ lineNumber: position.lineNumber, column });
     const version = model.getVersionId();
 
-    const edits = await this.bridge.requestCanonicalCase(
-      offset, offset, model.getValueLength(), { single: true });
+    const edits = await this.bridge.requestCanonicalCase(offset, offset, model.getValueLength(), {
+      single: true,
+    });
     if (edits.length === 0) {
       return;
     }
@@ -502,7 +544,8 @@ class TypingAutomation {
             [],
             insertion.replacementText,
             insertion.bodyText.length,
-            insertion.bodyLineOffset);
+            insertion.bodyLineOffset,
+          );
           return;
         }
       }
@@ -517,7 +560,12 @@ class TypingAutomation {
           const selections = this.editor.getSelections() ?? [];
           model.pushEditOperations(
             selections,
-            [{ range: new monaco.Range(patch.startLine, 1, patch.endLine, endCol), text: patch.text }],
+            [
+              {
+                range: new monaco.Range(patch.startLine, 1, patch.endLine, endCol),
+                text: patch.text,
+              },
+            ],
             () => selections,
           );
         }
@@ -536,7 +584,9 @@ class TypingAutomation {
       const continuation = maybeComment
         ? commentContinuationText(source, openerLineNumber - 1, settings.mirrorCommentSpacing)
         : undefined;
-      const lineText = continuation ?? (maybeWith ? withMemberContinuationText(source, openerLineNumber - 1) : undefined);
+      const lineText =
+        continuation ??
+        (maybeWith ? withMemberContinuationText(source, openerLineNumber - 1) : undefined);
       if (!lineText) {
         return;
       }
@@ -566,12 +616,17 @@ class TypingAutomation {
     });
 
     const headerOperations: monaco.editor.IIdentifiedSingleEditOperation[] = headerEdit
-      ? [{
-        range: new monaco.Range(
-          openerLineNumber, headerEdit.startCol + 1,
-          openerLineNumber, headerEdit.endCol + 1),
-        text: headerEdit.newText,
-      }]
+      ? [
+          {
+            range: new monaco.Range(
+              openerLineNumber,
+              headerEdit.startCol + 1,
+              openerLineNumber,
+              headerEdit.endCol + 1,
+            ),
+            text: headerEdit.newText,
+          },
+        ]
       : [];
 
     this.applyBodyLine(
@@ -581,14 +636,18 @@ class TypingAutomation {
       headerOperations,
       insertion.replacementText,
       insertion.bodyText.length,
-      insertion.bodyLineOffset);
+      insertion.bodyLineOffset,
+    );
 
     // The closer this Enter wrote is remembered, so a developer who types the same closer
     // above it has typed over it rather than written a second one (see absorbDuplicateCloser).
     if (!closedAhead) {
       const closerLine = bodyLineNumber + insertion.replacementText.split(/\r?\n/).length - 1;
-      if (closerLine <= model.getLineCount()
-        && closerKind(lexerStrippedLine(model.getLineContent(closerLine))) === closerKind(opener.endKeyword)) {
+      if (
+        closerLine <= model.getLineCount() &&
+        closerKind(lexerStrippedLine(model.getLineContent(closerLine))) ===
+          closerKind(opener.endKeyword)
+      ) {
         trackInsertedCloser(model, closerLine);
       }
     }
@@ -638,22 +697,30 @@ class TypingAutomation {
     const bareCloser = closerText.trim().toLowerCase();
     // Preserve extra text typed on the closer (such as Loop Until/While conditions, Next var, or
     // trailing comments); only substitute the canonical auto-inserted bare closer when equivalent.
-    const keptLine = normalizedTyped === bareCloser
-      || (bareCloser === "end if" && normalizedTyped === "endif")
-      ? closerText
-      : `${indent}${typedRaw}`;
+    const keptLine =
+      normalizedTyped === bareCloser || (bareCloser === "end if" && normalizedTyped === "endif")
+        ? closerText
+        : `${indent}${typedRaw}`;
     const caret = this.editor.getModel() === model ? this.editor.getPosition() : null;
-    const caretBetween = caret !== null && caret.lineNumber > typedLine && caret.lineNumber <= inserted.line;
+    const caretBetween =
+      caret !== null && caret.lineNumber > typedLine && caret.lineNumber <= inserted.line;
     const eol = model.getEOL();
 
     this.applying = true;
     try {
       forgetInsertedCloser(model, inserted.id);
       this.editor.pushUndoStop();
-      this.editor.executeEdits("xlide-closer-typed-over", [{
-        range: new monaco.Range(typedLine, 1, inserted.line, model.getLineMaxColumn(inserted.line)),
-        text: caretBetween ? `${keptLine}${eol}${indent}` : keptLine,
-      }]);
+      this.editor.executeEdits("xlide-closer-typed-over", [
+        {
+          range: new monaco.Range(
+            typedLine,
+            1,
+            inserted.line,
+            model.getLineMaxColumn(inserted.line),
+          ),
+          text: caretBetween ? `${keptLine}${eol}${indent}` : keptLine,
+        },
+      ]);
       this.editor.pushUndoStop();
       if (caretBetween) {
         const at = new monaco.Position(typedLine + 1, indent.length + 1);
@@ -802,10 +869,12 @@ class TypingAutomation {
 
     this.applying = true;
     try {
-      this.editor.executeEdits("xlide-smart-backspace", [{
-        range: new monaco.Range(position.lineNumber, 1, position.lineNumber, position.column),
-        text: "",
-      }]);
+      this.editor.executeEdits("xlide-smart-backspace", [
+        {
+          range: new monaco.Range(position.lineNumber, 1, position.lineNumber, position.column),
+          text: "",
+        },
+      ]);
     } finally {
       this.applying = false;
     }
@@ -858,12 +927,17 @@ class TypingAutomation {
     const markerStart = indent.length;
     this.applying = true;
     try {
-      this.editor.executeEdits("xlide-smart-backspace", [{
-        range: new monaco.Range(
-          position.lineNumber, markerStart + 1,
-          position.lineNumber, position.column),
-        text: "",
-      }]);
+      this.editor.executeEdits("xlide-smart-backspace", [
+        {
+          range: new monaco.Range(
+            position.lineNumber,
+            markerStart + 1,
+            position.lineNumber,
+            position.column,
+          ),
+          text: "",
+        },
+      ]);
     } finally {
       this.applying = false;
     }
@@ -876,9 +950,11 @@ class TypingAutomation {
     change: monaco.editor.IModelContentChange,
     version: number,
   ): void {
-    if (this.editor.getModel() !== model
-      || model !== this.bridge.hostActiveModel()
-      || model.getVersionId() !== version) {
+    if (
+      this.editor.getModel() !== model ||
+      model !== this.bridge.hostActiveModel() ||
+      model.getVersionId() !== version
+    ) {
       return;
     }
 
@@ -887,7 +963,10 @@ class TypingAutomation {
       return;
     }
 
-    const column = Math.min(change.range.startColumn + change.text.length, model.getLineMaxColumn(line));
+    const column = Math.min(
+      change.range.startColumn + change.text.length,
+      model.getLineMaxColumn(line),
+    );
     const offset = model.getOffsetAt({ lineNumber: line, column });
 
     const edit = resolveLoopIteratorSyncEdit(model.getValue(), offset);
@@ -899,7 +978,8 @@ class TypingAutomation {
       model,
       version,
       [{ start: edit.span.start, end: edit.span.end, text: edit.newText }],
-      "typing: loop sync");
+      "typing: loop sync",
+    );
   }
 
   /**
@@ -929,8 +1009,8 @@ class TypingAutomation {
         }
         void this.recaseLine(model, previous.position.lineNumber, true);
       } else if (
-        event.reason === monaco.editor.CursorChangeReason.Explicit
-        && !previous.position.equals(event.position)
+        event.reason === monaco.editor.CursorChangeReason.Explicit &&
+        !previous.position.equals(event.position)
       ) {
         // Navigation within the line, not the advance typing makes: the word behind the old
         // caret is finished now. Typing's own advances are covered by the idle pass.
@@ -961,15 +1041,20 @@ class TypingAutomation {
     edits: HostTextEdit[],
     label: string,
   ): boolean {
-    if (this.editor.getModel() !== model
-      || model !== this.bridge.hostActiveModel()
-      || model.getVersionId() !== version) {
+    if (
+      this.editor.getModel() !== model ||
+      model !== this.bridge.hostActiveModel() ||
+      model.getVersionId() !== version
+    ) {
       this.bridge.trace(`${label}: ${edits.length} edit(s) stale, dropped`);
       return false;
     }
 
     const operations = edits.map((edit) => ({
-      range: monaco.Range.fromPositions(model.getPositionAt(edit.start), model.getPositionAt(edit.end)),
+      range: monaco.Range.fromPositions(
+        model.getPositionAt(edit.start),
+        model.getPositionAt(edit.end),
+      ),
       text: edit.text,
     }));
 

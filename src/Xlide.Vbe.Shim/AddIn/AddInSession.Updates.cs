@@ -42,13 +42,14 @@ internal sealed partial class AddInSession
 
     /// <summary>How long after the surface is up the automatic check runs: out of the way of boot.</summary>
     private static readonly TimeSpan UpdateCheckDelay = TimeSpan.FromSeconds(8);
-
     private UpdateService? _updateService;
     private UpdateProgress _update = new();
     private CancellationTokenSource? _updateWork;
     private int _updateRound;
     private bool _updateCheckScheduled;
+#pragma warning disable IDE0044 // Mutated in #if DEBUG by AddInSession.Api.cs loopback update harness.
     private UpdateSource _updateSource = UpdateSource.GitHub;
+#pragma warning restore IDE0044
 
     private UpdateService Updater => _updateService ??= new UpdateService();
 
@@ -63,19 +64,22 @@ internal sealed partial class AddInSession
     /// </summary>
     private static bool IsInstalledBuild(string? directory) =>
         directory is not null
-        && directory.TrimEnd('\\').EndsWith(@"\Programs\xlide", StringComparison.OrdinalIgnoreCase);
+            && directory
+                .TrimEnd('\\')
+                .EndsWith(@"\Programs\xlide", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The Office application this library is loaded into, by its process name.</summary>
-    private static string HostDisplayName() =>
-        Path.GetFileNameWithoutExtension(Environment.ProcessPath)?.ToUpperInvariant() switch
-        {
-            "EXCEL" => "Excel",
-            "WINWORD" => "Word",
-            "POWERPNT" => "PowerPoint",
-            "MSACCESS" => "Access",
-            { Length: > 0 } other => other,
-            _ => "the Office application",
-        };
+    private static string HostDisplayName() => Path
+        .GetFileNameWithoutExtension(Environment.ProcessPath)
+        ?.ToUpperInvariant() switch
+    {
+        "EXCEL" => "Excel",
+        "WINWORD" => "Word",
+        "POWERPNT" => "PowerPoint",
+        "MSACCESS" => "Access",
+        { Length: > 0 } other => other,
+        _ => "the Office application"
+    };
 
     /// <summary>
     /// Arms the once-per-session check, a few seconds after the first ready. A reload's ready
@@ -99,7 +103,9 @@ internal sealed partial class AddInSession
         var surface = _editorSurface;
         _ = Task.Run(async () =>
         {
-            await Task.Delay(UpdateCheckDelay).ConfigureAwait(false);
+            await Task
+                .Delay(UpdateCheckDelay)
+                .ConfigureAwait(false);
             surface?.RunOnHostThread(() =>
             {
                 if (!_stopped)
@@ -142,7 +148,6 @@ internal sealed partial class AddInSession
                 // The dialog closing is the page's business; the state stands for the About
                 // dialog and the api to read.
                 return null;
-
 #if DEBUG
             case "reset":
                 _updateRound++;
@@ -151,7 +156,6 @@ internal sealed partial class AddInSession
                 ShowUpdate(open: false);
                 return null;
 #endif
-
             default:
                 return $"'{action}' is not an update action; try check, install, proceed, skip, notes or cancel";
         }
@@ -175,45 +179,60 @@ internal sealed partial class AddInSession
         var round = ++_updateRound;
         var work = ReplaceUpdateWork();
         var token = work.Token;
-        _update = new UpdateProgress { Phase = "checking", Manual = manual };
+        _update = new UpdateProgress
+        {
+            Phase = "checking",
+            Manual = manual
+        };
         ShowUpdate(open: manual);
-        Log.Info($"update: asking {_updateSource.FeedUrl} for the newest release ({(manual ? "by hand" : "on start")})");
+        Log.Info(
+            $"update: asking {_updateSource.FeedUrl} for the newest release ({(manual ? "by hand" : "on start")})"
+        );
 
         var source = _updateSource;
         var updater = Updater;
         var surface = _editorSurface;
-        _ = Task.Run(async () =>
-        {
-            string? json = null;
-            string? failure = null;
-            try
+        _ = Task.Run(
+            async () =>
             {
-                json = await updater.ReadFeedAsync(source, token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                surface?.RunOnHostThread(() =>
-                {
-                    if (round == _updateRound && !_stopped && _update.Phase == "checking")
-                    {
-                        Log.Info("update: the release check was cancelled");
-                        _update = new UpdateProgress();
-                        ShowUpdate(open: false);
-                    }
-                });
-                return;
-            }
-            catch (Exception ex)
-            {
-                failure = ex.Message.Trim();
-            }
-            finally
-            {
-                DisposeUpdateWork(work);
-            }
+                string? json = null;
+                string? failure = null;
 
-            surface?.RunOnHostThread(() => CompleteUpdateCheck(round, manual, json, failure));
-        }, CancellationToken.None);
+                try
+                {
+                    json = await updater
+                        .ReadFeedAsync(source, token)
+                        .ConfigureAwait(false);
+                }
+
+                catch (OperationCanceledException)
+                {
+                    surface?.RunOnHostThread(() =>
+                    {
+                        if (round == _updateRound && !_stopped && _update.Phase == "checking")
+                        {
+                            Log.Info("update: the release check was cancelled");
+                            _update = new UpdateProgress();
+                            ShowUpdate(open: false);
+                        }
+                    });
+                    return;
+                }
+
+                catch (Exception ex)
+                {
+                    failure = ex.Message.Trim();
+                }
+
+                finally
+                {
+                    DisposeUpdateWork(work);
+                }
+
+                surface?.RunOnHostThread(() => CompleteUpdateCheck(round, manual, json, failure));
+            },
+            CancellationToken.None
+        );
     }
 
     private void CompleteUpdateCheck(int round, bool manual, string? json, string? failure)
@@ -228,6 +247,7 @@ internal sealed partial class AddInSession
         if (failure is null)
         {
             var release = ReleaseFeed.Parse(json ?? string.Empty, _updateSource, out var refusal);
+
             if (release is not null)
             {
                 var verdict = ReleaseFeed.Judge(release, ProductVersion.Current, SkippedUpdateVersion());
@@ -237,15 +257,17 @@ internal sealed partial class AddInSession
                     {
                         UpdateVerdict.Available => "available",
                         UpdateVerdict.Skipped => "skipped",
-                        _ => "upToDate",
+                        _ => "upToDate"
                     },
                     Manual = manual,
                     Release = release,
-                    CheckedAt = now,
+                    CheckedAt = now
                 };
 
-                Log.Info($"update: the newest release is {release.Version} ({release.PublishedAt}); "
-                    + $"this build is {ProductVersion.Current}, so {_update.Phase}");
+                Log.Info(
+                    $"update: the newest release is {release.Version} ({release.PublishedAt}); "
+                        + $"this build is {ProductVersion.Current}, so {_update.Phase}"
+                );
 
                 // An automatic check speaks only when it has news; one asked for always answers.
                 ShowUpdate(open: manual || verdict == UpdateVerdict.Available);
@@ -255,7 +277,13 @@ internal sealed partial class AddInSession
             failure = refusal ?? "the release feed could not be read";
         }
 
-        _update = new UpdateProgress { Phase = "failed", Manual = manual, CheckedAt = now, Error = failure };
+        _update = new UpdateProgress
+        {
+            Phase = "failed",
+            Manual = manual,
+            CheckedAt = now,
+            Error = failure
+        };
         Log.Warn($"update: the check failed: {failure}");
 
         // A failed check on start is a log line, not a dialog: the developer did not ask, and a
@@ -295,7 +323,7 @@ internal sealed partial class AddInSession
             Phase = "downloading",
             Manual = _update.Manual,
             Release = release,
-            CheckedAt = _update.CheckedAt,
+            CheckedAt = _update.CheckedAt
         };
         ShowUpdate(open: true);
         Log.Info($"update: downloading {release.Installer.DownloadUrl} ({release.Installer.Size:N0} bytes)");
@@ -304,57 +332,71 @@ internal sealed partial class AddInSession
         var updater = Updater;
         var surface = _editorSurface;
         var lastShown = Stopwatch.StartNew();
-        _ = Task.Run(async () =>
-        {
-            string path;
-            try
+        _ = Task.Run(
+            async () =>
             {
-                path = await updater.DownloadAsync(release, folder, received =>
-                {
-                    // Progress at most five times a second: the host thread has an editor to run.
-                    if (received < release.Installer.Size && lastShown.ElapsedMilliseconds < 200)
-                    {
-                        return;
-                    }
+                string path;
 
-                    lastShown.Restart();
+                try
+                {
+                    path = await updater
+                        .DownloadAsync(
+                            release,
+                            folder,
+                            received =>
+                            {
+                                // Progress at most five times a second: the host thread has an editor to run.
+                                if (received < release.Installer.Size && lastShown.ElapsedMilliseconds < 200)
+                                {
+                                    return;
+                                }
+
+                                lastShown.Restart();
+                                surface?.RunOnHostThread(() =>
+                                {
+                                    if (round == _updateRound && !_stopped && _update.Phase == "downloading")
+                                    {
+                                        _update.Received = received;
+                                        ShowUpdate(open: false);
+                                    }
+                                });
+                            },
+                            token
+                        )
+                        .ConfigureAwait(false);
+                }
+
+                catch (OperationCanceledException)
+                {
                     surface?.RunOnHostThread(() =>
                     {
                         if (round == _updateRound && !_stopped && _update.Phase == "downloading")
                         {
-                            _update.Received = received;
+                            Log.Info("update: the download was cancelled");
+                            _update.Phase = "available";
+                            _update.Received = 0;
                             ShowUpdate(open: false);
                         }
                     });
-                }, token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                surface?.RunOnHostThread(() =>
-                {
-                    if (round == _updateRound && !_stopped && _update.Phase == "downloading")
-                    {
-                        Log.Info("update: the download was cancelled");
-                        _update.Phase = "available";
-                        _update.Received = 0;
-                        ShowUpdate(open: false);
-                    }
-                });
-                return;
-            }
-            catch (Exception ex)
-            {
-                var reason = ex.Message.Trim();
-                surface?.RunOnHostThread(() => FailUpdate(round, reason));
-                return;
-            }
-            finally
-            {
-                DisposeUpdateWork(work);
-            }
+                    return;
+                }
 
-            surface?.RunOnHostThread(() => OfferDownloadedInstaller(round, release, path));
-        }, CancellationToken.None);
+                catch (Exception ex)
+                {
+                    var reason = ex.Message.Trim();
+                    surface?.RunOnHostThread(() => FailUpdate(round, reason));
+                    return;
+                }
+
+                finally
+                {
+                    DisposeUpdateWork(work);
+                }
+
+                surface?.RunOnHostThread(() => OfferDownloadedInstaller(round, release, path));
+            },
+            CancellationToken.None
+        );
 
         return null;
     }
@@ -402,6 +444,7 @@ internal sealed partial class AddInSession
                 ? shown
                 : null;
         }
+
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
             return null;
@@ -419,11 +462,17 @@ internal sealed partial class AddInSession
         var reopenFile = FileToReopen();
 
         Process installer;
+
         try
         {
             installer = UpdateService.Launch(path, reopen, reopenFile);
         }
-        catch (Exception ex) when (ex is UpdateException or System.ComponentModel.Win32Exception or InvalidOperationException)
+
+        catch (Exception ex) when (
+            ex is UpdateException
+                or System.ComponentModel.Win32Exception
+                or InvalidOperationException
+        )
         {
             FailUpdate(round, $"the installer could not be started: {ex.Message.Trim()}");
             return;
@@ -431,23 +480,51 @@ internal sealed partial class AddInSession
 
         _update.Phase = "launched";
         _update.Pid = installer.Id;
-        Log.Info($"update: started the installer as process {installer.Id}; it closes {HostDisplayName()}, installs, "
-                 + $"and opens {reopen ?? "nothing"} again" + (reopenFile is null ? string.Empty : $" on {reopenFile}"));
+        Log.Info(
+            $"update: started the installer as process {installer.Id}; it closes {HostDisplayName()}, installs, "
+                + $"and opens {reopen ?? "nothing"} again"
+                + (reopenFile is null ? string.Empty : $" on {reopenFile}")
+        );
         ShowUpdate(open: true);
         _editorSurface?.Hold($"Installing xlide {release.Version}. {HostDisplayName()} is about to close.");
 
         var surface = _editorSurface;
-        _ = Task.Run(async () =>
-        {
-            int code;
-            try
+        _ = Task.Run(
+            async () =>
             {
-                await installer.WaitForExitAsync().ConfigureAwait(false);
-                code = installer.ExitCode;
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                var reason = ex.Message.Trim();
+                int code;
+
+                try
+                {
+                    await installer
+                        .WaitForExitAsync()
+                        .ConfigureAwait(false);
+                    code = installer.ExitCode;
+                }
+
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    var reason = ex.Message.Trim();
+                    surface?.RunOnHostThread(() =>
+                    {
+                        if (round != _updateRound || _stopped)
+                        {
+                            return;
+                        }
+
+                        _editorSurface?.Hold(string.Empty);
+                        FailUpdate(round, $"Could not watch the installer process: {reason}");
+                    });
+                    return;
+                }
+
+                finally
+                {
+                    installer.Dispose();
+                }
+
+                // The installer ending while this session still runs means it did NOT install: an
+                // install starts by closing the host, and this code is then never reached. So say so.
                 surface?.RunOnHostThread(() =>
                 {
                     if (round != _updateRound || _stopped)
@@ -455,32 +532,14 @@ internal sealed partial class AddInSession
                         return;
                     }
 
+                    _update.Phase = "exited";
+                    _update.ExitCode = code;
+                    Log.Warn($"update: the installer ended with code {code} before {HostDisplayName()} closed, so nothing was installed");
                     _editorSurface?.Hold(string.Empty);
-                    FailUpdate(round, $"Could not watch the installer process: {reason}");
+                    ShowUpdate(open: true);
                 });
-                return;
             }
-            finally
-            {
-                installer.Dispose();
-            }
-
-            // The installer ending while this session still runs means it did NOT install: an
-            // install starts by closing the host, and this code is then never reached. So say so.
-            surface?.RunOnHostThread(() =>
-            {
-                if (round != _updateRound || _stopped)
-                {
-                    return;
-                }
-
-                _update.Phase = "exited";
-                _update.ExitCode = code;
-                Log.Warn($"update: the installer ended with code {code} before {HostDisplayName()} closed, so nothing was installed");
-                _editorSurface?.Hold(string.Empty);
-                ShowUpdate(open: true);
-            });
-        });
+        );
     }
 
     private void FailUpdate(int round, string reason)
@@ -508,14 +567,19 @@ internal sealed partial class AddInSession
         {
             // The version is digits and dots, checked on the way in, so quoting it is the whole
             // of its JSON; the reflection serializer is not for a native build.
-            UserPreferences.WriteValue(UserStateStore.UiFile, SkippedUpdateKey,
-                string.Create(CultureInfo.InvariantCulture, $"\"{release.Version}\""));
+            UserPreferences.WriteValue(
+                UserStateStore.UiFile,
+                SkippedUpdateKey,
+                string.Create(CultureInfo.InvariantCulture, $"\"{release.Version}\"")
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error("update: the skipped version could not be saved", ex);
             return "the choice could not be saved; it holds for this session only";
         }
+
         finally
         {
             _update.Phase = "skipped";
@@ -523,7 +587,9 @@ internal sealed partial class AddInSession
         }
 
         Log.Info($"update: {release.Version} will not be offered again");
-        _editorSurface?.Notify($"xlide {release.Version} will not be offered again. Check for updates is under Settings on the toolbar.");
+        _editorSurface?.Notify(
+            $"xlide {release.Version} will not be offered again. Check for updates is under Settings on the toolbar."
+        );
         return null;
     }
 
@@ -533,6 +599,7 @@ internal sealed partial class AddInSession
         try
         {
             var raw = UserPreferences.ReadValue(UserStateStore.UiFile, SkippedUpdateKey);
+
             if (raw is null)
             {
                 return null;
@@ -541,6 +608,7 @@ internal sealed partial class AddInSession
             using var document = JsonDocument.Parse(raw);
             return document.RootElement.ValueKind == JsonValueKind.String ? document.RootElement.GetString() : null;
         }
+
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             return null;
@@ -562,12 +630,14 @@ internal sealed partial class AddInSession
         }
 
         var address = release.PageUrl.ToString();
+
         if (!_updateSource.AllowsPage(release.PageUrl))
         {
             return "the release page is not on the product's repository";
         }
 
         var result = Win32.ShellExecute(0, "open", address, null, null, Win32.ShowNormal);
+
         if ((long)result <= Win32.ShellExecuteFailure)
         {
             Log.Error($"update: the shell would not open the release page (result {(long)result})");
@@ -590,9 +660,8 @@ internal sealed partial class AddInSession
                 {
                     work.Cancel();
                 }
-                catch (ObjectDisposedException)
-                {
-                }
+
+                catch (ObjectDisposedException) { }
             }
         }
     }
@@ -603,16 +672,17 @@ internal sealed partial class AddInSession
         {
             var previous = _updateWork;
             _updateWork = new CancellationTokenSource();
+
             if (previous is not null)
             {
                 try
                 {
                     previous.Cancel();
                 }
-                catch (ObjectDisposedException)
-                {
-                }
+
+                catch (ObjectDisposedException) { }
             }
+
             return _updateWork;
         }
     }
@@ -625,6 +695,7 @@ internal sealed partial class AddInSession
             {
                 _updateWork = null;
             }
+
             work.Dispose();
         }
     }
@@ -633,21 +704,23 @@ internal sealed partial class AddInSession
     private void StopUpdates()
     {
         _updateRound++;
+
         lock (_updateWorkGate)
         {
             var previous = _updateWork;
             _updateWork = null;
+
             if (previous is not null)
             {
                 try
                 {
                     previous.Cancel();
                 }
-                catch (ObjectDisposedException)
-                {
-                }
+
+                catch (ObjectDisposedException) { }
             }
         }
+
         _updateService?.Dispose();
         _updateService = null;
     }
@@ -678,7 +751,8 @@ internal sealed partial class AddInSession
             Pid: _update.Pid,
             ExitCode: _update.ExitCode,
             Failure: _update.Error,
-            SkippedVersion: SkippedUpdateVersion());
+            SkippedVersion: SkippedUpdateVersion()
+        );
     }
 
     private void ShowUpdate(bool open) => _editorSurface?.ShowUpdate(UpdateState(), open);

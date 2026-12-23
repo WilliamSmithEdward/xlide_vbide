@@ -33,9 +33,8 @@ internal static class NativeProjectUnlock
     {
         // A floating Project Explorer is an owned top-level palette. A docked one is a frame
         // child. In either layout, only the native tree of this editor may receive the message.
-        var palette = explorerCaption.Length == 0
-            ? 0
-            : CodePaneTracker.FindTopLevelByCaption(explorerCaption);
+        var palette = explorerCaption.Length == 0 ? 0 : CodePaneTracker.FindTopLevelByCaption(explorerCaption);
+
         if (palette == 0 && frame == 0)
         {
             return false;
@@ -49,11 +48,14 @@ internal static class NativeProjectUnlock
         var stemMatches = new List<(nint Tree, nint Item)>();
         var stem = Path.GetFileNameWithoutExtension(workbookName);
         var buffer = stackalloc char[512];
+
         foreach (var tree in trees)
         {
-            for (var item = Win32.SendMessage(tree, TvmGetNextItem, TvgnRoot, 0);
-                 item != 0;
-                 item = Win32.SendMessage(tree, TvmGetNextItem, TvgnNext, item))
+            for (
+                var item = Win32.SendMessage(tree, TvmGetNextItem, TvgnRoot, 0);
+                item != 0;
+                item = Win32.SendMessage(tree, TvmGetNextItem, TvgnNext, item)
+            )
             {
                 buffer[0] = '\0';
                 var data = new TreeItem
@@ -63,6 +65,7 @@ internal static class NativeProjectUnlock
                     Text = buffer,
                     TextCapacity = 512
                 };
+
                 if (Win32.SendMessage(tree, TvmGetItemW, 0, (nint)(&data)) == 0)
                 {
                     continue;
@@ -70,10 +73,12 @@ internal static class NativeProjectUnlock
 
                 buffer[511] = '\0';
                 var caption = new string(buffer);
+
                 if (caption.EndsWith($"({workbookName})", StringComparison.OrdinalIgnoreCase))
                 {
                     exactMatches.Add((tree, item));
                 }
+
                 else if (caption.EndsWith($"({stem})", StringComparison.OrdinalIgnoreCase))
                 {
                     // Word drops .docm from its native tree label. Only use this fallback
@@ -87,9 +92,7 @@ internal static class NativeProjectUnlock
         // the same native label. The caller reports the ambiguity instead.
         var selected = exactMatches.Count == 1
             ? exactMatches[0]
-            : exactMatches.Count == 0 && stemMatches.Count == 1
-                ? stemMatches[0]
-                : default;
+            : exactMatches.Count == 0 && stemMatches.Count == 1 ? stemMatches[0] : default;
         // Expanding a protected item opens a modal VBE password dialog. Queue the message
         // so the WebView command returns before VBE enters that modal loop.
         return selected.Item != 0 && Win32.PostMessage(selected.Tree, TvmExpand, TveExpand, selected.Item);

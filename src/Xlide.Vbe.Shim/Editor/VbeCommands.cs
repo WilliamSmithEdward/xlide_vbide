@@ -78,11 +78,19 @@ internal static class VbeCommands
     /// item that executes one of these directly does the command and skips all of that, which is
     /// exactly how an invisible breakpoint was set once before.
     /// </summary>
-    public static bool RoutesThroughSession(int id) => id is
-        Command.Run or Command.Break or Command.Reset or Command.ToggleBreakpoint or
-        Command.StepInto or Command.StepOver or Command.StepOut or Command.RunToCursor or
-        Command.SetNextStatement or Command.QuickWatch or Command.AddWatch or
-        Command.Save;
+    public static bool RoutesThroughSession(int id) =>
+        id is Command.Run
+            or Command.Break
+            or Command.Reset
+            or Command.ToggleBreakpoint
+            or Command.StepInto
+            or Command.StepOver
+            or Command.StepOut
+            or Command.RunToCursor
+            or Command.SetNextStatement
+            or Command.QuickWatch
+            or Command.AddWatch
+            or Command.Save;
 
     /// <summary>
     /// What became of a command. Most callers want <see cref="CommandRun.Ran"/> and nothing else,
@@ -122,6 +130,7 @@ internal static class VbeCommands
         try
         {
             using var bars = editor.GetObject("CommandBars");
+
             if (bars is null)
             {
                 Log.Warn("command: the editor exposed no command bars");
@@ -146,6 +155,7 @@ internal static class VbeCommands
             FindRunnable(bars, search);
 
             using var control = search.TakeRunnable();
+
             if (control is null)
             {
                 if (search.Found == 0)
@@ -158,19 +168,27 @@ internal static class VbeCommands
                 // Break is disabled unless something is running, and Reset unless something is
                 // stopped. The wording opens with the same phrase it always did, because callers
                 // match on it; what follows is the evidence that it was every copy and not one.
-                Log.Info($"command: {commandId} is currently disabled on all {search.Found} "
-                    + $"control(s) that carry it ({search.Where})");
-                return CommandRun.No($"currently disabled - all {search.Found} control(s) "
-                    + $"carrying it are greyed ({search.Where})");
+                Log.Info(
+                    $"command: {commandId} is currently disabled on all {search.Found} "
+                        + $"control(s) that carry it ({search.Where})"
+                );
+                return CommandRun.No(
+                    $"currently disabled - all {search.Found} control(s) " + $"carrying it are greyed ({search.Where})"
+                );
             }
 
             control.Invoke("Execute");
-            Log.Info($"command: {commandId} executed from '{search.RunnableBar}'"
-                + (search.Skipped > 0 ? $", after {search.Skipped} greyed copy(s)" : string.Empty));
-            return CommandRun.Ok(search.Skipped > 0
-                ? $"executed from '{search.RunnableBar}', past {search.Skipped} greyed copy(s)"
-                : "executed");
+            Log.Info(
+                $"command: {commandId} executed from '{search.RunnableBar}'"
+                    + (search.Skipped > 0 ? $", after {search.Skipped} greyed copy(s)" : string.Empty)
+            );
+            return CommandRun.Ok(
+                search.Skipped > 0
+                    ? $"executed from '{search.RunnableBar}', past {search.Skipped} greyed copy(s)"
+                    : "executed"
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error($"command: {commandId} could not be executed", ex);
@@ -190,6 +208,7 @@ internal static class VbeCommands
         ArgumentNullException.ThrowIfNull(editor);
 
         using var bars = editor.GetObject("CommandBars");
+
         if (bars is null)
         {
             return [];
@@ -213,17 +232,11 @@ internal static class VbeCommands
 
         /// <summary>Stop at the first copy found, enabled or not - for reading a toggle's state.</summary>
         public bool StopAtFirst { get; init; }
-
         public int Found { get; set; }
-
         public int Skipped { get; set; }
-
         public DispatchObject? Runnable { get; set; }
-
         public string? RunnableBar { get; set; }
-
         public List<CommandPlace> Places { get; } = [];
-
         public bool Done => StopAtFirst ? Found > 0 : Runnable is not null && !KeepLooking;
 
         /// <summary>Transfers ownership of the runnable control out of this search.</summary>
@@ -241,8 +254,8 @@ internal static class VbeCommands
         }
 
         /// <summary>The bars the copies were found on, for a refusal that has to be believable.</summary>
-        public string Where => string.Join(", ", Places.Select(place =>
-            $"{place.Bar}{(place.BarVisible ? string.Empty : " [hidden]")}"));
+        public string Where =>
+            string.Join(", ", Places.Select(place => $"{place.Bar}{(place.BarVisible ? string.Empty : " [hidden]")}"));
     }
 
     /// <summary>
@@ -261,6 +274,7 @@ internal static class VbeCommands
         try
         {
             using var bars = editor.GetObject("CommandBars");
+
             if (bars is null)
             {
                 return false;
@@ -273,6 +287,7 @@ internal static class VbeCommands
             FindRunnable(bars, search);
             return search.Places.Count > 0 && search.Places[0].State == ButtonDown;
         }
+
         catch (Exception ex)
         {
             Log.Info($"design mode: the host would not say ({ex.GetType().Name})");
@@ -288,11 +303,16 @@ internal static class VbeCommands
         // Two passes: the bars that carry these commands, then everything else. The first pass
         // almost always answers, and the second means a host that arranges its menus differently
         // still works rather than silently doing nothing.
-        for (var pass = 0; pass < 2 && !search.Done; pass++)
+        for (
+            var pass = 0;
+            pass < 2 && !search.Done;
+            pass++
+        )
         {
             for (var i = 1; i <= count && !search.Done; i++)
             {
                 using var bar = bars.GetItem(i);
+
                 if (bar is null)
                 {
                     continue;
@@ -300,16 +320,19 @@ internal static class VbeCommands
 
                 var name = bar.GetString("Name") ?? $"bar {i}";
                 var preferred = Array.IndexOf(PreferredBars, name) >= 0;
+
                 if (preferred != (pass == 0))
                 {
                     continue;
                 }
 
                 bool visible;
+
                 try
                 {
                     visible = bar.GetBool("Visible");
                 }
+
                 catch (Exception)
                 {
                     visible = false;
@@ -329,8 +352,7 @@ internal static class VbeCommands
     /// whichever came first. Everything in <see cref="Command"/> is unique; menu replication,
     /// which cannot make that promise, addresses by position instead.
     /// </summary>
-    private static void FindOn(
-        DispatchObject bar, string barName, bool barVisible, Search search, int depth = 0)
+    private static void FindOn(DispatchObject bar, string barName, bool barVisible, Search search, int depth = 0)
     {
         const int popupControl = 10;
         const int deepestMenu = 3;
@@ -341,21 +363,25 @@ internal static class VbeCommands
         for (var i = 1; i <= count && !search.Done; i++)
         {
             var control = controls!.GetItem(i);
+
             if (control is null)
             {
                 continue;
             }
 
             var handedOff = false;
+
             try
             {
                 if (control.GetInt32("Id") == search.CommandId)
                 {
                     bool enabled;
+
                     try
                     {
                         enabled = control.GetBool("Enabled");
                     }
+
                     catch (Exception)
                     {
                         // A copy that will not say is not a copy to press. Counted as a place so the
@@ -364,10 +390,12 @@ internal static class VbeCommands
                     }
 
                     int state;
+
                     try
                     {
                         state = control.GetInt32("State");
                     }
+
                     catch (Exception)
                     {
                         state = 0;
@@ -395,10 +423,12 @@ internal static class VbeCommands
                 if (depth < deepestMenu)
                 {
                     int controlType;
+
                     try
                     {
                         controlType = control.GetInt32("Type");
                     }
+
                     catch (Exception)
                     {
                         controlType = 0;
@@ -410,6 +440,7 @@ internal static class VbeCommands
                     }
                 }
             }
+
             finally
             {
                 if (!handedOff)
@@ -451,7 +482,7 @@ internal static class VbeCommands
         "clearAllBreakpoints" => Command.ClearAllBreakpoints,
         "references" => Command.References,
         "projectProperties" => Command.ProjectProperties,
-        _ => 0,
+        _ => 0
     };
 
     /// <summary>
@@ -473,7 +504,6 @@ internal static class VbeCommands
         VirtualKey.F4 when control && !shift => "xlide.tab.close",
         VirtualKey.PageDown when control && !shift => "xlide.tab.next",
         VirtualKey.PageUp when control && !shift => "xlide.tab.previous",
-
         // The native editor's window keys, answered by the panes that replaced those windows:
         // Ctrl+G the Immediate window, Ctrl+R the Project Explorer, F4 the Properties window.
         // Claimed here rather than bound in the page so they work from any pane, as they do
@@ -481,7 +511,7 @@ internal static class VbeCommands
         VirtualKey.G when control && !shift => "xlide.panel.immediate",
         VirtualKey.R when control && !shift => "xlide.panel.explorer",
         VirtualKey.F4 when !control && !shift => "xlide.panel.properties",
-        _ => null,
+        _ => null
     };
 
     /// <summary>
@@ -519,21 +549,18 @@ internal static class VbeCommands
             VirtualKey.F9 when control => Command.SetNextStatement,
             VirtualKey.F9 when shift => Command.QuickWatch,
             VirtualKey.F9 => Command.ToggleBreakpoint,
-
             // Saving belongs to the host: the workbook is what gets written, not the module.
             VirtualKey.S when control => Command.Save,
-
             // The Call Stack is the one native window this product still opens as the editor's
             // own, so its key goes to the editor's command (greyed outside break mode, which the
             // refusal says in words).
             VirtualKey.L when control && !shift => Command.CallStack,
-
             // Compile has no key in the native editor at all, which is the request (#255).
             // C for Compile, the owner's choice over the build key of other editors
             // (2026-12-05); nothing in the native editor or the surface used it. Plain Ctrl+C
             // is the arm that must never be taken, hence shift spelled out.
             VirtualKey.C when control && shift => Command.Compile,
-            _ => 0,
+            _ => 0
         };
     }
 }

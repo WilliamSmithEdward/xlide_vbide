@@ -50,7 +50,13 @@ export class PatternGuard {
   /** The question the worker has now, if any. */
   private asking: string | null = null;
 
-  verdict(pattern: string, flags: string, text: string, textKey: string, settled: () => void): PatternVerdict {
+  verdict(
+    pattern: string,
+    flags: string,
+    text: string,
+    textKey: string,
+    settled: () => void,
+  ): PatternVerdict {
     const shape = `${flags}\u0000${pattern}`;
     const question = `${shape}\u0000${textKey}`;
     if (this.runaways.has(shape)) {

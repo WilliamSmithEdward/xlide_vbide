@@ -17,7 +17,9 @@ public class LineDiffTests
     /// <summary>Applies a window the way the editor does, so a case can be checked end to end.</summary>
     private static string Apply(string baseline, LineDiff diff)
     {
-        var lines = baseline.Split(["\r\n", "\n"], StringSplitOptions.None).ToList();
+        var lines = baseline
+            .Split(["\r\n", "\n"], StringSplitOptions.None)
+            .ToList();
         lines.RemoveRange(diff.At - 1, diff.Removing);
 
         // On the COUNT, the way the editor is driven: an empty window text is one empty line when
@@ -123,6 +125,7 @@ public class LineDiffTests
 
         var diff = LineDiff.Between(stored, typed, Window);
         Assert.NotEqual(LineChange.Wholesale, diff.Change);
+
         if (diff.Change == LineChange.Window)
         {
             // Whatever window it chooses, what lands must be the text that was typed.
@@ -133,8 +136,20 @@ public class LineDiffTests
     [Fact]
     public void AChangeTooBigToBeAnEditIsNotOne()
     {
-        var was = Module([.. Enumerable.Range(0, 900).Select(one => $"    x = {one}")]);
-        var now = Module([.. Enumerable.Range(0, 900).Select(one => $"    y = {one}")]);
+        var was = Module(
+            [
+                .. Enumerable
+                    .Range(0, 900)
+                    .Select(one => $"    x = {one}")
+            ]
+        );
+        var now = Module(
+            [
+                .. Enumerable
+                    .Range(0, 900)
+                    .Select(one => $"    y = {one}")
+            ]
+        );
 
         Assert.Equal(LineChange.Wholesale, LineDiff.Between(was, now, Window).Change);
     }
@@ -143,6 +158,7 @@ public class LineDiffTests
     private static string ApplyAll(string baseline, IReadOnlyList<LineDiff> windows)
     {
         var text = baseline;
+
         for (var i = windows.Count - 1; i >= 0; i--)
         {
             text = Apply(text, windows[i]);
@@ -156,7 +172,10 @@ public class LineDiffTests
     {
         // The shape a rename, or a declaration and its use, produces: 64,802 lines, two of them
         // changed, 64,600 lines apart. One window cannot hold that; two can.
-        var lines = Enumerable.Range(0, 64_802).Select(one => $"    x = {one}").ToArray();
+        var lines = Enumerable
+            .Range(0, 64_802)
+            .Select(one => $"    x = {one}")
+            .ToArray();
         var was = Module(lines);
         lines[100] = "    x = near the top";
         lines[64_700] = "    x = near the end";
@@ -167,8 +186,14 @@ public class LineDiffTests
         var windows = LineDiff.Windows(was, now, Window, 32);
         Assert.NotNull(windows);
         Assert.Equal(2, windows.Count);
-        Assert.Equal((101, 1, 1, "    x = near the top", "    x = 100"), (windows[0].At, windows[0].Removing, windows[0].Inserting, windows[0].Text, windows[0].Removed));
-        Assert.Equal((64_701, 1, 1, "    x = near the end", "    x = 64700"), (windows[1].At, windows[1].Removing, windows[1].Inserting, windows[1].Text, windows[1].Removed));
+        Assert.Equal(
+            (101, 1, 1, "    x = near the top", "    x = 100"),
+            (windows[0].At, windows[0].Removing, windows[0].Inserting, windows[0].Text, windows[0].Removed)
+        );
+        Assert.Equal(
+            (64_701, 1, 1, "    x = near the end", "    x = 64700"),
+            (windows[1].At, windows[1].Removing, windows[1].Inserting, windows[1].Text, windows[1].Removed)
+        );
         Assert.All(windows, one => Assert.Equal(64_802, one.TotalLines));
         Assert.Equal(now, ApplyAll(was, windows));
     }
@@ -176,7 +201,10 @@ public class LineDiffTests
     [Fact]
     public void ADeclarationAtTheTopAndItsUseAtTheBottomAreTwoInsertions()
     {
-        var lines = Enumerable.Range(0, 2_000).Select(one => $"    x = {one}").ToList();
+        var lines = Enumerable
+            .Range(0, 2_000)
+            .Select(one => $"    x = {one}")
+            .ToList();
         var was = Module([.. lines]);
         lines.Insert(1, "    Dim total As Long");
         lines.Add("    total = x");
@@ -185,8 +213,14 @@ public class LineDiffTests
         var windows = LineDiff.Windows(was, now, Window, 32);
         Assert.NotNull(windows);
         Assert.Equal(2, windows.Count);
-        Assert.Equal((2, 0, 1, "    Dim total As Long"), (windows[0].At, windows[0].Removing, windows[0].Inserting, windows[0].Text));
-        Assert.Equal((2_001, 0, 1, "    total = x"), (windows[1].At, windows[1].Removing, windows[1].Inserting, windows[1].Text));
+        Assert.Equal(
+            (2, 0, 1, "    Dim total As Long"),
+            (windows[0].At, windows[0].Removing, windows[0].Inserting, windows[0].Text)
+        );
+        Assert.Equal(
+            (2_001, 0, 1, "    total = x"),
+            (windows[1].At, windows[1].Removing, windows[1].Inserting, windows[1].Text)
+        );
         Assert.All(windows, one => Assert.Equal(2_002, one.TotalLines));
         Assert.Equal(now, ApplyAll(was, windows));
     }
@@ -197,6 +231,7 @@ public class LineDiffTests
         // Real modules are mostly "End If", blank lines and "End Sub": none of those occurs once,
         // so none anchors, and the procedure headers do the work instead.
         var lines = new List<string>();
+
         for (var procedure = 0; procedure < 300; procedure++)
         {
             lines.Add($"Public Sub Proc{procedure}()");
@@ -223,8 +258,12 @@ public class LineDiffTests
     [Fact]
     public void TooManyScatteredEditsAreStillAReplacement()
     {
-        var lines = Enumerable.Range(0, 900).Select(one => $"    x = {one}").ToArray();
+        var lines = Enumerable
+            .Range(0, 900)
+            .Select(one => $"    x = {one}")
+            .ToArray();
         var was = Module(lines);
+
         for (var i = 0; i < 900; i += 10)
         {
             lines[i] = $"    y = {i}";
@@ -240,8 +279,20 @@ public class LineDiffTests
     public void AnUnsplittableMiddleIsStillAReplacement()
     {
         // Nothing occurs once on both sides, so no anchor exists and the one honest answer stands.
-        var was = Module([.. Enumerable.Range(0, 900).Select(one => $"    x = {one}")]);
-        var now = Module([.. Enumerable.Range(0, 900).Select(one => $"    y = {one}")]);
+        var was = Module(
+            [
+                .. Enumerable
+                    .Range(0, 900)
+                    .Select(one => $"    x = {one}")
+            ]
+        );
+        var now = Module(
+            [
+                .. Enumerable
+                    .Range(0, 900)
+                    .Select(one => $"    y = {one}")
+            ]
+        );
 
         Assert.Null(LineDiff.Windows(was, now, Window, 32));
     }
@@ -262,9 +313,17 @@ public class LineDiffTests
     {
         // The shim's cap is 5,000 lines (2026-09-09): a 3,000-line paste into the middle of a
         // large module is one insert, where at 400 it was the module replaced.
-        var lines = Enumerable.Range(0, 20_000).Select(one => $"    x = {one}").ToList();
+        var lines = Enumerable
+            .Range(0, 20_000)
+            .Select(one => $"    x = {one}")
+            .ToList();
         var was = Module([.. lines]);
-        lines.InsertRange(10_000, Enumerable.Range(0, 3_000).Select(one => $"    ' pasted {one}"));
+        lines.InsertRange(
+            10_000,
+            Enumerable
+                .Range(0, 3_000)
+                .Select(one => $"    ' pasted {one}")
+        );
         var now = Module([.. lines]);
 
         var diff = LineDiff.Between(was, now, 5_000);
@@ -285,7 +344,10 @@ public class LineDiffTests
     public void AnEditDeepInALargeModuleIsStillOneLine()
     {
         // The shape this exists for: 64,802 lines, one of them changed.
-        var lines = Enumerable.Range(0, 64_802).Select(one => $"    x = {one}").ToArray();
+        var lines = Enumerable
+            .Range(0, 64_802)
+            .Select(one => $"    x = {one}")
+            .ToArray();
         var was = Module(lines);
         lines[40_000] = "    x = touched";
         var now = Module(lines);
@@ -379,7 +441,12 @@ public class LineDiffTests
     [Fact]
     public void LineEndingDifferencesDoNotProduceBogusWindows()
     {
-        var crlf = string.Join("\r\n", Enumerable.Range(1, 20).Select(i => $"    x = {i}"));
+        var crlf = string.Join(
+            "\r\n",
+            Enumerable
+                .Range(1, 20)
+                .Select(i => $"    x = {i}")
+        );
         var lf = crlf.Replace("\r\n", "\n");
 
         Assert.Equal(LineChange.Identical, LineDiff.Between(crlf, lf, 5_000).Change);
@@ -410,19 +477,34 @@ public class LineDiffTests
 
         var addIndented = LineDiff.Between(was, insertedIndented, Window);
         Assert.Equal(LineChange.Window, addIndented.Change);
-        Assert.Equal((2, 0, 1, "    x = 1"), (addIndented.At, addIndented.Removing, addIndented.Inserting, addIndented.Text));
+        Assert.Equal(
+            (2, 0, 1, "    x = 1"),
+            (addIndented.At, addIndented.Removing, addIndented.Inserting, addIndented.Text)
+        );
         Assert.Equal(insertedIndented, Apply(was, addIndented));
 
         var removeIndented = LineDiff.Between(insertedIndented, was, Window);
         Assert.Equal(LineChange.Window, removeIndented.Change);
-        Assert.Equal((2, 1, 0, string.Empty, "    x = 1"), (removeIndented.At, removeIndented.Removing, removeIndented.Inserting, removeIndented.Text, removeIndented.Removed));
+        Assert.Equal(
+            (2, 1, 0, string.Empty, "    x = 1"),
+            (
+                removeIndented.At,
+                removeIndented.Removing,
+                removeIndented.Inserting,
+                removeIndented.Text,
+                removeIndented.Removed
+            )
+        );
         Assert.Equal(was, Apply(insertedIndented, removeIndented));
 
         var bare = Module("Public Sub One()", "End Sub");
         var insertedAboveEnd = Module("Public Sub One()", "x = 1", "End Sub");
         var addAboveEnd = LineDiff.Between(bare, insertedAboveEnd, Window);
         Assert.Equal(LineChange.Window, addAboveEnd.Change);
-        Assert.Equal((2, 0, 1, "x = 1"), (addAboveEnd.At, addAboveEnd.Removing, addAboveEnd.Inserting, addAboveEnd.Text));
+        Assert.Equal(
+            (2, 0, 1, "x = 1"),
+            (addAboveEnd.At, addAboveEnd.Removing, addAboveEnd.Inserting, addAboveEnd.Text)
+        );
         Assert.Equal(insertedAboveEnd, Apply(bare, addAboveEnd));
     }
 
@@ -446,8 +528,12 @@ public class LineDiffTests
     [Fact]
     public void WindowsReturnsNullAsSoonAsHunksExceedBudget()
     {
-        var lines = Enumerable.Range(0, 600).Select(one => $"    x = {one}").ToArray();
+        var lines = Enumerable
+            .Range(0, 600)
+            .Select(one => $"    x = {one}")
+            .ToArray();
         var was = Module(lines);
+
         for (var i = 5; i < 600; i += 100)
         {
             lines[i] = $"    y = {i}";
@@ -502,7 +588,10 @@ public class LineDiffTests
 
         var removeTop = LineDiff.Between(inserted, body, Window);
         Assert.Equal(LineChange.Window, removeTop.Change);
-        Assert.Equal((1, 1, 0, string.Empty, "Option Explicit"), (removeTop.At, removeTop.Removing, removeTop.Inserting, removeTop.Text, removeTop.Removed));
+        Assert.Equal(
+            (1, 1, 0, string.Empty, "Option Explicit"),
+            (removeTop.At, removeTop.Removing, removeTop.Inserting, removeTop.Text, removeTop.Removed)
+        );
         Assert.Equal(body, Apply(inserted, removeTop));
     }
 
@@ -519,6 +608,7 @@ public class LineDiffTests
         }
 
         var sb = new System.Text.StringBuilder(length);
+
         while (sb.Length + 64 < length)
         {
             sb.Append("\r\n    y = ");
@@ -526,11 +616,13 @@ public class LineDiffTests
         }
 
         var remaining = length - sb.Length;
+
         if (remaining >= 3)
         {
             sb.Append("\r\n'");
             sb.Append('z', remaining - 3);
         }
+
         else
         {
             sb.Append(' ', remaining);

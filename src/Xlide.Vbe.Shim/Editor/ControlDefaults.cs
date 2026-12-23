@@ -43,7 +43,6 @@ internal sealed class ControlDefaults(PropertyTypes types)
 {
     /// <summary>IID_IDispatch: the only interface this needs of a control it will not site.</summary>
     private static readonly Guid Dispatch = new("00020400-0000-0000-C000-000000000046");
-
     private readonly PropertyTypes _types = types;
 
     /// <summary>One property of one kind, as the language service offers it: what it is called,
@@ -58,7 +57,8 @@ internal sealed class ControlDefaults(PropertyTypes types)
         /// <summary>Whether the library declares a setter. A document line is an instruction to
         /// an apply and a completion is an offer to write one, so both consumers here keep to
         /// what can actually be written; the raw inventory still reports the rest.</summary>
-        bool Settable = false);
+        bool Settable = false
+    );
 
     /// <summary>What one control kind offers a document: its ProgID, and every property a bare
     /// instance answers with a value the markup can spell.</summary>
@@ -71,14 +71,12 @@ internal sealed class ControlDefaults(PropertyTypes types)
     /// </summary>
     private static readonly HashSet<string> NotWorthPrinting = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Name", "Left", "Top", "Width", "Height", "Caption", "TabIndex", "TabStop", "Parent",
-        "Object", "Application", "Value", "Text", "Tag", "Index", "OldHeight", "OldLeft",
-        "OldTop", "OldWidth", "Font", "Picture", "MouseIcon", "Controls", "Pages", "Tabs",
-        "ActiveControl", "Selected", "ListIndex", "ListCount", "TopIndex", "CurTargetX",
-        "CurX", "InsideHeight", "InsideWidth", "ScrollHeight", "ScrollWidth", "ScrollLeft",
-        "ScrollTop", "SelLength", "SelStart", "SelText", "LineCount", "TextLength",
+        "Name", "Left", "Top", "Width", "Height", "Caption", "TabIndex", "TabStop", "Parent", "Object", "Application",
+        "Value", "Text", "Tag", "Index", "OldHeight", "OldLeft", "OldTop", "OldWidth", "Font", "Picture", "MouseIcon",
+        "Controls", "Pages", "Tabs", "ActiveControl", "Selected", "ListIndex", "ListCount", "TopIndex", "CurTargetX",
+        "CurX", "InsideHeight", "InsideWidth", "ScrollHeight", "ScrollWidth", "ScrollLeft", "ScrollTop", "SelLength",
+        "SelStart", "SelText", "LineCount", "TextLength"
     };
-
     private readonly Dictionary<string, Vocabulary> _byKind = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -89,6 +87,7 @@ internal sealed class ControlDefaults(PropertyTypes types)
     public IReadOnlyDictionary<string, string> For(string kind)
     {
         var defaults = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var property in Describe(kind).Properties)
         {
             if (property.Default is { } value)
@@ -121,12 +120,14 @@ internal sealed class ControlDefaults(PropertyTypes types)
     {
         var progId = FormDesignService.ProgIdFor(kind);
         var nothing = new Vocabulary(kind, progId, []);
+
         if (progId is null)
         {
             return nothing;
         }
 
         var hr = Win32.CLSIDFromProgID(progId, out var classId);
+
         if (hr < 0)
         {
             Log.Info($"defaults: {kind} has no class registered for {progId}, 0x{hr:X8}");
@@ -134,6 +135,7 @@ internal sealed class ControlDefaults(PropertyTypes types)
         }
 
         hr = Win32.CoCreateInstance(in classId, 0, Win32.ClassContextInProcessServer, in Dispatch, out var instance);
+
         if (hr < 0 || instance == 0)
         {
             Log.Info($"defaults: {kind} would not come up outside a form, 0x{hr:X8}");
@@ -141,6 +143,7 @@ internal sealed class ControlDefaults(PropertyTypes types)
         }
 
         using var bare = DispatchObject.Attach(instance);
+
         if (bare is null)
         {
             return nothing;
@@ -152,10 +155,12 @@ internal sealed class ControlDefaults(PropertyTypes types)
         // the read is guarded on its own, and what survives is offered - the alternative is one
         // awkward kind silencing the completions for all fifteen.
         IReadOnlyDictionary<string, PropertyTypes.Described> described;
+
         try
         {
             described = _types.Describe(bare);
         }
+
         catch (Exception ex)
         {
             Log.Info($"defaults: {kind}'s type library would not be read ({ex.GetType().Name})");
@@ -163,6 +168,7 @@ internal sealed class ControlDefaults(PropertyTypes types)
         }
 
         var properties = new List<Known>();
+
         foreach (var name in PropertyTypes.PropertyNames(bare))
         {
             if (NotWorthPrinting.Contains(name))
@@ -173,13 +179,16 @@ internal sealed class ControlDefaults(PropertyTypes types)
             described.TryGetValue(name, out var meaning);
 
             string? value = null;
+
             try
             {
                 var (variant, display) = bare.ReadProperty(name);
+
                 if (Printable(variant))
                 {
                     value = display;
                 }
+
                 else
                 {
                     // An object-valued property is not a value a document can carry, so it is
@@ -187,6 +196,7 @@ internal sealed class ControlDefaults(PropertyTypes types)
                     continue;
                 }
             }
+
             catch (Exception)
             {
                 // A property a bare control will not answer has no default, and a projection
@@ -194,14 +204,24 @@ internal sealed class ControlDefaults(PropertyTypes types)
                 // It is still worth OFFERING: the developer may set what this instance refuses.
             }
 
-            properties.Add(new Known(
-                name, meaning?.Type, value, meaning?.Doc, meaning?.Members,
-                meaning?.Colour ?? false, meaning?.Settable ?? false));
+            properties.Add(
+                new Known(
+                    name,
+                    meaning?.Type,
+                    value,
+                    meaning?.Doc,
+                    meaning?.Members,
+                    meaning?.Colour ?? false,
+                    meaning?.Settable ?? false
+                )
+            );
         }
 
         var withDefaults = properties.Count(one => one.Default is not null);
-        Log.Info($"defaults: {kind} answers {withDefaults} property value(s) untouched, "
-            + $"{properties.Count} property(s) in its vocabulary");
+        Log.Info(
+            $"defaults: {kind} answers {withDefaults} property value(s) untouched, "
+                + $"{properties.Count} property(s) in its vocabulary"
+        );
         return new Vocabulary(kind, progId, properties);
     }
 
@@ -225,7 +245,13 @@ internal sealed class ControlDefaults(PropertyTypes types)
     /// <summary>The kinds the markup can spell: everything else is an object, and an object is
     /// not a value a document can carry. VT_CY is here because a FONT SIZE is currency on the
     /// wire - MSForms' own choice - and without the case `FontSize` had no measured default.</summary>
-    internal static bool Printable(VarEnum kind) => kind is VarEnum.VT_BSTR or VarEnum.VT_BOOL
-        or VarEnum.VT_I2 or VarEnum.VT_I4 or VarEnum.VT_INT or VarEnum.VT_R4 or VarEnum.VT_R8
-        or VarEnum.VT_CY;
+    internal static bool Printable(VarEnum kind) =>
+        kind is VarEnum.VT_BSTR
+            or VarEnum.VT_BOOL
+            or VarEnum.VT_I2
+            or VarEnum.VT_I4
+            or VarEnum.VT_INT
+            or VarEnum.VT_R4
+            or VarEnum.VT_R8
+            or VarEnum.VT_CY;
 }

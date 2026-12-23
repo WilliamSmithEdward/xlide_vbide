@@ -37,7 +37,8 @@ public static partial class FolderAnnotation
     // such a line is prose.
     [GeneratedRegex(
         @"^\s*'\s*@folder(?=\s|\(|""|$)\s*(?:\(\s*""(?<quoted>[^""]*)""\s*\)|""(?<bare>[^""]*)""|\(\s*(?<unquoted>[^)""]*?)\s*\)|(?<word>\S+))?",
-        Options)]
+        Options
+    )]
     private static partial Regex Annotation();
 
     /// <summary>
@@ -53,6 +54,7 @@ public static partial class FolderAnnotation
         }
 
         var start = 0;
+
         while (start < source.Length)
         {
             var (lineEnd, nextStart, hasBreak) = NextLineBreak(source, start);
@@ -66,18 +68,22 @@ public static partial class FolderAnnotation
                     if (trimmed.Contains('@'))
                     {
                         var match = Annotation().Match(lineSpan.ToString());
+
                         if (match.Success)
                         {
-                            var raw = match.Groups["quoted"].Success ? match.Groups["quoted"].Value
-                                : match.Groups["bare"].Success ? match.Groups["bare"].Value
-                                : match.Groups["unquoted"].Success ? match.Groups["unquoted"].Value
-                                : match.Groups["word"].Success ? match.Groups["word"].Value
-                                : string.Empty;
+                            var raw = match.Groups["quoted"].Success
+                                ? match.Groups["quoted"].Value
+                                : match.Groups["bare"].Success
+                                    ? match.Groups["bare"].Value
+                                    : match.Groups["unquoted"].Success
+                                        ? match.Groups["unquoted"].Value
+                                        : match.Groups["word"].Success ? match.Groups["word"].Value : string.Empty;
 
                             return Normalize(raw);
                         }
                     }
                 }
+
                 else if (DeclarationSyntax.IsProcedureHeader(trimmed))
                 {
                     return null;
@@ -104,9 +110,11 @@ public static partial class FolderAnnotation
         }
 
         var kept = new List<string>();
+
         foreach (var segment in path.Split('.'))
         {
             var trimmed = segment.Trim();
+
             if (trimmed.Length > 0)
             {
                 kept.Add(trimmed);
@@ -130,9 +138,7 @@ public static partial class FolderAnnotation
         var normalized = Normalize(folder);
         var eol = source.Contains("\r\n", StringComparison.Ordinal)
             ? "\r\n"
-            : source.Contains('\r') && !source.Contains('\n')
-                ? "\r"
-                : "\n";
+            : source.Contains('\r') && !source.Contains('\n') ? "\r" : "\n";
 
         var scanner = new Sync.ModuleSync.HeaderPreambleScanner();
         var stillInHeader = true;
@@ -140,6 +146,7 @@ public static partial class FolderAnnotation
         List<(int Start, int LineEnd, int NextStart)>? matches = null;
 
         var start = 0;
+
         while (start < source.Length)
         {
             var (lineEnd, nextStart, hasBreak) = NextLineBreak(source, start);
@@ -148,6 +155,7 @@ public static partial class FolderAnnotation
             if (stillInHeader && scanner.IsHeaderLine(lineSpan))
             {
                 insertOffset = nextStart;
+
                 if (!hasBreak)
                 {
                     break;
@@ -159,6 +167,7 @@ public static partial class FolderAnnotation
 
             stillInHeader = false;
             var trimmed = lineSpan.TrimStart();
+
             if (!trimmed.IsEmpty)
             {
                 if (trimmed.StartsWith('\''))
@@ -168,6 +177,7 @@ public static partial class FolderAnnotation
                         (matches ??= []).Add((start, lineEnd, nextStart));
                     }
                 }
+
                 else if (DeclarationSyntax.IsProcedureHeader(trimmed))
                 {
                     break;
@@ -186,6 +196,7 @@ public static partial class FolderAnnotation
         {
             var sb = new StringBuilder(source.Length + 32);
             var cursor = 0;
+
             for (var i = 0; i < matches.Count; i++)
             {
                 var (matchStart, matchLineEnd, matchNextStart) = matches[i];
@@ -195,6 +206,7 @@ public static partial class FolderAnnotation
                 {
                     var firstLine = source.AsSpan(matchStart, matchLineEnd - matchStart);
                     var quoteIndex = firstLine.IndexOf('\'');
+
                     if (quoteIndex > 0)
                     {
                         sb.Append(firstLine[..quoteIndex]);
@@ -203,6 +215,7 @@ public static partial class FolderAnnotation
                     sb.Append(Canonical(normalized));
                     cursor = matchLineEnd;
                 }
+
                 else
                 {
                     cursor = matchNextStart;
@@ -219,6 +232,7 @@ public static partial class FolderAnnotation
         }
 
         var annotationLine = Canonical(normalized);
+
         if (source.Length == 0)
         {
             return annotationLine + eol;
@@ -238,6 +252,7 @@ public static partial class FolderAnnotation
         for (var i = start; i < source.Length; i++)
         {
             var c = source[i];
+
             if (c == '\r')
             {
                 var next = i + 1 < source.Length && source[i + 1] == '\n' ? i + 2 : i + 1;

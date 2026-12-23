@@ -26,7 +26,10 @@ import {
     sourceMemberDefinitionsAt,
 } from '../../../xlide_vscode/src/vbaReferenceResolution';
 import type { VbaModuleSymbols } from '../../../xlide_vscode/src/vbaSymbolIndex';
-import { buildVbaProjectIndex, setVbaProjectModule } from '../../../xlide_vscode/src/vbaProjectAnalysis';
+import {
+    buildVbaProjectIndex,
+    setVbaProjectModule,
+} from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor } from './analyzerInput.js';
 import {
     IDENTIFIER,
@@ -64,7 +67,9 @@ function moduleSymbolOf(module: ModulePayload): VbaModuleSymbols {
         source: module.source,
         type: module.type,
         documentType: module.documentType as VbaModuleSymbols['documentType'],
-        ...(module.implicitMembers !== undefined ? { implicitMembers: module.implicitMembers } : {}),
+        ...(module.implicitMembers !== undefined
+            ? { implicitMembers: module.implicitMembers }
+            : {}),
         ...(module.designerClass !== undefined ? { designerClass: module.designerClass } : {}),
         ...(module.predeclaredId !== undefined ? { predeclaredId: module.predeclaredId } : {}),
     };
@@ -80,14 +85,10 @@ export function assembleSymbols(
     const conditionalCompilation = conditionalConstants
         ? { projectConstants: parseProjectConditionalConstants(conditionalConstants) }
         : undefined;
-    const project = buildVbaProjectIndex(
-        modules.map(analyzerInputFor),
-        undefined,
-        {
-            ignoreInvalidModules: true,
-            ...(conditionalCompilation ? { conditionalCompilation } : {}),
-        },
-    );
+    const project = buildVbaProjectIndex(modules.map(analyzerInputFor), undefined, {
+        ignoreInvalidModules: true,
+        ...(conditionalCompilation ? { conditionalCompilation } : {}),
+    });
 
     const byModule = new Map<string, VbaModuleSymbols>();
     for (const entry of entries) {
@@ -186,10 +187,18 @@ export function definitionsFor(
     if (reference) {
         const found = project
             .resolveTypeDefinitions(moduleName, reference.name)
-            .filter((definition) => matchesProjectQualifier(reference.qualifier, definition.moduleName, symbols.projectName))
-            .map((definition) => definition.nameSpan
-                ? locationOf(byModule, definition.moduleName, definition.nameSpan)
-                : null)
+            .filter((definition) =>
+                matchesProjectQualifier(
+                    reference.qualifier,
+                    definition.moduleName,
+                    symbols.projectName,
+                ),
+            )
+            .map((definition) =>
+                definition.nameSpan
+                    ? locationOf(byModule, definition.moduleName, definition.nameSpan)
+                    : null,
+            )
             .filter(isLocation);
 
         if (found.length > 0) {
@@ -245,7 +254,8 @@ export function referencesFor(
     offset: number,
     includeDeclaration: boolean,
 ): LocationPayload[] {
-    return referencesWithAmbiguous(symbols, moduleName, source, offset, includeDeclaration).references;
+    return referencesWithAmbiguous(symbols, moduleName, source, offset, includeDeclaration)
+        .references;
 }
 
 function referencesWithAmbiguous(
@@ -261,10 +271,13 @@ function referencesWithAmbiguous(
         referencesHeldByProject.set(symbols, referencesHeld);
     }
 
-    const held = referencesHeld.find((one) => one.offset === offset
-        && one.includeDeclaration === includeDeclaration
-        && one.moduleName === moduleName
-        && one.source === source);
+    const held = referencesHeld.find(
+        (one) =>
+            one.offset === offset &&
+            one.includeDeclaration === includeDeclaration &&
+            one.moduleName === moduleName &&
+            one.source === source,
+    );
 
     const computed = held
         ? { references: held.found, ambiguous: held.ambiguous }
@@ -306,17 +319,19 @@ function referencesForUncached(
 
     // A type reference takes precedence over bare value resolution, but only when the cursor is
     // not on a member - the unified resolver owns those, and it knows more than this does.
-    const onMember = sourceMemberDefinitionsAt(
-        source,
-        word.name,
-        word.end,
-        project,
-        modules,
-        moduleName,
-        current?.type,
-        current?.documentType,
-    ).length > 0
-        || (projectClassMemberAtDefinition(project, moduleName, word.name, offset)?.definitions?.length ?? 0) > 0;
+    const onMember =
+        sourceMemberDefinitionsAt(
+            source,
+            word.name,
+            word.end,
+            project,
+            modules,
+            moduleName,
+            current?.type,
+            current?.documentType,
+        ).length > 0 ||
+        (projectClassMemberAtDefinition(project, moduleName, word.name, offset)?.definitions
+            ?.length ?? 0) > 0;
 
     if (!onMember) {
         const reference = resolveTypeReferenceAt(source, offset, {
@@ -326,7 +341,13 @@ function referencesForUncached(
         if (reference) {
             const defs = project
                 .resolveTypeDefinitions(moduleName, reference.name)
-                .filter((definition) => matchesProjectQualifier(reference.qualifier, definition.moduleName, symbols.projectName));
+                .filter((definition) =>
+                    matchesProjectQualifier(
+                        reference.qualifier,
+                        definition.moduleName,
+                        symbols.projectName,
+                    ),
+                );
             if (defs.length > 0) {
                 return typeReferencesFor(symbols, reference.name, defs, includeDeclaration);
             }
@@ -336,11 +357,14 @@ function referencesForUncached(
         // uses (`As Status`) and any value-position enum references (`Status.Active`).
         const declaredTypes = project
             .resolveTypeDefinitions(moduleName, word.name)
-            .filter((definition) => definition.kind !== 'class'
-                && definition.moduleName.toLowerCase() === moduleName.toLowerCase()
-                && definition.nameSpan !== undefined
-                && offset >= definition.nameSpan.start
-                && offset <= definition.nameSpan.end);
+            .filter(
+                (definition) =>
+                    definition.kind !== 'class' &&
+                    definition.moduleName.toLowerCase() === moduleName.toLowerCase() &&
+                    definition.nameSpan !== undefined &&
+                    offset >= definition.nameSpan.start &&
+                    offset <= definition.nameSpan.end,
+            );
         if (declaredTypes.length > 0) {
             return typeReferencesFor(symbols, word.name, declaredTypes, includeDeclaration);
         }
@@ -363,7 +387,13 @@ function referencesForUncached(
         return { references: [], ambiguous: [] };
     }
 
-    const toPayload = (span: { moduleName: string; line: number; column: number; length: number; kind?: LocationPayload['kind'] }): LocationPayload => ({
+    const toPayload = (span: {
+        moduleName: string;
+        line: number;
+        column: number;
+        length: number;
+        kind?: LocationPayload['kind'];
+    }): LocationPayload => ({
         module: canonicalName(byModule, span.moduleName),
         line: span.line + 1,
         column: span.column + 1,
@@ -391,7 +421,13 @@ export function renameFor(
     source: string,
     offset: number,
     newName: string,
-): { modules: { module: string; source: string; replaced: number }[]; oldName?: string; refused?: string; ambiguous?: LocationPayload[]; module?: string } {
+): {
+    modules: { module: string; source: string; replaced: number }[];
+    oldName?: string;
+    refused?: string;
+    ambiguous?: LocationPayload[];
+    module?: string;
+} {
     const word = identifierAt(source, offset);
     if (!word) {
         return { modules: [], refused: 'There is no symbol here to rename.' };
@@ -446,21 +482,26 @@ export function renameFor(
     // A workbook with modules called Log, Config or Data has locals called Log, Config and Data,
     // and renaming one of those renamed the MODULE and left the local untouched (2026-08-07).
     const targetMod = symbols.byModule.get(word.name.toLowerCase());
-    if ((!anchor.at || anchor.isModuleRoot)
-        && !anchor.ambiguous
-        && targetMod) {
+    if ((!anchor.at || anchor.isModuleRoot) && !anchor.ambiguous && targetMod) {
         const typePos = namesAType(source, word.start, symbols);
-        const isQualifiedModule = !precededByMemberOp(source, word.start) && qualifies(source, word.end);
-        const isTypeModule = typePos !== null
-            && isModuleTypeReference(symbols, moduleName, word.name, targetMod, typePos);
-        const isBarePredeclared = targetMod.predeclaredId === true
-            && !precededByMemberOp(source, word.start)
-            && !followedByNamedArgAssign(source, word.end)
-            && !isNonValueDeclarationAt(source, word.start)
-            && symbols.project.resolveDefinition(moduleName, word.name, word.start).length === 0;
+        const isQualifiedModule =
+            !precededByMemberOp(source, word.start) && qualifies(source, word.end);
+        const isTypeModule =
+            typePos !== null &&
+            isModuleTypeReference(symbols, moduleName, word.name, targetMod, typePos);
+        const isBarePredeclared =
+            targetMod.predeclaredId === true &&
+            !precededByMemberOp(source, word.start) &&
+            !followedByNamedArgAssign(source, word.end) &&
+            !isNonValueDeclarationAt(source, word.start) &&
+            symbols.project.resolveDefinition(moduleName, word.name, word.start).length === 0;
         if (anchor.isModuleRoot || isQualifiedModule || isTypeModule || isBarePredeclared) {
             const renamed = renameModuleFor(symbols, word.name, newName);
-            return { ...renamed, oldName: word.name, module: renamed.refused ? undefined : word.name };
+            return {
+                ...renamed,
+                oldName: word.name,
+                module: renamed.refused ? undefined : word.name,
+            };
         }
     }
 
@@ -475,14 +516,26 @@ export function renameFor(
         const checkModule = anchor.at?.module ?? moduleName;
         const checkSource = anchor.at?.source ?? source;
         const checkOffset = anchor.at?.offset ?? offset;
-        const collision = renameCollisionAt(symbols, checkModule, checkSource, checkOffset, newName);
+        const collision = renameCollisionAt(
+            symbols,
+            checkModule,
+            checkSource,
+            checkOffset,
+            newName,
+        );
         if (collision) {
             return { modules: [], oldName: word.name, refused: collision };
         }
     }
 
     const { references: sites, ambiguous } = anchor.at
-        ? referencesWithAmbiguous(symbols, anchor.at.module, anchor.at.source, anchor.at.offset, true)
+        ? referencesWithAmbiguous(
+              symbols,
+              anchor.at.module,
+              anchor.at.source,
+              anchor.at.offset,
+              true,
+          )
         : referencesWithAmbiguous(symbols, moduleName, source, offset, true);
 
     if (sites.length === 0) {
@@ -576,8 +629,10 @@ export function renameModuleFor(
 
     // A workbook cannot hold two components of one name, and the host would refuse the rename
     // halfway through - after the code had been rewritten to call something that cannot exist.
-    if (newName.toLowerCase() !== oldName.toLowerCase()
-        && symbols.byModule.has(newName.toLowerCase())) {
+    if (
+        newName.toLowerCase() !== oldName.toLowerCase() &&
+        symbols.byModule.has(newName.toLowerCase())
+    ) {
         return { modules: [], refused: `This workbook already has a module called '${newName}'.` };
     }
 
@@ -594,12 +649,15 @@ export function renameModuleFor(
         // `Aides.Ping`, adding a `Public Sub Aides()` to the caller turns the call into a runtime
         // failure, and removing it again fixes it. A bare `Aides` is unaffected - VBA takes the
         // procedure - which is why this refuses only where a QUALIFIED mention would land.
-        if (sites.some((site) => site.qualified)
-            && symbols.project.visibleProcedureNames(module.moduleName).has(newName.toLowerCase())) {
+        if (
+            sites.some((site) => site.qualified) &&
+            symbols.project.visibleProcedureNames(module.moduleName).has(newName.toLowerCase())
+        ) {
             return {
                 modules: [],
-                refused: `'${module.moduleName}' can see a procedure called '${newName}', `
-                    + `which would shadow the module and break every '${newName}.' call in it.`,
+                refused:
+                    `'${module.moduleName}' can see a procedure called '${newName}', ` +
+                    `which would shadow the module and break every '${newName}.' call in it.`,
             };
         }
 
@@ -655,13 +713,13 @@ function mentionsOfModule(
     // the developer did not ask for. Query the parsed index (respecting comments and #If arms)
     // and collect the exact implemented procedure names so unrelated variables starting with
     // `Interface_` are left alone.
-    const implementsIt = symbols.project
-        .moduleImplementsList(moduleName)
-        .some((iface) => {
-            const lower = iface.toLowerCase();
-            return lower === wanted || lower.endsWith(`.${wanted}`);
-        });
-    const implementedProcedures = implementsIt ? implementedProcedureNames(source, wanted) : undefined;
+    const implementsIt = symbols.project.moduleImplementsList(moduleName).some((iface) => {
+        const lower = iface.toLowerCase();
+        return lower === wanted || lower.endsWith(`.${wanted}`);
+    });
+    const implementedProcedures = implementsIt
+        ? implementedProcedureNames(source, wanted)
+        : undefined;
 
     // Only code counts. A module's name in a string is data, and in a comment it is prose, and
     // prose ends in a full stop, which made `IShape.` read as a qualified reference and rewrote
@@ -711,21 +769,35 @@ function mentionsOfModule(
             out.push({ start: at, length: name.length, qualified: true });
         } else {
             const typePos = namesAType(source, at, symbols);
-            if (typePos !== null && isModuleTypeReference(symbols, moduleName, name, targetModule, typePos)) {
+            if (
+                typePos !== null &&
+                isModuleTypeReference(symbols, moduleName, name, targetModule, typePos)
+            ) {
                 out.push({ start: at, length: name.length, qualified: false });
-            } else if (hasDefaultInstance
-                && !precededByMemberOp(source, at)
-                && !followedByNamedArgAssign(source, at + name.length)) {
+            } else if (
+                hasDefaultInstance &&
+                !precededByMemberOp(source, at) &&
+                !followedByNamedArgAssign(source, at + name.length)
+            ) {
                 // Bare default-instance references (`Load UserForm1`, `Unload UserForm1`,
                 // `Set ws = Sheet1`, `Set s = SingletonClass`). ProjectIndex.resolveDefinition
                 // resolves document/userform modules to a `module` symbol, whereas unshadowed
                 // references to `predeclaredId === true` classes return an empty binding list.
                 const bound = symbols.project.resolveDefinition(moduleName, name, at);
                 if (bound.length > 0) {
-                    if (bound.every((symbol) => symbol.kind === 'module' && symbol.moduleName.toLowerCase() === wanted)) {
+                    if (
+                        bound.every(
+                            (symbol) =>
+                                symbol.kind === 'module' &&
+                                symbol.moduleName.toLowerCase() === wanted,
+                        )
+                    ) {
                         out.push({ start: at, length: name.length, qualified: false });
                     }
-                } else if (targetModule?.predeclaredId === true && !isNonValueDeclarationAt(source, at)) {
+                } else if (
+                    targetModule?.predeclaredId === true &&
+                    !isNonValueDeclarationAt(source, at)
+                ) {
                     out.push({ start: at, length: name.length, qualified: false });
                 }
             }
@@ -753,20 +825,36 @@ function renameCollisionAt(
 
     for (const member of parsed.members) {
         if (member.kind === 'Type') {
-            if (member.nameSpan && offset >= member.nameSpan.start && offset <= member.nameSpan.end) {
+            if (
+                member.nameSpan &&
+                offset >= member.nameSpan.start &&
+                offset <= member.nameSpan.end
+            ) {
                 isModuleOrTypeDecl = true;
                 break;
             }
             for (const field of member.fields) {
-                if (field.nameSpan && offset >= field.nameSpan.start && offset <= field.nameSpan.end) {
-                    if (member.fields.some((other) => other !== field && other.name.toLowerCase() === newLower)) {
+                if (
+                    field.nameSpan &&
+                    offset >= field.nameSpan.start &&
+                    offset <= field.nameSpan.end
+                ) {
+                    if (
+                        member.fields.some(
+                            (other) => other !== field && other.name.toLowerCase() === newLower,
+                        )
+                    ) {
                         return `'${newName}' is already a field of '${member.name}'.`;
                     }
                     return undefined;
                 }
             }
         } else if (member.kind === 'Enum') {
-            if (member.nameSpan && offset >= member.nameSpan.start && offset <= member.nameSpan.end) {
+            if (
+                member.nameSpan &&
+                offset >= member.nameSpan.start &&
+                offset <= member.nameSpan.end
+            ) {
                 isModuleOrTypeDecl = true;
                 break;
             }
@@ -779,13 +867,28 @@ function renameCollisionAt(
             if (isModuleOrTypeDecl) {
                 break;
             }
-        } else if (member.kind === 'Procedure' || member.kind === 'Declare' || member.kind === 'Event') {
-            if (member.nameSpan && offset >= member.nameSpan.start && offset <= member.nameSpan.end) {
+        } else if (
+            member.kind === 'Procedure' ||
+            member.kind === 'Declare' ||
+            member.kind === 'Event'
+        ) {
+            if (
+                member.nameSpan &&
+                offset >= member.nameSpan.start &&
+                offset <= member.nameSpan.end
+            ) {
                 isModuleOrTypeDecl = true;
                 break;
             }
         } else if (member.kind === 'VariableGroup') {
-            if (member.declarations.some((decl) => decl.nameSpan && offset >= decl.nameSpan.start && offset <= decl.nameSpan.end)) {
+            if (
+                member.declarations.some(
+                    (decl) =>
+                        decl.nameSpan &&
+                        offset >= decl.nameSpan.start &&
+                        offset <= decl.nameSpan.end,
+                )
+            ) {
                 isModuleOrTypeDecl = true;
                 break;
             }
@@ -834,20 +937,24 @@ function implementedProcedureNames(source: string, interfaceLower: string): Set<
 
 function hasDefaultInstanceModule(module: VbaModuleSymbols | undefined): boolean {
     const type = (module?.type ?? '').toLowerCase();
-    return type === 'document'
-        || type === 'userform'
-        || type === 'accessform'
-        || type === 'accessreport'
-        || module?.predeclaredId === true;
+    return (
+        type === 'document' ||
+        type === 'userform' ||
+        type === 'accessform' ||
+        type === 'accessreport' ||
+        module?.predeclaredId === true
+    );
 }
 
 function isObjectModule(module: VbaModuleSymbols | undefined): boolean {
     const type = (module?.type ?? '').toLowerCase();
-    return type === 'class'
-        || type === 'document'
-        || type === 'userform'
-        || type === 'accessform'
-        || type === 'accessreport';
+    return (
+        type === 'class' ||
+        type === 'document' ||
+        type === 'userform' ||
+        type === 'accessform' ||
+        type === 'accessreport'
+    );
 }
 
 function followedByNamedArgAssign(source: string, end: number): boolean {
@@ -867,12 +974,14 @@ function isNonValueDeclarationAt(source: string, offset: number): boolean {
         if (offset < member.span.start || offset > member.span.end) {
             continue;
         }
-        return member.kind === 'Type'
-            || member.kind === 'Enum'
-            || member.kind === 'Attribute'
-            || member.kind === 'Option'
-            || member.kind === 'Declare'
-            || member.kind === 'Event';
+        return (
+            member.kind === 'Type' ||
+            member.kind === 'Enum' ||
+            member.kind === 'Attribute' ||
+            member.kind === 'Option' ||
+            member.kind === 'Declare' ||
+            member.kind === 'Event'
+        );
     }
     return false;
 }
@@ -893,8 +1002,11 @@ function isModuleTypeReference(
     const wanted = targetName.toLowerCase();
     return symbols.project
         .resolveTypeDefinitions(moduleName, targetName)
-        .some((def) => (def.kind === 'class' || def.kind === 'document' || def.kind === 'userform')
-            && def.moduleName.toLowerCase() === wanted);
+        .some(
+            (def) =>
+                (def.kind === 'class' || def.kind === 'document' || def.kind === 'userform') &&
+                def.moduleName.toLowerCase() === wanted,
+        );
 }
 
 function logicalStatementStart(source: string, pos: number): number {
@@ -921,8 +1033,8 @@ function logicalStatementStart(source: string, pos: number): number {
     return at;
 }
 
-const LINE_FEED = "\n";
-const CARRIAGE_RETURN = "\r";
+const LINE_FEED = '\n';
+const CARRIAGE_RETURN = '\r';
 
 /**
  * Which offsets of a module are code, rather than inside a string or a comment.
@@ -1099,7 +1211,9 @@ function namesAType(
     if (word === 'as') {
         const stmtStart = logicalStatementStart(source, from);
         const prefix = blankStringsAndComments(source.slice(stmtStart, from));
-        if (/^\s*(?:\d+[ \t]+)?(?:(?:If\b[\s\S]*?\bThen|Else)[ \t]+)?(?:Name|Open)\b/i.test(prefix)) {
+        if (
+            /^\s*(?:\d+[ \t]+)?(?:(?:If\b[\s\S]*?\bThen|Else)[ \t]+)?(?:Name|Open)\b/i.test(prefix)
+        ) {
             return null;
         }
         return { projectQualified, isImplements: false };
@@ -1148,7 +1262,10 @@ function isProcedureLabelAt(source: string, offset: number): boolean {
     return false;
 }
 
-function areSamePropertyAccessors(symbols: ProjectSymbols, declarations: readonly LocationPayload[]): boolean {
+function areSamePropertyAccessors(
+    symbols: ProjectSymbols,
+    declarations: readonly LocationPayload[],
+): boolean {
     if (declarations.length < 2) {
         return false;
     }
@@ -1165,7 +1282,11 @@ function areSamePropertyAccessors(symbols: ProjectSymbols, declarations: readonl
     const starts = lineStarts(home.source);
     const byStart = new Map<number, { kind: string; name: string }>();
     for (const child of doc.children) {
-        if (child.kind === 'propertyGet' || child.kind === 'propertyLet' || child.kind === 'propertySet') {
+        if (
+            child.kind === 'propertyGet' ||
+            child.kind === 'propertyLet' ||
+            child.kind === 'propertySet'
+        ) {
             byStart.set(child.nameSpan.start, { kind: child.kind, name: child.name.toLowerCase() });
         }
     }
@@ -1203,16 +1324,21 @@ function anchorFor(
     moduleName: string,
     source: string,
     offset: number,
-): { at?: { module: string; source: string; offset: number }; isModuleRoot?: boolean; ambiguous?: string } {
+): {
+    at?: { module: string; source: string; offset: number };
+    isModuleRoot?: boolean;
+    ambiguous?: string;
+} {
     const declarations = definitionsFor(symbols, moduleName, source, offset);
 
     if (declarations.length > 1 && !areSamePropertyAccessors(symbols, declarations)) {
         const where = [...new Set(declarations.map((one) => one.module))].sort();
         return {
-            ambiguous: where.length > 1
-                ? `'${where.join("' and '")}' each declare this name, so nothing can tell which was meant. `
-                    + 'Rename it from the declaration you mean.'
-                : 'This name is declared more than once, so nothing can tell which one was meant.',
+            ambiguous:
+                where.length > 1
+                    ? `'${where.join("' and '")}' each declare this name, so nothing can tell which was meant. ` +
+                      'Rename it from the declaration you mean.'
+                    : 'This name is declared more than once, so nothing can tell which one was meant.',
         };
     }
 
@@ -1262,8 +1388,10 @@ function replaceAll(
         if (start < 0 || end > source.length) {
             return null;
         }
-        if (expectedLower !== undefined
-            && source.slice(start, end).toLowerCase() !== expectedLower) {
+        if (
+            expectedLower !== undefined &&
+            source.slice(start, end).toLowerCase() !== expectedLower
+        ) {
             return null;
         }
         edits.push({ start, end, text: newName });
@@ -1353,7 +1481,10 @@ function countedLineStarts(source: string): number[] {
  * against the same index, and scanning from the top for each turns a linear pass into a quadratic
  * one.
  */
-export function toLineColumn(starts: readonly number[], offset: number): { line: number; column: number } {
+export function toLineColumn(
+    starts: readonly number[],
+    offset: number,
+): { line: number; column: number } {
     if (starts.length === 0) {
         return { line: 1, column: 1 };
     }
@@ -1380,12 +1511,22 @@ export function toLineColumn(starts: readonly number[], offset: number): { line:
 function typeReferencesFor(
     symbols: ProjectSymbols,
     typeName: string,
-    definitions: readonly { kind: string; moduleName: string; name: string; nameSpan?: { start: number; end: number } }[],
+    definitions: readonly {
+        kind: string;
+        moduleName: string;
+        name: string;
+        nameSpan?: { start: number; end: number };
+    }[],
     includeDeclaration: boolean,
 ): { references: LocationPayload[]; ambiguous: LocationPayload[] } {
     const { project, modules, byModule } = symbols;
     const lower = typeName.toLowerCase();
-    const keyOfDef = (def: { kind: string; moduleName: string; name: string; nameSpan?: { start: number; end: number } }): string =>
+    const keyOfDef = (def: {
+        kind: string;
+        moduleName: string;
+        name: string;
+        nameSpan?: { start: number; end: number };
+    }): string =>
         `${def.kind}:${def.moduleName.toLowerCase()}:${def.name.toLowerCase()}:${def.nameSpan?.start ?? -1}`;
     const targetKeys = new Set(definitions.map(keyOfDef));
 
@@ -1423,7 +1564,9 @@ function typeReferencesFor(
 
             const visible = project
                 .resolveTypeDefinitions(module.moduleName, ref.name)
-                .filter((def) => matchesProjectQualifier(ref.qualifier, def.moduleName, symbols.projectName));
+                .filter((def) =>
+                    matchesProjectQualifier(ref.qualifier, def.moduleName, symbols.projectName),
+                );
             if (!visible.some((def) => targetKeys.has(keyOfDef(def)))) {
                 continue;
             }

@@ -24,7 +24,6 @@ internal sealed class EngineClient : IAsyncDisposable
 {
     private readonly string _executablePath;
     private readonly string _pipeName;
-
     private Process? _process;
     private NamedPipeClientStream? _pipe;
     private StreamWriter? _writer;
@@ -96,6 +95,7 @@ internal sealed class EngineClient : IAsyncDisposable
 
             var process = _process;
             var pipe = _pipe;
+
             if (process is null || pipe is null)
             {
                 return false;
@@ -105,6 +105,7 @@ internal sealed class EngineClient : IAsyncDisposable
             {
                 return !process.HasExited && pipe.IsConnected;
             }
+
             catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
             {
                 return false;
@@ -133,15 +134,22 @@ internal sealed class EngineClient : IAsyncDisposable
 
         try
         {
-            await client.LaunchAsync(cancellation).ConfigureAwait(false);
+            await client
+                .LaunchAsync(cancellation)
+                .ConfigureAwait(false);
             Log.Info($"engine: connected on {client._pipeName}");
         }
+
         catch (Exception ex)
         {
             Log.Error("engine: could not be started", ex);
             await quickIsUp.ConfigureAwait(false);
-            await quick.DisposeAsync().ConfigureAwait(false);
-            await client.DisposeAsync().ConfigureAwait(false);
+            await quick
+                .DisposeAsync()
+                .ConfigureAwait(false);
+            await client
+                .DisposeAsync()
+                .ConfigureAwait(false);
             return null;
         }
 
@@ -149,9 +157,12 @@ internal sealed class EngineClient : IAsyncDisposable
         {
             client._quick = quick;
         }
+
         else
         {
-            await quick.DisposeAsync().ConfigureAwait(false);
+            await quick
+                .DisposeAsync()
+                .ConfigureAwait(false);
         }
 
         return client;
@@ -169,10 +180,13 @@ internal sealed class EngineClient : IAsyncDisposable
             Log.Info($"engine: quick lane connected on {_pipeName}");
             return true;
         }
+
         catch (Exception ex)
         {
-            Log.Warn($"engine: the quick lane could not be started ({ex.GetType().Name}: {ex.Message}); "
-                     + "hover and completions will wait their turn behind analysis");
+            Log.Warn(
+                $"engine: the quick lane could not be started ({ex.GetType().Name}: {ex.Message}); "
+                    + "hover and completions will wait their turn behind analysis"
+            );
             return false;
         }
     }
@@ -187,7 +201,7 @@ internal sealed class EngineClient : IAsyncDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            RedirectStandardError = true
         };
 
         startInfo.ArgumentList.Add("--pipe");
@@ -209,7 +223,9 @@ internal sealed class EngineClient : IAsyncDisposable
         using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         connectTimeout.CancelAfter(TimeSpan.FromSeconds(20));
 
-        await _pipe.ConnectAsync(connectTimeout.Token).ConfigureAwait(false);
+        await _pipe
+            .ConnectAsync(connectTimeout.Token)
+            .ConfigureAwait(false);
 
         _writer = new StreamWriter(_pipe, new UTF8Encoding(false)) { AutoFlush = true };
         _reader = new StreamReader(_pipe, new UTF8Encoding(false));
@@ -230,26 +246,28 @@ internal sealed class EngineClient : IAsyncDisposable
         // The second process is told which it is, so it can leave out the part of a seed that
         // none of its answers read. An engine older than that ignores the word and seeds in full.
         var greetingParameters = new Dictionary<string, object>();
+
         if (_isQuickLane)
         {
             greetingParameters["lane"] = "quick";
         }
 
-        var hello = await CallAsync("initialize", greetingParameters, cancellation)
-            .ConfigureAwait(false);
+        var hello = await CallAsync("initialize", greetingParameters, cancellation).ConfigureAwait(false);
 
         var spoken = hello is { } greeting
             && greeting.TryGetProperty("protocol", out var protocol)
             && protocol.TryGetInt32(out var version)
-                ? version
-                : -1;
+            ? version
+            : -1;
 
         if (spoken != ExpectedEngineProtocol)
         {
-            Log.Warn($"engine: speaks protocol {(spoken < 0 ? "(none reported)" : spoken.ToString())}"
-                + $" and this build expects {ExpectedEngineProtocol}. The executable at"
-                + $" {_executablePath} may be older than the shim; repackage it with"
-                + " `npm run package --prefix engine`.");
+            Log.Warn(
+                $"engine: speaks protocol {(spoken < 0 ? "(none reported)" : spoken.ToString())}"
+                    + $" and this build expects {ExpectedEngineProtocol}. The executable at"
+                    + $" {_executablePath} may be older than the shim; repackage it with"
+                    + " `npm run package --prefix engine`."
+            );
         }
     }
 
@@ -269,23 +287,30 @@ internal sealed class EngineClient : IAsyncDisposable
 
     /// <summary>Reads a child stream to the log so it cannot fill its buffer and block the child.</summary>
     private static void DrainAsync(StreamReader stream, string label) =>
-        _ = Task.Run(async () =>
-        {
-            try
+        _ = Task.Run(
+            async () =>
             {
-                while (await stream.ReadLineAsync().ConfigureAwait(false) is { } line)
+                try
                 {
-                    if (line.Length > 0)
+                    while (
+                        await stream
+                            .ReadLineAsync()
+                            .ConfigureAwait(false) is { } line
+                    )
                     {
-                        Log.Info($"{label}: {line}");
+                        if (line.Length > 0)
+                        {
+                            Log.Info($"{label}: {line}");
+                        }
                     }
                 }
+
+                catch (IOException)
+                {
+                    // The child exited. Nothing to report.
+                }
             }
-            catch (IOException)
-            {
-                // The child exited. Nothing to report.
-            }
-        });
+        );
 
     /// <summary>Replaces everything the engine knows about a project.</summary>
     public async Task<EngineProjectOpened?> OpenProjectAsync(
@@ -299,7 +324,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string? projectName,
         EngineReferenceProject[]? referenceProjects,
         string? designsPath,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = new Dictionary<string, object>
         {
@@ -310,7 +336,9 @@ internal sealed class EngineClient : IAsyncDisposable
             // not it. Sent with the project rather than at startup because the engine is a child
             // process that may outlive a project and be re-seeded; the host cannot change under
             // it, but the seeding is the one message guaranteed to carry the fact.
-            ["host"] = HostApp.Name,
+            [
+                "host"
+            ] = HostApp.Name
         };
 
         // The project's own `#If` constants, when the saved package had any. Without them every
@@ -386,13 +414,14 @@ internal sealed class EngineClient : IAsyncDisposable
         string projectId,
         string moduleName,
         bool includeText,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = new Dictionary<string, object>
         {
             ["projectId"] = projectId,
             ["moduleName"] = moduleName,
-            ["includeText"] = includeText,
+            ["includeText"] = includeText
         };
 
         return await CallAsync("debug/liveSource", payload, cancellation).ConfigureAwait(false);
@@ -406,7 +435,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string projectId,
         string moduleName,
         bool includeText,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_quick is not { IsRunning: true } quick)
         {
@@ -417,10 +447,12 @@ internal sealed class EngineClient : IAsyncDisposable
         {
             ["projectId"] = projectId,
             ["moduleName"] = moduleName,
-            ["includeText"] = includeText,
+            ["includeText"] = includeText
         };
 
-        return await quick.SendAsync("debug/liveSource", payload, cancellation).ConfigureAwait(false);
+        return await quick
+            .SendAsync("debug/liveSource", payload, cancellation)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -431,6 +463,7 @@ internal sealed class EngineClient : IAsyncDisposable
     public async Task<JsonElement?> KnowledgeModelAsync(string? type, CancellationToken cancellation)
     {
         var payload = new Dictionary<string, object>();
+
         if (!string.IsNullOrEmpty(type))
         {
             payload["type"] = type;
@@ -440,18 +473,15 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     /// <summary>The analyzer's rule catalogue: every diagnostic it can raise, classified.</summary>
-    public async Task<JsonElement?> KnowledgeAnalyzerAsync(CancellationToken cancellation)
-    {
-        return await CallAsync("knowledge/analyzer", new Dictionary<string, object>(), cancellation)
-            .ConfigureAwait(false);
-    }
+    public async Task<JsonElement?> KnowledgeAnalyzerAsync(CancellationToken cancellation) =>
+        await CallAsync("knowledge/analyzer", [], cancellation).ConfigureAwait(false);
 
     /// <summary>Switches the active locale across both engine lanes (`workspace/setLocale`).</summary>
     public async Task SetLocaleAsync(string locale, CancellationToken cancellation)
     {
         var payload = new Dictionary<string, object>
         {
-            ["locale"] = string.IsNullOrWhiteSpace(locale) ? "en" : locale.Trim(),
+            ["locale"] = string.IsNullOrWhiteSpace(locale) ? "en" : locale.Trim()
         };
         _ = await CallAsync("workspace/setLocale", payload, cancellation).ConfigureAwait(false);
     }
@@ -460,6 +490,7 @@ internal sealed class EngineClient : IAsyncDisposable
     public async Task<JsonElement?> PowerQueryAnalyzeAsync(string? formula, CancellationToken cancellation)
     {
         var payload = new Dictionary<string, object>();
+
         if (!string.IsNullOrEmpty(formula))
         {
             payload["formula"] = formula;
@@ -471,8 +502,10 @@ internal sealed class EngineClient : IAsyncDisposable
     /// <summary>Runs upstream xlide_vscode Power Query M static analysis using a pre-serialized JSON params object (formula, queries, and/or graph).</summary>
     public async Task<JsonElement?> PowerQueryAnalyzeRawJsonAsync(string paramsJson, CancellationToken cancellation)
     {
-        // Compact and validate JSON object so embedded newlines or non-object roots cannot break newline-framed JSON-RPC transport.
+        // Compact and validate JSON object so embedded newlines or non-object roots cannot break newline-framed
+        // JSON-RPC transport.
         using var parsed = JsonDocument.Parse(paramsJson);
+
         if (parsed.RootElement.ValueKind != JsonValueKind.Object)
         {
             throw new ArgumentException("Power Query analyze params must be a JSON object.", nameof(paramsJson));
@@ -480,14 +513,15 @@ internal sealed class EngineClient : IAsyncDisposable
 
         var compact = JsonSerializer.Serialize(parsed.RootElement, EngineJsonContext.Default.JsonElement);
         var shared = new Lazy<Task<string>>(() => Task.FromResult(compact));
+
         if (QuickLane() is { } quick)
         {
-            return await quick.SendAsync("powerQuery/analyze", new Dictionary<string, object>(), cancellation, sharedParams: shared)
+            return await quick
+                .SendAsync("powerQuery/analyze", [], cancellation, sharedParams: shared)
                 .ConfigureAwait(false);
         }
 
-        return await SendAsync("powerQuery/analyze", new Dictionary<string, object>(), cancellation, sharedParams: shared)
-            .ConfigureAwait(false);
+        return await SendAsync("powerQuery/analyze", [], cancellation, sharedParams: shared).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -507,14 +541,15 @@ internal sealed class EngineClient : IAsyncDisposable
         string? mode,
         IReadOnlyList<Dictionary<string, object>> modules,
         CancellationToken cancellation,
-        string? folderLayout = null)
+        string? folderLayout = null
+    )
     {
         var payload = new Dictionary<string, object>
         {
             ["direction"] = direction,
             ["workbookPath"] = workbookPath,
             ["folder"] = folder,
-            ["modules"] = modules,
+            ["modules"] = modules
         };
 
         if (mode is { Length: > 0 })
@@ -533,10 +568,7 @@ internal sealed class EngineClient : IAsyncDisposable
     /// <summary>Tells the engine a project is gone, so its modules stop answering for it.</summary>
     public async Task CloseProjectAsync(string projectId, CancellationToken cancellation)
     {
-        var payload = new Dictionary<string, object>
-        {
-            ["projectId"] = projectId,
-        };
+        var payload = new Dictionary<string, object> { ["projectId"] = projectId };
 
         _ = await CallAsync("project/close", payload, cancellation).ConfigureAwait(false);
     }
@@ -561,7 +593,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string? source,
         CancellationToken cancellation,
         int? activeIncompleteExpressionOffset = null,
-        IReadOnlyDictionary<string, string>? severityOverrides = null)
+        IReadOnlyDictionary<string, string>? severityOverrides = null
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["documentKey"] = $"{projectId}/{moduleName}";
@@ -581,6 +614,7 @@ internal sealed class EngineClient : IAsyncDisposable
         }
 
         var result = await CallAsync("textDocument/diagnostics", payload, cancellation).ConfigureAwait(false);
+
         if (result is null)
         {
             return null;
@@ -602,13 +636,14 @@ internal sealed class EngineClient : IAsyncDisposable
         string projectId,
         string moduleName,
         string moduleType,
-        string? source)
+        string? source
+    )
     {
         var payload = new Dictionary<string, object>
         {
             ["projectId"] = projectId,
             ["moduleName"] = moduleName,
-            ["moduleType"] = moduleType,
+            ["moduleType"] = moduleType
         };
 
         if (source is not null)
@@ -627,10 +662,12 @@ internal sealed class EngineClient : IAsyncDisposable
         string? source,
         int offset,
         CancellationToken cancellation,
-        string? triggerCharacter = null)
+        string? triggerCharacter = null
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["offset"] = offset;
+
         if (!string.IsNullOrEmpty(triggerCharacter))
         {
             payload["triggerCharacter"] = triggerCharacter;
@@ -647,7 +684,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleType,
         string? source,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["offset"] = offset;
@@ -663,7 +701,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleType,
         string? source,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["offset"] = offset;
@@ -686,7 +725,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string? source,
         int offset,
         ProductSettings settings,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         var typing = new Dictionary<string, object>
@@ -695,12 +735,13 @@ internal sealed class EngineClient : IAsyncDisposable
             ["blockLayout"] = settings.BlockLayout,
             ["continueCommentOnNewline"] = settings.ContinueCommentOnNewline,
             ["mirrorCommentSpacing"] = settings.MirrorCommentSpacing,
-
             // One indent level as the EDITOR writes it, so smart Enter and the developer's own
             // typing agree. Pressing Enter after a plain line and after `If ... Then` used to
             // produce different whitespace in the same file. Spaces, always: VBA's code store
             // will not hold a tab, and expands any it is handed.
-            ["indentUnit"] = new string(' ', Math.Clamp(settings.FormatIndentSize, 1, 16)),
+            [
+                "indentUnit"
+            ] = new string(' ', Math.Clamp(settings.FormatIndentSize, 1, 16))
         };
 
         foreach (var (key, value) in typing)
@@ -729,7 +770,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string? source,
         int start,
         int end,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["start"] = start;
@@ -749,7 +791,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         EngineRefactorCandidate[] candidates,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["candidates"] = candidates;
@@ -775,14 +818,19 @@ internal sealed class EngineClient : IAsyncDisposable
         int offset,
         bool includeDeclaration,
         CancellationToken cancellation,
-        bool waiting = true)
+        bool waiting = true
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["offset"] = offset;
         payload["includeDeclaration"] = includeDeclaration;
 
-        var result = await CallAsync(method, payload, cancellation, waiting ? null : CallKind.Background)
-            .ConfigureAwait(false);
+        var result = await CallAsync(
+            method,
+            payload,
+            cancellation,
+            waiting ? null : CallKind.Background
+        ).ConfigureAwait(false);
         return result?.Deserialize(EngineJsonContext.Default.EngineLocations);
     }
 
@@ -796,7 +844,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleType,
         int offset,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["offset"] = offset;
@@ -820,7 +869,8 @@ internal sealed class EngineClient : IAsyncDisposable
         int startLine,
         int endLine,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["startLine"] = startLine;
@@ -839,7 +889,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["offset"] = offset;
@@ -857,7 +908,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleType,
         int offset,
         string targetModule,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["offset"] = offset;
@@ -875,7 +927,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["offset"] = offset;
@@ -896,7 +949,8 @@ internal sealed class EngineClient : IAsyncDisposable
         int startOffset,
         int endOffset,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["startOffset"] = startOffset;
@@ -916,7 +970,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         string fieldName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["fieldName"] = fieldName;
@@ -934,9 +989,11 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         string? interfaceName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
+
         if (interfaceName is { Length: > 0 })
         {
             payload["interfaceName"] = interfaceName;
@@ -954,13 +1011,14 @@ internal sealed class EngineClient : IAsyncDisposable
         string projectId,
         string moduleName,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = new Dictionary<string, object>
         {
             ["projectId"] = projectId,
             ["moduleName"] = moduleName,
-            ["newName"] = newName,
+            ["newName"] = newName
         };
 
         var result = await CallAsync("workspace/renameModule", payload, cancellation).ConfigureAwait(false);
@@ -973,7 +1031,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         string? source,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
 
@@ -991,7 +1050,8 @@ internal sealed class EngineClient : IAsyncDisposable
         int end,
         bool single,
         bool completeHeader,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["start"] = start;
@@ -1010,7 +1070,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleType,
         string? source,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["offset"] = offset;
@@ -1029,7 +1090,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         string? source,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
 
@@ -1042,7 +1104,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleName,
         string moduleType,
         string? source,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
 
@@ -1066,7 +1129,8 @@ internal sealed class EngineClient : IAsyncDisposable
         bool codeOnly,
         bool preserveCase,
         string? replacement,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         var payload = new Dictionary<string, object>
         {
@@ -1076,7 +1140,7 @@ internal sealed class EngineClient : IAsyncDisposable
             ["wholeWord"] = wholeWord,
             ["regex"] = regex,
             ["codeOnly"] = codeOnly,
-            ["preserveCase"] = preserveCase,
+            ["preserveCase"] = preserveCase
         };
 
         // With a replacement the engine answers what each match becomes, so a pattern's
@@ -1106,18 +1170,25 @@ internal sealed class EngineClient : IAsyncDisposable
     /// use keeps it ordered among them, and the wait is registered before this returns, so a
     /// request made a moment later cannot overtake the text it is about.
     /// </summary>
-    public void NotifyDidChange(string projectId, string moduleName, string? source, EngineTextEdit[]? edits, int? length = null)
+    public void NotifyDidChange(
+        string projectId,
+        string moduleName,
+        string? source,
+        EngineTextEdit[]? edits,
+        int? length = null
+    )
     {
         var payload = new Dictionary<string, object>
         {
             ["projectId"] = projectId,
-            ["moduleName"] = moduleName,
+            ["moduleName"] = moduleName
         };
 
         if (source is not null)
         {
             payload["source"] = source;
         }
+
         else if (edits is not null && edits.Length > 0)
         {
             payload["edits"] = edits;
@@ -1129,6 +1200,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 payload["length"] = expected;
             }
         }
+
         else
         {
             return;
@@ -1138,11 +1210,12 @@ internal sealed class EngineClient : IAsyncDisposable
         {
             ["jsonrpc"] = "2.0",
             ["method"] = "textDocument/didChange",
-            ["params"] = payload,
+            ["params"] = payload
         };
 
-        var serialized = new Lazy<Task<string>>(() => Task.Run(
-            () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject)));
+        var serialized = new Lazy<Task<string>>(
+            () => Task.Run(() => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject))
+        );
 
         if (QuickLane() is not { } quick)
         {
@@ -1154,6 +1227,7 @@ internal sealed class EngineClient : IAsyncDisposable
         // edit is in the same position among the seeds and the other edits in both.
         Task<bool> sent;
         Task<bool> mirrored;
+
         lock (_sameOrder)
         {
             sent = SendNotificationAsync(serialized);
@@ -1166,6 +1240,7 @@ internal sealed class EngineClient : IAsyncDisposable
     private async Task<bool> SendNotificationAsync(Lazy<Task<string>> serializedLine)
     {
         var writer = _writer;
+
         if (_disposed || _broken || writer is null)
         {
             return false;
@@ -1180,7 +1255,10 @@ internal sealed class EngineClient : IAsyncDisposable
             // large module waits for the pass to finish instead of dropping didChange and retiring
             // the quick lane.
             using var enterDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
-            await _oneCall.EnterAsync(CallKind.Barrier, enterDeadline.Token).ConfigureAwait(false);
+            await _oneCall
+                .EnterAsync(CallKind.Barrier, enterDeadline.Token)
+                .ConfigureAwait(false);
+
             try
             {
                 if (_disposed || _broken)
@@ -1195,12 +1273,16 @@ internal sealed class EngineClient : IAsyncDisposable
                 var line = await serializedLine.Value.ConfigureAwait(false);
 
                 var wrote = false;
+
                 try
                 {
                     using var writeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    await writer.WriteLineAsync(line.AsMemory(), writeDeadline.Token).ConfigureAwait(false);
+                    await writer
+                        .WriteLineAsync(line.AsMemory(), writeDeadline.Token)
+                        .ConfigureAwait(false);
                     wrote = true;
                 }
+
                 catch
                 {
                     if (!wrote)
@@ -1211,6 +1293,7 @@ internal sealed class EngineClient : IAsyncDisposable
                     throw;
                 }
             }
+
             finally
             {
                 _oneCall.Leave();
@@ -1218,6 +1301,7 @@ internal sealed class EngineClient : IAsyncDisposable
 
             return true;
         }
+
         catch (Exception ex)
         {
             Log.Info($"engine: didChange could not be sent ({ex.GetType().Name})");
@@ -1236,38 +1320,37 @@ internal sealed class EngineClient : IAsyncDisposable
     /// engine/src/dispatcher.ts: it may touch the seeded modules, the live text and the
     /// project's references, all of which both lanes are given, and nothing more.
     /// </summary>
-    private static bool AnswersOnTheQuickLane(string method) => method
-        is "textDocument/completion"
-        or "textDocument/hover"
-        or "textDocument/signatureHelp"
-        or "textDocument/canonicalCase"
-        or "textDocument/smartEnter"
-        or "textDocument/loopSync"
-        // Read the seeded modules and the live text through the dispatcher's own symbol index,
-        // not the analysis worker's. On the first process they waited out a whole-module
-        // diagnostics pass, which is fifteen seconds at VBA's ceiling, and the host gave up
-        // after eight (2026-12-06).
-        or "textDocument/definition"
-        or "textDocument/references"
-        or "textDocument/outline"
-        or "workspace/search"
-        or "powerQuery/analyze"
-        or "powerQuery/format";
+    private static bool AnswersOnTheQuickLane(string method) =>
+        method is "textDocument/completion"
+            or "textDocument/hover"
+            or "textDocument/signatureHelp"
+            or "textDocument/canonicalCase"
+            or "textDocument/smartEnter"
+            or "textDocument/loopSync"
+            // Read the seeded modules and the live text through the dispatcher's own symbol index,
+            // not the analysis worker's. On the first process they waited out a whole-module
+            // diagnostics pass, which is fifteen seconds at VBA's ceiling, and the host gave up
+            // after eight (2026-12-06).
+            or "textDocument/definition"
+            or "textDocument/references"
+            or "textDocument/outline"
+            or "workspace/search"
+            or "powerQuery/analyze"
+            or "powerQuery/format";
 
     /// <summary>
     /// What both lanes must be told, because it sets what the quick lane's answers are read
     /// from: a project's modules and references, a project going away, and (as a notification,
     /// see <see cref="NotifyDidChange"/>) a module's live text.
     /// </summary>
-    private static bool ChangesWhatBothLanesHold(string method) => method
-        is "project/open"
-        or "project/close"
-        or "workspace/setLocale";
+    private static bool ChangesWhatBothLanesHold(string method) =>
+        method is "project/open" or "project/close" or "workspace/setLocale";
 
     /// <summary>The second process, while it is there to be used.</summary>
     private EngineClient? QuickLane()
     {
         var quick = _quick;
+
         if (quick is null)
         {
             return null;
@@ -1293,18 +1376,25 @@ internal sealed class EngineClient : IAsyncDisposable
             return;
         }
 
-        Log.Warn($"engine: the quick lane is retired ({why}); hover and completions will wait their turn behind analysis");
-        _ = Task.Run(async () =>
-        {
-            try
+        Log.Warn(
+            $"engine: the quick lane is retired ({why}); hover and completions will wait their turn behind analysis"
+        );
+        _ = Task.Run(
+            async () =>
             {
-                await quick.DisposeAsync().ConfigureAwait(false);
+                try
+                {
+                    await quick
+                        .DisposeAsync()
+                        .ConfigureAwait(false);
+                }
+
+                catch (Exception)
+                {
+                    // Its job object ends the process when this one goes.
+                }
             }
-            catch (Exception)
-            {
-                // Its job object ends the process when this one goes.
-            }
-        });
+        );
     }
 
     /// <summary>
@@ -1329,6 +1419,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 // A refusal answers null and a failed notification answers false: both "no".
                 return await call.ConfigureAwait(false) is { } answer && answer is not false;
             }
+
             catch (Exception)
             {
                 return false;
@@ -1366,16 +1457,14 @@ internal sealed class EngineClient : IAsyncDisposable
         "textDocument/definition" => CallKind.Interactive,
         "textDocument/references" => CallKind.Interactive,
         "workspace/search" => CallKind.Interactive,
-
         "textDocument/diagnostics" => CallKind.Background,
         "textDocument/semanticTokens" => CallKind.Background,
         "textDocument/outline" => CallKind.Background,
         "powerQuery/format" => CallKind.Interactive,
         "powerQuery/analyze" => CallKind.Background,
-
         // Everything else - initialize, project/open, project/close, debug/liveSource, the
         // renames, workspace/search, the knowledge routes, shutdown - keeps its place.
-        _ => CallKind.Barrier,
+        _ => CallKind.Barrier
     };
 
     /// <summary>
@@ -1384,7 +1473,11 @@ internal sealed class EngineClient : IAsyncDisposable
     /// </summary>
     /// <param name="kind">The gate's reading of this call, when it is not the method's own.</param>
     private Task<JsonElement?> CallAsync(
-        string method, Dictionary<string, object> parameters, CancellationToken cancellation, CallKind? kind = null)
+        string method,
+        Dictionary<string, object> parameters,
+        CancellationToken cancellation,
+        CallKind? kind = null
+    )
     {
         if (QuickLane() is not { } quick)
         {
@@ -1393,9 +1486,11 @@ internal sealed class EngineClient : IAsyncDisposable
 
         // Background CodeLens reference counts stay on the main lane so they never head-of-line
         // block interactive hovers or completions on the quick lane.
-        if (AnswersOnTheQuickLane(method)
+        if (
+            AnswersOnTheQuickLane(method)
             && !(string.Equals(method, "textDocument/references", StringComparison.Ordinal)
-                && kind == CallKind.Background))
+                && kind == CallKind.Background)
+        )
         {
             return quick.SendAsync(method, parameters, cancellation, kind);
         }
@@ -1408,10 +1503,12 @@ internal sealed class EngineClient : IAsyncDisposable
         // Each takes its place in its own queue before it first waits, so under the lock the two
         // places are taken together. Serialize `parameters` once and share the JSON across both
         // lanes so multi-megabyte `project/open` payloads are never serialized twice.
-        var sharedParams = new Lazy<Task<string>>(() =>
-            Task.Run(() => JsonSerializer.Serialize(parameters, EngineJsonContext.Default.DictionaryStringObject)));
+        var sharedParams = new Lazy<Task<string>>(
+            () => Task.Run(() => JsonSerializer.Serialize(parameters, EngineJsonContext.Default.DictionaryStringObject))
+        );
         Task<JsonElement?> answer;
         Task<JsonElement?> mirrored;
+
         lock (_sameOrder)
         {
             answer = SendAsync(method, parameters, cancellation, offloadWork: true, sharedParams: sharedParams);
@@ -1428,7 +1525,8 @@ internal sealed class EngineClient : IAsyncDisposable
         CancellationToken cancellation,
         CallKind? kind = null,
         bool offloadWork = false,
-        Lazy<Task<string>>? sharedParams = null)
+        Lazy<Task<string>>? sharedParams = null
+    )
     {
         var writer = _writer;
         var reader = _reader;
@@ -1445,7 +1543,7 @@ internal sealed class EngineClient : IAsyncDisposable
             ["jsonrpc"] = "2.0",
             ["id"] = id,
             ["method"] = method,
-            ["params"] = parameters,
+            ["params"] = parameters
         };
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -1457,7 +1555,9 @@ internal sealed class EngineClient : IAsyncDisposable
         // every keystroke's completion request behind it, and one combined figure reports that
         // as slow completions. See EngineCounters.
         var queued = System.Diagnostics.Stopwatch.StartNew();
-        await _oneCall.EnterAsync(kind ?? KindOf(method), deadline.Token).ConfigureAwait(false);
+        await _oneCall
+            .EnterAsync(kind ?? KindOf(method), deadline.Token)
+            .ConfigureAwait(false);
         queued.Stop();
         var refused = false;
 
@@ -1478,17 +1578,26 @@ internal sealed class EngineClient : IAsyncDisposable
             }
 
             string line;
+
             if (sharedParams is not null)
             {
-                var paramsJson = await sharedParams.Value.WaitAsync(deadline.Token).ConfigureAwait(false);
-                line = $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{JsonEncodedText.Encode(method)}\",\"params\":{paramsJson}}}";
+                var paramsJson = await sharedParams.Value
+                    .WaitAsync(deadline.Token)
+                    .ConfigureAwait(false);
+                line =
+                    $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{JsonEncodedText.Encode(method)}\",\"params\":{paramsJson}}}";
             }
+
             else if (offloadWork)
             {
-                line = await Task.Run(
-                    () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject),
-                    deadline.Token).ConfigureAwait(false);
+                line = await Task
+                    .Run(
+                        () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject),
+                        deadline.Token
+                    )
+                    .ConfigureAwait(false);
             }
+
             else
             {
                 line = JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject);
@@ -1500,12 +1609,16 @@ internal sealed class EngineClient : IAsyncDisposable
             deadline.Token.ThrowIfCancellationRequested();
 
             var wrote = false;
+
             try
             {
                 using var writeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                await writer.WriteLineAsync(line.AsMemory(), writeDeadline.Token).ConfigureAwait(false);
+                await writer
+                    .WriteLineAsync(line.AsMemory(), writeDeadline.Token)
+                    .ConfigureAwait(false);
                 wrote = true;
             }
+
             catch
             {
                 if (!wrote)
@@ -1542,17 +1655,22 @@ internal sealed class EngineClient : IAsyncDisposable
             using var pipeDeadline = method == "shutdown"
                 ? CancellationTokenSource.CreateLinkedTokenSource(cancellation)
                 : new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
             if (method == "shutdown")
             {
                 pipeDeadline.CancelAfter(TimeSpan.FromSeconds(30));
             }
+
             JsonDocument? document = null;
 
             try
             {
                 while (document is null)
                 {
-                    var response = await reader.ReadLineAsync(pipeDeadline.Token).ConfigureAwait(false);
+                    var response = await reader
+                        .ReadLineAsync(pipeDeadline.Token)
+                        .ConfigureAwait(false);
+
                     if (response is null)
                     {
                         throw new IOException("The engine closed the connection.");
@@ -1562,8 +1680,8 @@ internal sealed class EngineClient : IAsyncDisposable
                     var answered = candidate.RootElement.TryGetProperty("id", out var answeredId)
                         && answeredId.ValueKind == JsonValueKind.Number
                         && answeredId.TryGetInt32(out var number)
-                            ? number
-                            : (int?)null;
+                        ? number
+                        : (int?)null;
 
                     if (answered == id || (answered is null && candidate.RootElement.TryGetProperty("error", out _)))
                     {
@@ -1571,22 +1689,35 @@ internal sealed class EngineClient : IAsyncDisposable
                         continue;
                     }
 
-                    var notificationMethod = answered is null && candidate.RootElement.TryGetProperty("method", out var m)
+                    var notificationMethod = answered is null
+                        && candidate.RootElement.TryGetProperty("method", out var m)
                         ? m.GetString()
                         : null;
                     candidate.Dispose();
+
                     if (answered is null)
                     {
-                        Log.Verbose($"engine: ignoring id-less message ({notificationMethod ?? "notification"}) while waiting for {id} ({method})");
+                        Log.Verbose(
+                            $"engine: ignoring id-less message ({notificationMethod ?? "notification"}) while waiting for {id} ({method})"
+                        );
                     }
+
                     else
                     {
-                        Log.Warn($"engine: an answer to request {answered} arrived while waiting for {id} ({method}); "
-                                 + "it belonged to a call that gave up, and was dropped rather than read as this one's");
+                        Log.Warn(
+                            $"engine: an answer to request {answered} arrived while waiting for {id} ({method}); "
+                                + "it belonged to a call that gave up, and was dropped rather than read as this one's"
+                        );
                     }
                 }
             }
-            catch (Exception ex) when (ex is OperationCanceledException or IOException or JsonException or InvalidOperationException)
+
+            catch (Exception ex) when (
+                ex is OperationCanceledException
+                    or IOException
+                    or JsonException
+                    or InvalidOperationException
+            )
             {
                 // A timed-out, closed, or malformed read leaves the pipe framing unknown (or the
                 // child process wedged), so flip IsRunning to false and let AnalysisService restart it.
@@ -1607,6 +1738,7 @@ internal sealed class EngineClient : IAsyncDisposable
                 return document.RootElement.TryGetProperty("result", out var result) ? result.Clone() : null;
             }
         }
+
         finally
         {
             _oneCall.Leave();
@@ -1617,44 +1749,55 @@ internal sealed class EngineClient : IAsyncDisposable
 
             if (served.ElapsedMilliseconds >= SlowAnswerMs)
             {
-                Log.Warn($"engine: {method} took {served.ElapsedMilliseconds}ms to answer"
-                         + (cancellation.IsCancellationRequested
-                             ? ", and whoever asked had already given up on it"
-                             : string.Empty));
+                Log.Warn(
+                    $"engine: {method} took {served.ElapsedMilliseconds}ms to answer"
+                        + (cancellation.IsCancellationRequested
+                            ? ", and whoever asked had already given up on it"
+                            : string.Empty)
+                );
             }
+
             // The quick lane's copy of a seed or a close is counted under its own name, so the
             // method's own row still reads one call per call.
             Diagnostics.EngineCounters.Record(
                 _isQuickLane && !AnswersOnTheQuickLane(method) ? $"{method} (quick lane)" : method,
                 queued.ElapsedMilliseconds,
                 served.ElapsedMilliseconds,
-                refused);
+                refused
+            );
         }
     }
 
     public async ValueTask DisposeAsync()
     {
         var quickTask = Interlocked.Exchange(ref _quick, null) is { } quickLane
-            ? quickLane.DisposeAsync().AsTask()
+            ? quickLane
+                .DisposeAsync()
+                .AsTask()
             : Task.CompletedTask;
 
-        var mainShutdown = Task.Run(async () =>
-        {
-            try
+        var mainShutdown = Task.Run(
+            async () =>
             {
-                if (IsRunning)
+                try
                 {
-                    using var quick = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
-                    await CallAsync("shutdown", new Dictionary<string, object>(), quick.Token).ConfigureAwait(false);
+                    if (IsRunning)
+                    {
+                        using var quick = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+                        await CallAsync("shutdown", [], quick.Token).ConfigureAwait(false);
+                    }
+                }
+
+                catch (Exception)
+                {
+                    // Shutting down politely is a courtesy. The job object below is the guarantee.
                 }
             }
-            catch (Exception)
-            {
-                // Shutting down politely is a courtesy. The job object below is the guarantee.
-            }
-        });
+        );
 
-        await Task.WhenAll(quickTask, mainShutdown).ConfigureAwait(false);
+        await Task
+            .WhenAll(quickTask, mainShutdown)
+            .ConfigureAwait(false);
 
         _disposed = true;
 
@@ -1671,14 +1814,32 @@ internal sealed class EngineClient : IAsyncDisposable
                 process.Kill(entireProcessTree: true);
             }
         }
+
         catch (Exception)
         {
             // Already gone.
         }
 
-        try { writer?.Dispose(); } catch (Exception) { }
-        try { reader?.Dispose(); } catch (Exception) { }
-        try { pipe?.Dispose(); } catch (Exception) { }
+        try
+        {
+            writer?.Dispose();
+        }
+
+        catch (Exception) { }
+
+        try
+        {
+            reader?.Dispose();
+        }
+
+        catch (Exception) { }
+
+        try
+        {
+            pipe?.Dispose();
+        }
+
+        catch (Exception) { }
 
         process?.Dispose();
         job?.Dispose();

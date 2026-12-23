@@ -22,10 +22,13 @@ public static partial class EventHandlers
     {
         var target = $"{objectName}_{eventName}";
         var lines = Lines(source);
+
         for (var i = 0; i < lines.Length; i++)
         {
-            if (SubDeclaration().Match(lines[i]) is { Success: true } match
-                && string.Equals(match.Groups["name"].Value, target, StringComparison.OrdinalIgnoreCase))
+            if (
+                SubDeclaration().Match(lines[i]) is { Success: true } match
+                && string.Equals(match.Groups["name"].Value, target, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return i;
             }
@@ -41,23 +44,34 @@ public static partial class EventHandlers
     /// procedure. The caller has checked that the handler is not there.
     /// </summary>
     public static (string Text, int Header) Place(
-        string source, string objectName, string eventName, string parameters, IReadOnlySet<string> handlers)
+        string source,
+        string objectName,
+        string eventName,
+        string parameters,
+        IReadOnlySet<string> handlers
+    )
     {
         var name = $"{objectName}_{eventName}";
-        var stub = new[] { $"Private Sub {name}({parameters})", string.Empty, "End Sub" };
-        var eol = source.Contains("\r\n", StringComparison.Ordinal) || !source.Contains('\n')
-            ? "\r\n"
-            : "\n";
+        var stub = new[]
+        {
+            $"Private Sub {name}({parameters})",
+            string.Empty,
+            "End Sub"
+        };
+        var eol = source.Contains("\r\n", StringComparison.Ordinal) || !source.Contains('\n') ? "\r\n" : "\n";
         var lines = Lines(source);
-        var next = Array.FindIndex(lines, line =>
-            SubDeclaration().Match(line) is { Success: true } match
-            && match.Groups["name"].Value is var existing
-            && handlers.Contains(existing)
-            && string.Compare(existing, name, StringComparison.InvariantCultureIgnoreCase) > 0);
+        var next = Array.FindIndex(
+            lines,
+            line => SubDeclaration().Match(line) is { Success: true } match
+                && match.Groups["name"].Value is var existing
+                && handlers.Contains(existing)
+                && string.Compare(existing, name, StringComparison.InvariantCultureIgnoreCase) > 0
+        );
 
         if (next < 0)
         {
             var trimmedCount = lines.Length;
+
             while (trimmedCount > 0 && lines[trimmedCount - 1].Length == 0)
             {
                 trimmedCount--;
@@ -76,31 +90,46 @@ public static partial class EventHandlers
         // module-level annotations (such as '@Folder or '@ModuleDescription) which must remain in
         // the declarations section above the first procedure.
         var at = next;
-        while (at > 0 && (lines[at - 1].Trim().Length == 0 || (DeclarationSyntax.IsCommentLine(lines[at - 1]) && !IsModuleAnnotation(lines[at - 1]))))
+
+        while (
+            at > 0
+            && (lines[at - 1].Trim().Length == 0
+                || (DeclarationSyntax.IsCommentLine(lines[at - 1]) && !IsModuleAnnotation(lines[at - 1])))
+        )
         {
             at--;
         }
+
         while (at < next && lines[at].Trim().Length == 0)
         {
             at++;
         }
 
-        var placed = lines.Take(at).Concat(stub).Append(string.Empty).Concat(lines.Skip(at));
+        var placed = lines
+            .Take(at)
+            .Concat(stub)
+            .Append(string.Empty)
+            .Concat(lines.Skip(at));
         return (string.Join(eol, placed), at + 1);
     }
 
     [GeneratedRegex(
         @"^\s*'\s*@(?:Folder|PredeclaredId|Exposed|ModuleDescription|TestModule|IgnoreModule)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     private static partial Regex ModuleAnnotation();
 
     [GeneratedRegex(
         @"^\s*(?:(?:Public|Private|Friend)\s+(?:Static\s+)?|Static\s+(?:(?:Public|Private|Friend)\s+)?)?Sub\s+(?<name>\w+)\s*\(",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     private static partial Regex SubDeclaration();
 
     private static bool IsModuleAnnotation(string line) => ModuleAnnotation().IsMatch(line);
 
     private static string[] Lines(string source) =>
-        source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        source
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n');
 }

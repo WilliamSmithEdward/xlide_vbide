@@ -22,12 +22,18 @@ try {
 
   assert.equal(settings.normalizeEditorFontFamily(""), "");
   assert.equal(settings.normalizeEditorFontFamily("  BIZ UDGothic  "), "BIZ UDGothic");
-  assert.equal(settings.normalizeEditorFontFamily("Consolas\"; color: red; /*"), "Consolas color: red /*");
+  assert.equal(
+    settings.normalizeEditorFontFamily('Consolas"; color: red; /*'),
+    "Consolas color: red /*",
+  );
   assert.equal(settings.normalizeEditorFontFamily("A".repeat(200)).length, 128);
   assert.equal(settings.normalizeEditorFontFamily(42), "");
   console.log("ok   normalizeEditorFontFamily trims, clamps, and strips CSS delimiters");
 
-  assert.equal(settings.editorFontFamilyCss({ editorFontFamily: "" }), settings.DEFAULT_EDITOR_FONT_FAMILY);
+  assert.equal(
+    settings.editorFontFamilyCss({ editorFontFamily: "" }),
+    settings.DEFAULT_EDITOR_FONT_FAMILY,
+  );
   assert.equal(
     settings.editorFontFamilyCss({ editorFontFamily: "BIZ UDGothic" }),
     `"BIZ UDGothic", ${settings.DEFAULT_EDITOR_FONT_FAMILY}`,
@@ -48,18 +54,30 @@ try {
   });
   stop();
   assert.equal(observed.editorFontFamily, "JetBrains Mono");
-  assert.deepEqual(observed.installedMonospaceFonts, ["BIZ UDGothic", "Consolas", "JetBrains Mono"]);
-  console.log("ok   applySettings normalizes editorFontFamily and deduplicates installedMonospaceFonts");
-
-  assert.deepEqual(
-    settings.normalizePinnedCommands(["  save ", "compile", "save", "", "bad id"]),
-    ["save", "compile"],
+  assert.deepEqual(observed.installedMonospaceFonts, [
+    "BIZ UDGothic",
+    "Consolas",
+    "JetBrains Mono",
+  ]);
+  console.log(
+    "ok   applySettings normalizes editorFontFamily and deduplicates installedMonospaceFonts",
   );
+
+  assert.deepEqual(settings.normalizePinnedCommands(["  save ", "compile", "save", "", "bad id"]), [
+    "save",
+    "compile",
+  ]);
   assert.deepEqual(
-    settings.normalizeKeybindings({ "  compile ": "Ctrl+Shift+B\n", "save": "", "bad key": "Ctrl+X" }),
+    settings.normalizeKeybindings({
+      "  compile ": "Ctrl+Shift+B\n",
+      save: "",
+      "bad key": "Ctrl+X",
+    }),
     { compile: "Ctrl+Shift+B", save: "" },
   );
-  console.log("ok   normalizePinnedCommands and normalizeKeybindings preserve order and sanitize inputs");
+  console.log(
+    "ok   normalizePinnedCommands and normalizeKeybindings preserve order and sanitize inputs",
+  );
 
   settings.applySettings({ indentGuideStyle: "dashed" });
   assert.equal(settings.currentSettings().indentGuideStyle, "dashed");
@@ -71,15 +89,25 @@ try {
   assert.equal(settings.currentSettings().indentGuideStyle, "solid");
   console.log("ok   applySettings normalizes indentGuideStyle across solid/dashed/dotted/off");
 
-  settings.applySettings({ explorerHideProblemBadges: true, editorHideTabProblemBadges: true, explorerPinPersonalToBottom: true });
+  settings.applySettings({
+    explorerHideProblemBadges: true,
+    editorHideTabProblemBadges: true,
+    explorerPinPersonalToBottom: true,
+  });
   assert.equal(settings.currentSettings().explorerHideProblemBadges, true);
   assert.equal(settings.currentSettings().editorHideTabProblemBadges, true);
   assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
-  settings.applySettings({ explorerHideProblemBadges: false, editorHideTabProblemBadges: false, explorerPinPersonalToBottom: false });
+  settings.applySettings({
+    explorerHideProblemBadges: false,
+    editorHideTabProblemBadges: false,
+    explorerPinPersonalToBottom: false,
+  });
   assert.equal(settings.currentSettings().explorerHideProblemBadges, false);
   assert.equal(settings.currentSettings().editorHideTabProblemBadges, false);
   assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
-  console.log("ok   applySettings toggles explorerHideProblemBadges, editorHideTabProblemBadges, and explorerPinPersonalToBottom (#470)");
+  console.log(
+    "ok   applySettings toggles explorerHideProblemBadges, editorHideTabProblemBadges, and explorerPinPersonalToBottom (#470)",
+  );
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

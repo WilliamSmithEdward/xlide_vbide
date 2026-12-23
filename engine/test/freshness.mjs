@@ -75,30 +75,36 @@ const oneParameterOtherBody = [
     '',
 ].join('\r\n');
 
-const seed = (calleeSource, generation) => call('project/open', {
-    projectId: PROJECT,
-    generation,
-    modules: [
-        { moduleName: 'Callee', source: calleeSource, type: 'standard' },
-        { moduleName: 'Caller', source: CALLER, type: 'standard' },
-    ],
-});
+const seed = (calleeSource, generation) =>
+    call('project/open', {
+        projectId: PROJECT,
+        generation,
+        modules: [
+            { moduleName: 'Callee', source: calleeSource, type: 'standard' },
+            { moduleName: 'Caller', source: CALLER, type: 'standard' },
+        ],
+    });
 
-const askCaller = (generation) => call('textDocument/diagnostics', {
-    projectId: PROJECT,
-    generation,
-    documentKey: `${PROJECT}\0caller`,
-    moduleName: 'Caller',
-    moduleType: 'standard',
-    source: CALLER,
-});
+const askCaller = (generation) =>
+    call('textDocument/diagnostics', {
+        projectId: PROJECT,
+        generation,
+        documentKey: `${PROJECT}\0caller`,
+        moduleName: 'Caller',
+        moduleType: 'standard',
+        source: CALLER,
+    });
 
 await call('initialize', {});
 
 await seed(oneParameter, 1);
 const clean = await askCaller(1);
 check('the caller is clean while Add takes one argument', () => {
-    assert.equal(clean.diagnostics.length, 0, `got ${JSON.stringify(clean.diagnostics.map((d) => d.code))}`);
+    assert.equal(
+        clean.diagnostics.length,
+        0,
+        `got ${JSON.stringify(clean.diagnostics.map((d) => d.code))}`,
+    );
 });
 
 // Asked twice at the same generation: this is the memo hit, and it must not change the answer.
@@ -115,20 +121,29 @@ check('the caller reports the call once Add takes two, with its own text untouch
         1,
         broken.diagnostics.length === 0
             ? 'no finding: the memo served the answer from before the signature changed'
-            : JSON.stringify(broken.diagnostics.map((d) => d.code)));
+            : JSON.stringify(broken.diagnostics.map((d) => d.code)),
+    );
     assert.equal(broken.diagnostics[0].code, 'argument-count');
 });
 
 await seed(oneParameter, 3);
 const healed = await askCaller(3);
 check('and it clears when Add goes back to one', () => {
-    assert.equal(healed.diagnostics.length, 0, `got ${JSON.stringify(healed.diagnostics.map((d) => d.code))}`);
+    assert.equal(
+        healed.diagnostics.length,
+        0,
+        `got ${JSON.stringify(healed.diagnostics.map((d) => d.code))}`,
+    );
 });
 
 await seed(oneParameterOtherBody, 4);
 const stillClean = await askCaller(4);
-check('a change to Add\'s BODY alone leaves the caller clean', () => {
-    assert.equal(stillClean.diagnostics.length, 0, `got ${JSON.stringify(stillClean.diagnostics.map((d) => d.code))}`);
+check("a change to Add's BODY alone leaves the caller clean", () => {
+    assert.equal(
+        stillClean.diagnostics.length,
+        0,
+        `got ${JSON.stringify(stillClean.diagnostics.map((d) => d.code))}`,
+    );
 });
 
 /*
@@ -155,15 +170,16 @@ const HALF_TYPED = [
 
 const caretAtOpenParen = HALF_TYPED.indexOf('Add(') + 'Add('.length;
 
-const askTyping = (caretOffset) => call('textDocument/diagnostics', {
-    projectId: PROJECT,
-    generation: 5,
-    documentKey: `${PROJECT} typing`,
-    moduleName: 'Typing',
-    moduleType: 'standard',
-    source: HALF_TYPED,
-    ...(caretOffset === null ? {} : { activeIncompleteExpressionOffset: caretOffset }),
-});
+const askTyping = (caretOffset) =>
+    call('textDocument/diagnostics', {
+        projectId: PROJECT,
+        generation: 5,
+        documentKey: `${PROJECT} typing`,
+        moduleName: 'Typing',
+        moduleType: 'standard',
+        source: HALF_TYPED,
+        ...(caretOffset === null ? {} : { activeIncompleteExpressionOffset: caretOffset }),
+    });
 
 await call('project/open', {
     projectId: PROJECT,
@@ -182,7 +198,8 @@ check('a request with no caret reuses the answer computed with one', () => {
     assert.deepEqual(
         afterTyping.diagnostics,
         whileTyping.diagnostics,
-        'the pass computed its own answer instead of taking the live one');
+        'the pass computed its own answer instead of taking the live one',
+    );
 });
 
 // And the other direction: the caret request must not be served the answer that has no
@@ -193,8 +210,9 @@ const caretAfter = await askTyping(caretAtOpenParen);
 check('a request with a caret is not served an answer computed without one', () => {
     assert.ok(
         caretAfter.diagnostics.length <= noCaretFirst.diagnostics.length,
-        `caret request got ${caretAfter.diagnostics.length} findings against `
-        + `${noCaretFirst.diagnostics.length} without a caret; suppression was lost`);
+        `caret request got ${caretAfter.diagnostics.length} findings against ` +
+            `${noCaretFirst.diagnostics.length} without a caret; suppression was lost`,
+    );
 });
 
 /*
@@ -213,19 +231,14 @@ check('a request with a caret is not served an answer computed without one', () 
  *
  * The memo is cleared on closeProject and on nothing else, so a reseed alone never cleared it.
  */
-const LONELY = [
-    'Option Explicit',
-    '',
-    'Public Sub Only()',
-    'End Sub',
-    '',
-].join('\r\n');
+const LONELY = ['Option Explicit', '', 'Public Sub Only()', 'End Sub', ''].join('\r\n');
 
-const seedLonely = (moduleName) => call('project/open', {
-    projectId: 'renamememo.xlsm',
-    generation: 9,
-    modules: [{ moduleName, source: LONELY, type: 'standard' }],
-});
+const seedLonely = (moduleName) =>
+    call('project/open', {
+        projectId: 'renamememo.xlsm',
+        generation: 9,
+        modules: [{ moduleName, source: LONELY, type: 'standard' }],
+    });
 
 await seedLonely('Lonely');
 
@@ -252,7 +265,8 @@ check('and renamed AGAIN, with no edit in between', () => {
     assert.equal(
         secondRename.refused,
         undefined,
-        `refused: ${secondRename.refused}. The assembly is a rename behind the seed.`);
+        `refused: ${secondRename.refused}. The assembly is a rename behind the seed.`,
+    );
 });
 
 // A stale-generation diagnostics request must return ProjectNotSeeded (-32000) instead of a

@@ -1,25 +1,35 @@
 {
-  "name": "xlide-engine",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Language engine sidecar. Serves VBA analysis over a named pipe.",
-  "license": "MIT",
-  "type": "module",
-  "scripts": {
-    "check-types": "node check-types.mjs",
-    "build": "node build.mjs",
-    "package": "node build.mjs --package",
-    "test": "node test/smoke.mjs && node test/language.mjs && node test/forms.mjs && node test/access-forms.mjs && node test/code-objects.mjs && node test/live-mirror.mjs && node test/quick-lane.mjs && node test/form-unvouched.mjs && node test/class-predeclared.mjs && node test/live-attributes-and-usermemid.mjs && node test/declare-loop-variable.mjs && node test/referenced-projects.mjs && node test/positions.mjs && node test/freshness.mjs && node test/pass-cost.mjs && node test/edit-reuse.mjs && node test/index-reuse.mjs && node test/project-size.mjs && node test/search.mjs && node test/knowledge.mjs && node test/powerquery.mjs && node test/module-casing.mjs && node test/extract-method.mjs && node test/implement-interface.mjs && node test/encapsulate-field.mjs && node test/extract-variable.mjs && node test/inline-variable.mjs && node test/move-to-module.mjs && node test/conditional-constants.mjs && node test/introduce-parameter.mjs && node test/project-references.mjs && node test/referenced-typelibs.mjs && node test/refactorings.mjs && node test/fix-dry-run.mjs && node test/value-completion.mjs && node test/localization.mjs",
-    "test:forms": "node test/forms.mjs",
-    "test:knowledge": "node test/knowledge.mjs",
-    "test:freshness": "node test/freshness.mjs",
-    "test:positions": "node test/positions.mjs",
-    "test:language": "node test/language.mjs"
-  },
-  "devDependencies": {
-    "@types/node": "22.20.8",
-    "esbuild": "0.28.2",
-    "postject": "1.0.0-alpha.6",
-    "typescript": "5.9.3"
-  }
+    "name": "xlide-engine",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Language engine sidecar. Serves VBA analysis over a named pipe.",
+    "license": "MIT",
+    "type": "module",
+    "scripts": {
+        "check-types": "node check-types.mjs",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "build": "node build.mjs",
+        "package": "node build.mjs --package",
+        "test": "node test/smoke.mjs && node test/language.mjs && node test/forms.mjs && node test/access-forms.mjs && node test/code-objects.mjs && node test/live-mirror.mjs && node test/quick-lane.mjs && node test/form-unvouched.mjs && node test/class-predeclared.mjs && node test/live-attributes-and-usermemid.mjs && node test/declare-loop-variable.mjs && node test/referenced-projects.mjs && node test/positions.mjs && node test/freshness.mjs && node test/pass-cost.mjs && node test/edit-reuse.mjs && node test/index-reuse.mjs && node test/project-size.mjs && node test/search.mjs && node test/knowledge.mjs && node test/powerquery.mjs && node test/module-casing.mjs && node test/extract-method.mjs && node test/implement-interface.mjs && node test/encapsulate-field.mjs && node test/extract-variable.mjs && node test/inline-variable.mjs && node test/move-to-module.mjs && node test/conditional-constants.mjs && node test/introduce-parameter.mjs && node test/project-references.mjs && node test/referenced-typelibs.mjs && node test/refactorings.mjs && node test/fix-dry-run.mjs && node test/value-completion.mjs && node test/localization.mjs",
+        "test:forms": "node test/forms.mjs",
+        "test:knowledge": "node test/knowledge.mjs",
+        "test:freshness": "node test/freshness.mjs",
+        "test:positions": "node test/positions.mjs",
+        "test:language": "node test/language.mjs"
+    },
+    "devDependencies": {
+        "@eslint/js": "10.0.1",
+        "@types/node": "22.20.8",
+        "esbuild": "0.28.2",
+        "eslint": "10.17.0",
+        "eslint-config-prettier": "10.2.0",
+        "globals": "17.15.1",
+        "postject": "1.0.0-alpha.6",
+        "prettier": "3.10.3",
+        "typescript": "5.9.3",
+        "typescript-eslint": "8.77.0"
+    }
 }

@@ -29,20 +29,15 @@ internal sealed partial class InsideDoor : IDispatch
 {
     private const int RequestDispId = 1;
     private const int GuideDispId = 2;
-
     private readonly Func<string, string, string> _answer;
 
     /// <param name="answer">(route-with-query, body) to the reply JSON. Policy included: the
     /// session decides what an inside caller may reach, not this object.</param>
-    public InsideDoor(Func<string, string, string> answer)
-    {
-        _answer = answer;
-    }
+    public InsideDoor(Func<string, string, string> answer) => _answer = answer;
 
     public int GetTypeInfoCount(out uint count) => Dispatch.NoTypeInfoCount(out count);
 
-    public int GetTypeInfo(uint typeInfoIndex, uint lcid, out nint typeInfo) =>
-        Dispatch.NoTypeInfo(out typeInfo);
+    public int GetTypeInfo(uint typeInfoIndex, uint lcid, out nint typeInfo) => Dispatch.NoTypeInfo(out typeInfo);
 
     public int GetIDsOfNames(in Guid riid, nint names, uint nameCount, uint lcid, nint dispIds) =>
         // Case-insensitive, unlike the extensibility interface: the callers here are people
@@ -51,7 +46,7 @@ internal sealed partial class InsideDoor : IDispatch
         {
             "REQUEST" => RequestDispId,
             "GUIDE" => GuideDispId,
-            _ => DispId.Unknown,
+            _ => DispId.Unknown
         });
 
     public unsafe int Invoke(
@@ -62,7 +57,8 @@ internal sealed partial class InsideDoor : IDispatch
         nint dispParams,
         nint result,
         nint exceptionInfo,
-        nint argumentError)
+        nint argumentError
+    )
     {
         if (dispParams == 0)
         {
@@ -87,21 +83,23 @@ internal sealed partial class InsideDoor : IDispatch
             arguments is null || indexFromLeft >= count ? null : &arguments[count - 1 - indexFromLeft];
 
         string answer;
+
         switch (dispIdMember)
         {
             case RequestDispId when count >= 1:
-            {
-                var target = StringOf(Argument(0));
-                if (target is null)
                 {
-                    answer = """{"error":"Request takes a route string, e.g. Request(\"agent\")"}""";
+                    var target = StringOf(Argument(0));
+
+                    if (target is null)
+                    {
+                        answer = """{"error":"Request takes a route string, e.g. Request(\"agent\")"}""";
+                        break;
+                    }
+
+                    var body = count >= 2 ? StringOf(Argument(1)) ?? string.Empty : string.Empty;
+                    answer = Answer(target, body);
                     break;
                 }
-
-                var body = count >= 2 ? StringOf(Argument(1)) ?? string.Empty : string.Empty;
-                answer = Answer(target, body);
-                break;
-            }
 
             case GuideDispId:
                 // The property spelling of "introduce yourself": the same reply `agent` serves.
@@ -131,6 +129,7 @@ internal sealed partial class InsideDoor : IDispatch
         {
             return _answer(target, body);
         }
+
         catch (Exception ex)
         {
             return $$"""{"error":"the door failed: {{ex.GetType().Name}}"}""";

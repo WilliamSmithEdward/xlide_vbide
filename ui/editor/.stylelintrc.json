@@ -1,0 +1,11 @@
+{
+  "extends": ["stylelint-config-standard"],
+  "ignoreFiles": ["dist/**", "node_modules/**", "vendor/**", "**/*.sf.css"],
+  "rules": {
+    "custom-property-pattern": null,
+    "selector-class-pattern": null,
+    "color-hex-length": null,
+    "comment-empty-line-before": null,
+    "no-descending-specificity": null
+  }
+}

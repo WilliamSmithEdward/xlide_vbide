@@ -37,7 +37,6 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
     private ShutdownWatchdog? _watchdog;
     private int _watchdogTicks;
     private int _watchdogEnabledTicks;
-
 #if DEBUG
     /// <summary>
     /// The live add-in, so the Debug session route can drive the lifecycle the HOST drives.
@@ -48,7 +47,6 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
     /// </summary>
     internal static XlideAddIn? Current { get; private set; }
 #endif
-
     /// <summary>
     /// Releases the session if the host never called OnDisconnection. COM controls this object's
     /// lifetime, so the normal path is OnDisconnection and this is the safety net.
@@ -78,6 +76,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             // The pointers belong to the caller for the duration of the call, so take our own
             // references rather than assuming they outlive it.
             var editor = DispatchObject.AttachBorrowed(application);
+
             if (editor is null)
             {
                 Log.Error("OnConnection received an editor pointer that is not an automation object");
@@ -90,6 +89,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             ReleaseHostPointers();
             _application = application;
             Marshal.AddRef(application);
+
             if (addInInstance != 0)
             {
                 _addInInstance = addInInstance;
@@ -100,12 +100,14 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             {
                 _session = new AddInSession(editor, addIn);
             }
+
             catch
             {
                 editor.Dispose();
                 addIn?.Dispose();
                 throw;
             }
+
             _session.Start();
 
             // LOADED INTO A HOST THAT HAS ALREADY STARTED, which is the Add-In Manager's Loaded
@@ -119,16 +121,23 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
                 Log.Info("connected after the host's startup, so the session comes up now");
                 _session.HostStartupComplete();
             }
-
 #if DEBUG
             Current = this;
 #endif
             return HResult.Ok;
         }
+
         catch (Exception ex)
         {
             Log.Error("OnConnection failed", ex);
-            try { _session?.Dispose(); } catch { }
+
+            try
+            {
+                _session?.Dispose();
+            }
+
+            catch { }
+
             _session = null;
             ReleaseHostPointers();
 
@@ -146,6 +155,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             _session?.HostStartupComplete();
             return HResult.Ok;
         }
+
         catch (Exception ex)
         {
             Log.Error("OnStartupComplete failed", ex);
@@ -174,6 +184,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             _watchdog ??= ShutdownWatchdog.Create(OnWatchdogTick);
             return HResult.Ok;
         }
+
         catch (Exception ex)
         {
             Log.Error("OnBeginShutdown failed", ex);
@@ -201,6 +212,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             }
 
             var frame = CodePaneTracker.FindFrame();
+
             if (frame == 0)
             {
                 // No editor frame: the teardown is mid-flight, or the editor window is gone
@@ -214,8 +226,10 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
                 return;
             }
 
-            Log.Verbose($"watchdog: frame {frame:X}, visible {Win32.IsWindowVisible(frame)}, " +
-                        $"enabled {Win32.IsWindowEnabled(frame)}, ticks {_watchdogEnabledTicks}");
+            Log.Verbose(
+                $"watchdog: frame {frame:X}, visible {Win32.IsWindowVisible(frame)}, "
+                    + $"enabled {Win32.IsWindowEnabled(frame)}, ticks {_watchdogEnabledTicks}"
+            );
 
             // A standing frame is not yet the answer. The host asks about unsaved changes with
             // an app-modal dialog AFTER OnBeginShutdown, and a modal loop pumps timers, so a
@@ -252,6 +266,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             stopped?.Dispose();
 
             var editor = DispatchObject.AttachBorrowed(_application);
+
             if (editor is null)
             {
                 Log.Error("watchdog: the retained editor pointer no longer answers");
@@ -264,19 +279,29 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             {
                 _session = new AddInSession(editor, addIn);
             }
+
             catch
             {
                 editor.Dispose();
                 addIn?.Dispose();
                 throw;
             }
+
             _session.Start();
             _session.HostStartupComplete();
         }
+
         catch (Exception ex)
         {
             Log.Error("watchdog: revival failed", ex);
-            try { _session?.Dispose(); } catch { }
+
+            try
+            {
+                _session?.Dispose();
+            }
+
+            catch { }
+
             _session = null;
             RetireWatchdog();
         }
@@ -319,20 +344,19 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
 
             RetireWatchdog();
             ReleaseHostPointers();
-
 #if DEBUG
             Current = null;
 #endif
             Log.Info("disconnected cleanly");
             return HResult.Ok;
         }
+
         catch (Exception ex)
         {
             Log.Error("OnDisconnection failed", ex);
             return HResult.Ok;
         }
     }
-
 #if DEBUG
     /// <summary>
     /// Runs OnBeginShutdown WITHOUT a real process exit, which is the cancelled-shutdown path
@@ -348,7 +372,6 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
         OnBeginShutdown(0);
     }
 #endif
-
     private void ReleaseHostPointers()
     {
         if (_application != 0)
@@ -369,8 +392,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
 
     public int GetTypeInfoCount(out uint count) => Dispatch.NoTypeInfoCount(out count);
 
-    public int GetTypeInfo(uint typeInfoIndex, uint lcid, out nint typeInfo) =>
-        Dispatch.NoTypeInfo(out typeInfo);
+    public int GetTypeInfo(uint typeInfoIndex, uint lcid, out nint typeInfo) => Dispatch.NoTypeInfo(out typeInfo);
 
     public int GetIDsOfNames(in Guid riid, nint names, uint nameCount, uint lcid, nint dispIds) =>
         Dispatch.ResolveNames(names, nameCount, dispIds, DispIdForName);
@@ -383,7 +405,8 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
         nint dispParams,
         nint result,
         nint exceptionInfo,
-        nint argumentError)
+        nint argumentError
+    )
     {
         if (dispParams == 0)
         {
@@ -413,7 +436,8 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
                     InterfaceOf(Argument(0, count)),
                     (ExtConnectMode)Int32Of(Argument(1, count)),
                     InterfaceOf(Argument(2, count)),
-                    0);
+                    0
+                );
 
             case ExtensibilityDispId.OnDisconnection when count >= 1:
                 return OnDisconnection((ExtDisconnectMode)Int32Of(Argument(0, count)), 0);
@@ -439,7 +463,7 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
         "OnAddInsUpdate" => ExtensibilityDispId.OnAddInsUpdate,
         "OnStartupComplete" => ExtensibilityDispId.OnStartupComplete,
         "OnBeginShutdown" => ExtensibilityDispId.OnBeginShutdown,
-        _ => DispId.Unknown,
+        _ => DispId.Unknown
     };
 }
 

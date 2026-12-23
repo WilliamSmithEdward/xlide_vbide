@@ -11,7 +11,6 @@ internal static unsafe partial class Win32
 {
     /// <summary>A top-level window became the foreground window. Outside the object range.</summary>
     public const uint EventSystemForeground = 0x0003;
-
     public const uint EventObjectCreate = 0x8000;
     public const uint EventObjectDestroy = 0x8001;
     public const uint EventObjectShow = 0x8002;
@@ -33,7 +32,6 @@ internal static unsafe partial class Win32
     /// stability risk with no benefit: we already live on the thread whose events matter.
     /// </summary>
     public const uint WinEventOutOfContext = 0x0000;
-
     public const uint GaRoot = 2;
 
     [LibraryImport("user32.dll", SetLastError = true)]
@@ -44,7 +42,8 @@ internal static unsafe partial class Win32
         nint callback,
         uint processId,
         uint threadId,
-        uint flags);
+        uint flags
+    );
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -95,8 +94,14 @@ internal static unsafe partial class Win32
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
     private static partial nint SendMessageTimeout(
-        nint window, uint message, nuint wParam, nint lParam,
-        uint flags, uint timeoutMs, out nuint result);
+        nint window,
+        uint message,
+        nuint wParam,
+        nint lParam,
+        uint flags,
+        uint timeoutMs,
+        out nuint result
+    );
 
     /// <summary>
     /// Reads a window's text with a bounded timeout so a pool thread inspecting same-process
@@ -107,8 +112,19 @@ internal static unsafe partial class Win32
         const int capacity = 512;
         var buffer = stackalloc char[capacity];
         buffer[0] = '\0';
-        if (SendMessageTimeout(
-            window, WmGetText, capacity, (nint)buffer, SmtoBlock | SmtoAbortIfHung, timeoutMs, out var written) == 0)
+
+        if (
+            SendMessageTimeout(
+                window,
+                WmGetText,
+                capacity,
+                (nint)buffer,
+                SmtoBlock | SmtoAbortIfHung,
+                timeoutMs,
+                out var written
+            )
+            == 0
+        )
         {
             return string.Empty;
         }
@@ -124,6 +140,7 @@ internal static unsafe partial class Win32
     /// <summary>IMAGE_ICON, and the flags for reading one out of a file at a given size.</summary>
     public const uint ImageIcon = 1;
     public const uint LrLoadFromFile = 0x0010;
+
     [LibraryImport("user32.dll", EntryPoint = "LoadImageW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint LoadImage(nint instance, string name, uint type, int cx, int cy, uint load);
 
@@ -167,7 +184,6 @@ internal static unsafe partial class Win32
 
     /// <summary>HWND_TOP. Places a window above its siblings.</summary>
     public const nint HwndTop = 0;
-
     public const int SwHide = 0;
 
     /// <summary>SW_SHOWNOACTIVATE. Shows a window without taking focus from whatever has it.</summary>
@@ -239,7 +255,6 @@ internal static unsafe partial class Win32
 
     /// <summary>GWL_EXSTYLE.</summary>
     public const int GwlExStyle = -20;
-
     public const long WsExLayered = 0x80000;
     public const long WsExTransparent = 0x20;
     public const long WsExNoActivate = 0x8000000;

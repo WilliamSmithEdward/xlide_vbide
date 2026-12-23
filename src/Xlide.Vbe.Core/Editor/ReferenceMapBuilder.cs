@@ -10,7 +10,8 @@ public sealed record ReferenceMapSourceModule(string Name, int Kind, string Sour
 /// <summary>Module entry in a computed project reference map (#494).</summary>
 public sealed record ReferenceMapModule(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("kind")] string Kind);
+    [property: JsonPropertyName("kind")] string Kind
+);
 
 /// <summary>Procedure entry in a computed project reference map (#494).</summary>
 public sealed record ReferenceMapProcedure(
@@ -19,7 +20,8 @@ public sealed record ReferenceMapProcedure(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("visibility")] string Visibility,
     [property: JsonPropertyName("line")] int Line,
-    [property: JsonPropertyName("isEventHandler")] bool IsEventHandler);
+    [property: JsonPropertyName("isEventHandler")] bool IsEventHandler
+);
 
 /// <summary>Directed call/reference edge from one procedure to another (#494).</summary>
 public sealed record ReferenceMapEdge(
@@ -28,14 +30,16 @@ public sealed record ReferenceMapEdge(
     [property: JsonPropertyName("toModule")] string ToModule,
     [property: JsonPropertyName("toProcedure")] string ToProcedure,
     [property: JsonPropertyName("line")] int Line,
-    [property: JsonPropertyName("crossModule")] bool CrossModule);
+    [property: JsonPropertyName("crossModule")] bool CrossModule
+);
 
 /// <summary>Complete project reference map returned to the UI or exported as text (#494).</summary>
 public sealed record ReferenceMapResult(
     [property: JsonPropertyName("project")] string Project,
     [property: JsonPropertyName("modules")] ReferenceMapModule[] Modules,
     [property: JsonPropertyName("procedures")] ReferenceMapProcedure[] Procedures,
-    [property: JsonPropertyName("edges")] ReferenceMapEdge[] Edges);
+    [property: JsonPropertyName("edges")] ReferenceMapEdge[] Edges
+);
 
 /// <summary>
 /// Builds a deterministic cross-procedure and cross-module call/reference map for a VBA project (#494).
@@ -48,39 +52,36 @@ public static partial class ReferenceMapBuilder
 
     [GeneratedRegex(
         @"^\s*(?:(?<vis>Public|Private|Friend)\s+)?(?:Static\s+)?(?<kind>Sub|Function|Property\s+(?:Get|Let|Set))\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     private static partial Regex ProcedureHeaderRegex();
 
-    [GeneratedRegex(
-        @"^\s*End\s+(?:Sub|Function|Property)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*End\s+(?:Sub|Function|Property)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ProcedureEndRegex();
 
-    [GeneratedRegex(
-        @":\s*End\s+(?:Sub|Function|Property)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@":\s*End\s+(?:Sub|Function|Property)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SingleLineProcedureEndRegex();
 
     [GeneratedRegex(
         @"\b(?:Dim|Private|Public|Static|ByVal|ByRef|Optional)\s+(?<var>[A-Za-z_][A-Za-z0-9_]*)\s+As\s+(?:New\s+)?(?<type>[A-Za-z_][A-Za-z0-9_]*)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     private static partial Regex TypedDeclarationRegex();
 
     [GeneratedRegex(
         @"(?:(?<recv>[A-Za-z_][A-Za-z0-9_]*)\s*\.\s*)?(?<ident>[A-Za-z_][A-Za-z0-9_]*)",
-        RegexOptions.CultureInvariant)]
+        RegexOptions.CultureInvariant
+    )]
     private static partial Regex IdentifierOrMemberRegex();
 
     private static readonly HashSet<string> VbaKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "And", "As", "ByRef", "ByVal", "Call", "Case", "Const", "Declare", "Dim", "Do",
-        "Each", "Else", "ElseIf", "End", "Enum", "Eqv", "Error", "Exit", "False", "For",
-        "Friend", "Function", "Get", "GoSub", "GoTo", "If", "Imp", "In", "Is", "Let",
-        "Lib", "Like", "Loop", "Me", "Mod", "New", "Next", "Not", "Nothing", "Null",
-        "On", "Option", "Optional", "Or", "ParamArray", "Preserve", "Private", "Property",
-        "Public", "RaiseEvent", "ReDim", "Rem", "Resume", "Select", "Set", "Static",
-        "Step", "Stop", "Sub", "Then", "To", "True", "Type", "Until", "Wend", "While",
-        "With", "WithEvents", "Xor",
+        "And", "As", "ByRef", "ByVal", "Call", "Case", "Const", "Declare", "Dim", "Do", "Each", "Else", "ElseIf", "End",
+        "Enum", "Eqv", "Error", "Exit", "False", "For", "Friend", "Function", "Get", "GoSub", "GoTo", "If", "Imp", "In",
+        "Is", "Let", "Lib", "Like", "Loop", "Me", "Mod", "New", "Next", "Not", "Nothing", "Null", "On", "Option",
+        "Optional", "Or", "ParamArray", "Preserve", "Private", "Property", "Public", "RaiseEvent", "ReDim", "Rem",
+        "Resume", "Select", "Set", "Static", "Step", "Stop", "Sub", "Then", "To", "True", "Type", "Until", "Wend",
+        "While", "With", "WithEvents", "Xor"
     };
 
     private static string KindLabel(int kind) => kind switch
@@ -88,17 +89,19 @@ public static partial class ReferenceMapBuilder
         KindStandard => "Standard",
         KindClass => "Class",
         KindForm => "UserForm",
-        _ => "Document",
+        _ => "Document"
     };
 
     private static bool IsLikelyEventHandler(string procName, int moduleKind)
     {
-        if (procName.Equals("Class_Initialize", StringComparison.OrdinalIgnoreCase)
+        if (
+            procName.Equals("Class_Initialize", StringComparison.OrdinalIgnoreCase)
             || procName.Equals("Class_Terminate", StringComparison.OrdinalIgnoreCase)
             || procName.Equals("UserForm_Initialize", StringComparison.OrdinalIgnoreCase)
             || procName.Equals("UserForm_Terminate", StringComparison.OrdinalIgnoreCase)
             || procName.Equals("UserForm_Activate", StringComparison.OrdinalIgnoreCase)
-            || procName.Equals("UserForm_QueryClose", StringComparison.OrdinalIgnoreCase))
+            || procName.Equals("UserForm_QueryClose", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return true;
         }
@@ -123,7 +126,9 @@ public static partial class ReferenceMapBuilder
 
         // Lookup tables:
         // 1. Exact (module -> (procName -> proc))
-        var byModuleAndName = new Dictionary<string, Dictionary<string, ReferenceMapProcedure>>(StringComparer.OrdinalIgnoreCase);
+        var byModuleAndName = new Dictionary<string, Dictionary<string, ReferenceMapProcedure>>(
+            StringComparer.OrdinalIgnoreCase
+        );
         // 2. Public/Friend procedures in standard modules (procName -> list of procs)
         var globalStandardProcs = new Dictionary<string, List<ReferenceMapProcedure>>(StringComparer.OrdinalIgnoreCase);
 
@@ -138,14 +143,17 @@ public static partial class ReferenceMapBuilder
             var parsedProcs = new List<ParsedProcedure>();
 
             ParsedProcedure? current = null;
+
             for (var i = 0; i < lines.Length; i++)
             {
                 var stripped = StripCommentsAndStrings(lines[i]);
+
                 if (current is null)
                 {
                     CollectTypedDeclarations(stripped, moduleTypedVars);
 
                     var header = ProcedureHeaderRegex().Match(stripped);
+
                     if (header.Success)
                     {
                         var vis = header.Groups["vis"].Success
@@ -159,18 +167,23 @@ public static partial class ReferenceMapBuilder
                             procKind,
                             vis,
                             i + 1,
-                            IsLikelyEventHandler(procName, src.Kind));
+                            IsLikelyEventHandler(procName, src.Kind)
+                        );
 
                         procedures.Add(proc);
                         procMap.TryAdd(procName, proc);
 
-                        if (src.Kind == KindStandard && !string.Equals(vis, "Private", StringComparison.OrdinalIgnoreCase))
+                        if (
+                            src.Kind == KindStandard
+                            && !string.Equals(vis, "Private", StringComparison.OrdinalIgnoreCase)
+                        )
                         {
                             if (!globalStandardProcs.TryGetValue(procName, out var list))
                             {
                                 list = [];
                                 globalStandardProcs[procName] = list;
                             }
+
                             list.Add(proc);
                         }
 
@@ -187,6 +200,7 @@ public static partial class ReferenceMapBuilder
                         }
                     }
                 }
+
                 else
                 {
                     if (ProcedureEndRegex().IsMatch(stripped))
@@ -194,6 +208,7 @@ public static partial class ReferenceMapBuilder
                         current.EndLineIndex = i;
                         current = null;
                     }
+
                     else
                     {
                         CollectTypedDeclarations(stripped, current.LocalTypedVars);
@@ -215,11 +230,17 @@ public static partial class ReferenceMapBuilder
         foreach (var mod in parsedModules)
         {
             var ownProcs = byModuleAndName[mod.Source.Name];
+
             foreach (var proc in mod.Procedures)
             {
-                for (var lineIdx = proc.BodyStartIndex; lineIdx <= proc.EndLineIndex && lineIdx < mod.Lines.Length; lineIdx++)
+                for (
+                    var lineIdx = proc.BodyStartIndex;
+                    lineIdx <= proc.EndLineIndex && lineIdx < mod.Lines.Length;
+                    lineIdx++
+                )
                 {
                     var stripped = StripCommentsAndStrings(mod.Lines[lineIdx]);
+
                     if (string.IsNullOrWhiteSpace(stripped))
                     {
                         continue;
@@ -234,6 +255,7 @@ public static partial class ReferenceMapBuilder
                     foreach (Match match in IdentifierOrMemberRegex().Matches(stripped))
                     {
                         var ident = match.Groups["ident"].Value;
+
                         if (VbaKeywords.Contains(ident))
                         {
                             continue;
@@ -248,24 +270,31 @@ public static partial class ReferenceMapBuilder
                             {
                                 ownProcs.TryGetValue(ident, out target);
                             }
+
                             else if (byModuleAndName.TryGetValue(recv, out var recvModProcs))
                             {
                                 // Qualified ModuleName.ProcName
                                 recvModProcs.TryGetValue(ident, out target);
                             }
-                            else if ((proc.LocalTypedVars.TryGetValue(recv, out var typeName)
-                                      || mod.ModuleTypedVars.TryGetValue(recv, out typeName))
-                                     && byModuleAndName.TryGetValue(typeName, out var typeModProcs))
+
+                            else if (
+                                (proc.LocalTypedVars.TryGetValue(recv, out var typeName)
+                                    || mod.ModuleTypedVars.TryGetValue(recv, out typeName))
+                                && byModuleAndName.TryGetValue(typeName, out var typeModProcs)
+                            )
                             {
                                 // Typed instance call: obj.ProcName where Dim obj As ClassName
                                 typeModProcs.TryGetValue(ident, out target);
                             }
                         }
+
                         else
                         {
                             // Skip LHS return-value assignment inside a Function/Property Get (e.g., `MyFunc = 42`)
-                            if (ident.Equals(proc.Procedure.Name, StringComparison.OrdinalIgnoreCase)
-                                && IsAssignmentTarget(stripped, match.Index + match.Length))
+                            if (
+                                ident.Equals(proc.Procedure.Name, StringComparison.OrdinalIgnoreCase)
+                                && IsAssignmentTarget(stripped, match.Index + match.Length)
+                            )
                             {
                                 continue;
                             }
@@ -274,7 +303,10 @@ public static partial class ReferenceMapBuilder
                             {
                                 target = localTarget;
                             }
-                            else if (globalStandardProcs.TryGetValue(ident, out var candidates) && candidates.Count == 1)
+
+                            else if (
+                                globalStandardProcs.TryGetValue(ident, out var candidates) && candidates.Count == 1
+                            )
                             {
                                 target = candidates[0];
                             }
@@ -285,36 +317,40 @@ public static partial class ReferenceMapBuilder
                             continue;
                         }
 
-                        // Ignore direct self-name match on the header line or trivial self-reference if same proc & line.
-                        if (target.Module.Equals(proc.Procedure.Module, StringComparison.OrdinalIgnoreCase)
+                        // Ignore direct self-name match on the header line or trivial self-reference if same proc &
+                        // line.
+                        if (
+                            target.Module.Equals(proc.Procedure.Module, StringComparison.OrdinalIgnoreCase)
                             && target.Name.Equals(proc.Procedure.Name, StringComparison.OrdinalIgnoreCase)
-                            && lineIdx + 1 == proc.Procedure.Line)
+                            && lineIdx + 1 == proc.Procedure.Line
+                        )
                         {
                             continue;
                         }
 
                         var cross = !target.Module.Equals(proc.Procedure.Module, StringComparison.OrdinalIgnoreCase);
-                        var edgeKey = $"{proc.Procedure.Module}|{proc.Procedure.Name}|{target.Module}|{target.Name}|{lineIdx + 1}";
+                        var edgeKey =
+                            $"{proc.Procedure.Module}|{proc.Procedure.Name}|{target.Module}|{target.Name}|{lineIdx + 1}";
+
                         if (seenEdges.Add(edgeKey))
                         {
-                            edges.Add(new ReferenceMapEdge(
-                                proc.Procedure.Module,
-                                proc.Procedure.Name,
-                                target.Module,
-                                target.Name,
-                                lineIdx + 1,
-                                cross));
+                            edges.Add(
+                                new ReferenceMapEdge(
+                                    proc.Procedure.Module,
+                                    proc.Procedure.Name,
+                                    target.Module,
+                                    target.Name,
+                                    lineIdx + 1,
+                                    cross
+                                )
+                            );
                         }
                     }
                 }
             }
         }
 
-        return new ReferenceMapResult(
-            projectName,
-            [.. modules],
-            [.. procedures],
-            [.. edges]);
+        return new ReferenceMapResult(projectName, [.. modules], [.. procedures], [.. edges]);
     }
 
     /// <summary>
@@ -324,12 +360,11 @@ public static partial class ReferenceMapBuilder
     public static string FormatMarkdown(
         ReferenceMapResult map,
         bool crossModuleOnly = true,
-        bool includeUnreferenced = true)
+        bool includeUnreferenced = true
+    )
     {
         var sb = new StringBuilder();
-        var filteredEdges = crossModuleOnly
-            ? map.Edges.Where(e => e.CrossModule).ToArray()
-            : map.Edges;
+        var filteredEdges = crossModuleOnly ? [.. map.Edges.Where(e => e.CrossModule)] : map.Edges;
 
         sb.AppendLine($"# Reference Map: {map.Project}");
         sb.AppendLine();
@@ -340,20 +375,29 @@ public static partial class ReferenceMapBuilder
 
         sb.AppendLine("## Calls by Module");
         sb.AppendLine();
+
         if (filteredEdges.Length == 0)
         {
             sb.AppendLine("_No matching calls found._");
         }
+
         else
         {
-            foreach (var group in filteredEdges.GroupBy(e => e.FromModule, StringComparer.OrdinalIgnoreCase)
-                         .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            foreach (var group in filteredEdges
+                .GroupBy(e => e.FromModule, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
                 sb.AppendLine($"### {group.Key}");
-                foreach (var edge in group.OrderBy(e => e.Line).ThenBy(e => e.ToModule, StringComparer.OrdinalIgnoreCase))
+
+                foreach (var edge in group
+                    .OrderBy(e => e.Line)
+                    .ThenBy(e => e.ToModule, StringComparer.OrdinalIgnoreCase))
                 {
-                    sb.AppendLine($"- `{edge.FromProcedure}` (line {edge.Line}) -> `{edge.ToModule}.{edge.ToProcedure}`");
+                    sb.AppendLine(
+                        $"- `{edge.FromProcedure}` (line {edge.Line}) -> `{edge.ToModule}.{edge.ToProcedure}`"
+                    );
                 }
+
                 sb.AppendLine();
             }
         }
@@ -361,6 +405,7 @@ public static partial class ReferenceMapBuilder
         if (includeUnreferenced)
         {
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var edge in map.Edges)
             {
                 referenced.Add($"{edge.ToModule}|{edge.ToProcedure}");
@@ -374,10 +419,12 @@ public static partial class ReferenceMapBuilder
 
             sb.AppendLine("## Unreferenced Procedures");
             sb.AppendLine();
+
             if (unused.Length == 0)
             {
                 sb.AppendLine("_None._");
             }
+
             else
             {
                 foreach (var proc in unused)
@@ -391,9 +438,9 @@ public static partial class ReferenceMapBuilder
     }
 
     private static string NormalizeVisibility(string raw) =>
-        raw.Equals("Private", StringComparison.OrdinalIgnoreCase) ? "Private"
-        : raw.Equals("Friend", StringComparison.OrdinalIgnoreCase) ? "Friend"
-        : "Public";
+        raw.Equals("Private", StringComparison.OrdinalIgnoreCase)
+            ? "Private"
+            : raw.Equals("Friend", StringComparison.OrdinalIgnoreCase) ? "Friend" : "Public";
 
     private static void CollectTypedDeclarations(string stripped, Dictionary<string, string> target)
     {
@@ -415,25 +462,32 @@ public static partial class ReferenceMapBuilder
     private static bool IsAssignmentTarget(string stripped, int afterIdentIndex)
     {
         var i = afterIdentIndex;
+
         while (i < stripped.Length && char.IsWhiteSpace(stripped[i]))
         {
             i++;
         }
+
         return i < stripped.Length && stripped[i] == '=';
     }
 
     private static string[] SplitLines(string source) =>
         string.IsNullOrEmpty(source)
             ? []
-            : source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+            : source
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace('\r', '\n')
+                .Split('\n');
 
     private static string StripCommentsAndStrings(string line)
     {
         var sb = new StringBuilder(line.Length);
         var inString = false;
+
         for (var i = 0; i < line.Length; i++)
         {
             var ch = line[i];
+
             if (inString)
             {
                 if (ch == '"')
@@ -442,11 +496,13 @@ public static partial class ReferenceMapBuilder
                     {
                         i++;
                     }
+
                     else
                     {
                         inString = false;
                     }
                 }
+
                 sb.Append(' ');
                 continue;
             }
@@ -472,7 +528,8 @@ public static partial class ReferenceMapBuilder
     private sealed class ParsedProcedure(
         ReferenceMapProcedure procedure,
         int bodyStartIndex,
-        Dictionary<string, string> localTypedVars)
+        Dictionary<string, string> localTypedVars
+    )
     {
         public ReferenceMapProcedure Procedure { get; } = procedure;
         public int BodyStartIndex { get; } = bodyStartIndex;
@@ -484,7 +541,8 @@ public static partial class ReferenceMapBuilder
         ReferenceMapSourceModule source,
         string[] lines,
         Dictionary<string, string> moduleTypedVars,
-        List<ParsedProcedure> procedures)
+        List<ParsedProcedure> procedures
+    )
     {
         public ReferenceMapSourceModule Source { get; } = source;
         public string[] Lines { get; } = lines;

@@ -41,31 +41,33 @@ function bigText() {
     return lines.join('\r\n');
 }
 
-const lib = (header, parameters) => [
-    'Option Explicit',
-    ...header,
-    '',
-    `Public Function Twice(${parameters}) As Long`,
-    '    Twice = n * 2',
-    'End Function',
-    '',
-].join('\r\n');
+const lib = (header, parameters) =>
+    [
+        'Option Explicit',
+        ...header,
+        '',
+        `Public Function Twice(${parameters}) As Long`,
+        '    Twice = n * 2',
+        'End Function',
+        '',
+    ].join('\r\n');
 
-const widget = (inside) => [
-    'Option Explicit',
-    '',
-    'Private mSize As Long',
-    '',
-    ...inside,
-    'Public Property Get Size() As Long',
-    '    Size = mSize',
-    'End Property',
-    '',
-    'Public Property Let Size(ByVal value As Long)',
-    '    mSize = value',
-    'End Property',
-    '',
-].join('\r\n');
+const widget = (inside) =>
+    [
+        'Option Explicit',
+        '',
+        'Private mSize As Long',
+        '',
+        ...inside,
+        'Public Property Get Size() As Long',
+        '    Size = mSize',
+        'End Property',
+        '',
+        'Public Property Let Size(ByVal value As Long)',
+        '    mSize = value',
+        'End Property',
+        '',
+    ].join('\r\n');
 
 const BIG = bigText();
 const LIB = lib([], 'ByVal n As Long');
@@ -87,7 +89,10 @@ async function seed(libText, widgetText) {
     });
     // The two small modules first, the way a pass reaches them in any order: whichever module is
     // asked first after a seed pays for the project index, and that is not what is measured here.
-    for (const [name, source, type] of [['Lib', libText, 'standard'], ['Widget', widgetText, 'class']]) {
+    for (const [name, source, type] of [
+        ['Lib', libText, 'standard'],
+        ['Widget', widgetText, 'class'],
+    ]) {
         await diagnose(name, source, type);
     }
 }
@@ -125,9 +130,10 @@ check('a line added above a procedure in another module does not re-analyse this
     const ratio = afterLibMoved.took / cold.took;
     assert.ok(
         ratio < 0.25,
-        `it cost ${ratio.toFixed(2)}x the first analysis (first ${cold.took.toFixed(0)}ms, `
-        + `now ${afterLibMoved.took.toFixed(0)}ms). The fingerprint is seeing where Lib's `
-        + 'declarations sit, not what they are: see POSITIONS in factsDigest.ts.');
+        `it cost ${ratio.toFixed(2)}x the first analysis (first ${cold.took.toFixed(0)}ms, ` +
+            `now ${afterLibMoved.took.toFixed(0)}ms). The fingerprint is seeing where Lib's ` +
+            'declarations sit, not what they are: see POSITIONS in factsDigest.ts.',
+    );
     assert.equal(afterLibMoved.findings, cold.findings);
 });
 
@@ -138,9 +144,10 @@ check('a line added inside a class does not re-analyse a module that uses the cl
     const ratio = afterWidgetMoved.took / cold.took;
     assert.ok(
         ratio < 0.25,
-        `it cost ${ratio.toFixed(2)}x the first analysis (first ${cold.took.toFixed(0)}ms, `
-        + `now ${afterWidgetMoved.took.toFixed(0)}ms). A class's type record spans its whole `
-        + 'module, so this is the edit that re-analysed every module of a project.');
+        `it cost ${ratio.toFixed(2)}x the first analysis (first ${cold.took.toFixed(0)}ms, ` +
+            `now ${afterWidgetMoved.took.toFixed(0)}ms). A class's type record spans its whole ` +
+            'module, so this is the edit that re-analysed every module of a project.',
+    );
     assert.equal(afterWidgetMoved.findings, cold.findings);
 });
 
@@ -149,8 +156,11 @@ await seed(lib([], 'ByVal n As Long, ByVal extra As Long'), WIDGET);
 const afterShape = await big();
 
 check('and a parameter added in another module still reaches this one', () => {
-    assert.notEqual(afterShape.findings, '[]',
-        'no findings after Twice gained a parameter that every call here leaves out');
+    assert.notEqual(
+        afterShape.findings,
+        '[]',
+        'no findings after Twice gained a parameter that every call here leaves out',
+    );
 });
 
 await seed(LIB, WIDGET);
@@ -161,8 +171,9 @@ check('and the findings clear when it is put back', () => {
 });
 
 console.log(
-    `\nfirst ${cold.took.toFixed(0)}ms, after Lib moved ${afterLibMoved.took.toFixed(0)}ms, `
-    + `after Widget moved ${afterWidgetMoved.took.toFixed(0)}ms`);
+    `\nfirst ${cold.took.toFixed(0)}ms, after Lib moved ${afterLibMoved.took.toFixed(0)}ms, ` +
+        `after Widget moved ${afterWidgetMoved.took.toFixed(0)}ms`,
+);
 
 stop();
 done();

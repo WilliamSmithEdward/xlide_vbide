@@ -24,7 +24,6 @@ internal static class HostApplication
 
     /// <summary>IDispatch, which is what the call is asked to hand back.</summary>
     private static readonly Guid DispatchInterface = new("00020400-0000-0000-C000-000000000046");
-
     private const int DocumentComponentType = 100;
     private static DispatchObject? _editor;
     private static int _editorThreadId;
@@ -66,7 +65,13 @@ internal static class HostApplication
         {
             tried += 1;
 
-            var hr = Win32.AccessibleObjectFromWindow(candidate, ObjectIdNativeObjectModel, in DispatchInterface, out var pointer);
+            var hr = Win32.AccessibleObjectFromWindow(
+                candidate,
+                ObjectIdNativeObjectModel,
+                in DispatchInterface,
+                out var pointer
+            );
+
             if (hr < 0 || pointer == 0)
             {
                 lastFailure = hr;
@@ -75,10 +80,12 @@ internal static class HostApplication
 
             using var window = DispatchObject.Attach(pointer);
             DispatchObject? application = null;
+
             try
             {
                 application = window?.GetObject("Application");
             }
+
             catch (Exception ex)
             {
                 Log.Verbose($"host: candidate window {tried} refused Application ({ex.GetType().Name})");
@@ -100,6 +107,7 @@ internal static class HostApplication
         // This succeeds in-process even when zero document windows exist (for example, editing an
         // .xlam add-in or hidden PERSONAL.XLSB in Excel) and in hosts without OBJID_NATIVEOM panes.
         var vbe = editor ?? (Environment.CurrentManagedThreadId == _editorThreadId ? _editor : null);
+
         if (vbe is not null && FindFromEditor(vbe) is { } fromEditor)
         {
             Log.Verbose("host: the object model came from a VBE document component's Application property");
@@ -113,11 +121,16 @@ internal static class HostApplication
         {
             if (tried == 0)
             {
-                Log.Warn($"host: no document window for {Engine.HostApp.Name} in this process, so its object model cannot be reached");
+                Log.Warn(
+                    $"host: no document window for {Engine.HostApp.Name} in this process, so its object model cannot be reached"
+                );
             }
+
             else
             {
-                Log.Error($"host: none of {tried} window(s) in this process answered with an object model, last 0x{lastFailure:X8}");
+                Log.Error(
+                    $"host: none of {tried} window(s) in this process answered with an object model, last 0x{lastFailure:X8}"
+                );
             }
         }
 
@@ -142,7 +155,6 @@ internal static class HostApplication
         "excel" => ExcelWorksheetWindows(),
         "word" => WordDocumentPanes(),
         "powerpoint" => PowerPointDocumentWindows(),
-
         // ACCESS ANSWERS ON ITS FRAME, and answers with the Application ITSELF rather than with a
         // window object - `Name` on it reads "Microsoft Access" (measured 2026-09-06 against a
         // live database). The `Application` hop above still holds, because an Office Application
@@ -151,7 +163,7 @@ internal static class HostApplication
         // and reports, and a database with none open would then have no object model at all.
         "access" => ProcessFrames("OMain"),
         "visio" => VisioDocumentWindows(),
-        _ => [],
+        _ => []
     };
 
     private static DispatchObject? FindFromEditor(DispatchObject editor)
@@ -168,15 +180,18 @@ internal static class HostApplication
 
             using var projects = editor.GetObject("VBProjects");
             var count = projects?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var project = projects!.GetItem(i);
+
                 if (TryApplicationFromProject(project) is { } app)
                 {
                     return app;
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"host: VBE document component Application lookup failed ({ex.GetType().Name})");
@@ -196,9 +211,11 @@ internal static class HostApplication
         {
             using var components = project.GetObject("VBComponents");
             var count = components?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var component = components!.GetItem(i);
+
                 if (component is null || component.GetInt32("Type") != DocumentComponentType)
                 {
                     continue;
@@ -209,17 +226,20 @@ internal static class HostApplication
                     using var properties = component.GetObject("Properties");
                     using var appProp = properties?.CallObject("Item", "Application");
                     var app = appProp?.GetObject("Object");
+
                     if (app is not null)
                     {
                         return app;
                     }
                 }
+
                 catch
                 {
                     // Keep scanning remaining document components.
                 }
             }
         }
+
         catch
         {
             // Protected/unexpanded projects may refuse VBComponents; skip them cleanly.
@@ -232,9 +252,11 @@ internal static class HostApplication
     {
         var frames = new List<nint>();
         nint frame = 0;
+
         while ((frame = NextProcessFrame("VISIOA", frame)) != 0)
         {
             frames.Add(frame);
+
             foreach (var drawing in DescendantsByClass(frame, "VISIOG", 0))
             {
                 yield return drawing;
@@ -272,9 +294,11 @@ internal static class HostApplication
         var frames = new List<nint>();
 
         nint frame = 0;
+
         while ((frame = NextProcessFrame("OpusApp", frame)) != 0)
         {
             frames.Add(frame);
+
             foreach (var pane in DescendantsByClass(frame, "_WwG", 0))
             {
                 yield return pane;
@@ -295,12 +319,15 @@ internal static class HostApplication
     private static IEnumerable<nint> ExcelWorksheetWindows()
     {
         nint frame = 0;
+
         while ((frame = NextProcessFrame("XLMAIN", frame)) != 0)
         {
             nint desk = 0;
+
             while ((desk = Win32.FindWindowEx(frame, desk, "XLDESK", null)) != 0)
             {
                 nint sheet = 0;
+
                 while ((sheet = Win32.FindWindowEx(desk, sheet, "EXCEL7", null)) != 0)
                 {
                     yield return sheet;
@@ -319,10 +346,12 @@ internal static class HostApplication
         var seen = new HashSet<nint>();
 
         nint frame = 0;
+
         while ((frame = NextProcessFrame("PPTFrameClass", frame)) != 0)
         {
             frames.Add(frame);
             nint mdi = 0;
+
             while ((mdi = Win32.FindWindowEx(frame, mdi, "MDIClient", null)) != 0)
             {
                 foreach (var pane in DescendantsByClass(mdi, "paneClassDC", 0))
@@ -353,6 +382,7 @@ internal static class HostApplication
     private static IEnumerable<nint> ProcessFrames(string frameClass)
     {
         nint frame = 0;
+
         while ((frame = NextProcessFrame(frameClass, frame)) != 0)
         {
             yield return frame;
@@ -363,9 +393,11 @@ internal static class HostApplication
     {
         var ours = Win32.GetCurrentProcessId();
         var frame = after;
+
         while ((frame = Win32.FindWindowEx(0, frame, frameClass, null)) != 0)
         {
             Win32.GetWindowThreadProcessId(frame, out var owner);
+
             if (owner == ours)
             {
                 return frame;
@@ -392,6 +424,7 @@ internal static class HostApplication
         }
 
         nint child = 0;
+
         while ((child = Win32.FindWindowEx(parent, child, null, null)) != 0)
         {
             if (Win32.ReadClassName(child) == wantedClass)

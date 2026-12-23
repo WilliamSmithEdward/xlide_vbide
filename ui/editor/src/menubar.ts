@@ -263,6 +263,7 @@ export class Menubar {
   private pushLevel(path: number[], anchor: HTMLElement, fromKeyboard: boolean): void {
     const dropdown = document.createElement("div");
     dropdown.className = "menu-dropdown";
+    dropdown.dataset.sf = "xl-menu-dropdown";
     dropdown.setAttribute("role", "menu");
     document.body.appendChild(dropdown);
 
@@ -493,9 +494,12 @@ export class Menubar {
       return;
     }
     const from = level.highlighted;
-    const next = from < 0
-      ? delta > 0 ? 0 : level.items.length - 1
-      : (from + delta + level.items.length) % level.items.length;
+    const next =
+      from < 0
+        ? delta > 0
+          ? 0
+          : level.items.length - 1
+        : (from + delta + level.items.length) % level.items.length;
     this.setHighlight(level, next);
   }
 

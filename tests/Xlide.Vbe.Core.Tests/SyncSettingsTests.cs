@@ -18,8 +18,14 @@ public sealed class SyncSettingsTests
         var settings = SyncSettings.Parse(json);
         Assert.Empty(settings.Projects);
         Assert.Equal(string.Empty, settings.For("fresh").Repository);
-        Assert.Equal("folder", settings.With("fresh", new SyncChoice { Folder = "folder" }).For("fresh").Folder);
+        Assert.Equal(
+            "folder",
+            settings
+                .With("fresh", new SyncChoice { Folder = "folder" })
+                .For("fresh").Folder
+        );
     }
+
     private const string ThreeKeyFile = """
         {
           "Projects": {
@@ -35,7 +41,9 @@ public sealed class SyncSettingsTests
     [Fact]
     public void AFileWrittenBeforeTheFieldExistedReadsRepositoryAsEmpty()
     {
-        var choice = SyncSettings.Parse(ThreeKeyFile).For(@"C:\Books\Ledger.xlsm");
+        var choice = SyncSettings
+            .Parse(ThreeKeyFile)
+            .For(@"C:\Books\Ledger.xlsm");
 
         Assert.Equal(string.Empty, choice.Repository);
         Assert.Equal(@"C:\Books\src", choice.Folder);
@@ -46,7 +54,12 @@ public sealed class SyncSettingsTests
     [Fact]
     public void AProjectTheFileDoesNotKnowIsNotUnderSourceControl()
     {
-        Assert.Equal(string.Empty, SyncSettings.Parse(ThreeKeyFile).For(@"C:\Other.xlsm").Repository);
+        Assert.Equal(
+            string.Empty,
+            SyncSettings
+                .Parse(ThreeKeyFile)
+                .For(@"C:\Other.xlsm").Repository
+        );
         Assert.Equal(string.Empty, SyncSettings.Empty.For("anything").Repository);
     }
 
@@ -70,10 +83,16 @@ public sealed class SyncSettingsTests
     public void TheRepositorySurvivesTheFileText()
     {
         var written = SyncSettings.Empty
-            .With("p", new SyncChoice { Folder = @"C:\f", Repository = @"C:\r" })
+            .With("p", new SyncChoice
+            {
+                Folder = @"C:\f",
+                Repository = @"C:\r"
+            })
             .ToJson();
 
-        var read = SyncSettings.Parse(written).For("p");
+        var read = SyncSettings
+            .Parse(written)
+            .For("p");
         Assert.Equal(@"C:\r", read.Repository);
         Assert.Equal(@"C:\f", read.Folder);
         Assert.Contains("\"Repository\"", written, StringComparison.Ordinal);
@@ -82,14 +101,16 @@ public sealed class SyncSettingsTests
     [Fact]
     public void ProjectLookupIsCaseInsensitiveAndToleratesPartialOrDuplicateCaseEntries()
     {
-        var parsed = SyncSettings.Parse("""
+        var parsed = SyncSettings.Parse(
+            """
             {
               "Projects": {
                 "C:\\Books\\Ledger.xlsm": { "Repository": "C:\\Books\\repo" },
                 "c:\\books\\ledger.xlsm": { "Repository": "C:\\Books\\repo2" }
               }
             }
-            """);
+            """
+        );
 
         var choice = parsed.For(@"C:\BOOKS\LEDGER.XLSM");
         Assert.Equal(@"C:\Books\repo2", choice.Repository);
@@ -104,13 +125,21 @@ public sealed class SyncSettingsTests
     [Fact]
     public void FolderLayoutDefaultsToFoldersForLegacyFilesAndRoundTripsFlat()
     {
-        var legacy = SyncSettings.Parse(ThreeKeyFile).For(@"C:\Books\Ledger.xlsm");
+        var legacy = SyncSettings
+            .Parse(ThreeKeyFile)
+            .For(@"C:\Books\Ledger.xlsm");
         Assert.Equal("folders", legacy.FolderLayout);
 
         var written = SyncSettings.Empty
-            .With("p", new SyncChoice { Folder = @"C:\f", FolderLayout = "flat" })
+            .With("p", new SyncChoice
+            {
+                Folder = @"C:\f",
+                FolderLayout = "flat"
+            })
             .ToJson();
-        var read = SyncSettings.Parse(written).For("p");
+        var read = SyncSettings
+            .Parse(written)
+            .For("p");
         Assert.Equal("flat", read.FolderLayout);
     }
 }

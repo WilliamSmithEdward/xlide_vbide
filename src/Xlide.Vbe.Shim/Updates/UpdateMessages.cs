@@ -51,7 +51,8 @@ public sealed record UpdateStateReply(
     [property: JsonPropertyName("pid")] int Pid,
     [property: JsonPropertyName("exitCode")] int? ExitCode,
     [property: JsonPropertyName("failure")] string? Failure,
-    [property: JsonPropertyName("skippedVersion")] string? SkippedVersion);
+    [property: JsonPropertyName("skippedVersion")] string? SkippedVersion
+);
 
 /// <summary>
 /// The updater's state for the page. `open` asks the page to put its dialog up now: an
@@ -61,4 +62,5 @@ public sealed record UpdateStateReply(
 public sealed record SetUpdateMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("open")] bool Open,
-    [property: JsonPropertyName("state")] UpdateStateReply State);
+    [property: JsonPropertyName("state")] UpdateStateReply State
+);

@@ -48,7 +48,6 @@ internal sealed class ApiServer : IDisposable
 
     /// <summary>The discovery file's schema number; bumped on breaking shape changes.</summary>
     private const int ApiVersion = 1;
-
     private const int MaxConcurrentConnections = 32;
     private readonly TcpListener _listener;
     private int _activeConnections;
@@ -82,17 +81,21 @@ internal sealed class ApiServer : IDisposable
     public static ApiServer? Start(Func<ApiRequest, ApiReply> answer)
     {
         TcpListener? listener = null;
+
         try
         {
             listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
 
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+            var token = Convert
+                .ToHexString(RandomNumberGenerator.GetBytes(8))
+                .ToLowerInvariant();
 
             var directory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                ProductIdentity.DataFolderName);
+                ProductIdentity.DataFolderName
+            );
             Directory.CreateDirectory(directory);
             SweepDeadDiscoveryFiles(directory);
             var discoveryPath = Path.Combine(directory, $"xlide-api-{Environment.ProcessId}.json");
@@ -108,12 +111,11 @@ internal sealed class ApiServer : IDisposable
             // in Word and PowerPoint as readily as Excel, and an agent about to write VBA needs
             // to know which object model it is writing against), and `agent` is a ready-to-fetch
             // URL whose reply teaches the rest of the api. One file read, one GET, oriented.
-            var discoveryJson =
-                $"{{\"api\":{ApiVersion},\"port\":{port},\"token\":\"{token}\"," +
-                $"\"devtoolsPort\":{WebView.WebView2Surface.DevToolsPort},\"pid\":{Environment.ProcessId}," +
-                $"\"startedAt\":\"{DateTime.UtcNow:O}\"," +
-                $"\"product\":\"{ProductIdentity.DataFolderName}\",\"host\":\"{Engine.HostApp.Name}\"," +
-                $"\"agent\":\"{server.BaseUrl}/agent\"}}";
+            var discoveryJson = $"{{\"api\":{ApiVersion},\"port\":{port},\"token\":\"{token}\","
+                + $"\"devtoolsPort\":{WebView.WebView2Surface.DevToolsPort},\"pid\":{Environment.ProcessId},"
+                + $"\"startedAt\":\"{DateTime.UtcNow:O}\","
+                + $"\"product\":\"{ProductIdentity.DataFolderName}\",\"host\":\"{Engine.HostApp.Name}\","
+                + $"\"agent\":\"{server.BaseUrl}/agent\"}}";
             var discoveryTemp = $"{discoveryPath}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(discoveryTemp, discoveryJson);
             File.Move(discoveryTemp, discoveryPath, overwrite: true);
@@ -122,12 +124,14 @@ internal sealed class ApiServer : IDisposable
             Log.Info($"xlide api: listening on 127.0.0.1:{port}/{token}");
             return server;
         }
+
         catch (Exception ex)
         {
             try
             {
                 listener?.Stop();
             }
+
             catch
             {
                 // Ignore cleanup failure when startup already failed.
@@ -150,11 +154,13 @@ internal sealed class ApiServer : IDisposable
             try
             {
                 var name = Path.GetFileNameWithoutExtension(stale);
+
                 if (int.TryParse(name["xlide-api-".Length..], out var pid) && pid != Environment.ProcessId)
                 {
                     using var process = System.Diagnostics.Process.GetProcessById(pid);
                 }
             }
+
             catch (ArgumentException)
             {
                 // No such process: the file names a corpse.
@@ -162,11 +168,13 @@ internal sealed class ApiServer : IDisposable
                 {
                     File.Delete(stale);
                 }
+
                 catch
                 {
                     // Another session may be sweeping the same file; losing the race is fine.
                 }
             }
+
             catch
             {
                 // A file that cannot be judged is left alone.
@@ -179,10 +187,14 @@ internal sealed class ApiServer : IDisposable
         while (!_stopped)
         {
             TcpClient client;
+
             try
             {
-                client = await _listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                client = await _listener
+                    .AcceptTcpClientAsync()
+                    .ConfigureAwait(false);
             }
+
             catch
             {
                 // The listener stopping is the one way out of Accept, and it is not news.
@@ -192,10 +204,12 @@ internal sealed class ApiServer : IDisposable
             if (Interlocked.Increment(ref _activeConnections) > MaxConcurrentConnections)
             {
                 Interlocked.Decrement(ref _activeConnections);
+
                 try
                 {
                     client.Dispose();
                 }
+
                 catch
                 {
                     // Refusing an excess connection cleanly.
@@ -210,6 +224,7 @@ internal sealed class ApiServer : IDisposable
                 {
                     Serve(client);
                 }
+
                 finally
                 {
                     Interlocked.Decrement(ref _activeConnections);
@@ -229,6 +244,7 @@ internal sealed class ApiServer : IDisposable
             stream.WriteTimeout = 15000;
 
             var (parsed, errorStatus, errorBody) = ReadRequest(stream, _token);
+
             if (errorStatus is not null)
             {
                 WriteReply(stream, errorStatus, ApiReply.Json(errorBody ?? """{"error":"bad request"}"""));
@@ -241,6 +257,7 @@ internal sealed class ApiServer : IDisposable
             }
 
             var (method, target, requestBody) = request;
+
             if (method is not ("GET" or "POST"))
             {
                 WriteReply(stream, "405 Method Not Allowed", ApiReply.Json("""{"error":"GET or POST"}"""));
@@ -250,6 +267,7 @@ internal sealed class ApiServer : IDisposable
             var path = target;
             var query = new Dictionary<string, string>(StringComparer.Ordinal);
             var mark = path.IndexOf('?', StringComparison.Ordinal);
+
             if (mark >= 0)
             {
                 try
@@ -257,12 +275,14 @@ internal sealed class ApiServer : IDisposable
                     foreach (var pair in path[(mark + 1)..].Split('&'))
                     {
                         var eq = pair.IndexOf('=', StringComparison.Ordinal);
+
                         if (eq > 0)
                         {
                             query[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
                         }
                     }
                 }
+
                 catch (UriFormatException)
                 {
                     WriteReply(stream, "400 Bad Request", ApiReply.Json("""{"error":"malformed query string"}"""));
@@ -273,6 +293,7 @@ internal sealed class ApiServer : IDisposable
             }
 
             var prefix = $"/{_token}/";
+
             if (!path.StartsWith(prefix, StringComparison.Ordinal))
             {
                 WriteReply(stream, "404 Not Found", ApiReply.Json("""{"error":"unknown"}"""));
@@ -284,13 +305,19 @@ internal sealed class ApiServer : IDisposable
 
             ApiReply body;
             var servedFrom = Environment.TickCount64;
+
             try
             {
                 body = _answer(new ApiRequest(route, query, requestBody));
             }
+
             catch (Exception ex)
             {
-                WriteReply(stream, "500 Internal Server Error", ApiReply.Json($"{{\"error\":\"{ex.GetType().Name}\"}}"));
+                WriteReply(
+                    stream,
+                    "500 Internal Server Error",
+                    ApiReply.Json($"{{\"error\":\"{ex.GetType().Name}\"}}")
+                );
                 return;
             }
 
@@ -300,6 +327,7 @@ internal sealed class ApiServer : IDisposable
 
             WriteReply(stream, "200 OK", body);
         }
+
         catch
         {
             // A connection the client abandoned is routine.
@@ -332,6 +360,7 @@ internal sealed class ApiServer : IDisposable
         lock (HistoryGate)
         {
             History.Enqueue($"{method} {route}{arguments}");
+
             while (History.Count > HistoryKept)
             {
                 History.Dequeue();
@@ -357,8 +386,9 @@ internal sealed class ApiServer : IDisposable
      * actually spends its seconds in.
      */
     private const int MaxTrackedRoutes = 128;
-    private static readonly Dictionary<string, (long Count, long TotalMs, long MaxMs)> Durations =
-        new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, (long Count, long TotalMs, long MaxMs)> Durations = new(
+        StringComparer.Ordinal
+    );
 
     private static void RecordDuration(string route, long elapsedMs)
     {
@@ -368,6 +398,7 @@ internal sealed class ApiServer : IDisposable
             {
                 Durations[route] = (seen.Count + 1, seen.TotalMs + elapsedMs, Math.Max(seen.MaxMs, elapsedMs));
             }
+
             else if (Durations.Count < MaxTrackedRoutes)
             {
                 Durations[route] = (1, elapsedMs, elapsedMs);
@@ -380,10 +411,19 @@ internal sealed class ApiServer : IDisposable
     {
         lock (HistoryGate)
         {
-            return [.. Durations
-                .Select(entry => new DebugRouteCost(
-                    entry.Key, entry.Value.Count, entry.Value.TotalMs, entry.Value.MaxMs))
-                .OrderByDescending(row => row.TotalMs)];
+            return
+            [
+                .. Durations
+                    .Select(
+                        entry => new DebugRouteCost(
+                            entry.Key,
+                            entry.Value.Count,
+                            entry.Value.TotalMs,
+                            entry.Value.MaxMs
+                        )
+                    )
+                    .OrderByDescending(row => row.TotalMs)
+            ];
         }
     }
 
@@ -399,7 +439,11 @@ internal sealed class ApiServer : IDisposable
     private const int LargestBody = 32 * 1024 * 1024;
     private const int RequestDeadlineMs = 15_000;
 
-    private static ((string Method, string Target, string Body)? Request, string? ErrorStatus, string? ErrorBody) ReadRequest(NetworkStream stream, string expectedToken)
+    private static (
+        (string Method, string Target, string Body)? Request,
+        string? ErrorStatus,
+        string? ErrorBody
+    ) ReadRequest(NetworkStream stream, string expectedToken)
     {
         var deadline = Environment.TickCount64 + RequestDeadlineMs;
 
@@ -420,6 +464,7 @@ internal sealed class ApiServer : IDisposable
         while (held < buffer.Length)
         {
             var remaining = deadline - Environment.TickCount64;
+
             if (remaining <= 0)
             {
                 return (null, null, null);
@@ -427,13 +472,17 @@ internal sealed class ApiServer : IDisposable
 
             stream.ReadTimeout = (int)Math.Clamp(remaining, 1, 5000);
             var read = stream.Read(buffer, held, buffer.Length - held);
+
             if (read <= 0)
             {
                 return (null, null, null);
             }
 
             held += read;
-            headerEnd = buffer.AsSpan(0, held).IndexOf("\r\n\r\n"u8);
+            headerEnd = buffer
+                .AsSpan(0, held)
+                .IndexOf("\r\n\r\n"u8);
+
             if (headerEnd >= 0)
             {
                 break;
@@ -449,13 +498,17 @@ internal sealed class ApiServer : IDisposable
         var lineEnd = head.IndexOf("\r\n", StringComparison.Ordinal);
         var requestLine = lineEnd < 0 ? head : head[..lineEnd];
         var parts = requestLine.Split(' ');
+
         if (parts.Length != 3)
         {
             return (null, "400 Bad Request", """{"error":"malformed request line"}""");
         }
 
         long? declaredLength = null;
-        foreach (var header in head.Split("\r\n").Skip(1))
+
+        foreach (var header in head
+            .Split("\r\n")
+            .Skip(1))
         {
             if (header.StartsWith("Transfer-Encoding:", StringComparison.OrdinalIgnoreCase))
             {
@@ -465,6 +518,7 @@ internal sealed class ApiServer : IDisposable
             if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
             {
                 var raw = header["Content-Length:".Length..].Trim();
+
                 if (!long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
                 {
                     return (null, "400 Bad Request", """{"error":"invalid Content-Length"}""");
@@ -486,7 +540,9 @@ internal sealed class ApiServer : IDisposable
                 // Cyrillic or CJK module costs two to three bytes a character.
                 if (parsed > LargestBody)
                 {
-                    Log.Info($"xlide api: a body of {parsed} bytes exceeded {LargestBody} and was refused rather than truncated");
+                    Log.Info(
+                        $"xlide api: a body of {parsed} bytes exceeded {LargestBody} and was refused rather than truncated"
+                    );
                     return (null, "413 Payload Too Large", """{"error":"request body too large"}""");
                 }
 
@@ -498,6 +554,7 @@ internal sealed class ApiServer : IDisposable
 
         // Validate method and auth token prefix before allocating and reading up to 32 MB of body.
         var reqMethod = parts[0];
+
         if (reqMethod is not ("GET" or "POST"))
         {
             return (null, "405 Method Not Allowed", """{"error":"GET or POST"}""");
@@ -506,6 +563,7 @@ internal sealed class ApiServer : IDisposable
         var reqTarget = parts[1];
         var qMark = reqTarget.IndexOf('?', StringComparison.Ordinal);
         var reqPath = qMark >= 0 ? reqTarget[..qMark] : reqTarget;
+
         if (!reqPath.StartsWith($"/{expectedToken}/", StringComparison.Ordinal))
         {
             return (null, "404 Not Found", """{"error":"unknown"}""");
@@ -516,15 +574,18 @@ internal sealed class ApiServer : IDisposable
         var bodyStart = headerEnd + 4;
         var alreadyHere = Math.Min(contentLength, held - bodyStart);
         var bodyBytes = new byte[contentLength];
+
         if (alreadyHere > 0)
         {
             Array.Copy(buffer, bodyStart, bodyBytes, 0, alreadyHere);
         }
 
         var bodyHeld = Math.Max(0, alreadyHere);
+
         while (bodyHeld < contentLength)
         {
             var remaining = deadline - Environment.TickCount64;
+
             if (remaining <= 0)
             {
                 return (null, null, null);
@@ -532,6 +593,7 @@ internal sealed class ApiServer : IDisposable
 
             stream.ReadTimeout = (int)Math.Clamp(remaining, 1, 5000);
             var read = stream.Read(bodyBytes, bodyHeld, contentLength - bodyHeld);
+
             if (read <= 0)
             {
                 return (null, null, null);
@@ -560,10 +622,12 @@ internal sealed class ApiServer : IDisposable
     public void Dispose()
     {
         _stopped = true;
+
         try
         {
             _listener.Stop();
         }
+
         catch
         {
             // Stopping twice, or after a socket fault, changes nothing.
@@ -573,6 +637,7 @@ internal sealed class ApiServer : IDisposable
         {
             File.Delete(_discoveryPath);
         }
+
         catch
         {
             // A leftover discovery file names a dead port; the next session overwrites it.
@@ -605,7 +670,14 @@ internal static partial class DebugCapture
     private static partial bool DeleteDC(nint dc);
 
     [LibraryImport("gdi32.dll")]
-    private static unsafe partial nint CreateDIBSection(nint dc, BitmapInfo* info, uint usage, out nint bits, nint section, uint offset);
+    private static unsafe partial nint CreateDIBSection(
+        nint dc,
+        BitmapInfo* info,
+        uint usage,
+        out nint bits,
+        nint section,
+        uint offset
+    );
 
     /// <summary>
     /// A window's bounds through Interop's own import, which takes a pointer where this file used
@@ -652,6 +724,7 @@ internal static partial class DebugCapture
 
         var width = rect.Right - rect.Left;
         var height = rect.Bottom - rect.Top;
+
         if (width <= 0 || height <= 0)
         {
             return null;
@@ -671,16 +744,18 @@ internal static partial class DebugCapture
                 Height = height,
                 Planes = 1,
                 BitCount = 32,
-                Compression = 0,
+                Compression = 0
             };
 
             bitmap = CreateDIBSection(memory, &info, 0, out var bits, 0, 0);
+
             if (bitmap == 0)
             {
                 return null;
             }
 
             previous = Interop.Win32.SelectObject(memory, bitmap);
+
             if (!PrintWindow(window, memory, 0x2))
             {
                 return null;
@@ -692,20 +767,37 @@ internal static partial class DebugCapture
             // BITMAPFILEHEADER: BM, file size, reserved, offset to pixels.
             file[0] = (byte)'B';
             file[1] = (byte)'M';
-            BitConverter.GetBytes(file.Length).CopyTo(file, 2);
-            BitConverter.GetBytes(14 + 40).CopyTo(file, 10);
+            BitConverter
+                .GetBytes(file.Length)
+                .CopyTo(file, 2);
+            BitConverter
+                .GetBytes(14 + 40)
+                .CopyTo(file, 10);
 
             // BITMAPINFOHEADER, the same shape the section was made with.
-            BitConverter.GetBytes(40).CopyTo(file, 14);
-            BitConverter.GetBytes(width).CopyTo(file, 18);
-            BitConverter.GetBytes(height).CopyTo(file, 22);
-            BitConverter.GetBytes((ushort)1).CopyTo(file, 26);
-            BitConverter.GetBytes((ushort)32).CopyTo(file, 28);
-            BitConverter.GetBytes(pixelBytes).CopyTo(file, 34);
+            BitConverter
+                .GetBytes(40)
+                .CopyTo(file, 14);
+            BitConverter
+                .GetBytes(width)
+                .CopyTo(file, 18);
+            BitConverter
+                .GetBytes(height)
+                .CopyTo(file, 22);
+            BitConverter
+                .GetBytes((ushort)1)
+                .CopyTo(file, 26);
+            BitConverter
+                .GetBytes((ushort)32)
+                .CopyTo(file, 28);
+            BitConverter
+                .GetBytes(pixelBytes)
+                .CopyTo(file, 34);
 
             new ReadOnlySpan<byte>((void*)bits, pixelBytes).CopyTo(file.AsSpan(54));
             return file;
         }
+
         finally
         {
             if (previous != 0)
@@ -744,6 +836,7 @@ internal static partial class DebugCapture
 
         var fullWidth = BitConverter.ToInt32(source, 18);
         var fullHeight = BitConverter.ToInt32(source, 22);
+
         if (fullWidth <= 0 || fullHeight <= 0)
         {
             return null;
@@ -764,14 +857,30 @@ internal static partial class DebugCapture
 
         file[0] = (byte)'B';
         file[1] = (byte)'M';
-        BitConverter.GetBytes(file.Length).CopyTo(file, 2);
-        BitConverter.GetBytes(54).CopyTo(file, 10);
-        BitConverter.GetBytes(40).CopyTo(file, 14);
-        BitConverter.GetBytes(width).CopyTo(file, 18);
-        BitConverter.GetBytes(height).CopyTo(file, 22);
-        BitConverter.GetBytes((ushort)1).CopyTo(file, 26);
-        BitConverter.GetBytes((ushort)32).CopyTo(file, 28);
-        BitConverter.GetBytes(pixelBytes).CopyTo(file, 34);
+        BitConverter
+            .GetBytes(file.Length)
+            .CopyTo(file, 2);
+        BitConverter
+            .GetBytes(54)
+            .CopyTo(file, 10);
+        BitConverter
+            .GetBytes(40)
+            .CopyTo(file, 14);
+        BitConverter
+            .GetBytes(width)
+            .CopyTo(file, 18);
+        BitConverter
+            .GetBytes(height)
+            .CopyTo(file, 22);
+        BitConverter
+            .GetBytes((ushort)1)
+            .CopyTo(file, 26);
+        BitConverter
+            .GetBytes((ushort)32)
+            .CopyTo(file, 28);
+        BitConverter
+            .GetBytes(pixelBytes)
+            .CopyTo(file, 34);
 
         for (var row = 0; row < height; row++)
         {
@@ -839,7 +948,8 @@ public sealed record DebugStateReply(
     /// <summary>Whether the developer temporarily switched out of XLIDE into the native VBE (#464).</summary>
     [property: JsonPropertyName("nativeVbeMode")] bool NativeVbeMode = false,
     /// <summary>Whether the floating native Immediate window toggle is currently open (#464).</summary>
-    [property: JsonPropertyName("nativeImmediateOpen")] bool NativeImmediateOpen = false);
+    [property: JsonPropertyName("nativeImmediateOpen")] bool NativeImmediateOpen = false
+);
 
 /// <summary>
 /// What a window action came to: whether the action itself TOOK, and what the window's
@@ -850,7 +960,8 @@ public sealed record DebugStateReply(
 public sealed record DebugVisibilityReply(
     [property: JsonPropertyName("did")] bool Did,
     [property: JsonPropertyName("detail")] string Detail,
-    [property: JsonPropertyName("visible")] bool Visible);
+    [property: JsonPropertyName("visible")] bool Visible
+);
 
 /// <summary>One native editor window, as GET windows lists them. `hwnd` is the window's own
 /// handle, for matching an object-model row to what enumeration or a screenshot found.</summary>
@@ -858,14 +969,13 @@ public sealed record DebugWindowRow(
     [property: JsonPropertyName("type")] int Type,
     [property: JsonPropertyName("caption")] string Caption,
     [property: JsonPropertyName("visible")] bool Visible,
-    [property: JsonPropertyName("hwnd")] int Hwnd = 0);
+    [property: JsonPropertyName("hwnd")] int Hwnd = 0
+);
 
-public sealed record DebugWindowsReply(
-    [property: JsonPropertyName("windows")] DebugWindowRow[] Windows);
+public sealed record DebugWindowsReply([property: JsonPropertyName("windows")] DebugWindowRow[] Windows);
 
 /// <summary>The captions of every RUNNING form, as GET userform lists them.</summary>
-public sealed record DebugUserFormsReply(
-    [property: JsonPropertyName("forms")] string[] Forms);
+public sealed record DebugUserFormsReply([property: JsonPropertyName("forms")] string[] Forms);
 
 /// <summary>
 /// One live session on this machine, as GET sessions lists them: the fleet the inside door's
@@ -877,10 +987,10 @@ public sealed record DebugSessionRow(
     [property: JsonPropertyName("pid")] int Pid,
     [property: JsonPropertyName("host")] string Host,
     [property: JsonPropertyName("startedAt")] string StartedAt,
-    [property: JsonPropertyName("self")] bool Self);
+    [property: JsonPropertyName("self")] bool Self
+);
 
-public sealed record DebugSessionsReply(
-    [property: JsonPropertyName("sessions")] DebugSessionRow[] Sessions);
+public sealed record DebugSessionsReply([property: JsonPropertyName("sessions")] DebugSessionRow[] Sessions);
 
 /// <summary>
 /// The tests route's whole answer: what an action said, the support module's state, whether a
@@ -894,7 +1004,8 @@ public sealed record DebugTestsReply(
     [property: JsonPropertyName("currentTest")] string? CurrentTest,
     [property: JsonPropertyName("ranAt")] string? RanAt,
     [property: JsonPropertyName("files")] Xlide.Vbe.Shim.Editor.TestFileMessage[] Files,
-    [property: JsonPropertyName("rows")] Xlide.Vbe.Shim.Editor.TestRowMessage[] Rows);
+    [property: JsonPropertyName("rows")] Xlide.Vbe.Shim.Editor.TestRowMessage[] Rows
+);
 
 /// <summary>
 /// One control of one editor menu, as GET menus lists them. `suppressed` is whether the surface
@@ -906,7 +1017,8 @@ public sealed record DebugMenuRow(
     [property: JsonPropertyName("caption")] string Caption,
     [property: JsonPropertyName("popup")] bool Popup,
     [property: JsonPropertyName("enabled")] bool Enabled,
-    [property: JsonPropertyName("suppressed")] bool Suppressed);
+    [property: JsonPropertyName("suppressed")] bool Suppressed
+);
 
 /// <summary>One analyzer rule as GET analysis lists it, with its legal severity moves.</summary>
 public sealed record DebugAnalysisRuleRow(
@@ -916,7 +1028,8 @@ public sealed record DebugAnalysisRuleRow(
     [property: JsonPropertyName("defaultSeverity")] string DefaultSeverity,
     [property: JsonPropertyName("allowed")] string[] Allowed,
     [property: JsonPropertyName("suppressionScopes")] string[] SuppressionScopes,
-    [property: JsonPropertyName("override")] string? Override);
+    [property: JsonPropertyName("override")] string? Override
+);
 
 /// <summary>
 /// The analyzer's rule catalog with the machine's standing overrides folded in, and - when the
@@ -925,11 +1038,13 @@ public sealed record DebugAnalysisRuleRow(
 public sealed record DebugAnalysisReply(
     [property: JsonPropertyName("detail")] string? Detail,
     [property: JsonPropertyName("settingsPath")] string SettingsPath,
-    [property: JsonPropertyName("rules")] DebugAnalysisRuleRow[] Rules);
+    [property: JsonPropertyName("rules")] DebugAnalysisRuleRow[] Rules
+);
 
 public sealed record DebugMenusReply(
     [property: JsonPropertyName("path")] string Path,
-    [property: JsonPropertyName("items")] DebugMenuRow[] Items);
+    [property: JsonPropertyName("items")] DebugMenuRow[] Items
+);
 
 /// <summary>
 /// One control carrying a command, as GET bars lists them: the bar it sits on, whether that bar
@@ -939,7 +1054,8 @@ public sealed record DebugBarRow(
     [property: JsonPropertyName("bar")] string Bar,
     [property: JsonPropertyName("barVisible")] bool BarVisible,
     [property: JsonPropertyName("enabled")] bool Enabled,
-    [property: JsonPropertyName("state")] int State);
+    [property: JsonPropertyName("state")] int State
+);
 
 /// <summary>
 /// Every copy of one editor command, with the live project mode beside it.
@@ -957,7 +1073,8 @@ public sealed record DebugBarsReply(
     [property: JsonPropertyName("activeProject")] string? ActiveProject,
     [property: JsonPropertyName("mode")] int Mode,
     [property: JsonPropertyName("publishedMode")] string? PublishedMode,
-    [property: JsonPropertyName("modeError")] string? ModeError);
+    [property: JsonPropertyName("modeError")] string? ModeError
+);
 
 /// <summary>
 /// What POST command, placement, breakpoint, and immediate answer.
@@ -971,7 +1088,8 @@ public sealed record DebugBarsReply(
 public sealed record DebugCommandReply(
     [property: JsonPropertyName("ran")] bool Ran,
     [property: JsonPropertyName("command")] int Command,
-    [property: JsonPropertyName("detail")] string Detail = "");
+    [property: JsonPropertyName("detail")] string Detail = ""
+);
 
 /// <summary>
 /// A workbook closed through the door: which one, and what happened to its changes. The one
@@ -981,12 +1099,14 @@ public sealed record DebugCommandReply(
 public sealed record DebugFileReply(
     [property: JsonPropertyName("closed")] bool Closed,
     [property: JsonPropertyName("project")] string Project,
-    [property: JsonPropertyName("savedChanges")] bool SavedChanges);
+    [property: JsonPropertyName("savedChanges")] bool SavedChanges
+);
 
 /// <summary>A slice of the shim log, from a byte offset the caller advances.</summary>
 public sealed record DebugLogReply(
     [property: JsonPropertyName("lines")] string[] Lines,
-    [property: JsonPropertyName("next")] long Next);
+    [property: JsonPropertyName("next")] long Next
+);
 
 /// <summary>One message over a surface's wire, as GET messages lists them.</summary>
 public sealed record DebugMessageRow(
@@ -994,13 +1114,12 @@ public sealed record DebugMessageRow(
     [property: JsonPropertyName("at")] string At,
     [property: JsonPropertyName("surface")] string Surface,
     [property: JsonPropertyName("direction")] string Direction,
-    [property: JsonPropertyName("text")] string Text);
+    [property: JsonPropertyName("text")] string Text
+);
 
-public sealed record DebugMessagesReply(
-    [property: JsonPropertyName("messages")] DebugMessageRow[] Messages);
+public sealed record DebugMessagesReply([property: JsonPropertyName("messages")] DebugMessageRow[] Messages);
 
-public sealed record DebugErrorReply(
-    [property: JsonPropertyName("error")] string Error);
+public sealed record DebugErrorReply([property: JsonPropertyName("error")] string Error);
 
 /// <summary>
 /// A timeout that knows why. The editor's commonest reason for one is a modal dialog owning
@@ -1013,7 +1132,8 @@ public sealed record DebugBlockedReply(
     [property: JsonPropertyName("heartbeatAgeMs")] long HeartbeatAgeMs,
     [property: JsonPropertyName("blockedBy")] string? BlockedBy,
     [property: JsonPropertyName("buttons")] string[] Buttons,
-    [property: JsonPropertyName("dismissed")] string? Dismissed);
+    [property: JsonPropertyName("dismissed")] string? Dismissed
+);
 
 /// <summary>
 /// One native dialog standing in the process.
@@ -1027,7 +1147,8 @@ public sealed record DebugDialogRow(
     [property: JsonPropertyName("caption")] string Caption,
     [property: JsonPropertyName("text")] string Text,
     [property: JsonPropertyName("buttons")] string[] Buttons,
-    [property: JsonPropertyName("enabled")] bool Enabled);
+    [property: JsonPropertyName("enabled")] bool Enabled
+);
 
 public sealed record DebugDialogsReply(
     [property: JsonPropertyName("dialogs")] DebugDialogRow[] Dialogs,
@@ -1045,7 +1166,8 @@ public sealed record DebugDialogsReply(
     /// The `guard` route has always reported this. Nobody checking whether a dialog appeared
     /// thinks to ask a route about the guard, so it is answered here as well.
     /// </summary>
-    [property: JsonPropertyName("recentlyCleared")] string[] RecentlyCleared);
+    [property: JsonPropertyName("recentlyCleared")] string[] RecentlyCleared
+);
 
 /// <summary>
 /// The dialog guard: whether it is on, and what it has taken off the screen.
@@ -1056,7 +1178,8 @@ public sealed record DebugDialogsReply(
 public sealed record DebugGuardReply(
     [property: JsonPropertyName("on")] bool On,
     [property: JsonPropertyName("cleared")] string[] Cleared,
-    [property: JsonPropertyName("standing")] int Standing);
+    [property: JsonPropertyName("standing")] int Standing
+);
 
 /// <summary>
 /// What a compile said, as data rather than as a modal nobody can read from a script. Errors
@@ -1067,7 +1190,8 @@ public sealed record DebugCompileReply(
     [property: JsonPropertyName("errors")] string[] Errors,
     [property: JsonPropertyName("project")] string Project,
     [property: JsonPropertyName("started")] bool Started = true,
-    [property: JsonPropertyName("detail")] string Detail = "");
+    [property: JsonPropertyName("detail")] string Detail = ""
+);
 
 /// <summary>
 /// What an undo rename restored. `stopped` is the half that matters: an undo can put four modules
@@ -1079,7 +1203,8 @@ public sealed record DebugUndoRenameReply(
     [property: JsonPropertyName("from")] string? From,
     [property: JsonPropertyName("to")] string? To,
     [property: JsonPropertyName("modules")] string[] Modules,
-    [property: JsonPropertyName("stopped")] string? Stopped);
+    [property: JsonPropertyName("stopped")] string? Stopped
+);
 
 /// <summary>
 /// What became of a close the door asked for. Three answers rather than two: the tab went, the tab
@@ -1091,7 +1216,8 @@ public sealed record DebugUndoRenameReply(
 public sealed record DebugCloseReply(
     [property: JsonPropertyName("closed")] bool Closed,
     [property: JsonPropertyName("detail")] string Detail,
-    [property: JsonPropertyName("awaiting")] string? Awaiting);
+    [property: JsonPropertyName("awaiting")] string? Awaiting
+);
 
 /// <summary>
 /// What became of a component the door was asked to add, rename or remove.
@@ -1104,7 +1230,10 @@ public sealed record DebugComponentReply(
     [property: JsonPropertyName("ok")] bool Ok,
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("action")] string Action,
-    [property: JsonPropertyName("files"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Files = null);
+    [property: JsonPropertyName("files"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string[]? Files = null
+);
 
 /// <summary>One component of a VBA project, as the object model has it.</summary>
 public sealed record DebugComponentRow(
@@ -1135,7 +1264,8 @@ public sealed record DebugComponentRow(
     /// that could not be classified, which the analyzer then holds only to what a worksheet and
     /// a chart share - so this is WHY `Public Sub Calculate()` in a sheet is or is not reported.
     /// </summary>
-    [property: JsonPropertyName("documentType")] string? DocumentType = null);
+    [property: JsonPropertyName("documentType")] string? DocumentType = null
+);
 
 /// <summary>
 /// What a workbook's VBA project actually contains, read from the object model.
@@ -1164,7 +1294,8 @@ public sealed record DebugProjectReply(
     /// analyzer report a type qualified by a library the project does not reference
     /// (`Dim c As ADODB.Connection` without ADO); false keeps that silent.
     /// </summary>
-    [property: JsonPropertyName("referencesComplete")] bool ReferencesComplete = false);
+    [property: JsonPropertyName("referencesComplete")] bool ReferencesComplete = false
+);
 
 /// <summary>
 /// What adding a library reference came to: which library, and whether it went on.
@@ -1176,7 +1307,8 @@ public sealed record DebugReferenceAddedReply(
     [property: JsonPropertyName("ok")] bool Ok,
     [property: JsonPropertyName("library")] string Library,
     [property: JsonPropertyName("guid")] string LibraryId,
-    [property: JsonPropertyName("added")] bool Added);
+    [property: JsonPropertyName("added")] bool Added
+);
 
 /// <summary>One type library a project references, as the reference declares itself.</summary>
 public sealed record DebugReferenceRow(
@@ -1198,7 +1330,8 @@ public sealed record DebugReferenceRow(
     /// </summary>
     [property: JsonPropertyName("project")] bool IsProject = false,
     /// <summary>The referenced file, for a project reference; null for a type library.</summary>
-    [property: JsonPropertyName("path")] string? Path = null);
+    [property: JsonPropertyName("path")] string? Path = null
+);
 
 /// <summary>
 /// What an Immediate window line came to.
@@ -1213,7 +1346,8 @@ public sealed record DebugImmediateReply(
     /// <summary>False when the evaluation did not finish inside the wait. The line still went in.</summary>
     [property: JsonPropertyName("ran")] bool Ran,
     [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("failed")] bool Failed);
+    [property: JsonPropertyName("failed")] bool Failed
+);
 
 /// <summary>
 /// One open workbook, named the way the tree and the tab strip name it.
@@ -1230,10 +1364,10 @@ public sealed record DebugProjectRow(
     /// <summary>Components, with this product's own scratch module left out of the count.</summary>
     [property: JsonPropertyName("components")] int Components,
     /// <summary>Whether the surface is showing a module of this workbook.</summary>
-    [property: JsonPropertyName("shown")] bool Shown);
+    [property: JsonPropertyName("shown")] bool Shown
+);
 
-public sealed record DebugProjectsReply(
-    [property: JsonPropertyName("projects")] DebugProjectRow[] Projects);
+public sealed record DebugProjectsReply([property: JsonPropertyName("projects")] DebugProjectRow[] Projects);
 
 /// <summary>
 /// The ENGINE's copy of a module against the surface's.
@@ -1256,7 +1390,8 @@ public sealed record DebugEngineSourceReply(
     /// <summary>Whether that process holds a live copy, and the copy reduced as the others are.
     /// It is told what the first is told, so these match engineHolds and engineContent.</summary>
     [property: JsonPropertyName("quickHolds")] bool QuickHolds = false,
-    [property: JsonPropertyName("quickContent")] string? QuickContent = null);
+    [property: JsonPropertyName("quickContent")] string? QuickContent = null
+);
 
 /// <summary>One pane the host's own editor holds open.</summary>
 public sealed record DebugNativePaneRow(
@@ -1268,7 +1403,8 @@ public sealed record DebugNativePaneRow(
     /// The surface's copy of the same module, reduced the same way. Null when the surface holds
     /// no text for it, which is a different answer from holding the wrong text.
     /// </summary>
-    [property: JsonPropertyName("surfaceContent")] string? SurfaceContent);
+    [property: JsonPropertyName("surfaceContent")] string? SurfaceContent
+);
 
 /// <summary>
 /// The HOST's editor, underneath the surface that covers it.
@@ -1301,14 +1437,16 @@ public sealed record DebugNativeReply(
     /// <summary>The native text itself, only when asked with `text=1`.</summary>
     [property: JsonPropertyName("nativeText")] string? NativeText,
     /// <summary>The surface's text itself, only when asked with `text=1`.</summary>
-    [property: JsonPropertyName("surfaceText")] string? SurfaceText);
+    [property: JsonPropertyName("surfaceText")] string? SurfaceText
+);
 
 /// <summary>The breakpoints one module carries, in line order.</summary>
 public sealed record DebugBreakpointRow(
     [property: JsonPropertyName("module")] string Module,
     /// <summary>The workbook it belongs to. Two open workbooks can each hold the same module.</summary>
     [property: JsonPropertyName("project")] string? Project,
-    [property: JsonPropertyName("lines")] int[] Lines);
+    [property: JsonPropertyName("lines")] int[] Lines
+);
 
 /// <summary>
 /// Every breakpoint the session is holding, and the mode it is in.
@@ -1318,7 +1456,8 @@ public sealed record DebugBreakpointRow(
 /// </summary>
 public sealed record DebugBreakpointsReply(
     [property: JsonPropertyName("breakpoints")] DebugBreakpointRow[] Breakpoints,
-    [property: JsonPropertyName("mode")] string? Mode);
+    [property: JsonPropertyName("mode")] string? Mode
+);
 
 /// <summary>The developer's settings as they stand, after any change this request asked for.</summary>
 public sealed record DebugSettingsReply(
@@ -1390,18 +1529,21 @@ public sealed record DebugSettingsReply(
     /// <summary>Automatically aligns `As` keywords on line commit and Format Document (#468).</summary>
     [property: JsonPropertyName("autoAlignAsKeywords")] bool AutoAlignAsKeywords = false,
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
-    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null);
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null
+);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(
     [property: JsonPropertyName("marked")] string Marked,
-    [property: JsonPropertyName("at")] long At);
+    [property: JsonPropertyName("at")] long At
+);
 
 /// <summary>One procedure in a module, as the analyzer sees it.</summary>
 public sealed record DebugProcedureRow(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("line")] int Line);
+    [property: JsonPropertyName("line")] int Line
+);
 
 /// <summary>One attribute annotation as read from a module's code.</summary>
 public sealed record DebugAnnotationRow(
@@ -1412,24 +1554,28 @@ public sealed record DebugAnnotationRow(
     [property: JsonPropertyName("target")] string? Target,
     [property: JsonPropertyName("targetLine")] int? TargetLine,
     /// <summary>The spelling this product writes for it.</summary>
-    [property: JsonPropertyName("canonical")] string Canonical);
+    [property: JsonPropertyName("canonical")] string Canonical
+);
 
 /// <summary>An annotation that cannot mean what it says where it sits.</summary>
 public sealed record DebugAnnotationProblemRow(
     [property: JsonPropertyName("line")] int Line,
-    [property: JsonPropertyName("message")] string Message);
+    [property: JsonPropertyName("message")] string Message
+);
 
 /// <summary>One procedure's hidden attributes.</summary>
 public sealed record DebugMemberAttributesRow(
     [property: JsonPropertyName("member")] string Member,
     [property: JsonPropertyName("description")] string? Description,
     [property: JsonPropertyName("userMemId")] int? UserMemId,
-    [property: JsonPropertyName("hotkey")] string? Hotkey);
+    [property: JsonPropertyName("hotkey")] string? Hotkey
+);
 
 /// <summary>One module-level variable's description attribute.</summary>
 public sealed record DebugVariableDescriptionRow(
     [property: JsonPropertyName("variable")] string Variable,
-    [property: JsonPropertyName("description")] string Description);
+    [property: JsonPropertyName("description")] string Description
+);
 
 /// <summary>The attributes the saved module carries, module-level and per member.</summary>
 public sealed record DebugAttributeSetRow(
@@ -1437,7 +1583,8 @@ public sealed record DebugAttributeSetRow(
     [property: JsonPropertyName("predeclaredId")] bool? PredeclaredId,
     [property: JsonPropertyName("exposed")] bool? Exposed,
     [property: JsonPropertyName("members")] DebugMemberAttributesRow[] Members,
-    [property: JsonPropertyName("variables")] DebugVariableDescriptionRow[] Variables);
+    [property: JsonPropertyName("variables")] DebugVariableDescriptionRow[] Variables
+);
 
 /// <summary>One disagreement between an annotation and an attribute, as the Problems pane files it.</summary>
 public sealed record DebugDriftRow(
@@ -1447,7 +1594,8 @@ public sealed record DebugDriftRow(
     [property: JsonPropertyName("message")] string Message,
     [property: JsonPropertyName("annotation")] string? Annotation,
     [property: JsonPropertyName("target")] string? Target,
-    [property: JsonPropertyName("occurrence")] int Occurrence);
+    [property: JsonPropertyName("occurrence")] int Occurrence
+);
 
 /// <summary>
 /// A module's attribute annotations, the attributes its saved copy carries, and the drift between
@@ -1466,19 +1614,22 @@ public sealed record DebugAttributesReply(
     [property: JsonPropertyName("annotations")] DebugAnnotationRow[] Annotations,
     [property: JsonPropertyName("problems")] DebugAnnotationProblemRow[] Problems,
     [property: JsonPropertyName("attributes")] DebugAttributeSetRow? Attributes,
-    [property: JsonPropertyName("drift")] DebugDriftRow[] Drift);
+    [property: JsonPropertyName("drift")] DebugDriftRow[] Drift
+);
 
 /// <summary>What an apply or a remove came to: each change in words, and what was skipped with its reason.</summary>
 public sealed record DebugAttributesAppliedReply(
     [property: JsonPropertyName("ok")] bool Ok,
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("changes")] string[] Changes,
-    [property: JsonPropertyName("skipped")] string[] Skipped);
+    [property: JsonPropertyName("skipped")] string[] Skipped
+);
 
 /// <summary>A module's shape without reading its text and parsing it again in the caller.</summary>
 public sealed record DebugOutlineReply(
     [property: JsonPropertyName("module")] string Module,
-    [property: JsonPropertyName("procedures")] DebugProcedureRow[] Procedures);
+    [property: JsonPropertyName("procedures")] DebugProcedureRow[] Procedures
+);
 
 /// <summary>One document the HOST is holding text for, and whether the page was given it.</summary>
 public sealed record DebugDocumentRow(
@@ -1486,7 +1637,8 @@ public sealed record DebugDocumentRow(
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("lines")] int Lines,
     [property: JsonPropertyName("unwritten")] bool Unwritten,
-    [property: JsonPropertyName("active")] bool Active);
+    [property: JsonPropertyName("active")] bool Active
+);
 
 /// <summary>
 /// The documents the surface holds. Which modules have TEXT and which merely have tabs are
@@ -1494,7 +1646,8 @@ public sealed record DebugDocumentRow(
 /// </summary>
 public sealed record DebugDocumentsReply(
     [property: JsonPropertyName("documents")] DebugDocumentRow[] Documents,
-    [property: JsonPropertyName("shownModule")] string? ShownModule);
+    [property: JsonPropertyName("shownModule")] string? ShownModule
+);
 
 /// <summary>
 /// The start-of-session questions, answered together: is this session running the code that
@@ -1515,7 +1668,8 @@ public sealed record DebugDoctorReply(
     /// The native editor's windows and toolbars this session hid and will show again when it
     /// stops (#191). Null before the session has hidden anything.
     /// </summary>
-    [property: JsonPropertyName("nativeLayout")] Xlide.Vbe.Core.Editor.NativeLayout? NativeLayout = null);
+    [property: JsonPropertyName("nativeLayout")] Xlide.Vbe.Core.Editor.NativeLayout? NativeLayout = null
+);
 
 /// <summary>
 /// Everything a bug report needs, captured at one moment. Evidence gathered request by
@@ -1531,14 +1685,16 @@ public sealed record DebugJournalReply(
     [property: JsonPropertyName("placementMs")] long[] PlacementMs,
     [property: JsonPropertyName("marshalMs")] long[] MarshalMs,
     [property: JsonPropertyName("messages")] DebugMessageRow[] Messages,
-    [property: JsonPropertyName("log")] string[] Log);
+    [property: JsonPropertyName("log")] string[] Log
+);
 
 /// <summary>Whether a stated claim held, and what was there instead when it did not.</summary>
 public sealed record DebugAssertReply(
     [property: JsonPropertyName("held")] bool Held,
     [property: JsonPropertyName("claim")] string Claim,
     [property: JsonPropertyName("expected")] string Expected,
-    [property: JsonPropertyName("saw")] string Saw);
+    [property: JsonPropertyName("saw")] string Saw
+);
 
 /// <summary>The requests this door has served, as a script that can be replayed.</summary>
 /// <summary>One route's share of the door's own time.</summary>
@@ -1546,13 +1702,15 @@ public sealed record DebugRouteCost(
     [property: JsonPropertyName("route")] string Route,
     [property: JsonPropertyName("count")] long Count,
     [property: JsonPropertyName("totalMs")] long TotalMs,
-    [property: JsonPropertyName("maxMs")] long MaxMs);
+    [property: JsonPropertyName("maxMs")] long MaxMs
+);
 
 public sealed record DebugHistoryReply(
     [property: JsonPropertyName("requests")] string[] Requests,
     [property: JsonPropertyName("script")] string Script,
     /// <summary>Each route's count, total and worst time, slowest total first.</summary>
-    [property: JsonPropertyName("routeCosts")] DebugRouteCost[] RouteCosts);
+    [property: JsonPropertyName("routeCosts")] DebugRouteCost[] RouteCosts
+);
 
 /// <summary>Recent raw durations, for percentiles a running maximum cannot give.</summary>
 public sealed record DebugPerfReply(
@@ -1585,7 +1743,8 @@ public sealed record DebugPerfReply(
     /// One page edit handled on the host thread, in MICROSECONDS: the shadow rebuilt and the
     /// engine told. The first edit to a module carries its whole text to the engine (#105).
     [property: JsonPropertyName("editUs")] long[] EditUs,
-    [property: JsonPropertyName("editCount")] long EditCount);
+    [property: JsonPropertyName("editCount")] long EditCount
+);
 
 /// <summary>
 /// What a script run in the page answered with.
@@ -1601,7 +1760,8 @@ public sealed record DebugEvalReply(
     [property: JsonPropertyName("answered")] bool Answered,
     [property: JsonPropertyName("errorCode")] int ErrorCode,
     [property: JsonPropertyName("result")] string Result,
-    [property: JsonPropertyName("value")] System.Text.Json.Nodes.JsonNode? Value);
+    [property: JsonPropertyName("value")] System.Text.Json.Nodes.JsonNode? Value
+);
 
 /// <summary>
 /// A condition waited for in the page: whether it came true, and how long it took. Elapsed
@@ -1611,7 +1771,8 @@ public sealed record DebugEvalReply(
 public sealed record DebugAwaitReply(
     [property: JsonPropertyName("met")] bool Met,
     [property: JsonPropertyName("elapsedMs")] int ElapsedMs,
-    [property: JsonPropertyName("detail")] string Detail);
+    [property: JsonPropertyName("detail")] string Detail
+);
 
 /// <summary>
 /// One element the page holds: where it is, what it is, and - when asked - which CSS rules
@@ -1628,7 +1789,8 @@ public sealed record DebugElementRow(
     [property: JsonPropertyName("w")] int W,
     [property: JsonPropertyName("h")] int H,
     [property: JsonPropertyName("styles")] Dictionary<string, string> Styles,
-    [property: JsonPropertyName("rules")] string[] Rules);
+    [property: JsonPropertyName("rules")] string[] Rules
+);
 
 /// <summary>One timed run of a named scenario, in milliseconds.</summary>
 public sealed record DebugBenchReply(
@@ -1639,7 +1801,8 @@ public sealed record DebugBenchReply(
     [property: JsonPropertyName("p95Ms")] double P95Ms,
     [property: JsonPropertyName("maxMs")] double MaxMs,
     [property: JsonPropertyName("samplesMs")] double[] SamplesMs,
-    [property: JsonPropertyName("detail")] string Detail);
+    [property: JsonPropertyName("detail")] string Detail
+);
 
 /// <summary>A page reload, and what came back: how long to ready, and which bundle it is.</summary>
 public sealed record DebugReloadReply(
@@ -1647,28 +1810,33 @@ public sealed record DebugReloadReply(
     [property: JsonPropertyName("elapsedMs")] int ElapsedMs,
     [property: JsonPropertyName("pageBuildStamp")] string PageBuildStamp,
     [property: JsonPropertyName("bundleBuiltUtc")] string BundleBuiltUtc,
-    [property: JsonPropertyName("stale")] bool Stale);
+    [property: JsonPropertyName("stale")] bool Stale
+);
 
 /// <summary>One property of an untouched control: what it is called, and what it holds.</summary>
 public sealed record DebugDefaultRow(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("value")] string Value);
+    [property: JsonPropertyName("value")] string Value
+);
 
 /// <summary>A kind's whole inventory, measured from a bare instance of its coclass.</summary>
 public sealed record DebugDefaultsReply(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("count")] int Count,
-    [property: JsonPropertyName("properties")] DebugDefaultRow[] Properties);
+    [property: JsonPropertyName("properties")] DebugDefaultRow[] Properties
+);
 
 /// <summary>The Locals ghost's feed as data, for the debug-side suite.</summary>
 public sealed record DebugLocalsReply(
     [property: JsonPropertyName("context")] string? Context,
-    [property: JsonPropertyName("rows")] Editor.SurfaceLocalRow[] Rows);
+    [property: JsonPropertyName("rows")] Editor.SurfaceLocalRow[] Rows
+);
 
 /// <summary>The Watch ghost's feed as data.</summary>
 public sealed record DebugWatchesReply(
     [property: JsonPropertyName("stopped")] bool Stopped,
-    [property: JsonPropertyName("rows")] Editor.SurfaceWatchRow[] Rows);
+    [property: JsonPropertyName("rows")] Editor.SurfaceWatchRow[] Rows
+);
 
 /// <summary>One analyzer finding, as GET problems lists them.</summary>
 public sealed record DebugFindingRow(
@@ -1678,7 +1846,6 @@ public sealed record DebugFindingRow(
     [property: JsonPropertyName("severity")] string Severity,
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message,
-
     /// <summary>
     /// `unnecessary` where the range is code the module does not need, null otherwise. The
     /// surface fades such a range rather than underlining it, so a caller that draws findings
@@ -1687,10 +1854,10 @@ public sealed record DebugFindingRow(
     /// </summary>
     [property: JsonPropertyName("tag")] string? Tag = null,
     [property: JsonPropertyName("project")] string? Project = null,
-    [property: JsonPropertyName("projectId")] string? ProjectId = null);
+    [property: JsonPropertyName("projectId")] string? ProjectId = null
+);
 
-public sealed record DebugProblemsReply(
-    [property: JsonPropertyName("findings")] DebugFindingRow[] Findings);
+public sealed record DebugProblemsReply([property: JsonPropertyName("findings")] DebugFindingRow[] Findings);
 
 /// <summary>
 /// What a forced finalizer drain saw. `survived: true` in the reply is the whole answer: if a
@@ -1699,14 +1866,16 @@ public sealed record DebugProblemsReply(
 public sealed record DebugDrainReply(
     [property: JsonPropertyName("wrappersLiveBefore")] long WrappersLiveBefore,
     [property: JsonPropertyName("wrappersLiveAfter")] long WrappersLiveAfter,
-    [property: JsonPropertyName("survived")] bool Survived);
+    [property: JsonPropertyName("survived")] bool Survived
+);
 
 /// <summary>A module's text, read through the session's own reader.</summary>
 public sealed record DebugModuleReply(
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("projectId")] string? ProjectId = null);
+    [property: JsonPropertyName("projectId")] string? ProjectId = null
+);
 
 /// <summary>Confirmation reply for POST module, preserving ran/command/detail alongside write metadata.</summary>
 public sealed record DebugModuleWriteReply(
@@ -1717,7 +1886,8 @@ public sealed record DebugModuleWriteReply(
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("projectId")] string? ProjectId,
     [property: JsonPropertyName("round")] int? Round,
-    [property: JsonPropertyName("syncedBuffer")] bool SyncedBuffer);
+    [property: JsonPropertyName("syncedBuffer")] bool SyncedBuffer
+);
 
 /// <summary>
 /// A UserForm's design: the form's own look, then every control with its identity, geometry
@@ -1728,7 +1898,8 @@ public sealed record DebugDesignerReply(
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("form")] DebugDesignerForm Form,
-    [property: JsonPropertyName("controls")] DebugDesignerControl[] Controls);
+    [property: JsonPropertyName("controls")] DebugDesignerControl[] Controls
+);
 
 public sealed record DebugDesignerForm(
     [property: JsonPropertyName("caption")] string? Caption,
@@ -1739,7 +1910,8 @@ public sealed record DebugDesignerForm(
     [property: JsonPropertyName("backColor")] int? BackColor,
     [property: JsonPropertyName("foreColor")] int? ForeColor,
     [property: JsonPropertyName("zoom")] int? Zoom,
-    [property: JsonPropertyName("picture")] DebugDesignerPicture? Picture);
+    [property: JsonPropertyName("picture")] DebugDesignerPicture? Picture
+);
 
 public sealed record DebugDesignerControl(
     [property: JsonPropertyName("name")] string Name,
@@ -1767,7 +1939,8 @@ public sealed record DebugDesignerControl(
     /// <summary>What the control's Picture HOLDS, and how it is placed. The pixels are not
     /// here on purpose - a bitmap in base64 is megabytes and this route is read in loops - so
     /// it answers the kind, the size in pixels, and the placement properties.</summary>
-    [property: JsonPropertyName("picture")] DebugDesignerPicture? Picture);
+    [property: JsonPropertyName("picture")] DebugDesignerPicture? Picture
+);
 
 /// <summary>
 /// A picture as the api describes one: what it is, how big, and where it sits. Enough to assert
@@ -1781,13 +1954,15 @@ public sealed record DebugDesignerPicture(
     [property: JsonPropertyName("sizeMode")] int? SizeMode,
     [property: JsonPropertyName("alignment")] int? Alignment,
     [property: JsonPropertyName("tiling")] bool? Tiling,
-    [property: JsonPropertyName("position")] int? Position);
+    [property: JsonPropertyName("position")] int? Position
+);
 
 public sealed record DebugDesignerFont(
     [property: JsonPropertyName("name")] string? Name,
     [property: JsonPropertyName("size")] double? Size,
     [property: JsonPropertyName("bold")] bool? Bold,
-    [property: JsonPropertyName("italic")] bool? Italic);
+    [property: JsonPropertyName("italic")] bool? Italic
+);
 
 /// <summary>What a designer edit came to, with the name the designer actually assigned.</summary>
 public sealed record DebugDesignerEditReply(
@@ -1795,7 +1970,8 @@ public sealed record DebugDesignerEditReply(
     [property: JsonPropertyName("action")] string Action,
     [property: JsonPropertyName("name")] string? Name,
     [property: JsonPropertyName("type")] string? Type,
-    [property: JsonPropertyName("detail")] string? Detail);
+    [property: JsonPropertyName("detail")] string? Detail
+);
 
 /// <summary>
 /// The SAVED baseline for one form: which properties the workbook's own storage records as not
@@ -1812,18 +1988,21 @@ public sealed record DebugDesignerBaselineReply(
     /// <summary>The host document's path on disk: a file, whatever host holds the project.</summary>
     [property: JsonPropertyName("file")] string? File,
     [property: JsonPropertyName("saved")] bool Saved,
-    [property: JsonPropertyName("controls")] DebugDesignerBaselineRow[] Controls);
+    [property: JsonPropertyName("controls")] DebugDesignerBaselineRow[] Controls
+);
 
 /// <summary>One control's path under the form, and what its masks name.</summary>
 public sealed record DebugDesignerBaselineRow(
     [property: JsonPropertyName("path")] string Path,
-    [property: JsonPropertyName("changed")] string[] Changed);
+    [property: JsonPropertyName("changed")] string[] Changed
+);
 
 /// <summary>The form as markup: the same walk the JSON read makes, projected through Core's printer.</summary>
 public sealed record DebugDesignerMarkupReply(
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("project")] string? Project,
-    [property: JsonPropertyName("markup")] string Markup);
+    [property: JsonPropertyName("markup")] string Markup
+);
 
 /// <summary>
 /// What a markup apply came to. `ok` false means it stopped partway: what is listed landed
@@ -1836,7 +2015,8 @@ public sealed record DebugDesignerApplyReply(
     [property: JsonPropertyName("removed")] string[] Removed,
     [property: JsonPropertyName("set")] int Set,
     [property: JsonPropertyName("detail")] string? Detail,
-    [property: JsonPropertyName("notes")] string[] Notes);
+    [property: JsonPropertyName("notes")] string[] Notes
+);
 
 /// <summary>The counters behind the regression classes this product has lived through.</summary>
 public sealed record DebugStatsReply(
@@ -1918,7 +2098,8 @@ public sealed record DebugStatsReply(
     /// </summary>
     [property: JsonPropertyName("poolBusyWorkers")] int PoolBusyWorkers,
     [property: JsonPropertyName("poolPending")] long PoolPending,
-    [property: JsonPropertyName("poolThreads")] int PoolThreads);
+    [property: JsonPropertyName("poolThreads")] int PoolThreads
+);
 
 /// <summary>The `agent` front door: identity, orientation, and the trail onward.</summary>
 public sealed record DebugAgentReply(
@@ -1932,7 +2113,8 @@ public sealed record DebugAgentReply(
     [property: JsonPropertyName("howToCall")] string HowToCall,
     [property: JsonPropertyName("insideDoor")] string InsideDoor,
     [property: JsonPropertyName("startHere")] string[] StartHere,
-    [property: JsonPropertyName("next")] Dictionary<string, string> Next);
+    [property: JsonPropertyName("next")] Dictionary<string, string> Next
+);
 
 /// <summary>One route as `agent/routes` and `agent/route` teach it.</summary>
 public sealed record DebugAgentRouteRow(
@@ -1943,24 +2125,28 @@ public sealed record DebugAgentRouteRow(
     [property: JsonPropertyName("example")] string Example,
     [property: JsonPropertyName("bareGetIsSafe")] bool BareGetIsSafe,
     [property: JsonPropertyName("insideDoor")] string InsideDoor,
-    [property: JsonPropertyName("note")] string? Note);
+    [property: JsonPropertyName("note")] string? Note
+);
 
 public sealed record DebugAgentRoutesReply(
     [property: JsonPropertyName("count")] int Count,
     [property: JsonPropertyName("methodNote")] string MethodNote,
     [property: JsonPropertyName("insideDoorNote")] string InsideDoorNote,
     [property: JsonPropertyName("routes")] DebugAgentRouteRow[] Routes,
-    [property: JsonPropertyName("next")] Dictionary<string, string> Next);
+    [property: JsonPropertyName("next")] Dictionary<string, string> Next
+);
 
 /// <summary>One recipe: a goal and the ordered request lines that reach it.</summary>
 public sealed record DebugAgentExample(
     [property: JsonPropertyName("goal")] string Goal,
     [property: JsonPropertyName("steps")] string[] Steps,
-    [property: JsonPropertyName("note")] string? Note);
+    [property: JsonPropertyName("note")] string? Note
+);
 
 public sealed record DebugAgentExamplesReply(
     [property: JsonPropertyName("examples")] DebugAgentExample[] Examples,
-    [property: JsonPropertyName("next")] Dictionary<string, string> Next);
+    [property: JsonPropertyName("next")] Dictionary<string, string> Next
+);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(DebugStateReply))]

@@ -17,12 +17,8 @@ public static class OfficePackage
 {
     /// <summary>Where each application keeps the project inside its package. Excel first, because
     /// that is the overwhelming case and the entry lookup is a dictionary hit either way.</summary>
-    private static readonly string[] ProjectPaths =
-    [
-        "xl/vbaProject.bin",
-        "word/vbaProject.bin",
-        "ppt/vbaProject.bin",
-        "visio/vbaProject.bin",
+    private static readonly string[] ProjectPaths = [
+        "xl/vbaProject.bin", "word/vbaProject.bin", "ppt/vbaProject.bin", "visio/vbaProject.bin"
     ];
 
     /// <summary>A ceiling on the project stream, so a hostile or corrupt package cannot ask this
@@ -40,13 +36,19 @@ public static class OfficePackage
     public static byte[]? ProjectBytes(string documentPath)
     {
         using var file = new FileStream(
-            documentPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            documentPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete
+        );
         Span<byte> signature = stackalloc byte[4];
-        if (file.Read(signature) < 4
+
+        if (
+            file.Read(signature) < 4
             || signature[0] != (byte)'P'
             || signature[1] != (byte)'K'
-            || !((signature[2] == 0x03 && signature[3] == 0x04)
-                 || (signature[2] == 0x05 && signature[3] == 0x06)))
+            || !((signature[2] == 0x03 && signature[3] == 0x04) || (signature[2] == 0x05 && signature[3] == 0x06))
+        )
         {
             return null;
         }
@@ -55,9 +57,11 @@ public static class OfficePackage
         using var zip = new ZipArchive(file, ZipArchiveMode.Read);
 
         ZipArchiveEntry? entry = null;
+
         foreach (var path in ProjectPaths)
         {
             entry = zip.GetEntry(path);
+
             if (entry is not null)
             {
                 break;

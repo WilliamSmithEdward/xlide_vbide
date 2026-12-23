@@ -5,7 +5,11 @@
  *
  * Returns `-1` when the element never closes (or an enclosing ancestor closes before it does).
  */
-export function findElementEndLine(lines: readonly string[], startIndex: number, startCol = 0): number {
+export function findElementEndLine(
+  lines: readonly string[],
+  startIndex: number,
+  startCol = 0,
+): number {
   if (startIndex < 0 || startIndex >= lines.length) {
     return -1;
   }
@@ -60,23 +64,23 @@ export function findElementEndLine(lines: readonly string[], startIndex: number,
 
       const ch = text[col] ?? "";
       if (inQuote) {
-        if (ch === "\"") {
-          if (text[col + 1] === "\"") {
+        if (ch === '"') {
+          if (text[col + 1] === '"') {
             col += 2;
             continue;
           }
           inQuote = false;
-          lastNonSpace = "\"";
+          lastNonSpace = '"';
         }
         col += 1;
         continue;
       }
 
-      if (ch === "\"") {
+      if (ch === '"') {
         inQuote = true;
         readingName = false;
         sawTagContent = true;
-        lastNonSpace = "\"";
+        lastNonSpace = '"';
         col += 1;
         continue;
       }
@@ -163,8 +167,8 @@ function scanTagCloseSegment(
   let quoted = initialQuoted;
   while (scan < text.length) {
     const ch = text[scan];
-    if (ch === "\"") {
-      if (quoted && text[scan + 1] === "\"") {
+    if (ch === '"') {
+      if (quoted && text[scan + 1] === '"') {
         scan += 2;
         continue;
       }
@@ -194,8 +198,8 @@ export function escapeMarkupQuoted(value: string): string {
   for (let i = 0; i < value.length; i += 1) {
     const ch = value[i]!;
     const code = value.charCodeAt(i);
-    if (ch === "\"") {
-      out += "\"\"";
+    if (ch === '"') {
+      out += '""';
     } else if (ch === "&" && value[i + 1] === "#") {
       out += "&#38;";
     } else if (code < 0x20 || code === 0x7f) {
@@ -215,13 +219,16 @@ export function unescapeMarkupNumericEntities(raw: string): string {
   if (!raw.includes("&#")) {
     return raw;
   }
-  return raw.replace(/&#(?:([0-9]{1,7})|[xX]([0-9A-Fa-f]{1,6}));/g, (whole, dec?: string, hex?: string) => {
-    const cp = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16);
-    if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
-      return whole;
-    }
-    return String.fromCodePoint(cp);
-  });
+  return raw.replace(
+    /&#(?:([0-9]{1,7})|[xX]([0-9A-Fa-f]{1,6}));/g,
+    (whole, dec?: string, hex?: string) => {
+      const cp = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16);
+      if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+        return whole;
+      }
+      return String.fromCodePoint(cp);
+    },
+  );
 }
 
 export interface OpeningTagSpan {
@@ -333,13 +340,13 @@ export function scanTagAttributes(inner: string): TagAttribute[] {
       i += 1;
     }
 
-    if (inner[i] === "\"") {
+    if (inner[i] === '"') {
       i += 1;
       let value = "";
       while (i < inner.length) {
-        if (inner[i] === "\"") {
-          if (inner[i + 1] === "\"") {
-            value += "\"";
+        if (inner[i] === '"') {
+          if (inner[i + 1] === '"') {
+            value += '"';
             i += 2;
             continue;
           }
@@ -461,7 +468,9 @@ function walkOpeningControlTags(
  * Indexes every control's opening tag location (`{ line, openCol, tagName, name }`) by lowercased
  * `Name` in a single O(L) pass, distinguishing multiple tags declared on the same line.
  */
-export function indexControlHeaderSpans(lines: readonly string[]): Map<string, ControlHeaderLocation> {
+export function indexControlHeaderSpans(
+  lines: readonly string[],
+): Map<string, ControlHeaderLocation> {
   const index = new Map<string, ControlHeaderLocation>();
   walkOpeningControlTags(lines, (loc) => {
     const key = loc.name.toLowerCase();

@@ -26,8 +26,14 @@ await build({
   logLevel: "silent",
 });
 
-const { parseSnippets, serialiseSnippets, snippetProblem, snippetWordAt, startsStatement, MOST_STORED_CHARACTERS }
-  = await import(pathToFileURL(compiled).href);
+const {
+  parseSnippets,
+  serialiseSnippets,
+  snippetProblem,
+  snippetWordAt,
+  startsStatement,
+  MOST_STORED_CHARACTERS,
+} = await import(pathToFileURL(compiled).href);
 
 let failed = 0;
 const check = (name, run) => {
@@ -40,7 +46,11 @@ const check = (name, run) => {
   }
 };
 
-const rst = { keyword: "rst", description: "Recordset loop", body: "Dim rst As DAO.Recordset\nSet rst = $1\n$0" };
+const rst = {
+  keyword: "rst",
+  description: "Recordset loop",
+  body: "Dim rst As DAO.Recordset\nSet rst = $1\n$0",
+};
 
 check("a list comes back from its stored text as it went in", () => {
   assert.deepEqual(parseSnippets(serialiseSnippets([rst])), [rst]);
@@ -68,7 +78,9 @@ check("an entry that is not a snippet costs itself and nothing else", () => {
       { keyword: 7, body: "x" },
     ],
   });
-  assert.deepEqual(parseSnippets(stored), [{ keyword: "ok", description: "", body: "x = 1\ny = 2" }]);
+  assert.deepEqual(parseSnippets(stored), [
+    { keyword: "ok", description: "", body: "x = 1\ny = 2" },
+  ]);
 });
 
 check("a snippet with nothing wrong has no problem", () => {
@@ -108,10 +120,26 @@ check("nothing is offered in a comment, in a string or after a dot or a bang", (
   assert.equal(snippetWordAt("    x = 12rs"), null);
 
   // Where a statement starts, a snippet leads the list; inside one it does not.
-  for (const opening of ["", "    ", "    rs", "x = 1: rs", "x = 1:", "    If ready Then rs", "    If ready Then ", "    Else rs"]) {
+  for (const opening of [
+    "",
+    "    ",
+    "    rs",
+    "x = 1: rs",
+    "x = 1:",
+    "    If ready Then rs",
+    "    If ready Then ",
+    "    Else rs",
+  ]) {
     assert.equal(startsStatement(opening), true, JSON.stringify(opening));
   }
-  for (const inside of ["    Dim x As ", "    Dim x As rs", "    x = ", "    Call rs", "    Shape 1, rs", "    Set rs"]) {
+  for (const inside of [
+    "    Dim x As ",
+    "    Dim x As rs",
+    "    x = ",
+    "    Call rs",
+    "    Shape 1, rs",
+    "    Set rs",
+  ]) {
     assert.equal(startsStatement(inside), false, JSON.stringify(inside));
   }
 });

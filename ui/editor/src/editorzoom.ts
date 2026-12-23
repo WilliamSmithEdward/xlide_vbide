@@ -14,8 +14,14 @@ import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
-  applySettings, currentSettings, drawnEditorZoom, lowestDrawnZoom, onSettingsApplied,
-  DEFAULT_EDITOR_ZOOM, MAX_EDITOR_ZOOM, type EditorSettings,
+  applySettings,
+  currentSettings,
+  drawnEditorZoom,
+  lowestDrawnZoom,
+  onSettingsApplied,
+  DEFAULT_EDITOR_ZOOM,
+  MAX_EDITOR_ZOOM,
+  type EditorSettings,
 } from "./settings.js";
 import { wheelStepper } from "./wheeltravel.js";
 
@@ -65,9 +71,10 @@ export function setEditorZoom(percent: number): number {
 export function stepEditorZoom(direction: 1 | -1): number {
   // From the level that is drawn: a setting under the floor steps in from the floor.
   const held = drawnEditorZoom(currentSettings());
-  const next = direction > 0
-    ? Math.floor(held / EDITOR_ZOOM_STEP) * EDITOR_ZOOM_STEP + EDITOR_ZOOM_STEP
-    : Math.ceil(held / EDITOR_ZOOM_STEP) * EDITOR_ZOOM_STEP - EDITOR_ZOOM_STEP;
+  const next =
+    direction > 0
+      ? Math.floor(held / EDITOR_ZOOM_STEP) * EDITOR_ZOOM_STEP + EDITOR_ZOOM_STEP
+      : Math.ceil(held / EDITOR_ZOOM_STEP) * EDITOR_ZOOM_STEP - EDITOR_ZOOM_STEP;
   return setEditorZoom(next);
 }
 
@@ -133,15 +140,19 @@ function openLevels(anchor: HTMLElement, focusBack: () => void): void {
   // The level in force is listed even when the wheel left it between two of the list's own,
   // and no level is listed that would draw the same as the one above it.
   const offered = EDITOR_ZOOM_LEVELS.filter((level) => level >= lowest);
-  const levels = offered.includes(held)
-    ? offered
-    : [...offered, held].sort((a, b) => a - b);
+  const levels = offered.includes(held) ? offered : [...offered, held].sort((a, b) => a - b);
 
-  showContextMenu(box.left, box.top, levels.map((level) => ({
-    label: `${level}%`,
-    checked: level === held,
-    run: () => void setEditorZoom(level),
-  })), focusBack, "above");
+  showContextMenu(
+    box.left,
+    box.top,
+    levels.map((level) => ({
+      label: `${level}%`,
+      checked: level === held,
+      run: () => void setEditorZoom(level),
+    })),
+    focusBack,
+    "above",
+  );
 }
 
 /**
@@ -176,10 +187,20 @@ export function installEditorZoom(options: {
     return made;
   };
 
-  const out = button("status-zoom-out", "codicon-remove", uiT("ui.vbide.zoom.outTitle"), () => void stepEditorZoom(-1));
+  const out = button(
+    "status-zoom-out",
+    "codicon-remove",
+    uiT("ui.vbide.zoom.outTitle"),
+    () => void stepEditorZoom(-1),
+  );
   const level = button("status-zoom-level", "", "", () => openLevels(level, options.focusBack));
   level.setAttribute("aria-haspopup", "menu");
-  const into = button("status-zoom-in", "codicon-add", uiT("ui.vbide.zoom.inTitle"), () => void stepEditorZoom(1));
+  const into = button(
+    "status-zoom-in",
+    "codicon-add",
+    uiT("ui.vbide.zoom.inTitle"),
+    () => void stepEditorZoom(1),
+  );
   options.status.replaceChildren(out, level, into);
 
   const show = (settings: EditorSettings): void => {
@@ -204,23 +225,27 @@ export function installEditorZoom(options: {
 
   // Capturing and not passive: the editor scrolls on the same event, and a zoom that also
   // scrolls moves the line being looked at out from under the pointer.
-  window.addEventListener("wheel", (event) => {
-    if (!event.ctrlKey || event.deltaY === 0) {
-      return;
-    }
+  window.addEventListener(
+    "wheel",
+    (event) => {
+      if (!event.ctrlKey || event.deltaY === 0) {
+        return;
+      }
 
-    const over = event.target instanceof Element ? event.target.closest(".monaco-editor") : null;
-    if (!over || !options.editorArea.contains(over)) {
-      return;
-    }
+      const over = event.target instanceof Element ? event.target.closest(".monaco-editor") : null;
+      if (!over || !options.editorArea.contains(over)) {
+        return;
+      }
 
-    event.preventDefault();
-    event.stopPropagation();
+      event.preventDefault();
+      event.stopPropagation();
 
-    // Travel up is a negative delta, and zooms in.
-    const step = stepOf(event);
-    if (step !== 0) {
-      stepEditorZoom(step < 0 ? 1 : -1);
-    }
-  }, { capture: true, passive: false });
+      // Travel up is a negative delta, and zooms in.
+      const step = stepOf(event);
+      if (step !== 0) {
+        stepEditorZoom(step < 0 ? 1 : -1);
+      }
+    },
+    { capture: true, passive: false },
+  );
 }

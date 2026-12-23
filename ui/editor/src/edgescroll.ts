@@ -36,7 +36,12 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
   }
 
   const back = edgeButton("chevron-left", uiT("ui.vbide.toolbar.scrollLeft"), "start", className);
-  const forward = edgeButton("chevron-right", uiT("ui.vbide.toolbar.scrollRight"), "end", className);
+  const forward = edgeButton(
+    "chevron-right",
+    uiT("ui.vbide.toolbar.scrollRight"),
+    "end",
+    className,
+  );
   const stopLanguage = onDidChangeUiLanguage(() => {
     const left = uiT("ui.vbide.toolbar.scrollLeft");
     const right = uiT("ui.vbide.toolbar.scrollRight");
@@ -71,7 +76,10 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
 
   const held = new Set<() => void>();
 
-  for (const [button, direction] of [[back, -1], [forward, 1]] as const) {
+  for (const [button, direction] of [
+    [back, -1],
+    [forward, 1],
+  ] as const) {
     let repeated = false;
     button.addEventListener("click", () => {
       if (repeated) {

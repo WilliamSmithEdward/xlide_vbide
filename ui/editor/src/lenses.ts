@@ -28,7 +28,11 @@ import { docKeyOf, type DocumentId } from "./documents.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
-  debugTestTitle, planLenses, referencesTitle, runTestTitle, type PlannedLens,
+  debugTestTitle,
+  planLenses,
+  referencesTitle,
+  runTestTitle,
+  type PlannedLens,
 } from "./lensplan.js";
 import type { ProcedureRange } from "./procedureat.js";
 
@@ -103,12 +107,15 @@ export class Lenses {
       monaco.editor.registerCommand(DEBUG_TEST_COMMAND, (_accessor, id: string, file: string) => {
         this.deps.debugTest(id, file);
       }),
-      monaco.editor.registerCommand(SHOW_REFERENCES_COMMAND, (_accessor, uri: string, line: number, column: number) => {
-        const model = monaco.editor.getModel(monaco.Uri.parse(uri));
-        if (model) {
-          this.deps.showReferences(model, new monaco.Position(line, column));
-        }
-      }),
+      monaco.editor.registerCommand(
+        SHOW_REFERENCES_COMMAND,
+        (_accessor, uri: string, line: number, column: number) => {
+          const model = monaco.editor.getModel(monaco.Uri.parse(uri));
+          if (model) {
+            this.deps.showReferences(model, new monaco.Position(line, column));
+          }
+        },
+      ),
     );
 
     this.provider = {
@@ -152,7 +159,8 @@ export class Lenses {
    * this feature costing the most exactly while the runner is busiest.
    */
   testsMoved(): void {
-    const listed = this.deps.tests()
+    const listed = this.deps
+      .tests()
       .map((test) => `${test.file}\0${test.module}\0${test.procedure}\0${test.id}`)
       .join("\n")
       .toLowerCase();
@@ -186,39 +194,49 @@ export class Lenses {
       return [];
     }
 
-    const tests = this.deps.tests()
-      .filter((test) => test.module.toLowerCase() === id.module.toLowerCase()
-        && (id.project === null || test.file.toLowerCase() === id.project.toLowerCase()));
+    const tests = this.deps
+      .tests()
+      .filter(
+        (test) =>
+          test.module.toLowerCase() === id.module.toLowerCase() &&
+          (id.project === null || test.file.toLowerCase() === id.project.toLowerCase()),
+      );
     const fileOf = new Map(tests.map((test) => [test.id, test.file]));
 
-    const lenses = planLenses(this.deps.procedures(model), (line) => model.getLineContent(line), tests)
-      .map((planned): PlannedCodeLens => {
-        const range = new monaco.Range(planned.line, 1, planned.line, 1);
-        if (planned.kind === "references") {
-          // No command yet: the count is the command's title, and it is asked for on screen.
-          return { range, planned };
-        }
+    const lenses = planLenses(
+      this.deps.procedures(model),
+      (line) => model.getLineContent(line),
+      tests,
+    ).map((planned): PlannedCodeLens => {
+      const range = new monaco.Range(planned.line, 1, planned.line, 1);
+      if (planned.kind === "references") {
+        // No command yet: the count is the command's title, and it is asked for on screen.
+        return { range, planned };
+      }
 
-        const run = planned.kind === "runTest";
-        return {
-          range,
-          planned,
-          command: {
-            id: run ? RUN_TEST_COMMAND : DEBUG_TEST_COMMAND,
-            title: run ? runTestTitle() : debugTestTitle(),
-            tooltip: run
-              ? uiT("ui.vbide.lens.runTestTooltip", { procedure: planned.procedure })
-              : uiT("ui.vbide.lens.debugTestTooltip", { procedure: planned.procedure }),
-            arguments: [planned.test, fileOf.get(planned.test ?? "") ?? ""],
-          },
-        };
-      });
+      const run = planned.kind === "runTest";
+      return {
+        range,
+        planned,
+        command: {
+          id: run ? RUN_TEST_COMMAND : DEBUG_TEST_COMMAND,
+          title: run ? runTestTitle() : debugTestTitle(),
+          tooltip: run
+            ? uiT("ui.vbide.lens.runTestTooltip", { procedure: planned.procedure })
+            : uiT("ui.vbide.lens.debugTestTooltip", { procedure: planned.procedure }),
+          arguments: [planned.test, fileOf.get(planned.test ?? "") ?? ""],
+        },
+      };
+    });
 
     this.planned.set(model, lenses);
     return lenses;
   }
 
-  private async resolve(model: monaco.editor.ITextModel, lens: PlannedCodeLens): Promise<PlannedCodeLens> {
+  private async resolve(
+    model: monaco.editor.ITextModel,
+    lens: PlannedCodeLens,
+  ): Promise<PlannedCodeLens> {
     const planned = lens.planned;
     if (!this.deps.enabled() || !planned || planned.kind !== "references" || lens.command) {
       return lens;
@@ -227,16 +245,19 @@ export class Lenses {
     // The plan is of the text as it stood. If the name is no longer where the plan put it, the
     // text has moved and a fresh plan is already on its way; an answer for this one would be a
     // count for whatever now stands at that offset.
-    if (planned.line > model.getLineCount()
-      || !model.getLineContent(planned.line).startsWith(planned.procedure, planned.column - 1)) {
+    if (
+      planned.line > model.getLineCount() ||
+      !model.getLineContent(planned.line).startsWith(planned.procedure, planned.column - 1)
+    ) {
       return lens;
     }
 
     const id = this.deps.idOf(model);
     const askedAt = model.getVersionId();
     const askedEpoch = this.epoch;
-    const key = `${id ? docKeyOf(id.module, id.project) : model.uri.toString()}@${askedAt}#${askedEpoch}`
-      + `:${planned.line}:${planned.procedure.toLowerCase()}`;
+    const key =
+      `${id ? docKeyOf(id.module, id.project) : model.uri.toString()}@${askedAt}#${askedEpoch}` +
+      `:${planned.line}:${planned.procedure.toLowerCase()}`;
 
     let count = this.counts.get(key);
     if (count === undefined) {
@@ -286,7 +307,7 @@ export class Lenses {
     // With the switch off the editor stops asking, so the last plan is never replaced by an
     // empty one. It is not a plan any more, and is not read as one.
     const model = this.deps.enabled() ? editor.getModel() : null;
-    return (model ? this.planned.get(model) ?? [] : []).map((lens) => ({
+    return (model ? (this.planned.get(model) ?? []) : []).map((lens) => ({
       line: lens.planned.line,
       kind: lens.planned.kind,
       procedure: lens.planned.procedure,
@@ -312,25 +333,49 @@ export class Lenses {
    * mouse handling, so what runs is whatever the editor wired to that anchor. Answers what it
    * pressed, or why it could not.
    */
-  press(editor: monaco.editor.ICodeEditor, line: number, title: string): { did: boolean; detail: string } {
+  press(
+    editor: monaco.editor.ICodeEditor,
+    line: number,
+    title: string,
+  ): { did: boolean; detail: string } {
     const row = this.decorationsIn(editor).find((one) => one.line === line);
     if (!row) {
       return { did: false, detail: `no lenses are drawn above line ${line}` };
     }
 
     const anchors = [...row.node.querySelectorAll<HTMLElement>("a")];
-    const anchor = anchors.find((one) => (one.textContent ?? "") === title)
-      ?? anchors.find((one) => (one.textContent ?? "").toLowerCase().includes(title.toLowerCase()));
+    const anchor =
+      anchors.find((one) => (one.textContent ?? "") === title) ??
+      anchors.find((one) => (one.textContent ?? "").toLowerCase().includes(title.toLowerCase()));
     if (!anchor) {
-      return { did: false, detail: `line ${line} shows ${anchors.map((one) => `"${one.textContent}"`).join(", ")}, not "${title}"` };
+      return {
+        did: false,
+        detail: `line ${line} shows ${anchors.map((one) => `"${one.textContent}"`).join(", ")}, not "${title}"`,
+      };
     }
 
     const box = anchor.getBoundingClientRect();
     const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
     const base = { bubbles: true, cancelable: true, view: window, button: 0, ...at };
-    anchor.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1, pointerId: 1, isPrimary: true, pointerType: "mouse" }));
+    anchor.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        ...base,
+        buttons: 1,
+        pointerId: 1,
+        isPrimary: true,
+        pointerType: "mouse",
+      }),
+    );
     anchor.dispatchEvent(new MouseEvent("mousedown", { ...base, buttons: 1, detail: 1 }));
-    anchor.dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, pointerId: 1, isPrimary: true, pointerType: "mouse" }));
+    anchor.dispatchEvent(
+      new PointerEvent("pointerup", {
+        ...base,
+        buttons: 0,
+        pointerId: 1,
+        isPrimary: true,
+        pointerType: "mouse",
+      }),
+    );
     anchor.dispatchEvent(new MouseEvent("mouseup", { ...base, buttons: 0, detail: 1 }));
     return { did: true, detail: `pressed "${anchor.textContent}" above line ${line}` };
   }
@@ -340,7 +385,9 @@ export class Lenses {
     return this.asked;
   }
 
-  private decorationsIn(editor: monaco.editor.ICodeEditor): { line: number | null; node: HTMLElement }[] {
+  private decorationsIn(
+    editor: monaco.editor.ICodeEditor,
+  ): { line: number | null; node: HTMLElement }[] {
     const host = editor.getDomNode();
     const model = editor.getModel();
     if (!host || !model) {
@@ -350,7 +397,10 @@ export class Lenses {
     const origin = host.getBoundingClientRect();
     const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
     const lines = [...new Set((this.planned.get(model) ?? []).map((lens) => lens.planned.line))]
-      .map((line) => ({ line, top: editor.getScrolledVisiblePosition({ lineNumber: line, column: 1 })?.top ?? null }))
+      .map((line) => ({
+        line,
+        top: editor.getScrolledVisiblePosition({ lineNumber: line, column: 1 })?.top ?? null,
+      }))
       .filter((one): one is { line: number; top: number } => one.top !== null);
 
     return [...host.querySelectorAll<HTMLElement>(".codelens-decoration")]
@@ -361,9 +411,10 @@ export class Lenses {
       .map(({ node, top }) => ({
         node,
         // The line whose top edge is the nearest one below this lens, within two lines of it.
-        line: lines
-          .filter((one) => one.top > top && one.top - top <= lineHeight * 2)
-          .sort((a, b) => a.top - b.top)[0]?.line ?? null,
+        line:
+          lines
+            .filter((one) => one.top > top && one.top - top <= lineHeight * 2)
+            .sort((a, b) => a.top - b.top)[0]?.line ?? null,
       }));
   }
 }

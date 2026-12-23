@@ -11,12 +11,14 @@ public static partial class ProcedureTextExtractor
 {
     [GeneratedRegex(
         @"^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([\p{L}][\p{L}\p{N}\p{M}_]*)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     private static partial Regex HeaderRegex();
 
     [GeneratedRegex(
         @"(?:^|:)\s*(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:)\s*)?End\s+(?:Sub|Function|Property)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     private static partial Regex EndRegex();
 
     [GeneratedRegex(@"^\s*(?:'|Rem(?:\s|$))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -34,15 +36,18 @@ public static partial class ProcedureTextExtractor
             return null;
         }
 
-        var lines = moduleSource.Replace("\r\n", "\n", StringComparison.Ordinal)
+        var lines = moduleSource
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace("\r", "\n", StringComparison.Ordinal)
             .Split('\n');
+
         if (lines.Length == 0)
         {
             return null;
         }
 
         var headerIndex = ResolveHeaderIndex(lines, headerLine - 1, memberName);
+
         if (headerIndex < 0)
         {
             return null;
@@ -50,6 +55,7 @@ public static partial class ProcedureTextExtractor
 
         // Include contiguous leading comment lines directly attached to the procedure header.
         var startIndex = headerIndex;
+
         while (startIndex > 0 && CommentRegex().IsMatch(lines[startIndex - 1]))
         {
             startIndex--;
@@ -61,6 +67,7 @@ public static partial class ProcedureTextExtractor
             : string.Empty;
 
         var endIndex = headerIndex;
+
         if (!EndRegex().IsMatch(tail))
         {
             for (var i = headerIndex + 1; i < lines.Length; i++)
@@ -73,6 +80,7 @@ public static partial class ProcedureTextExtractor
                 }
 
                 endIndex = i;
+
                 if (EndRegex().IsMatch(StripStringsAndComments(lines[i])))
                 {
                     break;
@@ -81,6 +89,7 @@ public static partial class ProcedureTextExtractor
         }
 
         var sb = new StringBuilder();
+
         for (var i = startIndex; i <= endIndex; i++)
         {
             if (i > startIndex)
@@ -99,8 +108,12 @@ public static partial class ProcedureTextExtractor
         if (preferredIndex >= 0 && preferredIndex < lines.Length)
         {
             var match = HeaderRegex().Match(lines[preferredIndex]);
-            if (match.Success && (string.IsNullOrEmpty(memberName)
-                || string.Equals(match.Groups[2].Value, memberName, StringComparison.OrdinalIgnoreCase)))
+
+            if (
+                match.Success
+                && (string.IsNullOrEmpty(memberName)
+                    || string.Equals(match.Groups[2].Value, memberName, StringComparison.OrdinalIgnoreCase))
+            )
             {
                 return preferredIndex;
             }
@@ -110,12 +123,18 @@ public static partial class ProcedureTextExtractor
         {
             var bestIndex = -1;
             var bestDist = int.MaxValue;
+
             for (var i = 0; i < lines.Length; i++)
             {
                 var match = HeaderRegex().Match(lines[i]);
-                if (match.Success && string.Equals(match.Groups[2].Value, memberName, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    match.Success
+                    && string.Equals(match.Groups[2].Value, memberName, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     var dist = Math.Abs(i - preferredIndex);
+
                     if (dist < bestDist)
                     {
                         bestDist = dist;
@@ -142,9 +161,11 @@ public static partial class ProcedureTextExtractor
     {
         var sb = new StringBuilder(line.Length);
         var inString = false;
+
         for (var i = 0; i < line.Length; i++)
         {
             var ch = line[i];
+
             if (inString)
             {
                 if (ch == '"')
@@ -153,6 +174,7 @@ public static partial class ProcedureTextExtractor
                     {
                         i++;
                     }
+
                     else
                     {
                         inString = false;

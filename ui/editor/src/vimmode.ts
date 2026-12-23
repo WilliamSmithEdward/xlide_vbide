@@ -196,9 +196,12 @@ function scrollCaretLineTo(editor: Editor, position: string | undefined): void {
   const height = layout.height - layout.horizontalScrollbarHeight;
   const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
   const top = editor.getTopForLineNumber(line);
-  const target = position === "top"
-    ? top
-    : position === "bottom" ? top + lineHeight - height : top + (lineHeight - height) / 2;
+  const target =
+    position === "top"
+      ? top
+      : position === "bottom"
+        ? top + lineHeight - height
+        : top + (lineHeight - height) / 2;
   editor.setScrollTop(Math.max(0, target));
 }
 
@@ -212,11 +215,13 @@ function commandPending(adapter: VimAdapter): boolean {
     return false;
   }
 
-  return (input.keyBuffer?.length ?? 0) > 0
-    || (input.prefixRepeat?.length ?? 0) > 0
-    || (input.motionRepeat?.length ?? 0) > 0
-    || Boolean(input.operator)
-    || Boolean(input.registerName);
+  return (
+    (input.keyBuffer?.length ?? 0) > 0 ||
+    (input.prefixRepeat?.length ?? 0) > 0 ||
+    (input.motionRepeat?.length ?? 0) > 0 ||
+    Boolean(input.operator) ||
+    Boolean(input.registerName)
+  );
 }
 
 function labelOf(session: Session): string {
@@ -256,14 +261,21 @@ export class VimModeController {
   private readonly notice: HTMLElement;
   private readonly keysLabel: HTMLElement;
 
-  private prompt: { owner: Editor; input: HTMLInputElement | null; listeners: AbortController } | null = null;
+  private prompt: {
+    owner: Editor;
+    input: HTMLInputElement | null;
+    listeners: AbortController;
+  } | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**
    * `root` is the status bar's Vim region, empty and hidden in the markup. It is filled here
    * and shown only while the mode is on.
    */
-  constructor(private readonly root: HTMLElement, private readonly hooks: VimModeHooks) {
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly hooks: VimModeHooks,
+  ) {
     const part = (id: string): HTMLElement => {
       const element = document.createElement("span");
       element.id = id;
@@ -344,7 +356,7 @@ export class VimModeController {
       mode: session ? modeOf(session) : "",
       keys: session?.keys ?? "",
       label: this.modeLabel.textContent ?? "",
-      prompt: this.prompt ? this.prompt.input?.value ?? this.promptSlot.textContent ?? "" : null,
+      prompt: this.prompt ? (this.prompt.input?.value ?? this.promptSlot.textContent ?? "") : null,
       notice: this.notice.textContent ?? "",
     };
   }
@@ -404,7 +416,9 @@ export class VimModeController {
         return;
       }
       const lead = /^[ \t]*/.exec(text)?.[0].length ?? 0;
-      editor.executeEdits("vim", [{ range: new monaco.Range(lineNumber, 1, lineNumber, lead + 1), text: indentation }]);
+      editor.executeEdits("vim", [
+        { range: new monaco.Range(lineNumber, 1, lineNumber, lead + 1), text: indentation },
+      ]);
     };
 
     adapter.on("vim-mode-change", (event) => {
@@ -440,7 +454,8 @@ export class VimModeController {
     });
 
     adapter.setStatusBar({
-      setSec: (content, callback, options) => this.openPrompt(editor, content, callback ?? null, options ?? {}),
+      setSec: (content, callback, options) =>
+        this.openPrompt(editor, content, callback ?? null, options ?? {}),
       showNotification: (content) => this.showNotice(content),
     });
     adapter.attach();
@@ -522,36 +537,49 @@ export class VimModeController {
     }
 
     const signal = listeners.signal;
-    input.addEventListener("keyup", (event) => options.onKeyUp?.(event, input.value, close), { signal });
-    input.addEventListener("input", (event) => options.onKeyInput?.(event, input.value, close), { signal });
-    input.addEventListener("blur", (event) => {
-      const leave = (): void => this.closePrompt(false);
-      options.onBlur?.(event, leave);
-      if (options.closeOnBlur) {
-        leave();
-      }
-    }, { signal });
-    input.addEventListener("keydown", (event) => {
-      if (options.onKeyDown?.(event, input.value, close)) {
-        return;
-      }
+    input.addEventListener("keyup", (event) => options.onKeyUp?.(event, input.value, close), {
+      signal,
+    });
+    input.addEventListener("input", (event) => options.onKeyInput?.(event, input.value, close), {
+      signal,
+    });
+    input.addEventListener(
+      "blur",
+      (event) => {
+        const leave = (): void => this.closePrompt(false);
+        options.onBlur?.(event, leave);
+        if (options.closeOnBlur) {
+          leave();
+        }
+      },
+      { signal },
+    );
+    input.addEventListener(
+      "keydown",
+      (event) => {
+        if (options.onKeyDown?.(event, input.value, close)) {
+          return;
+        }
 
-      const value = input.value;
-      const enter = event.key === "Enter";
-      const escape = event.key === "Escape"
-        || (event.ctrlKey && !event.altKey && !event.metaKey && event.key === "[");
-      if (escape || (enter && options.closeOnEnter !== false)) {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }
+        const value = input.value;
+        const enter = event.key === "Enter";
+        const escape =
+          event.key === "Escape" ||
+          (event.ctrlKey && !event.altKey && !event.metaKey && event.key === "[");
+        if (escape || (enter && options.closeOnEnter !== false)) {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
 
-      if (enter && callback) {
-        event.stopPropagation();
-        event.preventDefault();
-        callback(value);
-      }
-    }, { signal });
+        if (enter && callback) {
+          event.stopPropagation();
+          event.preventDefault();
+          callback(value);
+        }
+      },
+      { signal },
+    );
 
     return close;
   }
@@ -576,7 +604,7 @@ export class VimModeController {
     }
 
     // The words only. The keymap dresses its messages in inline colours chosen for another page.
-    this.notice.textContent = typeof content === "string" ? content : content.textContent ?? "";
+    this.notice.textContent = typeof content === "string" ? content : (content.textContent ?? "");
     this.noticeTimer = setTimeout(() => {
       this.noticeTimer = undefined;
       this.notice.textContent = "";

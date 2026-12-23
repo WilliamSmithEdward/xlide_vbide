@@ -35,25 +35,29 @@ const plan = (text, tests = []) => {
   const lines = text.split(/\r\n|\r|\n/);
   return planLenses(scanProcedures(text), (line) => lines[line - 1] ?? "", tests);
 };
-const said = (lenses) => lenses.map((lens) => `${lens.line}:${lens.column} ${lens.kind} ${lens.procedure}${lens.test ? ` [${lens.test}]` : ""}`);
+const said = (lenses) =>
+  lenses.map(
+    (lens) =>
+      `${lens.line}:${lens.column} ${lens.kind} ${lens.procedure}${lens.test ? ` [${lens.test}]` : ""}`,
+  );
 
 const checks = [];
 const check = (name, body) => checks.push([name, body]);
 
 const MODULE = [
-  "Option Explicit",                          // 1
-  "",                                         // 2
-  "' @xlide-test",                            // 3
-  "Public Sub AddsUp()",                      // 4
-  "    Debug.Assert Total(1, 2) = 3",         // 5
-  "End Sub",                                  // 6
-  "",                                         // 7
+  "Option Explicit", // 1
+  "", // 2
+  "' @xlide-test", // 3
+  "Public Sub AddsUp()", // 4
+  "    Debug.Assert Total(1, 2) = 3", // 5
+  "End Sub", // 6
+  "", // 7
   "Private Function Total(ByVal a As Long, ByVal b As Long) As Long", // 8
-  "    Total = a + b",                        // 9
-  "End Function",                             // 10
-  "",                                         // 11
+  "    Total = a + b", // 9
+  "End Function", // 10
+  "", // 11
   "    Friend Static Property Get Name() As String", // 12
-  "End Property",                             // 13
+  "End Property", // 13
 ].join("\r\n");
 
 check("every procedure gets a references lens, on its header line, at its name", () => {
@@ -64,15 +68,18 @@ check("every procedure gets a references lens, on its header line, at its name",
   ]);
 });
 
-check("a test the runner knows gets Run and Debug ahead of its count, carrying the runner's id", () => {
-  assert.deepEqual(said(plan(MODULE, [{ id: "Tests.AddsUp", procedure: "AddsUp" }])), [
-    "4:12 runTest AddsUp [Tests.AddsUp]",
-    "4:12 debugTest AddsUp [Tests.AddsUp]",
-    "4:12 references AddsUp",
-    "8:18 references Total",
-    "12:32 references Name",
-  ]);
-});
+check(
+  "a test the runner knows gets Run and Debug ahead of its count, carrying the runner's id",
+  () => {
+    assert.deepEqual(said(plan(MODULE, [{ id: "Tests.AddsUp", procedure: "AddsUp" }])), [
+      "4:12 runTest AddsUp [Tests.AddsUp]",
+      "4:12 debugTest AddsUp [Tests.AddsUp]",
+      "4:12 references AddsUp",
+      "8:18 references Total",
+      "12:32 references Name",
+    ]);
+  },
+);
 
 check("the runner's name matches whatever its case, as VBA's does", () => {
   const lenses = plan(MODULE, [{ id: "T.addsup", procedure: "ADDSUP" }]);
@@ -81,22 +88,36 @@ check("the runner's name matches whatever its case, as VBA's does", () => {
 });
 
 check("a Sub marked in the text but not on the runner's list gets no Run lens", () => {
-  assert.deepEqual(plan(MODULE, []).filter((lens) => lens.kind !== "references"), []);
+  assert.deepEqual(
+    plan(MODULE, []).filter((lens) => lens.kind !== "references"),
+    [],
+  );
 });
 
 check("a test listed for a procedure this module does not have adds nothing", () => {
-  assert.deepEqual(said(plan(MODULE, [{ id: "Other.Gone", procedure: "Gone" }])), said(plan(MODULE)));
+  assert.deepEqual(
+    said(plan(MODULE, [{ id: "Other.Gone", procedure: "Gone" }])),
+    said(plan(MODULE)),
+  );
 });
 
 check("only a Sub is a test: a Function or Property sharing the name is not", () => {
-  const lenses = plan(MODULE, [{ id: "T.Total", procedure: "Total" }, { id: "T.Name", procedure: "Name" }]);
-  assert.deepEqual(lenses.filter((lens) => lens.kind !== "references"), []);
+  const lenses = plan(MODULE, [
+    { id: "T.Total", procedure: "Total" },
+    { id: "T.Name", procedure: "Name" },
+  ]);
+  assert.deepEqual(
+    lenses.filter((lens) => lens.kind !== "references"),
+    [],
+  );
 });
 
 check("a property's accessors each get their own count, on their own lines", () => {
   const text = [
-    "Public Property Get Rate() As Double", "End Property",
-    "Public Property Let Rate(ByVal value As Double)", "End Property",
+    "Public Property Get Rate() As Double",
+    "End Property",
+    "Public Property Let Rate(ByVal value As Double)",
+    "End Property",
   ].join("\n");
   assert.deepEqual(said(plan(text)), ["1:21 references Rate", "3:21 references Rate"]);
 });

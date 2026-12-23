@@ -25,7 +25,6 @@ namespace Xlide.Vbe.Shim.Editor;
 internal sealed class ImmediateReader : IDisposable
 {
     private readonly nint _window;
-
     private ComHandle<IUIAutomation>? _automation;
     private ComHandle<IUIAutomationTextPattern>? _text;
 
@@ -34,7 +33,6 @@ internal sealed class ImmediateReader : IDisposable
 
     /// <summary>The last raw reading, so the log records each change of state exactly once.</summary>
     private string? _lastRaw;
-
     private bool _failed;
     private bool _evaluating;
 
@@ -55,6 +53,7 @@ internal sealed class ImmediateReader : IDisposable
         }
 
         var reader = new ImmediateReader(window);
+
         if (!reader.Connect())
         {
             reader.Dispose();
@@ -71,7 +70,8 @@ internal sealed class ImmediateReader : IDisposable
             0,
             Win32.ClassContextInProcessServer,
             in UiAutomationIds.Automation,
-            out var automation);
+            out var automation
+        );
 
         if (hr < 0 || automation == 0)
         {
@@ -80,6 +80,7 @@ internal sealed class ImmediateReader : IDisposable
         }
 
         _automation = ComHandle<IUIAutomation>.Own(automation);
+
         if (_automation is null)
         {
             return false;
@@ -92,6 +93,7 @@ internal sealed class ImmediateReader : IDisposable
         }
 
         using var element = ComHandle<IUIAutomationElement>.Own(elementPointer);
+
         if (element is null)
         {
             return false;
@@ -105,14 +107,17 @@ internal sealed class ImmediateReader : IDisposable
 
         try
         {
-            if (element.Target.FindFirst(UiAutomationIds.Descendants, condition, out var documentPointer) < 0
-                || documentPointer == 0)
+            if (
+                element.Target.FindFirst(UiAutomationIds.Descendants, condition, out var documentPointer) < 0
+                || documentPointer == 0
+            )
             {
                 Log.Info("immediate: the window contains no document");
                 return false;
             }
 
             using var document = ComHandle<IUIAutomationElement>.Own(documentPointer);
+
             if (document is null)
             {
                 return false;
@@ -120,8 +125,10 @@ internal sealed class ImmediateReader : IDisposable
 
             // The pattern arrives as a bare unknown, so it is asked for the interface that has
             // the text on it.
-            if (document.Target.GetCurrentPattern(UiAutomationIds.TextPatternId, out var patternPointer) < 0
-                || patternPointer == 0)
+            if (
+                document.Target.GetCurrentPattern(UiAutomationIds.TextPatternId, out var patternPointer) < 0
+                || patternPointer == 0
+            )
             {
                 Log.Info("immediate: the document exposes no text");
                 return false;
@@ -137,11 +144,13 @@ internal sealed class ImmediateReader : IDisposable
                 _text = ComHandle<IUIAutomationTextPattern>.Own(typed);
                 return _text is not null;
             }
+
             finally
             {
                 Marshal.Release(patternPointer);
             }
         }
+
         finally
         {
             Marshal.Release(condition);
@@ -175,10 +184,13 @@ internal sealed class ImmediateReader : IDisposable
         if (raw != _lastRaw)
         {
             _lastRaw = raw;
-            Log.Info($"immediate: window {(raw is null ? "unreadable" : $"{raw.Length} char(s) '{Tail(raw)}'")}, seen {_seen.Length}");
+            Log.Info(
+                $"immediate: window {(raw is null ? "unreadable" : $"{raw.Length} char(s) '{Tail(raw)}'")}, seen {_seen.Length}"
+            );
         }
 
         var current = Normalise(raw);
+
         if (current is null || current.Length == 0 || current == _seen)
         {
             return;
@@ -221,14 +233,17 @@ internal sealed class ImmediateReader : IDisposable
             {
                 printable.Append("\\r");
             }
+
             else if (c == '\n')
             {
                 printable.Append("\\n");
             }
+
             else if (c < ' ' || c > '~')
             {
                 printable.Append($"\\u{(int)c:X4}");
             }
+
             else
             {
                 printable.Append(c);
@@ -260,30 +275,44 @@ internal sealed class ImmediateReader : IDisposable
         string line,
         Func<bool> stillPaused,
         string modeChangedMessage = "The debugger is no longer paused; the line was not executed.",
-        bool autoDismissNotices = true)
+        bool autoDismissNotices = true
+    )
     {
         if (_evaluating)
         {
             return new("An Immediate evaluation is already in progress.", true);
         }
 
-        if (_failed || _text is null || !Win32.IsWindow(_window)
-            || Win32.GetWindowThreadProcessId(_window, out var owner) == 0
-            || owner != Win32.GetCurrentProcessId())
+        if (
+            _failed
+            || _text is null
+                || !Win32.IsWindow(_window)
+                || Win32.GetWindowThreadProcessId(_window, out var owner) == 0
+                || owner != Win32.GetCurrentProcessId()
+        )
         {
             return new("The native Immediate window is unavailable. The debugger was not reset.", true);
         }
 
-        var marker = "'xlide:" + Guid.NewGuid().ToString("N");
+        var marker = "'xlide:"
+            + Guid
+                .NewGuid()
+                .ToString("N");
         var command = line.Trim() + " " + marker;
+
         if (command.Length > 1023 || line.Any(char.IsControl))
         {
-            return new("Enter one Immediate line, at most " + (1023 - marker.Length - 1)
-                + " characters, without control characters.", true);
+            return new(
+                "Enter one Immediate line, at most "
+                    + (1023 - marker.Length - 1)
+                    + " characters, without control characters.",
+                true
+            );
         }
 
         Poll(); // Deliver pending Debug.Print output before taking ownership of the transcript.
         _evaluating = true;
+
         try
         {
             if (!stillPaused())
@@ -314,6 +343,7 @@ internal sealed class ImmediateReader : IDisposable
             // Never press Enter unless the entire requested command landed on its own line.
             // This also catches a stale caret, an incomplete native line, or provider failure.
             var typed = Text();
+
             if (typed is null || !("\n" + typed).EndsWith("\n" + command, StringComparison.Ordinal))
             {
                 return new("The native Immediate window did not accept the complete line; it was not executed.", true);
@@ -323,6 +353,7 @@ internal sealed class ImmediateReader : IDisposable
             Win32.SendMessage(_window, 0x0100, 13, 1); // WM_KEYDOWN: Enter executes; WM_CHAR does not.
             Win32.SendMessage(_window, 0x0101, 13, unchecked((nint)0xC0000001));
             var output = Xlide.Vbe.Core.Editor.ImmediateTranscript.Output(ReadAll(), marker);
+
             if (!autoDismissNotices)
             {
                 // VBE's own compile/runtime error notices (e.g. `? 1/0`, `? ((`) are captured and
@@ -350,7 +381,10 @@ internal sealed class ImmediateReader : IDisposable
                     return new(string.Empty, false, HasOutput: false);
                 }
 
-                return new("The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.", true);
+                return new(
+                    "The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.",
+                    true
+                );
             }
 
             if (errors.Message is { } error)
@@ -361,14 +395,19 @@ internal sealed class ImmediateReader : IDisposable
             }
 
             return output is null
-                ? new("The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.", true)
+                ? new(
+                    "The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.",
+                    true
+                )
                 : new(output, false, HasOutput: true);
         }
+
         catch (Exception ex)
         {
             Log.Error("immediate: native evaluation failed", ex);
             return new("Native Immediate evaluation failed: " + ex.Message, true);
         }
+
         finally
         {
             Reset(); // The caller displays the result; the poller must not echo it a second time.
@@ -379,6 +418,7 @@ internal sealed class ImmediateReader : IDisposable
     private string? ReadAll()
     {
         var text = _text;
+
         if (text is null)
         {
             return null;
@@ -392,6 +432,7 @@ internal sealed class ImmediateReader : IDisposable
             }
 
             using var range = ComHandle<IUIAutomationTextRange>.Own(rangePointer);
+
             if (range is null)
             {
                 return null;
@@ -407,11 +448,13 @@ internal sealed class ImmediateReader : IDisposable
                 var raw = Marshal.PtrToStringBSTR(value);
                 return Xlide.Vbe.Core.Editor.ImmediateChunkReader.ReadAll(raw, () => CreateChunkCursor(range));
             }
+
             finally
             {
                 Marshal.FreeBSTR(value);
             }
         }
+
         catch (Exception ex)
         {
             // Stopped rather than repeated. This runs on a timer, and a fault that recurs would
@@ -430,6 +473,7 @@ internal sealed class ImmediateReader : IDisposable
         }
 
         var chunk = ComHandle<IUIAutomationTextRange>.Own(copy);
+
         if (chunk is null)
         {
             return null;
@@ -477,6 +521,7 @@ internal sealed class ImmediateReader : IDisposable
                 text = Marshal.PtrToStringBSTR(part);
                 return true;
             }
+
             finally
             {
                 Marshal.FreeBSTR(part);
@@ -489,8 +534,7 @@ internal sealed class ImmediateReader : IDisposable
         public bool TryCompareEndToDocumentEnd(out int comparison) =>
             _chunk.Target.CompareEndpoints(1, _documentRangePointer, 1, out comparison) >= 0;
 
-        public bool TryAdvanceStartToEnd() =>
-            _chunk.Target.MoveEndpointByRange(0, _chunk.Pointer, 1) >= 0;
+        public bool TryAdvanceStartToEnd() => _chunk.Target.MoveEndpointByRange(0, _chunk.Pointer, 1) >= 0;
 
         public void Dispose() => _chunk.Dispose();
     }

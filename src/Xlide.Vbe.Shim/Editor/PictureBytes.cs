@@ -47,6 +47,7 @@ internal static unsafe partial class PictureBytes
         {
             var kind = FormDesignService.TryInt(picture, "Type") ?? 0;
             var handle = HandleOf(picture);
+
             if (handle == 0)
             {
                 return null;
@@ -59,11 +60,12 @@ internal static unsafe partial class PictureBytes
                 // A metafile is a drawing rather than pixels, so there is nothing to read out of
                 // it here. Not a failure: the row still says what it holds, and the canvas still
                 // draws the bounds.
-                _ => null,
+                _ => null
             };
 
             return bytes is null ? null : $"data:image/bmp;base64,{Convert.ToBase64String(bytes)}";
         }
+
         catch (Exception why)
         {
             Log.Verbose($"picture: a picture would not read ({why.Message.Trim()})");
@@ -87,7 +89,7 @@ internal static unsafe partial class PictureBytes
             PictureTypeBitmap => "(Bitmap)",
             PictureTypeMetafile or PictureTypeEnhancedMetafile => "(Metafile)",
             PictureTypeIcon => "(Icon)",
-            _ => "(None)",
+            _ => "(None)"
         };
     }
 
@@ -105,6 +107,7 @@ internal static unsafe partial class PictureBytes
         {
             var kind = FormDesignService.TryInt(picture, "Type") ?? 0;
             var handle = HandleOf(picture);
+
             if (handle == 0)
             {
                 return null;
@@ -124,6 +127,7 @@ internal static unsafe partial class PictureBytes
             {
                 return IconSize(parts, out var width, out var height) ? (width, height) : null;
             }
+
             finally
             {
                 if (parts.ColourBitmap != 0)
@@ -137,6 +141,7 @@ internal static unsafe partial class PictureBytes
                 }
             }
         }
+
         catch (Exception why)
         {
             Log.Verbose($"picture: a picture would not measure ({why.Message.Trim()})");
@@ -154,6 +159,7 @@ internal static unsafe partial class PictureBytes
         {
             return owner.GetDispId(property) == DispId.Unknown ? null : owner.GetObject(property);
         }
+
         catch (Exception why)
         {
             Log.Verbose($"picture: {property} would not answer ({why.Message.Trim()})");
@@ -184,19 +190,20 @@ internal static unsafe partial class PictureBytes
     public static DispatchObject FromPath(string path, int? onto = null)
     {
         var full = Path.GetFullPath(path);
+
         if (!File.Exists(full))
         {
             // A FOLDER is not a missing file, and saying so saves the developer looking for a
             // file that is sitting right there (measured 2026-08-16, passing a folder by mistake).
             throw new FileNotFoundException(
-                Directory.Exists(full)
-                    ? $"{full} is a folder, not a picture file"
-                    : $"there is no file at {full}",
-                full);
+                Directory.Exists(full) ? $"{full} is a folder, not a picture file" : $"there is no file at {full}",
+                full
+            );
         }
 
         var iid = PictureDispId;
         var hr = OleLoadPicturePath(full, 0, 0, 0, ref iid, out var pointer);
+
         if (hr >= 0 && pointer != 0)
         {
             Log.Verbose($"picture: {Path.GetFileName(full)} loaded by OLE");
@@ -208,7 +215,8 @@ internal static unsafe partial class PictureBytes
 
         return FromPathThroughGdiPlus(full, onto)
             ?? throw new InvalidOperationException(
-                $"{Path.GetFileName(full)} is not a picture this machine can load (0x{hr:x8})");
+                $"{Path.GetFileName(full)} is not a picture this machine can load (0x{hr:x8})"
+            );
     }
 
     /// <summary>
@@ -218,6 +226,7 @@ internal static unsafe partial class PictureBytes
     private static DispatchObject? FromPathThroughGdiPlus(string path, int? onto)
     {
         var startup = new GdiPlusStartup { Version = 1 };
+
         if (GdiplusStartup(out var token, ref startup, 0) != 0)
         {
             return null;
@@ -225,6 +234,7 @@ internal static unsafe partial class PictureBytes
 
         var image = nint.Zero;
         var bitmap = nint.Zero;
+
         try
         {
             if (GdipLoadImageFromFile(path, out image) != 0 || image == 0)
@@ -235,6 +245,7 @@ internal static unsafe partial class PictureBytes
             // ARGB, opaque, over the control's own colour - see the parameter's note. Without a
             // background a transparent PNG blends onto black, which on a grey form is a black box.
             var background = 0xFF000000u | (uint)(onto is { } ole ? FormDesignService.ColorRefToRgb(ole) : 0xFFFFFF);
+
             if (GdipCreateHBITMAPFromBitmap(image, out bitmap, background) != 0 || bitmap == 0)
             {
                 return null;
@@ -245,10 +256,11 @@ internal static unsafe partial class PictureBytes
                 Size = sizeof(PictureDescription),
                 Type = PictureTypeBitmap,
                 Handle = bitmap,
-                Palette = 0,
+                Palette = 0
             };
 
             var iid = PictureDispId;
+
             // fOwn: the picture takes the bitmap over and frees it, so nothing here does.
             if (OleCreatePictureIndirect(ref described, ref iid, 1, out var pointer) < 0 || pointer == 0)
             {
@@ -258,6 +270,7 @@ internal static unsafe partial class PictureBytes
             bitmap = nint.Zero;
             return DispatchObject.Attach(pointer);
         }
+
         finally
         {
             if (bitmap != 0)
@@ -295,6 +308,7 @@ internal static unsafe partial class PictureBytes
     private static byte[]? BitmapBytes(nint bitmap)
     {
         var screen = GetDC(0);
+
         try
         {
             if (BitmapSize(bitmap) is not { } shape || !WorthInlining(shape.Width, shape.Height))
@@ -305,6 +319,7 @@ internal static unsafe partial class PictureBytes
             var (width, height) = shape;
             var pixels = new byte[checked(width * height * 4)];
             var info = TopDown32(width, height);
+
             fixed (byte* into = pixels)
             {
                 if (GetDIBits(screen, bitmap, 0, (uint)height, (nint)into, ref info, 0) == 0)
@@ -315,6 +330,7 @@ internal static unsafe partial class PictureBytes
 
             return Wrap(pixels, width, height);
         }
+
         finally
         {
             _ = ReleaseDC(0, screen);
@@ -328,6 +344,7 @@ internal static unsafe partial class PictureBytes
     private static (int Width, int Height)? BitmapSize(nint bitmap)
     {
         var screen = GetDC(0);
+
         try
         {
             var info = new BitmapInfoHeader { Size = 40 };
@@ -335,6 +352,7 @@ internal static unsafe partial class PictureBytes
                 ? null
                 : (info.Width, Math.Abs(info.Height));
         }
+
         finally
         {
             _ = ReleaseDC(0, screen);
@@ -357,6 +375,7 @@ internal static unsafe partial class PictureBytes
         var memory = CreateCompatibleDC(screen);
         var section = nint.Zero;
         var previous = nint.Zero;
+
         try
         {
             if (!IconSize(parts, out var width, out var height) || !WorthInlining(width, height))
@@ -366,12 +385,14 @@ internal static unsafe partial class PictureBytes
 
             var info = TopDown32(width, height);
             section = CreateDIBSection(memory, ref info, 0, out var bits, 0, 0);
+
             if (section == 0 || bits == 0)
             {
                 return null;
             }
 
             previous = SelectObject(memory, section);
+
             // DI_NORMAL: the colour drawn through the mask, which is the icon as anything else
             // would show it. The section starts transparent, so what the mask leaves out stays out.
             if (!DrawIconEx(memory, 0, 0, icon, width, height, 0, 0, 0x0003))
@@ -386,6 +407,7 @@ internal static unsafe partial class PictureBytes
             Marshal.Copy(bits, pixels, 0, pixels.Length);
             return Wrap(pixels, width, height);
         }
+
         finally
         {
             if (previous != 0)
@@ -425,12 +447,14 @@ internal static unsafe partial class PictureBytes
         height = 0;
 
         var source = parts.ColourBitmap != 0 ? parts.ColourBitmap : parts.MaskBitmap;
+
         if (source == 0)
         {
             return false;
         }
 
         var shape = default(BitmapHeader);
+
         if (GetObjectW(source, sizeof(BitmapHeader), (nint)(&shape)) == 0 || shape.Width <= 0 || shape.Height <= 0)
         {
             return false;
@@ -462,7 +486,7 @@ internal static unsafe partial class PictureBytes
         Planes = 1,
         BitCount = 32,
         Compression = 0,
-        SizeImage = width * height * 4,
+        SizeImage = width * height * 4
     };
 
     /// <summary>
@@ -476,6 +500,7 @@ internal static unsafe partial class PictureBytes
     private static byte[] Wrap(byte[] pixels, int width, int height)
     {
         var transparent = true;
+
         for (var at = 3; at < pixels.Length; at += 4)
         {
             if (pixels[at] != 0)
@@ -580,11 +605,21 @@ internal static unsafe partial class PictureBytes
 
     [LibraryImport("oleaut32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int OleLoadPicturePath(
-        string path, nint caller, uint reserved, uint reservedColour, ref Guid iid, out nint picture);
+        string path,
+        nint caller,
+        uint reserved,
+        uint reservedColour,
+        ref Guid iid,
+        out nint picture
+    );
 
     [LibraryImport("oleaut32.dll")]
     private static partial int OleCreatePictureIndirect(
-        ref PictureDescription described, ref Guid iid, int own, out nint picture);
+        ref PictureDescription described,
+        ref Guid iid,
+        int own,
+        out nint picture
+    );
 
     [LibraryImport("gdiplus.dll")]
     private static partial int GdiplusStartup(out nint token, ref GdiPlusStartup input, nint output);
@@ -603,11 +638,24 @@ internal static unsafe partial class PictureBytes
 
     [LibraryImport("gdi32.dll")]
     private static partial int GetDIBits(
-        nint dc, nint bitmap, uint start, uint lines, nint bits, ref BitmapInfoHeader info, uint usage);
+        nint dc,
+        nint bitmap,
+        uint start,
+        uint lines,
+        nint bits,
+        ref BitmapInfoHeader info,
+        uint usage
+    );
 
     [LibraryImport("gdi32.dll")]
     private static partial nint CreateDIBSection(
-        nint dc, ref BitmapInfoHeader info, uint usage, out nint bits, nint section, uint offset);
+        nint dc,
+        ref BitmapInfoHeader info,
+        uint usage,
+        out nint bits,
+        nint section,
+        uint offset
+    );
 
     [LibraryImport("gdi32.dll")]
     private static partial nint CreateCompatibleDC(nint dc);
@@ -637,7 +685,16 @@ internal static unsafe partial class PictureBytes
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DrawIconEx(
-        nint dc, int x, int y, nint icon, int width, int height, uint step, nint brush, uint flags);
+        nint dc,
+        int x,
+        int y,
+        nint icon,
+        int width,
+        int height,
+        uint step,
+        nint brush,
+        uint flags
+    );
 
     [LibraryImport("user32.dll")]
     private static partial nint GetDC(nint window);

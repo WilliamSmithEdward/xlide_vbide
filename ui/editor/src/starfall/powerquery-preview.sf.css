@@ -1,0 +1,665 @@
+// XLIDE Power Query Data Preview Grid (#513)
+
+@template xl-pq-preview {
+  @block layout {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 245px;
+    min-height: 110px;
+    max-height: 46%;
+    min-width: 0;
+    overflow: hidden;
+    container-type: inline-size;
+  }
+
+  @block surface {
+    border-top: 1px solid $color.border;
+    background: $color.bg;
+  }
+
+  @slot head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    min-height: 30px;
+    padding: 4px 10px;
+    border-bottom: 1px solid $color.border;
+    background: $color.surface-2;
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  @slot head-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  @slot title {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color.muted;
+    white-space: nowrap;
+  }
+
+  @slot stats {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 11px;
+    color: $color.muted;
+    @include xl-truncate-rules();
+  }
+
+  @slot head-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@layer sf.utilities {
+  /* maximized preview pane override moved to @layer sf.overrides below */
+
+  .pq-code-preview-drawer .pq-preview-pane {
+    flex: 1 1 auto;
+    max-height: none;
+    border-top: 0;
+  }
+
+  /* collapsed preview pane override moved to @layer sf.overrides below */
+
+  .pq-preview-pane.collapsed .pq-preview-head {
+    border-bottom: 0;
+  }
+
+  .pq-preview-head-left .pq-icon-btn {
+    margin-left: 0;
+  }
+
+  .pq-filter-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 72px;
+    flex: 0 1 156px;
+  }
+
+  .pq-preview-filter {
+    width: 100%;
+    min-width: 72px;
+    height: 22px;
+    padding: 0 22px 0 6px;
+    font-size: 11px;
+    box-sizing: border-box;
+  }
+
+  .pq-filter-clear {
+    position: absolute;
+    right: 2px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: $radius.xs;
+    background: transparent;
+    color: $color.muted;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pq-filter-clear:hover {
+    color: $color.text;
+    background: $color.toolbar-hover;
+  }
+
+  .pq-preview-select {
+    height: 22px;
+    padding: 0 5px;
+    font-size: 11px;
+    color: $color.dropdown-fg;
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+    flex: 0 1 auto;
+    min-width: 58px;
+    @include xl-truncate-rules();
+  }
+
+  .pq-preview-run,
+  .pq-preview-export {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 11px;
+    flex: 0 0 auto;
+    @include xl-truncate-rules();
+  }
+
+  .pq-preview-crumbs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-bottom: 1px solid $color.border;
+    background: $color.surface;
+    font-size: 11px;
+    overflow-x: auto;
+    flex: 0 0 auto;
+  }
+
+  .pq-crumb-btn {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 180px;
+    padding: 1px 6px;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: $color.link;
+    font-size: 11px;
+    cursor: pointer;
+    @include xl-truncate-rules();
+  }
+
+  .pq-crumb-btn:hover {
+    background: $color.toolbar-hover;
+    text-decoration: underline;
+  }
+
+  .pq-crumb-btn:focus-visible {
+    outline: 2px solid $color.accent;
+    outline-offset: -1px;
+  }
+
+  .pq-crumb-btn.current {
+    color: $color.text;
+    font-weight: 600;
+    cursor: default;
+  }
+
+  .pq-crumb-sep {
+    color: $color.muted;
+  }
+
+  .pq-preview-profile {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 10px;
+    border-bottom: 1px solid $color.border;
+    background: $color.surface;
+    font-size: 11px;
+    flex: 0 0 auto;
+  }
+
+  .pq-profile-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pq-profile-head strong {
+    flex: 0 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .pq-profile-metrics {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: $color.muted;
+    @include xl-truncate-rules();
+  }
+
+  .pq-profile-dist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .pq-profile-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: $radius.sm;
+    background: $color.surface-2;
+    border: 1px solid $color.border;
+    color: $color.text;
+    cursor: pointer;
+    overflow: hidden;
+    max-width: 210px;
+    min-width: 0;
+  }
+
+  .pq-profile-chip:hover {
+    border-color: $color.accent;
+  }
+
+  .pq-profile-chip.active {
+    border-color: $color.accent;
+    background: $color.selection;
+    color: $color.on-selection;
+  }
+
+  .pq-profile-chip:focus-visible {
+    @include xl-focus-ring-outer-rules();
+  }
+
+  .pq-profile-bar-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in srgb, $color.chart-blue 22%, transparent);
+    pointer-events: none;
+  }
+
+  .pq-profile-chip-label {
+    position: relative;
+    min-width: 0;
+    font-size: 10px;
+    @include xl-truncate-rules();
+  }
+
+  .pq-preview-err-inspect {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-bottom: 1px solid $color.error-border;
+    border-left: 3px solid $color.error-border;
+    background: color-mix(in srgb, $color.error 10%, $color.surface-2);
+    color: $color.text;
+    font-size: 11px;
+    flex: 0 0 auto;
+  }
+
+  .pq-err-inspect-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    /* Error detail wraps intentionally so the full reason is readable. */
+    white-space: normal;
+  }
+
+  .pq-preview-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pq-preview-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    flex: 1 1 auto;
+    padding: 14px 18px;
+    font-size: 12px;
+    color: $color.muted;
+    text-align: center;
+    /* Empty preview guidance wraps intentionally. */
+    white-space: normal;
+  }
+
+  .pq-preview-error-card {
+    margin: 10px 12px;
+    padding: 10px 12px;
+    border-radius: $radius.md;
+    border: 1px solid $color.error-border;
+    background: color-mix(in srgb, $color.error 12%, transparent);
+    overflow-y: auto;
+  }
+
+  .pq-preview-error-title {
+    font-weight: 600;
+    font-size: 12px;
+    color: $color.error;
+    margin-bottom: 4px;
+  }
+
+  .pq-preview-error-msg {
+    font-size: 12px;
+    color: $color.text;
+    /* Evaluation error explanation wraps intentionally. */
+    white-space: normal;
+  }
+
+  .pq-preview-error-detail {
+    margin-top: 6px;
+    font-family: $font.code;
+    font-size: 11px;
+    color: $color.muted;
+    /* Error diagnostic detail wraps intentionally. */
+    white-space: pre-wrap;
+  }
+
+  .pq-preview-scalar-card,
+  .pq-preview-fn-card {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+    overflow: auto;
+  }
+
+  .pq-preview-scalar-val,
+  .pq-preview-fn-sig {
+    font-family: $font.code;
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: $radius.sm;
+    background: $color.surface-2;
+    border: 1px solid $color.border;
+    /* Value / signature code wraps intentionally. */
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .pq-preview-scalar-card .pq-mini-btn {
+    flex: 0 0 auto;
+    padding: 0 10px;
+  }
+
+  .pq-preview-fn-desc {
+    flex: 1 0 100%;
+    font-size: 12px;
+    color: $color.muted;
+    /* Function documentation wraps intentionally. */
+    white-space: normal;
+  }
+
+  .pq-grid-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .pq-grid {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pq-grid thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 4px 8px 3px;
+    text-align: left;
+    font-weight: 600;
+    background: $color.surface-2;
+    border-right: 1px solid $color.border;
+    border-bottom: 1px solid $color.border;
+    white-space: nowrap;
+  }
+
+  .pq-grid-colhead {
+    cursor: pointer;
+    min-width: 84px;
+    max-width: 240px;
+  }
+
+  .pq-grid-colhead:hover {
+    background: $color.hover;
+  }
+
+  .pq-grid-colhead.selected {
+    background: $color.selection-inactive;
+    box-shadow: inset 0 -2px 0 $color.accent;
+  }
+
+  .pq-colhead-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .pq-colhead-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .pq-grid-colhead:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .pq-col-sort {
+    flex: 0 0 auto;
+    font-size: 9px;
+    color: $color.accent;
+  }
+
+  .pq-type-glyph {
+    flex: 0 0 auto;
+    padding: 0 4px;
+    border-radius: $radius.sm;
+    font-size: 10px;
+    font-weight: 700;
+    font-family: $font.code;
+    background: $color.bg;
+    border: 1px solid $color.border;
+    color: $color.text;
+  }
+
+  .pq-type-glyph.tone-num {
+    color: $color.chart-blue;
+  }
+
+  .pq-type-glyph.tone-date {
+    color: $color.chart-purple;
+  }
+
+  .pq-type-glyph.tone-bool {
+    color: $color.warning;
+  }
+
+  .pq-type-glyph.tone-text {
+    color: $color.chart-green;
+  }
+
+  .pq-col-quality {
+    display: flex;
+    height: 3px;
+    margin-top: 3px;
+    border-radius: $radius.xs;
+    overflow: hidden;
+    background: $color.border;
+  }
+
+  .pq-qual-valid {
+    background: $color.chart-green;
+  }
+
+  .pq-qual-error {
+    background: $color.error;
+  }
+
+  .pq-qual-empty {
+    background: $color.muted;
+    opacity: 0.45;
+  }
+
+  .pq-grid tbody td {
+    padding: 3px 8px;
+    border-right: 1px solid $color.border;
+    border-bottom: 1px solid color-mix(in srgb, $color.border 65%, transparent);
+    max-width: 280px;
+    @include xl-truncate-rules();
+  }
+
+  .pq-grid tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, $color.hover 40%, transparent);
+  }
+
+  .pq-grid tbody tr:hover td {
+    background: $color.hover;
+  }
+
+  .pq-grid-rownum {
+    width: 38px;
+    min-width: 38px;
+    text-align: right;
+    color: $color.muted;
+    background: $color.surface-2;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+  }
+
+  /* Keep sticky row-number column 100% opaque across striped and hovered rows so scrolled cell text never bleeds through. */
+  .pq-grid tbody tr:nth-child(even) td.pq-grid-rownum {
+    background: color-mix(in srgb, $color.hover 35%, $color.surface-2);
+  }
+
+  .pq-grid tbody tr:hover td.pq-grid-rownum {
+    background: color-mix(in srgb, $color.hover 85%, $color.surface-2);
+  }
+
+  .pq-grid thead .pq-grid-rownum {
+    z-index: 3;
+  }
+
+  .pq-grid-empty-row {
+    text-align: center;
+    padding: 14px;
+    color: $color.muted;
+  }
+
+  .pq-cell-null,
+  .pq-cell-empty,
+  .pq-cell-muted {
+    font-style: italic;
+    color: $color.muted;
+  }
+
+  .pq-cell-num {
+    text-align: right;
+    font-family: $font.code;
+  }
+
+  .pq-cell-bool,
+  .pq-cell-date {
+    font-family: $font.code;
+  }
+
+  .pq-kv-key {
+    font-weight: 600;
+  }
+
+  .pq-kv-type {
+    font-family: $font.code;
+    color: $color.muted;
+  }
+
+  .pq-cell-pill {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+    padding: 1px 6px;
+    border-radius: $radius.sm;
+    font-size: 11px;
+    cursor: pointer;
+    @include xl-truncate-rules();
+  }
+
+  .pq-cell-pill:focus-visible {
+    @include xl-focus-ring-outer-rules();
+  }
+
+  .pq-cell-pill.nested {
+    border: 1px solid color-mix(in srgb, $color.link 55%, transparent);
+    background: color-mix(in srgb, $color.link 10%, $color.bg);
+    color: $color.link;
+  }
+
+  .pq-cell-pill.nested:hover {
+    background: color-mix(in srgb, $color.link 20%, $color.bg);
+  }
+
+  .pq-cell-pill.error {
+    border: 1px solid $color.error-border;
+    background: color-mix(in srgb, $color.error 12%, $color.bg);
+    color: $color.text;
+  }
+
+  .pq-diag-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+    padding: 3px 14px;
+    border-top: 1px solid $color.border;
+    background: $color.surface-2;
+    font-size: 11px;
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+
+  .pq-diag-summary {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: $color.muted;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    @include xl-truncate-rules();
+  }
+
+  .pq-diag-summary:focus-visible {
+    @include xl-focus-ring-outer-rules();
+  }
+
+  .pq-diag-summary.has-error {
+    color: $color.error;
+  }
+
+  .pq-diag-summary.has-warning {
+    color: $color.warning;
+  }
+
+  .pq-diag-first {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: $color.muted;
+    @include xl-truncate-rules();
+  }
+}
+
+@layer sf.overrides {
+  .pq-preview-pane.maximized {
+    flex: 1 1 auto;
+    max-height: none;
+  }
+
+  .pq-preview-pane.collapsed {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}

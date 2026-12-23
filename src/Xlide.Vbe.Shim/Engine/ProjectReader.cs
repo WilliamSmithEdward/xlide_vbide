@@ -40,7 +40,8 @@ internal sealed record ProjectSnapshot(
     string[]? ReferenceNames = null,
     string? ProjectName = null,
     EngineReferenceProject[]? ReferenceProjects = null,
-    DesignsFile? Designs = null);
+    DesignsFile? Designs = null
+);
 
 /// <summary>
 /// The database an Access project's forms and reports are read from (#240).
@@ -72,7 +73,13 @@ internal sealed record DesignsFile(string Path, string Stamp)
             var file = new FileInfo(path);
             return new DesignsFile(path, file.Exists ? $"{file.Length}@{file.LastWriteTimeUtc.Ticks}" : "?");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+
+        catch (Exception ex) when (
+            ex is IOException
+                or UnauthorizedAccessException
+                or ArgumentException
+                or NotSupportedException
+        )
         {
             // Named anyway: the engine asks the file itself and treats a refusal as "not known".
             return new DesignsFile(path, "?");
@@ -98,7 +105,12 @@ internal sealed record DesignsFile(string Path, string Stamp)
 /// a Word template. Such a reference has no GUID, and its path is the referenced file (#207).
 /// </param>
 internal readonly record struct ProjectReference(
-    string Name, string LibraryId, bool Broken, string FullPath = "", bool IsProject = false);
+    string Name,
+    string LibraryId,
+    bool Broken,
+    string FullPath = "",
+    bool IsProject = false
+);
 
 /// <summary>
 /// Reads module sources out of the editor.
@@ -121,7 +133,7 @@ internal static class ProjectReader
         2 => "class",
         3 => "userform",
         11 or 100 => "document",
-        _ => "standard",
+        _ => "standard"
     };
 
     /// <summary>Reads every module of every project the editor has open.</summary>
@@ -130,6 +142,7 @@ internal static class ProjectReader
         var snapshots = new List<ProjectSnapshot>();
 
         using var projects = editor.GetObject("VBProjects");
+
         if (projects is null)
         {
             return snapshots;
@@ -143,22 +156,26 @@ internal static class ProjectReader
         for (var i = 1; i <= projectCount; i++)
         {
             using var project = projects.GetItem(i);
+
             if (project is null)
             {
                 continue;
             }
 
             var comId = ComIdentityOf(project);
+
             if (comId != 0)
             {
                 liveIdentities.Add(comId);
             }
 
             string? projectName;
+
             try
             {
                 projectName = project.GetString("Name");
             }
+
             catch (Exception ex)
             {
                 Log.Error("project: could not be read", ex);
@@ -167,6 +184,7 @@ internal static class ProjectReader
 
             var fileName = FileNameOf(project, projectName, comId);
             var savedPath = fileName;
+
             if (savedPath is { Length: > 0 })
             {
                 liveSavedPaths.Add(savedPath);
@@ -176,6 +194,7 @@ internal static class ProjectReader
             liveProjectIds.Add(identity.Id);
 
             var snapshot = ReadCore(project, generation, projectName, savedPath, identity);
+
             if (snapshot is not null)
             {
                 snapshots.Add(snapshot);
@@ -189,11 +208,14 @@ internal static class ProjectReader
     private static void PruneClosedProjectCaches(
         HashSet<nint> liveIdentities,
         HashSet<string> liveProjectIds,
-        HashSet<string> liveSavedPaths)
+        HashSet<string> liveSavedPaths
+    )
     {
         if (RealNames.Count > 0)
         {
-            foreach (var key in RealNames.Keys.Where(id => !liveIdentities.Contains(id)).ToArray())
+            foreach (var key in RealNames.Keys
+                .Where(id => !liveIdentities.Contains(id))
+                .ToArray())
             {
                 RealNames.Remove(key);
             }
@@ -201,7 +223,9 @@ internal static class ProjectReader
 
         if (ClassesLastPass.Count > 0)
         {
-            foreach (var key in ClassesLastPass.Keys.Where(path => !liveSavedPaths.Contains(path)).ToArray())
+            foreach (var key in ClassesLastPass.Keys
+                .Where(path => !liveSavedPaths.Contains(path))
+                .ToArray())
             {
                 ClassesLastPass.Remove(key);
             }
@@ -213,6 +237,7 @@ internal static class ProjectReader
             {
                 var sep = key.IndexOf('\0');
                 var projectId = sep >= 0 ? key[..sep] : key;
+
                 if (!liveProjectIds.Contains(projectId))
                 {
                     DocumentTypes.Remove(key);
@@ -253,15 +278,14 @@ internal static class ProjectReader
     private static (string Id, string DisplayName) IdentityFrom(string? projectName, string? fileName, nint comIdentity)
     {
         var name = string.IsNullOrEmpty(projectName) ? "VBAProject" : projectName;
+
         if (fileName is { Length: > 0 })
         {
             return (fileName.ToLowerInvariant(), Path.GetFileName(fileName));
         }
 
         // Unsaved. The name alone is not an identity, so it is qualified by the object's own.
-        return comIdentity == 0
-            ? (name, name)
-            : ($"{name.ToLowerInvariant()}#{comIdentity:x}", name);
+        return comIdentity == 0 ? (name, name) : ($"{name.ToLowerInvariant()}#{comIdentity:x}", name);
     }
 
     /// <summary>
@@ -270,7 +294,7 @@ internal static class ProjectReader
     /// only, like everything else here. A project whose file is renamed for real - a Save As -
     /// answers the new name itself and overwrites its entry.
     /// </summary>
-    private static readonly Dictionary<nint, string> RealNames = new();
+    private static readonly Dictionary<nint, string> RealNames = [];
 
     /// <summary>
     /// The document a project was saved as, or null when it never was.
@@ -297,10 +321,12 @@ internal static class ProjectReader
     private static string? FileNameOf(DispatchObject project, string? projectName, nint? comIdentity)
     {
         string? fileName;
+
         try
         {
             fileName = project.GetString("FileName");
         }
+
         catch (Exception)
         {
             // Unsaved: the property raises rather than answering empty.
@@ -324,14 +350,18 @@ internal static class ProjectReader
         // the extensionless file name matches the project's own Name so we never stall Word's STA
         // thread on a slow UNC working directory.
         var effectiveName = projectName ?? project.GetString("Name");
-        if (string.IsNullOrEmpty(Path.GetExtension(fileName))
+
+        if (
+            string.IsNullOrEmpty(Path.GetExtension(fileName))
             && (string.Equals(Path.GetFileName(fileName), effectiveName, StringComparison.OrdinalIgnoreCase)
-                || !File.Exists(fileName)))
+                || !File.Exists(fileName))
+        )
         {
             return null;
         }
 
         var identity = comIdentity ?? ComIdentityOf(project);
+
         if (!WordSaveTemp.Matches(fileName))
         {
             if (identity != 0)
@@ -348,15 +378,21 @@ internal static class ProjectReader
         }
 
         var beside = WordDocumentBeside(fileName);
+
         if (beside is null)
         {
-            Log.Warn($"project: Word names its project's file {Path.GetFileName(fileName)}, its save-time temp, "
-                + "and no document of the host's sits alone beside it; the temp name stands");
+            Log.Warn(
+                $"project: Word names its project's file {Path.GetFileName(fileName)}, its save-time temp, "
+                    + "and no document of the host's sits alone beside it; the temp name stands"
+            );
             return fileName;
         }
 
-        Log.Info($"project: Word names its project's file {Path.GetFileName(fileName)}, its save-time temp; "
-            + $"resolved to {Path.GetFileName(beside)}, the one document beside it");
+        Log.Info(
+            $"project: Word names its project's file {Path.GetFileName(fileName)}, its save-time temp; "
+                + $"resolved to {Path.GetFileName(beside)}, the one document beside it"
+        );
+
         if (identity != 0)
         {
             RealNames[identity] = beside;
@@ -372,6 +408,7 @@ internal static class ProjectReader
     private static string? WordDocumentBeside(string tempPath)
     {
         var folder = Path.GetDirectoryName(tempPath);
+
         if (string.IsNullOrEmpty(folder))
         {
             return null;
@@ -384,12 +421,16 @@ internal static class ProjectReader
             var count = documents?.GetInt32("Count") ?? 0;
 
             string? found = null;
+
             for (var i = 1; i <= count; i++)
             {
                 using var document = documents!.GetItem(i);
                 var full = document?.GetString("FullName");
-                if (full is null
-                    || !string.Equals(Path.GetDirectoryName(full), folder, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    full is null
+                        || !string.Equals(Path.GetDirectoryName(full), folder, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     continue;
                 }
@@ -405,6 +446,7 @@ internal static class ProjectReader
 
             return found;
         }
+
         catch (Exception)
         {
             // The host would not answer; the temp name stands until the next read.
@@ -422,8 +464,7 @@ internal static class ProjectReader
     /// instead, where every component is already walked on every pass, and every route in is
     /// covered by one rule rather than by remembering to call one thing from each of them.
     /// </summary>
-    private static readonly Dictionary<string, HashSet<string>> ClassesLastPass =
-        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, HashSet<string>> ClassesLastPass = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Notes the class modules this pass found, and doubts the ones that were not here before.
@@ -446,8 +487,10 @@ internal static class ProjectReader
             {
                 if (!before.Contains(name))
                 {
-                    Log.Info($"seed: class {name} was not here last pass, so the saved file's "
-                        + "header is not trusted for it until the document is saved again");
+                    Log.Info(
+                        $"seed: class {name} was not here last pass, so the saved file's "
+                            + "header is not trusted for it until the document is saved again"
+                    );
                     Core.Vba.SavedModules.Doubt(savedPath, name);
                 }
             }
@@ -469,8 +512,7 @@ internal static class ProjectReader
     /// last save answers null, and null is the state that keeps the analyzer quiet - which is the
     /// right way round: the loud state is a false `Variable not defined` on correct code.
     /// </summary>
-    private static void FillInPredeclaredIds(
-        string? savedPath, List<EngineModule> modules, HashSet<string> classNames)
+    private static void FillInPredeclaredIds(string? savedPath, List<EngineModule> modules, HashSet<string> classNames)
     {
         // Recorded even when the set is empty, so that removing a project's last class and
         // importing it back is still seen as an arrival rather than as nothing having happened.
@@ -488,6 +530,7 @@ internal static class ProjectReader
         for (var at = 0; at < modules.Count; at++)
         {
             var module = modules[at];
+
             if (module.Type != "class")
             {
                 continue;
@@ -498,7 +541,7 @@ internal static class ProjectReader
             {
                 true => "predeclared (its bare name is a value)",
                 false => "not predeclared (its bare name is a type)",
-                null => "unanswered - the saved file cannot vouch for it",
+                null => "unanswered - the saved file cannot vouch for it"
             };
             Log.Verbose($"seed: class {module.ModuleName} is {predeclaredText}");
 
@@ -509,7 +552,7 @@ internal static class ProjectReader
             {
                 PredeclaredId = predeclaredId,
                 Exposed = saved?.ExposedOf(module.ModuleName),
-                UserMemIds = userMemIds,
+                UserMemIds = userMemIds
             };
         }
     }
@@ -518,6 +561,7 @@ internal static class ProjectReader
     {
         var collected = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var savedAttrs = saved?.AttributesOf(moduleName);
+
         if (savedAttrs is not null)
         {
             foreach (var (member, attrs) in savedAttrs.Members)
@@ -528,6 +572,7 @@ internal static class ProjectReader
                 }
             }
         }
+
         // Also merge live Rubberduck-style '@DefaultMember and '@Enumerator annotations for any
         // targets not already persisted in the saved workbook, so newly imported or edited
         // classes (such as VBA-FastDictionary) work before saving to disk (#497).
@@ -542,6 +587,7 @@ internal static class ProjectReader
             {
                 collected[annotation.Target] = 0;
             }
+
             else if (annotation.Kind == AnnotationKind.Enumerator)
             {
                 collected[annotation.Target] = -4;
@@ -553,10 +599,12 @@ internal static class ProjectReader
             return null;
         }
 
-        return collected
-            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(pair => new EngineUserMemId(pair.Key, pair.Value))
-            .ToArray();
+        return
+        [
+            .. collected
+                .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(pair => new EngineUserMemId(pair.Key, pair.Value))
+        ];
     }
 
     /// <summary>
@@ -585,9 +633,12 @@ internal static class ProjectReader
             using var host = HostApplication.Find();
             using var current = host?.GetObject("CurrentProject");
             var currentPath = current?.GetString("FullName");
+
             if (host is null || !string.Equals(currentPath, savedPath, StringComparison.OrdinalIgnoreCase))
             {
-                Log.Verbose($"seed: no conditional arguments for {savedPath}: the open database is {currentPath ?? "unknown"}");
+                Log.Verbose(
+                    $"seed: no conditional arguments for {savedPath}: the open database is {currentPath ?? "unknown"}"
+                );
                 return null;
             }
 
@@ -595,6 +646,7 @@ internal static class ProjectReader
             Log.Verbose($"seed: conditional arguments for {savedPath}: [{raw ?? "not text"}]");
             return raw;
         }
+
         catch (Exception ex)
         {
             Log.Error("seed: the conditional compilation arguments could not be read", ex);
@@ -622,12 +674,14 @@ internal static class ProjectReader
     private static nint ComIdentityOf(DispatchObject project)
     {
         var pointer = project.Pointer;
+
         if (pointer == 0)
         {
             return 0;
         }
 
         var iid = new Guid("00000000-0000-0000-C000-000000000046");
+
         if (System.Runtime.InteropServices.Marshal.QueryInterface(pointer, in iid, out var unknown) < 0)
         {
             return 0;
@@ -645,6 +699,7 @@ internal static class ProjectReader
         try
         {
             var projectName = project.GetString("Name");
+
             if (string.IsNullOrEmpty(projectName))
             {
                 return null;
@@ -656,6 +711,7 @@ internal static class ProjectReader
             var identity = IdentityFrom(projectName, fileName, comId);
             return ReadCore(project, generation, projectName, savedPath, identity);
         }
+
         catch (Exception ex)
         {
             Log.Error("project: could not be read", ex);
@@ -668,7 +724,8 @@ internal static class ProjectReader
         int generation,
         string? name,
         string? savedPath,
-        (string Id, string DisplayName) identity)
+        (string Id, string DisplayName) identity
+    )
     {
         try
         {
@@ -686,6 +743,7 @@ internal static class ProjectReader
             }
 
             using var components = project.GetObject("VBComponents");
+
             if (components is null)
             {
                 return null;
@@ -718,18 +776,21 @@ internal static class ProjectReader
             for (var i = 1; i <= count; i++)
             {
                 using var component = components.GetItem(i);
+
                 if (component is null)
                 {
                     continue;
                 }
 
                 var moduleName = component.GetString("Name");
+
                 if (string.IsNullOrEmpty(moduleName) || Editor.TestRunService.IsEphemeralGeneratedModule(moduleName))
                 {
                     continue;
                 }
 
                 var source = ReadSource(component);
+
                 if (source is null)
                 {
                     continue;
@@ -767,7 +828,9 @@ internal static class ProjectReader
                     ? DocumentTypeOf(identity.Id, moduleName, component)
                     : null;
 
-                modules.Add(new EngineModule(moduleName, source, TypeName(componentType), members, DocumentType: documentType));
+                modules.Add(
+                    new EngineModule(moduleName, source, TypeName(componentType), members, DocumentType: documentType)
+                );
             }
 
             FillInPredeclaredIds(savedPath, modules, classNames);
@@ -781,12 +844,20 @@ internal static class ProjectReader
 
             var references = ReferencesOf(project, out var referencesComplete);
             return new ProjectSnapshot(
-                identity.Id, identity.DisplayName, generation, [.. modules], constants,
-                ReferenceGuidsOf(references), references,
-                ReferenceNamesOf(references, referencesComplete), name,
+                identity.Id,
+                identity.DisplayName,
+                generation,
+                [.. modules],
+                constants,
+                ReferenceGuidsOf(references),
+                references,
+                ReferenceNamesOf(references, referencesComplete),
+                name,
                 ReferenceProjectsOf(references, referencesComplete),
-                DesignsFile.Of(savedPath));
+                DesignsFile.Of(savedPath)
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error("project: could not be read", ex);
@@ -821,10 +892,12 @@ internal static class ProjectReader
     internal static ProjectReference[] ReferencesOf(DispatchObject project, out bool complete)
     {
         complete = false;
+
         try
         {
             using var references = project.GetObject("References");
             var count = references?.GetInt32("Count") ?? 0;
+
             if (count == 0)
             {
                 return [];
@@ -833,11 +906,13 @@ internal static class ProjectReader
             var unread = 0;
 
             var found = new List<ProjectReference>(count);
+
             for (var index = 1; index <= count; index++)
             {
                 try
                 {
                     using var reference = references!.GetItem(index);
+
                     if (reference is null)
                     {
                         unread++;
@@ -849,24 +924,40 @@ internal static class ProjectReader
                     // what the per-entry catch below would otherwise swallow into nothing.
                     var broken = reference.GetBool("IsBroken");
                     var path = string.Empty;
+
                     if (!broken)
                     {
-                        try { path = reference.GetString("FullPath") ?? string.Empty; }
-                        catch (Exception) { /* A readable GUID remains useful without a path. */ }
+                        try
+                        {
+                            path = reference.GetString("FullPath") ?? string.Empty;
+                        }
+
+                        catch (Exception)
+                        { /* A readable GUID remains useful without a path. */ }
                     }
 
                     // vbext_rk_Project. Asked of a broken one too: it says so without a GUID.
                     var isProject = false;
-                    try { isProject = reference.GetInt32("Type") == 1; }
-                    catch (Exception) { /* Unasked is a type library, which is what it was before. */ }
 
-                    found.Add(new ProjectReference(
-                        reference.GetString("Name") ?? string.Empty,
-                        broken ? string.Empty : reference.GetString("GUID") ?? string.Empty,
-                        broken,
-                        path,
-                        isProject));
+                    try
+                    {
+                        isProject = reference.GetInt32("Type") == 1;
+                    }
+
+                    catch (Exception)
+                    { /* Unasked is a type library, which is what it was before. */ }
+
+                    found.Add(
+                        new ProjectReference(
+                            reference.GetString("Name") ?? string.Empty,
+                            broken ? string.Empty : reference.GetString("GUID") ?? string.Empty,
+                            broken,
+                            path,
+                            isProject
+                        )
+                    );
                 }
+
                 catch (Exception ex)
                 {
                     unread++;
@@ -877,6 +968,7 @@ internal static class ProjectReader
             complete = unread == 0 && found.All(one => one.Name.Length > 0);
             return [.. found];
         }
+
         catch (Exception ex)
         {
             Log.Info($"project: the references could not be enumerated ({ex.GetType().Name})");
@@ -928,13 +1020,19 @@ internal static class ProjectReader
 
         var projects = references
             .Where(one => one.IsProject && !one.Broken)
-            .Select(one => new EngineReferenceProject(
-                one.Name, one.FullPath.Length == 0 ? null : one.FullPath.ToLowerInvariant()))
+            .Select(
+                one => new EngineReferenceProject(
+                    one.Name,
+                    one.FullPath.Length == 0 ? null : one.FullPath.ToLowerInvariant()
+                )
+            )
             .ToArray();
 
         if (projects.Length > 0 && Log.VerboseEnabled)
         {
-            Log.Verbose($"project: references {string.Join(", ", projects.Select(one => $"project {one.Name} ({one.ProjectId ?? "no path"})"))}");
+            Log.Verbose(
+                $"project: references {string.Join(", ", projects.Select(one => $"project {one.Name} ({one.ProjectId ?? "no path"})"))}"
+            );
         }
 
         return projects.Length == 0 ? null : projects;
@@ -965,22 +1063,27 @@ internal static class ProjectReader
         {
             case "word":
                 return "document";
+
             case "excel":
                 break;
+
             default:
                 return null;
         }
 
         var key = $"{projectId}\0{moduleName}";
+
         if (DocumentTypes.TryGetValue(key, out var known))
         {
             return known;
         }
 
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         try
         {
             using var properties = component.GetObject("Properties");
+
             if (properties is null)
             {
                 Log.Verbose($"project: {moduleName} Properties returned null; skipping classification cache");
@@ -988,6 +1091,7 @@ internal static class ProjectReader
             }
 
             var count = properties.GetInt32("Count");
+
             if (count <= 0)
             {
                 Log.Verbose($"project: {moduleName} Properties returned Count={count}; skipping classification cache");
@@ -997,6 +1101,7 @@ internal static class ProjectReader
             for (var i = 1; i <= count; i++)
             {
                 using var property = properties.GetItem(i);
+
                 try
                 {
                     if (property?.GetString("Name") is { Length: > 0 } propertyName)
@@ -1004,12 +1109,14 @@ internal static class ProjectReader
                         names.Add(propertyName);
                     }
                 }
+
                 catch (Exception)
                 {
                     // A property that will not say its name says nothing about the kind.
                 }
             }
         }
+
         catch (Exception ex)
         {
             // Not remembered: a document the editor would not describe this pass may next pass.
@@ -1023,12 +1130,13 @@ internal static class ProjectReader
             return null;
         }
 
-        var kind = names.Contains("StandardWidth") ? "worksheet"
-            : names.Contains("Date1904") ? "workbook"
-            : names.Contains(ChartMarker) ? "chart"
-            : null;
+        var kind = names.Contains("StandardWidth")
+            ? "worksheet"
+            : names.Contains("Date1904") ? "workbook" : names.Contains(ChartMarker) ? "chart" : null;
         DocumentTypes[key] = kind;
-        Log.Verbose($"project: {moduleName} is a {kind ?? "document of no kind this can name"} ({names.Count} properties)");
+        Log.Verbose(
+            $"project: {moduleName} is a {kind ?? "document of no kind this can name"} ({names.Count} properties)"
+        );
         return kind;
     }
 
@@ -1050,6 +1158,7 @@ internal static class ProjectReader
         {
             return project.GetInt32("Protection") == LockedProtection;
         }
+
         catch (Exception)
         {
             // A project that will not say is not assumed locked. What follows reads it or fails
@@ -1075,9 +1184,12 @@ internal static class ProjectReader
         {
             return project.GetInt32("Mode") == 2;
         }
+
         catch (Exception ex)
         {
-            Diagnostics.Log.Verbose($"seed: a project would not say its mode ({ex.GetType().Name}); designers left alone");
+            Diagnostics.Log.Verbose(
+                $"seed: a project would not say its mode ({ex.GetType().Name}); designers left alone"
+            );
             return false;
         }
     }
@@ -1091,6 +1203,7 @@ internal static class ProjectReader
         try
         {
             using var code = component.GetObject("CodeModule");
+
             if (code is null)
             {
                 return null;
@@ -1099,6 +1212,7 @@ internal static class ProjectReader
             var lines = code.GetInt32("CountOfLines");
             return lines <= 0 ? string.Empty : code.GetStringIndexed("Lines", 1, lines) ?? string.Empty;
         }
+
         catch (Exception ex)
         {
             Log.Error("project: a module's source could not be read", ex);

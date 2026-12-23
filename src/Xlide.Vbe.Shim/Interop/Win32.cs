@@ -97,40 +97,37 @@ internal static unsafe partial class Win32
 
     /// <summary>The style set of an ordinary top-level window: caption, system menu, sizing
     /// border, and both caption boxes.</summary>
-    public const int WsOverlappedWindow =
-        WsCaption | WsSysMenu | WsThickFrame | WsMinimizeBox | WsMaximizeBox;
-
+    public const int WsOverlappedWindow = WsCaption | WsSysMenu | WsThickFrame | WsMinimizeBox | WsMaximizeBox;
     public const uint CsHRedraw = 0x0002;
     public const uint CsVRedraw = 0x0001;
-
     public const int GwlpUserData = -21;
-
     public const uint WmSize = 0x0005;
     public const uint WmEraseBackground = 0x0014;
     public const uint WmNcCreate = 0x0081;
     public const uint WmNcDestroy = 0x0082;
-
     public const uint SwpNoSize = 0x0001;
     public const uint SwpNoMove = 0x0002;
     public const uint SwpNoZOrder = 0x0004;
     public const uint SwpNoActivate = 0x0010;
-
 
     /// <summary>IDC_ARROW.</summary>
     public const int IdcArrow = 32512;
 
     /// <summary>HWND_MESSAGE: the parent that makes a window message-only.</summary>
     public const nint HwndMessage = -3;
-
     public const int ErrorClassAlreadyExists = 1410;
-
     public const uint GetModuleHandleFromAddress = 0x00000004;
     public const uint GetModuleHandleUnchangedRefCount = 0x00000002;
 
     [LibraryImport("user32.dll", SetLastError = true, EntryPoint = "RegisterClassExW")]
     public static partial ushort RegisterClassEx(WndClassExW* windowClass);
 
-    [LibraryImport("user32.dll", SetLastError = true, EntryPoint = "CreateWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(
+        "user32.dll",
+        SetLastError = true,
+        EntryPoint = "CreateWindowExW",
+        StringMarshalling = StringMarshalling.Utf16
+    )]
     public static partial nint CreateWindowEx(
         uint exStyle,
         string className,
@@ -143,7 +140,8 @@ internal static unsafe partial class Win32
         nint parent,
         nint menu,
         nint instance,
-        nint param);
+        nint param
+    );
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -161,7 +159,8 @@ internal static unsafe partial class Win32
         int y,
         int width,
         int height,
-        uint flags);
+        uint flags
+    );
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -198,7 +197,6 @@ internal static unsafe partial class Win32
     /// pump so the editor runs its whole close path - not a hide, which would skip it.
     /// </summary>
     public const uint WmSysCommand = 0x0112;
-
     public const nint ScClose = 0xF060;
 
     // Named PostMessageW explicitly: user32 exports only the A and W forms, and an import
@@ -248,7 +246,6 @@ internal static unsafe partial class Win32
     /// keep asking.
     /// </summary>
     public const uint WmApp = 0x8000;
-
     public const int VkShift = 0x10;
     public const int VkControl = 0x11;
 
@@ -261,7 +258,6 @@ internal static unsafe partial class Win32
 
     /// <summary>SetBkMode TRANSPARENT: text draws over what is there, with no fill of its own.</summary>
     public const int BackgroundTransparent = 1;
-
     public const uint DtCenter = 0x0001;
     public const uint DtVCenter = 0x0004;
     public const uint DtSingleLine = 0x0020;
@@ -269,7 +265,6 @@ internal static unsafe partial class Win32
 
     /// <summary>GetStockObject NULL_PEN: shapes drawn with no outline.</summary>
     public const int NullPen = 8;
-
     public const int FontWeightSemibold = 600;
     public const uint FontDefaultCharset = 1;
     public const uint FontClearTypeQuality = 5;
@@ -342,9 +337,15 @@ internal static unsafe partial class Win32
         uint clipPrecision,
         uint quality,
         uint pitchAndFamily,
-        string faceName);
+        string faceName
+    );
 
-    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(
+        "user32.dll",
+        EntryPoint = "FindWindowExW",
+        SetLastError = true,
+        StringMarshalling = StringMarshalling.Utf16
+    )]
     public static partial nint FindWindowEx(nint parent, nint childAfter, string? className, string? windowName);
 
     [LibraryImport("user32.dll", SetLastError = true)]
@@ -376,7 +377,6 @@ internal static unsafe partial class Win32
     public const uint BorderColor = 34;
     public const uint CaptionColor = 35;
     public const uint CaptionTextColor = 36;
-
     public const uint SwpFrameChanged = 0x0020;
 
     /// <summary>A ProgID to its class, for the coclasses MSForms registers: how a control of a
@@ -390,7 +390,8 @@ internal static unsafe partial class Win32
         nint outer,
         uint context,
         in Guid interfaceId,
-        out nint instance);
+        out nint instance
+    );
 
     /// <summary>CLSCTX_INPROC_SERVER.</summary>
     public const uint ClassContextInProcessServer = 1;
@@ -409,7 +410,12 @@ internal static unsafe partial class Win32
     /// a host application's own automation object is reached without the running object table.
     /// </summary>
     [LibraryImport("oleacc.dll")]
-    public static partial int AccessibleObjectFromWindow(nint window, uint objectId, in Guid interfaceId, out nint result);
+    public static partial int AccessibleObjectFromWindow(
+        nint window,
+        uint objectId,
+        in Guid interfaceId,
+        out nint result
+    );
 
     /// <summary>
     /// Writes a pointer-sized value into one of a window's slots and answers the value it held.
@@ -488,10 +494,10 @@ internal static unsafe partial class Win32
         string file,
         string? parameters,
         string? directory,
-        int show);
+        int show
+    );
 
     /// <summary>ShellExecute return values at or below this mean it failed.</summary>
     public const int ShellExecuteFailure = 32;
-
     public const int ShowNormal = 1;
 }

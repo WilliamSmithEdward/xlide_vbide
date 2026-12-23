@@ -34,7 +34,9 @@ function lineStarts(source) {
             starts.push(at + 1);
         } else if (source[at] === '\r') {
             starts.push(source[at + 1] === '\n' ? at + 2 : at + 1);
-            if (source[at + 1] === '\n') { at++; }
+            if (source[at + 1] === '\n') {
+                at++;
+            }
         }
     }
     return starts;
@@ -44,7 +46,9 @@ function lineStarts(source) {
 function positionOf(source, offset) {
     const starts = lineStarts(source);
     let line = 0;
-    while (line + 1 < starts.length && starts[line + 1] <= offset) { line++; }
+    while (line + 1 < starts.length && starts[line + 1] <= offset) {
+        line++;
+    }
     return { line: line + 1, column: offset - starts[line] + 1 };
 }
 
@@ -157,14 +161,16 @@ if (closeFinding) {
         assert.deepEqual(
             { line: closeFinding.at.startLine, column: closeFinding.at.startColumn },
             wanted,
-        ));
+        ),
+    );
 
     check('it does not point where the pre-format text would put it', () =>
         assert.notDeepEqual(
             { line: closeFinding.at.startLine, column: closeFinding.at.startColumn },
             wrong,
             `converted against the wrong text, ${wrong.line}:${wrong.column}`,
-        ));
+        ),
+    );
 }
 
 const code = done();

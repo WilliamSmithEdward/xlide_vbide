@@ -35,7 +35,9 @@ await build({
   logLevel: "silent",
 });
 
-const { buildFolderTree, allFolders, ancestorPaths, folderSegments } = await import(pathToFileURL(compiled).href);
+const { buildFolderTree, allFolders, ancestorPaths, folderSegments } = await import(
+  pathToFileURL(compiled).href
+);
 const { moduleOrder, kindFolderName } = await import(pathToFileURL(compiledExplorer).href);
 
 const checks = [];
@@ -65,11 +67,14 @@ check("a dotted path makes a folder inside a folder", () => {
 });
 
 check("two spellings of one folder are one folder, called what the first module called it", () => {
-  const tree = buildFolderTree([
-    { name: "Helpers", folder: "Shared" },
-    { name: "Tools", folder: "shared" },
-    { name: "Inner", folder: "SHARED.Deep" },
-  ], byName);
+  const tree = buildFolderTree(
+    [
+      { name: "Helpers", folder: "Shared" },
+      { name: "Tools", folder: "shared" },
+      { name: "Inner", folder: "SHARED.Deep" },
+    ],
+    byName,
+  );
   assert.equal(tree.folders.length, 1);
   assert.equal(tree.folders[0].name, "Shared");
   assert.deepEqual(names(tree.folders[0].modules), ["Helpers", "Tools"]);
@@ -77,14 +82,20 @@ check("two spellings of one folder are one folder, called what the first module 
 });
 
 check("folders sort by name without regard to case, and modules by the order given", () => {
-  const tree = buildFolderTree([
-    { name: "b", folder: "zeta" },
-    { name: "a", folder: "Alpha" },
-    { name: "c", folder: "beta" },
-    { name: "Z", folder: "Alpha" },
-    { name: "Y", folder: "Alpha" },
-  ], (x, y) => y.name.localeCompare(x.name));
-  assert.deepEqual(tree.folders.map((folder) => folder.name), ["Alpha", "beta", "zeta"]);
+  const tree = buildFolderTree(
+    [
+      { name: "b", folder: "zeta" },
+      { name: "a", folder: "Alpha" },
+      { name: "c", folder: "beta" },
+      { name: "Z", folder: "Alpha" },
+      { name: "Y", folder: "Alpha" },
+    ],
+    (x, y) => y.name.localeCompare(x.name),
+  );
+  assert.deepEqual(
+    tree.folders.map((folder) => folder.name),
+    ["Alpha", "beta", "zeta"],
+  );
   assert.deepEqual(names(tree.folders[0].modules), ["Z", "Y", "a"]);
 });
 
@@ -97,16 +108,26 @@ check("a path with loose dots and spaces is read by its segments", () => {
 });
 
 check("every folder is listed parents first", () => {
-  const tree = buildFolderTree([
-    { name: "M", folder: "A.B.C" },
-    { name: "N", folder: "A.D" },
-    { name: "O", folder: "Z" },
-  ], byName);
-  assert.deepEqual(allFolders(tree).map((folder) => folder.path), ["A", "A.B", "A.B.C", "A.D", "Z"]);
+  const tree = buildFolderTree(
+    [
+      { name: "M", folder: "A.B.C" },
+      { name: "N", folder: "A.D" },
+      { name: "O", folder: "Z" },
+    ],
+    byName,
+  );
+  assert.deepEqual(
+    allFolders(tree).map((folder) => folder.path),
+    ["A", "A.B", "A.B.C", "A.D", "Z"],
+  );
 });
 
 check("the ancestors of a path are the paths a follow unfolds", () => {
-  assert.deepEqual(ancestorPaths("Accounts.Billing.Reminders"), ["Accounts", "Accounts.Billing", "Accounts.Billing.Reminders"]);
+  assert.deepEqual(ancestorPaths("Accounts.Billing.Reminders"), [
+    "Accounts",
+    "Accounts.Billing",
+    "Accounts.Billing.Reminders",
+  ]);
   assert.deepEqual(ancestorPaths(null), []);
 });
 
@@ -118,18 +139,27 @@ check("moduleOrder sorts alphabetically across kinds for name, and by kind for k
     { name: "Sheet1", kind: 100 },
     { name: "EntryForm", kind: 3 },
   ];
-  assert.deepEqual(
-    names([...modules].sort(moduleOrder("name"))),
-    ["Alpha", "Beta", "EntryForm", "Sheet1", "Zebra"],
-  );
-  assert.deepEqual(
-    names([...modules].sort(moduleOrder("kind"))),
-    ["Sheet1", "EntryForm", "Alpha", "Zebra", "Beta"],
-  );
-  assert.deepEqual(
-    names([...modules].sort(moduleOrder("code"))),
-    ["Sheet1", "EntryForm", "Alpha", "Zebra", "Beta"],
-  );
+  assert.deepEqual(names([...modules].sort(moduleOrder("name"))), [
+    "Alpha",
+    "Beta",
+    "EntryForm",
+    "Sheet1",
+    "Zebra",
+  ]);
+  assert.deepEqual(names([...modules].sort(moduleOrder("kind"))), [
+    "Sheet1",
+    "EntryForm",
+    "Alpha",
+    "Zebra",
+    "Beta",
+  ]);
+  assert.deepEqual(names([...modules].sort(moduleOrder("code"))), [
+    "Sheet1",
+    "EntryForm",
+    "Alpha",
+    "Zebra",
+    "Beta",
+  ]);
 });
 
 check("kindFolderName maps component kinds to default folder labels", () => {

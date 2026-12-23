@@ -57,7 +57,9 @@ check('the engine answers the handshake', () => assert.equal(hello.engine, 'xlid
 const opened = await call('project/open', {
     projectId: 'Forms',
     generation: 1,
-    modules: [{ moduleName: 'EntryForm', source: FORM_CODE, type: 'userform', implicitMembers: CONTROLS }],
+    modules: [
+        { moduleName: 'EntryForm', source: FORM_CODE, type: 'userform', implicitMembers: CONTROLS },
+    ],
 });
 check('a form module opens with its designer seed', () => assert.equal(opened.modules, 1));
 
@@ -74,14 +76,16 @@ for (const token of coloured.tokens) {
 }
 
 /** Every token whose span is exactly the given word. */
-const over = (word) => coloured.tokens.filter(
-    (token) => FORM_CODE.slice(token.start, token.end) === word);
+const over = (word) =>
+    coloured.tokens.filter((token) => FORM_CODE.slice(token.start, token.end) === word);
 
 check('a resolved method call paints as a function: RegionPick.AddItem, both mentions', () => {
     const hits = over('AddItem');
     assert.equal(hits.length, 2, 'the plain call and the Me.-qualified one');
-    assert.ok(hits.every((token) => token.type === 'function'),
-        `types were ${hits.map((token) => token.type).join(', ')}`);
+    assert.ok(
+        hits.every((token) => token.type === 'function'),
+        `types were ${hits.map((token) => token.type).join(', ')}`,
+    );
 });
 
 check('a method from the Control BASE class resolves too: NameBox.SetFocus', () => {
@@ -92,22 +96,26 @@ check('a method from the Control BASE class resolves too: NameBox.SetFocus', () 
     assert.equal(hits[0].type, 'function');
 });
 
-check("Me engages as the form itself: Me.Hide paints", () => {
+check('Me engages as the form itself: Me.Hide paints', () => {
     const hits = over('Hide');
     assert.equal(hits.length, 1);
     assert.equal(hits[0].type, 'function');
 });
 
 check('a property stays as it is: Taxable.Value takes no token', () =>
-    assert.deepEqual(over('Value'), []));
+    assert.deepEqual(over('Value'), []),
+);
 
 check('an unresolved member is never painted: RegionPick.NotAMember takes no token', () =>
-    assert.deepEqual(over('NotAMember'), []));
+    assert.deepEqual(over('NotAMember'), []),
+);
 
 check('tokens arrive in position order, which the surface encodes as deltas', () => {
     for (let i = 1; i < coloured.tokens.length; i++) {
-        assert.ok(coloured.tokens[i].start >= coloured.tokens[i - 1].start,
-            `token ${i} starts before token ${i - 1}`);
+        assert.ok(
+            coloured.tokens[i].start >= coloured.tokens[i - 1].start,
+            `token ${i} starts before token ${i - 1}`,
+        );
     }
 });
 
@@ -174,25 +182,38 @@ check('the dispatch internals stay hidden, the way the VBE hides them', () => {
  */
 const POKE = 'Public Sub Poke()\r\n    Bare.Nope\r\nEnd Sub\r\n';
 await call('project/open', {
-    projectId: 'EmptyKnown', generation: 1,
+    projectId: 'EmptyKnown',
+    generation: 1,
     modules: [
-        { moduleName: 'Bare', source: 'Option Explicit\r\n', type: 'userform', implicitMembers: [] },
+        {
+            moduleName: 'Bare',
+            source: 'Option Explicit\r\n',
+            type: 'userform',
+            implicitMembers: [],
+        },
         { moduleName: 'Uses', source: POKE, type: 'standard' },
     ],
 });
 
 const emptyKnown = await call('textDocument/diagnostics', {
-    documentKey: 'EmptyKnown/Uses', projectId: 'EmptyKnown', generation: 1,
-    source: POKE, moduleName: 'Uses', moduleType: 'standard',
+    documentKey: 'EmptyKnown/Uses',
+    projectId: 'EmptyKnown',
+    generation: 1,
+    source: POKE,
+    moduleName: 'Uses',
+    moduleType: 'standard',
 });
 
 check('a vouched-for EMPTY form proves absence: Bare.Nope is a finding', () => {
-    assert.ok(emptyKnown.diagnostics.some((one) => one.message.includes('Nope')),
-        `expected an unknown-member finding; got ${JSON.stringify(emptyKnown.diagnostics)}`);
+    assert.ok(
+        emptyKnown.diagnostics.some((one) => one.message.includes('Nope')),
+        `expected an unknown-member finding; got ${JSON.stringify(emptyKnown.diagnostics)}`,
+    );
 });
 
 await call('project/open', {
-    projectId: 'EmptyUnknown', generation: 1,
+    projectId: 'EmptyUnknown',
+    generation: 1,
     modules: [
         { moduleName: 'Bare', source: 'Option Explicit\r\n', type: 'userform' },
         { moduleName: 'Uses', source: POKE, type: 'standard' },
@@ -200,13 +221,19 @@ await call('project/open', {
 });
 
 const emptyUnknown = await call('textDocument/diagnostics', {
-    documentKey: 'EmptyUnknown/Uses', projectId: 'EmptyUnknown', generation: 1,
-    source: POKE, moduleName: 'Uses', moduleType: 'standard',
+    documentKey: 'EmptyUnknown/Uses',
+    projectId: 'EmptyUnknown',
+    generation: 1,
+    source: POKE,
+    moduleName: 'Uses',
+    moduleType: 'standard',
 });
 
 check('an unvouched form proves nothing: no control list, no absence claim', () => {
-    assert.ok(!emptyUnknown.diagnostics.some((one) => one.message.includes('Nope')),
-        `an absent list must stay silent; got ${JSON.stringify(emptyUnknown.diagnostics)}`);
+    assert.ok(
+        !emptyUnknown.diagnostics.some((one) => one.message.includes('Nope')),
+        `an absent list must stay silent; got ${JSON.stringify(emptyUnknown.diagnostics)}`,
+    );
 });
 
 /*
@@ -218,25 +245,46 @@ check('an unvouched form proves nothing: no control list, no absence claim', () 
  */
 const GHOST = 'Public Sub Poke()\r\n    Wardrobe.Zed.Visible = True\r\nEnd Sub\r\n';
 const wardrobe = (members) => [
-    { moduleName: 'Wardrobe', source: 'Option Explicit\r\n', type: 'userform', implicitMembers: members },
+    {
+        moduleName: 'Wardrobe',
+        source: 'Option Explicit\r\n',
+        type: 'userform',
+        implicitMembers: members,
+    },
     { moduleName: 'Pokes', source: GHOST, type: 'standard' },
 ];
-const ghostDiag = (generation) => call('textDocument/diagnostics', {
-    documentKey: 'Ghost/Pokes', projectId: 'Ghost', generation,
-    source: GHOST, moduleName: 'Pokes', moduleType: 'standard',
-});
+const ghostDiag = (generation) =>
+    call('textDocument/diagnostics', {
+        documentKey: 'Ghost/Pokes',
+        projectId: 'Ghost',
+        generation,
+        source: GHOST,
+        moduleName: 'Pokes',
+        moduleType: 'standard',
+    });
 
-await call('project/open', { projectId: 'Ghost', generation: 1, modules: wardrobe([{ name: 'Zed', type: 'MSForms.TextBox' }]) });
+await call('project/open', {
+    projectId: 'Ghost',
+    generation: 1,
+    modules: wardrobe([{ name: 'Zed', type: 'MSForms.TextBox' }]),
+});
 const withControl = await ghostDiag(1);
 await call('project/open', { projectId: 'Ghost', generation: 2, modules: wardrobe([]) });
 const withoutControl = await ghostDiag(2);
 
-check('a control that exists resolves; removed across a reseed, it is a finding, not a ghost', () => {
-    assert.ok(!withControl.diagnostics.some((one) => one.message.includes('Zed')),
-        `Zed exists at generation 1; got ${JSON.stringify(withControl.diagnostics)}`);
-    assert.ok(withoutControl.diagnostics.some((one) => one.message.includes('Zed')),
-        `the same text after the removal must flag; got ${JSON.stringify(withoutControl.diagnostics)}`);
-});
+check(
+    'a control that exists resolves; removed across a reseed, it is a finding, not a ghost',
+    () => {
+        assert.ok(
+            !withControl.diagnostics.some((one) => one.message.includes('Zed')),
+            `Zed exists at generation 1; got ${JSON.stringify(withControl.diagnostics)}`,
+        );
+        assert.ok(
+            withoutControl.diagnostics.some((one) => one.message.includes('Zed')),
+            `the same text after the removal must flag; got ${JSON.stringify(withoutControl.diagnostics)}`,
+        );
+    },
+);
 
 /*
  * THE COLLECTORS' LAST TWO BLIND SPOTS, filed 2026-08-19 and fixed the same day (xlide_vscode
@@ -246,41 +294,71 @@ check('a control that exists resolves; removed across a reseed, it is a finding,
  */
 const SHADOWED = 'Public Sub T()\r\n    ActiveSheet.Clear\r\nEnd Sub\r\n';
 await call('project/open', {
-    projectId: 'ShadowTint', generation: 1,
-    modules: [{ moduleName: 'F', source: SHADOWED, type: 'userform',
-        implicitMembers: [{ name: 'ActiveSheet', type: 'MSForms.ListBox' }] }],
+    projectId: 'ShadowTint',
+    generation: 1,
+    modules: [
+        {
+            moduleName: 'F',
+            source: SHADOWED,
+            type: 'userform',
+            implicitMembers: [{ name: 'ActiveSheet', type: 'MSForms.ListBox' }],
+        },
+    ],
 });
 const shadowTint = await call('textDocument/semanticTokens', {
-    projectId: 'ShadowTint', moduleName: 'F', source: SHADOWED, moduleType: 'userform',
+    projectId: 'ShadowTint',
+    moduleName: 'F',
+    source: SHADOWED,
+    moduleType: 'userform',
 });
 
-check('a control named like a host global wins the binding: no tint, and Clear is the ListBox\'s', () => {
-    const receiver = shadowTint.tokens.filter(
-        (token) => SHADOWED.slice(token.start, token.end) === 'ActiveSheet');
-    assert.deepEqual(receiver, [],
-        `the control must not wear the host global's tint; it wore ${JSON.stringify(receiver)}`);
-    const clear = shadowTint.tokens.filter(
-        (token) => SHADOWED.slice(token.start, token.end) === 'Clear');
-    assert.equal(clear.length, 1, `Clear took ${clear.length} token(s)`);
-    assert.equal(clear[0].type, 'function');
-});
+check(
+    "a control named like a host global wins the binding: no tint, and Clear is the ListBox's",
+    () => {
+        const receiver = shadowTint.tokens.filter(
+            (token) => SHADOWED.slice(token.start, token.end) === 'ActiveSheet',
+        );
+        assert.deepEqual(
+            receiver,
+            [],
+            `the control must not wear the host global's tint; it wore ${JSON.stringify(receiver)}`,
+        );
+        const clear = shadowTint.tokens.filter(
+            (token) => SHADOWED.slice(token.start, token.end) === 'Clear',
+        );
+        assert.equal(clear.length, 1, `Clear took ${clear.length} token(s)`);
+        assert.equal(clear[0].type, 'function');
+    },
+);
 
 const ME_DOC = 'Public Sub T()\r\n    Me.Calculate\r\n    Sheet1.Calculate\r\nEnd Sub\r\n';
 await call('project/open', {
-    projectId: 'MeDoc', generation: 1,
-    modules: [{ moduleName: 'Sheet1', source: ME_DOC, type: 'document', documentType: 'worksheet' }],
+    projectId: 'MeDoc',
+    generation: 1,
+    modules: [
+        { moduleName: 'Sheet1', source: ME_DOC, type: 'document', documentType: 'worksheet' },
+    ],
 });
 const meDoc = await call('textDocument/semanticTokens', {
-    projectId: 'MeDoc', moduleName: 'Sheet1', source: ME_DOC, moduleType: 'document',
+    projectId: 'MeDoc',
+    moduleName: 'Sheet1',
+    source: ME_DOC,
+    moduleType: 'document',
 });
 
 check('Me.Calculate and Sheet1.Calculate paint as one thing: both mentions, both calls', () => {
     const calculates = meDoc.tokens.filter(
-        (token) => ME_DOC.slice(token.start, token.end) === 'Calculate');
-    assert.equal(calculates.length, 2,
-        `both the Me-qualified and the code-name mention paint; got ${JSON.stringify(calculates)}`);
-    assert.ok(calculates.every((token) => token.type === 'function'),
-        `types were ${calculates.map((token) => token.type).join(', ')}`);
+        (token) => ME_DOC.slice(token.start, token.end) === 'Calculate',
+    );
+    assert.equal(
+        calculates.length,
+        2,
+        `both the Me-qualified and the code-name mention paint; got ${JSON.stringify(calculates)}`,
+    );
+    assert.ok(
+        calculates.every((token) => token.type === 'function'),
+        `types were ${calculates.map((token) => token.type).join(', ')}`,
+    );
 });
 
 /*
@@ -292,39 +370,60 @@ check('Me.Calculate and Sheet1.Calculate paint as one thing: both mentions, both
  */
 const CHAIN_DOT = 'Private Sub T()\r\n    Views.SelectedItem.\r\nEnd Sub\r\n';
 await call('project/open', {
-    projectId: 'Chain', generation: 1,
-    modules: [{
-        moduleName: 'TabForm', source: CHAIN_DOT, type: 'userform',
-        implicitMembers: [{ name: 'Views', type: 'MSForms.TabStrip' }],
-    }],
+    projectId: 'Chain',
+    generation: 1,
+    modules: [
+        {
+            moduleName: 'TabForm',
+            source: CHAIN_DOT,
+            type: 'userform',
+            implicitMembers: [{ name: 'Views', type: 'MSForms.TabStrip' }],
+        },
+    ],
 });
 const chainItems = await call('textDocument/completion', {
-    projectId: 'Chain', moduleName: 'TabForm', source: CHAIN_DOT,
-    offset: CHAIN_DOT.indexOf('SelectedItem.') + 'SelectedItem.'.length, moduleType: 'userform',
+    projectId: 'Chain',
+    moduleName: 'TabForm',
+    source: CHAIN_DOT,
+    offset: CHAIN_DOT.indexOf('SelectedItem.') + 'SelectedItem.'.length,
+    moduleType: 'userform',
 });
 const DIRECT_DOT = 'Private Sub T()\r\n    Views.\r\nEnd Sub\r\n';
 const directItems = await call('textDocument/completion', {
-    projectId: 'Chain', moduleName: 'TabForm', source: DIRECT_DOT,
-    offset: DIRECT_DOT.indexOf('Views.') + 'Views.'.length, moduleType: 'userform',
+    projectId: 'Chain',
+    moduleName: 'TabForm',
+    source: DIRECT_DOT,
+    offset: DIRECT_DOT.indexOf('Views.') + 'Views.'.length,
+    moduleType: 'userform',
 });
 
 check('a control member resolves directly, and the object it returns resolves too', () => {
-    assert.ok((directItems.items ?? []).some((item) => item.label === 'SelectedItem'),
-        `Views. must offer SelectedItem; got ${directItems.items?.length ?? 0} item(s)`);
-    assert.ok((chainItems.items ?? []).some((item) => item.label === 'Caption'),
-        `Views.SelectedItem. must offer the Tab's Caption; got ${chainItems.items?.length ?? 0} item(s)`);
+    assert.ok(
+        (directItems.items ?? []).some((item) => item.label === 'SelectedItem'),
+        `Views. must offer SelectedItem; got ${directItems.items?.length ?? 0} item(s)`,
+    );
+    assert.ok(
+        (chainItems.items ?? []).some((item) => item.label === 'Caption'),
+        `Views.SelectedItem. must offer the Tab's Caption; got ${chainItems.items?.length ?? 0} item(s)`,
+    );
 });
 
-const CHAIN_HOVER = 'Private Sub T()\r\n    Dim t As String\r\n    t = Views.SelectedItem.Caption\r\nEnd Sub\r\n';
+const CHAIN_HOVER =
+    'Private Sub T()\r\n    Dim t As String\r\n    t = Views.SelectedItem.Caption\r\nEnd Sub\r\n';
 const chainHover = await call('textDocument/hover', {
-    projectId: 'Chain', moduleName: 'TabForm', source: CHAIN_HOVER,
-    offset: CHAIN_HOVER.lastIndexOf('Caption') + 3, moduleType: 'userform',
+    projectId: 'Chain',
+    moduleName: 'TabForm',
+    source: CHAIN_HOVER,
+    offset: CHAIN_HOVER.lastIndexOf('Caption') + 3,
+    moduleType: 'userform',
 });
 
-check('and the rollover that started it answers: SelectedItem.Caption hovers as the Tab\'s', () => {
+check("and the rollover that started it answers: SelectedItem.Caption hovers as the Tab's", () => {
     assert.ok(chainHover.hover, 'expected a hover');
-    assert.ok(/Caption/.test(chainHover.hover.signature),
-        `signature was '${chainHover.hover.signature}'`);
+    assert.ok(
+        /Caption/.test(chainHover.hover.signature),
+        `signature was '${chainHover.hover.signature}'`,
+    );
 });
 
 /*
@@ -335,16 +434,21 @@ check('and the rollover that started it answers: SelectedItem.Caption hovers as 
  */
 const CONST_SRC = 'Public Sub T()\r\n    Dim a As Long\r\n    a = xlLandscape\r\nEnd Sub\r\n';
 await call('project/open', {
-    projectId: 'Consts', generation: 1,
+    projectId: 'Consts',
+    generation: 1,
     modules: [{ moduleName: 'M', source: CONST_SRC, type: 'standard' }],
 });
 const constPaint = await call('textDocument/semanticTokens', {
-    projectId: 'Consts', moduleName: 'M', source: CONST_SRC, moduleType: 'standard',
+    projectId: 'Consts',
+    moduleName: 'M',
+    source: CONST_SRC,
+    moduleType: 'standard',
 });
 
 check('a resolved host constant paints as an enum member', () => {
     const over = constPaint.tokens.filter(
-        (token) => CONST_SRC.slice(token.start, token.end) === 'xlLandscape');
+        (token) => CONST_SRC.slice(token.start, token.end) === 'xlLandscape',
+    );
     assert.equal(over.length, 1, `xlLandscape took ${over.length} token(s)`);
     assert.equal(over[0].type, 'enumMember', `it painted as ${over[0].type}`);
 });
@@ -356,43 +460,65 @@ check('a resolved host constant paints as an enum member', () => {
  * members, and the host GLOBAL interface's own methods resolve everywhere - Word's
  * InchesToPoints hovers with its full signature and paints as the call it is.
  */
-const LOCAL_RECV = 'Public Sub T()\r\n    Dim rng As Range\r\n    Set rng = ActiveDocument.Range(0, 0)\r\n    rng.InsertParagraphAfter\r\n    TopM = InchesToPoints(1)\r\nEnd Sub\r\n';
+const LOCAL_RECV =
+    'Public Sub T()\r\n    Dim rng As Range\r\n    Set rng = ActiveDocument.Range(0, 0)\r\n    rng.InsertParagraphAfter\r\n    TopM = InchesToPoints(1)\r\nEnd Sub\r\n';
 await call('project/open', {
-    projectId: 'WordRecv', generation: 1, host: 'word',
+    projectId: 'WordRecv',
+    generation: 1,
+    host: 'word',
     modules: [{ moduleName: 'M', source: LOCAL_RECV, type: 'standard' }],
 });
 const localPaint = await call('textDocument/semanticTokens', {
-    projectId: 'WordRecv', moduleName: 'M', source: LOCAL_RECV, moduleType: 'standard',
+    projectId: 'WordRecv',
+    moduleName: 'M',
+    source: LOCAL_RECV,
+    moduleType: 'standard',
 });
 const localHover = await call('textDocument/hover', {
-    projectId: 'WordRecv', moduleName: 'M', source: LOCAL_RECV,
-    offset: LOCAL_RECV.indexOf('InsertParagraphAfter') + 4, moduleType: 'standard',
+    projectId: 'WordRecv',
+    moduleName: 'M',
+    source: LOCAL_RECV,
+    offset: LOCAL_RECV.indexOf('InsertParagraphAfter') + 4,
+    moduleType: 'standard',
 });
 
 check('a declared local resolves its host member to hover AND to the paint', () => {
-    assert.equal(localHover.hover?.details?.[0], 'Word host method',
-        `the hover read '${localHover.hover?.details?.[0] ?? '(none)'}'`);
+    assert.equal(
+        localHover.hover?.details?.[0],
+        'Word host method',
+        `the hover read '${localHover.hover?.details?.[0] ?? '(none)'}'`,
+    );
     const painted = localPaint.tokens.filter(
-        (token) => LOCAL_RECV.slice(token.start, token.end) === 'InsertParagraphAfter');
+        (token) => LOCAL_RECV.slice(token.start, token.end) === 'InsertParagraphAfter',
+    );
     assert.equal(painted.length, 1, `InsertParagraphAfter took ${painted.length} token(s)`);
     assert.equal(painted[0].type, 'function', `it painted as ${painted[0].type}`);
 });
 
 const globalFnHover = await call('textDocument/hover', {
-    projectId: 'WordRecv', moduleName: 'M', source: LOCAL_RECV,
-    offset: LOCAL_RECV.indexOf('InchesToPoints') + 4, moduleType: 'standard',
+    projectId: 'WordRecv',
+    moduleName: 'M',
+    source: LOCAL_RECV,
+    offset: LOCAL_RECV.indexOf('InchesToPoints') + 4,
+    moduleType: 'standard',
 });
 
-check('the host Global interface answers: InchesToPoints hovers as a method and paints as a call', () => {
-    assert.ok(globalFnHover.hover, 'expected a hover');
-    assert.ok(/InchesToPoints\(Inches As Single\) As Single/.test(globalFnHover.hover.signature),
-        `signature was '${globalFnHover.hover.signature}'`);
-    assert.equal(globalFnHover.hover.details?.[0], 'Word host method');
-    const painted = localPaint.tokens.filter(
-        (token) => LOCAL_RECV.slice(token.start, token.end) === 'InchesToPoints');
-    assert.equal(painted.length, 1, `InchesToPoints took ${painted.length} token(s)`);
-    assert.equal(painted[0].type, 'function', `it painted as ${painted[0].type}`);
-});
+check(
+    'the host Global interface answers: InchesToPoints hovers as a method and paints as a call',
+    () => {
+        assert.ok(globalFnHover.hover, 'expected a hover');
+        assert.ok(
+            /InchesToPoints\(Inches As Single\) As Single/.test(globalFnHover.hover.signature),
+            `signature was '${globalFnHover.hover.signature}'`,
+        );
+        assert.equal(globalFnHover.hover.details?.[0], 'Word host method');
+        const painted = localPaint.tokens.filter(
+            (token) => LOCAL_RECV.slice(token.start, token.end) === 'InchesToPoints',
+        );
+        assert.equal(painted.length, 1, `InchesToPoints took ${painted.length} token(s)`);
+        assert.equal(painted[0].type, 'function', `it painted as ${painted[0].type}`);
+    },
+);
 
 // NOTE: the word open above re-hosts the engine; the sync fork block below opens access and
 // expects to be LAST. Anything excel-hosted goes before the WordRecv open.
@@ -407,40 +533,49 @@ check('the host Global interface answers: InchesToPoints hovers as a method and 
  * hour it was written: the #30 row announced a fix that had not happened).
  */
 const syncFolder = mkdtempSync(join(tmpdir(), 'xlide-forms-sync-'));
-writeFileSync(join(syncFolder, 'GhostForm.frm'), [
-    'VERSION 5.00',
-    'Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} GhostForm ',
-    '   Caption         =   "Ghost"',
-    'End',
-    'Attribute VB_Name = "GhostForm"',
-    'Option Explicit',
-    '',
-].join('\r\n'));
+writeFileSync(
+    join(syncFolder, 'GhostForm.frm'),
+    [
+        'VERSION 5.00',
+        'Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} GhostForm ',
+        '   Caption         =   "Ghost"',
+        'End',
+        'Attribute VB_Name = "GhostForm"',
+        'Option Explicit',
+        '',
+    ].join('\r\n'),
+);
 writeFileSync(join(syncFolder, 'GhostForm.frx'), Buffer.from([0, 1, 2, 3]));
 
-const planFor = () => call('sync/plan', {
-    direction: 'import',
-    workbookPath: 'X:\\nowhere\\Probe.xlsm',
-    folder: syncFolder,
-    mode: 'updateOnly',
-    modules: [{ name: 'Module1', type: 'standard', source: 'Option Explicit\r\n' }],
-});
+const planFor = () =>
+    call('sync/plan', {
+        direction: 'import',
+        workbookPath: 'X:\\nowhere\\Probe.xlsm',
+        folder: syncFolder,
+        mode: 'updateOnly',
+        modules: [{ name: 'Module1', type: 'standard', source: 'Option Explicit\r\n' }],
+    });
 
-const rowOf = (plan) => (plan.items ?? []).find(
-    (item) => /GhostForm\.frm$/i.test(item.relativeName ?? ''));
+const rowOf = (plan) =>
+    (plan.items ?? []).find((item) => /GhostForm\.frm$/i.test(item.relativeName ?? ''));
 
 try {
     const inExcel = await planFor();
 
     check('in excel, a .frm with its .frx beside it plans as a create', () => {
         const row = rowOf(inExcel);
-        assert.ok(row, `no GhostForm row in ${JSON.stringify(inExcel.items?.map((i) => i.relativeName))}`);
+        assert.ok(
+            row,
+            `no GhostForm row in ${JSON.stringify(inExcel.items?.map((i) => i.relativeName))}`,
+        );
         assert.equal(row.status, 'will-create', `the row read ${row.status}`);
     });
 
     // Now the engine learns it is running in Access, the way project/open tells it.
     await call('project/open', {
-        projectId: 'AccessProbe', generation: 1, host: 'access',
+        projectId: 'AccessProbe',
+        generation: 1,
+        host: 'access',
         modules: [{ moduleName: 'M', source: 'Option Explicit\r\n', type: 'standard' }],
     });
 
@@ -448,7 +583,10 @@ try {
 
     check('in access, the same pair stays refused: no host without MSForms offers a create', () => {
         const row = rowOf(inAccess);
-        assert.ok(row, `no GhostForm row in ${JSON.stringify(inAccess.items?.map((i) => i.relativeName))}`);
+        assert.ok(
+            row,
+            `no GhostForm row in ${JSON.stringify(inAccess.items?.map((i) => i.relativeName))}`,
+        );
         assert.equal(row.status, 'skipping-import', `the row read ${row.status}`);
     });
 
@@ -468,8 +606,10 @@ try {
         'End',
         'Attribute VB_Name = "Matching"',
     ];
-    writeFileSync(join(syncFolder, 'Matching.frm'),
-        [...DESIGNER_HEADER, FORM_CODE_HALF].join('\r\n'));
+    writeFileSync(
+        join(syncFolder, 'Matching.frm'),
+        [...DESIGNER_HEADER, FORM_CODE_HALF].join('\r\n'),
+    );
     writeFileSync(join(syncFolder, 'Matching.frx'), Buffer.from([0, 1, 2, 3]));
 
     const planMatching = async (liveSource) => {
@@ -480,8 +620,7 @@ try {
             mode: 'updateOnly',
             modules: [{ name: 'Matching', type: 'userform', source: liveSource }],
         });
-        return (plan.items ?? []).find(
-            (item) => /Matching\.frm$/i.test(item.relativeName ?? ''));
+        return (plan.items ?? []).find((item) => /Matching\.frm$/i.test(item.relativeName ?? ''));
     };
 
     const cleanRow = await planMatching(FORM_CODE_HALF);
@@ -491,11 +630,15 @@ try {
     });
 
     const editedRow = await planMatching(
-        'Option Explicit\r\nPrivate Sub UserForm_Click()\r\nEnd Sub\r\n');
-    check('and a form whose code differs still reads will-update - the strip did not over-eat', () => {
-        assert.ok(editedRow, 'no Matching row in the plan');
-        assert.equal(editedRow.status, 'will-update', `the row read ${editedRow.status}`);
-    });
+        'Option Explicit\r\nPrivate Sub UserForm_Click()\r\nEnd Sub\r\n',
+    );
+    check(
+        'and a form whose code differs still reads will-update - the strip did not over-eat',
+        () => {
+            assert.ok(editedRow, 'no Matching row in the plan');
+            assert.equal(editedRow.status, 'will-update', `the row read ${editedRow.status}`);
+        },
+    );
 
     /*
      * THE EXPORTER'S OWN TRAILING CRLF READS EQUAL (xlide_vscode#37, fixed upstream in
@@ -507,11 +650,13 @@ try {
      * pair says the trim is exactly one line wide: a clean export reads clean, an edit
      * still does not.
      */
-    writeFileSync(join(syncFolder, 'Matching.frm'),
-        [...DESIGNER_HEADER, `${FORM_CODE_HALF}\r\n`].join('\r\n'));
+    writeFileSync(
+        join(syncFolder, 'Matching.frm'),
+        [...DESIGNER_HEADER, `${FORM_CODE_HALF}\r\n`].join('\r\n'),
+    );
 
     const exporterRow = await planMatching(FORM_CODE_HALF);
-    check('a form whose file carries the exporter\'s trailing CRLF reads unchanged', () => {
+    check("a form whose file carries the exporter's trailing CRLF reads unchanged", () => {
         assert.ok(exporterRow, 'no Matching row in the plan');
         assert.equal(exporterRow.status, 'unchanged', `the row read ${exporterRow.status}`);
     });

@@ -27,8 +27,11 @@ internal sealed partial class AddInSession
 #if DEBUG
         if (Environment.GetEnvironmentVariable("XLIDE_TEST_SHOW_LANGUAGE_WELCOME") == "1")
             return false;
-        if (Environment.GetEnvironmentVariable("XLIDE_TEST_PREFERENCES_ROOT") is { Length: > 0 }
-            || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+
+        if (
+            Environment.GetEnvironmentVariable("XLIDE_TEST_PREFERENCES_ROOT") is { Length: > 0 }
+            || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"
+        )
             return true;
 #endif
         return false;
@@ -48,24 +51,29 @@ internal sealed partial class AddInSession
             return cached;
 
         var now = Environment.TickCount64;
-        if (now >= _nextOfficeLanguageProbeTick
-            && Engine.HostApp.Name is "excel" or "word" or "powerpoint" or "access")
+
+        if (now >= _nextOfficeLanguageProbeTick && Engine.HostApp.Name is "excel" or "word" or "powerpoint" or "access")
         {
             try
             {
                 using var app = Interop.HostApplication.Find(quiet: true);
+
                 if (app is not null && app.GetDispId("LanguageSettings") != Com.DispId.Unknown)
                 {
                     using var ls = app.GetObject("LanguageSettings");
-                    if (ls is not null
-                        && ls.TryGetInt32Indexed("LanguageID", 2, out var officeLcid)
-                        && Interop.Win32.LocaleNameFromLcid(officeLcid) is { Length: > 0 } officeLocale)
+
+                    if (
+                        ls is not null
+                            && ls.TryGetInt32Indexed("LanguageID", 2, out var officeLcid)
+                            && Interop.Win32.LocaleNameFromLcid(officeLcid) is { Length: > 0 } officeLocale
+                    )
                     {
                         _cachedOfficeUiLanguage = officeLocale;
                         return officeLocale;
                     }
                 }
             }
+
             catch (Exception ex)
             {
                 Log.Verbose($"preferences: Office LanguageSettings probe skipped ({ex.GetType().Name})");
@@ -84,6 +92,7 @@ internal sealed partial class AddInSession
         foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "referencesDialog" })
             UserPreferences.RemoveValue(UserStateStore.UiFile, key);
     }
+
     private static Dictionary<string, string> LoadUiState()
     {
         var values = new Dictionary<string, string>();
@@ -97,20 +106,31 @@ internal sealed partial class AddInSession
                 if (UserPreferences.ReadValue(UserStateStore.UiFile, key) is { } value)
                     values[key] = value;
             }
-            catch (Exception ex) { Log.Error($"preferences: {key} could not be read", ex); }
+
+            catch (Exception ex)
+            {
+                Log.Error($"preferences: {key} could not be read", ex);
+            }
         }
+
         return values;
     }
 
     private void SaveUiState(string key, string json)
     {
-        try { UserPreferences.WriteValue(UserStateStore.UiFile, key, json); }
+        try
+        {
+            UserPreferences.WriteValue(UserStateStore.UiFile, key, json);
+        }
+
         catch (Exception ex)
         {
             Log.Error($"preferences: {key} could not be saved", ex);
-            _editorSurface?.Notify(key == "snippets"
-                ? "Your snippets could not be saved. They hold for this session only."
-                : "The layout could not be saved. Your arrangement holds for this session only.");
+            _editorSurface?.Notify(
+                key == "snippets"
+                    ? "Your snippets could not be saved. They hold for this session only."
+                    : "The layout could not be saved. Your arrangement holds for this session only."
+            );
         }
     }
 }

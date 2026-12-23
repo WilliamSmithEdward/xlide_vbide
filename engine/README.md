@@ -28,13 +28,13 @@ miscounted byte.
 Positions are UTF-16 character offsets into the module source, which is the analyzer's own currency.
 The add-in converts between those and the editor's one-based line and column at its boundary.
 
-| Method | Purpose |
-| --- | --- |
-| `initialize` | Handshake. Required before analysis. |
-| `project/open` | Replaces everything known about a project: identity, generation, and every module's source. In Access, `filePath` names the saved database, which the engine reads for each form's and report's controls. |
-| `project/close` | Forgets a project. |
-| `textDocument/diagnostics` | Analyses one module and returns its findings. |
-| `shutdown` | Ends the session. |
+| Method                     | Purpose                                                                                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initialize`               | Handshake. Required before analysis.                                                                                                                                                                      |
+| `project/open`             | Replaces everything known about a project: identity, generation, and every module's source. In Access, `filePath` names the saved database, which the engine reads for each form's and report's controls. |
+| `project/close`            | Forgets a project.                                                                                                                                                                                        |
+| `textDocument/diagnostics` | Analyses one module and returns its findings.                                                                                                                                                             |
+| `shutdown`                 | Ends the session.                                                                                                                                                                                         |
 
 A generation number accompanies a project and every analysis request. Analysis carrying a generation
 the engine was not seeded with is refused with error `-32000` rather than answered from stale
