@@ -98,6 +98,9 @@
   }
 
   .theme-picker-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     display: grid;
     grid-template-columns: minmax(0, 1fr) repeat(5, 38px);
     align-items: center;
@@ -110,7 +113,6 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: $color.muted;
-    flex: 0 0 auto;
     user-select: none;
   }
 
@@ -128,7 +130,7 @@
     flex: 1 1 auto;
     min-height: 0;
     @include xl-scroll-pane-rules();
-    padding: 4px 0 6px;
+    padding: 0 0 6px;
   }
 
   .theme-picker-group {

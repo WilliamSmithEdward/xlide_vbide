@@ -452,10 +452,11 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       colHead.textContent = col.label;
       header.appendChild(colHead);
     }
-    popup.appendChild(header);
-
     const listBody = document.createElement("div");
     listBody.className = "theme-picker-list";
+    // Place the sticky column header inside the scroll container so it shares the
+    // exact inner width (accounting for the scrollbar) with every option row below.
+    listBody.appendChild(header);
     const optionEls: HTMLButtonElement[] = [];
     let selectedIdx = 0;
 
