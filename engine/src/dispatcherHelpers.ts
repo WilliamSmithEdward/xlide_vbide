@@ -1,9 +1,20 @@
 import { AnalysisWorkerState } from '../../../xlide_vscode/src/analysisWorkerLogic';
+import {
+    DIAGNOSTIC_RULES,
+    STRUCTURAL_DIAGNOSTIC_RULES,
+    parseProjectConditionalConstants,
+} from '../../../xlide_vscode/src/analyzer';
 import { hostTokenForLibid } from '../../../xlide_vscode/src/analyzer/host/hostLibraries';
 import type { AnalysisWorkerRequest } from '../../../xlide_vscode/src/analysisWorkerProtocol';
-import { buildVbaProjectIndex } from '../../../xlide_vscode/src/vbaProjectAnalysis';
+import {
+    buildVbaProjectIndex,
+    projectAnalysisOptionsLentBy,
+    projectProcedureSignatures,
+} from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import type { AnalyzerModuleInput } from './analyzerInput.js';
-import type { JsonRpcError, ModulePayload } from './protocol.js';
+import { factsDigest } from './factsDigest.js';
+import { sameImplicitMembers, type ImplicitMemberItem } from './moduleContext';
+import type { JsonRpcError, ModulePayload, ReferenceProjectPayload } from './protocol.js';
 
 export const STABLE_SOURCES_HELD = 3;
 
