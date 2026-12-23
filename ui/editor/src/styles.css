@@ -3617,9 +3617,21 @@ body.live-resize .minimap {
   margin-left: auto;
 }
 
-/* Progressive toolbar collapse for the Tests pane so controls stay balanced instead of
-   stranding the install chip alone on a second row. */
-@container (max-width: 1180px) {
+/* Progressive toolbar collapse for the Tests pane: drop the outcome filter pills cleanly
+   to a second row first so the Run controls, Scope selects, and Install XlideAssert stay
+   anchored together on the primary row. */
+@container (max-width: 1240px) {
+  #tests-filters {
+    order: 10;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@container (max-width: 820px) {
   #tests-actions .tests-label {
     display: none;
   }
@@ -3627,18 +3639,6 @@ body.live-resize .minimap {
   #tests-run-failed,
   #tests-run-displayed {
     padding: 2px 6px;
-  }
-}
-
-@container (max-width: 860px) {
-  #tests-filters {
-    flex-wrap: wrap;
-    margin-left: 0;
-    padding-left: 0;
-    border-left: 0;
-  }
-  #tests-standing {
-    margin-left: 0;
   }
 }
 
