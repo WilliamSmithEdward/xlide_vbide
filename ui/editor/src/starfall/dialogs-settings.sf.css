@@ -1,5 +1,32 @@
 // XLIDE Settings, Confirmations, Update, Tab Order & Extract Dialogs (#513 Milestone 9)
 
+@template xl-settings-card extends xl-modal-card {
+  @block layout {
+    @parent;
+    width: 640px;
+    max-width: calc(100vw - 24px);
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  @slot controls {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid $color.widget-border;
+  }
+
+  @slot rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
 @layer sf.utilities {
   #settings-backdrop {
     z-index: 90;
@@ -30,24 +57,6 @@
     flex: 0 0 auto;
     width: 16px;
     font-size: 13px;
-  }
-
-  #settings-card {
-    width: 640px;
-    max-width: calc(100vw - 24px);
-    max-height: 82vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .settings-controls {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 14px 8px;
-    border-bottom: 1px solid $color.widget-border;
   }
 
   .settings-controls .settings-filter-row {
@@ -84,12 +93,6 @@
     opacity: 1;
     border-color: $color.accent;
     background: rgba(0, 120, 212, 0.15);
-  }
-
-  #settings-rows {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
   }
 
   .settings-section-head {

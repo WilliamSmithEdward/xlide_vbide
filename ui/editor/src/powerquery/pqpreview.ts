@@ -647,12 +647,15 @@ export class PqPreviewPane {
   constructor(private readonly callbacks: PqPreviewCallbacks) {
     this.root = document.createElement("div");
     this.root.className = "pq-preview-pane";
+    this.root.dataset.sf = "xl-pq-preview";
 
     const head = document.createElement("div");
     head.className = "pq-preview-head";
+    head.dataset.sf = "@head";
 
     const left = document.createElement("div");
     left.className = "pq-preview-head-left";
+    left.dataset.sf = "@head-left";
 
     this.collapseBtn = document.createElement("button");
     this.collapseBtn.type = "button";
@@ -664,6 +667,7 @@ export class PqPreviewPane {
 
     const title = document.createElement("span");
     title.className = "pq-preview-title";
+    title.dataset.sf = "@title";
     title.textContent = "Preview";
 
     this.sourceBadge = document.createElement("span");
@@ -699,6 +703,7 @@ export class PqPreviewPane {
 
     this.statsBadge = document.createElement("span");
     this.statsBadge.className = "pq-preview-stats";
+    this.statsBadge.dataset.sf = "@stats";
 
     left.append(
       this.collapseBtn,
@@ -712,6 +717,7 @@ export class PqPreviewPane {
 
     const right = document.createElement("div");
     right.className = "pq-preview-head-right";
+    right.dataset.sf = "@head-right";
 
     const filterWrap = document.createElement("div");
     filterWrap.className = "pq-filter-wrap";

@@ -159,14 +159,17 @@ export function openSyncDialog(
       closed();
     },
   });
+  card.dataset.sf = "xl-sync-card";
 
   // ---- head -------------------------------------------------------------------------------
   const head = document.createElement("div");
   head.id = "sync-head";
   head.className = "modal-head";
+  head.dataset.sf = "@head";
 
   const title = document.createElement("span");
   title.id = "sync-title";
+  title.dataset.sf = "@title";
   title.textContent = "Import and export";
 
   const close = document.createElement("button");

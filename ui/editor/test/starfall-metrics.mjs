@@ -169,6 +169,12 @@ for (const expectedTemplate of [
   "xl-pq-codebar",
   "xl-tag-pill",
   "xl-scm-split",
+  "xl-settings-card",
+  "xl-sync-card",
+  "xl-changes-split",
+  "xl-pq-preview",
+  "xl-pq-inspector",
+  "xl-designer-notice",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),

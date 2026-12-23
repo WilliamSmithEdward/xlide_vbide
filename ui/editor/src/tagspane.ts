@@ -777,6 +777,7 @@ export class TagsPane {
     if (node.kind === "tag") {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tagTone(node.label)}`;
+      pill.dataset.sf = "xl-tag-pill";
       pill.textContent = node.label;
       header.appendChild(pill);
     } else {
@@ -837,6 +838,7 @@ export class TagsPane {
     if (showFullBadge) {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tone}`;
+      pill.dataset.sf = "xl-tag-pill";
       pill.textContent = formatTagBadge(item);
       row.appendChild(pill);
     } else {

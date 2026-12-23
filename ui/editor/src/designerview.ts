@@ -548,6 +548,7 @@ export class DesignerView {
 
     this.notice = document.createElement("div");
     this.notice.className = "designer-notice";
+    this.notice.dataset.sf = "xl-designer-notice";
     this.notice.hidden = true;
     canvasHalf.appendChild(this.notice);
 

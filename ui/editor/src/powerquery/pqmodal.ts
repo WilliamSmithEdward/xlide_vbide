@@ -2733,9 +2733,11 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     // Right: Applied Steps (Outline + Step Time Travel) & Lineage / Load Destination
     inspectorEl = document.createElement("div");
     inspectorEl.className = "pq-modal-inspector";
+    inspectorEl.dataset.sf = "xl-pq-inspector";
 
     const inspTabs = document.createElement("div");
     inspTabs.className = "pq-inspector-tabs";
+    inspTabs.dataset.sf = "@tabs";
     inspTabs.setAttribute("role", "tablist");
     inspTabs.setAttribute("aria-label", "Power Query Inspector");
 
@@ -2796,6 +2798,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     inspectorBody = document.createElement("div");
     inspectorBody.id = "pq-inspector-panel";
     inspectorBody.className = "pq-inspector-body";
+    inspectorBody.dataset.sf = "@body";
     inspectorBody.setAttribute("role", "tabpanel");
     inspectorBody.setAttribute(
       "aria-labelledby",

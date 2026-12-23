@@ -243,18 +243,6 @@
     align-self: center;
   }
 
-  .tag-pill {
-    flex: 0 1 auto;
-    max-width: 200px;
-    padding: 0 6px;
-    border-radius: $radius.sm;
-    font-family: $font.mono;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 17px;
-    @include xl-truncate-rules();
-  }
-
   .tag-pill.tag-tone-todo,
   .tag-pill.tag-tone-tag {
     color: #f0a030;

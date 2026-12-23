@@ -500,6 +500,7 @@ export function openSettingsDialog(
       closed();
     },
   });
+  card.dataset.sf = "xl-settings-card";
 
   const head = document.createElement("div");
   head.id = "settings-head";
@@ -578,6 +579,7 @@ export function openSettingsDialog(
 
   const controls = document.createElement("div");
   controls.className = "settings-controls";
+  controls.dataset.sf = "@controls";
 
   const filterRow = document.createElement("div");
   filterRow.className = "settings-filter-row";
@@ -621,6 +623,7 @@ export function openSettingsDialog(
 
   const rowsHost = document.createElement("div");
   rowsHost.id = "settings-rows";
+  rowsHost.dataset.sf = "@rows";
   card.appendChild(rowsHost);
 
   const emptyFilter = document.createElement("div");

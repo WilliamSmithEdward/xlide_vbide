@@ -1,15 +1,33 @@
 // XLIDE Power Query Applied Steps, Lineage & Inspector (#513)
 
-@layer sf.utilities {
-  .pq-modal-inspector {
+@template xl-pq-inspector {
+  @block layout {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+  }
+
+  @block surface {
     border-left: 1px solid $color.border;
     background: $color.surface;
   }
 
+  @slot tabs {
+    display: flex;
+    border-bottom: 1px solid $color.border;
+    flex: 0 0 auto;
+  }
+
+  @slot body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 0;
+  }
+}
+
+@layer sf.utilities {
   .pq-modal-body.pq-narrow .pq-modal-inspector {
     display: none;
   }
@@ -42,12 +60,6 @@
     }
   }
 
-  .pq-inspector-tabs {
-    display: flex;
-    border-bottom: 1px solid $color.border;
-    flex: 0 0 auto;
-  }
-
   .pq-insp-tab {
     flex: 1 1 0;
     min-width: 0;
@@ -70,13 +82,6 @@
   .pq-insp-tab.active {
     color: $color.text;
     border-bottom-color: $color.accent;
-  }
-
-  .pq-inspector-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 6px 0;
   }
 
   .pq-step-item {

@@ -1,21 +1,33 @@
 // XLIDE Changes Pane & Full Diff Card (#513 Milestone 9)
 
-@layer sf.utilities {
-  #changes {
-    container-type: inline-size;
-  }
-
-  #changes-body {
+@template xl-changes-split {
+  @block layout {
     display: grid;
     grid-template-columns: minmax(220px, 1fr) 2fr;
     flex: 1;
     overflow: hidden;
   }
 
-  #changes-list {
+  @slot list {
     overflow: auto;
     border-right: 1px solid $color.border-subtle;
     padding: 4px 0;
+  }
+
+  @slot diff {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    font-family: $font.mono;
+    font-size: 12px;
+  }
+}
+
+@layer sf.utilities {
+  #changes {
+    container-type: inline-size;
   }
 
   @container (max-width: 440px) {
@@ -28,16 +40,6 @@
       border-right: none;
       border-bottom: 1px solid $color.border-subtle;
     }
-  }
-
-  #changes-diff {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    overflow: auto;
-    font-family: $font.mono;
-    font-size: 12px;
   }
 
   .changes-diff-head {

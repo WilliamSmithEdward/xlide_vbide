@@ -1,30 +1,23 @@
 // XLIDE Power Query Data Preview Grid (#513)
 
-@layer sf.utilities {
-  .pq-preview-pane {
+@template xl-pq-preview {
+  @block layout {
     display: flex;
     flex-direction: column;
     flex: 0 1 245px;
     min-height: 110px;
     max-height: 46%;
-    border-top: 1px solid $color.border;
-    background: $color.bg;
     min-width: 0;
     overflow: hidden;
     container-type: inline-size;
   }
 
-  /* maximized preview pane override moved to @layer sf.overrides below */
-
-  .pq-code-preview-drawer .pq-preview-pane {
-    flex: 1 1 auto;
-    max-height: none;
-    border-top: 0;
+  @block surface {
+    border-top: 1px solid $color.border;
+    background: $color.bg;
   }
 
-  /* collapsed preview pane override moved to @layer sf.overrides below */
-
-  .pq-preview-head {
+  @slot head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -38,11 +31,7 @@
     min-width: 0;
   }
 
-  .pq-preview-pane.collapsed .pq-preview-head {
-    border-bottom: 0;
-  }
-
-  .pq-preview-head-left {
+  @slot head-left {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -51,11 +40,7 @@
     overflow: hidden;
   }
 
-  .pq-preview-head-left .pq-icon-btn {
-    margin-left: 0;
-  }
-
-  .pq-preview-title {
+  @slot title {
     flex: 0 0 auto;
     font-size: 11px;
     font-weight: 600;
@@ -65,7 +50,7 @@
     white-space: nowrap;
   }
 
-  .pq-preview-stats {
+  @slot stats {
     flex: 0 1 auto;
     min-width: 0;
     font-size: 11px;
@@ -73,7 +58,7 @@
     @include xl-truncate-rules();
   }
 
-  .pq-preview-head-right {
+  @slot head-right {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -81,6 +66,26 @@
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
+  }
+}
+
+@layer sf.utilities {
+  /* maximized preview pane override moved to @layer sf.overrides below */
+
+  .pq-code-preview-drawer .pq-preview-pane {
+    flex: 1 1 auto;
+    max-height: none;
+    border-top: 0;
+  }
+
+  /* collapsed preview pane override moved to @layer sf.overrides below */
+
+  .pq-preview-pane.collapsed .pq-preview-head {
+    border-bottom: 0;
+  }
+
+  .pq-preview-head-left .pq-icon-btn {
+    margin-left: 0;
   }
 
   .pq-filter-wrap {

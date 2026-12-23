@@ -1,11 +1,8 @@
 // XLIDE Folder Sync Dialog & Diff Rows (#513 Milestone 9)
 
-@layer sf.utilities {
-  #sync-backdrop {
-    z-index: 90;
-  }
-
-  #sync-card {
+@template xl-sync-card extends xl-modal-card {
+  @block layout {
+    @parent;
     display: flex;
     flex-direction: column;
     width: 960px;
@@ -13,7 +10,7 @@
     max-height: calc(100vh - 6vh - 24px);
   }
 
-  #sync-head {
+  @slot head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -23,9 +20,15 @@
     border-bottom: 1px solid $color.widget-border;
   }
 
-  #sync-title {
+  @slot title {
     flex: 1 1 auto;
     @include xl-truncate-rules();
+  }
+}
+
+@layer sf.utilities {
+  #sync-backdrop {
+    z-index: 90;
   }
 
   /* The two directions, as one control. Which one is chosen changes what every other row in the

@@ -1,11 +1,7 @@
 // XLIDE UserForm Designer & Canvas Controls (#513 Milestone 9)
 
-@layer sf.utilities {
-  .designer-notice[hidden] {
-    display: none;
-  }
-
-  .designer-notice {
+@template xl-designer-notice {
+  @block layout {
     position: absolute;
     inset: 0;
     display: grid;
@@ -14,8 +10,14 @@
     font-size: 13px;
     opacity: 0.85;
     background: inherit;
-  }
 
+    &[hidden] {
+      display: none;
+    }
+  }
+}
+
+@layer sf.utilities {
   /* The form itself wears its OWN colours, not the theme's: a UserForm is a light-grey thing
   whatever the editor around it looks like, and painting it dark would be a guess. */
   /* The box the scaled form sits in. A transform does not change layout, so this is what tells the
