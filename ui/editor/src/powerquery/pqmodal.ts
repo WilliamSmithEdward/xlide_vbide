@@ -2526,8 +2526,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     previewSplitter.addEventListener("dblclick", () => {
       if (!previewPane) return;
-      previewPane.root.style.flex = "";
-      previewPane.root.style.maxHeight = "";
+      previewPane.root.style.removeProperty("--pq-preview-flex");
+      previewPane.root.style.removeProperty("--pq-preview-max-height");
       editor?.layout();
     });
     previewSplitter.addEventListener("keydown", (ev) => {
@@ -2538,13 +2538,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const curH = previewPane.root.getBoundingClientRect().height;
         const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
         const nextH = Math.max(110, Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))));
-        previewPane.root.style.flex = `0 0 ${nextH}px`;
-        previewPane.root.style.maxHeight = "none";
+        previewPane.root.style.setProperty("--pq-preview-flex", `0 0 ${nextH}px`);
+        previewPane.root.style.setProperty("--pq-preview-max-height", "none");
         editor?.layout();
       } else if (ev.key === "Home") {
         ev.preventDefault();
-        previewPane.root.style.flex = "";
-        previewPane.root.style.maxHeight = "";
+        previewPane.root.style.removeProperty("--pq-preview-flex");
+        previewPane.root.style.removeProperty("--pq-preview-max-height");
         editor?.layout();
       }
     });
@@ -2561,8 +2561,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         if (!previewPane) return;
         dragHeight -= delta;
         const nextH = Math.max(110, Math.min(dragMaxH, Math.round(dragHeight)));
-        previewPane.root.style.flex = `0 0 ${nextH}px`;
-        previewPane.root.style.maxHeight = "none";
+        previewPane.root.style.setProperty("--pq-preview-flex", `0 0 ${nextH}px`);
+        previewPane.root.style.setProperty("--pq-preview-max-height", "none");
       },
       settle: () => editor?.layout(),
     });

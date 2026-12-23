@@ -181,3 +181,26 @@
   box-shadow: 1px 0 0 0 var(--indent-color-active) inset;
   border-left: none;
 }
+
+/* Override Monaco's internal text-cursor rules while a dock/tab drag is active. */
+html.drag-live,
+html.drag-live * {
+  cursor: grabbing !important;
+}
+
+/* Override monaco-vim's inline prompt span styling so status bar contrast holds in both themes. */
+#status-vim-prompt span {
+  font-family: inherit !important;
+  color: inherit !important;
+}
+
+/* Designer markup injected handler annotation over Monaco's .mtk1 token class. */
+.designer-handler-mark {
+  color: var(--xl-handler-mark, #dcdcaa) !important;
+  cursor: pointer;
+  margin-left: 3ch;
+}
+
+.designer-handler-mark:hover {
+  text-decoration: underline;
+}

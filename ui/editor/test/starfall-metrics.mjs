@@ -2,16 +2,37 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileStarfall } from "starfallcss";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const sfEntry = path.join(root, "src/starfall/index.sf.css");
+const sfDir = path.join(root, "src/starfall");
+const sfEntry = path.join(sfDir, "index.sf.css");
 const sfSource = await readFile(sfEntry, "utf8");
-const legacyCss = await readFile(path.join(root, "src/styles.css"), "utf8");
+
+// 0. Legacy styles.css is completely retired (100% StarfallCSS adoption, #513 Milestone 9).
+assert.equal(
+  existsSync(path.join(root, "src/styles.css")),
+  false,
+  "Legacy src/styles.css must remain deleted; author all UI styles in src/starfall/*.sf.css",
+);
+
+// 0b. Zero !important across all .sf.css modules (except the spec-required [hidden] invariant in base.sf.css).
+const sfModuleFiles = readdirSync(sfDir).filter((f) => f.endsWith(".sf.css")).sort();
+let sfImportantCount = 0;
+for (const file of sfModuleFiles) {
+  const text = readFileSync(path.join(sfDir, file), "utf8");
+  const hits = text.match(/!important/g) || [];
+  if (file === "base.sf.css") {
+    assert.equal(hits.length, 1, "base.sf.css may only use !important for [hidden]");
+  } else {
+    assert.equal(hits.length, 0, `${file} must have zero !important declarations (found ${hits.length})`);
+  }
+  sfImportantCount += hits.length;
+}
 
 // 1. StarfallCSS entry stylesheet compiles with zero diagnostics.
 const compiled = compileStarfall(sfSource, {
@@ -127,12 +148,12 @@ assert.equal(
 assert.equal(strictReport.diagnostics.length, 0, "starfall check --strict must report 0 diagnostics");
 assert.equal(strictReport.conflicts.length, 0, "starfall check --strict must report 0 conflicts");
 
-// 5. Report baseline DRY migration metrics so progress is visible across milestones.
-const legacyLines = legacyCss.split(/\r?\n/).length;
-const legacyImportantCount = (legacyCss.match(/!important/g) || []).length;
+// 5. Report final StarfallCSS modular metrics.
 console.log(
   `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), `
+    + `${sfModuleFiles.length} .sf.css module(s), `
     + `strict-check=${strictReport.scannedFiles} files ok, `
-    + `legacy styles.css=${legacyLines} lines (${legacyImportantCount} !important), `
+    + `legacy styles.css=0 lines (retired), `
+    + `sf !important=${sfImportantCount} ([hidden] only), `
     + `dist/editor.css=${builtCss.length} bytes`,
 );

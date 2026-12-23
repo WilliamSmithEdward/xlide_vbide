@@ -1,0 +1,588 @@
+// XLIDE Agent, Help, Sponsor, Analysis Rules & Snippets Dialogs (#513 Milestone 9)
+
+@layer sf.utilities {
+  #agent-backdrop {
+    z-index: 90;
+  }
+
+  #agent-card {
+    width: 720px;
+    max-height: min(76vh, 100%);
+    display: flex;
+    flex-direction: column;
+  }
+
+  #agent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px 8px;
+  }
+
+  #agent-title {
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #agent-gate {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 14px 0;
+  }
+
+  #agent-toggle {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--vscode-focusBorder, #0078d4);
+    cursor: pointer;
+  }
+
+  #agent-toggle-label {
+    min-width: 0;
+    max-width: 100%;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  /* On or off said in a WORD as well as a colour, so the state does not depend on telling a green
+     pill from a grey one. */
+  #agent-lit {
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 3px;
+    border: 1px solid currentColor;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .agent-lit-on {
+    color: var(--vscode-charts-green, #89d185);
+  }
+
+  .agent-lit-off {
+    opacity: 0.6;
+  }
+
+  /* THE SENTENCE THAT MATTERS. Full width, above the paste, in the body colour rather than a muted
+     one: this is what the switch actually does, and a caption nobody reads is how a capability gets
+     turned on by accident. */
+  #agent-consequence {
+    margin: 0;
+    padding: 6px 14px 10px;
+    line-height: 1.5;
+    opacity: 0.85;
+  }
+
+  #agent-paste {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 14px 14px;
+    border-top: 1px solid var(--vscode-editorWidget-border, #454545);
+  }
+
+  #agent-paste-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0 6px;
+  }
+
+  #agent-paste-label {
+    min-width: 0;
+    max-width: 100%;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .agent-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 24px;
+    padding: 4px 12px;
+    border: 1px solid var(--vscode-button-border, transparent);
+    border-radius: 3px;
+    background: var(--vscode-button-background, #0e639c);
+    color: var(--vscode-button-foreground, #ffffff);
+    font: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .agent-action:hover:not(:disabled) {
+    background: var(--vscode-button-hoverBackground, #1177bb);
+  }
+
+  .agent-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .agent-action:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: 1px;
+  }
+
+  #agent-text {
+    flex: 1 1 auto;
+    min-height: 0;
+    resize: vertical;
+    padding: 8px 10px;
+    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border-radius: 3px;
+    background: var(--vscode-input-background, #1e1e1e);
+    color: var(--vscode-input-foreground, #cccccc);
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 12px;
+    line-height: 1.5;
+
+    /* WRAPPED, NOT SCROLLED SIDEWAYS. `pre` kept the lines intact and put a horizontal scrollbar
+       under a box whose whole job is to be selected and copied - so the reader had to scroll to
+       read what they were about to hand over (the owner, 2026-08-22: "remove horizontal scroll").
+       `pre-wrap` keeps every newline, which is what the paste depends on; only the display folds.
+       `break-word` is for the one line that cannot fold on a space: the workbook's full path. */
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  #agent-text:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  /* Shut: the box still stands, holding the sentence that says how to fill it. Emptying the card
+     instead would leave the switch looking like the whole feature. */
+  .agent-paste-shut #agent-text {
+    opacity: 0.6;
+    font-family: inherit;
+    white-space: normal;
+  }
+
+  #agent-said {
+    margin: 0;
+    min-height: 18px;
+    padding-top: 6px;
+    font-size: 11px;
+    opacity: 0.8;
+  }
+
+  /* "the newest 200 of 401" - the list saying it stopped. Quiet, at the end of the rounds, where a
+     reader arrives after scrolling rather than before starting. */
+  .changes-more {
+    font-size: 11px;
+    opacity: 0.6;
+    border-top: 1px dashed var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    margin-top: 4px;
+  }
+
+  /* ---- the analyzer rules dialog ---------------------------------------------------------------- */
+
+  /* Every dialog's close button, as one control. Each dialog had grown its own: 20, 22 and 24
+     pixels across, a 3px corner here and a 4px one there, three hover greys, and a focus ring on
+     two of the eight. They follow the dialogs' own rules so that these win at the same
+     specificity; a new dialog adds its id to the lists and nothing else. */
+  #settings-close,
+  #analysis-rules-close,
+  #snippets-close,
+  #sync-close,
+  #help-close,
+  #sponsor-close,
+  #update-close,
+  #agent-close,
+  #references-close,
+  #changes-full-close,
+  #language-welcome-close,
+  .modal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+  }
+
+  #settings-close:hover,
+  #analysis-rules-close:hover,
+  #snippets-close:hover,
+  #sync-close:hover,
+  #help-close:hover,
+  #sponsor-close:hover,
+  #update-close:hover,
+  #agent-close:hover,
+  #references-close:hover,
+  #changes-full-close:hover,
+  #language-welcome-close:hover,
+  .modal-close:hover {
+    opacity: 1;
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  }
+
+  #settings-close:focus-visible,
+  #analysis-rules-close:focus-visible,
+  #snippets-close:focus-visible,
+  #sync-close:focus-visible,
+  #help-close:focus-visible,
+  #sponsor-close:focus-visible,
+  #update-close:focus-visible,
+  #agent-close:focus-visible,
+  #references-close:focus-visible,
+  #changes-full-close:focus-visible,
+  #language-welcome-close:focus-visible,
+  .modal-close:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -2px;
+  }
+
+  /* And every dialog's title at one size. Settings, Analysis Rules and Import and export read
+     theirs off the head at the body's 13px, beside 15px in the rest. */
+  #settings-head,
+  #analysis-rules-head,
+  #snippets-head,
+  #sync-head {
+    font-size: 15px;
+  }
+
+  /* The buttons and fields inside a dialog keep the body's size under a larger head. */
+  #settings-head button,
+  #analysis-rules-head button,
+  #snippets-head button,
+  #sync-head button {
+    font-size: 13px;
+  }
+
+  /* A number in Settings is drawn as the dropdown beside it is, not as the browser's own field. */
+  .settings-row input[type="number"] {
+    box-sizing: border-box;
+    flex: 0 0 68px;
+    width: 68px;
+    height: 28px;
+    padding-block: 3px;
+    padding-inline: 8px 4px;
+    border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
+    border-radius: 3px;
+    background: var(--vscode-dropdown-background, #3c3c3c);
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .settings-row input[type="number"]::-webkit-inner-spin-button,
+  .settings-row input[type="number"]::-webkit-outer-spin-button {
+    margin-inline-start: 4px;
+    opacity: 0.75;
+  }
+
+  @media (max-width: 520px) {
+    .settings-row:not(.settings-row-stack) {
+      gap: 12px;
+      padding: 9px 12px;
+    }
+
+    .settings-row select {
+      flex: 0 0 156px;
+      width: 156px;
+    }
+  }
+
+  .settings-row input[type="number"]:focus-visible,
+  .settings-row select:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  #analysis-rules-card {
+    width: min(560px, calc(100vw - 48px));
+  }
+
+  /* The snippets dialog (#256): the list on the left, the snippet being edited on the right.
+     Under about 620px the two stack, list first. */
+  #snippets-card {
+    width: min(760px, calc(100vw - 48px));
+  }
+
+  /* An explanation, so it wraps: cut off, it would not say how a snippet is written. */
+  .snippets-about {
+    padding: 8px 16px 4px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground, #9d9d9d);
+  }
+
+  .snippets-body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 8px 16px 16px;
+  }
+
+  .snippets-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  #snippets-list {
+    flex: 1;
+    min-height: 96px;
+    max-height: min(320px, calc(100vh - 320px));
+    overflow-y: auto;
+    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-radius: 3px;
+  }
+
+  /* Also an explanation: the empty list says what to do about being empty. */
+  .snippets-empty {
+    padding: 8px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground, #9d9d9d);
+  }
+
+  .snippets-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    min-height: 24px;
+    padding: 3px 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .snippets-row:hover {
+    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.14));
+  }
+
+  /* The row being edited: a bar at its start as well as a fill, so it is not colour alone. */
+  .snippets-row[aria-selected="true"] {
+    background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.24));
+    box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
+  }
+
+  .snippets-row:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  .snippets-row-keyword {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .snippets-row-description {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground, #9d9d9d);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .snippets-form {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 2 1 320px;
+    min-width: 0;
+  }
+
+  .snippets-form label {
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground, #9d9d9d);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .snippets-form input,
+  .snippets-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 4px 8px;
+    background: var(--vscode-input-background, #3c3c3c);
+    color: var(--vscode-input-foreground, #cccccc);
+    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border-radius: 3px;
+    font: inherit;
+  }
+
+  /* Code, so it is not wrapped and is set in the code font. */
+  .snippets-form textarea,
+  #snippet-keyword {
+    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+  }
+
+  .snippets-form textarea {
+    resize: vertical;
+    min-height: 96px;
+    white-space: pre;
+    overflow: auto;
+  }
+
+  .snippets-form input:focus,
+  .snippets-form textarea:focus {
+    outline: none;
+    border-color: var(--vscode-focusBorder, #0078d4);
+  }
+
+  .snippets-form input[aria-invalid="true"] {
+    border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+  }
+
+  /* Says why a snippet cannot be saved yet. An explanation, so it wraps; it keeps its line when
+     empty so the buttons under it do not jump as it comes and goes. */
+  #snippet-problem {
+    min-height: 16px;
+    font-size: 12px;
+    color: var(--vscode-errorForeground, #f14c4c);
+  }
+
+  #snippet-delete-card {
+    width: min(420px, calc(100vw - 48px));
+  }
+
+  .analysis-rules-scope {
+    padding: 8px 16px 4px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground, #9d9d9d);
+  }
+
+  #analysis-rules-search {
+    margin: 8px 16px;
+    padding: 4px 8px;
+    width: calc(100% - 32px);
+    box-sizing: border-box;
+    background: var(--vscode-input-background, #3c3c3c);
+    color: var(--vscode-input-foreground, #cccccc);
+    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border-radius: 3px;
+    font: inherit;
+  }
+
+  #analysis-rules-body {
+    max-height: min(420px, calc(100vh - 260px));
+    overflow-y: auto;
+    padding: 0 16px 12px;
+  }
+
+  .analysis-rules-category {
+    margin: 10px 0 2px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--vscode-descriptionForeground, #9d9d9d);
+  }
+
+  .analysis-rule-row {
+    align-items: center;
+  }
+
+  /*
+   * The row's one right-hand container. The row itself is flex space-between; loose children
+   * spread into ragged middle columns, so everything on the right lives in here, right-aligned,
+   * and the checkboxes share one edge whether or not a hint sits beside them.
+   */
+  .analysis-rule-control {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex: 0 0 auto;
+    min-width: 96px;
+  }
+
+  .analysis-rule-control input[type="checkbox"] {
+    margin: 0;
+  }
+
+  .analysis-rule-hint {
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--vscode-descriptionForeground, #9d9d9d);
+    cursor: pointer;
+  }
+
+  .analysis-rules-always-on {
+    margin-top: 18px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(128, 128, 128, 0.25);
+  }
+
+  .analysis-rule-focused {
+    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: 2px;
+  }
+
+  /* The Problems tab's count: the rows the pane is listing, in the same red pill the tree badges
+     wear, set off from the title. It inherits the tab's dimming, so an inactive tab's number is as
+     quiet as its name and the active one's is as plain. */
+  .panel-tab .tab-badge {
+    margin-left: 0;
+    vertical-align: baseline;
+  }
+
+  /* On the light surface the dimming lets the ground through the pill as well as through the
+     number, and the tree's red fell to 4:1 on an inactive tab. A darker red holds 4.7:1 there and
+     is still the same pill on the active one. */
+  :root[data-theme="light"] .panel-tab .tab-badge {
+    background: #9a0d14;
+  }
+
+  /* Tags is an informational catalog rather than an error count, so its badge uses the theme's accent. */
+  .panel-tab[data-panel="tags"] .tab-badge,
+  :root[data-theme="light"] .panel-tab[data-panel="tags"] .tab-badge {
+    background: var(--vscode-button-background, #005fb8);
+  }
+
+  /* ---- the Source Control pane ------------------------------------------------------------- */
+
+  /* The Changes pane's shape, worn a third time: the rows on the left, what one of them means on
+     the right. The comparison rows are the sync dialog's renderer and the sync dialog's classes,
+     so a removed line looks the same in every place this product shows one. */
+
+  /* Blame is a toggle; pressed says so the way the full card's rail toggle says it. */
+}

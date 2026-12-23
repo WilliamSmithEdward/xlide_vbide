@@ -243,8 +243,7 @@ export class PqCodeBar {
           if (collapsed && this.previewMaximized) {
             this.previewMaximized = false;
             this.previewDrawer.classList.remove("maximized");
-            this.previewDrawer.style.height = this.savedDrawerHeight;
-            this.previewDrawer.style.maxHeight = this.savedDrawerHeight ? "none" : "";
+            this.applySavedDrawerHeight();
             this.previewPane?.syncMaximizedButton(false);
           }
           splitter.hidden = collapsed || this.previewMaximized;
@@ -253,13 +252,8 @@ export class PqCodeBar {
         onToggleMaximize: () => {
           this.previewMaximized = !this.previewMaximized;
           this.previewDrawer.classList.toggle("maximized", this.previewMaximized);
-          if (this.previewMaximized) {
-            // Use relative height so resizing the window never traps the drawer at a stale pixel height.
-            this.previewDrawer.style.height = "72%";
-            this.previewDrawer.style.maxHeight = "72%";
-          } else {
-            this.previewDrawer.style.height = this.savedDrawerHeight;
-            this.previewDrawer.style.maxHeight = this.savedDrawerHeight ? "none" : "";
+          if (!this.previewMaximized) {
+            this.applySavedDrawerHeight();
           }
           splitter.hidden = this.previewMaximized;
           this.editor.layout();
@@ -269,8 +263,7 @@ export class PqCodeBar {
 
       splitter.addEventListener("dblclick", () => {
         this.savedDrawerHeight = "";
-        this.previewDrawer.style.height = "";
-        this.previewDrawer.style.maxHeight = "";
+        this.applySavedDrawerHeight();
         this.editor.layout();
       });
       splitter.addEventListener("keydown", (ev) => {
@@ -283,14 +276,12 @@ export class PqCodeBar {
           const maxH = Math.max(180, Math.round(parentH * 0.78));
           const nextH = Math.max(120, Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))));
           this.savedDrawerHeight = `${nextH}px`;
-          this.previewDrawer.style.height = this.savedDrawerHeight;
-          this.previewDrawer.style.maxHeight = "none";
+          this.applySavedDrawerHeight();
           this.editor.layout();
         } else if (ev.key === "Home") {
           ev.preventDefault();
           this.savedDrawerHeight = "";
-          this.previewDrawer.style.height = "";
-          this.previewDrawer.style.maxHeight = "";
+          this.applySavedDrawerHeight();
           this.editor.layout();
         }
       });
@@ -308,8 +299,7 @@ export class PqCodeBar {
           dragHeight -= delta;
           const nextH = Math.max(120, Math.min(dragMaxH, Math.round(dragHeight)));
           this.savedDrawerHeight = `${nextH}px`;
-          this.previewDrawer.style.height = this.savedDrawerHeight;
-          this.previewDrawer.style.maxHeight = "none";
+          this.applySavedDrawerHeight();
         },
         settle: () => this.editor.layout(),
       });
@@ -388,13 +378,22 @@ export class PqCodeBar {
       if (this.previewMaximized) {
         this.previewMaximized = false;
         this.previewDrawer.classList.remove("maximized");
-        this.previewDrawer.style.height = this.savedDrawerHeight;
-        this.previewDrawer.style.maxHeight = this.savedDrawerHeight ? "none" : "";
+        this.applySavedDrawerHeight();
         this.previewPane.syncMaximizedButton(false);
         if (this.drawerSplitter) this.drawerSplitter.hidden = false;
       }
     }
     this.editor.layout();
+  }
+
+  private applySavedDrawerHeight(): void {
+    if (this.savedDrawerHeight) {
+      this.previewDrawer.style.setProperty("--pq-drawer-height", this.savedDrawerHeight);
+      this.previewDrawer.style.setProperty("--pq-drawer-max-height", "none");
+    } else {
+      this.previewDrawer.style.removeProperty("--pq-drawer-height");
+      this.previewDrawer.style.removeProperty("--pq-drawer-max-height");
+    }
   }
 
   private makeBtn(label: string, codicon: string, title: string, onClick: () => void): HTMLButtonElement {
@@ -423,8 +422,7 @@ export class PqCodeBar {
       if (this.previewMaximized) {
         this.previewMaximized = false;
         this.previewDrawer.classList.remove("maximized");
-        this.previewDrawer.style.height = this.savedDrawerHeight;
-        this.previewDrawer.style.maxHeight = this.savedDrawerHeight ? "none" : "";
+        this.applySavedDrawerHeight();
         this.previewPane?.syncMaximizedButton(false);
         if (this.drawerSplitter) this.drawerSplitter.hidden = false;
       }

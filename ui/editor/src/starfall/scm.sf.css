@@ -1,0 +1,523 @@
+// XLIDE Source Control Pane & History Viewer (#513 Milestone 9)
+
+@layer sf.utilities {
+  #scm-actions #scm-blame[aria-pressed="true"] {
+    background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.22));
+    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+    opacity: 1;
+  }
+
+  #scm-branch {
+    width: 150px;
+  }
+
+  #scm-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* A third of the pane until the divider is dragged, and never under the floor a drag may not
+     cross; then the width the drag left, in pixels, which ScmPane sets on the body and keeps across
+     reloads. The cap is for a pane narrower than the width was left in: the comparison side keeps
+     its room, and the next drag clamps against the width that then exists. */
+  #scm-list {
+    flex: 0 0 var(--scm-list-width, max(180px, 33%));
+    max-width: max(180px, calc(100% - 260px));
+    min-width: 0;
+    overflow: auto;
+    padding: 4px 0;
+  }
+
+  /* The divider, the Changes pane's: a grip that says it can be dragged, and the arrow keys for
+     anyone who cannot drag. It is the line between the halves, so the list draws none of its own. */
+  #scm-splitter {
+    position: relative;
+    flex: 0 0 6px;
+    cursor: ew-resize;
+    background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+  }
+
+  #scm-splitter::before {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+    z-index: 4;
+  }
+
+  #scm-splitter:hover,
+  #scm-splitter:focus-visible {
+    background: var(--vscode-focusBorder, #0078d4);
+    outline: none;
+  }
+
+  #scm-grip {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 3px;
+    height: 34px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  #scm-detail {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* What the last action said. Empty most of the time, and takes no room then. */
+  #scm-notice {
+    padding: 4px 10px;
+    font-size: 12px;
+    opacity: 0.8;
+  }
+
+  #scm-notice:empty {
+    display: none;
+  }
+
+  #scm-notice.scm-notice-error {
+    color: var(--vscode-errorForeground, #f14c4c);
+    opacity: 1;
+  }
+
+  /* The message box: the sync dialog's input dressing, grown by the developer when a message
+     runs long. It hides itself with the rows when there is no repository to commit to. */
+  #scm-message {
+    margin: 4px 10px;
+    padding: 4px 6px;
+    resize: vertical;
+    min-height: 2.6em;
+    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  #scm-message:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -2px;
+  }
+
+  #scm-message[hidden] {
+    display: none;
+  }
+
+  #scm-diff {
+    flex: 1;
+    overflow: auto;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 12px;
+  }
+
+  .scm-diff-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    background: var(--vscode-editor-background, #1e1e1e);
+    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    font-family: var(--vscode-font-family, system-ui, sans-serif);
+  }
+
+  .scm-diff-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--vscode-descriptionForeground, #a6a6a6);
+  }
+
+  /* The two ways out of a past version, dressed as the strip's own buttons. */
+  .scm-diff-head button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .scm-diff-head button:hover:not(:disabled) {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  }
+
+  .scm-diff-head button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* A section heading: Changes, Folder, History, with its count. */
+  .scm-section {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 10px 2px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--vscode-descriptionForeground, rgba(212, 212, 212, 0.72));
+  }
+
+  .scm-section-count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scm-entry {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 10px 2px 16px;
+    background: none;
+    border: none;
+    border-left: 2px solid transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scm-entry:hover {
+    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+  }
+
+  /* A change's row is reached by Tab and opened by Enter; it says where the keyboard is. */
+  .scm-entry:focus-visible,
+  .scm-commit-head:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -2px;
+  }
+
+  /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
+     to everybody. */
+  .scm-entry-showing {
+    background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
+    border-left-color: var(--vscode-focusBorder, #0078d4);
+  }
+
+  /* A row nothing happens on when clicked: the Folder section's, which Import and Export act on
+     as a whole. */
+  .scm-entry-still {
+    cursor: default;
+  }
+
+  .scm-entry-still:hover {
+    background: none;
+  }
+
+  .scm-tick {
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .scm-module {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* NOT DIMMED AS WELL AS COLOURED. Every status the pane shows wears one of git's colours below,
+     and a 0.7 here multiplied into each of them: the red read 2.3:1 on the dark ground and 4:1
+     on the light one, the green 4.1:1 and 3.3:1. The smaller size and the colour are the quieter
+     voice; the word still has to be read. */
+  .scm-status {
+    font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Git's own colours for what happened to a file, from the same variables the tree badges use.
+     Never colour alone: the word beside it says the same thing. */
+  .scm-status-added,
+  .scm-status-missingInFolder {
+    color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+  }
+
+  .scm-status-modified,
+  .scm-status-folderNewer {
+    color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+  }
+
+  /* The dark red is the Changes pane's, for the reason given there. */
+  .scm-status-deleted,
+  .scm-status-missingInProject {
+    color: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
+  }
+
+  .scm-status-renamed {
+    color: var(--vscode-gitDecoration-renamedResourceForeground, #73c991);
+  }
+
+  /* A commit: the short hash in the round-number's grey, the subject taking the slack, the
+     author and day at the end. Its files unfold under it when it is opened. */
+  .scm-commit {
+    padding: 1px 0;
+  }
+
+  .scm-commit-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
+    padding: 3px 10px;
+    background: none;
+    border: none;
+    border-left: 2px solid transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scm-commit-head:hover {
+    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+  }
+
+  /* A commit's row: the head button, and beside it Undo on the one commit that is the branch
+     head. A button cannot sit inside a button, so the two are siblings in a row. */
+  .scm-commit-top {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .scm-commit-top > .scm-commit-head {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .scm-commit-open > .scm-commit-top > .scm-commit-head {
+    border-left-color: var(--vscode-focusBorder, #0078d4);
+  }
+
+  .scm-undo {
+    flex: 0 0 auto;
+    margin: 2px 8px 2px 0;
+    padding: 0 8px;
+    border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    opacity: 0.8;
+    white-space: nowrap;
+  }
+
+  .scm-undo:hover:not(:disabled) {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    opacity: 1;
+  }
+
+  .scm-undo:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .scm-short {
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 11px;
+    opacity: 0.6;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .scm-subject {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .scm-when,
+  .scm-author {
+    font-size: 11px;
+    opacity: 0.6;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .scm-commit-file {
+    padding-left: 28px;
+  }
+
+  .scm-empty {
+    padding: 10px;
+    opacity: 0.7;
+  }
+
+  /* An empty state that offers a way on: the words, then a row of the controls that would move
+     the pane out of it. Inputs in it (the identity's name and email) wear the message box's
+     dressing. */
+  .scm-state {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .scm-state-text {
+    opacity: 0.8;
+  }
+
+  .scm-state-detail {
+    opacity: 0.6;
+    font-size: 11px;
+    word-break: break-all;
+  }
+
+  .scm-state-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .scm-state input {
+    width: 100%;
+    max-width: 320px;
+    padding: 3px 6px;
+    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  .scm-state label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    opacity: 0.85;
+  }
+
+  .scm-remote {
+    border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.2));
+  }
+
+  .scm-remote .scm-state-text {
+    word-break: break-all;
+  }
+
+  .scm-conflict {
+    padding: 1px 0 1px 12px;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 12px;
+    color: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b);
+  }
+
+  /* The restore question and its outcome ride the same card the Changes pane's does. */
+  #scm-restore-card {
+    width: min(520px, 90vw);
+  }
+
+  #scm-restore-consequence {
+    margin-top: 6px;
+  }
+
+  #scm-restore-card .modal-buttons {
+    margin-top: 14px;
+  }
+
+  #scm-restore-outcome {
+    margin-top: 8px;
+    font-size: 12px;
+    opacity: 0.85;
+  }
+
+  /* The new-branch card: the restore card's shape, with one input and a line for git's refusal. */
+  /* It pads itself: it is a dialog with a field, not an alertdialog, so the confirmation cards'
+     16px does not reach it, and without this its title, field and buttons sat on the border. */
+  #scm-branch-card {
+    box-sizing: border-box;
+    width: min(460px, 90vw);
+    padding: 16px;
+  }
+
+  #scm-branch-consequence {
+    margin-top: 6px;
+  }
+
+  #scm-branch-label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 12px;
+    font-size: 12px;
+  }
+
+  #scm-branch-name {
+    padding: 4px 6px;
+    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+  }
+
+  #scm-branch-name:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -2px;
+  }
+
+  #scm-branch-error {
+    min-height: 1.2em;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--vscode-errorForeground, #f14c4c);
+  }
+
+  #scm-branch-card .modal-buttons {
+    margin-top: 14px;
+  }
+
+  /* A past version's editor fills the group the way the designer does. */
+  .history-view {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: var(--xl-editor-bg, #1e1e1e);
+  }
+
+  .history-view > .history-editor {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* THE ACCEPTED LINE, ON THE LIGHT SURFACE. It is dimmed to 0.7 like the grey text around it, but
+     it is green, and the light green at 0.7 read 3.3:1 where the dark one holds 4.9:1. At full
+     strength it holds 6.1:1. A color theme's blue ground does the same to it (4.4:1). */
+}

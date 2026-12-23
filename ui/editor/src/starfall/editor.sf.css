@@ -1,0 +1,98 @@
+// XLIDE Editor Workspace, Split Groups, and Drag Indicators (#513 Milestone 9A)
+
+@layer sf.utilities {
+  #editor-area,
+  #empty-view {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  #editor-area {
+    display: flex;
+  }
+
+  #editor-area.empty {
+    display: none;
+  }
+
+  #editor-area > * {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .editor-group {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .editor-group > .group-tabbar {
+    grid-row: 1;
+  }
+
+  .editor-group > .code-bar {
+    grid-row: 2;
+  }
+
+  .editor-group > .group-body {
+    grid-row: 3;
+  }
+
+  .editor-group.active-group > .group-tabbar {
+    box-shadow: inset 0 -1px 0 $color.accent;
+  }
+
+  .group-split {
+    display: flex;
+    align-items: stretch;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .group-split.split-row {
+    flex-direction: row;
+  }
+
+  .group-split.split-column {
+    flex-direction: column;
+  }
+
+  .group-cell {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .group-cell > * {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .tab-drop-indicator {
+    flex: 0 0 2px;
+    align-self: stretch;
+    min-height: 28px;
+    background: $color.accent;
+    pointer-events: none;
+  }
+
+  .drag-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 70;
+    pointer-events: none;
+    padding: 3px 10px;
+    border: 1px solid $color.accent;
+    border-radius: $radius.sm;
+    background: $color.surface-2;
+    color: $color.text;
+    font-size: 12px;
+    white-space: nowrap;
+    will-change: transform;
+  }
+}

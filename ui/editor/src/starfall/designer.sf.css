@@ -1,0 +1,932 @@
+// XLIDE UserForm Designer & Canvas Controls (#513 Milestone 9)
+
+@layer sf.utilities {
+  .designer-notice[hidden] {
+    display: none;
+  }
+
+  .designer-notice {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    padding: 24px;
+    font-size: 13px;
+    opacity: 0.85;
+    background: inherit;
+  }
+
+  /* The form itself wears its OWN colours, not the theme's: a UserForm is a light-grey thing
+     whatever the editor around it looks like, and painting it dark would be a guess. */
+  /* The box the scaled form sits in. A transform does not change layout, so this is what tells the
+     scroll bars how far a zoomed form reaches - and it carries the gap around the form, which is
+     why the form's own margin went. */
+  .dc-stage {
+    margin: 24px;
+    width: max-content;
+  }
+
+  .dc-form {
+    /* The gap around the form is a MARGIN on the form rather than padding on the scroll box: a
+       padded scroll port cannot shrink below its own padding, so on a short tab the box stayed 48px
+       tall inside a half of 37, its parent clipped the difference, and every gesture aimed by
+       coordinates trusted the unclipped rect (2026-08-16). A margin belongs to the content and
+       scrolls with it, which is also what it looked like all along. */
+    margin: 24px;
+    position: relative;
+    background: #ece9d8;
+    color: #000;
+    border: 1px solid #716f64;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    font-family: Tahoma, "Segoe UI", sans-serif;
+    font-size: 11px;
+    box-sizing: content-box;
+  }
+
+  /* The RUNTIME's own chrome, not the classic designer's: a light bar, dark caption at the
+     left, a close glyph at the right - what the launched form wears on this machine. Inside
+     the form rect when the model answers its insides (`.chromed`, height set inline so the
+     chrome eats exactly what the runtime's does); floating above it as a plain label when
+     the insides are unknown. */
+  .dc-form-title {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -22px;
+    height: 21px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 0 9px;
+    background: #fff;
+    color: #1a1a1a;
+    border-bottom: 1px solid #e1e1e1;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .dc-form.chromed .dc-form-title {
+    top: 0;
+  }
+
+  .dc-form-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dc-form-close {
+    flex: 0 0 auto;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    font-size: 13px;
+    color: #444;
+  }
+
+  .dc-form {
+    margin-top: 22px;
+  }
+
+  .dc-form.chromed {
+    margin-top: 0;
+  }
+
+  .dc-form-client {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  /* A chromed form with no colour of its own still dresses its border ring as chrome: the
+     stylesheet ground stays on the client and the ring drops a shade, the same split the
+     builder makes inline when the form names a BackColor. */
+  .dc-form.chromed.ringed {
+    background: #d8d4c4;
+  }
+
+  .dc-form.chromed.ringed .dc-form-client {
+    background: #ece9d8;
+  }
+
+  /* The canvas previewing the DOCUMENT's draft rather than the form: the note names it, and
+     the dashed outline says "not applied" without repainting the form's own colours. An
+     OVERLAY pinned above the scroll box - as a flow sibling of a positioned scroll it
+     painted UNDER the scrolled form (the owner, 2026-08-15: "scrolling goes over yellow
+     banner") - and opaque, so what scrolls beneath it reads as beneath it. */
+  /* THE XLIDE TOOLBOX: our own palette, docked in the tab where the native one floats over the
+     form. It wraps rather than scrolls, because a palette that hides half its kinds behind a
+     scrollbar is a palette people stop reading. */
+  /* The row: the palette between its two edge arrows, which the shared scroller inserts here. */
+  .designer-toolbox {
+    display: flex;
+    align-items: stretch;
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--xl-border, #333);
+    background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
+  }
+
+  /* An alignment guide, drawn while a gesture is lining up with a neighbour's edge or centre and
+     gone the moment it ends. Inside the moving control's own container, which is the box its
+     coordinates are measured in. Warm rather than blue: the selection is already blue, and a line
+     that says "this is where it is landing" should not read as another selection. */
+  .dc-guide {
+    position: absolute;
+    z-index: 7;
+    pointer-events: none;
+    background: #e5556b;
+  }
+
+  .dc-guide-x {
+    top: 0;
+    bottom: 0;
+    width: 1px;
+  }
+
+  .dc-guide-y {
+    left: 0;
+    right: 0;
+    height: 1px;
+  }
+
+  /* The canvas selection's block in the document: a wash over every line of it, header and
+     properties and children, so the two halves agree about what is selected without the reader
+     working out where the block stops. Light enough to read the code through. */
+  .designer-block-mark {
+    background: var(--vscode-editor-selectionHighlightBackground, rgba(100, 160, 255, 0.14));
+  }
+
+  /* The grid's switch, at the fixed end of the palette row: outside the scrolling strip, so it
+     is reachable however narrow the tab gets. It is a toggle, so it says which state it is in
+     rather than which state it would move to - pressed means the grid is on. */
+  .designer-snap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 26px;
+    /* Room on the left for the strip's forward arrow, which sits right against the pair whenever
+       the palette has more to show; the two switches themselves sit close together, because they
+       are one choice and a gap between them reads as two unrelated controls (the owner,
+       2026-08-16, "need some padding against the arrow and the quick toggle", then "too much gap
+       between them"). The margin rule below closes the pair up again. */
+    margin: 3px 3px 3px 9px;
+    padding: 0;
+    color: inherit;
+    opacity: 0.6;
+    background: var(--xl-editor-bg, #1e1e1e);
+    /* A border even when it is OFF: these are buttons, and a button with no edge until it is
+       pressed looks like a decoration until somebody guesses (the owner: "please add a
+       non-selected border around each to show they are buttons"). */
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  /* The pair is one choice: only the first of them takes the gap from the palette. */
+  .designer-snap + .designer-snap {
+    margin-left: 0;
+  }
+
+  .designer-snap:hover {
+    opacity: 0.9;
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  }
+
+  .designer-snap.on {
+    opacity: 1;
+    background: var(--vscode-inputOption-activeBackground, rgba(64, 128, 255, 0.22));
+    border-color: var(--vscode-inputOption-activeBorder, rgba(64, 128, 255, 0.6));
+  }
+
+  .designer-snap:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: 1px;
+  }
+
+  /* Tab order: a button in the switches' clothing, without their ON state - it OPENS something
+     rather than holding a mode, so it never lights up. Its own left margin, because the pair
+     before it is one choice and this is not part of it. */
+  .designer-taborder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 26px;
+    margin: 3px 3px 3px 9px;
+    padding: 0;
+    color: inherit;
+    opacity: 0.6;
+    background: var(--xl-editor-bg, #1e1e1e);
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .designer-taborder:hover {
+    opacity: 0.9;
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  }
+
+  .designer-taborder:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: 1px;
+  }
+
+  /* ONE row that scrolls rather than a block that wraps: a second row of palette eats the canvas
+     on a narrow tab, and the arrows are the behaviour the command and tab strips already have. */
+  .designer-toolbox-strip {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 3px;
+    padding: 4px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .designer-toolbox-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .designer-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px 2px 5px;
+    font: inherit;
+    font-size: 11px;
+    line-height: 16px;
+    color: inherit;
+    background: var(--xl-editor-bg, #1e1e1e);
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    /* The OPEN HAND: this is a thing you pick up, which is exactly what the gesture is - and it
+       closes on the press, the one cursor pair the web already agrees means "carry me". */
+    cursor: grab;
+    /* The press starts a drag; the browser's own text selection would fight it. */
+    user-select: none;
+    touch-action: none;
+    transition: background 90ms ease-out, border-color 90ms ease-out, transform 90ms ease-out;
+  }
+
+  .designer-tool:hover {
+    border-color: var(--xl-accent, #0e639c);
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    /* A lift small enough to feel rather than watch: the row must not shift under the pointer. */
+    transform: translateY(-1px);
+  }
+
+  .designer-tool:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: 1px;
+  }
+
+  .designer-tool:active {
+    cursor: grabbing;
+    transform: translateY(0);
+    background: var(--vscode-toolbar-activeBackground, rgba(128, 128, 128, 0.32));
+  }
+
+  /* Nothing here animates for someone who has asked the machine to stop moving. */
+  @media (prefers-reduced-motion: reduce) {
+    .designer-tool {
+      transition: none;
+    }
+
+    .designer-tool:hover {
+      transform: none;
+    }
+  }
+
+  /* Icons drawn for the palette, not canvas controls shrunk into it: at 16px every kind's canvas
+     paint is the same grey rectangle, because what tells them apart there is their children. */
+  .designer-tool-glyph {
+    display: inline-flex;
+    flex: 0 0 auto;
+    /* The icon takes no pointer of its own: the button owns the gesture, and an icon that
+       swallowed the press would start a drag with no kind attached. */
+    pointer-events: none;
+    color: var(--vscode-descriptionForeground, #a6a6a6);
+    transition: color 90ms ease-out, transform 90ms ease-out;
+  }
+
+  .designer-tool:hover .designer-tool-glyph {
+    color: var(--xl-accent, #0e639c);
+    transform: scale(1.12);
+  }
+
+  .designer-tool:active .designer-tool-glyph {
+    transform: scale(1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .designer-tool-glyph,
+    .designer-tool:hover .designer-tool-glyph {
+      transition: none;
+      transform: none;
+    }
+  }
+
+  /* What the pointer carries out of the palette: the control's REAL size, so the drop is aimed
+     at a box the eye has already seen, and a tint when it is over somewhere it can land. */
+  .designer-tool-ghost {
+    position: fixed;
+    z-index: 40;
+    pointer-events: none;
+    box-sizing: border-box;
+    padding: 1px 3px;
+    font-size: 10px;
+    color: var(--vscode-editor-foreground, #cfd6e4);
+    background: rgba(74, 106, 157, 0.25);
+    border: 1px dashed #4a6a9d;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .designer-tool-ghost.over {
+    background: rgba(74, 106, 157, 0.45);
+    border-style: solid;
+  }
+
+  /* A DRAFT picture - the document's unapplied edits rather than the form - is said twice and
+     no more: the tab's own unsaved dot, and this outline around the form. The banner that used
+     to say it a third time in words was retired 2026-08-15 (the owner: the dot on the tab is
+     fine), and with it a strip across the top of the canvas. */
+  .designer-canvas-scroll.draft .dc-form {
+    outline: 2px dashed rgba(181, 137, 0, 0.55);
+    outline-offset: 3px;
+  }
+
+  .dc {
+    position: absolute;
+    box-sizing: border-box;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Hover ergonomics (the owner, 2026-08-15): the control a click would select lights up,
+     and only the DEEPEST hovered control does - without :has, a Frame outlines under its
+     own children.
+
+     The cursors are the owner's rule, settled over three tries on 2026-08-15. The HAND across
+     the whole form face: the web's own "this responds to a press", which is exactly true here,
+     because every inch of the face selects something. The four-way MOVE on the control that is
+     already selected, and only on it - that is the one a press would actually pick up and carry,
+     where a four-way on every control was a promise about hovering rather than about dragging.
+     A handle keeps its own resize cursor, aimed at a 7px target that earns the hint, and a drag
+     in flight paints the whole canvas with its gesture's cursor. */
+  .dc-form,
+  .dc {
+    cursor: pointer;
+  }
+
+  .dc-selected {
+    cursor: move;
+  }
+
+  /* A control wearing a picture BESIDE its caption. The direction and the cross alignment are the
+     twelve fmPicturePosition values and are set inline; what belongs here is only that the box
+     becomes a flex line and the picture never outgrows it. */
+  .dc-with-picture {
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  /* Natural size while it fits, and never wider than its control. A picture too big for the
+     control is STRETCHED to fill it, which is what MSForms does - dressWithPicture sets that on
+     the element once the image has loaded and its intrinsic size can be compared, because CSS
+     alone cannot ask "is this bigger than the box". */
+  .dc-picture {
+    flex: 0 0 auto;
+    max-width: 100%;
+    max-height: 100%;
+    /* NEAREST-NEIGHBOUR, because that is the filter MSForms uses: it drops pixels and speckles
+       where the browser would interpolate and come out smooth.
+
+       THE OWNER SETTLED THIS BY LOOKING, 2026-08-18, and it is worth saying why the measurement
+       did not. designer-parity.mjs reports the same button as percentages of its area - the
+       artwork's black field, button face, and everything else:
+
+         runtime            8.5 / 50.7 / 40.8
+         canvas, smooth     1.1 / 17.2 / 81.7
+         canvas, pixelated  0.8 / 89.3 /  9.9
+
+       Read as distance those are a wash, and the speckled canvas looked like damage to me, so I
+       took it back out. The owner had both surfaces in front of him: "the image is fine... that's
+       actually how the native form renders it". The buckets cannot tell a matching FILTER from a
+       lost picture - they only count how much of each tone is present, and nearest-neighbour
+       rearranges tone without changing what a person recognises. They stay a guard on the BLACK
+       bucket, which is the background-keying defect four fixes got wrong; they are not the arbiter
+       of how the picture is resampled. That one is answered by looking at the two. */
+    image-rendering: pixelated;
+  }
+
+  .dc:hover:not(:has(.dc:hover)) {
+    outline: 1px solid rgba(74, 106, 157, 0.8);
+    outline-offset: 1px;
+  }
+
+  /* Under the pointer during a drag: above its siblings, so a control being placed is never
+     hidden by the one it passes over, and lightly lifted so the gesture reads as in-flight. */
+  .dc-dragging {
+    z-index: 5;
+    opacity: 0.85;
+    /* And transparent to the POINTER, because the drag asks what is underneath: a control being
+       carried sits under the pointer by definition, so a hit test that could see it would answer
+       "itself" and no drag could ever find the container it is heading for. */
+    pointer-events: none;
+  }
+
+  /* While a gesture runs, every child inherits the canvas's cursor - the pointer may travel over
+     the form's ground or another control, and the gesture does not change because of what it
+     passes over. Which cursor that is depends on the gesture, so the canvas is given it in code:
+     the move cursor for a drag, the grabbed edge's own for a resize. */
+  .designer-canvas-scroll.dragging * {
+    cursor: inherit;
+  }
+
+  .dc-Label {
+    background: transparent;
+  }
+
+  .dc-TextBox,
+  .dc-ListBox,
+  .dc-ComboBox {
+    background: #fff;
+    border: 1px solid #7f9db9;
+  }
+
+  .dc-ComboBox .dc-drop-arrow {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 15px;
+    background: #dddad0;
+    border-left: 1px solid #7f9db9;
+  }
+
+  .dc-ComboBox .dc-drop-arrow::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    margin-top: -2px;
+    border: 4px solid transparent;
+    border-top-color: #444;
+  }
+
+  .dc-CommandButton,
+  .dc-ToggleButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e3e1d8;
+    border: 1px solid #716f64;
+    border-radius: 2px;
+  }
+
+  .dc-CheckBox,
+  .dc-OptionButton {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+  }
+
+  .dc-glyph-box,
+  .dc-glyph-dot {
+    flex: 0 0 auto;
+    width: 10px;
+    height: 10px;
+    background: #fff;
+    border: 1px solid #666;
+  }
+
+  .dc-glyph-dot {
+    border-radius: 50%;
+  }
+
+  /* No border of its own: the rule below is the frame's visible rectangle, and it starts at the
+     client rather than at the control's top, because that is where MSForms draws it. */
+  .dc-Frame {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .dc-frame-rule {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border: 1px solid #a0a0a0;
+    border-radius: 2px;
+  }
+
+  /* Straddling the rule, its own ground cutting the line the way a group box's caption does.
+     `top` is set per frame, from the band the model describes. */
+  .dc-frame-caption {
+    position: absolute;
+    left: 6px;
+    padding: 0 3px;
+    background: inherit;
+    line-height: 12px;
+  }
+
+  .dc-frame-client {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    bottom: 2px;
+    overflow: hidden;
+  }
+
+  /* Like the Frame: no border of its own. The runtime draws nothing above or beside the tabs,
+     and the rule below starts at the body. */
+  .dc-MultiPage,
+  .dc-TabStrip {
+    border: 0;
+    background: transparent;
+  }
+
+  /* Transparent: the control's own BackColor is on the box, where MSForms puts it - painting a
+     ground here as well turned every page body beige over the top of its tabs. */
+  .dc-page-rule {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border: 1px solid #a0a0a0;
+  }
+
+  .dc-page-strip {
+    display: flex;
+    gap: 1px;
+    padding: 2px 2px 0;
+    height: 18px;
+    box-sizing: border-box;
+  }
+
+  /* The control's OWN ground, a touch darker for the tabs that are not showing - as an image
+     layer, so whatever BackColor the model gives shows through underneath. The two classic
+     beiges that used to be here were an XP palette against a form the runtime paints in modern
+     grey, which is a difference the eye reads before any of the geometry (the owner, 2026-08-16:
+     "colors look off from what they were"). */
+  .dc-page-tab {
+    padding: 1px 8px;
+    border: 1px solid #a0a0a0;
+    border-bottom: none;
+    border-radius: 2px 2px 0 0;
+    /* The tabs that are NOT showing sit lower and darker - the runtime's own difference, and a
+       stronger one than the 5% wash this used to carry alone. */
+    margin-top: 2px;
+    background-image: linear-gradient(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.06));
+    /* A tab OPENS its page rather than picking the container up, and the hand says so: a
+       selected container wears the move cursor, and a tab must not read as one more inch of
+       the thing to drag. */
+    cursor: pointer;
+  }
+
+  /* The one that is showing, drawn the way the runtime draws it: raised into the body, its ground
+     undarkened, and the rule beneath it broken so the tab and the page read as one shape. Bold and
+     a touch lighter was all it had until 2026-08-16, and on a TabStrip - where the content does not
+     change with the tab, because MSForms swaps it in code - that was the ONLY difference between
+     one tab and another (the owner: "in the tab strip, there is no differentiation between tab 1
+     and tab 2"). */
+  .dc-page-tab.current {
+    background-image: none;
+    font-weight: bold;
+    /* Half a pixel taller and pulled down over the rule: the join a tab control paints between the
+       open tab and its page. */
+    margin-top: -1px;
+    padding-bottom: 2px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* The tab a click would open, lit the way the control under the pointer is. */
+  .dc-page-tab:not(.current):hover {
+    outline: 1px solid rgba(74, 106, 157, 0.8);
+    outline-offset: -1px;
+  }
+
+  /* `top` is set per control, from the band the model describes; these are the fallbacks for a
+     model that declines to say. */
+  .dc-page-body {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 20px;
+    bottom: 2px;
+    overflow: hidden;
+  }
+
+  .dc-ScrollBar,
+  .dc-SpinButton {
+    background: #f0f0f0;
+    border: 1px solid #a0a0a0;
+  }
+
+  /* The arrow buttons a scroll bar and a spin button wear at their ends: the runtime draws
+     them, and without them both controls read as bare rectangles. A spin button is nothing
+     BUT its two buttons, so its caps split the whole control. */
+  .dc-arrow {
+    position: absolute;
+    background: #e1e1e1;
+    border: 1px solid #a0a0a0;
+    box-sizing: border-box;
+  }
+
+  .dc-axis-v .dc-arrow { left: 0; right: 0; height: 33%; max-height: 17px; }
+  .dc-axis-v .dc-arrow-start { top: 0; }
+  .dc-axis-v .dc-arrow-end { bottom: 0; }
+  .dc-axis-h .dc-arrow { top: 0; bottom: 0; width: 33%; max-width: 17px; }
+  .dc-axis-h .dc-arrow-start { left: 0; }
+  .dc-axis-h .dc-arrow-end { right: 0; }
+
+  .dc-SpinButton.dc-axis-v .dc-arrow { height: 50%; max-height: none; }
+  .dc-SpinButton.dc-axis-h .dc-arrow { width: 50%; max-width: none; }
+
+  .dc-arrow::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border: 3px solid transparent;
+  }
+
+  .dc-axis-v .dc-arrow-start::after { border-bottom-color: #444; border-top-width: 0; }
+  .dc-axis-v .dc-arrow-end::after { border-top-color: #444; border-bottom-width: 0; }
+  .dc-axis-h .dc-arrow-start::after { border-right-color: #444; border-left-width: 0; }
+  .dc-axis-h .dc-arrow-end::after { border-left-color: #444; border-right-width: 0; }
+
+  .dc-Image {
+    background:
+      linear-gradient(to top right, transparent calc(50% - 1px), #a0a0a0, transparent calc(50% + 1px)),
+      linear-gradient(to bottom right, transparent calc(50% - 1px), #a0a0a0, transparent calc(50% + 1px)),
+      #f5f4ef;
+    border: 1px solid #a0a0a0;
+  }
+
+  /* M3's selection: the native designer's dress - a moving-ants boundary and eight white
+     handles - on an OVERLAY beside the control, because every control box clips overflow.
+     The overlay itself passes pointer events through so the boundary never eats a click; the
+     handles take them, because a handle RESIZES now (M5). */
+  .dc-selection {
+    position: absolute;
+    pointer-events: none;
+    border: 1px dashed #4a6a9d;
+    box-sizing: border-box;
+    /* ABOVE every control, because the handles hang 3px OUTSIDE the box they dress and the
+       overlay is only a sibling of it: a neighbour later in the document painted over them, and
+       that edge could not be grabbed at all. Found by the perf walk, which could not resize a
+       TextBox whose right edge met a ScrollBar (2026-08-15). The native designer's handles are
+       above everything for the same reason. */
+    z-index: 6;
+  }
+
+  .dc-selection-form {
+    inset: 0;
+  }
+
+  /* A selected PAGE is outlined where it lies: it has no box of its own to stand beside and
+     nothing to pull, so the boundary is the whole of its dress. */
+  .dc-selection-page {
+    inset: 0;
+  }
+
+  /* The rest of a GROUP: a boundary and no handles, because only the anchor can be pulled. The
+     native designer says the same with hollow handles where the primary has white ones. */
+  .dc-selection-extra {
+    border-style: solid;
+    border-color: rgba(74, 106, 157, 0.7);
+  }
+
+  /* The zoom control at the end of the palette row: a button wearing the percentage it draws at.
+     Tabular figures so 100% and 75% do not jiggle the row as they swap. */
+  .designer-zoom {
+    flex: 0 0 auto;
+    margin-left: 4px;
+    min-width: 46px;
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    padding: 2px 4px;
+    cursor: pointer;
+  }
+
+  .designer-zoom:hover {
+    background: var(--vscode-toolbar-hoverBackground, #2a2d2e);
+  }
+
+  /* The rubber band: drawn inside the container whose children it can catch, so it never stretches
+     over ground its own selection could not cover. */
+  .dc-marquee {
+    position: absolute;
+    z-index: 7;
+    pointer-events: none;
+    border: 1px dashed #4a6a9d;
+    background: rgba(74, 106, 157, 0.12);
+    box-sizing: border-box;
+  }
+
+  .dc-handle {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    background: #fff;
+    border: 1px solid #333;
+    box-sizing: border-box;
+    /* The one part of the overlay that takes the pointer, because it is the one part that does
+       something: each handle pulls its own edges, and wears the cursor for the pull it makes. */
+    pointer-events: auto;
+  }
+
+  .dc-handle-nw { left: -3px; top: -3px; cursor: nwse-resize; }
+  .dc-handle-n { left: 50%; top: -3px; margin-left: -3px; cursor: ns-resize; }
+  .dc-handle-ne { right: -3px; top: -3px; cursor: nesw-resize; }
+  .dc-handle-e { right: -3px; top: 50%; margin-top: -3px; cursor: ew-resize; }
+  .dc-handle-se { right: -3px; bottom: -3px; cursor: nwse-resize; }
+  .dc-handle-s { left: 50%; bottom: -3px; margin-left: -3px; cursor: ns-resize; }
+  .dc-handle-sw { left: -3px; bottom: -3px; cursor: nesw-resize; }
+  .dc-handle-w { left: -3px; top: 50%; margin-top: -3px; cursor: ew-resize; }
+
+  /* A type outside the toolbox: honest bounds and its name, never a guessed appearance. */
+  .dc-foreign {
+    border: 1px dashed #8a6d3b;
+    background: repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(138, 109, 59, 0.12) 6px, rgba(138, 109, 59, 0.12) 12px);
+    color: #6b5527;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* The tab wearing the design face reads as one at a glance. */
+  .tab.design::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 5px;
+    border: 1px solid currentColor;
+    border-top-width: 3px;
+    opacity: 0.75;
+    vertical-align: baseline;
+  }
+
+  /* A past-version tab wears a ring: the commit's dot on a graph, and not the designer's window.
+     Read-only text is told apart from the live module before its label is. */
+  .tab.history::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 5px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    opacity: 0.75;
+    vertical-align: baseline;
+    box-sizing: border-box;
+  }
+
+  /* ---- the designer split: stacked by default, the divider carries the controls ---- */
+
+  .designer-view.stacked {
+    flex-direction: column;
+  }
+
+  /* Stacked shows the FORM first, the design-surface convention; DOM order stays put. */
+  .designer-view.stacked .designer-canvas-half { order: 0; }
+  .designer-view.stacked .designer-splitter { order: 1; }
+  .designer-view.stacked .designer-markup-half { order: 2; }
+
+  /* The markup takes 40% and never more than what leaves the canvas a form's worth of room: a
+     short tab used to give the document its 80px floor and the canvas whatever was left, which on
+     a 123px tab was 37px - a designer with no room to design in. The canvas is the half that
+     cannot be scrolled through usefully at 37px; a document can. */
+  .designer-view.stacked .designer-markup-half {
+    flex: 0 0 40%;
+    min-width: 0;
+    min-height: 0;
+    max-height: max(60px, calc(100% - 120px));
+  }
+
+  .designer-view.stacked .designer-splitter {
+    flex: 0 0 6px;
+    cursor: ns-resize;
+  }
+
+  .designer-splitter {
+    position: relative;
+    flex: 0 0 6px;
+  }
+
+  .designer-splitter::before {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+    z-index: 4;
+  }
+
+  .designer-view.stacked .designer-splitter::before {
+    inset: -4px 0;
+  }
+
+  .designer-view.hide-markup .designer-splitter::before,
+  .designer-view.hide-canvas .designer-splitter::before {
+    pointer-events: none;
+  }
+
+  .designer-splitter-grip {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 3px;
+    height: 34px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .designer-view.stacked .designer-splitter-grip {
+    width: 34px;
+    height: 3px;
+  }
+
+  .designer-collapse {
+    position: absolute;
+    z-index: 5;
+    width: 15px;
+    height: 15px;
+    padding: 0;
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    background: var(--xl-editor-bg, #1e1e1e);
+    color: inherit;
+    cursor: pointer;
+    display: grid;
+    place-content: center;
+  }
+
+  .designer-collapse:hover {
+    background: var(--xl-accent, #0e639c);
+  }
+
+  /* One SVG chevron per button, pointing UP at rest; rotation carries the meaning. A real
+     path replaced the border-trick pseudo after one triangle rendered as an empty button in
+     a state the headless frame could not reproduce (the owner, 2026-08-15). */
+  .designer-collapse svg {
+    width: 10px;
+    height: 10px;
+    display: block;
+  }
+
+  /* Side-by-side: markup left, canvas right - chevrons point at what they hide. */
+  .designer-collapse-markup { left: 50%; top: calc(50% - 34px); transform: translateX(-50%); }
+  .designer-collapse-canvas { left: 50%; top: calc(50% + 20px); transform: translateX(-50%); }
+  .designer-collapse-markup svg { transform: rotate(-90deg); }
+  .designer-collapse-canvas svg { transform: rotate(90deg); }
+
+  /* Stacked: canvas above, markup below - the chevrons rotate with the axis. */
+  .designer-view.stacked .designer-collapse-markup { top: 50%; left: calc(50% - 34px); transform: translateY(-50%); }
+  .designer-view.stacked .designer-collapse-canvas { top: 50%; left: calc(50% + 20px); transform: translateY(-50%); }
+  .designer-view.stacked .designer-collapse-markup svg { transform: rotate(180deg); }
+  .designer-view.stacked .designer-collapse-canvas svg { transform: rotate(0deg); }
+
+  /* A hidden half leaves the divider standing as the way home; the flipped chevron reads
+     as "bring it back". */
+  .designer-view.hide-markup .designer-markup-half { display: none; }
+  .designer-view.hide-canvas .designer-canvas-half { display: none; }
+  .designer-view.hide-markup .designer-collapse-markup svg { transform: rotate(90deg); }
+  .designer-view.hide-canvas .designer-collapse-canvas svg { transform: rotate(-90deg); }
+  .designer-view.stacked.hide-markup .designer-collapse-markup svg { transform: rotate(0deg); }
+  .designer-view.stacked.hide-canvas .designer-collapse-canvas svg { transform: rotate(180deg); }
+  .designer-view.hide-markup .designer-splitter,
+  .designer-view.hide-canvas .designer-splitter { cursor: default; }
+
+  /* WHICH CONTROLS HAVE CODE BEHIND THEM, written after their tag in the markup half.
+
+     THE SAME YELLOW A RESOLVED CALL WEARS - `dcdcaa`, what `Len` and `OkButton_Click` are painted in
+     the code half - because it names the same thing they do. An annotation in a colour of its own
+     would be one more thing to learn; in the colour the code already uses, a developer reads it as
+     "that Sub" without being told (the owner, 2026-08-18).
+
+     It is still not part of the document: the parser never sees it, it cannot be typed in, and the
+     pointer says so by becoming a hand. */
+
+  /* ---- the Changes pane -------------------------------------------------------------------- */
+
+  /* The list on the left and the comparison on the right, the same shape the import dialog uses:
+     choose a thing, see what it did. The comparison rows are dressed as the dialog's, because they
+     are the dialog's - one renderer, one idea of what a removed line looks like. */
+}

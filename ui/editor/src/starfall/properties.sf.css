@@ -1,0 +1,303 @@
+// XLIDE Properties Panel & Colour Picker (#513 Milestone 9)
+
+@layer sf.utilities {
+  /* Base frame, scrollbars, light theme tokens, [hidden], #shell/#main/#workspace, and
+     #editor-area/.editor-group/.group-split/.drag-ghost migrated to src/starfall/base.sf.css
+     and src/starfall/editor.sf.css (#513 Milestone 9A). */
+
+  /* The idle panel's one line, sharing the Locals panel's shape so the two read as one product. */
+  .prop-empty {
+    padding: 6px 10px;
+    opacity: 0.55;
+  }
+
+  #properties-list {
+    padding-bottom: 6px;
+  }
+
+  input.prop-value {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 1px 5px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  input.prop-value:focus {
+    outline: none;
+    border-color: var(--vscode-focusBorder, #0078d4);
+  }
+
+  /* A value with a control beside it: the field takes the whole cell and the caret or the swatch
+     sits at its end, inside the field's own box rather than stealing width from it. */
+  .prop-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .prop-cell input.prop-value {
+    padding-right: 18px;
+  }
+
+  /* ALWAYS VISIBLE, and shaped like the arrow on the True/False rows beside it (the owner,
+     2026-08-15: "the drop down arrow should always show" and "align enum style to boolean
+     dropdown style"). An affordance that appears on hover is one the developer has to already
+     know about, and two kinds of dropdown in one panel is two things to learn. So: no button
+     chrome, no hover highlight, the same chevron at the same inset as the platform's own - the
+     difference between these rows and a boolean's is that this one also takes typing. */
+  .prop-caret {
+    position: absolute;
+    right: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  /* The list itself: fixed to the viewport because the panel scrolls and the row does not own a
+     stacking context worth fighting over. */
+  .prop-options {
+    position: fixed;
+    z-index: 60;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 2px;
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    background: var(--vscode-dropdown-background, #252526);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  .prop-option {
+    padding: 2px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    border-radius: 2px;
+  }
+
+  .prop-option.current {
+    font-weight: 600;
+  }
+
+  .prop-option:hover,
+  .prop-option.active {
+    background: var(--vscode-list-activeSelectionBackground, #04395e);
+  }
+
+  /* The row's swatch: it PAINTS the value - a system colour as the host resolved it - and opens
+     xlide's own picker. A plain button, because the platform's colour input brings the platform's
+     dialog with it and that dialog cannot say "button face". */
+  .prop-swatch {
+    position: absolute;
+    right: 2px;
+    width: 16px;
+    height: 14px;
+    padding: 0;
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  /* The picker itself. Fixed to the viewport like the options popup, for the same reason: the panel
+     it hangs off scrolls, and a popup that scrolls with its row half out of the panel is worse than
+     one that closes. */
+  .colour-picker {
+    position: fixed;
+    z-index: 70;
+    width: 232px;
+    padding: 6px;
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 4px;
+    background: var(--vscode-dropdown-background, #252526);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  }
+
+  .colour-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+  }
+
+  .colour-swatch {
+    height: 18px;
+    padding: 0;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  .colour-swatch:hover {
+    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+  }
+
+  .colour-swatch.current,
+  .colour-system-row.current {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  .colour-swatch:focus-visible,
+  .colour-system-row:focus-visible,
+  .colour-hex-field:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: 1px;
+  }
+
+  .colour-heading {
+    margin: 8px 2px 3px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    opacity: 0.7;
+  }
+
+  .colour-system {
+    max-height: 148px;
+    overflow-y: auto;
+  }
+
+  .colour-system-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    width: 100%;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 2px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .colour-system-row:hover {
+    background: var(--vscode-list-activeSelectionBackground, #04395e);
+  }
+
+  .colour-chip {
+    flex: none;
+    width: 14px;
+    height: 12px;
+    border: 1px solid rgba(128, 128, 128, 0.5);
+    border-radius: 2px;
+  }
+
+  .colour-system-name {
+    flex: 1 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .colour-system-css {
+    flex: none;
+    opacity: 0.55;
+    font-size: 11px;
+  }
+
+  .colour-hex {
+    margin-top: 6px;
+  }
+
+  .colour-hex-field {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 2px 4px;
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  span.prop-value.readonly {
+    font-size: 12px;
+    opacity: 0.55;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A PICTURE row: a thumbnail, what it holds, and the two buttons a picture has. No text field,
+     because a picture has no spelling - MSForms keeps the pixels and forgets the file. */
+  .prop-picture {
+    gap: 4px;
+  }
+
+  .prop-picture span.prop-value.readonly {
+    flex: 1 1 auto;
+    opacity: 0.75;
+  }
+
+  /* Empty, it is a dashed outline the size of a swatch - "a picture goes here". Filled, it shows
+     the picture itself, contained rather than stretched, over the chequerboard every image editor
+     uses for transparency, so a PNG with holes reads as one. */
+  .prop-thumb {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 16px;
+    border: 1px dashed var(--xl-border, #333);
+    border-radius: 2px;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+  }
+
+  .prop-thumb.has-picture {
+    border-style: solid;
+    background-color: #ffffff;
+    background-image:
+      var(--prop-thumb-picture, none),
+      linear-gradient(45deg, rgba(128, 128, 128, 0.25) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, 0.25) 75%),
+      linear-gradient(45deg, rgba(128, 128, 128, 0.25) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, 0.25) 75%);
+    background-size: contain, 8px 8px, 8px 8px;
+    background-position: center, 0 0, 4px 4px;
+  }
+
+  /* Browse and Clear, sized to the 24px pointer target the rest of the panel keeps and styled as
+     the quiet buttons they are: the row's subject is the picture, not its chrome. */
+  .prop-browse {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 18px;
+    padding: 0 4px;
+    border: 1px solid var(--xl-border, #333);
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .prop-browse:hover {
+    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.25));
+  }
+
+  .prop-browse:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: 1px;
+  }
+
+  /* The explorer's two layout tabs, its own header row above the tree. */
+}

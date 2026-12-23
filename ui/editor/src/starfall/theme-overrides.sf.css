@@ -1,0 +1,671 @@
+// XLIDE Light & Palette Contrast Floors & Filter Inputs (#513 Milestone 9)
+
+@layer sf.utilities {
+  :where(:root[data-theme="light"], :root[data-palette]) .changes-accepted {
+    opacity: 1;
+  }
+
+  /* DIMMED TEXT, ON THE LIGHT SURFACE (#114). These rules de-emphasise text with opacity, which
+     holds 4.5:1 against the dark ground and falls to 3.6:1 on the light greys and the selected-row
+     blue. Seventy percent holds 5.5:1 or better on every light ground. :where() gives the theme test
+     no weight, so each rule keeps exactly its own: a hovered, active or selected state that sets
+     opacity still wins, and so does a disabled one, which these selectors leave out (WCAG exempts
+     it). Last in the file so equal weight falls to this side.
+
+     A COLOR THEME TAKES THE SAME FLOOR. Its text is lighter than the dark surface's and its
+     grounds are its own, and the dark surface's dimming left the brand, the version and a tree
+     row's kind between 2.5:1 and 4.3:1 on them. A high contrast theme names a higher floor
+     (--xl-quiet-opacity, from palettes.ts), since text dimmed that far is what it is chosen to
+     be rid of. */
+  :where(:root[data-theme="light"], :root[data-palette]) #brand-name,
+  :where(:root[data-theme="light"], :root[data-palette]) #brand-version,
+  :where(:root[data-theme="light"], :root[data-palette]) #changes-full-toggle[aria-pressed="false"],
+  :where(:root[data-theme="light"], :root[data-palette]) #empty-view-message,
+  :where(:root[data-theme="light"], :root[data-palette]) #help-version,
+  :where(:root[data-theme="light"], :root[data-palette]) #immediate-prompt,
+  :where(:root[data-theme="light"], :root[data-palette]) #objbrowser-detail-context,
+  :where(:root[data-theme="light"], :root[data-palette]) #tests-actions .tests-filter[aria-pressed="false"],
+  :where(:root[data-theme="light"], :root[data-palette]) #tests-ran,
+  :where(:root[data-theme="light"], :root[data-palette]) .agent-lit-off,
+  :where(:root[data-theme="light"], :root[data-palette]) .agent-paste-shut #agent-text,
+  :where(:root[data-theme="light"], :root[data-palette]) .bookmark-row .bookmark-blank,
+  :where(:root[data-theme="light"], :root[data-palette]) .changes-gone,
+  :where(:root[data-theme="light"], :root[data-palette]) .changes-kind,
+  :where(:root[data-theme="light"], :root[data-palette]) .changes-more,
+  :where(:root[data-theme="light"], :root[data-palette]) .changes-number,
+  :where(:root[data-theme="light"], :root[data-palette]) .changes-when,
+  :where(:root[data-theme="light"], :root[data-palette]) .colour-system-css,
+  :where(:root[data-theme="light"], :root[data-palette]) .designer-snap,
+  :where(:root[data-theme="light"], :root[data-palette]) .designer-taborder,
+  :where(:root[data-theme="light"], :root[data-palette]) .dock-close,
+  :where(:root[data-theme="light"], :root[data-palette]) .help-facts dt,
+  :where(:root[data-theme="light"], :root[data-palette]) .help-keys dt,
+  :where(:root[data-theme="light"], :root[data-palette]) .help-kind,
+  :where(:root[data-theme="light"], :root[data-palette]) .immediate-line.echo,
+  :where(:root[data-theme="light"], :root[data-palette]) .locals-empty,
+  :where(:root[data-theme="light"], :root[data-palette]) .menu-empty,
+  :where(:root[data-theme="light"], :root[data-palette]) .menu-shortcut,
+  :where(:root[data-theme="light"], :root[data-palette]) .objbrowser-context,
+  :where(:root[data-theme="light"], :root[data-palette]) .objbrowser-empty,
+  :where(:root[data-theme="light"], :root[data-palette]) .panel-tab,
+  :where(:root[data-theme="light"], :root[data-palette]) .problems-filter,
+  :where(:root[data-theme="light"], :root[data-palette]) .prop-empty,
+  :where(:root[data-theme="light"], :root[data-palette]) .prop-object-kind,
+  :where(:root[data-theme="light"], :root[data-palette]) .prop-object-none,
+  :where(:root[data-theme="light"], :root[data-palette]) .references-line,
+  :where(:root[data-theme="light"], :root[data-palette]) .row .where,
+  :where(:root[data-theme="light"], :root[data-palette]) .scm-author,
+  :where(:root[data-theme="light"], :root[data-palette]) .scm-short,
+  :where(:root[data-theme="light"], :root[data-palette]) .scm-state-detail,
+  :where(:root[data-theme="light"], :root[data-palette]) .scm-when,
+  :where(:root[data-theme="light"], :root[data-palette]) .search-line,
+  :where(:root[data-theme="light"], :root[data-palette]) .search-note,
+  :where(:root[data-theme="light"], :root[data-palette]) .settings-more,
+  :where(:root[data-theme="light"], :root[data-palette]) .sponsor-away,
+  :where(:root[data-theme="light"], :root[data-palette]) .sponsor-detail,
+  :where(:root[data-theme="light"], :root[data-palette]) .sponsor-thanks,
+  :where(:root[data-theme="light"], :root[data-palette]) .sync-chip[data-tone="muted"],
+  :where(:root[data-theme="light"], :root[data-palette]) .sync-empty,
+  :where(:root[data-theme="light"], :root[data-palette]) .sync-gap,
+  :where(:root[data-theme="light"], :root[data-palette]) .sync-gutter,
+  :where(:root[data-theme="light"], :root[data-palette]) .sync-item-detail,
+  :where(:root[data-theme="light"], :root[data-palette]) .sync-row-hint,
+  :where(:root[data-theme="light"], :root[data-palette]) .taborder-kind,
+  :where(:root[data-theme="light"], :root[data-palette]) .taborder-row.passed-over .taborder-kind,
+  :where(:root[data-theme="light"], :root[data-palette]) .taborder-row.passed-over .taborder-name,
+  :where(:root[data-theme="light"], :root[data-palette]) #tags-summary,
+  :where(:root[data-theme="light"], :root[data-palette]) .tag-group-count,
+  :where(:root[data-theme="light"], :root[data-palette]) .tag-twisty,
+  :where(:root[data-theme="light"], :root[data-palette]) .tag-row .tag-blank,
+  :where(:root[data-theme="light"], :root[data-palette]) .tag-select-count,
+  :where(:root[data-theme="light"], :root[data-palette]) .tests-file,
+  :where(:root[data-theme="light"], :root[data-palette]) .tests-meta,
+  :where(:root[data-theme="light"], :root[data-palette]) .tests-none .tests-glyph,
+  :where(:root[data-theme="light"], :root[data-palette]) .tests-skipped .tests-glyph,
+  :where(:root[data-theme="light"], :root[data-palette]) .tests-time,
+  :where(:root[data-theme="light"], :root[data-palette]) .tree-folder .tree-kind,
+  :where(:root[data-theme="light"], :root[data-palette]) .tree-folder .tree-twisty,
+  :where(:root[data-theme="light"], :root[data-palette]) .tree-item .tree-kind,
+  :where(:root[data-theme="light"], :root[data-palette]) .tree-item .tree-twisty,
+  :where(:root[data-theme="light"], :root[data-palette]) .pq-tree-badge,
+  :where(:root[data-theme="light"], :root[data-palette]) .pq-pill.muted,
+  :where(:root[data-theme="light"], :root[data-palette]) .update-muted,
+  :where(:root[data-theme="light"], :root[data-palette]) .help-repo,
+  :where(:root[data-theme="light"], :root[data-palette]) .modal-detail,
+  :where(:root[data-theme="light"], :root[data-palette]) .taborder-rank,
+  :where(:root[data-theme="light"], :root[data-palette]) .references-module,
+  :where(:root[data-theme="light"], :root[data-palette]) span.prop-value.readonly,
+  :where(:root[data-theme="light"], :root[data-palette]) #outline-actions .outline-module,
+  :where(:root[data-theme="light"], :root[data-palette]) .outline-detail,
+  :where(:root[data-theme="light"], :root[data-palette]) .outline-empty,
+  :where(:root[data-theme="light"], :root[data-palette]) .tree-project.ignored,
+  :where(:root[data-theme="light"], :root[data-palette]) .settings-list-empty
+   {
+    opacity: var(--xl-quiet-opacity, 0.7);
+  }
+
+  .status-clickable {
+    cursor: pointer;
+  }
+
+  .status-clickable:hover {
+    text-decoration: underline;
+  }
+
+  .status-clickable:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+    border-radius: 2px;
+  }
+
+  .problems-text-filter {
+    flex: 0 1 160px;
+    min-width: 72px;
+    height: 22px;
+    padding: 0 6px;
+    font-size: var(--ui-font-size, 12px);
+    color: inherit;
+    background: var(--vscode-input-background, #3c3c3c);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border-radius: 2px;
+    box-sizing: border-box;
+  }
+
+  .problems-text-filter:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  .settings-filter-row {
+    padding: 8px 14px;
+  }
+
+  .settings-filter-input,
+  .modal-text-input {
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    font-size: var(--ui-font-size, 12px);
+    color: inherit;
+    background: var(--vscode-input-background, #3c3c3c);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border-radius: 3px;
+    box-sizing: border-box;
+  }
+
+  .settings-filter-input:focus-visible,
+  .modal-text-input:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  #rename-module-card {
+    padding: 16px;
+    width: min(400px, calc(100vw - 32px));
+  }
+
+  #rename-module-card .modal-text-input {
+    margin-bottom: 14px;
+  }
+
+  #properties-filter {
+    flex: 0 0 auto;
+    width: calc(100% - 12px);
+    margin: 4px 6px;
+    height: 22px;
+    padding: 0 6px;
+    font-size: var(--ui-font-size, 12px);
+    color: inherit;
+    background: var(--vscode-input-background, #3c3c3c);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border-radius: 2px;
+    box-sizing: border-box;
+  }
+
+  #properties-filter:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  .scm-section-act {
+    margin-left: auto;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--vscode-textLink-foreground, #3794ff);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .scm-section-act:hover {
+    text-decoration: underline;
+  }
+
+  .tests-module {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tests-module-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tests-module-run {
+    opacity: 0;
+    flex: 0 0 auto;
+  }
+
+  .tests-module:hover .tests-module-run,
+  .tests-module:focus-within .tests-module-run {
+    opacity: 1;
+  }
+
+  .bookmark-remove {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 2px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--vscode-descriptionForeground, #858585);
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .bookmark-row:hover .bookmark-remove,
+  .bookmark-row:focus-within .bookmark-remove {
+    opacity: 1;
+  }
+
+  .bookmark-remove:hover {
+    color: var(--vscode-foreground, #cccccc);
+  }
+
+  /* Wave 3 QoL styles */
+
+  #explorer-views {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .explorer-views-top {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .explorer-collapse-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--vscode-foreground, #cccccc);
+    cursor: pointer;
+  }
+
+  .explorer-collapse-btn:hover {
+    background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.1));
+  }
+
+  .explorer-collapse-btn:focus-visible,
+  .search-row:focus-visible,
+  .search-group:focus-visible,
+  .search-toggle:focus-visible,
+  .search-widget-icon:focus-visible,
+  .search-widget-run:focus-visible,
+  .search-widget-expand:focus-visible,
+  .search-collapse-all:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -2px;
+  }
+
+  .search-row:focus-visible,
+  .search-group:focus-visible {
+    background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
+  }
+
+  #explorer-filter {
+    width: 100%;
+    height: 22px;
+    padding: 0 6px;
+    font-size: var(--ui-font-size, 12px);
+    color: inherit;
+    background: var(--vscode-input-background, #3c3c3c);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border-radius: 2px;
+    box-sizing: border-box;
+  }
+
+  #explorer-filter:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  #quickopen-card {
+    padding: 12px;
+    width: min(520px, calc(100vw - 32px));
+    max-height: min(460px, calc(100vh - 64px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #quickopen-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .quickopen-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font-size: var(--ui-font-size, 12px);
+  }
+
+  .quickopen-row:hover {
+    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.14));
+  }
+
+  .quickopen-row.selected {
+    background: var(--vscode-list-activeSelectionBackground, #094771);
+    color: var(--vscode-list-activeSelectionForeground, #ffffff);
+  }
+
+  .quickopen-icon {
+    flex: 0 0 auto;
+  }
+
+  .quickopen-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .quickopen-meta {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    opacity: 0.75;
+  }
+
+  .quickopen-empty {
+    padding: 12px 8px;
+    color: var(--vscode-descriptionForeground, #858585);
+  }
+
+  #quickopen-hint {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground, #858585);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .search-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .search-group-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .search-group-count {
+    flex: 0 0 auto;
+    font-size: 11px;
+    opacity: 0.75;
+  }
+
+  .search-collapse-all {
+    flex: 0 0 auto;
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: var(--vscode-textLink-foreground, #3794ff);
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .search-collapse-all:hover {
+    text-decoration: underline;
+  }
+
+  #references-filter {
+    flex: 0 0 auto;
+    width: calc(100% - 28px);
+    margin: 8px 14px 4px;
+  }
+
+  .references-zoom-controls {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.3));
+    border-radius: 3px;
+    padding: 1px 2px;
+  }
+
+  .references-zoom-btn,
+  .references-zoom-pct {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .references-zoom-btn {
+    width: 20px;
+    padding: 0;
+  }
+
+  .references-zoom-pct {
+    min-width: 38px;
+    padding: 0 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .references-zoom-btn:hover:not(:disabled),
+  .references-zoom-pct:hover:not(:disabled) {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.22));
+  }
+
+  .references-zoom-btn:disabled,
+  .references-zoom-pct:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .references-resize-handle {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+    touch-action: none;
+    opacity: 0.55;
+  }
+
+  :root[dir="rtl"] .references-resize-handle {
+    cursor: nesw-resize;
+  }
+
+  .references-resize-handle::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 3px;
+    bottom: 3px;
+    width: 8px;
+    height: 8px;
+    border-inline-end: 2px solid var(--vscode-editor-foreground, #cccccc);
+    border-bottom: 2px solid var(--vscode-editor-foreground, #cccccc);
+    border-end-end-radius: 1px;
+  }
+
+  .references-resize-handle:hover {
+    opacity: 1;
+  }
+
+  .references-copy-btn {
+    min-width: 0;
+    max-width: 100%;
+    margin-inline-end: 6px;
+    padding: 2px 8px;
+    border: 1px solid var(--vscode-button-border, transparent);
+    border-radius: 3px;
+    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    color: var(--vscode-button-secondaryForeground, #ffffff);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .references-copy-btn:hover:not(:disabled) {
+    background: var(--vscode-button-secondaryHoverBackground, #45494e);
+  }
+
+  .references-copy-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .references-copy-btn:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -2px;
+  }
+
+  .analysis-rules-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px 0;
+    margin-bottom: 4px;
+  }
+
+  .analysis-rules-toolbar #analysis-rules-search {
+    flex: 1 1 160px;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .analysis-rules-btn {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border-radius: 3px;
+    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    color: var(--vscode-button-secondaryForeground, #ffffff);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .analysis-rules-btn[aria-pressed="true"] {
+    background: var(--vscode-button-background, #0e639c);
+    color: var(--vscode-button-foreground, #ffffff);
+  }
+
+  .analysis-rules-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .locals-row:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline-offset: -1px;
+  }
+
+  /* Wave 4 QoL styles */
+  #help-keys-filter {
+    display: block;
+    width: calc(100% - 28px);
+    margin: 4px 14px 8px;
+  }
+
+  .help-keys-empty {
+    grid-column: 1 / -1;
+    color: var(--vscode-descriptionForeground, #858585);
+    padding: 6px 0;
+  }
+
+  #snippets-filter {
+    margin-bottom: 6px;
+  }
+
+  #sync-filter {
+    width: calc(100% - 20px);
+    margin: 8px 10px 4px;
+  }
+
+  .scm-diff-head .scm-diff-copy,
+  .sync-copy-diff {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.75;
+  }
+
+  .scm-diff-head .scm-diff-copy:hover,
+  .sync-copy-diff:hover {
+    opacity: 1;
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  }
+
+  .sync-copy-diff:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .designer-bounds {
+    flex: 0 1 auto;
+    align-self: center;
+    min-width: 0;
+    margin-left: auto;
+    padding: 0 6px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--vscode-descriptionForeground, #858585);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .explorer-empty {
+    padding: 10px 12px;
+    color: var(--vscode-descriptionForeground, #858585);
+    font-size: var(--ui-font-size, 12px);
+  }
+
+  /* =========================================================================
+   * Power Query Explorer, Code View Bar, Live Data Preview, and Workbench Modal
+   * ========================================================================= */
+}
