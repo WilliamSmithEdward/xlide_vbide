@@ -3284,6 +3284,13 @@ export class Shell {
       );
     }
 
+    // Offer the same New Module / New Class Module / New UserForm items as the parent project
+    // row (#507), matching the native VBE workflow where right-clicking any module can insert into
+    // its parent project. Guarded against locked projects for safety.
+    if (!project || !this.explorer.isProjectLocked(project)) {
+      items.push({}, ...this.newComponentItems(project));
+    }
+
     // A document module cannot be removed: ThisWorkbook and a sheet's code belong to the project
     // and the host refuses Remove on them. Left out rather than shown greyed, the way the rest of
     // this menu treats what does not apply.
@@ -3416,10 +3423,11 @@ export class Shell {
   }
 
   /**
-   * The component creation items shared between a project row's `+` button and its right-click
-   * context menu (#483). Keeping one list ensures any future component kind is added in one place.
+   * The component creation items shared between a project row's `+` button, its right-click
+   * context menu (#483), and module row right-click context menus (#507). Keeping one list ensures
+   * any future component kind is added in one place.
    */
-  private newComponentItems(project: string): ContextMenuItem[] {
+  private newComponentItems(project?: string): ContextMenuItem[] {
     const items: ContextMenuItem[] = [
       { label: "New Module", run: () => this.handlers.insertComponent(1, project) },
       { label: "New Class Module", run: () => this.handlers.insertComponent(2, project) },
