@@ -68,7 +68,11 @@ const COLOR_ROWS: readonly ColorRowSpec[] = [
   { key: "executionLine", labelKey: "ui.vbide.themes.color.executionLine", group: "debug" },
   { key: "breakpoint", labelKey: "ui.vbide.themes.color.breakpoint", group: "debug" },
   { key: "indentGuide", labelKey: "ui.vbide.themes.color.indentGuide", group: "guides" },
-  { key: "indentGuideActive", labelKey: "ui.vbide.themes.color.indentGuideActive", group: "guides" },
+  {
+    key: "indentGuideActive",
+    labelKey: "ui.vbide.themes.color.indentGuideActive",
+    group: "guides",
+  },
 ];
 
 function systemPrefersLight(): boolean {
@@ -94,7 +98,11 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   }
 
   let selectedTheme = currentSettings().theme;
-  let draft: ResolvedThemeDraft = resolveThemeDraft(selectedTheme, currentSettings().customThemes, systemPrefersLight());
+  let draft: ResolvedThemeDraft = resolveThemeDraft(
+    selectedTheme,
+    currentSettings().customThemes,
+    systemPrefersLight(),
+  );
   let dirty = false;
   let activeTab: EditorTab = "syntax";
   let namePromptMode: "saveAs" | "rename" | null = null;
@@ -262,8 +270,9 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
   const renderSelectOptions = (): void => {
     const customThemes = currentSettings().customThemes;
-    const customEntries = Object.entries(customThemes)
-      .sort((a, b) => (a[1].name || a[0]).localeCompare(b[1].name || b[0], undefined, { sensitivity: "base" }));
+    const customEntries = Object.entries(customThemes).sort((a, b) =>
+      (a[1].name || a[0]).localeCompare(b[1].name || b[0], undefined, { sensitivity: "base" }),
+    );
 
     select.replaceChildren();
 
@@ -330,12 +339,21 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     const makeLine = (
       num: number,
       nodes: (Node | string)[],
-      opts: { breakpoint?: boolean; execution?: boolean; active?: boolean; indentLevel?: number; activeIndent?: boolean } = {},
+      opts: {
+        breakpoint?: boolean;
+        execution?: boolean;
+        active?: boolean;
+        indentLevel?: number;
+        activeIndent?: boolean;
+      } = {},
     ): HTMLDivElement => {
       const row = document.createElement("div");
       row.className = "theme-preview-line";
       if (opts.execution) {
-        row.style.background = hexToRgba(draft.colors.executionLine, draft.base === "light" ? 0.28 : 0.2);
+        row.style.background = hexToRgba(
+          draft.colors.executionLine,
+          draft.base === "light" ? 0.28 : 0.2,
+        );
       } else if (opts.active) {
         row.style.background = draft.colors.lineHighlight;
       }
@@ -364,7 +382,9 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
           const guide = document.createElement("span");
           guide.className = "theme-preview-indent";
           const isInnerActive = opts.activeIndent === true && i === opts.indentLevel - 1;
-          guide.style.borderLeftColor = isInnerActive ? draft.colors.indentGuideActive : draft.colors.indentGuide;
+          guide.style.borderLeftColor = isInnerActive
+            ? draft.colors.indentGuideActive
+            : draft.colors.indentGuide;
           code.appendChild(guide);
         }
       }
@@ -398,57 +418,73 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
         tok("type", "Worksheet"),
         tok("operator", ")"),
       ]),
-      makeLine(3, [
-        tok("keyword", "Dim "),
-        tok("identifier", "i "),
-        tok("keyword", "As "),
-        tok("type", "Long"),
-        tok("operator", ", "),
-        tok("identifier", "total "),
-        tok("keyword", "As "),
-        tok("type", "Double"),
-      ], { breakpoint: true, indentLevel: 1 }),
-      makeLine(4, [
-        tok("keyword", "For "),
-        tok("identifier", "i "),
-        tok("operator", "= "),
-        tok("number", "1 "),
-        tok("keyword", "To "),
-        tok("identifier", "ws"),
-        tok("operator", "."),
-        tok("hostName", "Rows"),
-        tok("operator", "."),
-        tok("hostName", "Count"),
-      ], { indentLevel: 1 }),
-      makeLine(5, [
-        selSpan,
-        tok("operator", " = "),
-        tok("identifier", "total "),
-        tok("operator", "+ "),
-        tok("function", "CDbl"),
-        tok("operator", "("),
-        tok("identifier", "ws"),
-        tok("operator", "."),
-        tok("hostName", "Cells"),
-        tok("operator", "("),
-        tok("identifier", "i"),
-        tok("operator", ", "),
-        tok("number", "1"),
-        tok("operator", ")."),
-        tok("hostName", "Value"),
-        tok("operator", ")"),
-      ], { execution: true, indentLevel: 2, activeIndent: true }),
-      makeLine(6, [
-        tok("function", "MsgBox "),
-        tok("string", "\"Total: \""),
-        tok("operator", " & "),
-        tok("identifier", "total "),
-        tok("operator", "& "),
-        tok("constant", "vbCrLf"),
-        tok("operator", ", "),
-        tok("hostName", "xlInformation"),
-        caret,
-      ], { active: true, indentLevel: 2, activeIndent: true }),
+      makeLine(
+        3,
+        [
+          tok("keyword", "Dim "),
+          tok("identifier", "i "),
+          tok("keyword", "As "),
+          tok("type", "Long"),
+          tok("operator", ", "),
+          tok("identifier", "total "),
+          tok("keyword", "As "),
+          tok("type", "Double"),
+        ],
+        { breakpoint: true, indentLevel: 1 },
+      ),
+      makeLine(
+        4,
+        [
+          tok("keyword", "For "),
+          tok("identifier", "i "),
+          tok("operator", "= "),
+          tok("number", "1 "),
+          tok("keyword", "To "),
+          tok("identifier", "ws"),
+          tok("operator", "."),
+          tok("hostName", "Rows"),
+          tok("operator", "."),
+          tok("hostName", "Count"),
+        ],
+        { indentLevel: 1 },
+      ),
+      makeLine(
+        5,
+        [
+          selSpan,
+          tok("operator", " = "),
+          tok("identifier", "total "),
+          tok("operator", "+ "),
+          tok("function", "CDbl"),
+          tok("operator", "("),
+          tok("identifier", "ws"),
+          tok("operator", "."),
+          tok("hostName", "Cells"),
+          tok("operator", "("),
+          tok("identifier", "i"),
+          tok("operator", ", "),
+          tok("number", "1"),
+          tok("operator", ")."),
+          tok("hostName", "Value"),
+          tok("operator", ")"),
+        ],
+        { execution: true, indentLevel: 2, activeIndent: true },
+      ),
+      makeLine(
+        6,
+        [
+          tok("function", "MsgBox "),
+          tok("string", '"Total: "'),
+          tok("operator", " & "),
+          tok("identifier", "total "),
+          tok("operator", "& "),
+          tok("constant", "vbCrLf"),
+          tok("operator", ", "),
+          tok("hostName", "xlInformation"),
+          caret,
+        ],
+        { active: true, indentLevel: 2, activeIndent: true },
+      ),
       makeLine(7, [tok("keyword", "Next "), tok("identifier", "i")], { indentLevel: 1 }),
       makeLine(8, [tok("keyword", "End Sub")]),
     );
@@ -463,8 +499,12 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   };
 
   const renderActionState = (): void => {
-    const isCustom = customThemeSlugOf(selectedTheme) !== null
-      && Object.prototype.hasOwnProperty.call(currentSettings().customThemes, customThemeSlugOf(selectedTheme)!);
+    const isCustom =
+      customThemeSlugOf(selectedTheme) !== null &&
+      Object.prototype.hasOwnProperty.call(
+        currentSettings().customThemes,
+        customThemeSlugOf(selectedTheme)!,
+      );
     saveBtn.hidden = !isCustom;
     saveBtn.disabled = !dirty;
     renameBtn.hidden = !isCustom;
@@ -575,7 +615,10 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
         italicBtn.className = "theme-style-btn" + (style.italic ? " active" : "");
         italicBtn.textContent = "I";
         italicBtn.title = uiT("ui.vbide.themes.italic");
-        italicBtn.setAttribute("aria-label", `${uiT(spec.labelKey)} ${uiT("ui.vbide.themes.italic")}`);
+        italicBtn.setAttribute(
+          "aria-label",
+          `${uiT(spec.labelKey)} ${uiT("ui.vbide.themes.italic")}`,
+        );
         italicBtn.setAttribute("aria-pressed", String(style.italic));
         italicBtn.style.fontStyle = "italic";
         italicBtn.addEventListener("click", () => {

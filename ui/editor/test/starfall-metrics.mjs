@@ -21,7 +21,9 @@ assert.equal(
 );
 
 // 0b. Zero !important across all .sf.css modules (except the spec-required [hidden] invariant in base.sf.css).
-const sfModuleFiles = readdirSync(sfDir).filter((f) => f.endsWith(".sf.css")).sort();
+const sfModuleFiles = readdirSync(sfDir)
+  .filter((f) => f.endsWith(".sf.css"))
+  .sort();
 let sfImportantCount = 0;
 for (const file of sfModuleFiles) {
   const text = readFileSync(path.join(sfDir, file), "utf8");
@@ -29,7 +31,11 @@ for (const file of sfModuleFiles) {
   if (file === "base.sf.css") {
     assert.equal(hits.length, 1, "base.sf.css may only use !important for [hidden]");
   } else {
-    assert.equal(hits.length, 0, `${file} must have zero !important declarations (found ${hits.length})`);
+    assert.equal(
+      hits.length,
+      0,
+      `${file} must have zero !important declarations (found ${hits.length})`,
+    );
   }
   sfImportantCount += hits.length;
 }
@@ -127,14 +133,25 @@ for (const expectedTemplate of [
 // 3. Built dist/editor.css includes the StarfallCSS cascade layer declaration.
 const builtCss = await readFile(path.join(root, "dist/editor.css"), "utf8");
 assert.ok(
-  builtCss.includes("@layer sf.reset,sf.tokens,sf.templates,sf.slots,sf.variants,sf.utilities,sf.states,sf.overrides")
-    || builtCss.includes("@layer sf.reset, sf.tokens, sf.templates, sf.slots, sf.variants, sf.utilities, sf.states, sf.overrides"),
+  builtCss.includes(
+    "@layer sf.reset,sf.tokens,sf.templates,sf.slots,sf.variants,sf.utilities,sf.states,sf.overrides",
+  ) ||
+    builtCss.includes(
+      "@layer sf.reset, sf.tokens, sf.templates, sf.slots, sf.variants, sf.utilities, sf.states, sf.overrides",
+    ),
   "Built dist/editor.css must declare the 8-tier StarfallCSS @layer stack",
 );
 
 // 4. Run StarfallCSS strict CLI validator (`starfall check --strict --json`) per AgentImplementation.md.
-const sfPkg = JSON.parse(readFileSync(path.join(root, "node_modules", "starfallcss", "package.json"), "utf8"));
-const starfallBin = path.resolve(root, "node_modules", "starfallcss", typeof sfPkg.bin === "string" ? sfPkg.bin : sfPkg.bin.starfall);
+const sfPkg = JSON.parse(
+  readFileSync(path.join(root, "node_modules", "starfallcss", "package.json"), "utf8"),
+);
+const starfallBin = path.resolve(
+  root,
+  "node_modules",
+  "starfallcss",
+  typeof sfPkg.bin === "string" ? sfPkg.bin : sfPkg.bin.starfall,
+);
 const strictOut = execFileSync(process.execPath, [starfallBin, "check", "--strict", "--json"], {
   cwd: root,
   encoding: "utf8",
@@ -145,15 +162,19 @@ assert.equal(
   true,
   `starfall check --strict failed: ${JSON.stringify(strictReport.diagnostics ?? strictReport)}`,
 );
-assert.equal(strictReport.diagnostics.length, 0, "starfall check --strict must report 0 diagnostics");
+assert.equal(
+  strictReport.diagnostics.length,
+  0,
+  "starfall check --strict must report 0 diagnostics",
+);
 assert.equal(strictReport.conflicts.length, 0, "starfall check --strict must report 0 conflicts");
 
 // 5. Report final StarfallCSS modular metrics.
 console.log(
-  `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), `
-    + `${sfModuleFiles.length} .sf.css module(s), `
-    + `strict-check=${strictReport.scannedFiles} files ok, `
-    + `legacy styles.css=0 lines (retired), `
-    + `sf !important=${sfImportantCount} ([hidden] only), `
-    + `dist/editor.css=${builtCss.length} bytes`,
+  `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), ` +
+    `${sfModuleFiles.length} .sf.css module(s), ` +
+    `strict-check=${strictReport.scannedFiles} files ok, ` +
+    `legacy styles.css=0 lines (retired), ` +
+    `sf !important=${sfImportantCount} ([hidden] only), ` +
+    `dist/editor.css=${builtCss.length} bytes`,
 );

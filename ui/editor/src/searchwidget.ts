@@ -74,7 +74,13 @@ interface SearchWidgetHandlers {
     replacement: string,
   ): number;
   /** Jump to a result row's line. */
-  navigate(module: string, line: number, column: number, selectLine: boolean, project?: string): void;
+  navigate(
+    module: string,
+    line: number,
+    column: number,
+    selectLine: boolean,
+    project?: string,
+  ): void;
   /** Optional display name of the active module/query for local Find All copy actions. */
   activeModuleName?: () => string;
 }
@@ -155,15 +161,30 @@ export class SearchWidget {
 
   /** Whether the widget is showing; mirrored into a context key PER EDITOR so Escape can be
    * claimed inside whichever editor has it, only while it matters. */
-  private readonly openKeys = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IContextKey<boolean>>();
+  private readonly openKeys = new Map<
+    monaco.editor.IStandaloneCodeEditor,
+    monaco.editor.IContextKey<boolean>
+  >();
   private isOpen = false;
 
   /** Find-match paint per editor: all matches, the active match, visual scope bounds, and
    * tracked selection ranges kept in dedicated collections per editor. */
-  private readonly decorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
-  private readonly currentDecorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
-  private readonly scopeDecorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
-  private readonly selectionTrackersBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
+  private readonly decorationsBy = new Map<
+    monaco.editor.IStandaloneCodeEditor,
+    monaco.editor.IEditorDecorationsCollection
+  >();
+  private readonly currentDecorationsBy = new Map<
+    monaco.editor.IStandaloneCodeEditor,
+    monaco.editor.IEditorDecorationsCollection
+  >();
+  private readonly scopeDecorationsBy = new Map<
+    monaco.editor.IStandaloneCodeEditor,
+    monaco.editor.IEditorDecorationsCollection
+  >();
+  private readonly selectionTrackersBy = new Map<
+    monaco.editor.IStandaloneCodeEditor,
+    monaco.editor.IEditorDecorationsCollection
+  >();
 
   private get decorations(): monaco.editor.IEditorDecorationsCollection {
     return this.getCollection(this.decorationsBy);
@@ -236,7 +257,12 @@ export class SearchWidget {
    * Local scopes (Selection, Procedure, Module) keep `matches` and `current`; Project and All
    * are answered by the host and keep `matches = 0` and `current = -1`.
    */
-  private scopedResult: { matches: number; truncated: boolean; replaced: number; invalid: boolean } | null = null;
+  private scopedResult: {
+    matches: number;
+    truncated: boolean;
+    replaced: number;
+    invalid: boolean;
+  } | null = null;
   private lastScopedPayload: ScopedPayload | null = null;
 
   /** Whether the local-scope query is a pattern that does not parse; the counter says so. */
@@ -272,10 +298,7 @@ export class SearchWidget {
     this.caseButton = this.makeToggle("Aa", uiT("ui.vbide.search.matchCase"));
     this.wordButton = this.makeToggle("ab", uiT("ui.vbide.search.wholeWord"));
     this.regexButton = this.makeToggle(".*", uiT("ui.vbide.search.useRegex"));
-    this.codeOnlyButton = this.makeToggle(
-      "{}",
-      uiT("ui.vbide.search.codeOnly"),
-    );
+    this.codeOnlyButton = this.makeToggle("{}", uiT("ui.vbide.search.codeOnly"));
     this.scopeSelect = document.createElement("select");
     this.scopeSelect.id = "search-scope";
     this.scopeSelect.setAttribute("aria-label", uiT("ui.vbide.search.scopeAria"));
@@ -459,7 +482,12 @@ export class SearchWidget {
     // Ids are monotonic, so "not older than what we asked for last" is the acceptance test.
     // Equality was a race: a transport that answers synchronously - the demo does - delivered
     // the result before the id assignment landed, and the panel ignored its own answer.
-    if (!this.isOpen || id < this.pendingSearchId || this.isLocalScope() || this.scope() !== this.askedScope) {
+    if (
+      !this.isOpen ||
+      id < this.pendingSearchId ||
+      this.isLocalScope() ||
+      this.scope() !== this.askedScope
+    ) {
       return;
     }
 
@@ -481,14 +509,21 @@ export class SearchWidget {
     const fragment = document.createDocumentFragment();
 
     if (replaced > 0) {
-      fragment.appendChild(this.note(
-        `${replaced} occurrence${replaced === 1 ? "" : "s"} replaced.`));
+      fragment.appendChild(
+        this.note(`${replaced} occurrence${replaced === 1 ? "" : "s"} replaced.`),
+      );
     }
 
     if (matches.length === 0) {
-      fragment.appendChild(this.note(
-        replaced > 0 && truncated ? "More matches remain. Replace All again for the rest."
-          : replaced > 0 ? "No matches remain." : uiT("ui.vbide.search.noMatches")));
+      fragment.appendChild(
+        this.note(
+          replaced > 0 && truncated
+            ? "More matches remain. Replace All again for the rest."
+            : replaced > 0
+              ? "No matches remain."
+              : uiT("ui.vbide.search.noMatches"),
+        ),
+      );
       this.results.replaceChildren(fragment);
       return;
     }
@@ -503,16 +538,27 @@ export class SearchWidget {
       length: match.length,
       preview: match.preview,
       replacementText: previewReplace
-        ? this.previewReplacementForMatch(match.preview, match.column, match.length, singleLineMatcher)
+        ? this.previewReplacementForMatch(
+            match.preview,
+            match.column,
+            match.length,
+            singleLineMatcher,
+          )
         : null,
       onActivate: () => {
-        this.handlers.navigate(match.module, match.line, match.column, true, match.project ?? undefined);
+        this.handlers.navigate(
+          match.module,
+          match.line,
+          match.column,
+          true,
+          match.project ?? undefined,
+        );
       },
     }));
 
     const summaryText =
-      `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}`
-      + (truncated ? " (narrow the query for the rest)" : "");
+      `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}` +
+      (truncated ? " (narrow the query for the rest)" : "");
     this.appendGroupedMatchResults(fragment, items, summaryText);
     this.results.replaceChildren(fragment);
   }
@@ -600,7 +646,9 @@ export class SearchWidget {
         const expanded = header.getAttribute("aria-expanded") !== "false";
         header.setAttribute("aria-expanded", expanded ? "false" : "true");
         chevron.className = `search-group-chevron codicon codicon-chevron-${expanded ? "right" : "down"}`;
-        for (const r of this.results.querySelectorAll<HTMLElement>(`.search-row[data-group="${CSS.escape(groupKey)}"]`)) {
+        for (const r of this.results.querySelectorAll<HTMLElement>(
+          `.search-row[data-group="${CSS.escape(groupKey)}"]`,
+        )) {
           r.hidden = expanded;
         }
         syncToggleAll();
@@ -623,7 +671,13 @@ export class SearchWidget {
 
         const preview = document.createElement("span");
         preview.className = "search-preview";
-        this.renderPreviewLine(preview, item.preview, item.column, item.length, item.replacementText);
+        this.renderPreviewLine(
+          preview,
+          item.preview,
+          item.column,
+          item.length,
+          item.replacementText,
+        );
         row.appendChild(preview);
 
         row.addEventListener("click", item.onActivate);
@@ -632,11 +686,15 @@ export class SearchWidget {
           showContextMenu(event.clientX, event.clientY, [
             {
               label: "Copy Line",
-              run: () => { void navigator.clipboard?.writeText(item.preview.trim()).catch(() => {}); },
+              run: () => {
+                void navigator.clipboard?.writeText(item.preview.trim()).catch(() => {});
+              },
             },
             {
               label: "Copy Module:Line",
-              run: () => { void navigator.clipboard?.writeText(`${item.module}:${item.line}`).catch(() => {}); },
+              run: () => {
+                void navigator.clipboard?.writeText(`${item.module}:${item.line}`).catch(() => {});
+              },
             },
             {},
             {
@@ -813,9 +871,8 @@ export class SearchWidget {
       this.replaceHistoryIndex = idx;
     }
 
-    const nextValue = idx === -1
-      ? (isFind ? this.findHistoryDraft : this.replaceHistoryDraft)
-      : (list[idx] ?? "");
+    const nextValue =
+      idx === -1 ? (isFind ? this.findHistoryDraft : this.replaceHistoryDraft) : (list[idx] ?? "");
     this.applyingHistory = true;
     try {
       target.value = nextValue;
@@ -857,12 +914,15 @@ export class SearchWidget {
     }
     this.recordActiveInputsToHistory(false);
     const activeRange = this.matches[Math.max(0, this.current)]?.range ?? this.matches[0]?.range;
-    const selections = this.matches.map((m) => new monaco.Selection(
-      m.range.startLineNumber,
-      m.range.startColumn,
-      m.range.endLineNumber,
-      m.range.endColumn,
-    ));
+    const selections = this.matches.map(
+      (m) =>
+        new monaco.Selection(
+          m.range.startLineNumber,
+          m.range.startColumn,
+          m.range.endLineNumber,
+          m.range.endColumn,
+        ),
+    );
     this.close();
     this.applyingSearchSelection = true;
     try {
@@ -951,7 +1011,11 @@ export class SearchWidget {
 
       if (event.key === "F3") {
         event.preventDefault();
-        if (event.shiftKey) { this.previous(); } else { this.next(); }
+        if (event.shiftKey) {
+          this.previous();
+        } else {
+          this.next();
+        }
         return;
       }
 
@@ -1000,8 +1064,10 @@ export class SearchWidget {
           this.selectAllMatches();
           return;
         }
-        if ((event.key === "ArrowUp" || event.key === "ArrowDown")
-          && (event.target === this.findInput || event.target === this.replaceInput)) {
+        if (
+          (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+          (event.target === this.findInput || event.target === this.replaceInput)
+        ) {
           if (this.cycleHistory(event.target as HTMLTextAreaElement, event.key === "ArrowUp")) {
             event.preventDefault();
             return;
@@ -1015,28 +1081,41 @@ export class SearchWidget {
         return;
       }
 
-      if ((event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End")
-        && !event.altKey
-        && event.target instanceof HTMLElement && this.results.contains(event.target)) {
-        const rows = [...this.results.querySelectorAll<HTMLElement>(".search-group, .search-row:not([hidden])")];
+      if (
+        (event.key === "ArrowDown" ||
+          event.key === "ArrowUp" ||
+          event.key === "Home" ||
+          event.key === "End") &&
+        !event.altKey &&
+        event.target instanceof HTMLElement &&
+        this.results.contains(event.target)
+      ) {
+        const rows = [
+          ...this.results.querySelectorAll<HTMLElement>(".search-group, .search-row:not([hidden])"),
+        ];
         const hit = event.target.closest<HTMLElement>(".search-group, .search-row");
         const idx = hit ? rows.indexOf(hit) : -1;
         if (idx >= 0 && rows.length > 0) {
           event.preventDefault();
-          const next = event.key === "Home"
-            ? rows[0]
-            : event.key === "End"
-              ? rows[rows.length - 1]
-              : event.key === "ArrowDown"
-                ? rows[Math.min(rows.length - 1, idx + 1)]
-                : rows[Math.max(0, idx - 1)];
+          const next =
+            event.key === "Home"
+              ? rows[0]
+              : event.key === "End"
+                ? rows[rows.length - 1]
+                : event.key === "ArrowDown"
+                  ? rows[Math.min(rows.length - 1, idx + 1)]
+                  : rows[Math.max(0, idx - 1)];
           next?.focus();
           return;
         }
       }
 
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c"
-        && event.target instanceof HTMLElement && this.results.contains(event.target)) {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "c" &&
+        event.target instanceof HTMLElement &&
+        this.results.contains(event.target)
+      ) {
         const hit = event.target.closest<HTMLElement>(".search-row");
         if (hit?.dataset.copyLine) {
           event.preventDefault();
@@ -1045,9 +1124,15 @@ export class SearchWidget {
         }
       }
 
-      if (event.key === "ArrowDown" && !event.altKey
-        && event.target === this.findInput && !this.findInput.value.includes("\n")) {
-        const first = this.results.querySelector<HTMLElement>(".search-group, .search-row:not([hidden])");
+      if (
+        event.key === "ArrowDown" &&
+        !event.altKey &&
+        event.target === this.findInput &&
+        !this.findInput.value.includes("\n")
+      ) {
+        const first = this.results.querySelector<HTMLElement>(
+          ".search-group, .search-row:not([hidden])",
+        );
         if (first) {
           event.preventDefault();
           first.focus();
@@ -1073,8 +1158,11 @@ export class SearchWidget {
       }
 
       // Ctrl+Enter is a new line in either box, the way VS Code's find box takes one.
-      if (event.key === "Enter" && event.ctrlKey
-        && (event.target === this.findInput || event.target === this.replaceInput)) {
+      if (
+        event.key === "Enter" &&
+        event.ctrlKey &&
+        (event.target === this.findInput || event.target === this.replaceInput)
+      ) {
         event.preventDefault();
         this.breakLine(event.target as HTMLTextAreaElement);
         return;
@@ -1084,7 +1172,11 @@ export class SearchWidget {
         event.preventDefault();
         this.recordActiveInputsToHistory(false);
         if (this.isLocalScope()) {
-          if (event.shiftKey) { this.previous(); } else { this.next(); }
+          if (event.shiftKey) {
+            this.previous();
+          } else {
+            this.next();
+          }
         } else {
           this.runScoped(false);
         }
@@ -1153,13 +1245,21 @@ export class SearchWidget {
         id: "xlide.search.next",
         label: "Find Next",
         keybindings: [KeyCode.F3],
-        run: () => { if (this.ensureOpenForCycle()) { this.next(); } },
+        run: () => {
+          if (this.ensureOpenForCycle()) {
+            this.next();
+          }
+        },
       }),
       editor.addAction({
         id: "xlide.search.previous",
         label: "Find Previous",
         keybindings: [KeyMod.Shift | KeyCode.F3],
-        run: () => { if (this.ensureOpenForCycle()) { this.previous(); } },
+        run: () => {
+          if (this.ensureOpenForCycle()) {
+            this.previous();
+          }
+        },
       }),
       // Registered as an action so its IDisposable cleans up the Escape binding when a split
       // editor disposes; editor.addCommand leaks its rule in the global keybinding registry.
@@ -1202,7 +1302,12 @@ export class SearchWidget {
         }
       }),
       editor.onDidChangeCursorSelection(() => {
-        if (!this.isOpen || this.root.hidden || this.applyingSearchSelection || editor !== this.editor) {
+        if (
+          !this.isOpen ||
+          this.root.hidden ||
+          this.applyingSearchSelection ||
+          editor !== this.editor
+        ) {
           return;
         }
         this.lastNavigatedRange = null;
@@ -1219,10 +1324,12 @@ export class SearchWidget {
           if (model) {
             const nextProc = this.resolveProcedureScope(model);
             const currentRange = this.scopeDecorations.getRange(0);
-            if (!currentRange
-              || currentRange.startLineNumber !== nextProc.range.startLineNumber
-              || currentRange.endLineNumber !== nextProc.range.endLineNumber
-              || this.activeScopeLabel !== this.describeProcedureBounds(nextProc)) {
+            if (
+              !currentRange ||
+              currentRange.startLineNumber !== nextProc.range.startLineNumber ||
+              currentRange.endLineNumber !== nextProc.range.endLineNumber ||
+              this.activeScopeLabel !== this.describeProcedureBounds(nextProc)
+            ) {
               this.findInLocalScope(false);
             }
           }
@@ -1304,7 +1411,7 @@ export class SearchWidget {
       preserveCase: opts.preserveCase,
       invalid: this.isLocalScope()
         ? this.invalidPattern || this.runawayPattern
-        : this.scopedResult?.invalid ?? false,
+        : (this.scopedResult?.invalid ?? false),
       // LOCAL SCOPES ONLY ("selection", "procedure", "module"). These two come from the live
       // decorations in the current model; for "project" and "all" they stay 0 and -1.
       matches: this.matches.length,
@@ -1434,8 +1541,9 @@ export class SearchWidget {
     const wasOpen = this.isOpen;
     const model = this.editor.getModel();
     const selections = (this.editor.getSelections() ?? []).filter((s) => !s.isEmpty());
-    const hasMultiLineOrMultiSelection = selections.length > 1
-      || (selections.length === 1 && selections[0]!.startLineNumber !== selections[0]!.endLineNumber);
+    const hasMultiLineOrMultiSelection =
+      selections.length > 1 ||
+      (selections.length === 1 && selections[0]!.startLineNumber !== selections[0]!.endLineNumber);
 
     let targetScope = options?.scope;
     if (!targetScope && options?.autoScope) {
@@ -1464,11 +1572,13 @@ export class SearchWidget {
     // A selected single-line run of text seeds the Find box unless the developer explicitly
     // asked to search inside that selection range itself.
     const primarySelection = selections[0];
-    if (effectiveScope !== "selection"
-      && model
-      && selections.length === 1
-      && primarySelection
-      && primarySelection.startLineNumber === primarySelection.endLineNumber) {
+    if (
+      effectiveScope !== "selection" &&
+      model &&
+      selections.length === 1 &&
+      primarySelection &&
+      primarySelection.startLineNumber === primarySelection.endLineNumber
+    ) {
       this.findInput.value = model.getValueInRange(primarySelection);
       this.fitInput(this.findInput);
     }
@@ -1492,9 +1602,8 @@ export class SearchWidget {
     } else if (queryChanged) {
       this.runScoped(false);
     }
-    const focused = options?.withReplace && this.findInput.value.length > 0
-      ? this.replaceInput
-      : this.findInput;
+    const focused =
+      options?.withReplace && this.findInput.value.length > 0 ? this.replaceInput : this.findInput;
     focused.focus();
     focused.select();
   }
@@ -1625,15 +1734,15 @@ export class SearchWidget {
     this.askedScope = this.scope();
     this.pendingSearchId = replace
       ? this.handlers.replaceAll(
-        query,
-        matchCase,
-        wholeWord,
-        regex,
-        codeOnly,
-        preserveCase,
-        this.scope(),
-        this.replaceInput.value,
-      )
+          query,
+          matchCase,
+          wholeWord,
+          regex,
+          codeOnly,
+          preserveCase,
+          this.scope(),
+          this.replaceInput.value,
+        )
       : this.handlers.search(query, matchCase, wholeWord, regex, codeOnly, this.scope());
   }
 
@@ -1649,9 +1758,11 @@ export class SearchWidget {
   // ---- Selection & Procedure Scope Resolution ----
 
   private isLastNavigatedSelection(selections: readonly monaco.Selection[]): boolean {
-    return selections.length === 1
-      && this.lastNavigatedRange !== null
-      && monaco.Range.equalsRange(selections[0]!, this.lastNavigatedRange);
+    return (
+      selections.length === 1 &&
+      this.lastNavigatedRange !== null &&
+      monaco.Range.equalsRange(selections[0]!, this.lastNavigatedRange)
+    );
   }
 
   private normalizeSelectionRanges(
@@ -1669,12 +1780,14 @@ export class SearchWidget {
       // tint, and edge-growth stickiness match what the developer actually highlighted.
       if (r.endLineNumber > r.startLineNumber && r.endColumn === 1) {
         const endLine = r.endLineNumber - 1;
-        normalized.push(new monaco.Range(
-          r.startLineNumber,
-          r.startColumn,
-          endLine,
-          model.getLineMaxColumn(endLine),
-        ));
+        normalized.push(
+          new monaco.Range(
+            r.startLineNumber,
+            r.startColumn,
+            endLine,
+            model.getLineMaxColumn(endLine),
+          ),
+        );
       } else {
         normalized.push(r);
       }
@@ -1689,12 +1802,14 @@ export class SearchWidget {
       return;
     }
     const normalized = this.normalizeSelectionRanges(model, ranges);
-    this.selectionTrackers.set(normalized.map((range) => ({
-      range,
-      options: {
-        stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges,
-      },
-    })));
+    this.selectionTrackers.set(
+      normalized.map((range) => ({
+        range,
+        options: {
+          stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges,
+        },
+      })),
+    );
   }
 
   private captureSelectionScopeFromEditor(forceResetWhenEmpty: boolean): void {
@@ -1715,7 +1830,11 @@ export class SearchWidget {
   private proceduresFor(model: monaco.editor.ITextModel): ProcedureRange[] {
     const uri = model.uri.toString();
     const versionId = model.getVersionId();
-    if (this.cachedProcedures && this.cachedProcedures.uri === uri && this.cachedProcedures.versionId === versionId) {
+    if (
+      this.cachedProcedures &&
+      this.cachedProcedures.uri === uri &&
+      this.cachedProcedures.versionId === versionId
+    ) {
       return this.cachedProcedures.procedures;
     }
     const procedures = scanProceduresLines(model.getLineCount(), (ln) => model.getLineContent(ln));
@@ -1728,10 +1847,10 @@ export class SearchWidget {
     const versionId = model.getVersionId();
     const languageId = model.getLanguageId();
     if (
-      this.cachedNonCode
-      && this.cachedNonCode.uri === uri
-      && this.cachedNonCode.versionId === versionId
-      && this.cachedNonCode.languageId === languageId
+      this.cachedNonCode &&
+      this.cachedNonCode.uri === uri &&
+      this.cachedNonCode.versionId === versionId &&
+      this.cachedNonCode.languageId === languageId
     ) {
       return this.cachedNonCode.spans;
     }
@@ -1742,7 +1861,8 @@ export class SearchWidget {
 
   private resolveProcedureScope(model: monaco.editor.ITextModel): ResolvedProcedureScope {
     const lineCount = Math.max(1, model.getLineCount());
-    const rawPos = this.procedureAnchorPosition ?? this.editor.getPosition() ?? new monaco.Position(1, 1);
+    const rawPos =
+      this.procedureAnchorPosition ?? this.editor.getPosition() ?? new monaco.Position(1, 1);
     const clampedLine = Math.min(Math.max(1, rawPos.lineNumber), lineCount);
     const clampedPos = new monaco.Position(
       clampedLine,
@@ -1753,10 +1873,16 @@ export class SearchWidget {
       const analysis = getModelMParse(model);
       const offset = model.getOffsetAt(clampedPos);
       // Pick the innermost let-step / shared binding containing the caret if one exists.
-      let chosen = analysis.topBindings.find((b) => offset >= b.startOffset && offset <= b.endOffset);
+      let chosen = analysis.topBindings.find(
+        (b) => offset >= b.startOffset && offset <= b.endOffset,
+      );
       for (const b of analysis.allBindings) {
-        if ((b.kind === "step" || b.kind === "shared") && offset >= b.startOffset && offset <= b.endOffset) {
-          if (!chosen || (b.endOffset - b.startOffset) < (chosen.endOffset - chosen.startOffset)) {
+        if (
+          (b.kind === "step" || b.kind === "shared") &&
+          offset >= b.startOffset &&
+          offset <= b.endOffset
+        ) {
+          if (!chosen || b.endOffset - b.startOffset < chosen.endOffset - chosen.startOffset) {
             chosen = b;
           }
         }
@@ -1812,31 +1938,34 @@ export class SearchWidget {
     this.scopeBarIcon.className = `search-scope-icon codicon codicon-${icon}`;
     this.scopeBarLabel.textContent = label;
 
-    this.scopeDecorations.set(ranges.map((range) => {
-      const isPartialSingleLine = range.startLineNumber === range.endLineNumber
-        && (range.startColumn > 1 || range.endColumn < model.getLineMaxColumn(range.endLineNumber));
-      return isPartialSingleLine
-        ? {
-          range,
-          options: {
-            className: "search-scope-inline",
-            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-          },
-        }
-        : {
-          range,
-          options: {
-            isWholeLine: true,
-            className: "search-scope-range",
-            linesDecorationsClassName: "search-scope-gutter",
-            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-            overviewRuler: {
-              color: { id: "editorOverviewRuler.selectionHighlightForeground" },
-              position: monaco.editor.OverviewRulerLane.Left,
-            },
-          },
-        };
-    }));
+    this.scopeDecorations.set(
+      ranges.map((range) => {
+        const isPartialSingleLine =
+          range.startLineNumber === range.endLineNumber &&
+          (range.startColumn > 1 || range.endColumn < model.getLineMaxColumn(range.endLineNumber));
+        return isPartialSingleLine
+          ? {
+              range,
+              options: {
+                className: "search-scope-inline",
+                stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+              },
+            }
+          : {
+              range,
+              options: {
+                isWholeLine: true,
+                className: "search-scope-range",
+                linesDecorationsClassName: "search-scope-gutter",
+                stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+                overviewRuler: {
+                  color: { id: "editorOverviewRuler.selectionHighlightForeground" },
+                  position: monaco.editor.OverviewRulerLane.Left,
+                },
+              },
+            };
+      }),
+    );
   }
 
   private describeSelectionRanges(ranges: readonly monaco.Range[]): string {
@@ -1886,7 +2015,12 @@ export class SearchWidget {
     if (model) {
       if (scope === "selection") {
         const selRanges = this.getTrackedSelectionRanges();
-        this.paintScopeBounds(model, selRanges, "selection", this.describeSelectionRanges(selRanges));
+        this.paintScopeBounds(
+          model,
+          selRanges,
+          "selection",
+          this.describeSelectionRanges(selRanges),
+        );
         if (selRanges.length === 0) {
           this.emptySelectionScope = true;
         } else {
@@ -1894,7 +2028,12 @@ export class SearchWidget {
         }
       } else if (scope === "procedure") {
         const procScope = this.resolveProcedureScope(model);
-        this.paintScopeBounds(model, [procScope.range], "symbol-method", this.describeProcedureBounds(procScope));
+        this.paintScopeBounds(
+          model,
+          [procScope.range],
+          "symbol-method",
+          this.describeProcedureBounds(procScope),
+        );
         searchScope = procScope.range;
       } else {
         this.scopeDecorations.clear();
@@ -1932,7 +2071,8 @@ export class SearchWidget {
     const separators = wholeWord
       ? this.editor.getOption(monaco.editor.EditorOption.wordSeparators)
       : null;
-    const previous = preserveCurrent && this.current >= 0 ? this.matches[this.current]?.range : null;
+    const previous =
+      preserveCurrent && this.current >= 0 ? this.matches[this.current]?.range : null;
 
     this.invalidPattern = regex && !isValidPattern(query);
     this.runawayPattern = false;
@@ -1943,7 +2083,11 @@ export class SearchWidget {
         this.patternFlags(),
         model.getValue(),
         this.textKey(model),
-        () => { if (this.isOpen && this.isLocalScope()) { this.findInLocalScope(preserveCurrent); } },
+        () => {
+          if (this.isOpen && this.isLocalScope()) {
+            this.findInLocalScope(preserveCurrent);
+          }
+        },
       );
       if (verdict === "pending") {
         this.verdictPending = true;
@@ -1961,11 +2105,14 @@ export class SearchWidget {
       if (codeOnly && found.length > 0) {
         const spans = this.nonCodeSpansFor(model);
         if (spans.length > 0) {
-          found = found.filter((m) => !overlapsNonCodeSpan(
-            spans,
-            model.getOffsetAt(m.range.getStartPosition()),
-            model.getOffsetAt(m.range.getEndPosition()),
-          ));
+          found = found.filter(
+            (m) =>
+              !overlapsNonCodeSpan(
+                spans,
+                model.getOffsetAt(m.range.getStartPosition()),
+                model.getOffsetAt(m.range.getEndPosition()),
+              ),
+          );
         }
       }
     }
@@ -1976,9 +2123,10 @@ export class SearchWidget {
     } else if (previous) {
       this.current = this.nearestMatch(previous.getStartPosition());
     } else {
-      const anchor = scope === "procedure" && this.procedureAnchorPosition
-        ? this.procedureAnchorPosition
-        : (this.editor.getPosition() ?? new monaco.Position(1, 1));
+      const anchor =
+        scope === "procedure" && this.procedureAnchorPosition
+          ? this.procedureAnchorPosition
+          : (this.editor.getPosition() ?? new monaco.Position(1, 1));
       this.current = this.nearestMatch(anchor);
     }
 
@@ -2068,7 +2216,8 @@ export class SearchWidget {
     const start = Math.max(0, Math.min(trimmed.length, rawStart - leadingTrimmed));
     const end = Math.max(start, Math.min(trimmed.length, rawEnd - leadingTrimmed));
 
-    const hitVisibleInPreview = length === 0 ? rawStart <= rawLine.length : rawStart < rawLine.length;
+    const hitVisibleInPreview =
+      length === 0 ? rawStart <= rawLine.length : rawStart < rawLine.length;
 
     container.replaceChildren();
     if (start > 0) {
@@ -2128,7 +2277,9 @@ export class SearchWidget {
     this.results.hidden = false;
 
     if (this.emptySelectionScope) {
-      this.results.replaceChildren(this.note("Select text in the editor to search within a selection."));
+      this.results.replaceChildren(
+        this.note("Select text in the editor to search within a selection."),
+      );
       return;
     }
 
@@ -2150,15 +2301,16 @@ export class SearchWidget {
     const fragment = document.createDocumentFragment();
     const shown = Math.min(this.matches.length, 500);
     const summaryText =
-      `${this.matches.length} match${this.matches.length === 1 ? "" : "es"}`
-      + (shown < this.matches.length ? ` (showing the first ${shown})` : "");
+      `${this.matches.length} match${this.matches.length === 1 ? "" : "es"}` +
+      (shown < this.matches.length ? ` (showing the first ${shown})` : "");
 
     const model = this.editor.getModel();
     const moduleName = this.activeModuleLabel(model);
     const previewReplace = !this.replaceRow.hidden;
-    const namedMatcher = previewReplace && this.options().regex && this.findInput.value.includes("(?<")
-      ? this.buildPreviewMatcher()
-      : null;
+    const namedMatcher =
+      previewReplace && this.options().regex && this.findInput.value.includes("(?<")
+        ? this.buildPreviewMatcher()
+        : null;
 
     const items: RenderedMatchItem[] = [];
     for (let i = 0; i < shown; i++) {
@@ -2168,9 +2320,8 @@ export class SearchWidget {
       }
       const range = match.range;
       const line = model?.getLineContent(range.startLineNumber) ?? "";
-      const sameLineEndCol = range.endLineNumber === range.startLineNumber
-        ? range.endColumn
-        : line.length + 1;
+      const sameLineEndCol =
+        range.endLineNumber === range.startLineNumber ? range.endColumn : line.length + 1;
       const hitLen = Math.max(0, sameLineEndCol - range.startColumn);
       const index = i;
       items.push({
@@ -2193,7 +2344,10 @@ export class SearchWidget {
       const m = this.editor.getModel();
       const mod = this.activeModuleLabel(m);
       return this.matches
-        .map((hit) => `${mod} (${hit.range.startLineNumber}): ${(m?.getLineContent(hit.range.startLineNumber) ?? "").trim()}`)
+        .map(
+          (hit) =>
+            `${mod} (${hit.range.startLineNumber}): ${(m?.getLineContent(hit.range.startLineNumber) ?? "").trim()}`,
+        )
         .join("\n");
     });
 
@@ -2215,34 +2369,42 @@ export class SearchWidget {
   }
 
   private decorate(): void {
-    this.decorations.set(this.matches.map((match) => ({
-      range: match.range,
-      options: {
-        className: "findMatch",
-        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-        overviewRuler: {
-          color: { id: "editorOverviewRuler.findMatchForeground" },
-          position: monaco.editor.OverviewRulerLane.Center,
+    this.decorations.set(
+      this.matches.map((match) => ({
+        range: match.range,
+        options: {
+          className: "findMatch",
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          overviewRuler: {
+            color: { id: "editorOverviewRuler.findMatchForeground" },
+            position: monaco.editor.OverviewRulerLane.Center,
+          },
         },
-      },
-    })));
+      })),
+    );
     this.decorateCurrent();
   }
 
   private decorateCurrent(): void {
     const active = this.current >= 0 ? this.matches[this.current] : undefined;
-    this.currentDecorations.set(active ? [{
-      range: active.range,
-      options: {
-        className: "currentFindMatch",
-        zIndex: 1,
-        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-        overviewRuler: {
-          color: { id: "editorOverviewRuler.findMatchForeground" },
-          position: monaco.editor.OverviewRulerLane.Center,
-        },
-      },
-    }] : []);
+    this.currentDecorations.set(
+      active
+        ? [
+            {
+              range: active.range,
+              options: {
+                className: "currentFindMatch",
+                zIndex: 1,
+                stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+                overviewRuler: {
+                  color: { id: "editorOverviewRuler.findMatchForeground" },
+                  position: monaco.editor.OverviewRulerLane.Center,
+                },
+              },
+            },
+          ]
+        : [],
+    );
   }
 
   private updateCounter(): void {
@@ -2337,11 +2499,14 @@ export class SearchWidget {
       if (!this.verdictPending && this.matches.length > 0) {
         const currentRange = this.matches[this.current]?.range;
         const sel = this.editor.getSelection();
-        if (currentRange && (!sel
-          || sel.startLineNumber !== currentRange.startLineNumber
-          || sel.startColumn !== currentRange.startColumn
-          || sel.endLineNumber !== currentRange.endLineNumber
-          || sel.endColumn !== currentRange.endColumn)) {
+        if (
+          currentRange &&
+          (!sel ||
+            sel.startLineNumber !== currentRange.startLineNumber ||
+            sel.startColumn !== currentRange.startColumn ||
+            sel.endLineNumber !== currentRange.endLineNumber ||
+            sel.endColumn !== currentRange.endColumn)
+        ) {
           this.step(0);
           return;
         }
@@ -2421,7 +2586,7 @@ export class SearchWidget {
     }
 
     this.applyingSearchSelection = true;
-    let applied = false;
+    let applied: boolean;
     try {
       this.editor.pushUndoStop();
       applied = this.editor.executeEdits("xlide-search", [{ range, text: replacement }]);
@@ -2442,7 +2607,10 @@ export class SearchWidget {
         const model = this.editor.getModel();
         if (model) {
           const maxLine = model.getLineCount();
-          if (afterEnd.lineNumber <= maxLine && afterEnd.column < model.getLineMaxColumn(afterEnd.lineNumber)) {
+          if (
+            afterEnd.lineNumber <= maxLine &&
+            afterEnd.column < model.getLineMaxColumn(afterEnd.lineNumber)
+          ) {
             anchor = new monaco.Position(afterEnd.lineNumber, afterEnd.column + 1);
           } else if (afterEnd.lineNumber < maxLine) {
             anchor = new monaco.Position(afterEnd.lineNumber + 1, 1);
@@ -2484,16 +2652,20 @@ export class SearchWidget {
     // One executeEdits, so the whole replace is one undo step and flows the same
     // didChange path as typing; the host and engine learn of it the ordinary way.
     const count = this.matches.length;
-    const namedMatcher = this.options().regex && this.findInput.value.includes("(?<")
-      ? this.buildPreviewMatcher()
-      : null;
+    const namedMatcher =
+      this.options().regex && this.findInput.value.includes("(?<")
+        ? this.buildPreviewMatcher()
+        : null;
     this.applyingSearchSelection = true;
-    let applied = false;
+    let applied: boolean;
     try {
       this.editor.pushUndoStop();
       applied = this.editor.executeEdits(
         "xlide-search",
-        this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match, namedMatcher) })),
+        this.matches.map((match) => ({
+          range: match.range,
+          text: this.replacementFor(match, namedMatcher),
+        })),
       );
       this.editor.pushUndoStop();
     } finally {
@@ -2514,18 +2686,29 @@ export class SearchWidget {
    * same with `$1`, `$&`, `$$`, `\n` and `\t` worked out from what this match captured, plus
    * optional Preserve Case adaptation.
    */
-  private replacementFor(match: monaco.editor.FindMatch | undefined, prebuiltMatcher?: RegExp | null): string {
+  private replacementFor(
+    match: monaco.editor.FindMatch | undefined,
+    prebuiltMatcher?: RegExp | null,
+  ): string {
     const { regex, preserveCase } = this.options();
     const model = this.editor.getModel();
-    const groups = match?.matches
-      ?? (match && model ? [model.getValueInRange(match.range, monaco.editor.EndOfLinePreference.LF)] : []);
+    const groups =
+      match?.matches ??
+      (match && model
+        ? [model.getValueInRange(match.range, monaco.editor.EndOfLinePreference.LF)]
+        : []);
     let namedGroups: Readonly<Record<string, string | undefined>> | undefined;
     if (regex && match && model && this.findInput.value.includes("(?<")) {
       const matcher = prebuiltMatcher ?? this.buildPreviewMatcher();
       if (matcher) {
         const startLine = match.range.startLineNumber;
         const endLine = match.range.endLineNumber;
-        const windowRange = new monaco.Range(startLine, 1, endLine, model.getLineMaxColumn(endLine));
+        const windowRange = new monaco.Range(
+          startLine,
+          1,
+          endLine,
+          model.getLineMaxColumn(endLine),
+        );
         const windowText = model.getValueInRange(windowRange, monaco.editor.EndOfLinePreference.LF);
         const startOffset = Math.max(0, match.range.startColumn - 1);
         matcher.lastIndex = startOffset;

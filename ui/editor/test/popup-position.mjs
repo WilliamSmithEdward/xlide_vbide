@@ -22,7 +22,12 @@ try {
 
   // 1. Pointer popup opens with cursor clearance offset (never at 0px under cursor).
   {
-    const pos = positionPointerPopup(200, 150, { width: 180, height: 120 }, { width: 1000, height: 800 });
+    const pos = positionPointerPopup(
+      200,
+      150,
+      { width: 180, height: 120 },
+      { width: 1000, height: 800 },
+    );
     assert.equal(pos.left, 204, "LTR pointer popup offsets +4px right of cursor");
     assert.equal(pos.top, 154, "pointer popup offsets +4px below cursor");
     assert.equal(pos.placement, "below");
@@ -30,7 +35,12 @@ try {
 
   // 2. Pointer popup near right & bottom edges FLIPS left and above instead of sliding under cursor.
   {
-    const pos = positionPointerPopup(950, 760, { width: 180, height: 140 }, { width: 1000, height: 800 });
+    const pos = positionPointerPopup(
+      950,
+      760,
+      { width: 180, height: 140 },
+      { width: 1000, height: 800 },
+    );
     assert.equal(pos.left, 950 - 4 - 180, "flips left of cursor near right edge");
     assert.equal(pos.top, 760 - 4 - 140, "flips above cursor near bottom edge");
     assert.equal(pos.placement, "above");
@@ -40,9 +50,21 @@ try {
 
   // 3. Pointer popup in RTL opens to the left of the cursor by default and flips right near left edge.
   {
-    const normal = positionPointerPopup(500, 200, { width: 160, height: 100 }, { width: 1000, height: 800 }, { rtl: true });
+    const normal = positionPointerPopup(
+      500,
+      200,
+      { width: 160, height: 100 },
+      { width: 1000, height: 800 },
+      { rtl: true },
+    );
     assert.equal(normal.left, 500 - 4 - 160, "RTL opens left of cursor");
-    const nearLeft = positionPointerPopup(40, 200, { width: 160, height: 100 }, { width: 1000, height: 800 }, { rtl: true });
+    const nearLeft = positionPointerPopup(
+      40,
+      200,
+      { width: 160, height: 100 },
+      { width: 1000, height: 800 },
+      { rtl: true },
+    );
     assert.equal(nearLeft.left, 44, "RTL flips right of cursor near left edge");
   }
 

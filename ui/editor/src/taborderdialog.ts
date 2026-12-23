@@ -104,10 +104,11 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
    */
   const where = document.createElement("p");
   where.className = "modal-detail";
-  where.textContent = (options.container === ""
-    ? "The controls on the form, in tab order."
-    : `The controls in ${options.container}, in tab order.`)
-    + " Tab skips a Label; its accelerator moves to the control after it.";
+  where.textContent =
+    (options.container === ""
+      ? "The controls on the form, in tab order."
+      : `The controls in ${options.container}, in tab order.`) +
+    " Tab skips a Label; its accelerator moves to the control after it.";
 
   const list = document.createElement("div");
   list.className = "taborder-list";
@@ -178,11 +179,14 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     list.replaceChildren();
     for (const [at, row] of rows.entries()) {
       const item = document.createElement("div");
-      item.className = "taborder-row" + (row.name === selected ? " current" : "")
-        + (row.stops === false ? " passed-over" : "");
+      item.className =
+        "taborder-row" +
+        (row.name === selected ? " current" : "") +
+        (row.stops === false ? " passed-over" : "");
       if (row.stops === false) {
-        item.title = `Tab skips ${row.name}. Its place in the order still decides where its `
-          + "accelerator key sends the focus. TabStop turns this on and off.";
+        item.title =
+          `Tab skips ${row.name}. Its place in the order still decides where its ` +
+          "accelerator key sends the focus. TabStop turns this on and off.";
       }
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(row.name === selected));
@@ -289,7 +293,8 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     }
 
     drag.moving = true;
-    list.querySelector(`.taborder-row[data-control="${CSS.escape(drag.name)}"]`)
+    list
+      .querySelector(`.taborder-row[data-control="${CSS.escape(drag.name)}"]`)
       ?.classList.add("lifting");
     drag.to = dropAt(event.clientY);
     showMarker(drag.to);
@@ -337,13 +342,25 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     moveTo(name, Math.min(landing, rows.length - 1));
   };
 
-  list.addEventListener("pointerup", (event) => { endDrag(event, false); });
-  list.addEventListener("pointercancel", (event) => { endDrag(event, true); });
-  list.addEventListener("lostpointercapture", (event) => { endDrag(event, true); });
+  list.addEventListener("pointerup", (event) => {
+    endDrag(event, false);
+  });
+  list.addEventListener("pointercancel", (event) => {
+    endDrag(event, true);
+  });
+  list.addEventListener("lostpointercapture", (event) => {
+    endDrag(event, true);
+  });
 
-  up.addEventListener("click", () => { move(selected, -1); });
-  down.addEventListener("click", () => { move(selected, 1); });
-  close.addEventListener("click", () => { modal.dismiss(); });
+  up.addEventListener("click", () => {
+    move(selected, -1);
+  });
+  down.addEventListener("click", () => {
+    move(selected, 1);
+  });
+  close.addEventListener("click", () => {
+    modal.dismiss();
+  });
 
   list.addEventListener("keydown", (event) => {
     const at = rows.findIndex((row) => row.name === selected);

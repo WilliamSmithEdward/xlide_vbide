@@ -63,11 +63,17 @@ export function historyShortOf(face: string | null | undefined): string {
  */
 export function knownFace(face: string | null | undefined): string | undefined {
   const id = { face };
-  return isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id) ? face ?? undefined : undefined;
+  return isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id)
+    ? (face ?? undefined)
+    : undefined;
 }
 
 /** The identity two documents are the same by. Case-insensitive, the way the host compares. */
-export function docKeyOf(module: string, project: string | null | undefined, face?: string | null): string {
+export function docKeyOf(
+  module: string,
+  project: string | null | undefined,
+  face?: string | null,
+): string {
   return `${(project ?? "").toLowerCase()}\0${module.toLowerCase()}${face ? `\0${face}` : ""}`;
 }
 
@@ -101,7 +107,8 @@ const fileNameOf = (path: string): string =>
 /** The model URI for a document. Explicit authority keeps an empty project from becoming the host. */
 export function docUriOf(module: string, project: string | null | undefined): monaco.Uri {
   return monaco.Uri.parse(
-    `xlide://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(module)}`);
+    `xlide://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(module)}`,
+  );
 }
 
 /** The scheme a past-version tab's model wears, so nothing mistakes it for a live document. */
@@ -113,7 +120,8 @@ export const POWER_QUERY_URI_SCHEME = "xlide-pq";
 /** The model URI for a Power Query M document. */
 export function pqUriOf(queryName: string, project: string | null | undefined): monaco.Uri {
   return monaco.Uri.parse(
-    `${POWER_QUERY_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(queryName)}`);
+    `${POWER_QUERY_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(queryName)}`,
+  );
 }
 
 /**
@@ -122,17 +130,21 @@ export function pqUriOf(queryName: string, project: string | null | undefined): 
  * finds a module's model by the last path segment, and this store answers null for a model it
  * does not own, so a history model is painted by nobody and announced as nobody's.
  */
-export function historyUriOf(module: string, project: string | null | undefined, short: string): monaco.Uri {
+export function historyUriOf(
+  module: string,
+  project: string | null | undefined,
+  short: string,
+): monaco.Uri {
   return monaco.Uri.parse(
-    `${HISTORY_URI_SCHEME}://history/${encodeURIComponent((project ?? "").toLowerCase())}`
-    + `/${encodeURIComponent(module)}/${encodeURIComponent(short)}`);
+    `${HISTORY_URI_SCHEME}://history/${encodeURIComponent((project ?? "").toLowerCase())}` +
+      `/${encodeURIComponent(module)}/${encodeURIComponent(short)}`,
+  );
 }
 
 interface Entry {
   id: DocumentId;
   model: monaco.editor.ITextModel;
 }
-
 
 export class DocumentStore {
   private readonly entries = new Map<string, Entry>();
@@ -151,7 +163,12 @@ export class DocumentStore {
    * The adopt returns true when an in-place edit was applied, so the caller can wrap it in
    * its echo suppression.
    */
-  open(module: string, project: string | null, text: string, adopt: (model: monaco.editor.ITextModel, text: string) => void): monaco.editor.ITextModel {
+  open(
+    module: string,
+    project: string | null,
+    text: string,
+    adopt: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
     const key = docKeyOf(module, project);
     const existing = this.entries.get(key);
     if (existing) {
@@ -191,7 +208,11 @@ export class DocumentStore {
       return existing.model;
     }
 
-    const model = monaco.editor.createModel(text, POWER_QUERY_LANGUAGE_ID, pqUriOf(queryName, project));
+    const model = monaco.editor.createModel(
+      text,
+      POWER_QUERY_LANGUAGE_ID,
+      pqUriOf(queryName, project),
+    );
     const entry: Entry = { id: { module: queryName, project, face: POWER_QUERY_FACE }, model };
     this.entries.set(key, entry);
     this.onModelCreated?.(entry.id, model);
@@ -199,7 +220,11 @@ export class DocumentStore {
   }
 
   /** The model for a document, or null when it is not open. */
-  get(module: string, project: string | null | undefined, face?: string | null): monaco.editor.ITextModel | null {
+  get(
+    module: string,
+    project: string | null | undefined,
+    face?: string | null,
+  ): monaco.editor.ITextModel | null {
     return this.entries.get(docKeyOf(module, project, face))?.model ?? null;
   }
 

@@ -85,7 +85,9 @@ export function computeUnusedStepRemovalRange(
     // Last step before `in`: locate the actual comma token between the preceding step and this step
     // (never scanning raw comment text where a `,` inside `/* ... */` would corrupt the comment).
     const prevStep = steps[stepIdx - 1]!;
-    const commaTok = analysis.tokens.find((t) => t.start >= prevStep.endOffset && t.end <= removeStart);
+    const commaTok = analysis.tokens.find(
+      (t) => t.start >= prevStep.endOffset && t.end <= removeStart,
+    );
     if (commaTok && commaTok.kind === "punct" && commaTok.value === ",") {
       removeStart = commaTok.start;
     } else {
@@ -179,9 +181,7 @@ export function adaptUpstreamPqDiagnostics(
       for (const scope of analysis.scopes) {
         if (scope.kind !== "let") continue;
         const steps = scope.bindings.filter((b) => b.kind === "step");
-        const stepIdx = steps.findIndex(
-          (b) => b.token.start <= start && start <= b.token.end,
-        );
+        const stepIdx = steps.findIndex((b) => b.token.start <= start && start <= b.token.end);
         if (stepIdx >= 0) {
           const range = computeUnusedStepRemovalRange(analysis, scope, stepIdx, steps);
           if (range) {
@@ -217,7 +217,10 @@ export function adaptUpstreamPqDiagnostics(
     const lower = queryName.toLowerCase();
     // Clamp line-1 span to the actual first line length so end/endColumn never overshoot onto line 2.
     let line1End = starts.length > 1 ? starts[1]! : formula.length;
-    while (line1End > 0 && (formula.charCodeAt(line1End - 1) === 10 || formula.charCodeAt(line1End - 1) === 13)) {
+    while (
+      line1End > 0 &&
+      (formula.charCodeAt(line1End - 1) === 10 || formula.charCodeAt(line1End - 1) === 13)
+    ) {
       line1End--;
     }
     const spanEnd = Math.min(line1End, 9);

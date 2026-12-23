@@ -42,7 +42,8 @@ export interface UpdateState {
 }
 
 /** The actions the card can ask of the host. `dismiss` is for the record; the host does nothing with it. */
-export type UpdateAction = "check" | "install" | "proceed" | "skip" | "notes" | "cancel" | "dismiss";
+export type UpdateAction =
+  "check" | "install" | "proceed" | "skip" | "notes" | "cancel" | "dismiss";
 
 /** What the dialog needs of the world: a host to send a choice to. */
 export interface UpdateHandlers {
@@ -202,8 +203,9 @@ export function pressUpdateButton(action: string): { did: boolean; detail: strin
     return { did: false, detail: "the update dialog is not open" };
   }
 
-  const shown = [...card.querySelectorAll<HTMLButtonElement>("button[data-action]")]
-    .filter((button) => !button.disabled);
+  const shown = [...card.querySelectorAll<HTMLButtonElement>("button[data-action]")].filter(
+    (button) => !button.disabled,
+  );
   const wanted = shown.find((button) => button.dataset.action === action);
   if (!wanted) {
     return {
@@ -254,7 +256,8 @@ function draw(
     return;
   }
 
-  const focusWasInButtons = document.activeElement !== null && buttons.contains(document.activeElement);
+  const focusWasInButtons =
+    document.activeElement !== null && buttons.contains(document.activeElement);
   body.replaceChildren();
   buttons.replaceChildren();
 
@@ -265,7 +268,11 @@ function draw(
     body.appendChild(paragraph);
   };
 
-  const button = (label: string, action: UpdateAction | "close", primary = false): HTMLButtonElement => {
+  const button = (
+    label: string,
+    action: UpdateAction | "close",
+    primary = false,
+  ): HTMLButtonElement => {
     const control = document.createElement("button");
     control.type = "button";
     control.className = primary ? "modal-button primary" : "modal-button";
@@ -288,8 +295,8 @@ function draw(
   const developmentNote = (): void => {
     if (state.developmentBuild) {
       line(
-        `This is a development build, loaded from ${state.loadedFrom ?? "outside the installer's folder"}. `
-        + "The installer registers the copy it installs under Programs\\xlide instead.",
+        `This is a development build, loaded from ${state.loadedFrom ?? "outside the installer's folder"}. ` +
+          "The installer registers the copy it installs under Programs\\xlide instead.",
         true,
       );
     }
@@ -307,7 +314,9 @@ function draw(
     case "upToDate":
       title.textContent = "Update xlide";
       if (state.version && state.version !== state.installed) {
-        line(`You have xlide ${state.installed}, which is newer than the newest release, ${state.version}.`);
+        line(
+          `You have xlide ${state.installed}, which is newer than the newest release, ${state.version}.`,
+        );
       } else {
         line(`You have the latest xlide, ${state.installed}.`);
       }
@@ -356,8 +365,10 @@ function draw(
     case "ready":
       title.textContent = `Install xlide ${state.version} now?`;
       line("The download is complete and verified.");
-      line(`Installing closes ${state.host} and every other open Office application, `
-        + `then opens ${state.host} again. Any unsaved work may be lost. Proceed?`);
+      line(
+        `Installing closes ${state.host} and every other open Office application, ` +
+          `then opens ${state.host} again. Any unsaved work may be lost. Proceed?`,
+      );
       developmentNote();
       button("Close and install", "proceed");
       button("Not now", "close", true);
@@ -365,16 +376,20 @@ function draw(
 
     case "launched":
       title.textContent = `Installing xlide ${state.version}`;
-      line(`The installer is open in its own window. It closes ${state.host}, installs, `
-        + `and opens ${state.host} again.`);
+      line(
+        `The installer is open in its own window. It closes ${state.host}, installs, ` +
+          `and opens ${state.host} again.`,
+      );
       developmentNote();
       button("Close", "close", true);
       break;
 
     case "exited":
       title.textContent = `xlide ${state.version} was not installed`;
-      line(`The installer ended while ${state.host} was still open`
-        + `${state.exitCode === null ? "" : ` (exit code ${state.exitCode})`}, so nothing changed.`);
+      line(
+        `The installer ended while ${state.host} was still open` +
+          `${state.exitCode === null ? "" : ` (exit code ${state.exitCode})`}, so nothing changed.`,
+      );
       if (state.path) {
         const path = document.createElement("p");
         path.className = "update-line update-path";
@@ -406,8 +421,10 @@ function draw(
   }
 
   if (focusWasInButtons || state.phase === "ready" || state.phase === "available") {
-    (buttons.querySelector<HTMLElement>("button.primary")
-      ?? buttons.querySelector<HTMLElement>("button")
-      ?? close).focus();
+    (
+      buttons.querySelector<HTMLElement>("button.primary") ??
+      buttons.querySelector<HTMLElement>("button") ??
+      close
+    ).focus();
   }
 }

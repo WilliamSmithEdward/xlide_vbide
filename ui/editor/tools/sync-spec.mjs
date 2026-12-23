@@ -29,8 +29,12 @@ const repoRoot = path.resolve(pageRoot, "../..");
 // checkout is a working tree somebody is usually working in, so a sync there can vendor an edit
 // nobody committed, and a check there compares against it; the engine build, its typecheck and
 // the currency guards all read the pin, and the copy the page ships is read from the same place.
-const pinnedSpec = process.env.XLIDE_ANALYZER_ROOT ? path.resolve(process.env.XLIDE_ANALYZER_ROOT) : null;
-const specRepo = pinnedSpec ? path.dirname(pinnedSpec) : path.resolve(repoRoot, "..", "xlide_vscode");
+const pinnedSpec = process.env.XLIDE_ANALYZER_ROOT
+  ? path.resolve(process.env.XLIDE_ANALYZER_ROOT)
+  : null;
+const specRepo = pinnedSpec
+  ? path.dirname(pinnedSpec)
+  : path.resolve(repoRoot, "..", "xlide_vscode");
 const specRoot = pinnedSpec ?? path.join(specRepo, "src");
 
 const vendorRoot = path.join(pageRoot, "vendor", "xlide-spec");
@@ -130,21 +134,24 @@ function specCommit() {
 }
 
 const entries = entryPoints();
-if (entries.length === 0) fail("The page imports nothing from xlide-spec; refusing to guess what to vendor.");
+if (entries.length === 0)
+  fail("The page imports nothing from xlide-spec; refusing to guess what to vendor.");
 
 const vendored = listFiles(vendorRoot);
 const haveSpecRepo = fs.existsSync(specRoot);
 
 // A missing checkout is CI, and the manifest check below is all that can run there. A missing PIN
 // is a mistake, and falling back to the manifest would turn a release's comparison into none.
-if (pinnedSpec && !haveSpecRepo) fail(`XLIDE_ANALYZER_ROOT names a pin that is not there: ${pinnedSpec}`);
+if (pinnedSpec && !haveSpecRepo)
+  fail(`XLIDE_ANALYZER_ROOT names a pin that is not there: ${pinnedSpec}`);
 
 if (write) {
   if (!haveSpecRepo) fail(`Cannot sync: the spec repo is not at ${specRepo}.`);
 
   const { files, outside, missing } = closureFrom(specRoot, entries);
   if (missing.length) fail(`The spec repo is missing:\n  ${missing.join("\n  ")}`);
-  if (outside.length) fail(`These imports reach outside the spec sources:\n  ${outside.join("\n  ")}`);
+  if (outside.length)
+    fail(`These imports reach outside the spec sources:\n  ${outside.join("\n  ")}`);
 
   fs.rmSync(vendorRoot, { recursive: true, force: true });
   const manifest = { source: "xlide_vscode", commit: specCommit(), entries, files: {} };
@@ -158,11 +165,16 @@ if (write) {
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
 
   const lines = files.reduce((n, rel) => n + read(path.join(specRoot, rel)).split("\n").length, 0);
-  console.log(`vendored ${files.length} files (${lines} lines) from ${manifest.commit?.slice(0, 7) ?? "an unknown commit"}`);
+  console.log(
+    `vendored ${files.length} files (${lines} lines) from ${manifest.commit?.slice(0, 7) ?? "an unknown commit"}`,
+  );
   process.exit(0);
 }
 
-if (vendored.length === 0) fail(`Nothing is vendored at ${posix(path.relative(repoRoot, vendorRoot))}. Run: npm run spec:sync`);
+if (vendored.length === 0)
+  fail(
+    `Nothing is vendored at ${posix(path.relative(repoRoot, vendorRoot))}. Run: npm run spec:sync`,
+  );
 
 // The manifest is checked even without the spec repo, because a hand-edit of a vendored file is
 // exactly the mistake this arrangement invites and it does not need a neighbouring checkout to spot.
@@ -181,17 +193,25 @@ if (edited.length || unlisted.length || absent.length) {
   if (edited.length) parts.push(`edited since it was vendored:\n  ${edited.join("\n  ")}`);
   if (unlisted.length) parts.push(`present but not in the manifest:\n  ${unlisted.join("\n  ")}`);
   if (absent.length) parts.push(`in the manifest but missing:\n  ${absent.join("\n  ")}`);
-  fail(`The vendored copy does not match its manifest.\n${parts.join("\n")}\nRun: npm run spec:sync`);
+  fail(
+    `The vendored copy does not match its manifest.\n${parts.join("\n")}\nRun: npm run spec:sync`,
+  );
 }
 
 if (!haveSpecRepo) {
-  console.log(`spec repo not present at ${specRepo}; checked the manifest only (${vendored.length} files)`);
+  console.log(
+    `spec repo not present at ${specRepo}; checked the manifest only (${vendored.length} files)`,
+  );
   process.exit(0);
 }
 
 const { files, outside, missing } = closureFrom(specRoot, entries);
-if (missing.length) fail(`The spec repo is missing:\n  ${missing.join("\n  ")}\nThe page imports something the spec no longer provides.`);
-if (outside.length) fail(`These imports reach outside the spec sources:\n  ${outside.join("\n  ")}`);
+if (missing.length)
+  fail(
+    `The spec repo is missing:\n  ${missing.join("\n  ")}\nThe page imports something the spec no longer provides.`,
+  );
+if (outside.length)
+  fail(`These imports reach outside the spec sources:\n  ${outside.join("\n  ")}`);
 
 const stale = files.filter((rel) => {
   const mine = path.join(vendorRoot, rel);
@@ -203,8 +223,12 @@ if (stale.length || extra.length) {
   const parts = [];
   if (stale.length) parts.push(`changed in the spec repo:\n  ${stale.join("\n  ")}`);
   if (extra.length) parts.push(`vendored but no longer reached:\n  ${extra.join("\n  ")}`);
-  fail(`The vendored copy has drifted from ${posix(path.relative(repoRoot, specRoot))}.\n${parts.join("\n")}\nRun: npm run spec:sync`);
+  fail(
+    `The vendored copy has drifted from ${posix(path.relative(repoRoot, specRoot))}.\n${parts.join("\n")}\nRun: npm run spec:sync`,
+  );
 }
 
 const against = pinnedSpec ? `the pin at ${pinnedSpec}` : "the spec repo";
-console.log(`vendored copy matches ${against} (${files.length} files, ${manifest.commit?.slice(0, 7) ?? "unknown commit"})`);
+console.log(
+  `vendored copy matches ${against} (${files.length} files, ${manifest.commit?.slice(0, 7) ?? "unknown commit"})`,
+);

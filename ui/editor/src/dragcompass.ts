@@ -39,11 +39,16 @@ export const EDGE_ZONES: DropZone[] = ["left", "right", "top", "bottom"];
 export function zoneRect(bounds: DOMRect, zone: DropZone): DOMRect {
   const half = { w: bounds.width / 2, h: bounds.height / 2 };
   switch (zone) {
-    case "left": return new DOMRect(bounds.x, bounds.y, half.w, bounds.height);
-    case "right": return new DOMRect(bounds.x + half.w, bounds.y, half.w, bounds.height);
-    case "top": return new DOMRect(bounds.x, bounds.y, bounds.width, half.h);
-    case "bottom": return new DOMRect(bounds.x, bounds.y + half.h, bounds.width, half.h);
-    default: return bounds;
+    case "left":
+      return new DOMRect(bounds.x, bounds.y, half.w, bounds.height);
+    case "right":
+      return new DOMRect(bounds.x + half.w, bounds.y, half.w, bounds.height);
+    case "top":
+      return new DOMRect(bounds.x, bounds.y, bounds.width, half.h);
+    case "bottom":
+      return new DOMRect(bounds.x, bounds.y + half.h, bounds.width, half.h);
+    default:
+      return bounds;
   }
 }
 

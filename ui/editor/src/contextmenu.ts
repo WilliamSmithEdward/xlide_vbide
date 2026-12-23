@@ -29,7 +29,7 @@ let justClosedByPointer = false;
 
 /** What to run when the menu goes, whichever way it goes. See showContextMenu. */
 let dismissed: (() => void) | null = null;
-var popupDisposers: Map<string, () => void> | undefined;
+let popupDisposers: Map<string, () => void> | undefined;
 
 /** Registers a popup surface (such as the menubar or toolbar flyouts) so opening another menu or modal dismisses it. */
 export function registerPopupDisposer(id: string, close: () => void): void {
@@ -227,9 +227,12 @@ export function showContextMenu(
       closeContextMenu();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const delta: 1 | -1 = event.key === "ArrowDown" ? 1 : -1;
-      const start = highlighted < 0
-        ? delta > 0 ? 0 : rows.length - 1
-        : (highlighted + delta + rows.length) % rows.length;
+      const start =
+        highlighted < 0
+          ? delta > 0
+            ? 0
+            : rows.length - 1
+          : (highlighted + delta + rows.length) % rows.length;
       moveHighlight(start, delta);
     } else if (event.key === "Home") {
       moveHighlight(0, 1);

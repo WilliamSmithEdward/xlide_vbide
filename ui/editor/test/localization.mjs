@@ -64,7 +64,9 @@ const PRESERVED_TOKENS = [
 ];
 
 // Disallow bidi overrides/isolates/marks, BOM, zero-width space, ASCII control chars, and U+FFFD.
-const DISALLOWED_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFFD]/;
+const DISALLOWED_CHAR_RE =
+  // eslint-disable-next-line no-control-regex
+  /[\x00-\x08\x0B\x0C\x0E-\x1F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFFD]/;
 
 function walkTsFiles(dir) {
   const out = [];
@@ -83,7 +85,11 @@ check("24 supported languages are strictly sorted A to Z by English spelling eve
   assert.equal(i18n.XLIDE_LANGUAGE_OPTIONS.length, 24);
   const englishNames = i18n.XLIDE_LANGUAGE_OPTIONS.map((opt) => opt.label);
   const sortedEnglishNames = [...englishNames].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  assert.deepEqual(englishNames, sortedEnglishNames, "XLIDE_LANGUAGE_OPTIONS must be sorted A-Z by English label");
+  assert.deepEqual(
+    englishNames,
+    sortedEnglishNames,
+    "XLIDE_LANGUAGE_OPTIONS must be sorted A-Z by English label",
+  );
 
   const expectedCodes = i18n.XLIDE_LANGUAGE_OPTIONS.map((opt) => opt.code);
   assert.deepEqual([...i18n.XLIDE_LANGUAGE_VALUES], expectedCodes);
@@ -108,285 +114,373 @@ check("24 supported languages are strictly sorted A to Z by English spelling eve
   assert.deepEqual(tableCodes, expectedCodes, "locales/README.md language table order mismatch");
 });
 
-check("Office and OS locale detection maps regional aliases, guards Object.prototype keys, and falls back to English", () => {
-  assert.equal(i18n.detectPreferredXlideLanguage("ja-JP"), "ja");
-  assert.equal(i18n.detectPreferredXlideLanguage("zh"), "zh-cn");
-  assert.equal(i18n.detectPreferredXlideLanguage("zh-Hans-CN"), "zh-cn");
-  assert.equal(i18n.detectPreferredXlideLanguage("zh-SG"), "zh-cn");
-  assert.equal(i18n.detectPreferredXlideLanguage("zh-Hant-HK"), "zh-tw");
-  assert.equal(i18n.detectPreferredXlideLanguage("zh-MO"), "zh-tw");
-  assert.equal(i18n.detectPreferredXlideLanguage("pt-PT"), "pt-br");
-  assert.equal(i18n.detectPreferredXlideLanguage("pt-BR"), "pt-br");
-  assert.equal(i18n.detectPreferredXlideLanguage("ar-EG"), "arz");
-  assert.equal(i18n.detectPreferredXlideLanguage("arz-EG"), "arz");
-  assert.equal(i18n.detectPreferredXlideLanguage("ar-SA"), "ar");
-  assert.equal(i18n.detectPreferredXlideLanguage("iw-IL"), "he");
-  assert.equal(i18n.detectPreferredXlideLanguage("in-ID"), "id");
-  assert.equal(i18n.detectPreferredXlideLanguage("pcm-NG"), "pcm");
-  assert.equal(i18n.detectPreferredXlideLanguage("fr-CA"), "fr");
-  assert.equal(i18n.detectPreferredXlideLanguage("tlh-KL"), "en");
-  assert.equal(i18n.detectPreferredXlideLanguage(""), "en");
-  assert.equal(i18n.detectPreferredXlideLanguage(undefined), "en");
+check(
+  "Office and OS locale detection maps regional aliases, guards Object.prototype keys, and falls back to English",
+  () => {
+    assert.equal(i18n.detectPreferredXlideLanguage("ja-JP"), "ja");
+    assert.equal(i18n.detectPreferredXlideLanguage("zh"), "zh-cn");
+    assert.equal(i18n.detectPreferredXlideLanguage("zh-Hans-CN"), "zh-cn");
+    assert.equal(i18n.detectPreferredXlideLanguage("zh-SG"), "zh-cn");
+    assert.equal(i18n.detectPreferredXlideLanguage("zh-Hant-HK"), "zh-tw");
+    assert.equal(i18n.detectPreferredXlideLanguage("zh-MO"), "zh-tw");
+    assert.equal(i18n.detectPreferredXlideLanguage("pt-PT"), "pt-br");
+    assert.equal(i18n.detectPreferredXlideLanguage("pt-BR"), "pt-br");
+    assert.equal(i18n.detectPreferredXlideLanguage("ar-EG"), "arz");
+    assert.equal(i18n.detectPreferredXlideLanguage("arz-EG"), "arz");
+    assert.equal(i18n.detectPreferredXlideLanguage("ar-SA"), "ar");
+    assert.equal(i18n.detectPreferredXlideLanguage("iw-IL"), "he");
+    assert.equal(i18n.detectPreferredXlideLanguage("in-ID"), "id");
+    assert.equal(i18n.detectPreferredXlideLanguage("pcm-NG"), "pcm");
+    assert.equal(i18n.detectPreferredXlideLanguage("fr-CA"), "fr");
+    assert.equal(i18n.detectPreferredXlideLanguage("tlh-KL"), "en");
+    assert.equal(i18n.detectPreferredXlideLanguage(""), "en");
+    assert.equal(i18n.detectPreferredXlideLanguage(undefined), "en");
 
-  for (const protoKey of ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"]) {
-    assert.equal(i18n.normalizeConfiguredLanguage(protoKey), "");
-    assert.equal(i18n.normalizeXlideLanguage(protoKey), "en");
-    assert.equal(i18n.detectPreferredXlideLanguage(protoKey), "en");
-    assert.equal(i18n.resolveInitialPopupLanguage(protoKey, "de-DE"), "de");
-    assert.equal(i18n.textDirectionForLanguage(protoKey), "ltr");
-  }
-
-  assert.equal(i18n.resolveInitialPopupLanguage("", "de-DE"), "de");
-  assert.equal(i18n.resolveInitialPopupLanguage("ko", "de-DE"), "ko");
-  assert.equal(i18n.resolveInitialPopupLanguage("", "tlh-KL"), "en");
-
-  for (const rtl of ["ar", "arz", "he", "ur"]) {
-    assert.equal(i18n.textDirectionForLanguage(rtl), "rtl");
-  }
-  for (const code of i18n.XLIDE_LANGUAGE_VALUES) {
-    if (!["ar", "arz", "he", "ur"].includes(code)) {
-      assert.equal(i18n.textDirectionForLanguage(code), "ltr");
+    for (const protoKey of ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"]) {
+      assert.equal(i18n.normalizeConfiguredLanguage(protoKey), "");
+      assert.equal(i18n.normalizeXlideLanguage(protoKey), "en");
+      assert.equal(i18n.detectPreferredXlideLanguage(protoKey), "en");
+      assert.equal(i18n.resolveInitialPopupLanguage(protoKey, "de-DE"), "de");
+      assert.equal(i18n.textDirectionForLanguage(protoKey), "ltr");
     }
-    const copy = i18n.LOCALIZATION_POPUP_COPY[code];
-    assert.ok(copy && copy.title && copy.applyButton && copy.closeButton, `missing popup copy for ${code}`);
-    assert.equal(copy.bannerLinkText, "locales/README.md");
-    assert.equal(copy.disclaimerLinkText, "WilliamSmithEdward/xlide_vbide");
-  }
-});
 
-check("every UI key in source exists in CANONICAL_VBIDE_UI_MESSAGES and zero canonical keys sit unused", () => {
-  const canonical = i18n.CANONICAL_VBIDE_UI_MESSAGES;
-  const sourceFiles = [
-    ...walkTsFiles(path.join(editorRoot, "src")).filter((f) => !f.endsWith("i18nCatalog.ts")),
-    ...walkTsFiles(path.join(repoRoot, "engine", "src")),
-  ];
-  const missing = [];
-  const referenced = new Set();
-  for (const file of sourceFiles) {
-    const text = readFileSync(file, "utf8");
-    for (const match of text.matchAll(/\b(?:uiT|engineUiT)\(\s*["'](ui\.[A-Za-z0-9_.]+)["']/g)) {
-      const key = match[1];
-      referenced.add(key);
-      if (!(key in canonical)) {
-        missing.push(`${path.relative(repoRoot, file)}: ${key}`);
+    assert.equal(i18n.resolveInitialPopupLanguage("", "de-DE"), "de");
+    assert.equal(i18n.resolveInitialPopupLanguage("ko", "de-DE"), "ko");
+    assert.equal(i18n.resolveInitialPopupLanguage("", "tlh-KL"), "en");
+
+    for (const rtl of ["ar", "arz", "he", "ur"]) {
+      assert.equal(i18n.textDirectionForLanguage(rtl), "rtl");
+    }
+    for (const code of i18n.XLIDE_LANGUAGE_VALUES) {
+      if (!["ar", "arz", "he", "ur"].includes(code)) {
+        assert.equal(i18n.textDirectionForLanguage(code), "ltr");
       }
-    }
-    for (const match of text.matchAll(/["'](ui\.(?:vbide|views|webviews|commands|engine)\.[A-Za-z0-9_.]+)["']/g)) {
-      const key = match[1];
-      referenced.add(key);
-      if (file.endsWith("staticDomI18n.ts") && !(key in canonical)) {
-        missing.push(`${path.relative(repoRoot, file)}: ${key}`);
-      }
-    }
-  }
-  assert.deepEqual(missing, [], `Unregistered UI keys:\n${missing.join("\n")}`);
-
-  const unused = Object.keys(canonical).filter((key) => !referenced.has(key));
-  assert.deepEqual(unused, [], `Unused canonical UI keys:\n${unused.join("\n")}`);
-});
-
-check("validateUiLocaleCatalog detects unknown keys, missing/extra placeholders, and malformed stray braces", () => {
-  const bad = i18n.validateUiLocaleCatalog({
-    "ui.vbide.unknown.fake": "Hello",
-    "ui.vbide.status.position": "Ln {line}, Col {col}",
-    "ui.vbide.pane.closeNamed": "Close {title",
-  });
-  assert.ok(bad.some((one) => one.kind === "unknown-key" && one.key === "ui.vbide.unknown.fake"));
-  assert.ok(bad.some((one) => one.kind === "placeholder-mismatch" && one.key === "ui.vbide.status.position"));
-  assert.ok(bad.some((one) => one.kind === "malformed-placeholder" && one.key === "ui.vbide.pane.closeNamed"));
-});
-
-check("loadAndApplyUiLanguage recovers from transient fetch failure and deduplicates repeated calls", async () => {
-  const prevFetch = globalThis.fetch;
-  const prevDoc = globalThis.document;
-  let fetchCalls = 0;
-  let shouldFail = true;
-  const fakeDocElement = { lang: "en", dir: "ltr" };
-  globalThis.document = {
-    baseURI: "https://xlide.local/index.html",
-    documentElement: fakeDocElement,
-  };
-  globalThis.fetch = async () => {
-    fetchCalls++;
-    if (shouldFail) {
-      throw new Error("simulated network failure");
-    }
-    return {
-      ok: true,
-      json: async () => ({ "ui.vbide.pane.explorer": "مستكشف" }),
-    };
-  };
-
-  try {
-    i18n.resetUiMessages();
-    let notifications = 0;
-    const stop = i18n.onDidChangeUiLanguage(() => { notifications++; });
-
-    // 1. Transient failure for RTL Arabic keeps active language English LTR (never RTL English).
-    const first = await i18n.loadAndApplyUiLanguage("ar");
-    assert.equal(first, "en");
-    assert.equal(i18n.getActiveUiLanguage(), "en");
-    assert.equal(fakeDocElement.dir, "ltr");
-    assert.equal(notifications, 0);
-
-    // 2. Subsequent retry succeeds, flips dir=rtl, and notifies listeners.
-    shouldFail = false;
-    const second = await i18n.loadAndApplyUiLanguage("ar");
-    assert.equal(second, "ar");
-    assert.equal(i18n.getActiveUiLanguage(), "ar");
-    assert.equal(fakeDocElement.dir, "rtl");
-    assert.equal(i18n.uiT("ui.vbide.pane.explorer"), "مستكشف");
-    assert.equal(notifications, 1);
-
-    // 3. Repeated settings echo for the same loaded language is a fast-path no-op.
-    const callsBeforeRepeat = fetchCalls;
-    const third = await i18n.loadAndApplyUiLanguage("ar");
-    assert.equal(third, "ar");
-    assert.equal(fetchCalls, callsBeforeRepeat);
-    assert.equal(notifications, 1);
-
-    stop();
-    await i18n.loadAndApplyUiLanguage("en");
-  } finally {
-    i18n.resetUiMessages();
-    globalThis.fetch = prevFetch;
-    globalThis.document = prevDoc;
-  }
-});
-
-check("repository root has zero loose localization files and locales/ holds all 46 packs + README.md", () => {
-  const rootEntries = readdirSync(repoRoot);
-  const looseRootFiles = rootEntries.filter(
-    (name) => /^package\.nls/i.test(name) || /^ui\.[a-z-]+\.json$/i.test(name),
-  );
-  assert.deepEqual(looseRootFiles, [], `Unexpected loose localization files at repo root: ${looseRootFiles.join(", ")}`);
-
-  const localeFiles = readdirSync(localesDir).sort();
-  const expectedFiles = [
-    "README.md",
-    ...NON_ENGLISH_CODES.map((c) => `${c}.json`),
-    ...NON_ENGLISH_CODES.map((c) => `ui.${c}.json`),
-  ].sort();
-  assert.deepEqual(localeFiles, expectedFiles);
-});
-
-check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, key parity, placeholder, token, script, and character hygiene checks", () => {
-  const canonical = i18n.CANONICAL_VBIDE_UI_MESSAGES;
-  const canonicalKeys = Object.keys(canonical);
-  assert.equal(canonicalKeys.length, 665, `expected 665 canonical UI keys, got ${canonicalKeys.length}`);
-
-  for (const rel of ["locales/README.md", "ui/editor/src/i18n.ts", "ui/editor/src/i18nCatalog.ts"]) {
-    const raw = readFileSync(path.join(repoRoot, rel));
-    assert.ok(!(raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf), `UTF-8 BOM in ${rel}`);
-    const text = raw.toString("utf8");
-    assert.ok(!text.includes("\u2014"), `Em dash (U+2014) found in ${rel}`);
-    assert.ok(!DISALLOWED_CHAR_RE.test(text), `Disallowed control/bidi char in ${rel}`);
-  }
-
-  let referenceAnalyzerKeys = null;
-  let referenceAnalyzerPlaceholders = null;
-
-  for (const code of NON_ENGLISH_CODES) {
-    // 1. Analyzer pack (`locales/<code>.json`)
-    const analyzerPath = path.join(localesDir, `${code}.json`);
-    const analyzerRaw = readFileSync(analyzerPath);
-    assert.ok(!(analyzerRaw[0] === 0xef && analyzerRaw[1] === 0xbb && analyzerRaw[2] === 0xbf), `BOM in ${code}.json`);
-    const analyzerText = analyzerRaw.toString("utf8");
-    assert.ok(!analyzerText.includes("\u2014"), `Em dash in locales/${code}.json`);
-    assert.ok(!DISALLOWED_CHAR_RE.test(analyzerText), `Disallowed control/bidi char in locales/${code}.json`);
-    const analyzerJson = JSON.parse(analyzerText);
-    const analyzerKeys = Object.keys(analyzerJson).sort();
-    assert.equal(analyzerKeys.length, 1174, `Expected 1174 keys in locales/${code}.json, got ${analyzerKeys.length}`);
-
-    if (!referenceAnalyzerKeys) {
-      referenceAnalyzerKeys = analyzerKeys;
-      referenceAnalyzerPlaceholders = new Map(
-        analyzerKeys.map((k) => [k, [...i18n.extractUiPlaceholders(analyzerJson[k])].sort().join(",")]),
-      );
-    } else {
-      assert.deepEqual(analyzerKeys, referenceAnalyzerKeys, `Analyzer key set mismatch in locales/${code}.json`);
-      for (const k of analyzerKeys) {
-        const val = analyzerJson[k];
-        assert.ok(typeof val === "string" && val.trim().length > 0, `Empty value for ${k} in locales/${code}.json`);
-        const stripped = val.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g, "");
-        assert.ok(
-          !stripped.includes("{") && !stripped.includes("}"),
-          `Malformed brace in locales/${code}.json [${k}]`,
-        );
-        const actualPh = [...i18n.extractUiPlaceholders(val)].sort().join(",");
-        assert.equal(
-          actualPh,
-          referenceAnalyzerPlaceholders.get(k),
-          `Placeholder mismatch in locales/${code}.json [${k}]: expected {${referenceAnalyzerPlaceholders.get(k)}}, got {${actualPh}}`,
-        );
-      }
-    }
-
-    // 2. UI pack (`locales/ui.<code>.json`)
-    const uiPath = path.join(localesDir, `ui.${code}.json`);
-    const uiRaw = readFileSync(uiPath);
-    assert.ok(!(uiRaw[0] === 0xef && uiRaw[1] === 0xbb && uiRaw[2] === 0xbf), `BOM in ui.${code}.json`);
-    const uiText = uiRaw.toString("utf8");
-    assert.ok(!uiText.includes("\u2014"), `Em dash in locales/ui.${code}.json`);
-    assert.ok(!DISALLOWED_CHAR_RE.test(uiText), `Disallowed control/bidi char in locales/ui.${code}.json`);
-    assert.ok(!uiText.includes("\u200C"), `Unexpected U+200C in locales/ui.${code}.json`);
-    const uiJson = JSON.parse(uiText);
-
-    const issues = i18n.validateUiLocaleCatalog(uiJson);
-    assert.deepEqual(issues, [], `Validation issues in ui.${code}.json: ${JSON.stringify(issues.slice(0, 5))}`);
-    assert.equal(Object.keys(uiJson).length, canonicalKeys.length, `Key count mismatch in ui.${code}.json`);
-
-    for (const key of canonicalKeys) {
+      const copy = i18n.LOCALIZATION_POPUP_COPY[code];
       assert.ok(
-        typeof uiJson[key] === "string" && uiJson[key].trim().length > 0,
-        `Missing key ${key} in ui.${code}.json`,
+        copy && copy.title && copy.applyButton && copy.closeButton,
+        `missing popup copy for ${code}`,
       );
-      for (const token of PRESERVED_TOKENS) {
-        if (canonical[key].includes(token)) {
-          assert.ok(
-            uiJson[key].includes(token),
-            `Key ${key} in ui.${code}.json dropped technical token "${token}": ${uiJson[key]}`,
-          );
+      assert.equal(copy.bannerLinkText, "locales/README.md");
+      assert.equal(copy.disclaimerLinkText, "WilliamSmithEdward/xlide_vbide");
+    }
+  },
+);
+
+check(
+  "every UI key in source exists in CANONICAL_VBIDE_UI_MESSAGES and zero canonical keys sit unused",
+  () => {
+    const canonical = i18n.CANONICAL_VBIDE_UI_MESSAGES;
+    const sourceFiles = [
+      ...walkTsFiles(path.join(editorRoot, "src")).filter((f) => !f.endsWith("i18nCatalog.ts")),
+      ...walkTsFiles(path.join(repoRoot, "engine", "src")),
+    ];
+    const missing = [];
+    const referenced = new Set();
+    for (const file of sourceFiles) {
+      const text = readFileSync(file, "utf8");
+      for (const match of text.matchAll(/\b(?:uiT|engineUiT)\(\s*["'](ui\.[A-Za-z0-9_.]+)["']/g)) {
+        const key = match[1];
+        referenced.add(key);
+        if (!(key in canonical)) {
+          missing.push(`${path.relative(repoRoot, file)}: ${key}`);
+        }
+      }
+      for (const match of text.matchAll(
+        /["'](ui\.(?:vbide|views|webviews|commands|engine)\.[A-Za-z0-9_.]+)["']/g,
+      )) {
+        const key = match[1];
+        referenced.add(key);
+        if (file.endsWith("staticDomI18n.ts") && !(key in canonical)) {
+          missing.push(`${path.relative(repoRoot, file)}: ${key}`);
         }
       }
     }
+    assert.deepEqual(missing, [], `Unregistered UI keys:\n${missing.join("\n")}`);
 
-    const scriptRe = SCRIPT_PATTERNS[code];
-    if (scriptRe) {
-      let uiScriptMatches = 0;
-      for (const val of Object.values(uiJson)) {
-        if (scriptRe.test(val)) uiScriptMatches++;
-      }
-      assert.ok(
-        uiScriptMatches >= Math.floor(canonicalKeys.length * 0.75),
-        `ui.${code}.json has too few target-script entries (${uiScriptMatches}/${canonicalKeys.length})`,
-      );
+    const unused = Object.keys(canonical).filter((key) => !referenced.has(key));
+    assert.deepEqual(unused, [], `Unused canonical UI keys:\n${unused.join("\n")}`);
+  },
+);
 
-      let analyzerScriptMatches = 0;
-      for (const val of Object.values(analyzerJson)) {
-        if (scriptRe.test(val)) analyzerScriptMatches++;
+check(
+  "validateUiLocaleCatalog detects unknown keys, missing/extra placeholders, and malformed stray braces",
+  () => {
+    const bad = i18n.validateUiLocaleCatalog({
+      "ui.vbide.unknown.fake": "Hello",
+      "ui.vbide.status.position": "Ln {line}, Col {col}",
+      "ui.vbide.pane.closeNamed": "Close {title",
+    });
+    assert.ok(bad.some((one) => one.kind === "unknown-key" && one.key === "ui.vbide.unknown.fake"));
+    assert.ok(
+      bad.some(
+        (one) => one.kind === "placeholder-mismatch" && one.key === "ui.vbide.status.position",
+      ),
+    );
+    assert.ok(
+      bad.some(
+        (one) => one.kind === "malformed-placeholder" && one.key === "ui.vbide.pane.closeNamed",
+      ),
+    );
+  },
+);
+
+check(
+  "loadAndApplyUiLanguage recovers from transient fetch failure and deduplicates repeated calls",
+  async () => {
+    const prevFetch = globalThis.fetch;
+    const prevDoc = globalThis.document;
+    let fetchCalls = 0;
+    let shouldFail = true;
+    const fakeDocElement = { lang: "en", dir: "ltr" };
+    globalThis.document = {
+      baseURI: "https://xlide.local/index.html",
+      documentElement: fakeDocElement,
+    };
+    globalThis.fetch = async () => {
+      fetchCalls++;
+      if (shouldFail) {
+        throw new Error("simulated network failure");
       }
-      assert.ok(
-        analyzerScriptMatches >= Math.floor(analyzerKeys.length * 0.75),
-        `${code}.json has too few target-script entries (${analyzerScriptMatches}/${analyzerKeys.length})`,
-      );
+      return {
+        ok: true,
+        json: async () => ({ "ui.vbide.pane.explorer": "مستكشف" }),
+      };
+    };
+
+    try {
+      i18n.resetUiMessages();
+      let notifications = 0;
+      const stop = i18n.onDidChangeUiLanguage(() => {
+        notifications++;
+      });
+
+      // 1. Transient failure for RTL Arabic keeps active language English LTR (never RTL English).
+      const first = await i18n.loadAndApplyUiLanguage("ar");
+      assert.equal(first, "en");
+      assert.equal(i18n.getActiveUiLanguage(), "en");
+      assert.equal(fakeDocElement.dir, "ltr");
+      assert.equal(notifications, 0);
+
+      // 2. Subsequent retry succeeds, flips dir=rtl, and notifies listeners.
+      shouldFail = false;
+      const second = await i18n.loadAndApplyUiLanguage("ar");
+      assert.equal(second, "ar");
+      assert.equal(i18n.getActiveUiLanguage(), "ar");
+      assert.equal(fakeDocElement.dir, "rtl");
+      assert.equal(i18n.uiT("ui.vbide.pane.explorer"), "مستكشف");
+      assert.equal(notifications, 1);
+
+      // 3. Repeated settings echo for the same loaded language is a fast-path no-op.
+      const callsBeforeRepeat = fetchCalls;
+      const third = await i18n.loadAndApplyUiLanguage("ar");
+      assert.equal(third, "ar");
+      assert.equal(fetchCalls, callsBeforeRepeat);
+      assert.equal(notifications, 1);
+
+      stop();
+      await i18n.loadAndApplyUiLanguage("en");
+    } finally {
+      i18n.resetUiMessages();
+      globalThis.fetch = prevFetch;
+      globalThis.document = prevDoc;
+    }
+  },
+);
+
+check(
+  "repository root has zero loose localization files and locales/ holds all 46 packs + README.md",
+  () => {
+    const rootEntries = readdirSync(repoRoot);
+    const looseRootFiles = rootEntries.filter(
+      (name) => /^package\.nls/i.test(name) || /^ui\.[a-z-]+\.json$/i.test(name),
+    );
+    assert.deepEqual(
+      looseRootFiles,
+      [],
+      `Unexpected loose localization files at repo root: ${looseRootFiles.join(", ")}`,
+    );
+
+    const localeFiles = readdirSync(localesDir).sort();
+    const expectedFiles = [
+      "README.md",
+      ...NON_ENGLISH_CODES.map((c) => `${c}.json`),
+      ...NON_ENGLISH_CODES.map((c) => `ui.${c}.json`),
+    ].sort();
+    assert.deepEqual(localeFiles, expectedFiles);
+  },
+);
+
+check(
+  "all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, key parity, placeholder, token, script, and character hygiene checks",
+  () => {
+    const canonical = i18n.CANONICAL_VBIDE_UI_MESSAGES;
+    const canonicalKeys = Object.keys(canonical);
+    assert.equal(
+      canonicalKeys.length,
+      665,
+      `expected 665 canonical UI keys, got ${canonicalKeys.length}`,
+    );
+
+    for (const rel of [
+      "locales/README.md",
+      "ui/editor/src/i18n.ts",
+      "ui/editor/src/i18nCatalog.ts",
+    ]) {
+      const raw = readFileSync(path.join(repoRoot, rel));
+      assert.ok(!(raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf), `UTF-8 BOM in ${rel}`);
+      const text = raw.toString("utf8");
+      assert.ok(!text.includes("\u2014"), `Em dash (U+2014) found in ${rel}`);
+      assert.ok(!DISALLOWED_CHAR_RE.test(text), `Disallowed control/bidi char in ${rel}`);
     }
 
-    if (existsSync(distLocalesDir)) {
-      assert.ok(existsSync(path.join(distLocalesDir, `${code}.json`)), `Missing dist/locales/${code}.json`);
-      assert.ok(existsSync(path.join(distLocalesDir, `ui.${code}.json`)), `Missing dist/locales/ui.${code}.json`);
-    }
-  }
+    let referenceAnalyzerKeys = null;
+    let referenceAnalyzerPlaceholders = null;
 
-  const jaJson = JSON.parse(readFileSync(path.join(localesDir, "ui.ja.json"), "utf8"));
-  i18n.setUiMessages(jaJson, "ja");
-  assert.equal(i18n.getActiveUiLanguage(), "ja");
-  const tagMsg = i18n.uiT("ui.vbide.tags.buttonPickedOf", { picked: 2, total: 5 });
-  assert.ok(tagMsg.includes("2") && tagMsg.includes("5"), `Expected interpolated numbers in ${tagMsg}`);
-  i18n.resetUiMessages();
-  assert.equal(i18n.getActiveUiLanguage(), "en");
-  assert.equal(i18n.uiT("ui.vbide.tags.buttonPickedOf", { picked: 2, total: 3 }), "Tags: 2 of 3");
-});
+    for (const code of NON_ENGLISH_CODES) {
+      // 1. Analyzer pack (`locales/<code>.json`)
+      const analyzerPath = path.join(localesDir, `${code}.json`);
+      const analyzerRaw = readFileSync(analyzerPath);
+      assert.ok(
+        !(analyzerRaw[0] === 0xef && analyzerRaw[1] === 0xbb && analyzerRaw[2] === 0xbf),
+        `BOM in ${code}.json`,
+      );
+      const analyzerText = analyzerRaw.toString("utf8");
+      assert.ok(!analyzerText.includes("\u2014"), `Em dash in locales/${code}.json`);
+      assert.ok(
+        !DISALLOWED_CHAR_RE.test(analyzerText),
+        `Disallowed control/bidi char in locales/${code}.json`,
+      );
+      const analyzerJson = JSON.parse(analyzerText);
+      const analyzerKeys = Object.keys(analyzerJson).sort();
+      assert.equal(
+        analyzerKeys.length,
+        1174,
+        `Expected 1174 keys in locales/${code}.json, got ${analyzerKeys.length}`,
+      );
+
+      if (!referenceAnalyzerKeys) {
+        referenceAnalyzerKeys = analyzerKeys;
+        referenceAnalyzerPlaceholders = new Map(
+          analyzerKeys.map((k) => [
+            k,
+            [...i18n.extractUiPlaceholders(analyzerJson[k])].sort().join(","),
+          ]),
+        );
+      } else {
+        assert.deepEqual(
+          analyzerKeys,
+          referenceAnalyzerKeys,
+          `Analyzer key set mismatch in locales/${code}.json`,
+        );
+        for (const k of analyzerKeys) {
+          const val = analyzerJson[k];
+          assert.ok(
+            typeof val === "string" && val.trim().length > 0,
+            `Empty value for ${k} in locales/${code}.json`,
+          );
+          const stripped = val.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g, "");
+          assert.ok(
+            !stripped.includes("{") && !stripped.includes("}"),
+            `Malformed brace in locales/${code}.json [${k}]`,
+          );
+          const actualPh = [...i18n.extractUiPlaceholders(val)].sort().join(",");
+          assert.equal(
+            actualPh,
+            referenceAnalyzerPlaceholders.get(k),
+            `Placeholder mismatch in locales/${code}.json [${k}]: expected {${referenceAnalyzerPlaceholders.get(k)}}, got {${actualPh}}`,
+          );
+        }
+      }
+
+      // 2. UI pack (`locales/ui.<code>.json`)
+      const uiPath = path.join(localesDir, `ui.${code}.json`);
+      const uiRaw = readFileSync(uiPath);
+      assert.ok(
+        !(uiRaw[0] === 0xef && uiRaw[1] === 0xbb && uiRaw[2] === 0xbf),
+        `BOM in ui.${code}.json`,
+      );
+      const uiText = uiRaw.toString("utf8");
+      assert.ok(!uiText.includes("\u2014"), `Em dash in locales/ui.${code}.json`);
+      assert.ok(
+        !DISALLOWED_CHAR_RE.test(uiText),
+        `Disallowed control/bidi char in locales/ui.${code}.json`,
+      );
+      assert.ok(!uiText.includes("\u200C"), `Unexpected U+200C in locales/ui.${code}.json`);
+      const uiJson = JSON.parse(uiText);
+
+      const issues = i18n.validateUiLocaleCatalog(uiJson);
+      assert.deepEqual(
+        issues,
+        [],
+        `Validation issues in ui.${code}.json: ${JSON.stringify(issues.slice(0, 5))}`,
+      );
+      assert.equal(
+        Object.keys(uiJson).length,
+        canonicalKeys.length,
+        `Key count mismatch in ui.${code}.json`,
+      );
+
+      for (const key of canonicalKeys) {
+        assert.ok(
+          typeof uiJson[key] === "string" && uiJson[key].trim().length > 0,
+          `Missing key ${key} in ui.${code}.json`,
+        );
+        for (const token of PRESERVED_TOKENS) {
+          if (canonical[key].includes(token)) {
+            assert.ok(
+              uiJson[key].includes(token),
+              `Key ${key} in ui.${code}.json dropped technical token "${token}": ${uiJson[key]}`,
+            );
+          }
+        }
+      }
+
+      const scriptRe = SCRIPT_PATTERNS[code];
+      if (scriptRe) {
+        let uiScriptMatches = 0;
+        for (const val of Object.values(uiJson)) {
+          if (scriptRe.test(val)) uiScriptMatches++;
+        }
+        assert.ok(
+          uiScriptMatches >= Math.floor(canonicalKeys.length * 0.75),
+          `ui.${code}.json has too few target-script entries (${uiScriptMatches}/${canonicalKeys.length})`,
+        );
+
+        let analyzerScriptMatches = 0;
+        for (const val of Object.values(analyzerJson)) {
+          if (scriptRe.test(val)) analyzerScriptMatches++;
+        }
+        assert.ok(
+          analyzerScriptMatches >= Math.floor(analyzerKeys.length * 0.75),
+          `${code}.json has too few target-script entries (${analyzerScriptMatches}/${analyzerKeys.length})`,
+        );
+      }
+
+      if (existsSync(distLocalesDir)) {
+        assert.ok(
+          existsSync(path.join(distLocalesDir, `${code}.json`)),
+          `Missing dist/locales/${code}.json`,
+        );
+        assert.ok(
+          existsSync(path.join(distLocalesDir, `ui.${code}.json`)),
+          `Missing dist/locales/ui.${code}.json`,
+        );
+      }
+    }
+
+    const jaJson = JSON.parse(readFileSync(path.join(localesDir, "ui.ja.json"), "utf8"));
+    i18n.setUiMessages(jaJson, "ja");
+    assert.equal(i18n.getActiveUiLanguage(), "ja");
+    const tagMsg = i18n.uiT("ui.vbide.tags.buttonPickedOf", { picked: 2, total: 5 });
+    assert.ok(
+      tagMsg.includes("2") && tagMsg.includes("5"),
+      `Expected interpolated numbers in ${tagMsg}`,
+    );
+    i18n.resetUiMessages();
+    assert.equal(i18n.getActiveUiLanguage(), "en");
+    assert.equal(i18n.uiT("ui.vbide.tags.buttonPickedOf", { picked: 2, total: 3 }), "Tags: 2 of 3");
+  },
+);
 
 let failed = 0;
 for (const [name, body] of checks) {

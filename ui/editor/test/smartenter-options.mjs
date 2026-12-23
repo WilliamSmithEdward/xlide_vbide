@@ -21,23 +21,21 @@ try {
   const mod = await import(pathToFileURL(compiled).href);
 
   // 1. Omit loop variable name on Next
-  assert.deepEqual(
-    mod.applyNextVariableOption({ endKeyword: "Next i" }, false),
-    { endKeyword: "Next i" },
+  assert.deepEqual(mod.applyNextVariableOption({ endKeyword: "Next i" }, false), {
+    endKeyword: "Next i",
+  });
+  assert.deepEqual(mod.applyNextVariableOption({ endKeyword: "Next i" }, true), {
+    endKeyword: "Next",
+  });
+  assert.deepEqual(mod.applyNextVariableOption({ endKeyword: "Next cell" }, true), {
+    endKeyword: "Next",
+  });
+  assert.deepEqual(mod.applyNextVariableOption({ endKeyword: "End If" }, true), {
+    endKeyword: "End If",
+  });
+  console.log(
+    "ok   applyNextVariableOption strips loop variable only when enabled and on Next <var>",
   );
-  assert.deepEqual(
-    mod.applyNextVariableOption({ endKeyword: "Next i" }, true),
-    { endKeyword: "Next" },
-  );
-  assert.deepEqual(
-    mod.applyNextVariableOption({ endKeyword: "Next cell" }, true),
-    { endKeyword: "Next" },
-  );
-  assert.deepEqual(
-    mod.applyNextVariableOption({ endKeyword: "End If" }, true),
-    { endKeyword: "End If" },
-  );
-  console.log("ok   applyNextVariableOption strips loop variable only when enabled and on Next <var>");
 
   // 2. Detect standalone On Error Resume Next
   assert.equal(mod.isOnErrorResumeNextLine("    On Error Resume Next"), true);
@@ -79,7 +77,9 @@ try {
     "End Sub",
   ];
   assert.equal(mod.isOnErrorGoto0Ahead(followedByAnotherResumeNext, 1), false);
-  console.log("ok   isOnErrorGoto0Ahead scopes search to current procedure and stops at next On Error Resume Next");
+  console.log(
+    "ok   isOnErrorGoto0Ahead scopes search to current procedure and stops at next On Error Resume Next",
+  );
 
   // 4. Insertion preserves indentation and places caret on the blank line above On Error GoTo 0
   const ins = mod.buildOnErrorGoto0Insertion("    On Error Resume Next", "\r\n");
@@ -88,7 +88,9 @@ try {
     bodyText: "    ",
     bodyLineOffset: 0,
   });
-  console.log("ok   buildOnErrorGoto0Insertion preserves indentation and inserts blank line + On Error GoTo 0");
+  console.log(
+    "ok   buildOnErrorGoto0Insertion preserves indentation and inserts blank line + On Error GoTo 0",
+  );
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

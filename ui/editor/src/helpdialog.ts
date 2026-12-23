@@ -206,7 +206,10 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
     void navigator.clipboard?.writeText(lines.join("\n")).then(
       () => {
         copyDiag.textContent = uiT("ui.vbide.sponsor.copied");
-        window.setTimeout(() => (copyDiag.textContent = uiT("ui.vbide.help.copyDiagnostics")), 1200);
+        window.setTimeout(
+          () => (copyDiag.textContent = uiT("ui.vbide.help.copyDiagnostics")),
+          1200,
+        );
       },
       () => {
         copyDiag.textContent = "Press Ctrl+C";

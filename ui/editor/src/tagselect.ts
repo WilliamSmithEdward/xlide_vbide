@@ -85,7 +85,11 @@ export class TagSelect {
     // outcome chips press on pointerdown: the pane repaints under the pointer, and a repaint
     // between press and release breaks the browser's click pairing.
     document.addEventListener("pointerdown", (event) => {
-      if (!this.popup.hidden && event.target instanceof Node && !this.element.contains(event.target)) {
+      if (
+        !this.popup.hidden &&
+        event.target instanceof Node &&
+        !this.element.contains(event.target)
+      ) {
         this.setOpen(false);
       }
     });
@@ -228,7 +232,13 @@ export class TagSelect {
         rect,
         { width, height: desired },
         { width: window.innerWidth, height: window.innerHeight },
-        { align: "start", rtl: document.documentElement.dir === "rtl", gap: 4, margin: 4, minHeight: 80 },
+        {
+          align: "start",
+          rtl: document.documentElement.dir === "rtl",
+          gap: 4,
+          margin: 4,
+          minHeight: 80,
+        },
       );
       this.popup.style.left = `${pos.left}px`;
       this.popup.style.top = `${pos.top}px`;
@@ -240,22 +250,33 @@ export class TagSelect {
   private buildPopup(): void {
     // A toggle rebuilds this list under the keyboard, so whichever row held focus gets it back.
     const within = this.popup.contains(document.activeElement);
-    const focused = document.activeElement instanceof HTMLInputElement
-      ? document.activeElement.dataset.tag ?? null
-      : null;
+    const focused =
+      document.activeElement instanceof HTMLInputElement
+        ? (document.activeElement.dataset.tag ?? null)
+        : null;
 
     const rows: HTMLElement[] = [];
     for (const entry of this.entries) {
-      rows.push(this.row(entry.name, entry.count, this.chosen.has(entry.name.toLowerCase()), () => {
-        this.toggle(entry.name);
-      }));
+      rows.push(
+        this.row(entry.name, entry.count, this.chosen.has(entry.name.toLowerCase()), () => {
+          this.toggle(entry.name);
+        }),
+      );
     }
 
     if (this.untaggedCount > 0 || this.untaggedChosen) {
-      rows.push(this.row("(untagged)", this.untaggedCount, this.untaggedChosen, () => {
-        this.untaggedChosen = !this.untaggedChosen;
-        this.onChange();
-      }, uiT("ui.vbide.tags.untagged")));
+      rows.push(
+        this.row(
+          "(untagged)",
+          this.untaggedCount,
+          this.untaggedChosen,
+          () => {
+            this.untaggedChosen = !this.untaggedChosen;
+            this.onChange();
+          },
+          uiT("ui.vbide.tags.untagged"),
+        ),
+      );
     }
 
     if (this.active()) {
@@ -270,7 +291,9 @@ export class TagSelect {
     this.popup.replaceChildren(...rows);
 
     if (focused !== null && !this.popup.hidden) {
-      this.popup.querySelector<HTMLInputElement>(`input[data-tag="${CSS.escape(focused)}"]`)?.focus();
+      this.popup
+        .querySelector<HTMLInputElement>(`input[data-tag="${CSS.escape(focused)}"]`)
+        ?.focus();
     }
 
     // Clear takes itself away: with nothing chosen there is nothing to clear. The focus it held
@@ -281,7 +304,13 @@ export class TagSelect {
     }
   }
 
-  private row(name: string, count: number, checked: boolean, toggle: () => void, displayLabel = name): HTMLElement {
+  private row(
+    name: string,
+    count: number,
+    checked: boolean,
+    toggle: () => void,
+    displayLabel = name,
+  ): HTMLElement {
     const label = document.createElement("label");
     label.className = "tag-select-row";
 
@@ -307,15 +336,17 @@ export class TagSelect {
   private dress(): void {
     const picked = this.chosen.size + (this.untaggedChosen ? 1 : 0);
     const offered = this.entries.length + (this.untaggedCount > 0 ? 1 : 0);
-    this.label.textContent = picked === 0
-      ? uiT("ui.vbide.tags.button")
-      : picked === 1
-        ? uiT("ui.vbide.tags.buttonNamed", {
-          name: this.untaggedChosen && this.chosen.size === 0
-            ? uiT("ui.vbide.tags.untagged")
-            : [...this.chosen.values()][0],
-        })
-        : uiT("ui.vbide.tags.buttonPickedOf", { picked, total: Math.max(offered, picked) });
+    this.label.textContent =
+      picked === 0
+        ? uiT("ui.vbide.tags.button")
+        : picked === 1
+          ? uiT("ui.vbide.tags.buttonNamed", {
+              name:
+                this.untaggedChosen && this.chosen.size === 0
+                  ? uiT("ui.vbide.tags.untagged")
+                  : [...this.chosen.values()][0],
+            })
+          : uiT("ui.vbide.tags.buttonPickedOf", { picked, total: Math.max(offered, picked) });
     this.button.classList.toggle("tag-narrowed", this.active());
     this.button.title = this.active()
       ? uiT("ui.vbide.tags.titleActive", { tags: this.words() })

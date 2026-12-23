@@ -6,7 +6,11 @@ import { pqQueryGlyphClass } from "../membericons.js";
 import { currentSettings } from "../settings.js";
 import { formatMDocument } from "./mFormat.js";
 import { getModelMParse } from "./mLanguage.js";
-import { PqPreviewPane, insertStepIntoMFormulaDetailed, type PreviewRequestOptions } from "./pqpreview.js";
+import {
+  PqPreviewPane,
+  insertStepIntoMFormulaDetailed,
+  type PreviewRequestOptions,
+} from "./pqpreview.js";
 import { loadTargetLabel, type PowerQueryPreviewReply, type PowerQueryStore } from "./pqStore.js";
 
 export interface PqCodeBarActions {
@@ -126,59 +130,104 @@ export class PqCodeBar {
         });
     };
 
-    this.applyBtn = this.makeBtn("Apply", "codicon-save", "Apply M formula to workbook (Ctrl+S)", () => {
-      if (this.activeId?.project && this.store.isDirty(this.activeId.project, this.activeId.module)) {
-        const proj = this.activeId.project;
-        const mod = this.activeId.module;
-        runAction(() => this.actions.applyQuery(proj, mod));
-      }
-    });
+    this.applyBtn = this.makeBtn(
+      "Apply",
+      "codicon-save",
+      "Apply M formula to workbook (Ctrl+S)",
+      () => {
+        if (
+          this.activeId?.project &&
+          this.store.isDirty(this.activeId.project, this.activeId.module)
+        ) {
+          const proj = this.activeId.project;
+          const mod = this.activeId.module;
+          runAction(() => this.actions.applyQuery(proj, mod));
+        }
+      },
+    );
     this.applyBtn.classList.add("primary");
 
-    this.discardBtn = this.makeBtn("Discard", "codicon-discard", "Discard unsaved Power Query edits", () => {
-      if (this.activeId?.project && this.store.isDirty(this.activeId.project, this.activeId.module)) {
-        this.actions.discardQuery?.(this.activeId.project, this.activeId.module);
-      }
-    });
+    this.discardBtn = this.makeBtn(
+      "Discard",
+      "codicon-discard",
+      "Discard unsaved Power Query edits",
+      () => {
+        if (
+          this.activeId?.project &&
+          this.store.isDirty(this.activeId.project, this.activeId.module)
+        ) {
+          this.actions.discardQuery?.(this.activeId.project, this.activeId.module);
+        }
+      },
+    );
     this.discardBtn.hidden = true;
 
-    this.formatBtn = this.makeBtn("Format", "codicon-list-flat", "Format Power Query M formula", () => {
-      const model = this.editor.getModel();
-      if (!model) return;
-      const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
-      const original = model.getValue();
-      const formatted = formatMDocument(original, indent, model.getEOL());
-      if (formatted !== original) {
-        this.editor.pushUndoStop();
-        this.editor.executeEdits("pq-format", [{ range: model.getFullModelRange(), text: formatted }]);
-        this.editor.pushUndoStop();
-      }
-      this.editor.focus();
-    });
+    this.formatBtn = this.makeBtn(
+      "Format",
+      "codicon-list-flat",
+      "Format Power Query M formula",
+      () => {
+        const model = this.editor.getModel();
+        if (!model) return;
+        const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
+        const original = model.getValue();
+        const formatted = formatMDocument(original, indent, model.getEOL());
+        if (formatted !== original) {
+          this.editor.pushUndoStop();
+          this.editor.executeEdits("pq-format", [
+            { range: model.getFullModelRange(), text: formatted },
+          ]);
+          this.editor.pushUndoStop();
+        }
+        this.editor.focus();
+      },
+    );
 
-    this.previewBtn = this.makeBtn("Preview", "codicon-preview", "Toggle live Power Query data preview (Ctrl+Enter)", () => {
-      this.togglePreviewDrawer();
-    });
+    this.previewBtn = this.makeBtn(
+      "Preview",
+      "codicon-preview",
+      "Toggle live Power Query data preview (Ctrl+Enter)",
+      () => {
+        this.togglePreviewDrawer();
+      },
+    );
     this.previewBtn.setAttribute("aria-pressed", "false");
 
-    this.refreshBtn = this.makeBtn("Refresh", "codicon-refresh", "Refresh this query in Excel", () => {
-      if (this.activeId?.project) {
-        const proj = this.activeId.project;
-        const mod = this.activeId.module;
-        runAction(async () => {
-          await this.actions.refreshQuery(proj, mod);
-          this.store.invalidatePreview(proj, mod);
-        });
-      }
-    });
+    this.refreshBtn = this.makeBtn(
+      "Refresh",
+      "codicon-refresh",
+      "Refresh this query in Excel",
+      () => {
+        if (this.activeId?.project) {
+          const proj = this.activeId.project;
+          const mod = this.activeId.module;
+          runAction(async () => {
+            await this.actions.refreshQuery(proj, mod);
+            this.store.invalidatePreview(proj, mod);
+          });
+        }
+      },
+    );
 
-    this.modalBtn = this.makeBtn("Workbench", "codicon-window", "Open in full Power Query Explorer & Editor modal", () => {
-      if (this.activeId?.project) {
-        this.actions.openModal(this.activeId.project, this.activeId.module);
-      }
-    });
+    this.modalBtn = this.makeBtn(
+      "Workbench",
+      "codicon-window",
+      "Open in full Power Query Explorer & Editor modal",
+      () => {
+        if (this.activeId?.project) {
+          this.actions.openModal(this.activeId.project, this.activeId.module);
+        }
+      },
+    );
 
-    right.append(this.applyBtn, this.discardBtn, this.formatBtn, this.previewBtn, this.refreshBtn, this.modalBtn);
+    right.append(
+      this.applyBtn,
+      this.discardBtn,
+      this.formatBtn,
+      this.previewBtn,
+      this.refreshBtn,
+      this.modalBtn,
+    );
     this.root.append(left, right);
 
     if (this.actions.previewQuery) {
@@ -188,7 +237,8 @@ export class PqCodeBar {
       splitter.setAttribute("role", "separator");
       splitter.setAttribute("aria-orientation", "horizontal");
       splitter.setAttribute("aria-label", "Resize preview drawer");
-      splitter.title = "Drag or use Up/Down arrows to resize preview drawer (double-click to reset)";
+      splitter.title =
+        "Drag or use Up/Down arrows to resize preview drawer (double-click to reset)";
       this.drawerSplitter = splitter;
 
       this.previewPane = new PqPreviewPane({
@@ -206,7 +256,8 @@ export class PqCodeBar {
           }
           const proj = this.activeId.project;
           const qName = this.activeId.module;
-          const formula = this.editor.getModel()?.getValue() ?? this.store.getEffectiveFormula(proj, qName);
+          const formula =
+            this.editor.getModel()?.getValue() ?? this.store.getEffectiveFormula(proj, qName);
           const isDirty = this.store.isDirty(proj, qName);
           const reply = await this.actions.previewQuery(proj, qName, {
             ...reqOpts,
@@ -221,13 +272,23 @@ export class PqCodeBar {
           const model = this.editor.getModel();
           if (!model) return false;
           const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
-          const inserted = insertStepIntoMFormulaDetailed(model.getValue(), stepName, mExprTemplate, indent);
+          const inserted = insertStepIntoMFormulaDetailed(
+            model.getValue(),
+            stepName,
+            mExprTemplate,
+            indent,
+          );
           if (!inserted) {
-            this.actions.onStatus?.("Step insertion requires a top-level 'let ... in <Step>' M query.", true);
+            this.actions.onStatus?.(
+              "Step insertion requires a top-level 'let ... in <Step>' M query.",
+              true,
+            );
             return false;
           }
           this.editor.pushUndoStop();
-          this.editor.executeEdits("pq-preview-insert-step", [{ range: model.getFullModelRange(), text: inserted.formula }]);
+          this.editor.executeEdits("pq-preview-insert-step", [
+            { range: model.getFullModelRange(), text: inserted.formula },
+          ]);
           this.editor.pushUndoStop();
           this.editor.focus();
           this.actions.onStatus?.(`Inserted step '${inserted.stepName}'.`);
@@ -237,7 +298,11 @@ export class PqCodeBar {
         isStale: () =>
           Boolean(
             this.activeId?.project &&
-              this.store.isPreviewStale(this.activeId.project, this.activeId.module, this.previewPane?.getActiveStep() ?? null),
+            this.store.isPreviewStale(
+              this.activeId.project,
+              this.activeId.module,
+              this.previewPane?.getActiveStep() ?? null,
+            ),
           ),
         onCollapsedChange: (collapsed) => {
           if (collapsed && this.previewMaximized) {
@@ -274,7 +339,10 @@ export class PqCodeBar {
           const curH = this.previewDrawer.getBoundingClientRect().height;
           const parentH = this.previewDrawer.parentElement?.getBoundingClientRect().height ?? 600;
           const maxH = Math.max(180, Math.round(parentH * 0.78));
-          const nextH = Math.max(120, Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))));
+          const nextH = Math.max(
+            120,
+            Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))),
+          );
           this.savedDrawerHeight = `${nextH}px`;
           this.applySavedDrawerHeight();
           this.editor.layout();
@@ -315,7 +383,12 @@ export class PqCodeBar {
       this.editor.onDidChangeCursorPosition(() => this.syncCaretStep()),
       this.editor.onKeyDown((ev) => {
         if (this.root.hidden || !this.previewPane) return;
-        if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.keyCode === monaco.KeyCode.Enter) {
+        if (
+          (ev.ctrlKey || ev.metaKey) &&
+          !ev.shiftKey &&
+          !ev.altKey &&
+          ev.keyCode === monaco.KeyCode.Enter
+        ) {
           ev.preventDefault();
           ev.stopPropagation();
           this.runOrOpenPreview();
@@ -352,7 +425,8 @@ export class PqCodeBar {
       this.previewDrawer.hidden = false;
       this.previewBtn.classList.add("active");
       this.previewBtn.setAttribute("aria-pressed", "true");
-      const cached = this.store.getPreview(this.activeId.project, this.activeId.module, null)?.reply ?? null;
+      const cached =
+        this.store.getPreview(this.activeId.project, this.activeId.module, null)?.reply ?? null;
       this.previewPane.setTargetQuery(this.activeId.module, cached, null);
       this.previewPane.setCollapsed(false);
       this.editor.layout();
@@ -367,7 +441,8 @@ export class PqCodeBar {
     this.previewBtn.classList.toggle("active", nextVisible);
     this.previewBtn.setAttribute("aria-pressed", String(nextVisible));
     if (nextVisible) {
-      const cached = this.store.getPreview(this.activeId.project, this.activeId.module, null)?.reply ?? null;
+      const cached =
+        this.store.getPreview(this.activeId.project, this.activeId.module, null)?.reply ?? null;
       this.previewPane.setTargetQuery(this.activeId.module, cached, null);
       this.previewPane.setCollapsed(false);
       if (!cached) {
@@ -396,7 +471,12 @@ export class PqCodeBar {
     }
   }
 
-  private makeBtn(label: string, codicon: string, title: string, onClick: () => void): HTMLButtonElement {
+  private makeBtn(
+    label: string,
+    codicon: string,
+    title: string,
+    onClick: () => void,
+  ): HTMLButtonElement {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "pq-codebar-btn";
@@ -429,9 +509,7 @@ export class PqCodeBar {
       return;
     }
     const changedQuery =
-      !this.activeId ||
-      this.activeId.project !== id.project ||
-      this.activeId.module !== id.module;
+      !this.activeId || this.activeId.project !== id.project || this.activeId.module !== id.module;
     this.activeId = id;
     this.root.hidden = false;
     this.renderMeta();

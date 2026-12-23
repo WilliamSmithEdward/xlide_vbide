@@ -228,6 +228,14 @@ jobs:
         working-directory: ui/editor
         run: npm run spec:check
 
+      - name: Lint the page
+        working-directory: ui/editor
+        run: npm run lint
+
+      - name: Check page formatting
+        working-directory: ui/editor
+        run: npm run format:check
+
       - name: Typecheck the page
         working-directory: ui/editor
         run: npm run typecheck

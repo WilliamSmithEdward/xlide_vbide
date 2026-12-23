@@ -21,7 +21,9 @@ try {
   const mod = await import(pathToFileURL(compiled).href);
 
   // 1. Slug generation deduplicates cleanly
-  const existing = { "my-theme": { name: "My Theme", base: "dark", accent: "#007acc", tokens: {}, colors: {} } };
+  const existing = {
+    "my-theme": { name: "My Theme", base: "dark", accent: "#007acc", tokens: {}, colors: {} },
+  };
   assert.equal(mod.slugifyThemeName("My Theme", {}), "my-theme");
   assert.equal(mod.slugifyThemeName("My Theme", existing), "my-theme-2");
   assert.equal(mod.slugifyThemeName("日本語テーマ", {}), "custom-theme");
@@ -62,7 +64,9 @@ try {
   const cssVars = mod.customThemeCssVariables(reloaded);
   assert.equal(cssVars["--xl-breakpoint-color"], "#ff00aa");
   assert.match(cssVars["--xl-execution-line-bg"], /^rgba\(0, 255, 136,/);
-  console.log("ok   customThemeEditorData and customThemeCssVariables preserve all granular overrides");
+  console.log(
+    "ok   customThemeEditorData and customThemeCssVariables preserve all granular overrides",
+  );
 
   // 4. Cloning High Contrast themes preserves highContrast chrome (button border & contrast)
   const hcDraft = mod.resolveThemeDraft("high-contrast-dark", {});
@@ -70,7 +74,10 @@ try {
   const hcSaved = mod.draftToCustomThemeDefinition(hcDraft);
   assert.equal(hcSaved.highContrast, true);
   const hcVars = mod.customThemeCssVariables(mod.resolveThemeDraft("custom:hc", { hc: hcSaved }));
-  assert.ok(hcVars["--vscode-button-border"], "high-contrast custom theme preserves button border variable");
+  assert.ok(
+    hcVars["--vscode-button-border"],
+    "high-contrast custom theme preserves button border variable",
+  );
   console.log("ok   high-contrast custom themes preserve contrast chrome variables");
 
   // 5. Switching Base mode from dark -> high-contrast light adapts surface colors & never yields black-on-black
@@ -82,7 +89,10 @@ try {
   // Even if background is manually forced dark while base is light, chrome foreground stays light (readable)
   flipDraft.colors.background = "#000000";
   const safeVars = mod.customThemeCssVariables(flipDraft);
-  assert.ok(mod.hexLuminance(safeVars["--vscode-dropdown-foreground"]) > 0.5, "dropdown text stays bright on dark ground");
+  assert.ok(
+    mod.hexLuminance(safeVars["--vscode-dropdown-foreground"]) > 0.5,
+    "dropdown text stays bright on dark ground",
+  );
   console.log("ok   base mode switching and luminance guard prevent black-on-black chrome");
 
   // 6. Editing a single syntax token on standard Dark/Light does not overwrite workbench chrome CSS vars

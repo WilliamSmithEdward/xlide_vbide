@@ -14,13 +14,13 @@ npm test            # structural smoke check over dist/
 
 `build.mjs` writes everything into `dist/`:
 
-| file               | what it is                                                  |
-| ------------------ | ----------------------------------------------------------- |
-| `index.html`       | shell, references `./editor.css` and `./editor.js`           |
-| `editor.js`        | page bundle, classic script (iife), minified, no sourcemap   |
+| file               | what it is                                                         |
+| ------------------ | ------------------------------------------------------------------ |
+| `index.html`       | shell, references `./editor.css` and `./editor.js`                 |
+| `editor.js`        | page bundle, classic script (iife), minified, no sourcemap         |
 | `editor.css`       | Monaco css plus the decoration classes, references `./codicon.ttf` |
-| `editor.worker.js` | Monaco editor worker, module worker, loaded on demand        |
-| `codicon.ttf`      | Monaco icon font                                             |
+| `editor.worker.js` | Monaco editor worker, module worker, loaded on demand              |
+| `codicon.ttf`      | Monaco icon font                                                   |
 
 Every reference is relative, so `dist/` can be dropped behind a WebView2 virtual host mapping,
 a static server, or any subdirectory without rewriting. Serve it over http(s) or a virtual

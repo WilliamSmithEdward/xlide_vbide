@@ -166,12 +166,18 @@
 }
 
 /* Configurable indent guide styling (#465): dashed/dotted inactive guides with solid active block guide. */
-:root[data-indent-guides="dashed"] .monaco-editor .lines-content .core-guide-indent:not(.indent-active) {
+:root[data-indent-guides="dashed"]
+  .monaco-editor
+  .lines-content
+  .core-guide-indent:not(.indent-active) {
   box-shadow: none;
   border-left: 1px dashed var(--indent-color);
 }
 
-:root[data-indent-guides="dotted"] .monaco-editor .lines-content .core-guide-indent:not(.indent-active) {
+:root[data-indent-guides="dotted"]
+  .monaco-editor
+  .lines-content
+  .core-guide-indent:not(.indent-active) {
   box-shadow: none;
   border-left: 1px dotted var(--indent-color);
 }

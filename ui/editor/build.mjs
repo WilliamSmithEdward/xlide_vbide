@@ -20,7 +20,10 @@ const dist = path.join(root, "dist");
 const VERSION = (() => {
   const props = readFileSync(path.resolve(root, "../../Directory.Build.props"), "utf8");
   const match = props.match(/<Version>([^<]+)<\/Version>/);
-  if (!match) throw new Error("No <Version> in Directory.Build.props, so the page cannot say which build it is.");
+  if (!match)
+    throw new Error(
+      "No <Version> in Directory.Build.props, so the page cannot say which build it is.",
+    );
   return match[1].trim();
 })();
 
@@ -145,10 +148,7 @@ async function ensureCodicon() {
     return;
   }
   const api = require.resolve("monaco-editor/editor/editor.api.js");
-  const source = path.resolve(
-    path.dirname(api),
-    "../base/browser/ui/codicons/codicon/codicon.ttf",
-  );
+  const source = path.resolve(path.dirname(api), "../base/browser/ui/codicons/codicon/codicon.ttf");
   await copyFile(source, target);
 }
 
@@ -164,7 +164,9 @@ async function ensureCodicon() {
 // By folder: the package's exports map does not expose its package.json.
 const DOMPURIFY_ROOT = path.join(root, "node_modules", "dompurify");
 const DOMPURIFY = path.join(DOMPURIFY_ROOT, "dist", "purify.es.mjs");
-const DOMPURIFY_VERSION = JSON.parse(readFileSync(path.join(DOMPURIFY_ROOT, "package.json"), "utf8")).version;
+const DOMPURIFY_VERSION = JSON.parse(
+  readFileSync(path.join(DOMPURIFY_ROOT, "package.json"), "utf8"),
+).version;
 let dompurifyRedirects = 0;
 const dompurifyFromPackage = {
   name: "dompurify-from-package",
@@ -201,7 +203,10 @@ const starfallCssPlugin = {
     builder.onLoad({ filter: /^virtual:starfall\.css$/, namespace: "starfall-css" }, async () => {
       const entry = path.join(root, "src", "starfall", "index.sf.css");
       const source = await readFile(entry, "utf8");
-      const scanFiles = [path.join(root, "index.html"), ...(await collectStarfallContent(path.join(root, "src")))];
+      const scanFiles = [
+        path.join(root, "index.html"),
+        ...(await collectStarfallContent(path.join(root, "src"))),
+      ];
       const content = await Promise.all(scanFiles.map((file) => readFile(file, "utf8")));
       const result = compileStarfall(source, {
         file: entry,
@@ -216,11 +221,13 @@ const starfallCssPlugin = {
       });
       const errors = result.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) {
-        throw new Error(`StarfallCSS compile failed:\n${errors.map((e) => `  ${e.code}: ${e.message}`).join("\n")}`);
+        throw new Error(
+          `StarfallCSS compile failed:\n${errors.map((e) => `  ${e.code}: ${e.message}`).join("\n")}`,
+        );
       }
       console.log(
-        `starfallcss: ${result.emittedTemplates.length} emitted template(s), `
-          + `${result.matchedUtilities.length} utility token(s), ${result.css.length} bytes`,
+        `starfallcss: ${result.emittedTemplates.length} emitted template(s), ` +
+          `${result.matchedUtilities.length} utility token(s), ${result.css.length} bytes`,
       );
       return { contents: result.css, loader: "css", resolveDir: path.dirname(entry) };
     });
@@ -265,7 +272,8 @@ async function main() {
       "xlide-spec": path.resolve(root, "vendor/xlide-spec"),
       "monaco-vim": path.join(root, "node_modules", "monaco-vim", "dist", "index.mjs"),
       "monaco-editor/esm/vs/editor/editor.api": "monaco-editor/editor/editor.api.js",
-      "monaco-editor/esm/vs/editor/common/commands/shiftCommand": "monaco-editor/editor/common/commands/shiftCommand.js",
+      "monaco-editor/esm/vs/editor/common/commands/shiftCommand":
+        "monaco-editor/editor/common/commands/shiftCommand.js",
     },
     loader: {
       ".ttf": "file",
@@ -285,11 +293,16 @@ async function main() {
     build({ ...common, entryPoints: { "editor.worker": "src/editor.worker.ts" }, format: "esm" }),
   ]);
 
-  const shipped = [...readFileSync(path.join(dist, "editor.js"), "utf8").matchAll(/version\s*=\s*"(3\.\d+\.\d+)"/g)]
-    .map((match) => match[1]);
+  const shipped = [
+    ...readFileSync(path.join(dist, "editor.js"), "utf8").matchAll(
+      /version\s*=\s*"(3\.\d+\.\d+)"/g,
+    ),
+  ].map((match) => match[1]);
   if (dompurifyRedirects === 0 || shipped.length !== 1 || shipped[0] !== DOMPURIFY_VERSION) {
-    throw new Error(`The page must carry DOMPurify ${DOMPURIFY_VERSION} from the package, but the build `
-      + `redirected ${dompurifyRedirects} import(s) and editor.js reports ${shipped.join(", ") || "no version"}.`);
+    throw new Error(
+      `The page must carry DOMPurify ${DOMPURIFY_VERSION} from the package, but the build ` +
+        `redirected ${dompurifyRedirects} import(s) and editor.js reports ${shipped.join(", ") || "no version"}.`,
+    );
   }
   console.log(`DOMPurify ${DOMPURIFY_VERSION}, from the package`);
 
@@ -298,9 +311,15 @@ async function main() {
   const read = Object.keys(results[0].metafile.inputs);
   const vimFiles = read.filter((file) => file.includes("node_modules/monaco-vim/"));
   const editorApis = read.filter((file) => /(^|\/)editor\.api(\.js)?$/.test(file));
-  if (vimFiles.length !== 1 || !vimFiles[0].endsWith("monaco-vim/dist/index.mjs") || editorApis.length !== 1) {
-    throw new Error("The page must carry monaco-vim's ESM build over one Monaco, but the build read "
-      + `${vimFiles.join(", ") || "no monaco-vim file"} and ${editorApis.length} editor.api file(s): ${editorApis.join(", ")}.`);
+  if (
+    vimFiles.length !== 1 ||
+    !vimFiles[0].endsWith("monaco-vim/dist/index.mjs") ||
+    editorApis.length !== 1
+  ) {
+    throw new Error(
+      "The page must carry monaco-vim's ESM build over one Monaco, but the build read " +
+        `${vimFiles.join(", ") || "no monaco-vim file"} and ${editorApis.length} editor.api file(s): ${editorApis.join(", ")}.`,
+    );
   }
   console.log("monaco-vim, over the page's own Monaco");
 
@@ -316,7 +335,9 @@ async function main() {
   await mkdir(localesDst, { recursive: true });
   const localeEntries = (await readdir(localesSrc)).filter((name) => name.endsWith(".json")).sort();
   if (localeEntries.length !== 46) {
-    throw new Error(`Expected 46 locale JSON catalogs in ${localesSrc}, found ${localeEntries.length}.`);
+    throw new Error(
+      `Expected 46 locale JSON catalogs in ${localesSrc}, found ${localeEntries.length}.`,
+    );
   }
   for (const file of localeEntries) {
     await copyFile(path.join(localesSrc, file), path.join(localesDst, file));
@@ -346,7 +367,9 @@ async function main() {
   for (const row of rows) {
     console.log(`  ${row.name.padEnd(width)}  ${String(row.bytes).padStart(9)} bytes`);
   }
-  console.log(`  total${" ".repeat(Math.max(0, width - 5))}  ${String(rows.reduce((sum, row) => sum + row.bytes, 0)).padStart(9)} bytes`);
+  console.log(
+    `  total${" ".repeat(Math.max(0, width - 5))}  ${String(rows.reduce((sum, row) => sum + row.bytes, 0)).padStart(9)} bytes`,
+  );
 
   const warnings = results.flatMap((result) => result.warnings);
   console.log(`warnings: ${warnings.length}`);

@@ -19,7 +19,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const monarch = path.join(root, "node_modules", "monaco-editor", "esm", "vs", "editor", "standalone", "common", "monarch");
+const monarch = path.join(
+  root,
+  "node_modules",
+  "monaco-editor",
+  "esm",
+  "vs",
+  "editor",
+  "standalone",
+  "common",
+  "monarch",
+);
 
 const scratch = await mkdtemp(path.join(tmpdir(), "xlide-tokenizer-"));
 const compiled = path.join(scratch, "tokenizer.mjs");
@@ -42,31 +52,48 @@ await build({
   platform: "node",
   logLevel: "silent",
   alias: { "xlide-spec": path.join(root, "vendor", "xlide-spec") },
-  plugins: [{
-    name: "stub-monaco-api",
-    setup(on) {
-      // Only the API entry vba.ts imports; the monarch modules above resolve to monaco's own files.
-      on.onResolve({ filter: /^monaco-editor\/editor\/editor\.api\.js$/ }, (args) => ({ path: args.path, namespace: "stub" }));
-      on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
-        loader: "js",
-        contents: [
-          "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
-          "function stub() { return new Proxy(function () {}, handler); }",
-          "export const __monarchRegistrations = [];",
-          "const langStub = stub();",
-          "export const languages = new Proxy(langStub, { get(t, k) { if (k === 'setMonarchTokensProvider') { return (id, def) => { const entry = { id, def, isThenable: !!(def && typeof def.then === 'function'), disposed: false, order: __monarchRegistrations.length }; __monarchRegistrations.push(entry); return { dispose() { entry.disposed = true; entry.disposedAt = __monarchRegistrations.length; } }; }; } return t[k]; } });",
-          "export const editor = stub(); export const Range = stub();",
-          "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
-        ].join("\n"),
-      }));
+  plugins: [
+    {
+      name: "stub-monaco-api",
+      setup(on) {
+        // Only the API entry vba.ts imports; the monarch modules above resolve to monaco's own files.
+        on.onResolve({ filter: /^monaco-editor\/editor\/editor\.api\.js$/ }, (args) => ({
+          path: args.path,
+          namespace: "stub",
+        }));
+        on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+          loader: "js",
+          contents: [
+            "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
+            "function stub() { return new Proxy(function () {}, handler); }",
+            "export const __monarchRegistrations = [];",
+            "const langStub = stub();",
+            "export const languages = new Proxy(langStub, { get(t, k) { if (k === 'setMonarchTokensProvider') { return (id, def) => { const entry = { id, def, isThenable: !!(def && typeof def.then === 'function'), disposed: false, order: __monarchRegistrations.length }; __monarchRegistrations.push(entry); return { dispose() { entry.disposed = true; entry.disposedAt = __monarchRegistrations.length; } }; }; } return t[k]; } });",
+            "export const editor = stub(); export const Range = stub();",
+            "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
+          ].join("\n"),
+        }));
+      },
     },
-  }],
+  ],
 });
 
-const { buildVbaMonarch, updateVbaLanguageFacts, compile, MonarchTokenizer, __monarchRegistrations } = await import(pathToFileURL(compiled).href);
+const {
+  buildVbaMonarch,
+  updateVbaLanguageFacts,
+  compile,
+  MonarchTokenizer,
+  __monarchRegistrations,
+} = await import(pathToFileURL(compiled).href);
 
 const settings = { getValue: () => 20000, onDidChangeConfiguration: () => ({ dispose() {} }) };
-const tokenizer = new MonarchTokenizer(null, null, "vba", compile("vba", buildVbaMonarch([], [])), settings);
+const tokenizer = new MonarchTokenizer(
+  null,
+  null,
+  "vba",
+  compile("vba", buildVbaMonarch([], [])),
+  settings,
+);
 
 /** Each line's token types, in order, the lexer's state carried from one line to the next. */
 function tokenTypes(...lines) {
@@ -122,36 +149,66 @@ check("already right: an underscore with no space before it carries nothing", ()
 });
 
 check("already right: a code line continued with ' _' goes on as code", () => {
-  const types = tokenTypes("x = 1 + _", "Len(\"a\")");
+  const types = tokenTypes("x = 1 + _", 'Len("a")');
   assert.equal(allComment(types[1]), false, JSON.stringify(types));
 });
 
 check("an unclosed string literal does not bleed string state onto the next line", () => {
   for (const broken of ['x = "unclosed', 'x = "', 'x = "escaped""']) {
     const [, next] = tokenTypes(broken, "End Sub");
-    assert.ok(!next.some((type) => type.startsWith("string")), `${broken} -> ${JSON.stringify(next)}`);
+    assert.ok(
+      !next.some((type) => type.startsWith("string")),
+      `${broken} -> ${JSON.stringify(next)}`,
+    );
   }
 });
 
-check("updateVbaLanguageFacts registers Monarch synchronously and disposes prior handle after replacement", () => {
-  __monarchRegistrations.length = 0;
-  updateVbaLanguageFacts(["Widget"], ["RunWidget"]);
-  updateVbaLanguageFacts(["Widget", "Ledger"], ["RunWidget"]);
-  assert.equal(__monarchRegistrations.length, 2);
-  assert.equal(__monarchRegistrations[0].isThenable, false);
-  assert.equal(__monarchRegistrations[1].isThenable, false);
-  assert.equal(__monarchRegistrations[0].disposed, true);
-  assert.equal(__monarchRegistrations[0].disposedAt, 2);
-  assert.equal(__monarchRegistrations[1].disposed, false);
-});
+check(
+  "updateVbaLanguageFacts registers Monarch synchronously and disposes prior handle after replacement",
+  () => {
+    __monarchRegistrations.length = 0;
+    updateVbaLanguageFacts(["Widget"], ["RunWidget"]);
+    updateVbaLanguageFacts(["Widget", "Ledger"], ["RunWidget"]);
+    assert.equal(__monarchRegistrations.length, 2);
+    assert.equal(__monarchRegistrations[0].isThenable, false);
+    assert.equal(__monarchRegistrations[1].isThenable, false);
+    assert.equal(__monarchRegistrations[0].disposed, true);
+    assert.equal(__monarchRegistrations[0].disposedAt, 2);
+    assert.equal(__monarchRegistrations[1].disposed, false);
+  },
+);
 
 check("structured comment tags emit bold tag scopes and reject malformed forms (#352)", () => {
-  assert.deepEqual(tokenTypes("'TODO fix this")[0], ["comment.vba", "comment.tag.vba", "comment.vba"]);
-  assert.deepEqual(tokenTypes("'  tag|UI|Pane: check width")[0], ["comment.vba", "comment.tag.vba", "comment.vba"]);
-  assert.deepEqual(tokenTypes("'BUG|Important off by one")[0], ["comment.vba", "comment.tag.bug.vba", "comment.vba"]);
-  assert.deepEqual(tokenTypes("'FIXME: cleanup")[0], ["comment.vba", "comment.tag.fixme.vba", "comment.vba"]);
-  assert.deepEqual(tokenTypes("'HACK|Permanent host quirk")[0], ["comment.vba", "comment.tag.hack.vba", "comment.vba"]);
-  assert.deepEqual(tokenTypes("'NOTE|Blain keep sorted")[0], ["comment.vba", "comment.tag.note.vba", "comment.vba"]);
+  assert.deepEqual(tokenTypes("'TODO fix this")[0], [
+    "comment.vba",
+    "comment.tag.vba",
+    "comment.vba",
+  ]);
+  assert.deepEqual(tokenTypes("'  tag|UI|Pane: check width")[0], [
+    "comment.vba",
+    "comment.tag.vba",
+    "comment.vba",
+  ]);
+  assert.deepEqual(tokenTypes("'BUG|Important off by one")[0], [
+    "comment.vba",
+    "comment.tag.bug.vba",
+    "comment.vba",
+  ]);
+  assert.deepEqual(tokenTypes("'FIXME: cleanup")[0], [
+    "comment.vba",
+    "comment.tag.fixme.vba",
+    "comment.vba",
+  ]);
+  assert.deepEqual(tokenTypes("'HACK|Permanent host quirk")[0], [
+    "comment.vba",
+    "comment.tag.hack.vba",
+    "comment.vba",
+  ]);
+  assert.deepEqual(tokenTypes("'NOTE|Blain keep sorted")[0], [
+    "comment.vba",
+    "comment.tag.note.vba",
+    "comment.vba",
+  ]);
 
   // Carried comment continuation on a tagged comment still carries comment state to next line.
   const [taggedFirst, carriedNext] = tokenTypes("'TODO|Feature continued _", "End Sub");
@@ -159,7 +216,13 @@ check("structured comment tags emit bold tag scopes and reject malformed forms (
   assert.ok(allComment(carriedNext), JSON.stringify(carriedNext));
 
   // Negative controls: XML doc comments, partial words, and invalid pipe forms stay plain comments.
-  for (const plain of ["'''TODO doc", "'TODOs list", "'Notes here", "'TODO| trailing", "'TODO|A|B|C too many"]) {
+  for (const plain of [
+    "'''TODO doc",
+    "'TODOs list",
+    "'Notes here",
+    "'TODO| trailing",
+    "'TODO|A|B|C too many",
+  ]) {
     const [tokens] = tokenTypes(plain);
     assert.deepEqual(tokens, ["comment.vba"], `${plain} -> ${JSON.stringify(tokens)}`);
   }

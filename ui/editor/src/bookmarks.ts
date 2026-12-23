@@ -138,7 +138,10 @@ export class Bookmarks {
   remove(uri: string, line: number): void {
     const model = monaco.editor.getModels().find((one) => one.uri.toString() === uri);
     if (model && this.ids.has(uri)) {
-      this.decorate(model, this.lines(model).filter((one) => one !== line));
+      this.decorate(
+        model,
+        this.lines(model).filter((one) => one !== line),
+      );
       return;
     }
     const held = this.held.get(uri);
@@ -174,14 +177,20 @@ export class Bookmarks {
 
   private decorate(model: monaco.editor.ITextModel, marks: number[]): void {
     const key = model.uri.toString();
-    this.ids.set(key, model.deltaDecorations(this.ids.get(key) ?? [], marks.map((line) => ({
-      range: new monaco.Range(line, 1, line, 1),
-      options: {
-        glyphMarginClassName: "xlide-bookmark codicon codicon-bookmark",
-        glyphMarginHoverMessage: { value: "Bookmark" },
-        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-      },
-    }))));
+    this.ids.set(
+      key,
+      model.deltaDecorations(
+        this.ids.get(key) ?? [],
+        marks.map((line) => ({
+          range: new monaco.Range(line, 1, line, 1),
+          options: {
+            glyphMarginClassName: "xlide-bookmark codicon codicon-bookmark",
+            glyphMarginHoverMessage: { value: "Bookmark" },
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        })),
+      ),
+    );
     this.changed();
   }
 
@@ -209,7 +218,10 @@ export class Bookmarks {
     const restored = this.held.get(key);
     if (restored && restored.length > 0) {
       this.held.delete(key);
-      this.decorate(model, restored.map((mark) => mark.line));
+      this.decorate(
+        model,
+        restored.map((mark) => mark.line),
+      );
     }
 
     // An edit moves marks with their lines and changes what they say; the pane reads both.
@@ -222,7 +234,10 @@ export class Bookmarks {
     model.onWillDispose(() => {
       const marks = this.lines(model);
       if (marks.length > 0) {
-        this.held.set(key, marks.map((line) => ({ line, text: model.getLineContent(line) })));
+        this.held.set(
+          key,
+          marks.map((line) => ({ line, text: model.getLineContent(line) })),
+        );
       }
       this.ids.delete(key);
     });
@@ -260,12 +275,20 @@ export class Bookmarks {
         run: () => {
           const target = editor.getModel();
           const at = editor.getPosition()?.lineNumber;
-          if (!target || at === undefined || target.uri.scheme !== LIVE_SCHEME || target.getLanguageId() === "powerquery") {
+          if (
+            !target ||
+            at === undefined ||
+            target.uri.scheme !== LIVE_SCHEME ||
+            target.getLanguageId() === "powerquery"
+          ) {
             return;
           }
 
           const marks = this.lines(target);
-          this.decorate(target, marks.includes(at) ? marks.filter((line) => line !== at) : [...marks, at]);
+          this.decorate(
+            target,
+            marks.includes(at) ? marks.filter((line) => line !== at) : [...marks, at],
+          );
         },
       }),
       editor.addAction({
@@ -277,7 +300,11 @@ export class Bookmarks {
         precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
-          if (!target || target.uri.scheme !== LIVE_SCHEME || target.getLanguageId() === "powerquery") {
+          if (
+            !target ||
+            target.uri.scheme !== LIVE_SCHEME ||
+            target.getLanguageId() === "powerquery"
+          ) {
             return;
           }
 
@@ -298,13 +325,18 @@ export class Bookmarks {
         precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
-          if (!target || target.uri.scheme !== LIVE_SCHEME || target.getLanguageId() === "powerquery") {
+          if (
+            !target ||
+            target.uri.scheme !== LIVE_SCHEME ||
+            target.getLanguageId() === "powerquery"
+          ) {
             return;
           }
 
           const marks = this.lines(target);
           const at = editor.getPosition()?.lineNumber ?? 0;
-          const previous = [...marks].reverse().find((line) => line < at) ?? marks[marks.length - 1];
+          const previous =
+            [...marks].reverse().find((line) => line < at) ?? marks[marks.length - 1];
           if (previous !== undefined) {
             jump(previous);
           }
@@ -313,7 +345,9 @@ export class Bookmarks {
       editor.addAction({
         id: "xlide.bookmark.clearAll",
         label: "Clear All Bookmarks",
-        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyK,
+        ],
         contextMenuGroupId: Bookmarks.menuGroup,
         contextMenuOrder: 4,
         precondition: "editorLangId == vba",

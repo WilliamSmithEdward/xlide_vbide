@@ -26,7 +26,9 @@ await build({
   logLevel: "silent",
 });
 
-const { wheelStepper, TRAVEL_FOR_STEP, GESTURE_GAP_MS } = await import(pathToFileURL(compiled).href);
+const { wheelStepper, TRAVEL_FOR_STEP, GESTURE_GAP_MS } = await import(
+  pathToFileURL(compiled).href
+);
 
 const checks = [];
 function check(name, fn) {
@@ -35,7 +37,9 @@ function check(name, fn) {
 
 /** The steps a run of pixel deltas makes, each event `every` milliseconds after the last. */
 function stepsOf(deltas, { every = 8, mode = 0, stepper = wheelStepper(), from = 1000 } = {}) {
-  return deltas.map((deltaY, index) => stepper({ deltaY, deltaMode: mode, timeStamp: from + index * every }));
+  return deltas.map((deltaY, index) =>
+    stepper({ deltaY, deltaMode: mode, timeStamp: from + index * every }),
+  );
 }
 
 const sum = (steps) => steps.reduce((total, one) => total + one, 0);

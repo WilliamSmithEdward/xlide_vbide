@@ -102,7 +102,12 @@ export function prune<T>(node: TreeNode<T> | null): TreeNode<T> | null {
   }
 
   const total = sizes.reduce((sum, size) => sum + size, 0) || 1;
-  return { kind: "split", direction: node.direction, children, sizes: sizes.map((size) => size / total) };
+  return {
+    kind: "split",
+    direction: node.direction,
+    children,
+    sizes: sizes.map((size) => size / total),
+  };
 }
 
 /**
@@ -158,20 +163,33 @@ export function splitBeside<T>(
     });
 
     const total = sizes.reduce((sum, size) => sum + size, 0) || 1;
-    return { kind: "split", direction: node.direction, children: flattened, sizes: sizes.map((s) => s / total) };
+    return {
+      kind: "split",
+      direction: node.direction,
+      children: flattened,
+      sizes: sizes.map((s) => s / total),
+    };
   };
 
   return replace(root);
 }
 
 /** Put a separate group along an entire tree's edge, preserving existing groups and ratios. */
-export function splitAtEdge<T>(root: TreeNode<T>, side: SplitSide, newcomer: TreeGroup<T>): TreeSplit<T> {
+export function splitAtEdge<T>(
+  root: TreeNode<T>,
+  side: SplitSide,
+  newcomer: TreeGroup<T>,
+): TreeSplit<T> {
   const direction = side === "left" || side === "right" ? "row" : "column";
   const first = side === "left" || side === "top";
   const children = root.kind === "split" && root.direction === direction ? root.children : [root];
-  const sizes = root.kind === "split" && root.direction === direction ? root.sizes.map(size => size / 2) : [0.5];
+  const sizes =
+    root.kind === "split" && root.direction === direction
+      ? root.sizes.map((size) => size / 2)
+      : [0.5];
   return {
-    kind: "split", direction,
+    kind: "split",
+    direction,
     children: first ? [newcomer, ...children] : [...children, newcomer],
     sizes: first ? [0.5, ...sizes] : [...sizes, 0.5],
   };

@@ -17,7 +17,10 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const numRuns = Number(process.env.XLIDE_PROPERTY_RUNS ?? 100);
 // A failure prints its seed; XLIDE_PROPERTY_SEED replays that run.
-const seed = process.env.XLIDE_PROPERTY_SEED === undefined ? undefined : Number(process.env.XLIDE_PROPERTY_SEED);
+const seed =
+  process.env.XLIDE_PROPERTY_SEED === undefined
+    ? undefined
+    : Number(process.env.XLIDE_PROPERTY_SEED);
 
 const scratch = await mkdtemp(path.join(tmpdir(), "xlide-properties-"));
 const compiled = path.join(scratch, "properties.mjs");
@@ -32,23 +35,38 @@ await build({
   alias: {
     "xlide-spec": path.join(root, "vendor", "xlide-spec"),
     // monaco's package exports do not reach its Monarch modules, so they are named by path.
-    "monaco-monarch": path.join(root, "node_modules", "monaco-editor", "esm", "vs", "editor", "standalone", "common", "monarch"),
+    "monaco-monarch": path.join(
+      root,
+      "node_modules",
+      "monaco-editor",
+      "esm",
+      "vs",
+      "editor",
+      "standalone",
+      "common",
+      "monarch",
+    ),
   },
-  plugins: [{
-    name: "stub-monaco-api",
-    setup(on) {
-      on.onResolve({ filter: /^monaco-editor\/editor\/editor\.api\.js$/ }, (args) => ({ path: args.path, namespace: "stub" }));
-      on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
-        loader: "js",
-        contents: [
-          "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
-          "function stub() { return new Proxy(function () {}, handler); }",
-          "export const languages = stub(); export const editor = stub(); export const Range = stub();",
-          "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
-        ].join("\n"),
-      }));
+  plugins: [
+    {
+      name: "stub-monaco-api",
+      setup(on) {
+        on.onResolve({ filter: /^monaco-editor\/editor\/editor\.api\.js$/ }, (args) => ({
+          path: args.path,
+          namespace: "stub",
+        }));
+        on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+          loader: "js",
+          contents: [
+            "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
+            "function stub() { return new Proxy(function () {}, handler); }",
+            "export const languages = stub(); export const editor = stub(); export const Range = stub();",
+            "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
+          ].join("\n"),
+        }));
+      },
     },
-  }],
+  ],
 });
 
 const { properties } = await import(pathToFileURL(compiled).href);

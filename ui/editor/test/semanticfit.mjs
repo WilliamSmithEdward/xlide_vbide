@@ -39,7 +39,9 @@ const check = (name, got, want = true) => {
     console.log(`ok   ${name}`);
   } catch {
     failed++;
-    console.log(`FAIL ${name}\n       got  ${JSON.stringify(got)}\n       want ${JSON.stringify(want)}`);
+    console.log(
+      `FAIL ${name}\n       got  ${JSON.stringify(got)}\n       want ${JSON.stringify(want)}`,
+    );
   }
 };
 
@@ -80,11 +82,16 @@ const rangeOf = (word) => ({ start: offsetOf(word), end: offsetOf(word) + word.l
 
 // ---- what a correct set looks like ----------------------------------------------------------
 
-check("a set covering whole identifiers fits",
-  tokensFitTheText(text, [rangeOf("Worksheet"), rangeOf("ThisWorkbook"), rangeOf("InstallSheetButton")]));
+check(
+  "a set covering whole identifiers fits",
+  tokensFitTheText(text, [
+    rangeOf("Worksheet"),
+    rangeOf("ThisWorkbook"),
+    rangeOf("InstallSheetButton"),
+  ]),
+);
 
-check("a token against a dot on both sides fits",
-  tokensFitTheText(text, [rangeOf("Worksheets")]));
+check("a token against a dot on both sides fits", tokensFitTheText(text, [rangeOf("Worksheets")]));
 
 check("a token at the very start of a line fits", tokensFitTheText(text, [rangeOf("Option")]));
 
@@ -96,24 +103,35 @@ check("an empty set fits, having nothing to disagree with", tokensFitTheText(tex
 // ending inside it. Offsets like these are what a set analysed against a shorter text produces.
 
 const inside = offsetOf("Idempotent") + 5;
-check("a range starting inside a word is refused",
-  tokensFitTheText(text, [{ start: inside, end: inside + 6 }]), false);
+check(
+  "a range starting inside a word is refused",
+  tokensFitTheText(text, [{ start: inside, end: inside + 6 }]),
+  false,
+);
 
-check("a range ending inside a word is refused",
-  tokensFitTheText(text, [{ start: offsetOf("Idempotent"), end: offsetOf("Idempotent") + 5 }]), false);
+check(
+  "a range ending inside a word is refused",
+  tokensFitTheText(text, [{ start: offsetOf("Idempotent"), end: offsetOf("Idempotent") + 5 }]),
+  false,
+);
 
 // THE WHOLE SET GOES, not the offending token: the offsets all come from one analysis, so one
 // that cannot be right means none of them can be trusted.
-check("one bad range condemns the set it arrived in",
-  tokensFitTheText(text, [rangeOf("Worksheet"), { start: inside, end: inside + 6 }]), false);
+check(
+  "one bad range condemns the set it arrived in",
+  tokensFitTheText(text, [rangeOf("Worksheet"), { start: inside, end: inside + 6 }]),
+  false,
+);
 
 // ---- the shift that actually causes it ---------------------------------------------------------
 //
 // Every offset moved by the length of an edit above it - which is exactly what happens when the
 // analysis describes the text as it was before a line was typed into it.
 
-const shifted = [rangeOf("Worksheet"), rangeOf("ThisWorkbook"), rangeOf("Dim")]
-  .map((one) => ({ start: one.start + 3, end: one.end + 3 }));
+const shifted = [rangeOf("Worksheet"), rangeOf("ThisWorkbook"), rangeOf("Dim")].map((one) => ({
+  start: one.start + 3,
+  end: one.end + 3,
+}));
 check("a set shifted by an edit above it is refused", tokensFitTheText(text, shifted), false);
 
 // ---- and it samples rather than walking -------------------------------------------------------
@@ -131,8 +149,11 @@ for (let at = 0; at < 5000; at += 1) {
 // on a 64,802-line module.
 const oneRotten = [...many];
 oneRotten[1] = { start: inside, end: inside + 6 };
-check("a lone bad token between two samples is painted, which is the trade",
-  tokensFitTheText(text, oneRotten, 4), true);
+check(
+  "a lone bad token between two samples is painted, which is the trade",
+  tokensFitTheText(text, oneRotten, 4),
+  true,
+);
 
 // AND THE WORD HAS TO SIT MID-LINE FOR THIS TO SAY ANYTHING. A range that maps across a row is
 // skipped - a token is single-line by construction, so one that is not cannot be judged - which
@@ -143,8 +164,11 @@ const shiftedThroughout = [];
 for (let at = 0; at < 5000; at += 1) {
   shiftedThroughout.push({ start: midLine.start + 3, end: midLine.end + 3 });
 }
-check("but a set that is wrong throughout - which is what a stale analysis gives - is caught at once",
-  tokensFitTheText(text, shiftedThroughout, 4), false);
+check(
+  "but a set that is wrong throughout - which is what a stale analysis gives - is caught at once",
+  tokensFitTheText(text, shiftedThroughout, 4),
+  false,
+);
 
 await rm(scratch, { recursive: true, force: true });
 

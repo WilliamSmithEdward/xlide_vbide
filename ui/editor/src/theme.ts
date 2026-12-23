@@ -1,6 +1,12 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import {
-  CONTRAST_SYSTEM, PALETTES, contrastPalette, paletteById, paletteEditorColours, paletteEditorTheme, paletteVariables,
+  CONTRAST_SYSTEM,
+  PALETTES,
+  contrastPalette,
+  paletteById,
+  paletteEditorColours,
+  paletteEditorTheme,
+  paletteVariables,
 } from "./palettes.js";
 import {
   customThemeCssVariables,
@@ -236,9 +242,10 @@ export function effectiveTheme(
     return `xlide-custom-${customSlug}`;
   }
 
-  const palette = setting === CONTRAST_SYSTEM
-    ? contrastPalette(preferredTheme() === THEME_LIGHT)
-    : paletteById(setting);
+  const palette =
+    setting === CONTRAST_SYSTEM
+      ? contrastPalette(preferredTheme() === THEME_LIGHT)
+      : paletteById(setting);
   if (palette) {
     return paletteEditorTheme(palette);
   }
@@ -254,7 +261,11 @@ export function themeName(theme: XlideTheme): string {
   if (theme.startsWith("xlide-custom-")) {
     return `custom:${theme.slice("xlide-custom-".length)}`;
   }
-  return theme === THEME_LIGHT ? "light" : theme === THEME_DARK ? "dark" : theme.replace(/^xlide-/, "");
+  return theme === THEME_LIGHT
+    ? "light"
+    : theme === THEME_DARK
+      ? "dark"
+      : theme.replace(/^xlide-/, "");
 }
 
 /** Whether a theme is a light one: Light, a light colour theme, or a light-base custom theme. */
@@ -337,7 +348,11 @@ export function showTheme(
 
   const palette = paletteById(id);
   const name = themeIsLight(theme, customThemes) ? "light" : "dark";
-  if (root.dataset.theme === name && (root.dataset.palette ?? null) === (palette?.id ?? null) && lastCustomSignature === null) {
+  if (
+    root.dataset.theme === name &&
+    (root.dataset.palette ?? null) === (palette?.id ?? null) &&
+    lastCustomSignature === null
+  ) {
     return false;
   }
 

@@ -46,10 +46,7 @@ function assertSizesPartition(node, where = "root") {
     return;
   }
   const total = node.sizes.reduce((sum, size) => sum + size, 0);
-  assert.ok(
-    Math.abs(total - 1) < 1e-9,
-    `${where}: sizes sum to ${total}, not 1`,
-  );
+  assert.ok(Math.abs(total - 1) < 1e-9, `${where}: sizes sum to ${total}, not 1`);
   assert.equal(node.sizes.length, node.children.length, `${where}: a size per child`);
   node.children.forEach((child, index) => assertSizesPartition(child, `${where}/${index}`));
 }
@@ -68,11 +65,13 @@ check("a split emptied entirely becomes nothing", () => {
 });
 
 check("sizes are renormalised when a sibling leaves", () => {
-  const pruned = tree.prune(split("row", [
-    group("a"),
-    group("b"),
-    { kind: "group", tabs: [], active: "" },
-  ], [0.25, 0.25, 0.5]));
+  const pruned = tree.prune(
+    split(
+      "row",
+      [group("a"), group("b"), { kind: "group", tabs: [], active: "" }],
+      [0.25, 0.25, 0.5],
+    ),
+  );
 
   assert.equal(pruned.kind, "split");
   assertSizesPartition(pruned);
@@ -84,10 +83,11 @@ check("nested emptiness collapses all the way up", () => {
   const survivor = group("a");
   const empty = { kind: "group", tabs: [], active: "" };
   const pruned = tree.prune(
-    split("row", [
-      survivor,
-      split("column", [empty, split("row", [empty, empty], [0.5, 0.5])], [0.5, 0.5]),
-    ], [0.5, 0.5]),
+    split(
+      "row",
+      [survivor, split("column", [empty, split("row", [empty, empty], [0.5, 0.5])], [0.5, 0.5])],
+      [0.5, 0.5],
+    ),
   );
 
   assert.equal(pruned, survivor, "a whole dead branch leaves no trace");
@@ -174,10 +174,11 @@ check("a strip position lands before the first midpoint not yet crossed", () => 
 
 check("groups are found wherever they are nested", () => {
   const deep = group("needle");
-  const root = split("row", [
-    group("a"),
-    split("column", [group("b"), deep], [0.5, 0.5]),
-  ], [0.5, 0.5]);
+  const root = split(
+    "row",
+    [group("a"), split("column", [group("b"), deep], [0.5, 0.5])],
+    [0.5, 0.5],
+  );
 
   assert.equal(tree.groupHolding(root, "needle"), deep);
   assert.equal(tree.groupHolding(root, "absent"), null);
@@ -192,14 +193,22 @@ check("an editor-adjacent group preserves an existing dock's groups and ratios",
     const original = split(direction, [group("problems"), group("locals")], [0.7, 0.3]);
     const result = tree.splitAtEdge(original, side, group("immediate"));
     const first = side === "left" || side === "top";
-    assert.deepEqual(tree.allGroups(result).map(g => g.tabs[0]), first
-      ? ["immediate", "problems", "locals"] : ["problems", "locals", "immediate"]);
+    assert.deepEqual(
+      tree.allGroups(result).map((g) => g.tabs[0]),
+      first ? ["immediate", "problems", "locals"] : ["problems", "locals", "immediate"],
+    );
     assert.equal(result.children.length, 3);
     assertSizesPartition(result);
     const priorSizes = first ? result.sizes.slice(1) : result.sizes.slice(0, -1);
     assert.equal(priorSizes[0] / priorSizes[1], original.sizes[0] / original.sizes[1]);
     assert.deepEqual(original.sizes, [0.7, 0.3]);
-    assert.equal(tree.prune({ ...result, children: result.children.map(g => g.tabs.includes("immediate") ? group() : g) }).children.length, 2);
+    assert.equal(
+      tree.prune({
+        ...result,
+        children: result.children.map((g) => (g.tabs.includes("immediate") ? group() : g)),
+      }).children.length,
+      2,
+    );
   }
   const original = split("row", [group("problems"), group("locals")], [0.7, 0.3]);
   const result = tree.splitAtEdge(original, "top", group("immediate"));

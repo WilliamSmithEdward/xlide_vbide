@@ -265,7 +265,9 @@ function describeSymbol(sym: MLibrarySymbol): Record<string, unknown> {
           type: p.type,
           optional: p.optional,
           nullable: p.nullable,
-          ...(p.enumNamespace ? { enumNamespace: p.enumNamespace, enumValues: enumMembers ?? [] } : {}),
+          ...(p.enumNamespace
+            ? { enumNamespace: p.enumNamespace, enumValues: enumMembers ?? [] }
+            : {}),
         };
       }),
     };
@@ -287,7 +289,8 @@ export function pqCatalog(query: PqCatalogQuery = {}): Record<string, unknown> {
   const prefix = query.prefix?.trim() ?? "";
   const search = query.search?.trim() ?? "";
   const kind = query.kind?.trim().toLowerCase() ?? "";
-  const rawLimit = typeof query.limit === "number" && Number.isFinite(query.limit) ? query.limit : 80;
+  const rawLimit =
+    typeof query.limit === "number" && Number.isFinite(query.limit) ? query.limit : 80;
   const limit = Math.max(1, Math.min(1000, Math.floor(rawLimit)));
 
   if (name.length > 0) {
@@ -306,8 +309,9 @@ export function pqCatalog(query: PqCatalogQuery = {}): Record<string, unknown> {
       };
     }
 
-    const exact = catalog.byName.get(name)
-      ?? (catalog.byLowerName.has(name.toLowerCase())
+    const exact =
+      catalog.byName.get(name) ??
+      (catalog.byLowerName.has(name.toLowerCase())
         ? catalog.byName.get(catalog.byLowerName.get(name.toLowerCase())!)
         : undefined);
     if (exact) {
@@ -357,23 +361,45 @@ export function pqCatalog(query: PqCatalogQuery = {}): Record<string, unknown> {
       if (kind && sym.kind !== kind) continue;
       if (prefixLower && !sym.name.toLowerCase().startsWith(prefixLower)) continue;
       if (searchLower) {
-        const hay = sym.kind === "function"
-          ? `${sym.name} ${sym.category} ${sym.signature} ${sym.summary}`.toLowerCase()
-          : `${sym.name} ${sym.typeName} ${sym.summary}`.toLowerCase();
+        const hay =
+          sym.kind === "function"
+            ? `${sym.name} ${sym.category} ${sym.signature} ${sym.summary}`.toLowerCase()
+            : `${sym.name} ${sym.typeName} ${sym.summary}`.toLowerCase();
         if (!hay.includes(searchLower)) continue;
       }
       matches.push(
         sym.kind === "function"
-          ? { name: sym.name, kind: sym.kind, namespace: sym.namespace, signature: sym.signature, returnType: sym.returnType }
-          : { name: sym.name, kind: sym.kind, namespace: sym.namespace, typeName: sym.typeName, value: sym.value },
+          ? {
+              name: sym.name,
+              kind: sym.kind,
+              namespace: sym.namespace,
+              signature: sym.signature,
+              returnType: sym.returnType,
+            }
+          : {
+              name: sym.name,
+              kind: sym.kind,
+              namespace: sym.namespace,
+              typeName: sym.typeName,
+              value: sym.value,
+            },
       );
     }
 
     if (!nsLower && (!kind || kind === "intrinsic")) {
       for (const intr of M_INTRINSICS) {
         if (prefixLower && !intr.name.toLowerCase().startsWith(prefixLower)) continue;
-        if (searchLower && !`${intr.name} ${intr.signature} ${intr.summary}`.toLowerCase().includes(searchLower)) continue;
-        matches.push({ name: intr.name, kind: "intrinsic", signature: intr.signature, summary: intr.summary });
+        if (
+          searchLower &&
+          !`${intr.name} ${intr.signature} ${intr.summary}`.toLowerCase().includes(searchLower)
+        )
+          continue;
+        matches.push({
+          name: intr.name,
+          kind: "intrinsic",
+          signature: intr.signature,
+          summary: intr.summary,
+        });
       }
     }
 

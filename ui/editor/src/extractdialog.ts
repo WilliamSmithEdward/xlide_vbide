@@ -15,7 +15,9 @@ import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 /** What the dialog needs of the world: somewhere to send the name. */
-export type ExtractRequest = (name: string) => Promise<{ signature: string | null; refused: string | null }>;
+export type ExtractRequest = (
+  name: string,
+) => Promise<{ signature: string | null; refused: string | null }>;
 
 /** What a check can read and drive without a pointer. */
 export interface ExtractDialogProbe {
@@ -135,7 +137,10 @@ export function openExtractDialog(
     try {
       answer = await request(wanted);
     } catch {
-      answer = { signature: null, refused: "The extraction could not be sent, so nothing changed." };
+      answer = {
+        signature: null,
+        refused: "The extraction could not be sent, so nothing changed.",
+      };
     }
 
     // An answer for a dialog that has since been closed is nobody's: acting on it closed

@@ -34,11 +34,14 @@ interface ParsedAsLine {
 const DEFAULT_DECLARATION_COLUMN = 29;
 const DEFAULT_COLUMN_STEP = 4;
 
-const DECL_START_RE = /^([ \t]*)(?:(?:Private|Public|Global)\s+(?:Const|WithEvents)\s+|(?:Dim)\s+WithEvents\s+|(?:ReDim)\s+(?:Preserve\s+)?|(?:Dim|Private|Public|Global|Static|Const)\s+)/i;
-const NON_VAR_AFTER_VIS_RE = /^[ \t]*(?:Private|Public|Global|Friend|Static)\s+(?:Static\s+)?(?:Sub|Function|Property|Type|Enum|Declare|Event)\b/i;
+const DECL_START_RE =
+  /^([ \t]*)(?:(?:Private|Public|Global)\s+(?:Const|WithEvents)\s+|(?:Dim)\s+WithEvents\s+|(?:ReDim)\s+(?:Preserve\s+)?|(?:Dim|Private|Public|Global|Static|Const)\s+)/i;
+const NON_VAR_AFTER_VIS_RE =
+  /^[ \t]*(?:Private|Public|Global|Friend|Static)\s+(?:Static\s+)?(?:Sub|Function|Property|Type|Enum|Declare|Event)\b/i;
 const TYPE_START_RE = /^[ \t]*(?:(?:Private|Public)\s+)?Type\s+[A-Za-z_]/i;
 const TYPE_END_RE = /^[ \t]*End\s+Type\b/i;
-const PROC_HEADER_RE = /^[ \t]*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(?:Declare\s+(?:PtrSafe\s+)?)?(?:Sub|Function|Property\s+(?:Get|Let|Set)|Event)\s+[A-Za-z_]/i;
+const PROC_HEADER_RE =
+  /^[ \t]*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(?:Declare\s+(?:PtrSafe\s+)?)?(?:Sub|Function|Property\s+(?:Get|Let|Set)|Event)\s+[A-Za-z_]/i;
 
 function visualWidth(text: string): number {
   return visualColumnAt(text, text.length + 1) - 1;
@@ -180,7 +183,14 @@ function parseAsLine(line: string, scanStart: number, forParam: boolean): Parsed
     if ((ch === "A" || ch === "a") && (line[i + 1] === "s" || line[i + 1] === "S")) {
       const prev = line[i - 1];
       const next = line[i + 2];
-      if (!isWordChar(prev) && !isWordChar(next) && prev !== undefined && /\s/.test(prev) && next !== undefined && /\s/.test(next)) {
+      if (
+        !isWordChar(prev) &&
+        !isWordChar(next) &&
+        prev !== undefined &&
+        /\s/.test(prev) &&
+        next !== undefined &&
+        /\s/.test(next)
+      ) {
         if (asIndex !== -1) {
           // Second `As` on the same line (e.g., two parameters on one line).
           return null;
@@ -314,14 +324,19 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
       const parsedFirst = parseAsLine(line, 0, false);
       if (parsedFirst) {
         const blockIndent = leadingIndentOf(line);
-        const block: { lineIdx: number; parsed: ParsedAsLine }[] = [{ lineIdx: i, parsed: parsedFirst }];
+        const block: { lineIdx: number; parsed: ParsedAsLine }[] = [
+          { lineIdx: i, parsed: parsedFirst },
+        ];
         let j = i + 1;
         while (j < lines.length) {
           const nextLine = lines[j]!;
           if (inTypeBlock && TYPE_END_RE.test(nextLine)) {
             break;
           }
-          if (!isDeclarationLine(nextLine, inTypeBlock) || leadingIndentOf(nextLine) !== blockIndent) {
+          if (
+            !isDeclarationLine(nextLine, inTypeBlock) ||
+            leadingIndentOf(nextLine) !== blockIndent
+          ) {
             break;
           }
           const parsedNext = parseAsLine(nextLine, 0, false);

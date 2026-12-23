@@ -82,7 +82,16 @@ export interface UiSnapshot {
   properties: {
     component: string;
     kind: string;
-    rows: { name: string; value: string; writable: boolean; boolean: boolean; options?: string[] | null; swatch?: string | null; picture?: boolean; previewBytes?: number }[];
+    rows: {
+      name: string;
+      value: string;
+      writable: boolean;
+      boolean: boolean;
+      options?: string[] | null;
+      swatch?: string | null;
+      picture?: boolean;
+      previewBytes?: number;
+    }[];
   };
   /**
    * What the status line is saying right now, empty when it is saying nothing.
@@ -183,7 +192,13 @@ export interface UiSnapshot {
   /** The Source Control pane's state, or null before one has been built. */
   scm: ReturnType<ScmPaneProbe["state"]> | null;
   /** The blame layer for the model on screen: on, how many lines carry a hint, how many do not. */
-  blame: { on: boolean; lines: number; uncommitted: number; painted: number; refused: string | null };
+  blame: {
+    on: boolean;
+    lines: number;
+    uncommitted: number;
+    painted: number;
+    refused: string | null;
+  };
   /**
    * The lenses above procedures in the editor on screen. `planned` is every lens the module
    * should carry, with what each says once the editor has asked (null until its lens has been
@@ -296,11 +311,25 @@ export interface DevSurfaceParts {
   explorer: Explorer;
   bridge: EditorBridge;
   /** The Problems pane's fixes for a finding, as its right-click lists them; null when the page holds no text for the module. */
-  problemFixes(module: string, project: string | null, line: number, column: number): Promise<{ title: string; run: () => void }[] | null>;
+  problemFixes(
+    module: string,
+    project: string | null,
+    line: number,
+    column: number,
+  ): Promise<{ title: string; run: () => void }[] | null>;
   /** The designer tabs, for driving the markup-apply path a Ctrl+S takes. */
   designer: {
-    viewFor(module: string, project: string | null): {
-      applyDocument(markup: string): Promise<{ ok: boolean; added: string[]; removed: string[]; set: number; refused?: string | null }>;
+    viewFor(
+      module: string,
+      project: string | null,
+    ): {
+      applyDocument(markup: string): Promise<{
+        ok: boolean;
+        added: string[];
+        removed: string[];
+        set: number;
+        refused?: string | null;
+      }>;
       markupText(): string;
       markupCaret(line: number): string;
       setDocument(markup: string): void;
@@ -324,12 +353,21 @@ export interface DevSurfaceParts {
       /** Whether a Properties row about this target and property is one this document can
        * carry: the form or a control it holds, and an attribute the dialect can spell. */
       spells(target: string, property: string): boolean;
-      completions(line: number, column: number): {
-        label: string; detail: string | null; documentation: string | null; insert: string;
+      completions(
+        line: number,
+        column: number,
+      ): {
+        label: string;
+        detail: string | null;
+        documentation: string | null;
+        insert: string;
         replaces: { from: number; to: number };
       }[];
       hover(line: number, column: number): string[];
-      headerHint(line: number, column: number): { label: string; active: number; parameter: string } | null;
+      headerHint(
+        line: number,
+        column: number,
+      ): { label: string; active: number; parameter: string } | null;
       select(name: string, extend?: boolean): void;
       marqueeOver(left: number, top: number, right: number, bottom: number): string;
       arrange(how: string): string;
@@ -382,7 +420,14 @@ export interface DevSurfaceParts {
     selectAllMatches(): boolean;
   };
   bookmarks: { marksOn(model: monaco.editor.ITextModel): number[] };
-  bookmarksPane: { rows(): BookmarkRow[]; state(): BookmarksPaneState; showFile(file: string | null): boolean; goTo(i: number): boolean; removeAt(i: number): boolean; clearAll(): void };
+  bookmarksPane: {
+    rows(): BookmarkRow[];
+    state(): BookmarksPaneState;
+    showFile(file: string | null): boolean;
+    goTo(i: number): boolean;
+    removeAt(i: number): boolean;
+    clearAll(): void;
+  };
   tagsPane: {
     rows(): CodeTagItem[];
     state(): TagsPaneState;
@@ -402,17 +447,33 @@ export interface DevSurfaceParts {
     applyTab(project: string, queryName: string): Promise<boolean>;
     refreshList(): Promise<void>;
     preview?(project: string, queryName: string, opts?: Record<string, unknown>): Promise<unknown>;
-    load?(project: string, queryName: string, payload: { target: "connectionOnly" | "worksheet" | "dataModel" | "worksheetAndModel"; sheet?: string; cell?: string }): Promise<unknown>;
+    load?(
+      project: string,
+      queryName: string,
+      payload: {
+        target: "connectionOnly" | "worksheet" | "dataModel" | "worksheetAndModel";
+        sheet?: string;
+        cell?: string;
+      },
+    ): Promise<unknown>;
   };
   blame: {
     blameOn(model: monaco.editor.ITextModel): {
-      on: boolean; lines: number; uncommitted: number; painted: number; refused: string | null;
+      on: boolean;
+      lines: number;
+      uncommitted: number;
+      painted: number;
+      refused: string | null;
     };
   };
   lenses: {
     readingOf(editor: monaco.editor.ICodeEditor): LensReading[];
     drawnIn(editor: monaco.editor.ICodeEditor): LensDrawn[];
-    press(editor: monaco.editor.ICodeEditor, line: number, title: string): { did: boolean; detail: string };
+    press(
+      editor: monaco.editor.ICodeEditor,
+      line: number,
+      title: string,
+    ): { did: boolean; detail: string };
     countsAsked(): number;
   };
   vim: { state(): VimModeState };
@@ -443,7 +504,10 @@ export interface DevSurfaceParts {
    * and its peek were gated off in favour of its own list. So the honest mirror is the function
    * the menu entry calls, which is this one.
    */
-  referencesAt(position: { line: number; column: number }): Promise<{ word: string; found: unknown[] } | null>;
+  referencesAt(position: {
+    line: number;
+    column: number;
+  }): Promise<{ word: string; found: unknown[] } | null>;
   /**
    * Opens the references DIALOG at a position - the same one Shift+F12 opens, through the same
    * lookup referencesAt uses. Answers whether a dialog was opened. The dialog's rendering is the
@@ -481,7 +545,21 @@ export interface DevSurfaceParts {
    * the "(Name)" row - and until 2026-08-11 nothing in the api could drive it, read it, or even
    * name it. It was the only user-visible surface with no presence in either direction.
    */
-  properties(): { component: string; kind: string; round: number; rows: { name: string; value: string; writable: boolean; boolean: boolean; options?: string[] | null; swatch?: string | null; picture?: boolean; preview?: string }[] };
+  properties(): {
+    component: string;
+    kind: string;
+    round: number;
+    rows: {
+      name: string;
+      value: string;
+      writable: boolean;
+      boolean: boolean;
+      options?: string[] | null;
+      swatch?: string | null;
+      picture?: boolean;
+      preview?: string;
+    }[];
+  };
   editProperty(name: string, value: string): boolean;
   /**
    * Changes one setting THROUGH THE PAGE, the way the dialog's own controls do.
@@ -512,7 +590,7 @@ export interface DevSurfaceParts {
 /** A token that never cancels: these calls are asked for deliberately and answered in full. */
 const NO_CANCEL = {
   isCancellationRequested: false,
-  onCancellationRequested: () => ({ dispose: () => { } }),
+  onCancellationRequested: () => ({ dispose: () => {} }),
 } as never;
 
 /** The trigger context monaco fills in. Nothing in these providers reads it. */
@@ -522,9 +600,10 @@ function dialogsUp(): DialogSnapshot[] {
   return [...document.querySelectorAll('[aria-modal="true"]')].map((element) => {
     // The card carries the modal marking; the backdrop is what holds it and what a close removes.
     const root = element.closest("[id]") ?? element;
-    const label = element.getAttribute("aria-label")
-      ?? element.querySelector("[id$='-title']")?.textContent
-      ?? root.id;
+    const label =
+      element.getAttribute("aria-label") ??
+      element.querySelector("[id$='-title']")?.textContent ??
+      root.id;
 
     return { id: root.id || element.id, title: (label ?? "").trim() };
   });
@@ -573,8 +652,9 @@ export const reportSemanticMisfits = (read: () => number): void => {
 function watchLongTasks(): void {
   // Not every engine ships either type, and a PerformanceObserver constructed with an
   // unsupported one THROWS rather than observing nothing. Nothing here may take the page down.
-  const supported = (PerformanceObserver.supportedEntryTypes ?? [])
-    .filter((type) => type === "longtask" || type === "long-animation-frame");
+  const supported = (PerformanceObserver.supportedEntryTypes ?? []).filter(
+    (type) => type === "longtask" || type === "long-animation-frame",
+  );
 
   if (supported.length === 0) {
     return;
@@ -679,7 +759,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     const until = Date.now() + 4000;
     while (Date.now() < until) {
       const dialog = extractDialogProbe();
-      if (dialog) { return dialog; }
+      if (dialog) {
+        return dialog;
+      }
 
       await new Promise((settle) => setTimeout(settle, 20));
     }
@@ -695,11 +777,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
    * columns. Null when nothing is open.
    */
   /** A position as monaco wants it, with the model it belongs to. Null when nothing is open. */
-  const positionFrom = (args: Record<string, unknown>):
-    { model: monaco.editor.ITextModel; position: monaco.Position } | null => {
+  const positionFrom = (
+    args: Record<string, unknown>,
+  ): { model: monaco.editor.ITextModel; position: monaco.Position } | null => {
     const model = workspace.activeEditor().getModel();
     const offset = offsetFrom(args);
-    if (!model || offset === null) { return null; }
+    if (!model || offset === null) {
+      return null;
+    }
 
     const at = model.getPositionAt(offset);
     return { model, position: new monacoApi.Position(at.lineNumber, at.column) };
@@ -707,7 +792,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
   const offsetFrom = (args: Record<string, unknown>): number | null => {
     const model = workspace.activeEditor().getModel();
-    if (!model) { return null; }
+    if (!model) {
+      return null;
+    }
 
     if (args.word !== undefined) {
       // CASE-INSENSITIVE, because VBA is: the language does not distinguish `total` from `Total`,
@@ -725,10 +812,17 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       // - which is what every answer built on this offset is then keyed to.
       const wanted = String(args.word);
       const [found] = model.findMatches(
-        wanted, false, false, false,
+        wanted,
+        false,
+        false,
+        false,
         workspace.activeEditor().getOption(monacoApi.editor.EditorOption.wordSeparators),
-        false, 1);
-      if (!found) { return null; }
+        false,
+        1,
+      );
+      if (!found) {
+        return null;
+      }
 
       // The middle of the word, so a provider keyed on "inside an identifier" is satisfied.
       return model.getOffsetAt(found.range.getStartPosition()) + Math.floor(wanted.length / 2);
@@ -736,7 +830,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     const line = Number(args.line ?? 0);
     const column = Number(args.column ?? 1);
-    if (!Number.isFinite(line) || line < 1) { return null; }
+    if (!Number.isFinite(line) || line < 1) {
+      return null;
+    }
 
     return model.getOffsetAt({ lineNumber: line, column });
   };
@@ -760,9 +856,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       hasFocus: editor.hasTextFocus(),
       line: position?.lineNumber ?? 0,
       column: position?.column ?? 0,
-      host: hostModel && hostPosition
-        ? { model: hostModel.uri.toString(), line: hostPosition.lineNumber, column: hostPosition.column }
-        : null,
+      host:
+        hostModel && hostPosition
+          ? {
+              model: hostModel.uri.toString(),
+              line: hostPosition.lineNumber,
+              column: hostPosition.column,
+            }
+          : null,
     };
   };
 
@@ -783,10 +884,15 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     const word = model?.getWordAtPosition(where) ?? null;
 
     const markers = model
-      ? monacoApi.editor.getModelMarkers({ resource: model.uri })
-          .filter((marker) =>
-            marker.startLineNumber <= where.lineNumber && marker.endLineNumber >= where.lineNumber
-            && marker.startColumn <= where.column && marker.endColumn >= where.column)
+      ? monacoApi.editor
+          .getModelMarkers({ resource: model.uri })
+          .filter(
+            (marker) =>
+              marker.startLineNumber <= where.lineNumber &&
+              marker.endLineNumber >= where.lineNumber &&
+              marker.startColumn <= where.column &&
+              marker.endColumn >= where.column,
+          )
       : [];
 
     const severityName: Record<number, string> = { 1: "hint", 2: "info", 4: "warning", 8: "error" };
@@ -811,8 +917,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     // `top: 386px` - 8px of padding plus 21 lines of 18 - which is what getTopForLineNumber
     // answers for it at any scroll position, and subtracting getScrollTop() matched nothing.
     const lineTop = editor.getTopForLineNumber(where.lineNumber);
-    const lineNode = [...(editor.getDomNode()?.querySelectorAll(".view-line") ?? [])]
-      .find((node) => Math.abs(parseInt((node as HTMLElement).style.top, 10) - lineTop) < 1);
+    const lineNode = [...(editor.getDomNode()?.querySelectorAll(".view-line") ?? [])].find(
+      (node) => Math.abs(parseInt((node as HTMLElement).style.top, 10) - lineTop) < 1,
+    );
 
     if (lineNode) {
       let seen = 0;
@@ -860,13 +967,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
    * check is that a row HAS a picture and that it changed, which `previewBytes` answers in eight
    * characters. The pixels are proved where pixels belong: against the running form's photograph.
    */
-  const withoutPictureBytes = (shown: ReturnType<typeof parts.properties>): ReturnType<typeof parts.properties> => ({
+  const withoutPictureBytes = (
+    shown: ReturnType<typeof parts.properties>,
+  ): ReturnType<typeof parts.properties> => ({
     ...shown,
     // `preview` arrives NULL rather than absent from the host's record, so the test is for
     // either: reading `.length` off the null took the whole snapshot down with it, which is a
     // failure every suite sees at once because every wait reads a snapshot.
-    rows: shown.rows.map(({ preview, ...row }) => (
-      preview ? { ...row, previewBytes: preview.length } : row)),
+    rows: shown.rows.map(({ preview, ...row }) =>
+      preview ? { ...row, previewBytes: preview.length } : row,
+    ),
   });
 
   const state = (at?: { lineNumber: number; column: number }): UiSnapshot => ({
@@ -889,7 +999,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     scm: scmPaneProbe()?.state() ?? null,
     blame: (() => {
       const model = workspace.activeEditor().getModel();
-      return model ? parts.blame.blameOn(model) : { on: false, lines: 0, uncommitted: 0, painted: 0, refused: null };
+      return model
+        ? parts.blame.blameOn(model)
+        : { on: false, lines: 0, uncommitted: 0, painted: 0, refused: null };
     })(),
     lenses: (() => {
       const editor = workspace.activeEditor();
@@ -936,12 +1048,11 @@ export function installDevSurface(parts: DevSurfaceParts): void {
   const sendKey = (args: Record<string, unknown>): ActResult => {
     const code = String(args.code ?? "");
     if (!code) {
-      return { did: false, detail: "no code given; pass code: \"KeyW\"" };
+      return { did: false, detail: 'no code given; pass code: "KeyW"' };
     }
 
-    const target = args.target === "document"
-      ? document
-      : (document.activeElement ?? document.body);
+    const target =
+      args.target === "document" ? document : (document.activeElement ?? document.body);
 
     const event = new KeyboardEvent("keydown", {
       code,
@@ -956,8 +1067,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     const delivered = target.dispatchEvent(event);
     return {
       did: true,
-      detail: `${code} sent to ${target === document ? "document" : "the focused element"}`
-        + (delivered ? "" : ", and something handled it"),
+      detail:
+        `${code} sent to ${target === document ? "document" : "the focused element"}` +
+        (delivered ? "" : ", and something handled it"),
     };
   };
 
@@ -973,11 +1085,12 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const flushed = await designer.saveDirty();
       return {
         did: flushed.refused.length === 0,
-        detail: flushed.refused.length > 0
-          ? `refused: ${flushed.refused.join("; ")}`
-          : flushed.saved.length === 0
-            ? "nothing was dirty"
-            : `saved ${flushed.saved.join(", ")}`,
+        detail:
+          flushed.refused.length > 0
+            ? `refused: ${flushed.refused.join("; ")}`
+            : flushed.saved.length === 0
+              ? "nothing was dirty"
+              : `saved ${flushed.saved.join(", ")}`,
         data: flushed,
       };
     },
@@ -999,7 +1112,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         did: outcome.ok,
         detail: outcome.ok
           ? `+${outcome.added.length} -${outcome.removed.length} set ${outcome.set}`
-          : outcome.refused ?? "refused",
+          : (outcome.refused ?? "refused"),
         data: outcome,
       };
     },
@@ -1043,9 +1156,13 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const items = view.completions(Number(args.line ?? 1), Number(args.column ?? 1));
       return {
         did: true,
-        detail: items.length === 0
-          ? "nothing is offered here"
-          : `${items.length} suggestion(s): ${items.slice(0, 6).map((item) => item.label).join(", ")}`,
+        detail:
+          items.length === 0
+            ? "nothing is offered here"
+            : `${items.length} suggestion(s): ${items
+                .slice(0, 6)
+                .map((item) => item.label)
+                .join(", ")}`,
         data: items,
       };
     },
@@ -1156,7 +1273,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         did: true,
         detail: extend
           ? `the selection is ${view.canvasSnapshot().group.join(", ") || "empty"}`
-          : name === "" ? "the form is selected" : `${name} is selected`,
+          : name === ""
+            ? "the form is selected"
+            : `${name} is selected`,
       };
     },
 
@@ -1176,9 +1295,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `no designer tab is open for ${module}` };
       }
 
-      const corners = ["left", "top", "right", "bottom"].map((one) => Number(args[one] ?? Number.NaN));
+      const corners = ["left", "top", "right", "bottom"].map((one) =>
+        Number(args[one] ?? Number.NaN),
+      );
       if (corners.some((one) => !Number.isFinite(one))) {
-        return { did: false, detail: "designerMarquee takes left, top, right and bottom in points" };
+        return {
+          did: false,
+          detail: "designerMarquee takes left, top, right and bottom in points",
+        };
       }
 
       const [left, top, right, bottom] = corners as [number, number, number, number];
@@ -1313,9 +1437,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }
 
       const asked = String(args.to);
-      const outcome = asked.toLowerCase() === "fit"
-        ? view.setZoom("fit")
-        : view.setZoom(Number(asked) / 100);
+      const outcome =
+        asked.toLowerCase() === "fit" ? view.setZoom("fit") : view.setZoom(Number(asked) / 100);
       return { did: outcome.startsWith("zoom"), detail: outcome };
     },
 
@@ -1339,10 +1462,15 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }
 
       const front = args.front === true || args.front === "1" || args.front === "true";
-      const control = typeof args.control === "string" && args.control.length > 0 ? args.control : null;
-      const outcome = control === null
-        ? view.zorder(view.canvasSnapshot().group.filter((one) => one !== ""), front)
-        : view.zorder([control], front);
+      const control =
+        typeof args.control === "string" && args.control.length > 0 ? args.control : null;
+      const outcome =
+        control === null
+          ? view.zorder(
+              view.canvasSnapshot().group.filter((one) => one !== ""),
+              front,
+            )
+          : view.zorder([control], front);
       return { did: !outcome.startsWith("nothing"), detail: outcome };
     },
 
@@ -1400,8 +1528,11 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
       // Disabled items are SAID to be disabled: this menu greys Delete Page for a MultiPage
       // with no pages, and a row that could not tell the two apart would pass either way.
-      const labels = [...document.querySelectorAll<HTMLElement>(".menu-dropdown .menu-item")]
-        .map((one) => (one.textContent ?? "").trim() + (one.classList.contains("disabled") ? " (disabled)" : ""));
+      const labels = [...document.querySelectorAll<HTMLElement>(".menu-dropdown .menu-item")].map(
+        (one) =>
+          (one.textContent ?? "").trim() +
+          (one.classList.contains("disabled") ? " (disabled)" : ""),
+      );
       return labels.length > 0
         ? { did: true, detail: labels.join(" | ") }
         : { did: false, detail: `${outcome} and no menu opened` };
@@ -1446,7 +1577,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const module = typeof args.module === "string" ? args.module : null;
       const edge = typeof args.edge === "string" ? args.edge : null;
       if (!module || !edge) {
-        return { did: false, detail: "designerResize takes module and edge (nw, n, ne, e, se, s, sw, w)" };
+        return {
+          did: false,
+          detail: "designerResize takes module and edge (nw, n, ne, e, se, s, sw, w)",
+        };
       }
 
       const view = designer.viewFor(module, typeof args.project === "string" ? args.project : null);
@@ -1462,7 +1596,12 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
       const heldOnEdge = args.alt === true || args.alt === "1" || args.alt === "true";
       const outcome = view.resizeControl(
-        typeof args.control === "string" ? args.control : "", edge, dx, dy, heldOnEdge);
+        typeof args.control === "string" ? args.control : "",
+        edge,
+        dx,
+        dy,
+        heldOnEdge,
+      );
       return {
         did: outcome.startsWith("resized"),
         detail: `${outcome} by ${dx},${dy}pt on ${edge}${heldOnEdge ? " with alt held" : ""}`,
@@ -1513,7 +1652,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const module = typeof args.module === "string" ? args.module : null;
       const how = String(args.how ?? "").toLowerCase();
       if (!module || !["copy", "cut", "paste", "duplicate"].includes(how)) {
-        return { did: false, detail: 'designerClipboard takes module and how: copy|cut|paste|duplicate' };
+        return {
+          did: false,
+          detail: "designerClipboard takes module and how: copy|cut|paste|duplicate",
+        };
       }
 
       const view = designer.viewFor(module, typeof args.project === "string" ? args.project : null);
@@ -1521,11 +1663,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `no designer tab is open for ${module}` };
       }
 
-      const said = how === "copy"
-        ? view.copySelection()
-        : how === "cut"
-          ? view.cutSelection()
-          : how === "paste" ? view.pasteClipboard() : view.duplicateSelection();
+      const said =
+        how === "copy"
+          ? view.copySelection()
+          : how === "cut"
+            ? view.cutSelection()
+            : how === "paste"
+              ? view.pasteClipboard()
+              : view.duplicateSelection();
 
       return { did: /^(copied|cut|pasted)/.test(said), detail: said };
     },
@@ -1559,7 +1704,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `no designer tab is open for ${module}` };
       }
 
-      const control = typeof args.control === "string" && args.control.length > 0 ? args.control : null;
+      const control =
+        typeof args.control === "string" && args.control.length > 0 ? args.control : null;
       view.requestEventStub(control);
       return { did: true, detail: `the ${control ?? "form"} stub was requested` };
     },
@@ -1623,10 +1769,17 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       // The FACE too, as landed() compares it: a past-version tab or a designer tab beside its
       // module's code tab leaves the strip while a name-and-project check still finds the
       // code tab, and the close was reported as never answered (found in review, 2026-09-08).
-      const held = () => workspace.snapshot().groups
-        .some((group) => group.tabs.some((tab) =>
-          tab.module === before.module && tab.project === before.project
-          && (tab.face ?? undefined) === (before.face ?? undefined)));
+      const held = () =>
+        workspace
+          .snapshot()
+          .groups.some((group) =>
+            group.tabs.some(
+              (tab) =>
+                tab.module === before.module &&
+                tab.project === before.project &&
+                (tab.face ?? undefined) === (before.face ?? undefined),
+            ),
+          );
 
       return (async () => {
         const deadline = Date.now() + 2000;
@@ -1653,7 +1806,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           }
         }
 
-        return { did: false, detail: `close of ${before.module} was asked for and nothing came back` };
+        return {
+          did: false,
+          detail: `close of ${before.module} was asked for and nothing came back`,
+        };
       })();
     },
 
@@ -1670,8 +1826,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `answer must be save, discard or cancel; got ${answer}` };
       }
 
-      const button = [...document.querySelectorAll("#close-confirm-buttons button")]
-        .find((one) => (one.textContent ?? "").trim() === wanted) as HTMLButtonElement | undefined;
+      const button = [...document.querySelectorAll("#close-confirm-buttons button")].find(
+        (one) => (one.textContent ?? "").trim() === wanted,
+      ) as HTMLButtonElement | undefined;
 
       if (!button) {
         return { did: false, detail: "no unsaved-changes box is up" };
@@ -1706,9 +1863,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     activate: (args) => {
       const module = String(args.module ?? "");
-      const project = args.project === undefined || args.project === null
-        ? null
-        : String(args.project);
+      const project =
+        args.project === undefined || args.project === null ? null : String(args.project);
       if (!module) {
         return { did: false, detail: "no module given" };
       }
@@ -1719,9 +1875,12 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       // code tab.
       const wantedFace = knownFace(typeof args.face === "string" ? args.face : undefined);
       const open = workspace.snapshot().groups.flatMap((group) => group.tabs);
-      const matches = open.filter((tab) => tab.module.toLowerCase() === wantedModule
-        && (project === null || namesTheSameProject(tab.project, project))
-        && (tab.face ?? undefined) === wantedFace);
+      const matches = open.filter(
+        (tab) =>
+          tab.module.toLowerCase() === wantedModule &&
+          (project === null || namesTheSameProject(tab.project, project)) &&
+          (tab.face ?? undefined) === wantedFace,
+      );
 
       if (matches.length === 0) {
         // SAY WHICH HALF MISSED. Listing every open tab after "no tab answers to Massive" names
@@ -1737,7 +1896,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         }
 
         if (byName.length > 0 && wantedFace !== undefined) {
-          const faceLabel = wantedFace === "pq" ? "Power Query" : wantedFace === "design" ? "designer" : wantedFace;
+          const faceLabel =
+            wantedFace === "pq" ? "Power Query" : wantedFace === "design" ? "designer" : wantedFace;
           return { did: false, detail: `${module} is open, but no ${faceLabel} tab for it is` };
         }
 
@@ -1784,10 +1944,12 @@ export function installDevSurface(parts: DevSurfaceParts): void {
        */
       const landed = () => {
         const active = workspace.activeDocument();
-        return active !== null
-          && active.module.toLowerCase() === picked.module.toLowerCase()
-          && (active.project ?? "").toLowerCase() === (picked.project ?? "").toLowerCase()
-          && (active.face ?? undefined) === (picked.face ?? undefined);
+        return (
+          active !== null &&
+          active.module.toLowerCase() === picked.module.toLowerCase() &&
+          (active.project ?? "").toLowerCase() === (picked.project ?? "").toLowerCase() &&
+          (active.face ?? undefined) === (picked.face ?? undefined)
+        );
       };
 
       return (async () => {
@@ -1800,7 +1962,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         }
 
         const active = workspace.activeDocument();
-        return { did: false, detail: `asked for ${module}; the page is showing ${active?.module ?? "nothing"}` };
+        return {
+          did: false,
+          detail: `asked for ${module}; the page is showing ${active?.module ?? "nothing"}`,
+        };
       })();
     },
 
@@ -1819,7 +1984,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const after = workspace.groupCount();
       return after > before
         ? { did: true, detail: `split ${direction}, ${after} groups now` }
-        : { did: false, detail: `could not split ${direction} (need at least 2 tabs in the active group)` };
+        : {
+            did: false,
+            detail: `could not split ${direction} (need at least 2 tabs in the active group)`,
+          };
     },
 
     /** Closes an empty group a saved arrangement brought back: the close control on its strip. */
@@ -1860,7 +2028,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `view must be tree or folders, not "${view}"` };
       }
       return parts.changeSetting("explorerView", view)
-        ? { did: true, detail: `asked for the ${view} layout; ui.explorer.view says when it landed` }
+        ? {
+            did: true,
+            detail: `asked for the ${view} layout; ui.explorer.view says when it landed`,
+          }
         : { did: false, detail: "explorerView is not a setting this page knows" };
     },
 
@@ -1896,9 +2067,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       if (args.object === undefined) {
         return { did: true, detail: "the lists as they stand", data: bar.snapshot() };
       }
-      const picked = bar.pick(String(args.object), args.procedure === undefined ? undefined : String(args.procedure));
+      const picked = bar.pick(
+        String(args.object),
+        args.procedure === undefined ? undefined : String(args.procedure),
+      );
       return picked
-        ? { did: true, detail: `picked ${String(args.object)}${args.procedure === undefined ? "" : ` / ${String(args.procedure)}`}`, data: bar.snapshot() }
+        ? {
+            did: true,
+            detail: `picked ${String(args.object)}${args.procedure === undefined ? "" : ` / ${String(args.procedure)}`}`,
+            data: bar.snapshot(),
+          }
         : { did: false, detail: "no such entry in the lists", data: bar.snapshot() };
     },
 
@@ -1940,31 +2118,38 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }
 
       const row = module
-        ? [...document.querySelectorAll<HTMLElement>("[data-component]")].find((one) =>
-          same(one.dataset.component, module) && (!project || same(one.dataset.inProject, project)))
+        ? [...document.querySelectorAll<HTMLElement>("[data-component]")].find(
+            (one) =>
+              same(one.dataset.component, module) &&
+              (!project || same(one.dataset.inProject, project)),
+          )
         : [...document.querySelectorAll<HTMLElement>("[data-project]")].find((one) =>
-          same(one.dataset.project, project));
+            same(one.dataset.project, project),
+          );
 
       if (!row) {
         return {
           did: false,
           detail: module
-            ? `the tree has no row for ${module}${project ? ` in ${project}` : ""}`
-              + " (an unexpanded project has no rows)"
+            ? `the tree has no row for ${module}${project ? ` in ${project}` : ""}` +
+              " (an unexpanded project has no rows)"
             : `the tree has no row for the project ${project}`,
         };
       }
 
       const box = row.getBoundingClientRect();
-      row.dispatchEvent(new MouseEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: Math.round(box.left + 8),
-        clientY: Math.round(box.top + box.height / 2),
-      }));
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: Math.round(box.left + 8),
+          clientY: Math.round(box.top + box.height / 2),
+        }),
+      );
 
-      const labels = [...document.querySelectorAll(".menu-dropdown .menu-item")]
-        .map((one) => (one.textContent ?? "").trim());
+      const labels = [...document.querySelectorAll(".menu-dropdown .menu-item")].map((one) =>
+        (one.textContent ?? "").trim(),
+      );
 
       return labels.length > 0
         ? { did: true, detail: labels.join(" | ") }
@@ -1993,9 +2178,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: "renameModule needs module and newName" };
       }
 
-      const project = args.project === undefined || args.project === null
-        ? null
-        : String(args.project);
+      const project =
+        args.project === undefined || args.project === null ? null : String(args.project);
 
       const answer = await bridge.requestModuleRename(module, project, newName);
       if (answer.refused) {
@@ -2004,8 +2188,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
       return {
         did: true,
-        detail: `renamed ${module} to ${newName}: ${answer.replaced} mention(s) in `
-          + `${answer.modules.length} module(s) [${answer.modules.join(", ")}]`,
+        detail:
+          `renamed ${module} to ${newName}: ${answer.replaced} mention(s) in ` +
+          `${answer.modules.length} module(s) [${answer.modules.join(", ")}]`,
       };
     },
 
@@ -2025,8 +2210,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: "no project given" };
       }
 
-      const plus = [...document.querySelectorAll<HTMLElement>("[data-add-project]")].find((one) =>
-        (one.dataset.addProject ?? "").toLowerCase() === project.toLowerCase());
+      const plus = [...document.querySelectorAll<HTMLElement>("[data-add-project]")].find(
+        (one) => (one.dataset.addProject ?? "").toLowerCase() === project.toLowerCase(),
+      );
 
       if (!plus) {
         return { did: false, detail: `the tree has no row for the project ${project}` };
@@ -2034,8 +2220,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
       plus.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
-      const labels = [...document.querySelectorAll(".menu-dropdown .menu-item")]
-        .map((one) => (one.textContent ?? "").trim());
+      const labels = [...document.querySelectorAll(".menu-dropdown .menu-item")].map((one) =>
+        (one.textContent ?? "").trim(),
+      );
 
       return labels.length > 0
         ? { did: true, detail: labels.join(" | ") }
@@ -2060,11 +2247,15 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       button.dispatchEvent(new PointerEvent("pointerdown", options));
       button.dispatchEvent(new PointerEvent("pointerup", options));
 
-      const items = () => [...document.querySelectorAll(".menu-dropdown .menu-item")]
-        .map((one) => (one.textContent ?? "").trim());
+      const items = () =>
+        [...document.querySelectorAll(".menu-dropdown .menu-item")].map((one) =>
+          (one.textContent ?? "").trim(),
+        );
 
       for (let waited = 0; items().length === 0 && waited < 3000; waited += 25) {
-        await new Promise((settle) => { setTimeout(settle, 25); });
+        await new Promise((settle) => {
+          setTimeout(settle, 25);
+        });
       }
 
       const labels = items();
@@ -2101,8 +2292,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       if (!wanted) {
         return {
           did: false,
-          detail: `no item named ${label}; the menu offers `
-            + rows.map((one) => (one.textContent ?? "").trim()).join(" | "),
+          detail:
+            `no item named ${label}; the menu offers ` +
+            rows.map((one) => (one.textContent ?? "").trim()).join(" | "),
         };
       }
 
@@ -2110,8 +2302,12 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `${label} is disabled` };
       }
 
-      wanted.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
-      wanted.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, button: 0 }));
+      wanted.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+      );
+      wanted.dispatchEvent(
+        new PointerEvent("pointerup", { bubbles: true, cancelable: true, button: 0 }),
+      );
       return { did: true, detail: `chose ${(wanted.textContent ?? "").trim()}` };
     },
 
@@ -2133,8 +2329,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `answer must be remove, export, or cancel; got ${answer}` };
       }
 
-      const button = [...document.querySelectorAll("#remove-confirm-buttons button")]
-        .find((one) => (one.textContent ?? "").trim() === wanted) as HTMLButtonElement | undefined;
+      const button = [...document.querySelectorAll("#remove-confirm-buttons button")].find(
+        (one) => (one.textContent ?? "").trim() === wanted,
+      ) as HTMLButtonElement | undefined;
 
       if (!button) {
         return { did: false, detail: "no remove-component box is up" };
@@ -2161,11 +2358,21 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }
 
       const raw = String(args.value ?? "");
-      const value = raw === "true" ? true : raw === "false" ? false : Number.isNaN(Number(raw)) ? raw : Number(raw);
+      const value =
+        raw === "true"
+          ? true
+          : raw === "false"
+            ? false
+            : Number.isNaN(Number(raw))
+              ? raw
+              : Number(raw);
 
       return parts.changeSetting(key, value)
         ? { did: true, detail: `posted ${key}=${String(value)} the way the dialog does` }
-        : { did: false, detail: `${key} is not a setting; try ${Object.keys(currentSettings()).join(", ")}` };
+        : {
+            did: false,
+            detail: `${key} is not a setting; try ${Object.keys(currentSettings()).join(", ")}`,
+          };
     },
 
     sponsors: () => {
@@ -2180,7 +2387,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      * a developer's pointer takes. The host's `update` route is the other half: it answers the
      * state the card draws, and the same actions without the card.
      */
-    update: (args) => parts.updateDialog(args.button === undefined ? undefined : String(args.button)),
+    update: (args) =>
+      parts.updateDialog(args.button === undefined ? undefined : String(args.button)),
 
     /**
      * Presses a lens above a procedure: `act("lens", {line: 12, title: "Run test"})`. The line is
@@ -2193,7 +2401,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const line = Number(args.line);
       const title = String(args.title ?? "");
       if (!Number.isInteger(line) || line < 1 || !title) {
-        return { did: false, detail: "pass line (the procedure's header line) and title (what the lens says)" };
+        return {
+          did: false,
+          detail: "pass line (the procedure's header line) and title (what the lens says)",
+        };
       }
 
       return parts.lenses.press(workspace.activeEditor(), line, title);
@@ -2287,14 +2498,20 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const control = String(args.press);
         return pane.press(control)
           ? { did: true, detail: `${control} pressed` }
-          : { did: false, detail: `no control named ${control}; use refresh, snapshot, accept, reject or rail` };
+          : {
+              did: false,
+              detail: `no control named ${control}; use refresh, snapshot, accept, reject or rail`,
+            };
       }
 
       if (args.summaryRow !== undefined) {
         const module = String(args.summaryRow);
         return pane.summaryRow(module)
           ? { did: true, detail: `summary row ${module} clicked` }
-          : { did: false, detail: `the summary list shows no row for ${module} - press summary first` };
+          : {
+              did: false,
+              detail: `the summary list shows no row for ${module} - press summary first`,
+            };
       }
 
       if (args.restore !== undefined) {
@@ -2304,13 +2521,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const round = Number(args.restore);
         const module = args.module === undefined ? undefined : String(args.module);
         return pane.restore(round, module)
-          ? { did: true, detail: `restore pressed and confirmed for round ${round}${module ? ` (${module})` : ""}` }
+          ? {
+              did: true,
+              detail: `restore pressed and confirmed for round ${round}${module ? ` (${module})` : ""}`,
+            }
           : {
-            did: false,
-            detail: module
-              ? "no full-size comparison is up to restore from - open one first"
-              : `no closed round ${round} offers a restore control`,
-          };
+              did: false,
+              detail: module
+                ? "no full-size comparison is up to restore from - open one first"
+                : `no closed round ${round} offers a restore control`,
+            };
       }
 
       if (args.module !== undefined) {
@@ -2320,10 +2540,11 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const gesture = String(args.gesture ?? "click") === "double" ? "double" : "click";
         return pane.show(round, module, where, gesture)
           ? {
-            did: true,
-            detail: `${gesture === "double" ? "double-clicked" : "showing"} ${module}`
-              + ` from round ${round}, from the ${where}`,
-          }
+              did: true,
+              detail:
+                `${gesture === "double" ? "double-clicked" : "showing"} ${module}` +
+                ` from round ${round}, from the ${where}`,
+            }
           : { did: false, detail: `the ${where} has no row for ${module} in round ${round}` };
       }
 
@@ -2337,13 +2558,20 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       if (args.expand !== undefined) {
         const open = args.expand !== false && args.expand !== "false";
         return pane.expand(open)
-          ? { did: true, detail: open ? "the comparison is up full size" : "the comparison was closed" }
-          : { did: false, detail: open ? "there is no comparison on screen to show" : "nothing was up" };
+          ? {
+              did: true,
+              detail: open ? "the comparison is up full size" : "the comparison was closed",
+            }
+          : {
+              did: false,
+              detail: open ? "there is no comparison on screen to show" : "nothing was up",
+            };
       }
 
       return {
         did: false,
-        detail: "nothing asked; pass press, file, expand, or module (with round, and in=full for the card's rail)",
+        detail:
+          "nothing asked; pass press, file, expand, or module (with round, and in=full for the card's rail)",
       };
     },
 
@@ -2371,10 +2599,11 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return pane.press(control)
           ? { did: true, detail: `${control} pressed` }
           : {
-            did: false,
-            detail: `no control named ${control} is on screen and enabled; use refresh, commit, undo, export, `
-              + "import, fetch, pull, push, blame, init, abort, browse, use, identity, remote, open or restore",
-          };
+              did: false,
+              detail:
+                `no control named ${control} is on screen and enabled; use refresh, commit, undo, export, ` +
+                "import, fetch, pull, push, blame, init, abort, browse, use, identity, remote, open or restore",
+            };
       }
 
       if (args.file !== undefined) {
@@ -2396,7 +2625,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const text = String(args.message);
         return pane.setMessage(text)
           ? { did: true, detail: "message typed" }
-          : { did: false, detail: "the message box is not on screen; there is no repository to commit to" };
+          : {
+              did: false,
+              detail: "the message box is not on screen; there is no repository to commit to",
+            };
       }
 
       if (args.commit !== undefined) {
@@ -2405,7 +2637,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           const module = String(args.module);
           return pane.showFile(short, module)
             ? { did: true, detail: `showing ${module} at ${short}` }
-            : { did: false, detail: `no file ${module} is listed under commit ${short}; open the commit first` };
+            : {
+                did: false,
+                detail: `no file ${module} is listed under commit ${short}; open the commit first`,
+              };
         }
 
         return pane.openCommit(short)
@@ -2424,14 +2659,23 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const branch = String(args.branch);
         return pane.chooseBranch(branch)
           ? { did: true, detail: `${branch} picked through the select, which is a checkout` }
-          : { did: false, detail: `${branch} is not a branch the select offers, or the select is disabled` };
+          : {
+              did: false,
+              detail: `${branch} is not a branch the select offers, or the select is disabled`,
+            };
       }
 
       if (args.create !== undefined) {
         const name = String(args.create);
         return pane.createBranch(name)
-          ? { did: true, detail: `New branch... picked and ${name} typed into its card, and Create pressed` }
-          : { did: false, detail: "the branch select is not usable in this state; the repository must be ready" };
+          ? {
+              did: true,
+              detail: `New branch... picked and ${name} typed into its card, and Create pressed`,
+            }
+          : {
+              did: false,
+              detail: "the branch select is not usable in this state; the repository must be ready",
+            };
       }
 
       if (args.name !== undefined || args.email !== undefined) {
@@ -2448,14 +2692,22 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
       if (args.width !== undefined) {
         return pane.resizeList(Number(args.width))
-          ? { did: true, detail: `the rows take ${pane.state().listWidth}px, as a drag of the divider there would leave them` }
-          : { did: false, detail: "width must be a number of pixels, and the pane must be on screen to measure against" };
+          ? {
+              did: true,
+              detail: `the rows take ${pane.state().listWidth}px, as a drag of the divider there would leave them`,
+            }
+          : {
+              did: false,
+              detail:
+                "width must be a number of pixels, and the pane must be on screen to measure against",
+            };
       }
 
       return {
         did: false,
-        detail: "nothing asked; pass press, file, tick (with on), message, module, commit (with module for a file), "
-          + "branch, create, name and email, url, or width",
+        detail:
+          "nothing asked; pass press, file, tick (with on), message, module, commit (with module for a file), " +
+          "branch, create, name and email, url, or width",
       };
     },
 
@@ -2471,14 +2723,20 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     syncDialog: (args) => {
       const dialog = syncDialogProbe();
       if (!dialog) {
-        return { did: false, detail: 'the sync dialog is not open; act("toolbar", {command: "openSync"}) summons it' };
+        return {
+          did: false,
+          detail: 'the sync dialog is not open; act("toolbar", {command: "openSync"}) summons it',
+        };
       }
 
       if (args.press !== undefined) {
         const control = String(args.press);
         return dialog.press(control)
           ? { did: true, detail: `${control} pressed` }
-          : { did: false, detail: `no control named ${control}; use apply, close, all, none, export or import` };
+          : {
+              did: false,
+              detail: `no control named ${control}; use apply, close, all, none, export or import`,
+            };
       }
 
       if (args.tick !== undefined) {
@@ -2531,8 +2789,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const writable = shown.rows.filter((row) => row.writable).map((row) => row.name);
         return {
           did: false,
-          detail: `${shown.component} has no writable property named ${name}; it offers `
-            + (writable.length > 0 ? writable.join(", ") : "none"),
+          detail:
+            `${shown.component} has no writable property named ${name}; it offers ` +
+            (writable.length > 0 ? writable.join(", ") : "none"),
         };
       }
 
@@ -2546,15 +2805,20 @@ export function installDevSurface(parts: DevSurfaceParts): void {
        * IS the outcome here, so the document is what gets read back.
        */
       const active = workspace.activeDocument();
-      const owning = active?.face === "design" ? designer.viewFor(active.module, active.project ?? null) : null;
+      const owning =
+        active?.face === "design" ? designer.viewFor(active.module, active.project ?? null) : null;
       if (owning?.spells(shown.component, name)) {
-        const spelled = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=\\s*"([^"]*)"`, "i");
+        const spelled = new RegExp(
+          `\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=\\s*"([^"]*)"`,
+          "i",
+        );
         const held = spelled.exec(owning.markupText())?.[1] ?? null;
         return {
           did: true,
-          detail: held === null
-            ? `${shown.component}.${name} is at its default, so the document leaves it unspoken`
-            : `${shown.component}.${name} is ${JSON.stringify(held)} in the document; Ctrl+S applies it`,
+          detail:
+            held === null
+              ? `${shown.component}.${name} is at its default, so the document leaves it unspoken`
+              : `${shown.component}.${name} is ${JSON.stringify(held)} in the document; Ctrl+S applies it`,
         };
       }
 
@@ -2583,38 +2847,40 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       // is the answer the caller actually wanted.
       const saidBefore = parts.statusNotice();
 
-      const settled = (): Promise<ActResult> => new Promise((answer) => {
-        const deadline = Date.now() + 2000;
+      const settled = (): Promise<ActResult> =>
+        new Promise((answer) => {
+          const deadline = Date.now() + 2000;
 
-        const look = (): void => {
-          const now = parts.properties();
-          const row = now.rows.find((one) => one.name.toLowerCase() === name.toLowerCase());
-          const said = parts.statusNotice();
-
-          if (now.round !== asked && (said === saidBefore || !said)) {
-            answer({
-              did: true,
-              detail: `${now.component}.${row?.name ?? name} is ${JSON.stringify(row?.value ?? value)}`,
-            });
-            return;
-          }
-
-          if (Date.now() >= deadline) {
+          const look = (): void => {
+            const now = parts.properties();
+            const row = now.rows.find((one) => one.name.toLowerCase() === name.toLowerCase());
             const said = parts.statusNotice();
-            answer({
-              did: false,
-              detail: `${shown.component}.${name} was refused; it holds `
-                + `${JSON.stringify(row?.value ?? null)}`
-                + (said ? `. The surface said: ${said}` : ""),
-            });
-            return;
-          }
 
-          setTimeout(look, 60);
-        };
+            if (now.round !== asked && (said === saidBefore || !said)) {
+              answer({
+                did: true,
+                detail: `${now.component}.${row?.name ?? name} is ${JSON.stringify(row?.value ?? value)}`,
+              });
+              return;
+            }
 
-        look();
-      });
+            if (Date.now() >= deadline) {
+              const said = parts.statusNotice();
+              answer({
+                did: false,
+                detail:
+                  `${shown.component}.${name} was refused; it holds ` +
+                  `${JSON.stringify(row?.value ?? null)}` +
+                  (said ? `. The surface said: ${said}` : ""),
+              });
+              return;
+            }
+
+            setTimeout(look, 60);
+          };
+
+          look();
+        });
 
       return settled();
     },
@@ -2634,14 +2900,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
       if (property) {
         const swatch = document.querySelector<HTMLElement>(
-          `.prop-row[data-property="${CSS.escape(property)}"] .prop-swatch`);
+          `.prop-row[data-property="${CSS.escape(property)}"] .prop-swatch`,
+        );
         if (!swatch) {
           const shown = parts.properties();
           const colours = shown.rows.filter((row) => row.swatch).map((row) => row.name);
           return {
             did: false,
-            detail: `no colour row named ${property}; the panel offers `
-              + (colours.length > 0 ? colours.join(", ") : "none"),
+            detail:
+              `no colour row named ${property}; the panel offers ` +
+              (colours.length > 0 ? colours.join(", ") : "none"),
           };
         }
 
@@ -2656,8 +2924,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       if (choose === null) {
         return {
           did: true,
-          detail: `${state.property} is open on ${state.value}: `
-            + `${state.palette} palette colour(s), ${state.system} system colour(s)`,
+          detail:
+            `${state.property} is open on ${state.value}: ` +
+            `${state.palette} palette colour(s), ${state.system} system colour(s)`,
           data: state,
         };
       }
@@ -2665,7 +2934,11 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const picked = pickColour(choose);
       return picked === null
         ? { did: false, detail: `the picker offers no colour spelled ${choose}`, data: state }
-        : { did: true, detail: `picked ${picked} for ${state.property}`, data: { ...state, picked } };
+        : {
+            did: true,
+            detail: `picked ${picked} for ${state.property}`,
+            data: { ...state, picked },
+          };
     },
 
     // Every page dialog closes on Escape, and none of them expose a handle. This is the one
@@ -2676,9 +2949,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: "no dialog is up" };
       }
       for (const _ of up) {
-        document.dispatchEvent(new KeyboardEvent("keydown", {
-          key: "Escape", code: "Escape", bubbles: true, cancelable: true,
-        }));
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
       }
       return { did: true, detail: `escaped ${up.map((one) => one.title).join(", ")}` };
     },
@@ -2705,19 +2983,31 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       if (how === "in" || how === "out") {
         const pressed = button(how === "in" ? "status-zoom-in" : "status-zoom-out");
         if (!pressed || pressed.disabled) {
-          return { did: false, detail: `the ${how} button is ${pressed ? "disabled" : "missing"}`, data: reading() };
+          return {
+            did: false,
+            detail: `the ${how} button is ${pressed ? "disabled" : "missing"}`,
+            data: reading(),
+          };
         }
         pressed.click();
       } else if (how === "wheel") {
         const notches = Math.round(Number(args.notches ?? 1)) || 1;
         const over = workspace.activeEditor().getDomNode()?.querySelector(".view-lines");
         if (!over) {
-          return { did: false, detail: "the active editor has drawn no lines to turn the wheel over" };
+          return {
+            did: false,
+            detail: "the active editor has drawn no lines to turn the wheel over",
+          };
         }
         for (let i = 0; i < Math.abs(notches); i++) {
-          over.dispatchEvent(new WheelEvent("wheel", {
-            deltaY: notches > 0 ? -100 : 100, ctrlKey: true, bubbles: true, cancelable: true,
-          }));
+          over.dispatchEvent(
+            new WheelEvent("wheel", {
+              deltaY: notches > 0 ? -100 : 100,
+              ctrlKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
         }
       } else if (how === "menu") {
         const level = button("status-zoom-level");
@@ -2725,11 +3015,17 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           return { did: false, detail: "the status bar has no zoom figure" };
         }
         level.click();
-        const rows = [...document.querySelectorAll<HTMLElement>(".menu-dropdown .menu-item")].map((row) => ({
-          label: row.querySelector(".menu-caption")?.textContent ?? "",
-          checked: row.getAttribute("aria-checked") === "true",
-        }));
-        return { did: rows.length > 0, detail: `${rows.length} levels listed`, data: { ...reading(), rows } };
+        const rows = [...document.querySelectorAll<HTMLElement>(".menu-dropdown .menu-item")].map(
+          (row) => ({
+            label: row.querySelector(".menu-caption")?.textContent ?? "",
+            checked: row.getAttribute("aria-checked") === "true",
+          }),
+        );
+        return {
+          did: rows.length > 0,
+          detail: `${rows.length} levels listed`,
+          data: { ...reading(), rows },
+        };
       } else if (how !== "") {
         return { did: false, detail: "zoom takes how=in|out|wheel|menu, or nothing to read" };
       }
@@ -2832,7 +3128,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         previous: () => parts.search.goToPreviousMatch(),
         replace: () => parts.search.runReplaceCurrent(),
         replaceall: () => parts.search.runReplaceAll(),
-        selectall: () => { parts.search.selectAllMatches(); },
+        selectall: () => {
+          parts.search.selectAllMatches();
+        },
       };
 
       const pressed = press[run];
@@ -2866,10 +3164,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     hover: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const found = await parts.providers.hover.provideHover(
-        where.model, where.position, NO_CANCEL, EMPTY_CONTEXT);
+        where.model,
+        where.position,
+        NO_CANCEL,
+        EMPTY_CONTEXT,
+      );
       return {
         did: Boolean(found),
         detail: found ? "hover answered" : "the editor would show nothing here",
@@ -2879,7 +3183,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     completions: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const answer = await parts.providers.completion.provideCompletionItems(
         where.model,
@@ -2888,7 +3194,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           triggerKind: args.trigger === undefined ? 0 : 1,
           triggerCharacter: args.trigger === undefined ? undefined : String(args.trigger),
         } as never,
-        NO_CANCEL);
+        NO_CANCEL,
+      );
 
       const items = answer?.suggestions ?? [];
       return {
@@ -2900,11 +3207,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     signature: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const answer = await parts.providers.signature.provideSignatureHelp(
-        where.model, where.position, NO_CANCEL,
-        { triggerKind: 1, isRetrigger: false } as never);
+        where.model,
+        where.position,
+        NO_CANCEL,
+        { triggerKind: 1, isRetrigger: false } as never,
+      );
 
       return {
         did: Boolean(answer),
@@ -2963,7 +3275,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
         // The list as it is drawn, because that is what a developer picks from.
         const focusedRow = (): string | null => {
-          const row = editor.getContainerDomNode()
+          const row = editor
+            .getContainerDomNode()
             .querySelector(".suggest-widget.visible .monaco-list-row.focused .label-name");
           return row?.textContent ?? null;
         };
@@ -2978,9 +3291,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           editor.trigger("api", "hideSuggestWidget", {});
           return {
             did: false,
-            detail: focused === null
-              ? `the completion list did not open for ${keyword}`
-              : `the completion list put ${focused} first, not ${keyword}`,
+            detail:
+              focused === null
+                ? `the completion list did not open for ${keyword}`
+                : `the completion list put ${focused} first, not ${keyword}`,
           };
         }
 
@@ -3018,7 +3332,12 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     problemFixes: async (args) => {
       const module = String(args.module ?? "");
       const project = args.project ? String(args.project) : null;
-      const fixes = await parts.problemFixes(module, project, Number(args.line ?? 0), Number(args.column ?? 1));
+      const fixes = await parts.problemFixes(
+        module,
+        project,
+        Number(args.line ?? 0),
+        Number(args.column ?? 1),
+      );
       if (fixes === null) {
         return { did: false, detail: `the page holds no text for ${module}` };
       }
@@ -3036,31 +3355,51 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     quickFixes: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       // The whole word, so a fix attached to an identifier is offered from anywhere inside it,
       // which is what the lightbulb does for a caret sitting in the middle of one.
       const word = where.model.getWordAtPosition(where.position);
       const range = word
         ? new monacoApi.Range(
-          where.position.lineNumber, word.startColumn, where.position.lineNumber, word.endColumn)
+            where.position.lineNumber,
+            word.startColumn,
+            where.position.lineNumber,
+            word.endColumn,
+          )
         : new monacoApi.Range(
-          where.position.lineNumber, where.position.column,
-          where.position.lineNumber, where.position.column);
+            where.position.lineNumber,
+            where.position.column,
+            where.position.lineNumber,
+            where.position.column,
+          );
 
       const answer = await parts.providers.codeAction.provideCodeActions(
-        where.model, range, { trigger: 1, only: undefined } as never, NO_CANCEL);
+        where.model,
+        range,
+        { trigger: 1, only: undefined } as never,
+        NO_CANCEL,
+      );
 
       const actions = answer?.actions ?? [];
       // THE REFACTORINGS THE LIGHTBULB DECIDED AGAINST, each with the planner's reason, beside the
       // entries it shows. An absence alone cannot tell a refusal from a verdict that never came
       // back, and a check built on absence alone passes on a broken round trip.
-      const withheld = (answer as { withheld?: { title: string; refused: string }[] } | null | undefined)
-        ?.withheld ?? [];
+      const withheld =
+        (answer as { withheld?: { title: string; refused: string }[] } | null | undefined)
+          ?.withheld ?? [];
       return {
         did: actions.length > 0,
-        detail: `${actions.length} quick fix(es)` + (withheld.length > 0 ? `, ${withheld.length} withheld` : ""),
-        data: actions.map((one) => ({ title: one.title, kind: one.kind, isPreferred: one.isPreferred })),
+        detail:
+          `${actions.length} quick fix(es)` +
+          (withheld.length > 0 ? `, ${withheld.length} withheld` : ""),
+        data: actions.map((one) => ({
+          title: one.title,
+          kind: one.kind,
+          isPreferred: one.isPreferred,
+        })),
         withheld,
       };
     },
@@ -3082,15 +3421,27 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const which = String(args.what ?? "hover");
       const runs = Math.max(1, Math.min(50, Number(args.n ?? 10)));
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const call = {
-        hover: () => parts.providers.hover.provideHover(where.model, where.position, NO_CANCEL, EMPTY_CONTEXT),
-        completions: () => parts.providers.completion.provideCompletionItems(
-          where.model, where.position, { triggerKind: 0 } as never, NO_CANCEL),
-        definition: () => parts.providers.definition.provideDefinition(where.model, where.position, NO_CANCEL),
-        signature: () => parts.providers.signature.provideSignatureHelp(
-          where.model, where.position, NO_CANCEL, { triggerKind: 1, isRetrigger: false } as never),
+        hover: () =>
+          parts.providers.hover.provideHover(where.model, where.position, NO_CANCEL, EMPTY_CONTEXT),
+        completions: () =>
+          parts.providers.completion.provideCompletionItems(
+            where.model,
+            where.position,
+            { triggerKind: 0 } as never,
+            NO_CANCEL,
+          ),
+        definition: () =>
+          parts.providers.definition.provideDefinition(where.model, where.position, NO_CANCEL),
+        signature: () =>
+          parts.providers.signature.provideSignatureHelp(where.model, where.position, NO_CANCEL, {
+            triggerKind: 1,
+            isRetrigger: false,
+          } as never),
         // The lightbulb, which asks the engine about every refactoring the caret raises before it
         // shows anything - timed, so the cost of that question is a number and not a claim. It
         // reads the editor's own caret and selection, as the bulb does: place them first.
@@ -3098,17 +3449,31 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           const word = where.model.getWordAtPosition(where.position);
           const range = word
             ? new monacoApi.Range(
-              where.position.lineNumber, word.startColumn, where.position.lineNumber, word.endColumn)
+                where.position.lineNumber,
+                word.startColumn,
+                where.position.lineNumber,
+                word.endColumn,
+              )
             : new monacoApi.Range(
-              where.position.lineNumber, where.position.column,
-              where.position.lineNumber, where.position.column);
+                where.position.lineNumber,
+                where.position.column,
+                where.position.lineNumber,
+                where.position.column,
+              );
           return parts.providers.codeAction.provideCodeActions(
-            where.model, range, { trigger: 1, only: undefined } as never, NO_CANCEL);
+            where.model,
+            range,
+            { trigger: 1, only: undefined } as never,
+            NO_CANCEL,
+          );
         },
       }[which];
 
       if (!call) {
-        return { did: false, detail: `what must be hover, completions, definition, signature or codeActions; got ${which}` };
+        return {
+          did: false,
+          detail: `what must be hover, completions, definition, signature or codeActions; got ${which}`,
+        };
       }
 
       const samples: number[] = [];
@@ -3118,7 +3483,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const began = performance.now();
         const answer = await call();
         samples.push(Math.round((performance.now() - began) * 100) / 100);
-        if (answer) { answered++; }
+        if (answer) {
+          answered++;
+        }
       }
 
       const ordered = [...samples].sort((a, b) => a - b);
@@ -3146,7 +3513,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     references: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const at = { line: where.position.lineNumber, column: where.position.column };
 
@@ -3159,12 +3528,18 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const opened = await parts.openReferences(at);
         return opened
           ? { did: true, detail: `the references dialog is open at ${at.line}:${at.column}` }
-          : { did: false, detail: "the editor would not answer here; the host-active module is another" };
+          : {
+              did: false,
+              detail: "the editor would not answer here; the host-active module is another",
+            };
       }
 
       const answer = await parts.referencesAt(at);
       if (!answer) {
-        return { did: false, detail: "the editor would not answer here; the host-active module is another" };
+        return {
+          did: false,
+          detail: "the editor would not answer here; the host-active module is another",
+        };
       }
 
       return {
@@ -3183,12 +3558,17 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     definition: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const found = await parts.providers.definition.provideDefinition(
-        where.model, where.position, NO_CANCEL);
+        where.model,
+        where.position,
+        NO_CANCEL,
+      );
 
-      const locations = Array.isArray(found) ? found : (found ? [found] : []);
+      const locations = Array.isArray(found) ? found : found ? [found] : [];
       return {
         did: locations.length > 0,
         detail: `${locations.length} definition(s)`,
@@ -3213,13 +3593,21 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     rename: async (args) => {
       const newName = String(args.newName ?? "");
-      if (!newName) { return { did: false, detail: "newName is required" }; }
+      if (!newName) {
+        return { did: false, detail: "newName is required" };
+      }
 
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const answer = await parts.providers.rename.provideRenameEdits(
-        where.model, where.position, newName, NO_CANCEL);
+        where.model,
+        where.position,
+        newName,
+        NO_CANCEL,
+      );
 
       const refused = (answer as { rejectReason?: string } | null)?.rejectReason;
       return {
@@ -3235,22 +3623,34 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     introduceParameter: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const word = where.model.getWordAtPosition(where.position);
-      if (!word) { return { did: false, detail: "there is no name at that position" }; }
+      if (!word) {
+        return { did: false, detail: "there is no name at that position" };
+      }
 
-      const answer = await bridge.requestIntroduceParameter(where.model.getOffsetAt({
-        lineNumber: where.position.lineNumber, column: word.startColumn,
-      }));
+      const answer = await bridge.requestIntroduceParameter(
+        where.model.getOffsetAt({
+          lineNumber: where.position.lineNumber,
+          column: word.startColumn,
+        }),
+      );
 
       return {
         did: !answer.refused,
-        detail: answer.refused
-          ?? `${answer.parameter} is a parameter of ${answer.procedure}; ${answer.callSites} call site(s) pass ${answer.value}`,
+        detail:
+          answer.refused ??
+          `${answer.parameter} is a parameter of ${answer.procedure}; ${answer.callSites} call site(s) pass ${answer.value}`,
         data: {
-          parameter: answer.parameter, value: answer.value, procedure: answer.procedure,
-          modules: answer.modules, callSites: answer.callSites, refused: answer.refused,
+          parameter: answer.parameter,
+          value: answer.value,
+          procedure: answer.procedure,
+          modules: answer.modules,
+          callSites: answer.callSites,
+          refused: answer.refused,
         },
       };
     },
@@ -3265,10 +3665,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     moveToModule: async (args) => {
       const editor = workspace.activeEditor();
       const model = editor.getModel();
-      if (!model) { return { did: false, detail: "nothing is open" }; }
+      if (!model) {
+        return { did: false, detail: "nothing is open" };
+      }
 
       const target = args.targetModule === undefined ? "" : String(args.targetModule);
-      if (!target) { return { did: false, detail: "targetModule is required" }; }
+      if (!target) {
+        return { did: false, detail: "targetModule is required" };
+      }
 
       const where = positionFrom(args);
       if (where) {
@@ -3279,7 +3683,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       await editor.getAction("xlide.moveToModule")?.run();
 
       const dialog = await waitForDialog();
-      if (!dialog) { return { did: false, detail: "the move dialog did not open" }; }
+      if (!dialog) {
+        return { did: false, detail: "the move dialog did not open" };
+      }
 
       dialog.type(target);
       dialog.press("extract");
@@ -3288,7 +3694,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       while (Date.now() < until) {
         await new Promise((settle) => setTimeout(settle, 50));
         const now = extractDialogProbe();
-        if (!now) { return { did: true, detail: `moved into ${target}` }; }
+        if (!now) {
+          return { did: true, detail: `moved into ${target}` };
+        }
 
         const state = now.state();
         if (!state.busy && state.refused) {
@@ -3308,19 +3716,33 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     inlineVariable: async (args) => {
       const where = positionFrom(args);
-      if (!where) { return { did: false, detail: "nothing open, or no such word" }; }
+      if (!where) {
+        return { did: false, detail: "nothing open, or no such word" };
+      }
 
       const word = where.model.getWordAtPosition(where.position);
-      if (!word) { return { did: false, detail: "there is no name at that position" }; }
+      if (!word) {
+        return { did: false, detail: "there is no name at that position" };
+      }
 
-      const answer = await bridge.requestInlineVariable(where.model.getOffsetAt({
-        lineNumber: where.position.lineNumber, column: word.startColumn,
-      }));
+      const answer = await bridge.requestInlineVariable(
+        where.model.getOffsetAt({
+          lineNumber: where.position.lineNumber,
+          column: word.startColumn,
+        }),
+      );
 
       return {
         did: !answer.refused,
-        detail: answer.refused ?? `${answer.variable} is now ${answer.value}, in ${answer.replaced} use(s)`,
-        data: { variable: answer.variable, value: answer.value, replaced: answer.replaced, refused: answer.refused },
+        detail:
+          answer.refused ??
+          `${answer.variable} is now ${answer.value}, in ${answer.replaced} use(s)`,
+        data: {
+          variable: answer.variable,
+          value: answer.value,
+          replaced: answer.replaced,
+          refused: answer.refused,
+        },
       };
     },
 
@@ -3337,7 +3759,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     extractVariable: async (args) => {
       const editor = workspace.activeEditor();
       const model = editor.getModel();
-      if (!model) { return { did: false, detail: "nothing is open" }; }
+      if (!model) {
+        return { did: false, detail: "nothing is open" };
+      }
 
       if (args.startLine !== undefined) {
         const startLine = Number(args.startLine);
@@ -3360,7 +3784,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       await editor.getAction("xlide.extractVariable")?.run();
 
       const dialog = await waitForDialog();
-      if (!dialog) { return { did: false, detail: "the extract dialog did not open" }; }
+      if (!dialog) {
+        return { did: false, detail: "the extract dialog did not open" };
+      }
 
       if (args.name !== undefined) {
         dialog.type(String(args.name));
@@ -3373,7 +3799,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       while (Date.now() < until) {
         await new Promise((settle) => setTimeout(settle, 50));
         const now = extractDialogProbe();
-        if (!now) { return { did: true, detail: `extracted ${named}` }; }
+        if (!now) {
+          return { did: true, detail: `extracted ${named}` };
+        }
 
         const state = now.state();
         if (!state.busy && state.refused) {
@@ -3394,16 +3822,19 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     encapsulateField: async (args) => {
       const name = args.fieldName === undefined ? "" : String(args.fieldName);
-      if (!name) { return { did: false, detail: "fieldName is required" }; }
+      if (!name) {
+        return { did: false, detail: "fieldName is required" };
+      }
 
       const answer = await bridge.requestEncapsulateField(name);
       return {
         did: !answer.refused,
-        detail: answer.refused
-          ?? `${answer.field} is now a property over ${answer.backingField}`,
+        detail: answer.refused ?? `${answer.field} is now a property over ${answer.backingField}`,
         data: {
-          field: answer.field, backingField: answer.backingField,
-          accessors: answer.accessors, refused: answer.refused,
+          field: answer.field,
+          backingField: answer.backingField,
+          accessors: answer.accessors,
+          refused: answer.refused,
         },
       };
     },
@@ -3417,14 +3848,17 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     implementInterface: async (args) => {
       const editor = workspace.activeEditor();
-      if (!editor.getModel()) { return { did: false, detail: "nothing is open" }; }
+      if (!editor.getModel()) {
+        return { did: false, detail: "nothing is open" };
+      }
 
       const named = args.interfaceName === undefined ? undefined : String(args.interfaceName);
       const answer = await bridge.requestImplementInterface(named);
       return {
         did: !answer.refused,
-        detail: answer.refused
-          ?? `implemented ${answer.added.length} member(s) of ${answer.interfaces.join(", ")}`,
+        detail:
+          answer.refused ??
+          `implemented ${answer.added.length} member(s) of ${answer.interfaces.join(", ")}`,
         data: { interfaces: answer.interfaces, added: answer.added, refused: answer.refused },
       };
     },
@@ -3440,16 +3874,21 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     select: (args) => {
       const editor = workspace.activeEditor();
       const model = editor.getModel();
-      if (!model) { return { did: false, detail: "nothing is open" }; }
+      if (!model) {
+        return { did: false, detail: "nothing is open" };
+      }
 
       if (args.clear !== undefined) {
-        const at = args.line !== undefined
-          ? new monacoApi.Position(
-            Math.min(Math.max(1, Math.trunc(Number(args.line)) || 1), model.getLineCount()),
-            Math.max(1, Math.trunc(Number(args.column ?? 1)) || 1),
-          )
-          : (editor.getPosition() ?? new monacoApi.Position(1, 1));
-        editor.setSelection(new monacoApi.Range(at.lineNumber, at.column, at.lineNumber, at.column));
+        const at =
+          args.line !== undefined
+            ? new monacoApi.Position(
+                Math.min(Math.max(1, Math.trunc(Number(args.line)) || 1), model.getLineCount()),
+                Math.max(1, Math.trunc(Number(args.column ?? 1)) || 1),
+              )
+            : (editor.getPosition() ?? new monacoApi.Position(1, 1));
+        editor.setSelection(
+          new monacoApi.Range(at.lineNumber, at.column, at.lineNumber, at.column),
+        );
         editor.focus();
         return { did: true, detail: `nothing selected, caret at ${at.lineNumber}:${at.column}` };
       }
@@ -3459,10 +3898,20 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const selections = args.ranges.map((item) => {
           const r = item as Record<string, unknown>;
           const sLine = Math.min(Math.max(1, Math.trunc(Number(r.startLine ?? 1)) || 1), maxLine);
-          const eLine = Math.min(Math.max(sLine, Math.trunc(Number(r.endLine ?? sLine)) || sLine), maxLine);
-          const sCol = Math.min(Math.max(1, Math.trunc(Number(r.startColumn ?? 1)) || 1), model.getLineMaxColumn(sLine));
+          const eLine = Math.min(
+            Math.max(sLine, Math.trunc(Number(r.endLine ?? sLine)) || sLine),
+            maxLine,
+          );
+          const sCol = Math.min(
+            Math.max(1, Math.trunc(Number(r.startColumn ?? 1)) || 1),
+            model.getLineMaxColumn(sLine),
+          );
           const eCol = Math.min(
-            Math.max(1, Math.trunc(Number(r.endColumn ?? model.getLineMaxColumn(eLine))) || model.getLineMaxColumn(eLine)),
+            Math.max(
+              1,
+              Math.trunc(Number(r.endColumn ?? model.getLineMaxColumn(eLine))) ||
+                model.getLineMaxColumn(eLine),
+            ),
             model.getLineMaxColumn(eLine),
           );
           return new monacoApi.Selection(sLine, sCol, eLine, eCol);
@@ -3475,9 +3924,18 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const startLine = Number(args.startLine ?? 0);
       const endLine = Number(args.endLine ?? startLine);
       const lines = model.getLineCount();
-      if (!Number.isInteger(startLine) || startLine < 1 || startLine > lines
-        || !Number.isInteger(endLine) || endLine < startLine || endLine > lines) {
-        return { did: false, detail: `${args.startLine}-${args.endLine} is not a range of this model's ${lines} line(s)` };
+      if (
+        !Number.isInteger(startLine) ||
+        startLine < 1 ||
+        startLine > lines ||
+        !Number.isInteger(endLine) ||
+        endLine < startLine ||
+        endLine > lines
+      ) {
+        return {
+          did: false,
+          detail: `${args.startLine}-${args.endLine} is not a range of this model's ${lines} line(s)`,
+        };
       }
 
       // COLUMNS WHEN GIVEN, whole lines when not. Extract Variable's real case is part of one
@@ -3485,20 +3943,31 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       // selection is one before offering the entry, so a whole-line selection is correctly refused
       // and the door needed a way to make the other kind.
       const startColumn = args.startColumn === undefined ? 1 : Number(args.startColumn);
-      const endColumn = args.endColumn === undefined ? model.getLineMaxColumn(endLine) : Number(args.endColumn);
-      if (!Number.isInteger(startColumn) || startColumn < 1 || startColumn > model.getLineMaxColumn(startLine)
-        || !Number.isInteger(endColumn) || endColumn < 1 || endColumn > model.getLineMaxColumn(endLine)
-        || (startLine === endLine && endColumn < startColumn)) {
-        return { did: false, detail: `${args.startColumn}-${args.endColumn} are not columns of lines ${startLine}-${endLine}` };
+      const endColumn =
+        args.endColumn === undefined ? model.getLineMaxColumn(endLine) : Number(args.endColumn);
+      if (
+        !Number.isInteger(startColumn) ||
+        startColumn < 1 ||
+        startColumn > model.getLineMaxColumn(startLine) ||
+        !Number.isInteger(endColumn) ||
+        endColumn < 1 ||
+        endColumn > model.getLineMaxColumn(endLine) ||
+        (startLine === endLine && endColumn < startColumn)
+      ) {
+        return {
+          did: false,
+          detail: `${args.startColumn}-${args.endColumn} are not columns of lines ${startLine}-${endLine}`,
+        };
       }
 
       editor.setSelection(new monacoApi.Range(startLine, startColumn, endLine, endColumn));
       editor.focus();
       return {
         did: true,
-        detail: args.startColumn === undefined && args.endColumn === undefined
-          ? `lines ${startLine}-${endLine} selected`
-          : `${startLine}:${startColumn}-${endLine}:${endColumn} selected`,
+        detail:
+          args.startColumn === undefined && args.endColumn === undefined
+            ? `lines ${startLine}-${endLine} selected`
+            : `${startLine}:${startColumn}-${endLine}:${endColumn} selected`,
       };
     },
 
@@ -3517,16 +3986,25 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     extractMethod: async (args) => {
       const editor = workspace.activeEditor();
       const model = editor.getModel();
-      if (!model) { return { did: false, detail: "nothing is open" }; }
+      if (!model) {
+        return { did: false, detail: "nothing is open" };
+      }
 
       const startLine = args.startLine === undefined ? undefined : Number(args.startLine);
       const endLine = args.endLine === undefined ? undefined : Number(args.endLine);
       if (startLine !== undefined && endLine !== undefined) {
-        if (!Number.isFinite(startLine) || !Number.isFinite(endLine) || startLine < 1 || endLine < startLine) {
+        if (
+          !Number.isFinite(startLine) ||
+          !Number.isFinite(endLine) ||
+          startLine < 1 ||
+          endLine < startLine
+        ) {
           return { did: false, detail: `${startLine}-${endLine} is not a range of lines` };
         }
 
-        editor.setSelection(new monacoApi.Range(startLine, 1, endLine, model.getLineMaxColumn(endLine)));
+        editor.setSelection(
+          new monacoApi.Range(startLine, 1, endLine, model.getLineMaxColumn(endLine)),
+        );
       }
 
       if (editor.getSelection()?.isEmpty() !== false) {
@@ -3537,7 +4015,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       await editor.getAction("xlide.extractMethod")?.run();
 
       const dialog = await waitForDialog();
-      if (!dialog) { return { did: false, detail: "the extract dialog did not open" }; }
+      if (!dialog) {
+        return { did: false, detail: "the extract dialog did not open" };
+      }
 
       if (args.name !== undefined) {
         dialog.type(String(args.name));
@@ -3552,7 +4032,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       while (Date.now() < until) {
         await new Promise((settle) => setTimeout(settle, 50));
         const now = extractDialogProbe();
-        if (!now) { return { did: true, detail: `extracted ${named}` }; }
+        if (!now) {
+          return { did: true, detail: `extracted ${named}` };
+        }
 
         const state = now.state();
         if (!state.busy && state.refused) {
@@ -3571,7 +4053,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     extractDialog: (args) => {
       const dialog = extractDialogProbe();
-      if (!dialog) { return { did: false, detail: "the extract dialog is not open" }; }
+      if (!dialog) {
+        return { did: false, detail: "the extract dialog is not open" };
+      }
 
       if (args.type !== undefined) {
         dialog.type(String(args.type));
@@ -3642,11 +4126,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const side = String(args.side ?? args.to ?? "");
 
       if (!pane) {
-        return { did: false, detail: "no pane given; pass pane: \"Immediate\"" };
+        return { did: false, detail: 'no pane given; pass pane: "Immediate"' };
       }
 
       if (side !== "left" && side !== "right" && side !== "top" && side !== "bottom") {
-        return { did: false, detail: `side must be left, right, top or bottom; got ${JSON.stringify(side)}` };
+        return {
+          did: false,
+          detail: `side must be left, right, top or bottom; got ${JSON.stringify(side)}`,
+        };
       }
 
       const moved = parts.panes.moveTo(pane, side);
@@ -3716,7 +4203,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }
 
       editor.focus();
-      for (let at = 0; at < times; at += 1) { stroke(); }
+      for (let at = 0; at < times; at += 1) {
+        stroke();
+      }
 
       const at = editor.getPosition();
       return {
@@ -3725,7 +4214,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         data: {
           line: at?.lineNumber ?? null,
           column: at?.column ?? null,
-          text: at ? editor.getModel()?.getLineContent(at.lineNumber) ?? null : null,
+          text: at ? (editor.getModel()?.getLineContent(at.lineNumber) ?? null) : null,
         },
       };
     },
@@ -3748,7 +4237,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const editor = workspace.activeEditor();
       const text = String(args.text ?? "");
       if (text.length === 0) {
-        return { did: false, detail: "no text given; pass text: \"...\"", data: null };
+        return { did: false, detail: 'no text given; pass text: "..."', data: null };
       }
 
       editor.focus();
@@ -3761,7 +4250,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         data: {
           line: at?.lineNumber ?? null,
           column: at?.column ?? null,
-          text: at ? editor.getModel()?.getLineContent(at.lineNumber) ?? null : null,
+          text: at ? (editor.getModel()?.getLineContent(at.lineNumber) ?? null) : null,
         },
       };
     },
@@ -3789,10 +4278,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const area = editor.getDomNode()?.querySelector("textarea");
       for (let press = 0; press < times; press += 1) {
         if (area) {
-          area.dispatchEvent(new KeyboardEvent("keydown", {
-            key: "Backspace", code: "Backspace", keyCode: 8, which: 8,
-            bubbles: true, cancelable: true,
-          }));
+          area.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Backspace",
+              code: "Backspace",
+              keyCode: 8,
+              which: 8,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
         } else {
           editor.trigger("keyboard", "deleteLeft", null);
         }
@@ -3805,7 +4300,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         data: {
           line: at?.lineNumber ?? null,
           column: at?.column ?? null,
-          text: at ? editor.getModel()?.getLineContent(at.lineNumber) ?? null : null,
+          text: at ? (editor.getModel()?.getLineContent(at.lineNumber) ?? null) : null,
         },
       };
     },
@@ -3848,7 +4343,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }[which];
 
       if (!action) {
-        return { did: false, detail: `which must be toggle, next, previous or clear; got ${which}` };
+        return {
+          did: false,
+          detail: `which must be toggle, next, previous or clear; got ${which}`,
+        };
       }
 
       const editor = workspace.activeEditor();
@@ -3874,20 +4372,29 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const picked = parts.bookmarksPane.showFile(all ? null : file);
         return picked
           ? { did: true, detail: all ? "showing every file" : `showing ${file} only` }
-          : { did: false, detail: `the filter does not offer ${file}; it offers ${parts.bookmarksPane.state().files.join(", ") || "nothing while one file is open"}` };
+          : {
+              did: false,
+              detail: `the filter does not offer ${file}; it offers ${parts.bookmarksPane.state().files.join(", ") || "nothing while one file is open"}`,
+            };
       }
 
       const press = String(args.press ?? "goto").toLowerCase();
       if (press === "clear") {
         const narrowed = parts.bookmarksPane.state().file;
         parts.bookmarksPane.clearAll();
-        return { did: true, detail: narrowed ? `pressed Clear File on ${narrowed}` : "pressed Clear All" };
+        return {
+          did: true,
+          detail: narrowed ? `pressed Clear File on ${narrowed}` : "pressed Clear All",
+        };
       }
 
       const row = Number(args.row);
       const rows = parts.bookmarksPane.rows();
       if (!Number.isInteger(row) || row < 0 || row >= rows.length) {
-        return { did: false, detail: `row must be 0 to ${rows.length - 1}; the pane has ${rows.length} row(s)` };
+        return {
+          did: false,
+          detail: `row must be 0 to ${rows.length - 1}; the pane has ${rows.length} row(s)`,
+        };
       }
       const target = rows[row]!;
       const named = `${target.module} line ${target.line}`;
@@ -3923,14 +4430,20 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const all = tag.toLowerCase() === "all" || tag === "";
         const picked = parts.tagsPane.setTagFilter(all ? null : tag);
         return picked
-          ? { did: true, detail: all ? "showing all tags" : `filtering tags to ${tag.toUpperCase()}` }
+          ? {
+              did: true,
+              detail: all ? "showing all tags" : `filtering tags to ${tag.toUpperCase()}`,
+            }
           : { did: false, detail: `tag filter does not offer ${tag}` };
       }
 
       if (args.query !== undefined) {
         const text = String(args.query);
         parts.tagsPane.setQuery(text);
-        return { did: true, detail: text.length > 0 ? `filtered tags by "${text}"` : "cleared tag search" };
+        return {
+          did: true,
+          detail: text.length > 0 ? `filtered tags by "${text}"` : "cleared tag search",
+        };
       }
 
       if (args.file !== undefined) {
@@ -3955,12 +4468,18 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const row = Number(args.row);
       const rows = parts.tagsPane.rows();
       if (!Number.isInteger(row) || row < 0 || row >= rows.length) {
-        return { did: false, detail: `row must be 0 to ${rows.length - 1}; the pane has ${rows.length} row(s)` };
+        return {
+          did: false,
+          detail: `row must be 0 to ${rows.length - 1}; the pane has ${rows.length} row(s)`,
+        };
       }
       const target = rows[row]!;
       if (press === "goto") {
         parts.tagsPane.goTo(row);
-        return { did: true, detail: `went to ${target.module} line ${target.line} col ${target.column}` };
+        return {
+          did: true,
+          detail: `went to ${target.module} line ${target.line} col ${target.column}`,
+        };
       }
       return { did: false, detail: `press must be goto, refresh or reset; got ${press}` };
     },
@@ -3972,7 +4491,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     powerQuery: (args) => {
       const press = String(args.press ?? "openModal").toLowerCase();
-      const project = typeof args.project === "string" && args.project.trim() ? args.project.trim() : undefined;
+      const project =
+        typeof args.project === "string" && args.project.trim() ? args.project.trim() : undefined;
       const name = typeof args.name === "string" && args.name.trim() ? args.name.trim() : undefined;
       const line = args.line !== undefined ? Number(args.line) : undefined;
 
@@ -3981,7 +4501,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           return { did: false, detail: "Power Query is only available in Microsoft Excel." };
         }
         parts.powerQuery.openModal(project, name);
-        return { did: true, detail: name ? `opened Power Query modal on ${name}` : "opened Power Query modal" };
+        return {
+          did: true,
+          detail: name ? `opened Power Query modal on ${name}` : "opened Power Query modal",
+        };
       }
       if (press === "closemodal") {
         const closed = parts.powerQuery.closeModal();
@@ -4007,7 +4530,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         }
         return parts.powerQuery.applyTab(targetProject, targetName).then((ok) => ({
           did: ok,
-          detail: ok ? `applied Power Query ${targetName}` : `could not apply Power Query ${targetName}`,
+          detail: ok
+            ? `applied Power Query ${targetName}`
+            : `could not apply Power Query ${targetName}`,
         }));
       }
       if (press === "refreshlist") {
@@ -4028,22 +4553,33 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         }
         const mode = typeof args.mode === "string" && args.mode.trim() ? args.mode.trim() : "auto";
         const step = typeof args.step === "string" && args.step.length > 0 ? args.step : null;
-        const maxRows = args.maxRows !== undefined && Number.isFinite(Number(args.maxRows)) ? Number(args.maxRows) : 100;
+        const maxRows =
+          args.maxRows !== undefined && Number.isFinite(Number(args.maxRows))
+            ? Number(args.maxRows)
+            : 100;
         const formula = typeof args.formula === "string" ? args.formula : undefined;
-        return parts.powerQuery.preview(targetProject, targetName, {
-          mode,
-          step,
-          maxRows,
-          ...(formula !== undefined ? { formula } : {}),
-        }).then((reply) => {
-          const r = reply as { ok?: boolean; refusal?: string; source?: string; rowCount?: number };
-          return {
-            did: r?.ok === true,
-            detail: r?.ok === true
-              ? `previewed ${targetName} (${r.source ?? mode}, ${r.rowCount ?? 0} row(s))`
-              : (r?.refusal ?? `preview failed for ${targetName}`),
-          };
-        });
+        return parts.powerQuery
+          .preview(targetProject, targetName, {
+            mode,
+            step,
+            maxRows,
+            ...(formula !== undefined ? { formula } : {}),
+          })
+          .then((reply) => {
+            const r = reply as {
+              ok?: boolean;
+              refusal?: string;
+              source?: string;
+              rowCount?: number;
+            };
+            return {
+              did: r?.ok === true,
+              detail:
+                r?.ok === true
+                  ? `previewed ${targetName} (${r.source ?? mode}, ${r.rowCount ?? 0} row(s))`
+                  : (r?.refusal ?? `preview failed for ${targetName}`),
+            };
+          });
       }
       if (press === "load") {
         if (!parts.powerQuery.load) {
@@ -4052,30 +4588,39 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const snap = parts.powerQuery.state();
         const targetProject = project ?? snap.activeTab?.project ?? snap.workbooks[0]?.display;
         const targetName = name ?? snap.activeTab?.queryName;
-        const target = String(args.target ?? "connectionOnly") as "connectionOnly" | "worksheet" | "dataModel" | "worksheetAndModel";
+        const target = String(args.target ?? "connectionOnly") as
+          "connectionOnly" | "worksheet" | "dataModel" | "worksheetAndModel";
         if (!targetProject || !targetName) {
           return { did: false, detail: "load requires an active Power Query tab or name" };
         }
         if (!["connectionOnly", "worksheet", "dataModel", "worksheetAndModel"].includes(target)) {
           return { did: false, detail: `invalid load target: ${target}` };
         }
-        const sheet = typeof args.sheet === "string" && args.sheet.trim() ? args.sheet.trim() : undefined;
-        const cell = typeof args.cell === "string" && args.cell.trim() ? args.cell.trim() : undefined;
-        return parts.powerQuery.load(targetProject, targetName, {
-          target,
-          ...(sheet ? { sheet } : {}),
-          ...(cell ? { cell } : {}),
-        }).then((reply) => {
-          const r = reply as { ok?: boolean; detail?: string; refusal?: string };
-          return {
-            did: r?.ok === true,
-            detail: r?.ok === true
-              ? (r.detail ?? `updated load target for ${targetName}`)
-              : (r?.refusal ?? `load failed for ${targetName}`),
-          };
-        });
+        const sheet =
+          typeof args.sheet === "string" && args.sheet.trim() ? args.sheet.trim() : undefined;
+        const cell =
+          typeof args.cell === "string" && args.cell.trim() ? args.cell.trim() : undefined;
+        return parts.powerQuery
+          .load(targetProject, targetName, {
+            target,
+            ...(sheet ? { sheet } : {}),
+            ...(cell ? { cell } : {}),
+          })
+          .then((reply) => {
+            const r = reply as { ok?: boolean; detail?: string; refusal?: string };
+            return {
+              did: r?.ok === true,
+              detail:
+                r?.ok === true
+                  ? (r.detail ?? `updated load target for ${targetName}`)
+                  : (r?.refusal ?? `load failed for ${targetName}`),
+            };
+          });
       }
-      return { did: false, detail: `press must be openModal, closeModal, openCode, apply, refreshList, preview or load; got ${press}` };
+      return {
+        did: false,
+        detail: `press must be openModal, closeModal, openCode, apply, refreshList, preview or load; got ${press}`,
+      };
     },
 
     /**
@@ -4113,7 +4658,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         if (after.on === was) {
           return after.refused
             ? { did: true, detail: `blame ran and the host refused it: ${after.refused}` }
-            : { did: false, detail: "the toggle ran but the layer did not move; the model is nobody's document" };
+            : {
+                did: false,
+                detail: "the toggle ran but the layer did not move; the model is nobody's document",
+              };
         }
 
         return { did: true, detail: `blame ${after.on ? "on" : "off"}` };
@@ -4164,7 +4712,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }
       const selectCode = typeof args.select === "string" ? args.select.trim() : null;
       if (selectCode) {
-        const select = document.getElementById("language-welcome-select") as HTMLSelectElement | null;
+        const select = document.getElementById(
+          "language-welcome-select",
+        ) as HTMLSelectElement | null;
         if (!select) {
           return { did: false, detail: "language-welcome-select is not mounted" };
         }
@@ -4172,7 +4722,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         select.dispatchEvent(new Event("change", { bubbles: true }));
       }
       if (typeof args.dontShowAgain === "boolean") {
-        const checkbox = document.getElementById("language-welcome-dismiss") as HTMLInputElement | null;
+        const checkbox = document.getElementById(
+          "language-welcome-dismiss",
+        ) as HTMLInputElement | null;
         if (checkbox) {
           checkbox.checked = args.dontShowAgain;
           checkbox.dispatchEvent(new Event("change", { bubbles: true }));
@@ -4202,7 +4754,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
   const act = (name: string, args?: Record<string, unknown>): ActAnswer => {
     const action = actions[name];
     if (!action) {
-      return { did: false, detail: `unknown action ${name}; try ${Object.keys(actions).sort().join(", ")}` };
+      return {
+        did: false,
+        detail: `unknown action ${name}; try ${Object.keys(actions).sort().join(", ")}`,
+      };
     }
 
     const named = (error: unknown): ActResult => ({
@@ -4234,13 +4789,16 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         const offset = offsetFrom({ word });
         const model = workspace.activeEditor().getModel();
         const position = offset !== null && model ? model.getPositionAt(offset) : null;
-        return state(position ? { lineNumber: position.lineNumber, column: position.column } : undefined);
+        return state(
+          position ? { lineNumber: position.lineNumber, column: position.column } : undefined,
+        );
       }
 
       return state(
         typeof line === "number" && line >= 1
           ? { lineNumber: line, column: typeof column === "number" && column >= 1 ? column : 1 }
-          : undefined);
+          : undefined,
+      );
     },
     act,
     actions: () => Object.keys(actions).sort(),

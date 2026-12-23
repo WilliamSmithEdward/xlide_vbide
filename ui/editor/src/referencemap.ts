@@ -60,11 +60,20 @@ export function unreferencedProceduresOf(map: ReferenceMapData): ReferenceMapPro
     referenced.add(`${edge.toModule.toLowerCase()}|${edge.toProcedure.toLowerCase()}`);
   }
   return map.procedures
-    .filter((p) => !p.isEventHandler && !referenced.has(`${p.module.toLowerCase()}|${p.name.toLowerCase()}`))
-    .sort((a, b) => a.module.localeCompare(b.module, undefined, { sensitivity: "base" }) || a.line - b.line);
+    .filter(
+      (p) =>
+        !p.isEventHandler && !referenced.has(`${p.module.toLowerCase()}|${p.name.toLowerCase()}`),
+    )
+    .sort(
+      (a, b) =>
+        a.module.localeCompare(b.module, undefined, { sensitivity: "base" }) || a.line - b.line,
+    );
 }
 
-export function filteredEdgesOf(map: ReferenceMapData, crossModuleOnly: boolean): ReferenceMapEdge[] {
+export function filteredEdgesOf(
+  map: ReferenceMapData,
+  crossModuleOnly: boolean,
+): ReferenceMapEdge[] {
   return crossModuleOnly ? map.edges.filter((e) => e.crossModule) : map.edges;
 }
 
@@ -77,7 +86,10 @@ function mermaidId(raw: string): string {
   return raw.replace(/[^A-Za-z0-9_]/g, "_");
 }
 
-export function formatReferenceMap(map: ReferenceMapData, options: ReferenceMapFormatOptions): string {
+export function formatReferenceMap(
+  map: ReferenceMapData,
+  options: ReferenceMapFormatOptions,
+): string {
   const edges = filteredEdgesOf(map, options.crossModuleOnly);
   const unreferenced = options.includeUnreferenced ? unreferencedProceduresOf(map) : [];
 
@@ -98,26 +110,30 @@ export function formatReferenceMap(map: ReferenceMapData, options: ReferenceMapF
   if (options.format === "csv") {
     const lines = ["FromModule,FromProcedure,ToModule,ToProcedure,Line,CrossModule"];
     for (const edge of edges) {
-      lines.push([
-        csvCell(edge.fromModule),
-        csvCell(edge.fromProcedure),
-        csvCell(edge.toModule),
-        csvCell(edge.toProcedure),
-        csvCell(edge.line),
-        csvCell(edge.crossModule),
-      ].join(","));
+      lines.push(
+        [
+          csvCell(edge.fromModule),
+          csvCell(edge.fromProcedure),
+          csvCell(edge.toModule),
+          csvCell(edge.toProcedure),
+          csvCell(edge.line),
+          csvCell(edge.crossModule),
+        ].join(","),
+      );
     }
     if (options.includeUnreferenced && unreferenced.length > 0) {
       lines.push("");
       lines.push("UnreferencedModule,UnreferencedProcedure,Kind,Visibility,Line");
       for (const proc of unreferenced) {
-        lines.push([
-          csvCell(proc.module),
-          csvCell(proc.name),
-          csvCell(proc.kind),
-          csvCell(proc.visibility),
-          csvCell(proc.line),
-        ].join(","));
+        lines.push(
+          [
+            csvCell(proc.module),
+            csvCell(proc.name),
+            csvCell(proc.kind),
+            csvCell(proc.visibility),
+            csvCell(proc.line),
+          ].join(","),
+        );
       }
     }
     return lines.join("\n") + "\n";
@@ -134,7 +150,9 @@ export function formatReferenceMap(map: ReferenceMapData, options: ReferenceMapF
         continue;
       }
       seenPairs.add(pairKey);
-      lines.push(`  ${fromKey}["${edge.fromModule}.${edge.fromProcedure}"] --> ${toKey}["${edge.toModule}.${edge.toProcedure}"]`);
+      lines.push(
+        `  ${fromKey}["${edge.fromModule}.${edge.fromProcedure}"] --> ${toKey}["${edge.toModule}.${edge.toProcedure}"]`,
+      );
     }
     if (seenPairs.size === 0) {
       lines.push(`  empty["No matching calls in ${map.project}"]`);
@@ -169,14 +187,23 @@ export function formatReferenceMap(map: ReferenceMapData, options: ReferenceMapF
       list.push(edge);
       byModule.set(edge.fromModule, list);
     }
-    const sortedModules = [...byModule.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    const sortedModules = [...byModule.keys()].sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base" }),
+    );
     for (const modName of sortedModules) {
       lines.push(`### ${modName}`);
-      const modEdges = byModule.get(modName)!.slice().sort(
-        (a, b) => a.line - b.line || a.toModule.localeCompare(b.toModule, undefined, { sensitivity: "base" }),
-      );
+      const modEdges = byModule
+        .get(modName)!
+        .slice()
+        .sort(
+          (a, b) =>
+            a.line - b.line ||
+            a.toModule.localeCompare(b.toModule, undefined, { sensitivity: "base" }),
+        );
       for (const edge of modEdges) {
-        lines.push(`- \`${edge.fromProcedure}\` (line ${edge.line}) -> \`${edge.toModule}.${edge.toProcedure}\``);
+        lines.push(
+          `- \`${edge.fromProcedure}\` (line ${edge.line}) -> \`${edge.toModule}.${edge.toProcedure}\``,
+        );
       }
       lines.push("");
     }
@@ -188,7 +215,9 @@ export function formatReferenceMap(map: ReferenceMapData, options: ReferenceMapF
       lines.push("_None._", "");
     } else {
       for (const proc of unreferenced) {
-        lines.push(`- \`${proc.module}.${proc.name}\` (${proc.visibility} ${proc.kind}, line ${proc.line})`);
+        lines.push(
+          `- \`${proc.module}.${proc.name}\` (${proc.visibility} ${proc.kind}, line ${proc.line})`,
+        );
       }
       lines.push("");
     }

@@ -2,10 +2,40 @@ import { RAW_M_CONSTANTS, RAW_M_FUNCTIONS, type RawMFunction } from "./mCatalogD
 
 /** Cloud database connectors supplementing the generated Excel M runtime catalog. */
 const EXTRA_M_FUNCTIONS: readonly RawMFunction[] = [
-  ["AmazonRedshift.Database", "Accessing data", "table", 2, [["server", "text", 0], ["database", "text", 0], ["options", "record", 3]]],
-  ["Databricks.Catalogs", "Accessing data", "table", 2, [["host", "text", 0], ["httpPath", "text", 0], ["options", "record", 3]]],
+  [
+    "AmazonRedshift.Database",
+    "Accessing data",
+    "table",
+    2,
+    [
+      ["server", "text", 0],
+      ["database", "text", 0],
+      ["options", "record", 3],
+    ],
+  ],
+  [
+    "Databricks.Catalogs",
+    "Accessing data",
+    "table",
+    2,
+    [
+      ["host", "text", 0],
+      ["httpPath", "text", 0],
+      ["options", "record", 3],
+    ],
+  ],
   ["GoogleBigQuery.Database", "Accessing data", "table", 0, [["options", "record", 3]]],
-  ["Snowflake.Databases", "Accessing data", "table", 2, [["server", "text", 0], ["warehouse", "text", 0], ["options", "record", 3]]],
+  [
+    "Snowflake.Databases",
+    "Accessing data",
+    "table",
+    2,
+    [
+      ["server", "text", 0],
+      ["warehouse", "text", 0],
+      ["options", "record", 3],
+    ],
+  ],
 ];
 
 export interface MParamInfo {
@@ -78,11 +108,7 @@ export const M_KEYWORDS: readonly string[] = [
 
 export const M_KEYWORD_SET: ReadonlySet<string> = new Set(M_KEYWORDS);
 
-export const M_CONTEXTUAL_KEYWORDS: readonly string[] = [
-  "catch",
-  "nullable",
-  "optional",
-];
+export const M_CONTEXTUAL_KEYWORDS: readonly string[] = ["catch", "nullable", "optional"];
 
 export const M_PRIMITIVE_TYPES: readonly string[] = [
   "any",
@@ -109,17 +135,110 @@ export const M_PRIMITIVE_TYPES: readonly string[] = [
 export const M_PRIMITIVE_TYPE_SET: ReadonlySet<string> = new Set(M_PRIMITIVE_TYPES);
 
 export const M_INTRINSICS: readonly MIntrinsicInfo[] = [
-  { name: "#date", signature: "#date(year as number, month as number, day as number) as date", summary: "Constructs a date value from year, month, and day numbers.", insertText: "#date(${1:2026}, ${2:1}, ${3:1})", callable: true, minArgs: 3, maxArgs: 3 },
-  { name: "#time", signature: "#time(hour as number, minute as number, second as number) as time", summary: "Constructs a time value from hour, minute, and second numbers.", insertText: "#time(${1:0}, ${2:0}, ${3:0})", callable: true, minArgs: 3, maxArgs: 3 },
-  { name: "#datetime", signature: "#datetime(year as number, month as number, day as number, hour as number, minute as number, second as number) as datetime", summary: "Constructs a datetime value from calendar and clock components.", insertText: "#datetime(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0})", callable: true, minArgs: 6, maxArgs: 6 },
-  { name: "#datetimezone", signature: "#datetimezone(year as number, month as number, day as number, hour as number, minute as number, second as number, offsetHours as number, offsetMinutes as number) as datetimezone", summary: "Constructs a datetimezone value with a UTC hour/minute offset.", insertText: "#datetimezone(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0}, ${7:0}, ${8:0})", callable: true, minArgs: 8, maxArgs: 8 },
-  { name: "#duration", signature: "#duration(days as number, hours as number, minutes as number, seconds as number) as duration", summary: "Constructs a duration value from days, hours, minutes, and seconds.", insertText: "#duration(${1:0}, ${2:0}, ${3:0}, ${4:0})", callable: true, minArgs: 4, maxArgs: 4 },
-  { name: "#table", signature: "#table(columns as any, rows as list) as table", summary: "Constructs a table value from column names (or a table type) and a list of row lists.", insertText: "#table(${1:{\"Col1\", \"Col2\"}}, {${2:{\"A\", 1}}})", callable: true, minArgs: 2, maxArgs: 2 },
-  { name: "#binary", signature: "#binary(data as any) as binary", summary: "Constructs a binary value from a Base64 string or list of byte numbers.", insertText: "#binary(${1:\"\"})", callable: true, minArgs: 1, maxArgs: 1 },
-  { name: "#infinity", signature: "#infinity as number", summary: "Positive floating-point infinity.", insertText: "#infinity", callable: false, minArgs: 0, maxArgs: 0 },
-  { name: "#nan", signature: "#nan as number", summary: "Floating-point Not-a-Number (NaN).", insertText: "#nan", callable: false, minArgs: 0, maxArgs: 0 },
-  { name: "#sections", signature: "#sections as record", summary: "Record of all sections in the current document environment.", insertText: "#sections", callable: false, minArgs: 0, maxArgs: 0 },
-  { name: "#shared", signature: "#shared as record", summary: "Record of all shared library functions, types, constants, and workbook queries in scope.", insertText: "#shared", callable: false, minArgs: 0, maxArgs: 0 },
+  {
+    name: "#date",
+    signature: "#date(year as number, month as number, day as number) as date",
+    summary: "Constructs a date value from year, month, and day numbers.",
+    insertText: "#date(${1:2026}, ${2:1}, ${3:1})",
+    callable: true,
+    minArgs: 3,
+    maxArgs: 3,
+  },
+  {
+    name: "#time",
+    signature: "#time(hour as number, minute as number, second as number) as time",
+    summary: "Constructs a time value from hour, minute, and second numbers.",
+    insertText: "#time(${1:0}, ${2:0}, ${3:0})",
+    callable: true,
+    minArgs: 3,
+    maxArgs: 3,
+  },
+  {
+    name: "#datetime",
+    signature:
+      "#datetime(year as number, month as number, day as number, hour as number, minute as number, second as number) as datetime",
+    summary: "Constructs a datetime value from calendar and clock components.",
+    insertText: "#datetime(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0})",
+    callable: true,
+    minArgs: 6,
+    maxArgs: 6,
+  },
+  {
+    name: "#datetimezone",
+    signature:
+      "#datetimezone(year as number, month as number, day as number, hour as number, minute as number, second as number, offsetHours as number, offsetMinutes as number) as datetimezone",
+    summary: "Constructs a datetimezone value with a UTC hour/minute offset.",
+    insertText: "#datetimezone(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0}, ${7:0}, ${8:0})",
+    callable: true,
+    minArgs: 8,
+    maxArgs: 8,
+  },
+  {
+    name: "#duration",
+    signature:
+      "#duration(days as number, hours as number, minutes as number, seconds as number) as duration",
+    summary: "Constructs a duration value from days, hours, minutes, and seconds.",
+    insertText: "#duration(${1:0}, ${2:0}, ${3:0}, ${4:0})",
+    callable: true,
+    minArgs: 4,
+    maxArgs: 4,
+  },
+  {
+    name: "#table",
+    signature: "#table(columns as any, rows as list) as table",
+    summary:
+      "Constructs a table value from column names (or a table type) and a list of row lists.",
+    insertText: '#table(${1:{"Col1", "Col2"}}, {${2:{"A", 1}}})',
+    callable: true,
+    minArgs: 2,
+    maxArgs: 2,
+  },
+  {
+    name: "#binary",
+    signature: "#binary(data as any) as binary",
+    summary: "Constructs a binary value from a Base64 string or list of byte numbers.",
+    insertText: '#binary(${1:""})',
+    callable: true,
+    minArgs: 1,
+    maxArgs: 1,
+  },
+  {
+    name: "#infinity",
+    signature: "#infinity as number",
+    summary: "Positive floating-point infinity.",
+    insertText: "#infinity",
+    callable: false,
+    minArgs: 0,
+    maxArgs: 0,
+  },
+  {
+    name: "#nan",
+    signature: "#nan as number",
+    summary: "Floating-point Not-a-Number (NaN).",
+    insertText: "#nan",
+    callable: false,
+    minArgs: 0,
+    maxArgs: 0,
+  },
+  {
+    name: "#sections",
+    signature: "#sections as record",
+    summary: "Record of all sections in the current document environment.",
+    insertText: "#sections",
+    callable: false,
+    minArgs: 0,
+    maxArgs: 0,
+  },
+  {
+    name: "#shared",
+    signature: "#shared as record",
+    summary:
+      "Record of all shared library functions, types, constants, and workbook queries in scope.",
+    insertText: "#shared",
+    callable: false,
+    minArgs: 0,
+    maxArgs: 0,
+  },
 ];
 
 export const M_INTRINSIC_MAP: ReadonlyMap<string, MIntrinsicInfo> = new Map(
@@ -229,15 +348,28 @@ function splitName(full: string): { namespace: string; member: string } {
   return { namespace: full.slice(0, dot), member: full.slice(dot + 1) };
 }
 
-function summarizeFunction(name: string, category: string, ret: string, params: readonly MParamInfo[]): string {
+function summarizeFunction(
+  name: string,
+  category: string,
+  ret: string,
+  params: readonly MParamInfo[],
+): string {
   const { namespace } = splitName(name);
   const nsNote = NAMESPACE_DESCRIPTIONS[namespace];
   const catText = category ? `Category: ${category}.` : (nsNote ?? "");
-  const argCount = params.length === 0 ? "Takes no arguments" : `Takes ${params.length} parameter${params.length === 1 ? "" : "s"}`;
+  const argCount =
+    params.length === 0
+      ? "Takes no arguments"
+      : `Takes ${params.length} parameter${params.length === 1 ? "" : "s"}`;
   return `${argCount} and returns \`${ret}\`.${catText ? ` ${catText}` : ""}`;
 }
 
-function summarizeConstant(_name: string, kind: "enum" | "type" | "const", value: string, typeName: string): string {
+function summarizeConstant(
+  _name: string,
+  kind: "enum" | "type" | "const",
+  value: string,
+  typeName: string,
+): string {
   if (kind === "enum") {
     return `Enumeration value of \`${typeName}\` (${value}).`;
   }
@@ -374,7 +506,7 @@ export function getMLibraryCatalog(): MLibraryCatalog {
 export function escapeMStringLiteral(raw: string): string {
   return raw
     .replace(/#\(/g, "#(#)(")
-    .replace(/"/g, "\"\"")
+    .replace(/"/g, '""')
     .replace(/\r/g, "#(cr)")
     .replace(/\n/g, "#(lf)")
     .replace(/\t/g, "#(tab)");
@@ -426,11 +558,7 @@ export function formatMIdentifier(name: string): string {
   }
   const segments = name.split(".");
   for (const seg of segments) {
-    if (
-      seg.length === 0 ||
-      M_KEYWORD_SET.has(seg) ||
-      !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(seg)
-    ) {
+    if (seg.length === 0 || M_KEYWORD_SET.has(seg) || !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(seg)) {
       return quote();
     }
   }
@@ -447,7 +575,10 @@ export function formatMFieldSelector(name: string): string {
   const trimmed = name.trim();
   if (trimmed === name && !/\s{2,}/.test(name) && !M_KEYWORD_SET.has(name)) {
     const words = name.split(" ");
-    if (words.every((w) => /^[\p{L}\p{N}_]+$/u.test(w)) && !words.some((w) => M_KEYWORD_SET.has(w))) {
+    if (
+      words.every((w) => /^[\p{L}\p{N}_]+$/u.test(w)) &&
+      !words.some((w) => M_KEYWORD_SET.has(w))
+    ) {
       return name;
     }
   }
@@ -456,7 +587,7 @@ export function formatMFieldSelector(name: string): string {
 
 /** Decodes Power Query M `#(...)` escape sequences inside quoted identifiers and string literals. */
 export function decodeMEscapes(inner: string): string {
-  const unescapedQuotes = inner.replace(/""/g, "\"");
+  const unescapedQuotes = inner.replace(/""/g, '"');
   if (!unescapedQuotes.includes("#(")) return unescapedQuotes;
   return unescapedQuotes.replace(/#\(([^)]*)\)/g, (match, body: string) => {
     const parts = body.split(",");
@@ -488,7 +619,7 @@ export function decodeMEscapes(inner: string): string {
 
 /** Unquotes a #"..." M identifier to its logical name, or returns regular identifiers unchanged. */
 export function unquoteMIdentifier(raw: string): string {
-  if (raw.length >= 3 && raw.startsWith("#\"") && raw.endsWith("\"")) {
+  if (raw.length >= 3 && raw.startsWith('#"') && raw.endsWith('"')) {
     return decodeMEscapes(raw.slice(2, -1));
   }
   return raw;

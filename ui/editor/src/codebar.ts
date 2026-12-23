@@ -48,12 +48,19 @@ export class CodeBar {
    * What the right-hand list was last filled from. A scan and an objects answer each replace
    * their array, so the same three mean the same entries and a caret move only has to select.
    */
-  private filledFrom: { object: string; procedures: ProcedureRange[]; objects: HostCodeObject[] } | null = null;
+  private filledFrom: {
+    object: string;
+    procedures: ProcedureRange[];
+    objects: HostCodeObject[];
+  } | null = null;
 
   private readonly disposables: monaco.IDisposable[] = [];
   private disposed = false;
 
-  constructor(private readonly editor: monaco.editor.IStandaloneCodeEditor, private readonly deps: CodeBarDeps) {
+  constructor(
+    private readonly editor: monaco.editor.IStandaloneCodeEditor,
+    private readonly deps: CodeBarDeps,
+  ) {
     this.root = document.createElement("div");
     this.root.className = "code-bar";
     this.root.hidden = true;
@@ -92,7 +99,8 @@ export class CodeBar {
   /** Updates localized accessible labels and rebuilds the Object/Procedure option lists. */
   refreshLocalization(): void {
     this.applyAriaLabels();
-    const hadOptions = this.objectSelect.options.length > 0 || this.procedureSelect.options.length > 0;
+    const hadOptions =
+      this.objectSelect.options.length > 0 || this.procedureSelect.options.length > 0;
     const prevObject = this.objectSelect.value || GENERAL;
     const prevProcedure = this.procedureSelect.value || undefined;
     this.objectSelect.replaceChildren();
@@ -139,7 +147,8 @@ export class CodeBar {
       return;
     }
 
-    const changed = this.id === null || this.id.module !== id.module || this.id.project !== id.project;
+    const changed =
+      this.id === null || this.id.module !== id.module || this.id.project !== id.project;
     if (changed) {
       this.id = id;
       this.clearTimers();
@@ -201,12 +210,12 @@ export class CodeBar {
       return;
     }
     if (
-      this.disposed
-      || ticket !== this.objectsTicket
-      || objects === null
-      || !this.id
-      || this.id.module !== id.module
-      || this.id.project !== id.project
+      this.disposed ||
+      ticket !== this.objectsTicket ||
+      objects === null ||
+      !this.id ||
+      this.id.module !== id.module ||
+      this.id.project !== id.project
     ) {
       return;
     }
@@ -264,9 +273,11 @@ export class CodeBar {
 
   /** The lists say where the caret is: the handler's object and event, or (General) and the procedure. */
   private followCaret(): void {
-    if (this.root.hidden
-      || document.activeElement === this.objectSelect
-      || document.activeElement === this.procedureSelect) {
+    if (
+      this.root.hidden ||
+      document.activeElement === this.objectSelect ||
+      document.activeElement === this.procedureSelect
+    ) {
       return;
     }
     const line = this.editor.getPosition()?.lineNumber ?? 1;
@@ -295,30 +306,38 @@ export class CodeBar {
       // used to filter, sort and replace every entry each time: 5ms a move on a module of 600
       // procedures, on every arrow key and every character typed.
       const filled = this.filledFrom;
-      if (filled === null || filled.object !== this.objectSelect.value
-        || filled.procedures !== this.procedures || filled.objects !== this.objects) {
+      if (
+        filled === null ||
+        filled.object !== this.objectSelect.value ||
+        filled.procedures !== this.procedures ||
+        filled.objects !== this.objects
+      ) {
         const entries: HTMLOptionElement[] = object
           ? (() => {
-            const handled = new Set(this.procedures.map((one) => one.name.toLowerCase()));
-            return object.events.map((event) => {
-              const entry = option(event.name, event.name);
-              if (handled.has(`${object.name}_${event.name}`.toLowerCase())) {
-                entry.style.fontWeight = "bold";
-              }
-              return entry;
-            });
-          })()
+              const handled = new Set(this.procedures.map((one) => one.name.toLowerCase()));
+              return object.events.map((event) => {
+                const entry = option(event.name, event.name);
+                if (handled.has(`${object.name}_${event.name}`.toLowerCase())) {
+                  entry.style.fontWeight = "bold";
+                }
+                return entry;
+              });
+            })()
           : [
-            option(DECLARATIONS, DECLARATIONS),
-            ...this.procedures
-              .filter((one) => !this.handlerOf(one.name))
-              .map(procedureValue)
-              // By name, as the native list orders them, a property's legs Get, Let, Set.
-              .sort((a, b) => a.localeCompare(b, getActiveUiLanguage(), { sensitivity: "base" }))
-              .map((value) => option(value, value)),
-          ];
+              option(DECLARATIONS, DECLARATIONS),
+              ...this.procedures
+                .filter((one) => !this.handlerOf(one.name))
+                .map(procedureValue)
+                // By name, as the native list orders them, a property's legs Get, Let, Set.
+                .sort((a, b) => a.localeCompare(b, getActiveUiLanguage(), { sensitivity: "base" }))
+                .map((value) => option(value, value)),
+            ];
         this.procedureSelect.replaceChildren(...entries);
-        this.filledFrom = { object: this.objectSelect.value, procedures: this.procedures, objects: this.objects };
+        this.filledFrom = {
+          object: this.objectSelect.value,
+          procedures: this.procedures,
+          objects: this.objects,
+        };
       }
 
       // Assigned and then asked: a value no entry holds leaves the list with nothing selected.
@@ -355,7 +374,9 @@ export class CodeBar {
       return;
     }
     this.procedureSelect.value = event;
-    const handler = this.procedures.find((one) => one.name.toLowerCase() === `${object.name}_${event}`.toLowerCase());
+    const handler = this.procedures.find(
+      (one) => one.name.toLowerCase() === `${object.name}_${event}`.toLowerCase(),
+    );
     if (handler) {
       this.goTo(handler.header);
       return;
@@ -381,7 +402,9 @@ export class CodeBar {
       return;
     }
 
-    const handler = this.procedures.find((one) => one.name.toLowerCase() === `${objectName}_${value}`.toLowerCase());
+    const handler = this.procedures.find(
+      (one) => one.name.toLowerCase() === `${objectName}_${value}`.toLowerCase(),
+    );
     if (handler) {
       this.goTo(handler.header);
       return;
@@ -432,6 +455,8 @@ function option(value: string, label: string): HTMLOptionElement {
 }
 
 function sameOptions(select: HTMLSelectElement, values: string[]): boolean {
-  return select.options.length === values.length
-    && [...select.options].every((one, at) => one.value === values[at]);
+  return (
+    select.options.length === values.length &&
+    [...select.options].every((one, at) => one.value === values[at])
+  );
 }

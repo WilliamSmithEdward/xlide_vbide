@@ -61,7 +61,11 @@ export class BookmarksPane {
   private entries: (BookmarkEntry & { project: string | null })[] = [];
   private pending = 0;
 
-  constructor(root: HTMLElement, private readonly store: Bookmarks, private readonly host: BookmarksPaneHost) {
+  constructor(
+    root: HTMLElement,
+    private readonly store: Bookmarks,
+    private readonly host: BookmarksPaneHost,
+  ) {
     this.list = root.querySelector("#bookmarks-list") as HTMLElement;
     this.clear = root.querySelector("#bookmarks-clear") as HTMLButtonElement;
     this.summary = root.querySelector("#bookmarks-summary") as HTMLElement;
@@ -147,7 +151,9 @@ export class BookmarksPane {
         {},
         // The bar's button and this are one command: narrowed to a file, both clear that file.
         {
-          label: this.scope.showsEverything() ? "Clear All Bookmarks" : "Clear This File's Bookmarks",
+          label: this.scope.showsEverything()
+            ? "Clear All Bookmarks"
+            : "Clear This File's Bookmarks",
           run: () => this.clearShown(),
         },
       ]);
@@ -170,7 +176,10 @@ export class BookmarksPane {
   /** The rows as drawn, in order. */
   rows(): BookmarkRow[] {
     return this.entries.map((entry) => ({
-      project: entry.project, module: entry.module, line: entry.line, text: entry.text,
+      project: entry.project,
+      module: entry.module,
+      line: entry.line,
+      text: entry.text,
     }));
   }
 
@@ -239,15 +248,22 @@ export class BookmarksPane {
   }
 
   render(): void {
-    const focused = (document.activeElement as HTMLElement | null)?.closest?.("#bookmarks-list [data-i]");
+    const focused = (document.activeElement as HTMLElement | null)?.closest?.(
+      "#bookmarks-list [data-i]",
+    );
     const focusedAt = focused ? Number((focused as HTMLElement).dataset.i) : -1;
 
-    const everywhere = this.store.everywhere()
+    const everywhere = this.store
+      .everywhere()
       .map((entry) => ({ ...entry, project: this.host.projectName(entry.projectKey) }))
-      .sort((a, b) =>
-        (a.project ?? a.projectKey).localeCompare(b.project ?? b.projectKey, undefined, { sensitivity: "base" })
-        || a.module.localeCompare(b.module, undefined, { sensitivity: "base" })
-        || a.line - b.line);
+      .sort(
+        (a, b) =>
+          (a.project ?? a.projectKey).localeCompare(b.project ?? b.projectKey, undefined, {
+            sensitivity: "base",
+          }) ||
+          a.module.localeCompare(b.module, undefined, { sensitivity: "base" }) ||
+          a.line - b.line,
+      );
 
     // Every open file is offered, with or without marks, so the filter is there before it has
     // anything to narrow - and a file whose marks outlived it still counts under its own name.
@@ -290,11 +306,14 @@ export class BookmarksPane {
       ? uiT("ui.vbide.bookmarks.clearFile")
       : uiT("ui.vbide.shell.bookmarksClearAll");
     this.clear.title = narrowed
-      ? uiT("ui.vbide.bookmarks.clearFileTitle", { file: this.scope.scopeName() ?? uiT("ui.vbide.scope.oneFile") })
+      ? uiT("ui.vbide.bookmarks.clearFileTitle", {
+          file: this.scope.scopeName() ?? uiT("ui.vbide.scope.oneFile"),
+        })
       : uiT("ui.vbide.shell.bookmarksClearAllTitle");
-    this.summary.textContent = this.entries.length === 0
-      ? ""
-      : `${this.entries.length} bookmark${this.entries.length === 1 ? "" : "s"}`;
+    this.summary.textContent =
+      this.entries.length === 0
+        ? ""
+        : `${this.entries.length} bookmark${this.entries.length === 1 ? "" : "s"}`;
 
     if (this.entries.length === 0) {
       const empty = document.createElement("div");
@@ -304,7 +323,8 @@ export class BookmarksPane {
       empty.appendChild(said);
 
       if (everywhere.length === 0) {
-        said.textContent = "No bookmarks. Ctrl+Alt+K marks the caret's line, or use the Bookmarks button on the toolbar.";
+        said.textContent =
+          "No bookmarks. Ctrl+Alt+K marks the caret's line, or use the Bookmarks button on the toolbar.";
       } else {
         // Narrowed to a file with none: say so, and how many are elsewhere, with the way back.
         said.textContent = `No bookmarks in ${this.scope.scopeName() ?? "this file"}. ${everywhere.length} elsewhere.`;
@@ -348,14 +368,18 @@ export class BookmarksPane {
 
       const where = document.createElement("div");
       where.className = "where";
-      where.textContent = (nameFiles ? `${entry.project ?? entry.projectKey} - ` : "")
-        + `${entry.module}, line ${entry.line}`;
+      where.textContent =
+        (nameFiles ? `${entry.project ?? entry.projectKey} - ` : "") +
+        `${entry.module}, line ${entry.line}`;
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "bookmark-remove codicon codicon-close";
       removeBtn.title = "Remove bookmark";
-      removeBtn.setAttribute("aria-label", `Remove bookmark at ${entry.module}, line ${entry.line}`);
+      removeBtn.setAttribute(
+        "aria-label",
+        `Remove bookmark at ${entry.module}, line ${entry.line}`,
+      );
       removeBtn.addEventListener("click", (event) => {
         event.stopPropagation();
         this.removeAt(i);

@@ -44,7 +44,12 @@ export interface XlideLanguageOption {
 
 export const XLIDE_LANGUAGE_OPTIONS: readonly XlideLanguageOption[] = [
   { code: "bn", label: "Bengali", nativeLabel: "বাংলা (Bengali)", dir: "ltr" },
-  { code: "arz", label: "Egyptian Arabic", nativeLabel: "العربية المصرية · Egyptian Arabic", dir: "rtl" },
+  {
+    code: "arz",
+    label: "Egyptian Arabic",
+    nativeLabel: "العربية المصرية · Egyptian Arabic",
+    dir: "rtl",
+  },
   { code: "en", label: "English", nativeLabel: "English", dir: "ltr" },
   { code: "fr", label: "French", nativeLabel: "Français (French)", dir: "ltr" },
   { code: "de", label: "German", nativeLabel: "Deutsch (German)", dir: "ltr" },
@@ -55,14 +60,29 @@ export const XLIDE_LANGUAGE_OPTIONS: readonly XlideLanguageOption[] = [
   { code: "it", label: "Italian", nativeLabel: "Italiano (Italian)", dir: "ltr" },
   { code: "ja", label: "Japanese", nativeLabel: "日本語 (Japanese)", dir: "ltr" },
   { code: "ko", label: "Korean", nativeLabel: "한국어 (Korean)", dir: "ltr" },
-  { code: "zh-cn", label: "Mandarin Chinese (Simplified)", nativeLabel: "简体中文 (Mandarin Chinese, Simplified)", dir: "ltr" },
-  { code: "zh-tw", label: "Mandarin Chinese (Traditional)", nativeLabel: "繁體中文 (Mandarin Chinese, Traditional)", dir: "ltr" },
+  {
+    code: "zh-cn",
+    label: "Mandarin Chinese (Simplified)",
+    nativeLabel: "简体中文 (Mandarin Chinese, Simplified)",
+    dir: "ltr",
+  },
+  {
+    code: "zh-tw",
+    label: "Mandarin Chinese (Traditional)",
+    nativeLabel: "繁體中文 (Mandarin Chinese, Traditional)",
+    dir: "ltr",
+  },
   { code: "mr", label: "Marathi", nativeLabel: "मराठी (Marathi)", dir: "ltr" },
   { code: "pcm", label: "Nigerian Pidgin", nativeLabel: "Naijá (Nigerian Pidgin)", dir: "ltr" },
   { code: "pt-br", label: "Portuguese", nativeLabel: "Português, Brasil (Portuguese)", dir: "ltr" },
   { code: "ru", label: "Russian", nativeLabel: "Русский (Russian)", dir: "ltr" },
   { code: "es", label: "Spanish", nativeLabel: "Español (Spanish)", dir: "ltr" },
-  { code: "ar", label: "Standard Arabic", nativeLabel: "العربية الفصحى · Standard Arabic", dir: "rtl" },
+  {
+    code: "ar",
+    label: "Standard Arabic",
+    nativeLabel: "العربية الفصحى · Standard Arabic",
+    dir: "rtl",
+  },
   { code: "sw", label: "Swahili", nativeLabel: "Kiswahili (Swahili)", dir: "ltr" },
   { code: "te", label: "Telugu", nativeLabel: "తెలుగు (Telugu)", dir: "ltr" },
   { code: "ur", label: "Urdu", nativeLabel: "اردو · Urdu", dir: "rtl" },
@@ -73,8 +93,7 @@ export const DEFAULT_XLIDE_LANGUAGE: XlideLanguage = "en";
 
 export const LOCALIZATION_README_URL =
   "https://github.com/WilliamSmithEdward/xlide_vbide/blob/main/locales/README.md";
-export const LOCALIZATION_ISSUES_URL =
-  "https://github.com/WilliamSmithEdward/xlide_vbide/issues";
+export const LOCALIZATION_ISSUES_URL = "https://github.com/WilliamSmithEdward/xlide_vbide/issues";
 
 export interface LocalizationPopupCopy {
   readonly title: string;
@@ -93,14 +112,16 @@ export interface LocalizationPopupCopy {
 export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, LocalizationPopupCopy>> = {
   bn: {
     title: "XLIDE ভাষা নির্বাচন",
-    bannerBefore: "XLIDE সক্রিয়ভাবে বহুভাষিক সহায়তা তৈরি করছে! আপনি অবদান রাখতে চাইলে অনুগ্রহ করে দেখুন ",
+    bannerBefore:
+      "XLIDE সক্রিয়ভাবে বহুভাষিক সহায়তা তৈরি করছে! আপনি অবদান রাখতে চাইলে অনুগ্রহ করে দেখুন ",
     bannerLinkText: "locales/README.md",
     bannerAfter: "।",
     languageLabel: "ভাষা",
     dontShowAgain: "এটি আর দেখাবেন না",
     applyButton: "প্রয়োগ করুন",
     closeButton: "বন্ধ করুন",
-    disclaimerBefore: "ইংরেজি ব্যতীত অন্যান্য ভাষা সম্পূর্ণরূপে AI দ্বারা তৈরি করা হয়েছে। কোনো ভুল চোখে পড়লে অনুগ্রহ করে Issue খুলুন: ",
+    disclaimerBefore:
+      "ইংরেজি ব্যতীত অন্যান্য ভাষা সম্পূর্ণরূপে AI দ্বারা তৈরি করা হয়েছে। কোনো ভুল চোখে পড়লে অনুগ্রহ করে Issue খুলুন: ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: "।",
   },
@@ -113,59 +134,68 @@ export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, Localizatio
     dontShowAgain: "ماتظهرش الرسالة دي تاني",
     applyButton: "تطبيق",
     closeButton: "قفل",
-    disclaimerBefore: "كل اللغات غير الإنجليزي متولدة بالكامل بالذكاء الاصطناعي. لو لقيت أي حاجة مش مظبوطة، ياريت تفتح Issue على ",
+    disclaimerBefore:
+      "كل اللغات غير الإنجليزي متولدة بالكامل بالذكاء الاصطناعي. لو لقيت أي حاجة مش مظبوطة، ياريت تفتح Issue على ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   en: {
     title: "XLIDE Language",
-    bannerBefore: "XLIDE is now actively developing localization support! If you would like to contribute, please see ",
+    bannerBefore:
+      "XLIDE is now actively developing localization support! If you would like to contribute, please see ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Language",
     dontShowAgain: "Don't show this again",
     applyButton: "Apply",
     closeButton: "Close",
-    disclaimerBefore: "Non-English language has been fully AI generated. If you see something that is not correct please file an issue at ",
+    disclaimerBefore:
+      "Non-English language has been fully AI generated. If you see something that is not correct please file an issue at ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   fr: {
     title: "Langue de XLIDE",
-    bannerBefore: "XLIDE développe activement la prise en charge multilingue ! Si vous souhaitez contribuer, veuillez consulter ",
+    bannerBefore:
+      "XLIDE développe activement la prise en charge multilingue ! Si vous souhaitez contribuer, veuillez consulter ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Langue",
     dontShowAgain: "Ne plus afficher ce message",
     applyButton: "Appliquer",
     closeButton: "Fermer",
-    disclaimerBefore: "Les traductions hors anglais ont été entièrement générées par IA. Si vous remarquez une erreur, veuillez ouvrir un ticket sur ",
+    disclaimerBefore:
+      "Les traductions hors anglais ont été entièrement générées par IA. Si vous remarquez une erreur, veuillez ouvrir un ticket sur ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   de: {
     title: "XLIDE-Sprache",
-    bannerBefore: "XLIDE entwickelt aktiv Unterstützung für mehrere Sprachen! Wenn Sie mitwirken möchten, lesen Sie bitte ",
+    bannerBefore:
+      "XLIDE entwickelt aktiv Unterstützung für mehrere Sprachen! Wenn Sie mitwirken möchten, lesen Sie bitte ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Sprache",
     dontShowAgain: "Nicht mehr anzeigen",
     applyButton: "Übernehmen",
     closeButton: "Schließen",
-    disclaimerBefore: "Nicht-englische Übersetzungen wurden vollständig KI-generiert. Wenn Ihnen ein Fehler auffällt, melden Sie bitte ein Issue unter ",
+    disclaimerBefore:
+      "Nicht-englische Übersetzungen wurden vollständig KI-generiert. Wenn Ihnen ein Fehler auffällt, melden Sie bitte ein Issue unter ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   ha: {
     title: "Harshen XLIDE",
-    bannerBefore: "XLIDE yana ci gaba da haɓaka tallafin harsuna daban-daban! Idan kuna son bayar da gudummawa, don Allah a duba ",
+    bannerBefore:
+      "XLIDE yana ci gaba da haɓaka tallafin harsuna daban-daban! Idan kuna son bayar da gudummawa, don Allah a duba ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Harshe",
     dontShowAgain: "Kada a sake nuna wannan",
     applyButton: "Aiwatar",
     closeButton: "Rufe",
-    disclaimerBefore: "Dukkan harsunan da ba Turanci ba an samar da su ne gaba ɗaya ta hanyar AI. Idan kun ga wani kuskure, don Allah a buɗe Issue a ",
+    disclaimerBefore:
+      "Dukkan harsunan da ba Turanci ba an samar da su ne gaba ɗaya ta hanyar AI. Idan kun ga wani kuskure, don Allah a buɗe Issue a ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
@@ -178,46 +208,53 @@ export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, Localizatio
     dontShowAgain: "אל תציג הודעה זו שוב",
     applyButton: "החל",
     closeButton: "סגור",
-    disclaimerBefore: "כל השפות מלבד אנגלית תורגמו במלואן באמצעות בינה מלאכותית (AI). אם נתקלתם באי-דיוק, אנא פתחו Issue ב-",
+    disclaimerBefore:
+      "כל השפות מלבד אנגלית תורגמו במלואן באמצעות בינה מלאכותית (AI). אם נתקלתם באי-דיוק, אנא פתחו Issue ב-",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   hi: {
     title: "XLIDE भाषा सेटिंग",
-    bannerBefore: "XLIDE सक्रिय रूप से स्थानीयकरण (localization) सहायता विकसित कर रहा है! यदि आप योगदान देना चाहते हैं, तो कृपया ",
+    bannerBefore:
+      "XLIDE सक्रिय रूप से स्थानीयकरण (localization) सहायता विकसित कर रहा है! यदि आप योगदान देना चाहते हैं, तो कृपया ",
     bannerLinkText: "locales/README.md",
     bannerAfter: " देखें।",
     languageLabel: "भाषा",
     dontShowAgain: "इसे दोबारा न दिखाएँ",
     applyButton: "लागू करें",
     closeButton: "बंद करें",
-    disclaimerBefore: "अंग्रेज़ी के अलावा अन्य भाषाएँ पूरी तरह से AI द्वारा जनरेट की गई हैं। यदि आपको कोई त्रुटि दिखे, तो कृपया यहाँ Issue दर्ज करें: ",
+    disclaimerBefore:
+      "अंग्रेज़ी के अलावा अन्य भाषाएँ पूरी तरह से AI द्वारा जनरेट की गई हैं। यदि आपको कोई त्रुटि दिखे, तो कृपया यहाँ Issue दर्ज करें: ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: "।",
   },
   id: {
     title: "Bahasa XLIDE",
-    bannerBefore: "XLIDE sedang aktif mengembangkan dukungan pelokalan! Jika Anda ingin berkontribusi, silakan lihat ",
+    bannerBefore:
+      "XLIDE sedang aktif mengembangkan dukungan pelokalan! Jika Anda ingin berkontribusi, silakan lihat ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Bahasa",
     dontShowAgain: "Jangan tampilkan ini lagi",
     applyButton: "Terapkan",
     closeButton: "Tutup",
-    disclaimerBefore: "Bahasa selain bahasa Inggris sepenuhnya dibuat oleh AI. Jika Anda menemukan sesuatu yang kurang tepat, silakan buat issue di ",
+    disclaimerBefore:
+      "Bahasa selain bahasa Inggris sepenuhnya dibuat oleh AI. Jika Anda menemukan sesuatu yang kurang tepat, silakan buat issue di ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   it: {
     title: "Lingua di XLIDE",
-    bannerBefore: "XLIDE sta sviluppando attivamente il supporto per la localizzazione! Se desideri contribuire, consulta ",
+    bannerBefore:
+      "XLIDE sta sviluppando attivamente il supporto per la localizzazione! Se desideri contribuire, consulta ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Lingua",
     dontShowAgain: "Non mostrare più",
     applyButton: "Applica",
     closeButton: "Chiudi",
-    disclaimerBefore: "Le traduzioni non in inglese sono state interamente generate tramite IA. Se noti qualcosa di non corretto, apri una issue su ",
+    disclaimerBefore:
+      "Le traduzioni non in inglese sono state interamente generate tramite IA. Se noti qualcosa di non corretto, apri una issue su ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
@@ -230,20 +267,23 @@ export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, Localizatio
     dontShowAgain: "次回から表示しない",
     applyButton: "適用",
     closeButton: "閉じる",
-    disclaimerBefore: "英語以外の言語はすべて AI によって生成されています。誤りや不自然な表現を見つけた場合は、",
+    disclaimerBefore:
+      "英語以外の言語はすべて AI によって生成されています。誤りや不自然な表現を見つけた場合は、",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: " に Issue を起票してください。",
   },
   ko: {
     title: "XLIDE 언어 설정",
-    bannerBefore: "XLIDE는 현재 다국어 현지화 지원을 활발히 개발하고 있습니다! 기여에 관심이 있으시다면 ",
+    bannerBefore:
+      "XLIDE는 현재 다국어 현지화 지원을 활발히 개발하고 있습니다! 기여에 관심이 있으시다면 ",
     bannerLinkText: "locales/README.md",
     bannerAfter: " 문서를 참고해 주세요.",
     languageLabel: "언어",
     dontShowAgain: "다시 표시하지 않음",
     applyButton: "적용",
     closeButton: "닫기",
-    disclaimerBefore: "영어 이외의 언어는 모두 AI로 생성되었습니다. 어색하거나 잘못된 번역을 발견하시면 ",
+    disclaimerBefore:
+      "영어 이외의 언어는 모두 AI로 생성되었습니다. 어색하거나 잘못된 번역을 발견하시면 ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: " 저장소에 Issue를 등록해 주세요.",
   },
@@ -275,92 +315,106 @@ export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, Localizatio
   },
   mr: {
     title: "XLIDE भाषा सेटिंग",
-    bannerBefore: "XLIDE सध्या स्थानिकीकरण (localization) सुविधा सक्रियपणे विकसित करत आहे! तुम्हाला योगदान द्यायचे असल्यास कृपया पहा ",
+    bannerBefore:
+      "XLIDE सध्या स्थानिकीकरण (localization) सुविधा सक्रियपणे विकसित करत आहे! तुम्हाला योगदान द्यायचे असल्यास कृपया पहा ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "भाषा",
     dontShowAgain: "हे पुन्हा दाखवू नका",
     applyButton: "लागू करा",
     closeButton: "बंद करा",
-    disclaimerBefore: "इंग्रजीव्यतिरिक्त इतर भाषा पूर्णपणे AI द्वारे तयार केल्या गेल्या आहेत. काही चूक आढळल्यास कृपया येथे Issue नोंदवा: ",
+    disclaimerBefore:
+      "इंग्रजीव्यतिरिक्त इतर भाषा पूर्णपणे AI द्वारे तयार केल्या गेल्या आहेत. काही चूक आढळल्यास कृपया येथे Issue नोंदवा: ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   pcm: {
     title: "XLIDE Language",
-    bannerBefore: "XLIDE dey actively build support for different languages! If you wan join hand contribute, abeg check ",
+    bannerBefore:
+      "XLIDE dey actively build support for different languages! If you wan join hand contribute, abeg check ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Language",
     dontShowAgain: "No show dis message again",
     applyButton: "Apply",
     closeButton: "Close",
-    disclaimerBefore: "Every language wey no be English na AI generate am complete. If you see anything wey no correct, abeg open issue for ",
+    disclaimerBefore:
+      "Every language wey no be English na AI generate am complete. If you see anything wey no correct, abeg open issue for ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   "pt-br": {
     title: "Idioma do XLIDE",
-    bannerBefore: "O XLIDE está desenvolvendo ativamente suporte a localização! Se você quiser contribuir, consulte ",
+    bannerBefore:
+      "O XLIDE está desenvolvendo ativamente suporte a localização! Se você quiser contribuir, consulte ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Idioma",
     dontShowAgain: "Não mostrar novamente",
     applyButton: "Aplicar",
     closeButton: "Fechar",
-    disclaimerBefore: "Os idiomas diferentes do inglês foram totalmente gerados por IA. Se você encontrar algo incorreto, abra uma issue em ",
+    disclaimerBefore:
+      "Os idiomas diferentes do inglês foram totalmente gerados por IA. Se você encontrar algo incorreto, abra uma issue em ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   ru: {
     title: "Язык XLIDE",
-    bannerBefore: "XLIDE активно развивает поддержку локализации! Если вы хотите помочь с переводом, загляните в ",
+    bannerBefore:
+      "XLIDE активно развивает поддержку локализации! Если вы хотите помочь с переводом, загляните в ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Язык",
     dontShowAgain: "Больше не показывать",
     applyButton: "Применить",
     closeButton: "Закрыть",
-    disclaimerBefore: "Переводы на все языки, кроме английского, полностью сгенерированы ИИ. Если вы заметили неточность, пожалуйста, создайте issue в ",
+    disclaimerBefore:
+      "Переводы на все языки, кроме английского, полностью сгенерированы ИИ. Если вы заметили неточность, пожалуйста, создайте issue в ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   es: {
     title: "Idioma de XLIDE",
-    bannerBefore: "¡XLIDE está desarrollando activamente soporte de localización! Si deseas contribuir, consulta ",
+    bannerBefore:
+      "¡XLIDE está desarrollando activamente soporte de localización! Si deseas contribuir, consulta ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Idioma",
     dontShowAgain: "No volver a mostrar esto",
     applyButton: "Aplicar",
     closeButton: "Cerrar",
-    disclaimerBefore: "Los idiomas distintos del inglés han sido generados íntegramente por IA. Si observas algo incorrecto, abre un issue en ",
+    disclaimerBefore:
+      "Los idiomas distintos del inglés han sido generados íntegramente por IA. Si observas algo incorrecto, abre un issue en ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   ar: {
     title: "لغة XLIDE",
-    bannerBefore: "تعمل XLIDE حاليًا على تطوير دعم الترجمة وتعدد اللغات! إذا كنت ترغب في المساهمة، يرجى الاطلاع على ",
+    bannerBefore:
+      "تعمل XLIDE حاليًا على تطوير دعم الترجمة وتعدد اللغات! إذا كنت ترغب في المساهمة، يرجى الاطلاع على ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "اللغة",
     dontShowAgain: "عدم إظهار هذه الرسالة مرة أخرى",
     applyButton: "تطبيق",
     closeButton: "إغلاق",
-    disclaimerBefore: "تم إنشاء اللغات غير الإنجليزية بالكامل بواسطة الذكاء الاصطناعي. إذا لاحظت أي خطأ، يرجى فتح بلاغ (Issue) في ",
+    disclaimerBefore:
+      "تم إنشاء اللغات غير الإنجليزية بالكامل بواسطة الذكاء الاصطناعي. إذا لاحظت أي خطأ، يرجى فتح بلاغ (Issue) في ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   sw: {
     title: "Lugha ya XLIDE",
-    bannerBefore: "XLIDE inaendelea kutengeneza usaidizi wa lugha mbalimbali! Ikiwa ungependa kuchangia, tafadhali angalia ",
+    bannerBefore:
+      "XLIDE inaendelea kutengeneza usaidizi wa lugha mbalimbali! Ikiwa ungependa kuchangia, tafadhali angalia ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Lugha",
     dontShowAgain: "Usionyeshe tena ujumbe huu",
     applyButton: "Tumia",
     closeButton: "Funga",
-    disclaimerBefore: "Lugha zisizo za Kiingereza zimetafsiriwa kikamilifu na AI. Ukiona kitu ambacho si sahihi, tafadhali fungua suala (issue) kwenye ",
+    disclaimerBefore:
+      "Lugha zisizo za Kiingereza zimetafsiriwa kikamilifu na AI. Ukiona kitu ambacho si sahihi, tafadhali fungua suala (issue) kwenye ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
@@ -373,33 +427,38 @@ export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, Localizatio
     dontShowAgain: "దీన్ని మళ్లీ చూపవద్దు",
     applyButton: "వర్తింపజేయి",
     closeButton: "మూసివేయి",
-    disclaimerBefore: "ఇంగ్లీష్ మినహా ఇతర భాషలన్నీ పూర్తిగా AI ద్వారా రూపొందించబడ్డాయి. ఏదైనా తప్పు కనిపిస్తే దయచేసి ఇక్కడ Issue తెరవండి: ",
+    disclaimerBefore:
+      "ఇంగ్లీష్ మినహా ఇతర భాషలన్నీ పూర్తిగా AI ద్వారా రూపొందించబడ్డాయి. ఏదైనా తప్పు కనిపిస్తే దయచేసి ఇక్కడ Issue తెరవండి: ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
   ur: {
     title: "XLIDE زبان کی ترتیبات",
-    bannerBefore: "XLIDE میں کثیر لسانی معاونت پر تیزی سے کام جاری ہے! اگر آپ حصہ ڈالنا چاہتے ہیں تو براہ کرم دیکھیں ",
+    bannerBefore:
+      "XLIDE میں کثیر لسانی معاونت پر تیزی سے کام جاری ہے! اگر آپ حصہ ڈالنا چاہتے ہیں تو براہ کرم دیکھیں ",
     bannerLinkText: "locales/README.md",
     bannerAfter: "۔",
     languageLabel: "زبان",
     dontShowAgain: "یہ دوبارہ نہ دکھائیں",
     applyButton: "لاگو کریں",
     closeButton: "بند کریں",
-    disclaimerBefore: "انگریزی کے علاوہ دیگر تمام زبانیں مکمل طور پر AI سے تیار کی گئی ہیں۔ اگر آپ کو کوئی غلطی نظر آئے تو براہ کرم یہاں Issue درج کریں: ",
+    disclaimerBefore:
+      "انگریزی کے علاوہ دیگر تمام زبانیں مکمل طور پر AI سے تیار کی گئی ہیں۔ اگر آپ کو کوئی غلطی نظر آئے تو براہ کرم یہاں Issue درج کریں: ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: "۔",
   },
   vi: {
     title: "Ngôn ngữ XLIDE",
-    bannerBefore: "XLIDE đang tích cực phát triển hỗ trợ đa ngôn ngữ! Nếu bạn muốn đóng góp, vui lòng xem ",
+    bannerBefore:
+      "XLIDE đang tích cực phát triển hỗ trợ đa ngôn ngữ! Nếu bạn muốn đóng góp, vui lòng xem ",
     bannerLinkText: "locales/README.md",
     bannerAfter: ".",
     languageLabel: "Ngôn ngữ",
     dontShowAgain: "Không hiển thị lại thông báo này",
     applyButton: "Áp dụng",
     closeButton: "Đóng",
-    disclaimerBefore: "Các ngôn ngữ ngoài tiếng Anh được tạo hoàn toàn bằng AI. Nếu bạn phát hiện nội dung chưa chính xác, vui lòng tạo issue tại ",
+    disclaimerBefore:
+      "Các ngôn ngữ ngoài tiếng Anh được tạo hoàn toàn bằng AI. Nếu bạn phát hiện nội dung chưa chính xác, vui lòng tạo issue tại ",
     disclaimerLinkText: "WilliamSmithEdward/xlide_vbide",
     disclaimerAfter: ".",
   },
@@ -434,7 +493,8 @@ export function textDirectionForLanguage(code: string | undefined): "ltr" | "rtl
   }
   const normalized = code.trim().toLowerCase().replace(/_/g, "-");
   const primary = normalized.split("-")[0];
-  return RTL_PRIMARY_SUBTAGS.has(normalized) || (primary !== undefined && RTL_PRIMARY_SUBTAGS.has(primary))
+  return RTL_PRIMARY_SUBTAGS.has(normalized) ||
+    (primary !== undefined && RTL_PRIMARY_SUBTAGS.has(primary))
     ? "rtl"
     : "ltr";
 }
@@ -467,7 +527,12 @@ export function normalizeConfiguredLanguage(value: unknown): XlideLanguage | "" 
   if (lower.startsWith("zh-hans-") || lower.startsWith("zh-cn") || lower.startsWith("zh-sg")) {
     return "zh-cn";
   }
-  if (lower.startsWith("zh-hant-") || lower.startsWith("zh-tw") || lower.startsWith("zh-hk") || lower.startsWith("zh-mo")) {
+  if (
+    lower.startsWith("zh-hant-") ||
+    lower.startsWith("zh-tw") ||
+    lower.startsWith("zh-hk") ||
+    lower.startsWith("zh-mo")
+  ) {
     return "zh-tw";
   }
   if (lower.startsWith("ar-eg-") || lower.startsWith("arz-")) {
@@ -601,7 +666,9 @@ export function uiT(key: string, params?: UiMessageParams): string {
     return template;
   }
   return template.replace(PLACEHOLDER_RE, (whole, name: string) =>
-    Object.prototype.hasOwnProperty.call(params, name) && params[name] !== undefined && params[name] !== null
+    Object.prototype.hasOwnProperty.call(params, name) &&
+    params[name] !== undefined &&
+    params[name] !== null
       ? String(params[name])
       : whole,
   );
@@ -651,7 +718,10 @@ export function applyDocumentLanguageDirection(language: XlideLanguage): void {
 }
 
 const fetchedCatalogCache = new Map<XlideLanguage, Readonly<Record<string, string>>>();
-const inFlightCatalogFetches = new Map<XlideLanguage, Promise<Readonly<Record<string, string>> | null>>();
+const inFlightCatalogFetches = new Map<
+  XlideLanguage,
+  Promise<Readonly<Record<string, string>> | null>
+>();
 let loadSequence = 0;
 
 /**
@@ -664,9 +734,9 @@ export async function loadAndApplyUiLanguage(rawLanguage: unknown): Promise<Xlid
   // Fast-path no-op when repeated settings echoes (for example Ctrl+Wheel zoom) arrive while
   // the requested language is already loaded and no later language switch is in flight.
   if (
-    inFlightCatalogFetches.size === 0
-    && target === activeUiLanguage
-    && (target === DEFAULT_XLIDE_LANGUAGE
+    inFlightCatalogFetches.size === 0 &&
+    target === activeUiLanguage &&
+    (target === DEFAULT_XLIDE_LANGUAGE
       ? activeUiOverrides === null
       : activeUiOverrides !== null && activeUiOverrides.size > 0)
   ) {
@@ -736,7 +806,8 @@ export async function loadAndApplyUiLanguage(rawLanguage: unknown): Promise<Xlid
     return DEFAULT_XLIDE_LANGUAGE;
   }
 
-  const changed = activeUiLanguage !== target || activeUiOverrides === null || activeUiOverrides.size === 0;
+  const changed =
+    activeUiLanguage !== target || activeUiOverrides === null || activeUiOverrides.size === 0;
   setUiMessages(catalog, target);
   applyDocumentLanguageDirection(target);
   if (changed) {

@@ -51,19 +51,25 @@ export function preserveCaseReplacement(matched: string, replacement: string): s
   const restMatch = matched.slice(firstMatch.length);
   const restRep = firstRepChars.slice(1).join("");
 
-  const firstIsUpper = firstMatch === firstMatch.toUpperCase() && firstMatch !== firstMatch.toLowerCase();
-  const firstIsLower = firstMatch === firstMatch.toLowerCase() && firstMatch !== firstMatch.toUpperCase();
+  const firstIsUpper =
+    firstMatch === firstMatch.toUpperCase() && firstMatch !== firstMatch.toLowerCase();
+  const firstIsLower =
+    firstMatch === firstMatch.toLowerCase() && firstMatch !== firstMatch.toUpperCase();
 
   if (firstIsUpper) {
     // If matched is simple Titlecase ("Invoice") and replacement is ALL CAPS ("ORDER"), lower the tail ("Order").
     // If replacement carries intentional internal capitals ("orderItem"), preserve them ("OrderItem").
-    const repIsAllUpper = replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
+    const repIsAllUpper =
+      replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
     const matchTailIsLower = restMatch === restMatch.toLowerCase();
-    return firstRep.toUpperCase() + (repIsAllUpper && matchTailIsLower ? restRep.toLowerCase() : restRep);
+    return (
+      firstRep.toUpperCase() + (repIsAllUpper && matchTailIsLower ? restRep.toLowerCase() : restRep)
+    );
   }
 
   if (firstIsLower) {
-    const repIsAllUpper = replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
+    const repIsAllUpper =
+      replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
     return firstRep.toLowerCase() + (repIsAllUpper ? restRep.toLowerCase() : restRep);
   }
 
@@ -88,27 +94,40 @@ export function expandReplacement(
   const expanded = !regex
     ? text
     : text.replace(
-      /\$(\$|&|\d{1,2}|<([^>\r\n]+)>)|\\([nt\\])/g,
-      (whole, dollar: string | undefined, groupName: string | undefined, escaped: string | undefined) => {
-        if (escaped !== undefined) {
-          return escaped === "n" ? "\n" : escaped === "t" ? "\t" : "\\";
-        }
-        if (groupName !== undefined) {
-          return namedGroups !== undefined ? (namedGroups[groupName] ?? "") : whole;
-        }
-        if (dollar === "$") { return "$"; }
-        if (dollar === "&") { return groups[0] ?? ""; }
+        /\$(\$|&|\d{1,2}|<([^>\r\n]+)>)|\\([nt\\])/g,
+        (
+          whole,
+          dollar: string | undefined,
+          groupName: string | undefined,
+          escaped: string | undefined,
+        ) => {
+          if (escaped !== undefined) {
+            return escaped === "n" ? "\n" : escaped === "t" ? "\t" : "\\";
+          }
+          if (groupName !== undefined) {
+            return namedGroups !== undefined ? (namedGroups[groupName] ?? "") : whole;
+          }
+          if (dollar === "$") {
+            return "$";
+          }
+          if (dollar === "&") {
+            return groups[0] ?? "";
+          }
 
-        // Two digits when that group exists, else the first digit and the second kept as text:
-        // `$10` with nine groups is group 1 followed by a zero, as JavaScript's own replace reads it.
-        const digits = dollar ?? "";
-        const both = Number(digits);
-        if (both >= 1 && both < groups.length) { return groups[both] ?? ""; }
-        const first = Number(digits[0]);
-        if (digits.length === 2 && first >= 1 && first < groups.length) { return (groups[first] ?? "") + digits[1]; }
-        return whole;
-      },
-    );
+          // Two digits when that group exists, else the first digit and the second kept as text:
+          // `$10` with nine groups is group 1 followed by a zero, as JavaScript's own replace reads it.
+          const digits = dollar ?? "";
+          const both = Number(digits);
+          if (both >= 1 && both < groups.length) {
+            return groups[both] ?? "";
+          }
+          const first = Number(digits[0]);
+          if (digits.length === 2 && first >= 1 && first < groups.length) {
+            return (groups[first] ?? "") + digits[1];
+          }
+          return whole;
+        },
+      );
 
   return preserveCase ? preserveCaseReplacement(groups[0] ?? "", expanded) : expanded;
 }
@@ -189,7 +208,8 @@ function buildVbaNonCodeSpans(text: string): NonCodeSpan[] {
         }
 
         const ch = lineText.charCodeAt(i);
-        if (ch === 34) { // '"'
+        if (ch === 34) {
+          // '"'
           const strStart = lineStart + i;
           i++;
           while (i < lineText.length) {
@@ -207,13 +227,15 @@ function buildVbaNonCodeSpans(text: string): NonCodeSpan[] {
           continue;
         }
 
-        if (ch === 39) { // '\''
+        if (ch === 39) {
+          // '\''
           spans.push({ start: lineStart + i, end: lineEnd });
           inContinuedComment = VBA_CONTINUATION_TAIL.test(lineText);
           break;
         }
 
-        if (ch === 58 && lineText.charCodeAt(i + 1) !== 61) { // ':' statement separator (not ':=')
+        if (ch === 58 && lineText.charCodeAt(i + 1) !== 61) {
+          // ':' statement separator (not ':=')
           atStatementStart = true;
         }
         i++;

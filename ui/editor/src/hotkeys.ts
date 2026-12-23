@@ -62,7 +62,20 @@ const KEY_CODE_ALIASES: Readonly<Record<string, string>> = {
   NumpadDivide: "/",
 };
 
-const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta", "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"]);
+const MODIFIER_KEYS = new Set([
+  "Control",
+  "Shift",
+  "Alt",
+  "Meta",
+  "ControlLeft",
+  "ControlRight",
+  "ShiftLeft",
+  "ShiftRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+]);
 
 function normalizeKeyToken(token: string): string {
   const trimmed = token.trim();
@@ -219,89 +232,497 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
   { id: "save", category: "editing", defaultKeys: "Ctrl+S", label: "Save", editable: true },
   { id: "undo", category: "editing", defaultKeys: "Ctrl+Z", label: "Undo", editable: true },
   { id: "redo", category: "editing", defaultKeys: "Ctrl+Shift+Z", label: "Redo", editable: true },
-  { id: "editor.action.addCommentLine", category: "editing", defaultKeys: "", label: "Comment lines", editable: true },
-  { id: "editor.action.removeCommentLine", category: "editing", defaultKeys: "", label: "Uncomment lines", editable: true },
-  { id: "editor.action.commentLine", category: "editing", defaultKeys: "Ctrl+/", label: "Toggle comment", editable: true },
-  { id: "editor.action.indentLines", category: "editing", defaultKeys: "Tab", label: "Indent lines", editable: false },
-  { id: "editor.action.outdentLines", category: "editing", defaultKeys: "Shift+Tab", label: "Outdent lines", editable: false },
-  { id: "editor.action.formatDocument", category: "editing", defaultKeys: "Shift+Alt+F", label: "Format module", editable: true },
-  { id: "xlide.alignAs", category: "editing", defaultKeys: "", label: "Align 'As' keywords", editable: true },
-  { id: "xlide.cutLine", category: "editing", defaultKeys: "Ctrl+Y", label: "Cut the current line", editable: true },
-  { id: "xlide.toggleWordWrap", category: "editing", defaultKeys: "Alt+Z", label: "Toggle word wrap", editable: true },
-  { id: "editor.action.insertCursorAbove", category: "editing", defaultKeys: "Ctrl+Alt+Up", label: "Multi-cursor: Add cursor above", editable: true },
-  { id: "editor.action.insertCursorBelow", category: "editing", defaultKeys: "Ctrl+Alt+Down", label: "Multi-cursor: Add cursor below", editable: true },
-  { id: "editor.action.addSelectionToNextFindMatch", category: "editing", defaultKeys: "Ctrl+D", label: "Multi-cursor: Add selection to next match", editable: true },
-  { id: "editor.action.selectHighlights", category: "editing", defaultKeys: "Ctrl+Shift+L", label: "Multi-cursor: Select all occurrences", editable: true },
-  { id: "ref.multiCursor.altClick", category: "editing", defaultKeys: "Alt+Click", label: "Multi-cursor: Insert cursor at click", editable: false },
-  { id: "ref.multiCursor.boxSelect", category: "editing", defaultKeys: "Shift+Alt+Drag", label: "Multi-cursor: Column / box selection", editable: false },
-  { id: "ref.zoom", category: "editing", defaultKeys: "Ctrl+= / Ctrl+- / Ctrl+0", label: "Editor zoom in / out / reset", editable: false },
+  {
+    id: "editor.action.addCommentLine",
+    category: "editing",
+    defaultKeys: "",
+    label: "Comment lines",
+    editable: true,
+  },
+  {
+    id: "editor.action.removeCommentLine",
+    category: "editing",
+    defaultKeys: "",
+    label: "Uncomment lines",
+    editable: true,
+  },
+  {
+    id: "editor.action.commentLine",
+    category: "editing",
+    defaultKeys: "Ctrl+/",
+    label: "Toggle comment",
+    editable: true,
+  },
+  {
+    id: "editor.action.indentLines",
+    category: "editing",
+    defaultKeys: "Tab",
+    label: "Indent lines",
+    editable: false,
+  },
+  {
+    id: "editor.action.outdentLines",
+    category: "editing",
+    defaultKeys: "Shift+Tab",
+    label: "Outdent lines",
+    editable: false,
+  },
+  {
+    id: "editor.action.formatDocument",
+    category: "editing",
+    defaultKeys: "Shift+Alt+F",
+    label: "Format module",
+    editable: true,
+  },
+  {
+    id: "xlide.alignAs",
+    category: "editing",
+    defaultKeys: "",
+    label: "Align 'As' keywords",
+    editable: true,
+  },
+  {
+    id: "xlide.cutLine",
+    category: "editing",
+    defaultKeys: "Ctrl+Y",
+    label: "Cut the current line",
+    editable: true,
+  },
+  {
+    id: "xlide.toggleWordWrap",
+    category: "editing",
+    defaultKeys: "Alt+Z",
+    label: "Toggle word wrap",
+    editable: true,
+  },
+  {
+    id: "editor.action.insertCursorAbove",
+    category: "editing",
+    defaultKeys: "Ctrl+Alt+Up",
+    label: "Multi-cursor: Add cursor above",
+    editable: true,
+  },
+  {
+    id: "editor.action.insertCursorBelow",
+    category: "editing",
+    defaultKeys: "Ctrl+Alt+Down",
+    label: "Multi-cursor: Add cursor below",
+    editable: true,
+  },
+  {
+    id: "editor.action.addSelectionToNextFindMatch",
+    category: "editing",
+    defaultKeys: "Ctrl+D",
+    label: "Multi-cursor: Add selection to next match",
+    editable: true,
+  },
+  {
+    id: "editor.action.selectHighlights",
+    category: "editing",
+    defaultKeys: "Ctrl+Shift+L",
+    label: "Multi-cursor: Select all occurrences",
+    editable: true,
+  },
+  {
+    id: "ref.multiCursor.altClick",
+    category: "editing",
+    defaultKeys: "Alt+Click",
+    label: "Multi-cursor: Insert cursor at click",
+    editable: false,
+  },
+  {
+    id: "ref.multiCursor.boxSelect",
+    category: "editing",
+    defaultKeys: "Shift+Alt+Drag",
+    label: "Multi-cursor: Column / box selection",
+    editable: false,
+  },
+  {
+    id: "ref.zoom",
+    category: "editing",
+    defaultKeys: "Ctrl+= / Ctrl+- / Ctrl+0",
+    label: "Editor zoom in / out / reset",
+    editable: false,
+  },
 
   // Navigation & Search
-  { id: "xlide.quickOpen", category: "navigation", defaultKeys: "Ctrl+P", label: "Quick open module", editable: true },
-  { id: "xlide.outline", category: "navigation", defaultKeys: "Ctrl+Shift+O", label: "Outline / Go to symbol in module", editable: true },
-  { id: "editor.action.gotoLine", category: "navigation", defaultKeys: "Ctrl+Shift+G", label: "Go to line", editable: true },
-  { id: "editor.action.quickCommand", category: "navigation", defaultKeys: "F1", label: "Command palette", editable: true },
-  { id: "xlide.search.open", category: "navigation", defaultKeys: "Ctrl+F", label: "Find in this module", editable: true },
-  { id: "xlide.search.replace", category: "navigation", defaultKeys: "Ctrl+H", label: "Replace in this module", editable: true },
-  { id: "xlide.search.project", category: "navigation", defaultKeys: "Ctrl+Shift+F", label: "Find across the project", editable: true },
-  { id: "xlide.reopenClosedTab", category: "navigation", defaultKeys: "Ctrl+Shift+T", label: "Reopen closed tab", editable: true },
-  { id: "xlide.splitEditor", category: "navigation", defaultKeys: "Ctrl+\\", label: "Split the editor", editable: true },
-  { id: "editor.action.revealDefinition", category: "navigation", defaultKeys: "Shift+F2", label: "Go to definition", editable: true },
-  { id: "xlide.findReferences", category: "navigation", defaultKeys: "Shift+F12", label: "Find all references", editable: true },
-  { id: "cursorUndo", category: "navigation", defaultKeys: "Ctrl+Shift+F2", label: "Last position", editable: true },
-  { id: "editor.action.rename", category: "navigation", defaultKeys: "Ctrl+Shift+R", label: "Rename symbol", editable: true },
-  { id: "editor.action.quickFix", category: "navigation", defaultKeys: "Ctrl+.", label: "Quick fix", editable: true },
-  { id: "editor.action.marker.next", category: "navigation", defaultKeys: "Alt+F8", label: "Next problem", editable: true },
-  { id: "editor.action.marker.prev", category: "navigation", defaultKeys: "Shift+Alt+F8", label: "Previous problem", editable: true },
-  { id: "xlide.bookmark.toggle", category: "navigation", defaultKeys: "Ctrl+Alt+K", label: "Toggle bookmark", editable: true },
-  { id: "xlide.bookmark.next", category: "navigation", defaultKeys: "Ctrl+Alt+N", label: "Next bookmark", editable: true },
-  { id: "xlide.bookmark.previous", category: "navigation", defaultKeys: "Ctrl+Alt+P", label: "Previous bookmark", editable: true },
-  { id: "xlide.bookmark.clearAll", category: "navigation", defaultKeys: "Ctrl+Shift+Alt+K", label: "Clear all bookmarks", editable: true },
-  { id: "editor.foldAll", category: "navigation", defaultKeys: "", label: "Fold all", editable: true },
-  { id: "editor.unfoldAll", category: "navigation", defaultKeys: "", label: "Unfold all", editable: true },
+  {
+    id: "xlide.quickOpen",
+    category: "navigation",
+    defaultKeys: "Ctrl+P",
+    label: "Quick open module",
+    editable: true,
+  },
+  {
+    id: "xlide.outline",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+O",
+    label: "Outline / Go to symbol in module",
+    editable: true,
+  },
+  {
+    id: "editor.action.gotoLine",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+G",
+    label: "Go to line",
+    editable: true,
+  },
+  {
+    id: "editor.action.quickCommand",
+    category: "navigation",
+    defaultKeys: "F1",
+    label: "Command palette",
+    editable: true,
+  },
+  {
+    id: "xlide.search.open",
+    category: "navigation",
+    defaultKeys: "Ctrl+F",
+    label: "Find in this module",
+    editable: true,
+  },
+  {
+    id: "xlide.search.replace",
+    category: "navigation",
+    defaultKeys: "Ctrl+H",
+    label: "Replace in this module",
+    editable: true,
+  },
+  {
+    id: "xlide.search.project",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+F",
+    label: "Find across the project",
+    editable: true,
+  },
+  {
+    id: "xlide.reopenClosedTab",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+T",
+    label: "Reopen closed tab",
+    editable: true,
+  },
+  {
+    id: "xlide.splitEditor",
+    category: "navigation",
+    defaultKeys: "Ctrl+\\",
+    label: "Split the editor",
+    editable: true,
+  },
+  {
+    id: "editor.action.revealDefinition",
+    category: "navigation",
+    defaultKeys: "Shift+F2",
+    label: "Go to definition",
+    editable: true,
+  },
+  {
+    id: "xlide.findReferences",
+    category: "navigation",
+    defaultKeys: "Shift+F12",
+    label: "Find all references",
+    editable: true,
+  },
+  {
+    id: "cursorUndo",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+F2",
+    label: "Last position",
+    editable: true,
+  },
+  {
+    id: "editor.action.rename",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+R",
+    label: "Rename symbol",
+    editable: true,
+  },
+  {
+    id: "editor.action.quickFix",
+    category: "navigation",
+    defaultKeys: "Ctrl+.",
+    label: "Quick fix",
+    editable: true,
+  },
+  {
+    id: "editor.action.marker.next",
+    category: "navigation",
+    defaultKeys: "Alt+F8",
+    label: "Next problem",
+    editable: true,
+  },
+  {
+    id: "editor.action.marker.prev",
+    category: "navigation",
+    defaultKeys: "Shift+Alt+F8",
+    label: "Previous problem",
+    editable: true,
+  },
+  {
+    id: "xlide.bookmark.toggle",
+    category: "navigation",
+    defaultKeys: "Ctrl+Alt+K",
+    label: "Toggle bookmark",
+    editable: true,
+  },
+  {
+    id: "xlide.bookmark.next",
+    category: "navigation",
+    defaultKeys: "Ctrl+Alt+N",
+    label: "Next bookmark",
+    editable: true,
+  },
+  {
+    id: "xlide.bookmark.previous",
+    category: "navigation",
+    defaultKeys: "Ctrl+Alt+P",
+    label: "Previous bookmark",
+    editable: true,
+  },
+  {
+    id: "xlide.bookmark.clearAll",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+Alt+K",
+    label: "Clear all bookmarks",
+    editable: true,
+  },
+  {
+    id: "editor.foldAll",
+    category: "navigation",
+    defaultKeys: "",
+    label: "Fold all",
+    editable: true,
+  },
+  {
+    id: "editor.unfoldAll",
+    category: "navigation",
+    defaultKeys: "",
+    label: "Unfold all",
+    editable: true,
+  },
 
   // Debug & Run
-  { id: "compile", category: "debug", defaultKeys: "Ctrl+Shift+C", label: "Compile project", editable: true },
+  {
+    id: "compile",
+    category: "debug",
+    defaultKeys: "Ctrl+Shift+C",
+    label: "Compile project",
+    editable: true,
+  },
   { id: "run", category: "debug", defaultKeys: "F5", label: "Run", editable: true },
   { id: "break", category: "debug", defaultKeys: "Ctrl+F5", label: "Break", editable: true },
   { id: "reset", category: "debug", defaultKeys: "Shift+F5", label: "Reset", editable: true },
-  { id: "designMode", category: "debug", defaultKeys: "", label: "Toggle design mode", editable: true },
+  {
+    id: "designMode",
+    category: "debug",
+    defaultKeys: "",
+    label: "Toggle design mode",
+    editable: true,
+  },
   { id: "stepInto", category: "debug", defaultKeys: "F8", label: "Step into", editable: true },
-  { id: "stepOver", category: "debug", defaultKeys: "Shift+F8", label: "Step over", editable: true },
-  { id: "stepOut", category: "debug", defaultKeys: "Ctrl+Shift+F8", label: "Step out", editable: true },
-  { id: "runToCursor", category: "debug", defaultKeys: "Ctrl+F8", label: "Run to cursor", editable: true },
-  { id: "toggleBreakpoint", category: "debug", defaultKeys: "F9", label: "Toggle breakpoint", editable: true },
-  { id: "setNextStatement", category: "debug", defaultKeys: "Ctrl+F9", label: "Set next statement", editable: true },
-  { id: "showNextStatement", category: "debug", defaultKeys: "", label: "Show next statement", editable: true },
-  { id: "clearAllBreakpoints", category: "debug", defaultKeys: "Ctrl+Shift+F9", label: "Clear all breakpoints", editable: true },
-  { id: "callStack", category: "debug", defaultKeys: "Ctrl+L", label: "Call stack", editable: true },
+  {
+    id: "stepOver",
+    category: "debug",
+    defaultKeys: "Shift+F8",
+    label: "Step over",
+    editable: true,
+  },
+  {
+    id: "stepOut",
+    category: "debug",
+    defaultKeys: "Ctrl+Shift+F8",
+    label: "Step out",
+    editable: true,
+  },
+  {
+    id: "runToCursor",
+    category: "debug",
+    defaultKeys: "Ctrl+F8",
+    label: "Run to cursor",
+    editable: true,
+  },
+  {
+    id: "toggleBreakpoint",
+    category: "debug",
+    defaultKeys: "F9",
+    label: "Toggle breakpoint",
+    editable: true,
+  },
+  {
+    id: "setNextStatement",
+    category: "debug",
+    defaultKeys: "Ctrl+F9",
+    label: "Set next statement",
+    editable: true,
+  },
+  {
+    id: "showNextStatement",
+    category: "debug",
+    defaultKeys: "",
+    label: "Show next statement",
+    editable: true,
+  },
+  {
+    id: "clearAllBreakpoints",
+    category: "debug",
+    defaultKeys: "Ctrl+Shift+F9",
+    label: "Clear all breakpoints",
+    editable: true,
+  },
+  {
+    id: "callStack",
+    category: "debug",
+    defaultKeys: "Ctrl+L",
+    label: "Call stack",
+    editable: true,
+  },
 
   // IntelliSense
-  { id: "editor.action.showHover", category: "intellisense", defaultKeys: "Ctrl+I", label: "Quick info", editable: true },
-  { id: "editor.action.triggerSuggest", category: "intellisense", defaultKeys: "Ctrl+J", label: "List members", editable: true },
-  { id: "ref.listConstants", category: "intellisense", defaultKeys: "Ctrl+Shift+J", label: "List constants", editable: false },
-  { id: "editor.action.triggerParameterHints", category: "intellisense", defaultKeys: "Ctrl+Shift+I", label: "Parameter info", editable: true },
+  {
+    id: "editor.action.showHover",
+    category: "intellisense",
+    defaultKeys: "Ctrl+I",
+    label: "Quick info",
+    editable: true,
+  },
+  {
+    id: "editor.action.triggerSuggest",
+    category: "intellisense",
+    defaultKeys: "Ctrl+J",
+    label: "List members",
+    editable: true,
+  },
+  {
+    id: "ref.listConstants",
+    category: "intellisense",
+    defaultKeys: "Ctrl+Shift+J",
+    label: "List constants",
+    editable: false,
+  },
+  {
+    id: "editor.action.triggerParameterHints",
+    category: "intellisense",
+    defaultKeys: "Ctrl+Shift+I",
+    label: "Parameter info",
+    editable: true,
+  },
 
   // Panels & Tools
-  { id: "objectBrowser", category: "panels", defaultKeys: "F2", label: "Object browser", editable: true },
-  { id: "xlide.pane.properties", category: "panels", defaultKeys: "F4", label: "Properties pane", editable: true },
-  { id: "xlide.viewCode", category: "panels", defaultKeys: "F7", label: "View code", editable: true },
-  { id: "xlide.viewObject", category: "panels", defaultKeys: "Shift+F7", label: "View object", editable: true },
-  { id: "xlide.pane.explorer", category: "panels", defaultKeys: "Ctrl+R", label: "Explorer pane", editable: true },
-  { id: "xlide.pane.immediate", category: "panels", defaultKeys: "Ctrl+G", label: "Immediate pane", editable: true },
-  { id: "ref.clearImmediate", category: "panels", defaultKeys: "Ctrl+K", label: "Clear Immediate output (in entry)", editable: false },
-  { id: "openSync", category: "panels", defaultKeys: "", label: "Import and export modules", editable: true },
-  { id: "openPowerQuery", category: "panels", defaultKeys: "", label: "Power Query Explorer & Editor", editable: true },
-  { id: "openAgent", category: "panels", defaultKeys: "", label: "Work with an AI agent", editable: true },
-  { id: "openHotkeys", category: "panels", defaultKeys: "", label: "Keyboard shortcuts", editable: true },
+  {
+    id: "objectBrowser",
+    category: "panels",
+    defaultKeys: "F2",
+    label: "Object browser",
+    editable: true,
+  },
+  {
+    id: "xlide.pane.properties",
+    category: "panels",
+    defaultKeys: "F4",
+    label: "Properties pane",
+    editable: true,
+  },
+  {
+    id: "xlide.viewCode",
+    category: "panels",
+    defaultKeys: "F7",
+    label: "View code",
+    editable: true,
+  },
+  {
+    id: "xlide.viewObject",
+    category: "panels",
+    defaultKeys: "Shift+F7",
+    label: "View object",
+    editable: true,
+  },
+  {
+    id: "xlide.pane.explorer",
+    category: "panels",
+    defaultKeys: "Ctrl+R",
+    label: "Explorer pane",
+    editable: true,
+  },
+  {
+    id: "xlide.pane.immediate",
+    category: "panels",
+    defaultKeys: "Ctrl+G",
+    label: "Immediate pane",
+    editable: true,
+  },
+  {
+    id: "ref.clearImmediate",
+    category: "panels",
+    defaultKeys: "Ctrl+K",
+    label: "Clear Immediate output (in entry)",
+    editable: false,
+  },
+  {
+    id: "openSync",
+    category: "panels",
+    defaultKeys: "",
+    label: "Import and export modules",
+    editable: true,
+  },
+  {
+    id: "openPowerQuery",
+    category: "panels",
+    defaultKeys: "",
+    label: "Power Query Explorer & Editor",
+    editable: true,
+  },
+  {
+    id: "openAgent",
+    category: "panels",
+    defaultKeys: "",
+    label: "Work with an AI agent",
+    editable: true,
+  },
+  {
+    id: "openHotkeys",
+    category: "panels",
+    defaultKeys: "",
+    label: "Keyboard shortcuts",
+    editable: true,
+  },
   { id: "openThemes", category: "panels", defaultKeys: "", label: "Color themes", editable: true },
   { id: "openSettings", category: "panels", defaultKeys: "", label: "Settings", editable: true },
-  { id: "openAnalysisRules", category: "panels", defaultKeys: "", label: "Analyzer rules", editable: true },
-  { id: "openSnippets", category: "panels", defaultKeys: "", label: "Code snippets", editable: true },
-  { id: "openReferenceMap", category: "panels", defaultKeys: "", label: "Reference map", editable: true },
+  {
+    id: "openAnalysisRules",
+    category: "panels",
+    defaultKeys: "",
+    label: "Analyzer rules",
+    editable: true,
+  },
+  {
+    id: "openSnippets",
+    category: "panels",
+    defaultKeys: "",
+    label: "Code snippets",
+    editable: true,
+  },
+  {
+    id: "openReferenceMap",
+    category: "panels",
+    defaultKeys: "",
+    label: "Reference map",
+    editable: true,
+  },
   { id: "openHelp", category: "panels", defaultKeys: "", label: "About xlide", editable: true },
-  { id: "switchToNativeVbe", category: "panels", defaultKeys: "", label: "Switch to native VBE", editable: true },
-  { id: "toggleNativeImmediate", category: "panels", defaultKeys: "", label: "Toggle native Immediate window", editable: true },
+  {
+    id: "switchToNativeVbe",
+    category: "panels",
+    defaultKeys: "",
+    label: "Switch to native VBE",
+    editable: true,
+  },
+  {
+    id: "toggleNativeImmediate",
+    category: "panels",
+    defaultKeys: "",
+    label: "Toggle native Immediate window",
+    editable: true,
+  },
 ];
 
 const ENTRY_BY_ID = new Map<string, HotkeyEntry>(HOTKEY_CATALOG.map((entry) => [entry.id, entry]));
@@ -334,7 +755,10 @@ export function findHotkeyConflict(
     }
     if (!entry.editable) {
       // Reference entries can list multiple chords separated by " / " (e.g. "Ctrl+= / Ctrl+- / Ctrl+0").
-      const parts = entry.defaultKeys.split("/").map((part) => normalizeHotkey(part.trim())).filter(Boolean);
+      const parts = entry.defaultKeys
+        .split("/")
+        .map((part) => normalizeHotkey(part.trim()))
+        .filter(Boolean);
       if (parts.includes(normalized)) {
         return entry;
       }
@@ -389,9 +813,11 @@ export function findDisplacedDefaultHotkey(
     if (!entry.editable || entry.defaultKeys.length === 0) {
       continue;
     }
-    if (normalizeHotkey(entry.defaultKeys) === pressed
-      && Object.prototype.hasOwnProperty.call(overrides, entry.id)
-      && normalizeHotkey(overrides[entry.id] ?? "") !== pressed) {
+    if (
+      normalizeHotkey(entry.defaultKeys) === pressed &&
+      Object.prototype.hasOwnProperty.call(overrides, entry.id) &&
+      normalizeHotkey(overrides[entry.id] ?? "") !== pressed
+    ) {
       displacedId = entry.id;
       break;
     }
@@ -589,7 +1015,10 @@ export function openHotkeysDialog(
   const commitBinding = (id: string, value: string | null): void => {
     const next = { ...currentSettings().editorKeybindings };
     const entry = ENTRY_BY_ID.get(id);
-    if (value === null || (entry && normalizeHotkey(value) === normalizeHotkey(entry.defaultKeys))) {
+    if (
+      value === null ||
+      (entry && normalizeHotkey(value) === normalizeHotkey(entry.defaultKeys))
+    ) {
       delete next[id];
       conflictMessage = "";
     } else {
@@ -616,7 +1045,12 @@ export function openHotkeysDialog(
       return;
     }
 
-    if ((event.key === "Backspace" || event.key === "Delete") && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+    if (
+      (event.key === "Backspace" || event.key === "Delete") &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
       const targetId = recordingId;
       stopRecording();
       commitBinding(targetId, "");
@@ -647,9 +1081,10 @@ export function openHotkeysDialog(
   const render = (): void => {
     const overrides = currentSettings().editorKeybindings;
     const customCount = Object.keys(overrides).length;
-    summary.textContent = customCount > 0
-      ? uiT("ui.vbide.hotkeys.customCount", { count: String(customCount) })
-      : uiT("ui.vbide.hotkeys.hint");
+    summary.textContent =
+      customCount > 0
+        ? uiT("ui.vbide.hotkeys.customCount", { count: String(customCount) })
+        : uiT("ui.vbide.hotkeys.hint");
     resetAll.disabled = customCount === 0;
 
     notice.hidden = conflictMessage.length === 0;
@@ -661,14 +1096,19 @@ export function openHotkeysDialog(
       if (activeCategory === "customized" && !isCustom) {
         return false;
       }
-      if (activeCategory !== "all" && activeCategory !== "customized" && entry.category !== activeCategory) {
+      if (
+        activeCategory !== "all" &&
+        activeCategory !== "customized" &&
+        entry.category !== activeCategory
+      ) {
         return false;
       }
       if (needle.length === 0) {
         return true;
       }
       const activeKeys = effectiveHotkeyFor(entry.id, overrides);
-      const haystack = `${entry.label} ${entry.id} ${categoryLabel(entry.category)} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
+      const haystack =
+        `${entry.label} ${entry.id} ${categoryLabel(entry.category)} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
       return haystack.includes(needle);
     });
 
@@ -677,9 +1117,10 @@ export function openHotkeysDialog(
       const empty = document.createElement("div");
       empty.className = "hotkeys-empty";
       const query = filterInput.value.trim();
-      empty.textContent = query.length === 0 && activeCategory === "customized"
-        ? uiT("ui.vbide.hotkeys.noCustomized")
-        : uiT("ui.vbide.hotkeys.noMatches", { query });
+      empty.textContent =
+        query.length === 0 && activeCategory === "customized"
+          ? uiT("ui.vbide.hotkeys.noCustomized")
+          : uiT("ui.vbide.hotkeys.noMatches", { query });
       fragment.appendChild(empty);
       list.replaceChildren(fragment);
       return;
@@ -691,10 +1132,11 @@ export function openHotkeysDialog(
       const activeKeys = effectiveHotkeyFor(entry.id, overrides);
 
       const row = document.createElement("div");
-      row.className = "hotkeys-row"
-        + (isCustom ? " customized" : "")
-        + (isRecording ? " recording" : "")
-        + (!entry.editable ? " readonly" : "");
+      row.className =
+        "hotkeys-row" +
+        (isCustom ? " customized" : "") +
+        (isRecording ? " recording" : "") +
+        (!entry.editable ? " readonly" : "");
       row.dataset.hotkeyId = entry.id;
 
       const info = document.createElement("div");
@@ -716,11 +1158,15 @@ export function openHotkeysDialog(
       if (entry.editable) {
         const keyBtn = document.createElement("button");
         keyBtn.type = "button";
-        keyBtn.className = "hotkeys-key-btn" + (isCustom ? " customized" : "") + (isRecording ? " recording" : "");
+        keyBtn.className =
+          "hotkeys-key-btn" + (isCustom ? " customized" : "") + (isRecording ? " recording" : "");
         keyBtn.title = isRecording
           ? uiT("ui.vbide.hotkeys.recordingPrompt")
           : uiT("ui.vbide.hotkeys.clickToBind");
-        keyBtn.setAttribute("aria-label", `${entry.label}: ${activeKeys || uiT("ui.vbide.hotkeys.unbound")}`);
+        keyBtn.setAttribute(
+          "aria-label",
+          `${entry.label}: ${activeKeys || uiT("ui.vbide.hotkeys.unbound")}`,
+        );
         if (isRecording) {
           keyBtn.textContent = uiT("ui.vbide.hotkeys.recordingPrompt");
         } else if (activeKeys.length > 0) {

@@ -116,7 +116,8 @@ export interface PowerQueryPreviewReply {
   readonly queryName?: string | null;
   readonly step?: string | null;
   readonly source: "worksheet" | "dataModel" | "mashup" | "loaded" | string;
-  readonly kind: "table" | "record" | "list" | "scalar" | "function" | "binary" | "error" | "none" | string;
+  readonly kind:
+    "table" | "record" | "list" | "scalar" | "function" | "binary" | "error" | "none" | string;
   readonly elapsedMs: number;
   readonly draft: boolean;
   readonly truncated: boolean;
@@ -370,7 +371,8 @@ export class PowerQueryStore {
           draft.name = q.name;
         }
         const prevFormula = prevQueries?.get(q.name);
-        const formulaChanged = prevFormula !== undefined && prevFormula !== q.formula && !draft?.dirty;
+        const formulaChanged =
+          prevFormula !== undefined && prevFormula !== q.formula && !draft?.dirty;
         if (nameSetChanged || formulaChanged) {
           this.diagnosticsByKey.delete(key);
           if (formulaChanged) {
@@ -521,7 +523,11 @@ export class PowerQueryStore {
     return this.drafts.get(this.itemKey(project, queryName))?.dirty === true;
   }
 
-  public getAnalysis(project: string, queryName: string, overrideFormula?: string): MDocumentAnalysis {
+  public getAnalysis(
+    project: string,
+    queryName: string,
+    overrideFormula?: string,
+  ): MDocumentAnalysis {
     const formula = overrideFormula ?? this.getEffectiveFormula(project, queryName);
     const key = this.itemKey(project, queryName);
     const cached = this.analysisCache.get(key);
@@ -635,7 +641,11 @@ export class PowerQueryStore {
     this.emitPreview();
   }
 
-  public getPreview(project: string, queryName: string, step: string | null = null): CachedPreviewEntry | undefined {
+  public getPreview(
+    project: string,
+    queryName: string,
+    step: string | null = null,
+  ): CachedPreviewEntry | undefined {
     const canonProject = this.canonicalProject(project);
     const key = pqStepPreviewKey(canonProject, queryName, step);
     const entry = this.previewsByStepKey.get(key);

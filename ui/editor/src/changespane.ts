@@ -82,8 +82,11 @@ export type OpenFiles = () => { names: string[]; current: string | null };
  * where lines arrived or changed, red edges where lines left. Lives with the workspace, which
  * owns monaco; the pane only asks. Answers the counts painted, or null when nothing could be.
  */
-export type HighlightChanges = (module: string, project: string | null, reveal: boolean)
-  => Promise<{ added: number; removed: number } | null>;
+export type HighlightChanges = (
+  module: string,
+  project: string | null,
+  reveal: boolean,
+) => Promise<{ added: number; removed: number } | null>;
 
 /** What the pane can be driven and read through, for the dev surface. */
 export interface ChangesPaneProbe {
@@ -134,7 +137,12 @@ export interface ChangesPaneProbe {
    * list, or the full-size card's rail - two controls onto the same comparison, and a harness
    * proving one has not proved the other.
    */
-  show(round: number, module: string, where?: "pane" | "full", gesture?: "click" | "double"): boolean;
+  show(
+    round: number,
+    module: string,
+    where?: "pane" | "full",
+    gesture?: "click" | "double",
+  ): boolean;
   /** Points the pane at another open file, through the select's own change event. */
   chooseFile(name: string): boolean;
   /** Opens the comparison on screen full size, or closes it. */
@@ -205,7 +213,12 @@ export class ChangesPane {
   private summaryShowing = false;
 
   /** What the last editor highlight painted, kept for the probe and for repainting the right project. */
-  private highlighted: { module: string; project: string | null; added: number; removed: number } | null = null;
+  private highlighted: {
+    module: string;
+    project: string | null;
+    added: number;
+    removed: number;
+  } | null = null;
 
   /** What the select was last built from, so an unchanged session leaves an open popup alone. */
   private fileSignature = "";
@@ -249,7 +262,8 @@ export class ChangesPane {
     private readonly root: HTMLElement,
     private readonly ask: ChangesRequest,
     private readonly files: OpenFiles,
-    private readonly highlight: HighlightChanges) {
+    private readonly highlight: HighlightChanges,
+  ) {
     this.list = root.querySelector("#changes-list") as HTMLElement;
     this.diff = root.querySelector("#changes-diff") as HTMLElement;
     this.title = root.querySelector("#changes-project") as HTMLElement;
@@ -283,14 +297,22 @@ export class ChangesPane {
       void this.reload();
     });
 
-    this.reject.addEventListener("click", () => this.confirmRestore(
-      { action: "reject" },
-      "Reject the changes since the accept mark?",
-      "Every module goes back to how it was at the last Accept, or to the start of the log if "
-        + "there was none. This is recorded as a round, so it can be undone."));
+    this.reject.addEventListener("click", () =>
+      this.confirmRestore(
+        { action: "reject" },
+        "Reject the changes since the accept mark?",
+        "Every module goes back to how it was at the last Accept, or to the start of the log if " +
+          "there was none. This is recorded as a round, so it can be undone.",
+      ),
+    );
 
     this.list.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      ) {
         return;
       }
       const entries = [...this.list.querySelectorAll<HTMLElement>(".changes-entry")];
@@ -300,13 +322,19 @@ export class ChangesPane {
         return;
       }
       event.preventDefault();
-      const next = event.key === "Home"
-        ? entries[0]
-        : event.key === "End"
-          ? entries[entries.length - 1]
-          : idx < 0
-            ? entries[0]
-            : entries[Math.max(0, Math.min(entries.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)))];
+      const next =
+        event.key === "Home"
+          ? entries[0]
+          : event.key === "End"
+            ? entries[entries.length - 1]
+            : idx < 0
+              ? entries[0]
+              : entries[
+                  Math.max(
+                    0,
+                    Math.min(entries.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)),
+                  )
+                ];
       next?.focus();
     });
 
@@ -504,7 +532,8 @@ export class ChangesPane {
   private draw(): void {
     const state = this.state;
     const projectName = state?.project ?? "";
-    const scrollTop = projectName !== "" && projectName === this.lastDrawnProject ? this.list.scrollTop : 0;
+    const scrollTop =
+      projectName !== "" && projectName === this.lastDrawnProject ? this.list.scrollTop : 0;
     this.lastDrawnProject = projectName;
 
     this.title.textContent = projectName;
@@ -576,13 +605,18 @@ export class ChangesPane {
       fragment.appendChild(more);
     }
 
-    const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
-      ? document.activeElement
-      : null;
+    const active =
+      document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
+        ? document.activeElement
+        : null;
     const focusedEntry = active?.closest<HTMLElement>(".changes-entry");
     const focusedRestore = active?.closest<HTMLElement>(".changes-restore");
     const focusKey = focusedEntry
-      ? { kind: "entry" as const, round: focusedEntry.closest<HTMLElement>(".changes-round")?.dataset.round ?? "", module: focusedEntry.dataset.module ?? "" }
+      ? {
+          kind: "entry" as const,
+          round: focusedEntry.closest<HTMLElement>(".changes-round")?.dataset.round ?? "",
+          module: focusedEntry.dataset.module ?? "",
+        }
       : focusedRestore
         ? { kind: "restore" as const, round: focusedRestore.dataset.round ?? "" }
         : null;
@@ -592,12 +626,16 @@ export class ChangesPane {
       this.list.scrollTop = scrollTop;
     }
     if (focusKey) {
-      const target = focusKey.kind === "entry"
-        ? [...this.list.querySelectorAll<HTMLElement>(".changes-entry")].find(
-            (el) => (el.closest<HTMLElement>(".changes-round")?.dataset.round ?? "") === focusKey.round
-              && (el.dataset.module ?? "") === focusKey.module)
-        : [...this.list.querySelectorAll<HTMLElement>(".changes-restore")].find(
-            (el) => (el.dataset.round ?? "") === focusKey.round);
+      const target =
+        focusKey.kind === "entry"
+          ? [...this.list.querySelectorAll<HTMLElement>(".changes-entry")].find(
+              (el) =>
+                (el.closest<HTMLElement>(".changes-round")?.dataset.round ?? "") ===
+                  focusKey.round && (el.dataset.module ?? "") === focusKey.module,
+            )
+          : [...this.list.querySelectorAll<HTMLElement>(".changes-restore")].find(
+              (el) => (el.dataset.round ?? "") === focusKey.round,
+            );
       target?.focus({ preventScroll: true });
     }
 
@@ -636,7 +674,8 @@ export class ChangesPane {
 
     const said = document.createElement("span");
     said.className = "changes-label";
-    said.textContent = round.label ?? (round.open ? "in progress" : `${round.entries.length} module(s)`);
+    said.textContent =
+      round.label ?? (round.open ? "in progress" : `${round.entries.length} module(s)`);
 
     const clock = document.createElement("span");
     clock.className = "changes-when";
@@ -661,8 +700,9 @@ export class ChangesPane {
         this.confirmRestore(
           { action: "restore", round: String(round.round) },
           `Restore the project to after round ${round.round}?`,
-          "Every module changed since goes back to how it was when this round ended. Nothing "
-            + "is lost: the current code is recorded first.");
+          "Every module changed since goes back to how it was when this round ended. Nothing " +
+            "is lost: the current code is recorded first.",
+        );
       });
       head.appendChild(back);
     }
@@ -695,7 +735,7 @@ export class ChangesPane {
     // module under a name that is no longer in the tree.
     what.textContent = entry.from
       ? `renamed from ${entry.from}`
-      : KIND_WORD[entry.kind] ?? entry.kind;
+      : (KIND_WORD[entry.kind] ?? entry.kind);
 
     const counts = document.createElement("span");
     counts.className = "changes-counts";
@@ -727,16 +767,20 @@ export class ChangesPane {
         { label: "Open Full Size", run: () => this.openFull(round.round, entry.module) },
         {
           label: "Copy Module Name",
-          run: () => { void navigator.clipboard?.writeText(entry.module).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(entry.module).catch(() => {});
+          },
         },
         {},
         {
           label: `Restore ${entry.module} to Round ${round.round}...`,
           enabled: entry.held && !round.open,
-          run: () => this.confirmRestore(
-            { action: "restore", round: String(round.round), module: entry.module },
-            `Restore ${entry.module} to after round ${round.round}?`,
-            "Only this module goes back; everything else stays as it is."),
+          run: () =>
+            this.confirmRestore(
+              { action: "restore", round: String(round.round), module: entry.module },
+              `Restore ${entry.module} to after round ${round.round}?`,
+              "Only this module goes back; everything else stays as it is.",
+            ),
         },
       ]);
     });
@@ -760,9 +804,11 @@ export class ChangesPane {
    * draw that lands the rows honours it.
    */
   private openFull(round: number, module: string): void {
-    if (this.showing?.round === round
-      && this.showing.module === module
-      && this.showingRows.length > 0) {
+    if (
+      this.showing?.round === round &&
+      this.showing.module === module &&
+      this.showingRows.length > 0
+    ) {
       this.expand();
       return;
     }
@@ -781,8 +827,10 @@ export class ChangesPane {
     this.summaryShowing = false;
     // A pending full-size intent belongs to ONE row. Opening a different one is the developer
     // having moved on, and a flag left standing would pop that later row open by itself.
-    if (this.growWhenDrawn
-      && (this.growWhenDrawn.round !== round || this.growWhenDrawn.module !== module)) {
+    if (
+      this.growWhenDrawn &&
+      (this.growWhenDrawn.round !== round || this.growWhenDrawn.module !== module)
+    ) {
       this.growWhenDrawn = null;
     }
 
@@ -796,7 +844,12 @@ export class ChangesPane {
     try {
       answer = await this.ask(askedProject ? { project: askedProject, ...asking } : asking);
     } catch (failed) {
-      if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
+      if (
+        seq !== this.diffSeq ||
+        this.file.value !== askedProject ||
+        this.showing?.round !== round ||
+        this.showing.module !== module
+      ) {
         return;
       }
       const message = failed instanceof Error ? failed.message : String(failed);
@@ -805,19 +858,22 @@ export class ChangesPane {
       return;
     }
 
-    if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
+    if (
+      seq !== this.diffSeq ||
+      this.file.value !== askedProject ||
+      this.showing?.round !== round ||
+      this.showing.module !== module
+    ) {
       return;
     }
 
-    const detail = typeof answer.error === "string"
-      ? answer.error
-      : (answer.detail as string | undefined) ?? "";
+    const detail =
+      typeof answer.error === "string"
+        ? answer.error
+        : ((answer.detail as string | undefined) ?? "");
     const rows = Array.isArray(answer.rows) ? (answer.rows as SyncDiffLine[]) : [];
     this.drawn = { round, module, detail };
-    this.drawDiff(
-      rows,
-      `${module}, round ${round}`,
-      detail);
+    this.drawDiff(rows, `${module}, round ${round}`, detail);
   }
 
   private drawDiff(rows?: SyncDiffLine[], title?: string, detail?: string): void {
@@ -829,11 +885,13 @@ export class ChangesPane {
       return;
     }
 
-    if (rows !== undefined
-      && this.renderedDockedDiff
-      && this.renderedDockedDiff.rows === rows
-      && this.renderedDockedDiff.title === (title ?? "")
-      && this.renderedDockedDiff.detail === (detail ?? "")) {
+    if (
+      rows !== undefined &&
+      this.renderedDockedDiff &&
+      this.renderedDockedDiff.rows === rows &&
+      this.renderedDockedDiff.title === (title ?? "") &&
+      this.renderedDockedDiff.detail === (detail ?? "")
+    ) {
       this.drawFullDiff();
       return;
     }
@@ -885,7 +943,9 @@ export class ChangesPane {
       copyBtn.setAttribute("aria-label", "Copy unified diff");
       copyBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
       copyBtn.addEventListener("click", () => {
-        void navigator.clipboard?.writeText(formatUnifiedDiff(title ?? "diff", rows)).catch(() => {});
+        void navigator.clipboard
+          ?.writeText(formatUnifiedDiff(title ?? "diff", rows))
+          .catch(() => {});
       });
       head.appendChild(copyBtn);
 
@@ -924,7 +984,9 @@ export class ChangesPane {
         body,
         divider,
         () => this.dockedDiffRatio,
-        (ratio) => { this.dockedDiffRatio = ratio; },
+        (ratio) => {
+          this.dockedDiffRatio = ratio;
+        },
       );
       this.cancelDockedDiffDrag = handle.dispose;
     }
@@ -939,9 +1001,11 @@ export class ChangesPane {
     // actually asked for: a second click elsewhere while the first was in flight has moved on,
     // and popping open whatever arrived next would be the pane answering a question nobody asked.
     const waiting = this.growWhenDrawn;
-    if (waiting
-      && this.showing?.round === waiting.round
-      && this.showing.module === waiting.module) {
+    if (
+      waiting &&
+      this.showing?.round === waiting.round &&
+      this.showing.module === waiting.module
+    ) {
       this.growWhenDrawn = null;
       if (rows.length > 0) {
         this.expand();
@@ -1008,8 +1072,9 @@ export class ChangesPane {
     restoreOne.id = "changes-full-restore";
     restoreOne.className = "toolbar-button changes-full-action";
     restoreOne.dataset.sf = "xl-toolbar-btn";
-    restoreOne.innerHTML = '<span class="codicon codicon-history" aria-hidden="true"></span>'
-      + '<span class="changes-label-text">Restore this module</span>';
+    restoreOne.innerHTML =
+      '<span class="codicon codicon-history" aria-hidden="true"></span>' +
+      '<span class="changes-label-text">Restore this module</span>';
     restoreOne.addEventListener("click", () => {
       const showing = this.showing;
       if (!showing) {
@@ -1019,7 +1084,8 @@ export class ChangesPane {
       this.confirmRestore(
         { action: "restore", round: String(showing.round), module: showing.module },
         `Restore ${showing.module} to after round ${showing.round}?`,
-        "Only this module goes back; everything else stays as it is.");
+        "Only this module goes back; everything else stays as it is.",
+      );
     });
 
     const copyFull = document.createElement("button");
@@ -1027,13 +1093,14 @@ export class ChangesPane {
     copyFull.className = "toolbar-button changes-full-action";
     copyFull.dataset.sf = "xl-toolbar-btn";
     copyFull.title = "Copy unified diff";
-    copyFull.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>'
-      + '<span class="changes-label-text">Copy diff</span>';
+    copyFull.innerHTML =
+      '<span class="codicon codicon-copy" aria-hidden="true"></span>' +
+      '<span class="changes-label-text">Copy diff</span>';
     copyFull.addEventListener("click", () => {
       if (this.showingRows.length > 0) {
-        void navigator.clipboard?.writeText(
-          formatUnifiedDiff(this.showingTitle || "diff", this.showingRows),
-        ).catch(() => {});
+        void navigator.clipboard
+          ?.writeText(formatUnifiedDiff(this.showingTitle || "diff", this.showingRows))
+          .catch(() => {});
       }
     });
 
@@ -1089,7 +1156,9 @@ export class ChangesPane {
       body,
       diffDivider,
       () => this.fullDiffRatio,
-      (ratio) => { this.fullDiffRatio = ratio; },
+      (ratio) => {
+        this.fullDiffRatio = ratio;
+      },
     );
     cancelDiffDrag = diffSplit.dispose;
 
@@ -1286,7 +1355,9 @@ export class ChangesPane {
       settle(this.railWidth + (event.key === "ArrowRight" ? 24 : -24));
     });
 
-    return () => { abortDrag(); };
+    return () => {
+      abortDrag();
+    };
   }
 
   /**
@@ -1447,12 +1518,18 @@ export class ChangesPane {
     }
 
     const at = options.findIndex((one) => one === document.activeElement);
-    const going = event.key === "ArrowDown" ? Math.min(options.length - 1, at + 1)
-      : event.key === "ArrowUp" ? Math.max(0, at - 1)
-      : event.key === "Home" ? 0
-      : event.key === "End" ? options.length - 1
-      : event.key === "Enter" || event.key === " " ? Math.max(at, 0)
-      : -1;
+    const going =
+      event.key === "ArrowDown"
+        ? Math.min(options.length - 1, at + 1)
+        : event.key === "ArrowUp"
+          ? Math.max(0, at - 1)
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? options.length - 1
+              : event.key === "Enter" || event.key === " "
+                ? Math.max(at, 0)
+                : -1;
 
     if (going < 0) {
       return;
@@ -1483,16 +1560,19 @@ export class ChangesPane {
     const activeRound = this.showing
       ? this.state?.rounds.find((r) => r.round === this.showing!.round)
       : undefined;
-    const activeEntry = activeRound && this.showing
-      ? activeRound.entries.find((e) => e.module === this.showing!.module)
-      : undefined;
+    const activeEntry =
+      activeRound && this.showing
+        ? activeRound.entries.find((e) => e.module === this.showing!.module)
+        : undefined;
     this.full.restoreOne.disabled = !activeRound || activeRound.open || !activeEntry?.held;
     this.full.copyFull.disabled = this.showingRows.length === 0;
 
-    if (this.renderedFullDiff
-      && this.renderedFullDiff.rows === this.showingRows
-      && this.renderedFullDiff.title === this.showingTitle
-      && this.renderedFullDiff.detail === detail) {
+    if (
+      this.renderedFullDiff &&
+      this.renderedFullDiff.rows === this.showingRows &&
+      this.renderedFullDiff.title === this.showingTitle &&
+      this.renderedFullDiff.detail === detail
+    ) {
       return;
     }
 
@@ -1541,9 +1621,11 @@ export class ChangesPane {
     files.className = "changes-summary-files";
     files.textContent = `${since.files} module${since.files === 1 ? "" : "s"}`;
     this.summary.append(added, removed, files);
-    this.summary.setAttribute("aria-label",
-      `${since.added} lines added and ${since.removed} removed across ${since.files} `
-      + `module${since.files === 1 ? "" : "s"} since the accept mark. Show them.`);
+    this.summary.setAttribute(
+      "aria-label",
+      `${since.added} lines added and ${since.removed} removed across ${since.files} ` +
+        `module${since.files === 1 ? "" : "s"} since the accept mark. Show them.`,
+    );
     this.summary.classList.toggle("changes-summary-open", this.summaryShowing);
   }
 
@@ -1622,9 +1704,10 @@ export class ChangesPane {
     if (this.highlighted !== held) {
       return;
     }
-    this.highlighted = painted && painted.added + painted.removed > 0
-      ? { module: held.module, project: held.project, ...painted }
-      : null;
+    this.highlighted =
+      painted && painted.added + painted.removed > 0
+        ? { module: held.module, project: held.project, ...painted }
+        : null;
   }
 
   /**
@@ -1638,7 +1721,11 @@ export class ChangesPane {
    */
   private restoreModal: { dismiss: () => void } | null = null;
 
-  private confirmRestore(args: Record<string, string>, question: string, consequence: string): void {
+  private confirmRestore(
+    args: Record<string, string>,
+    question: string,
+    consequence: string,
+  ): void {
     if (this.busy && !this.inFlightReload) {
       return;
     }
@@ -1709,7 +1796,11 @@ export class ChangesPane {
   }
 
   private async runRestore(
-    args: Record<string, string>, askedProject: string, card: HTMLElement, dismiss: () => void): Promise<void> {
+    args: Record<string, string>,
+    askedProject: string,
+    card: HTMLElement,
+    dismiss: () => void,
+  ): Promise<void> {
     while (this.busy && this.inFlightReload) {
       await this.inFlightReload;
     }
@@ -1750,17 +1841,21 @@ export class ChangesPane {
     summary.id = "changes-restore-summary";
     summary.className = "modal-title";
     summary.setAttribute("role", "status");
-    summary.textContent = typeof outcome.error === "string" && outcome.error
-      ? outcome.error
-      : String(outcome.detail ?? "Done.");
+    summary.textContent =
+      typeof outcome.error === "string" && outcome.error
+        ? outcome.error
+        : String(outcome.detail ?? "Done.");
 
     const list = document.createElement("div");
     list.id = "changes-restore-outcomes";
-    const rows = (outcome.outcomes as { module: string; did: string; why: string | null }[] | undefined) ?? [];
+    const rows =
+      (outcome.outcomes as { module: string; did: string; why: string | null }[] | undefined) ?? [];
     for (const row of rows) {
       const line = document.createElement("div");
       line.className = `changes-restore-outcome changes-restore-${row.did}`;
-      line.textContent = row.why ? `${row.module}: ${row.did} - ${row.why}` : `${row.module}: ${row.did}`;
+      line.textContent = row.why
+        ? `${row.module}: ${row.did} - ${row.why}`
+        : `${row.module}: ${row.did}`;
       list.appendChild(line);
     }
 
@@ -1807,17 +1902,17 @@ export class ChangesPane {
         full: this.full !== null,
         fullChoices: this.full ? this.full.rail.querySelectorAll('[role="option"]').length : 0,
         railUp: this.full !== null && !this.railHidden && !this.full.rail.hidden,
-        railWidth: Math.round(this.full && !this.railHidden
-          ? this.full.rail.getBoundingClientRect().width
-          : 0),
-        behind: this.hostStamp > this.drawnStamp,  // a follow-up read is pending
+        railWidth: Math.round(
+          this.full && !this.railHidden ? this.full.rail.getBoundingClientRect().width : 0,
+        ),
+        behind: this.hostStamp > this.drawnStamp, // a follow-up read is pending
         total: this.state?.total ?? 0,
         sinceAccept: this.state?.sinceAccept
           ? {
-            files: this.state.sinceAccept.files,
-            added: this.state.sinceAccept.added,
-            removed: this.state.sinceAccept.removed,
-          }
+              files: this.state.sinceAccept.files,
+              added: this.state.sinceAccept.added,
+              removed: this.state.sinceAccept.removed,
+            }
           : null,
         summaryShowing: this.summaryShowing,
         highlighted: this.highlighted,
@@ -1830,19 +1925,26 @@ export class ChangesPane {
           return true;
         }
 
-        const button = control === "snapshot" ? this.snapshot
-          : control === "accept" ? this.accept
-          : control === "reject" ? this.reject
-          : control === "summary" ? this.summary
-          // The card's own control, so a driver can put the snapshots away and bring them back.
-          : control === "rail" ? this.full?.toggle ?? null
-          : null;
+        const button =
+          control === "snapshot"
+            ? this.snapshot
+            : control === "accept"
+              ? this.accept
+              : control === "reject"
+                ? this.reject
+                : control === "summary"
+                  ? this.summary
+                  : // The card's own control, so a driver can put the snapshots away and bring them back.
+                    control === "rail"
+                    ? (this.full?.toggle ?? null)
+                    : null;
         button?.click();
         return button !== null;
       },
       summaryRow: (module) => {
         const row = this.diff.querySelector<HTMLButtonElement>(
-          `.changes-summary-row[data-module="${CSS.escape(module)}"]`);
+          `.changes-summary-row[data-module="${CSS.escape(module)}"]`,
+        );
         row?.click();
         return row !== null;
       },
@@ -1850,10 +1952,10 @@ export class ChangesPane {
         // The real controls, pressed in the order a hand presses them: the row's button (or the
         // card's, for one module), then the confirm the modal raises. Reaching past them to the
         // request would prove the route and skip the pane, which is the half being tested.
-        const button = module !== undefined
-          ? document.querySelector<HTMLButtonElement>("#changes-full-restore")
-          : this.list.querySelector<HTMLButtonElement>(
-            `.changes-restore[data-round="${round}"]`);
+        const button =
+          module !== undefined
+            ? document.querySelector<HTMLButtonElement>("#changes-full-restore")
+            : this.list.querySelector<HTMLButtonElement>(`.changes-restore[data-round="${round}"]`);
         if (!button) {
           return false;
         }
@@ -1875,7 +1977,8 @@ export class ChangesPane {
       },
       chooseFile: (name) => {
         const option = [...this.file.options].find(
-          (one) => one.value.toLowerCase() === name.toLowerCase());
+          (one) => one.value.toLowerCase() === name.toLowerCase(),
+        );
         if (!option) {
           return false;
         }
@@ -1885,11 +1988,14 @@ export class ChangesPane {
         return true;
       },
       show: (round, module, where, gesture) => {
-        const row = where === "full"
-          ? this.full?.rail.querySelector<HTMLElement>(
-            `.changes-full-entry[data-round="${round}"][data-module="${CSS.escape(module)}"]`) ?? null
-          : this.list.querySelector<HTMLElement>(
-            `.changes-round[data-round="${round}"] .changes-entry[data-module="${CSS.escape(module)}"]`);
+        const row =
+          where === "full"
+            ? (this.full?.rail.querySelector<HTMLElement>(
+                `.changes-full-entry[data-round="${round}"][data-module="${CSS.escape(module)}"]`,
+              ) ?? null)
+            : this.list.querySelector<HTMLElement>(
+                `.changes-round[data-round="${round}"] .changes-entry[data-module="${CSS.escape(module)}"]`,
+              );
 
         if (!row) {
           return false;

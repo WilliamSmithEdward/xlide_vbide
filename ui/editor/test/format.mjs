@@ -39,24 +39,31 @@ await build({
   platform: "node",
   logLevel: "silent",
   alias: { "xlide-spec": path.join(root, "vendor", "xlide-spec") },
-  plugins: [{
-    name: "stub-monaco",
-    setup(on) {
-      on.onResolve({ filter: /^monaco-editor\// }, (args) => ({ path: args.path, namespace: "stub" }));
-      on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
-        loader: "js",
-        contents: [
-          "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
-          "function stub() { return new Proxy(function () {}, handler); }",
-          "export const languages = stub(); export const editor = stub(); export const Range = stub();",
-          "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
-        ].join("\n"),
-      }));
+  plugins: [
+    {
+      name: "stub-monaco",
+      setup(on) {
+        on.onResolve({ filter: /^monaco-editor\// }, (args) => ({
+          path: args.path,
+          namespace: "stub",
+        }));
+        on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+          loader: "js",
+          contents: [
+            "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
+            "function stub() { return new Proxy(function () {}, handler); }",
+            "export const languages = stub(); export const editor = stub(); export const Range = stub();",
+            "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
+          ].join("\n"),
+        }));
+      },
     },
-  }],
+  ],
 });
 
-const { formatVba, formatVbaLines, vbaLanguageConfiguration } = await import(pathToFileURL(compiled).href);
+const { formatVba, formatVbaLines, vbaLanguageConfiguration } = await import(
+  pathToFileURL(compiled).href
+);
 
 const checks = [];
 function check(name, fn) {
@@ -67,31 +74,28 @@ function check(name, fn) {
 const format = (...lines) => formatVba(lines.join("\r\n")).split("\r\n");
 
 check("a block If closed with the one-word EndIf is closed (#88)", () => {
-  assert.deepEqual(format(
-    "Sub T(ByVal n As Long)",
-    "If n > 1 Then",
-    "Debug.Print n",
-    "EndIf",
-    "Debug.Print \"after\"",
-    "End Sub",
-  ), [
-    "Sub T(ByVal n As Long)",
-    "    If n > 1 Then",
-    "        Debug.Print n",
-    "    EndIf",
-    "    Debug.Print \"after\"",
-    "End Sub",
-  ]);
+  assert.deepEqual(
+    format(
+      "Sub T(ByVal n As Long)",
+      "If n > 1 Then",
+      "Debug.Print n",
+      "EndIf",
+      'Debug.Print "after"',
+      "End Sub",
+    ),
+    [
+      "Sub T(ByVal n As Long)",
+      "    If n > 1 Then",
+      "        Debug.Print n",
+      "    EndIf",
+      '    Debug.Print "after"',
+      "End Sub",
+    ],
+  );
 });
 
 check("#EndIf sits at the margin with the other directives", () => {
-  assert.deepEqual(format(
-    "Sub T()",
-    "#If VBA7 Then",
-    "x = 1",
-    "#EndIf",
-    "End Sub",
-  ), [
+  assert.deepEqual(format("Sub T()", "#If VBA7 Then", "x = 1", "#EndIf", "End Sub"), [
     "Sub T()",
     "#If VBA7 Then",
     "    x = 1",
@@ -101,13 +105,7 @@ check("#EndIf sits at the margin with the other directives", () => {
 });
 
 check("the line a comment carries on to through ' _' is left exactly as written (#82)", () => {
-  assert.deepEqual(format(
-    "Sub T()",
-    "' note _",
-    "  end sub",
-    "Debug.Print 1",
-    "End Sub",
-  ), [
+  assert.deepEqual(format("Sub T()", "' note _", "  end sub", "Debug.Print 1", "End Sub"), [
     "Sub T()",
     "    ' note _",
     "  end sub",
@@ -117,53 +115,41 @@ check("the line a comment carries on to through ' _' is left exactly as written 
 });
 
 check("a carried comment runs on while each line ends in ' _', and an empty line ends it", () => {
-  assert.deepEqual(format(
-    "Sub T()",
-    "' first _",
-    "second _",
-    "third",
-    "x = 1",
-    "' note _",
-    "",
-    "y = 2",
-    "End Sub",
-  ), [
-    "Sub T()",
-    "    ' first _",
-    "second _",
-    "third",
-    "    x = 1",
-    "    ' note _",
-    "",
-    "    y = 2",
-    "End Sub",
-  ]);
+  assert.deepEqual(
+    format(
+      "Sub T()",
+      "' first _",
+      "second _",
+      "third",
+      "x = 1",
+      "' note _",
+      "",
+      "y = 2",
+      "End Sub",
+    ),
+    [
+      "Sub T()",
+      "    ' first _",
+      "second _",
+      "third",
+      "    x = 1",
+      "    ' note _",
+      "",
+      "    y = 2",
+      "End Sub",
+    ],
+  );
 });
 
 check("Rem carries the same way, and no Rem comment's words are respelled", () => {
-  assert.deepEqual(format(
-    "Sub T()",
-    "Rem if this then that _",
-    "end if",
-    "x = 1: rem if not",
-    "End Sub",
-  ), [
-    "Sub T()",
-    "    Rem if this then that _",
-    "end if",
-    "    x = 1: rem if not",
-    "End Sub",
-  ]);
+  assert.deepEqual(
+    format("Sub T()", "Rem if this then that _", "end if", "x = 1: rem if not", "End Sub"),
+    ["Sub T()", "    Rem if this then that _", "end if", "    x = 1: rem if not", "End Sub"],
+  );
 });
 
 check("a comment on an #If line carries too", () => {
-  assert.deepEqual(format(
-    "Sub T()",
-    "#If VBA7 Then ' note _",
-    "not code",
-    "#End If",
-    "End Sub",
-  ), [
+  assert.deepEqual(format("Sub T()", "#If VBA7 Then ' note _", "not code", "#End If", "End Sub"), [
     "Sub T()",
     "#If VBA7 Then ' note _",
     "not code",
@@ -172,46 +158,45 @@ check("a comment on an #If line carries too", () => {
   ]);
 });
 
-check("a word that is a keyword only in its own statement keeps its spelling elsewhere (#86)", () => {
-  assert.deepEqual(format(
-    "Option explicit",
-    "Private Declare ptrsafe Function Beep Lib \"kernel32\" (ByVal f As Long) As Long",
-    "Private ptrsafe As Long",
-    "Sub T()",
-    "Dim step As Long, error As String, explicit As Long",
-    "For i = 1 To 10 step 2",
-    "Next",
-    "On error GoTo Fail",
-    "step = 2",
-    "Debug.Print error, explicit",
-    "Fail:",
-    "End Sub",
-  ), [
-    "Option Explicit",
-    "Private Declare PtrSafe Function Beep Lib \"kernel32\" (ByVal f As Long) As Long",
-    "Private ptrsafe As Long",
-    "Sub T()",
-    "    Dim step As Long, error As String, explicit As Long",
-    "    For i = 1 To 10 Step 2",
-    "    Next",
-    "    On Error GoTo Fail",
-    "    step = 2",
-    "    Debug.Print error, explicit",
-    "Fail:",
-    "End Sub",
-  ]);
-});
+check(
+  "a word that is a keyword only in its own statement keeps its spelling elsewhere (#86)",
+  () => {
+    assert.deepEqual(
+      format(
+        "Option explicit",
+        'Private Declare ptrsafe Function Beep Lib "kernel32" (ByVal f As Long) As Long',
+        "Private ptrsafe As Long",
+        "Sub T()",
+        "Dim step As Long, error As String, explicit As Long",
+        "For i = 1 To 10 step 2",
+        "Next",
+        "On error GoTo Fail",
+        "step = 2",
+        "Debug.Print error, explicit",
+        "Fail:",
+        "End Sub",
+      ),
+      [
+        "Option Explicit",
+        'Private Declare PtrSafe Function Beep Lib "kernel32" (ByVal f As Long) As Long',
+        "Private ptrsafe As Long",
+        "Sub T()",
+        "    Dim step As Long, error As String, explicit As Long",
+        "    For i = 1 To 10 Step 2",
+        "    Next",
+        "    On Error GoTo Fail",
+        "    step = 2",
+        "    Debug.Print error, explicit",
+        "Fail:",
+        "End Sub",
+      ],
+    );
+  },
+);
 
 // Already right before the fix, pinned so the fix cannot take them away.
 check("already right: an underscore with no space before it carries nothing", () => {
-  assert.deepEqual(format(
-    "Sub T()",
-    "' note_",
-    "if x then",
-    "y = 1",
-    "end if",
-    "End Sub",
-  ), [
+  assert.deepEqual(format("Sub T()", "' note_", "if x then", "y = 1", "end if", "End Sub"), [
     "Sub T()",
     "    ' note_",
     "    If x Then",
@@ -221,23 +206,29 @@ check("already right: an underscore with no space before it carries nothing", ()
   ]);
 });
 
-check("already right: spaces after a continuation's _ continue it (#83), If x Then: is one line (#84)", () => {
-  assert.deepEqual(format(
-    "Sub T()",
-    "If 1 = 1 _   ",
-    "Then Debug.Print 1",
-    "If x Then: Debug.Print 2",
-    "Debug.Print 3",
-    "End Sub",
-  ), [
-    "Sub T()",
-    "    If 1 = 1 _",
-    "        Then Debug.Print 1",
-    "    If x Then: Debug.Print 2",
-    "    Debug.Print 3",
-    "End Sub",
-  ]);
-});
+check(
+  "already right: spaces after a continuation's _ continue it (#83), If x Then: is one line (#84)",
+  () => {
+    assert.deepEqual(
+      format(
+        "Sub T()",
+        "If 1 = 1 _   ",
+        "Then Debug.Print 1",
+        "If x Then: Debug.Print 2",
+        "Debug.Print 3",
+        "End Sub",
+      ),
+      [
+        "Sub T()",
+        "    If 1 = 1 _",
+        "        Then Debug.Print 1",
+        "    If x Then: Debug.Print 2",
+        "    Debug.Print 3",
+        "End Sub",
+      ],
+    );
+  },
+);
 
 // The VBE does not count a no-break space as whitespace: at the start of a line it is part of a
 // name. JavaScript's trim() does, so the line lost it, became the Error statement, and a second
@@ -264,10 +255,13 @@ check("a selection is formatted at the depth of the block it sits in", () => {
   assert.deepEqual(formatVbaLines(module, 1, 6), formatVba(module).split("\r\n"));
 });
 
-check("a selection that starts inside a continued statement keeps the continuation's indent", () => {
-  const module = ["Sub T()", "Call Something(1, _", "2, _", "3)", "End Sub"].join("\n");
-  assert.deepEqual(formatVbaLines(module, 3, 4), ["        2, _", "        3)"]);
-});
+check(
+  "a selection that starts inside a continued statement keeps the continuation's indent",
+  () => {
+    const module = ["Sub T()", "Call Something(1, _", "2, _", "3)", "End Sub"].join("\n");
+    assert.deepEqual(formatVbaLines(module, 3, 4), ["        2, _", "        3)"]);
+  },
+);
 
 check("a selection past the module's lines is refused rather than guessed at", () => {
   assert.equal(formatVbaLines("Sub T()\r\nEnd Sub", 2, 3), null);
@@ -275,61 +269,70 @@ check("a selection past the module's lines is refused rather than guessed at", (
 });
 
 check("a line-continued block If indents its body and balances End If", () => {
-  assert.deepEqual(format(
-    "Sub T(a As Long, b As Long)",
-    "If a = 1 _",
-    "And b = 2 Then",
-    "Debug.Print a",
-    "ElseIf a = 2 _",
-    "And b = 3 Then",
-    "Debug.Print b",
-    "End If",
-    "Debug.Print \"after\"",
-    "End Sub",
-  ), [
-    "Sub T(a As Long, b As Long)",
-    "    If a = 1 _",
-    "        And b = 2 Then",
-    "        Debug.Print a",
-    "    ElseIf a = 2 _",
-    "            And b = 3 Then",
-    "        Debug.Print b",
-    "    End If",
-    "    Debug.Print \"after\"",
-    "End Sub",
-  ]);
+  assert.deepEqual(
+    format(
+      "Sub T(a As Long, b As Long)",
+      "If a = 1 _",
+      "And b = 2 Then",
+      "Debug.Print a",
+      "ElseIf a = 2 _",
+      "And b = 3 Then",
+      "Debug.Print b",
+      "End If",
+      'Debug.Print "after"',
+      "End Sub",
+    ),
+    [
+      "Sub T(a As Long, b As Long)",
+      "    If a = 1 _",
+      "        And b = 2 Then",
+      "        Debug.Print a",
+      "    ElseIf a = 2 _",
+      "            And b = 3 Then",
+      "        Debug.Print b",
+      "    End If",
+      '    Debug.Print "after"',
+      "End Sub",
+    ],
+  );
 });
 
 check("a line-continued single-line If does not open a block", () => {
-  assert.deepEqual(format(
-    "Sub T(a As Long, b As Long)",
-    "If a = 1 _",
-    "And b = 2 Then Debug.Print a",
-    "Debug.Print \"after\"",
-    "End Sub",
-  ), [
-    "Sub T(a As Long, b As Long)",
-    "    If a = 1 _",
-    "        And b = 2 Then Debug.Print a",
-    "    Debug.Print \"after\"",
-    "End Sub",
-  ]);
+  assert.deepEqual(
+    format(
+      "Sub T(a As Long, b As Long)",
+      "If a = 1 _",
+      "And b = 2 Then Debug.Print a",
+      'Debug.Print "after"',
+      "End Sub",
+    ),
+    [
+      "Sub T(a As Long, b As Long)",
+      "    If a = 1 _",
+      "        And b = 2 Then Debug.Print a",
+      '    Debug.Print "after"',
+      "End Sub",
+    ],
+  );
 });
 
 check("a line-continued Function signature does not double-indent its body", () => {
-  assert.deepEqual(format(
-    "Public Function Add( _",
-    "ByVal a As Long, _",
-    "ByVal b As Long) As Long",
-    "Add = a + b",
-    "End Function",
-  ), [
-    "Public Function Add( _",
-    "        ByVal a As Long, _",
-    "        ByVal b As Long) As Long",
-    "    Add = a + b",
-    "End Function",
-  ]);
+  assert.deepEqual(
+    format(
+      "Public Function Add( _",
+      "ByVal a As Long, _",
+      "ByVal b As Long) As Long",
+      "Add = a + b",
+      "End Function",
+    ),
+    [
+      "Public Function Add( _",
+      "        ByVal a As Long, _",
+      "        ByVal b As Long) As Long",
+      "    Add = a + b",
+      "End Function",
+    ],
+  );
 });
 
 check("the editor outdents a line as it becomes EndIf, and End If as before", () => {
@@ -340,29 +343,35 @@ check("the editor outdents a line as it becomes EndIf, and End If as before", ()
   assert.equal(outdents.test("    EndIfCount = 1"), false, "a name that begins with EndIf");
 });
 
-check("time literals inside block If conditions do not split on ':' and Event declarations canonicalize", () => {
-  assert.deepEqual(format(
-    "public event Changed(byval at as Date)",
-    "sub CheckShift(byval t as Date)",
-    "if t > #12:30:00 PM# then",
-    "raiseevent Changed(t)",
-    "elseif t < #08:00:00# then",
-    "Debug.Print t",
-    "end if",
-    "for i = 1 to 2: Print #1, i: Close #1: next i",
-    "end sub",
-  ), [
-    "Public Event Changed(ByVal at As Date)",
-    "Sub CheckShift(ByVal t As Date)",
-    "    If t > #12:30:00 PM# Then",
-    "        RaiseEvent Changed(t)",
-    "    ElseIf t < #08:00:00# Then",
-    "        Debug.Print t",
-    "    End If",
-    "    For i = 1 To 2: Print #1, i: Close #1: Next i",
-    "End Sub",
-  ]);
-});
+check(
+  "time literals inside block If conditions do not split on ':' and Event declarations canonicalize",
+  () => {
+    assert.deepEqual(
+      format(
+        "public event Changed(byval at as Date)",
+        "sub CheckShift(byval t as Date)",
+        "if t > #12:30:00 PM# then",
+        "raiseevent Changed(t)",
+        "elseif t < #08:00:00# then",
+        "Debug.Print t",
+        "end if",
+        "for i = 1 to 2: Print #1, i: Close #1: next i",
+        "end sub",
+      ),
+      [
+        "Public Event Changed(ByVal at As Date)",
+        "Sub CheckShift(ByVal t As Date)",
+        "    If t > #12:30:00 PM# Then",
+        "        RaiseEvent Changed(t)",
+        "    ElseIf t < #08:00:00# Then",
+        "        Debug.Print t",
+        "    End If",
+        "    For i = 1 To 2: Print #1, i: Close #1: Next i",
+        "End Sub",
+      ],
+    );
+  },
+);
 
 let failures = 0;
 for (const { name, fn } of checks) {

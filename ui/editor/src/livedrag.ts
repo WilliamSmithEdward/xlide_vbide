@@ -15,22 +15,22 @@
 
 /** A live drag began: fade the minimap's churn out, exactly as the window resize does. */
 function beginLiveDrag(): void {
-    document.body.classList.add("live-resize");
+  document.body.classList.add("live-resize");
 }
 
 /** The drag ended, however it ended: quiet off, and the one settling layout. */
 function endLiveDrag(settle: () => void): void {
-    document.body.classList.remove("live-resize");
-    settle();
+  document.body.classList.remove("live-resize");
+  settle();
 }
 
 export interface SplitterDrag {
-    positionOf: (event: PointerEvent) => number;
-    canStart?: (event: PointerEvent) => boolean;
-    onStart?: (event: PointerEvent) => void;
-    apply: (delta: number, event: PointerEvent) => void;
-    settle: () => void;
-    persist?: () => void;
+  positionOf: (event: PointerEvent) => number;
+  canStart?: (event: PointerEvent) => boolean;
+  onStart?: (event: PointerEvent) => void;
+  apply: (delta: number, event: PointerEvent) => void;
+  settle: () => void;
+  persist?: () => void;
 }
 
 /**
@@ -39,81 +39,81 @@ export interface SplitterDrag {
  * again. Returns an abort handle so owning panes/dialogs can cancel an active drag on dispose.
  */
 export function installSplitterDrag(splitter: HTMLElement, drag: SplitterDrag): () => void {
-    let activeFinish: (() => void) | null = null;
-    splitter.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0 || (drag.canStart && !drag.canStart(event))) {
-            return;
-        }
+  let activeFinish: (() => void) | null = null;
+  splitter.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || (drag.canStart && !drag.canStart(event))) {
+      return;
+    }
 
-        event.preventDefault();
-        activeFinish?.();
-        drag.onStart?.(event);
+    event.preventDefault();
+    activeFinish?.();
+    drag.onStart?.(event);
 
-        // Capture keeps the drag alive when the pointer outruns a few pixels of divider, but it
-        // is a nicety: it throws for a pointer that is not down - a synthetic press from the dev
-        // surface, or one the browser has already let go of - and taking the listeners with it
-        // would turn a lost capture into a dead splitter. The Changes pane's rail found this
-        // first; the release below throws for the same pointers.
-        try {
-            splitter.setPointerCapture(event.pointerId);
-        } catch {
-            /* the drag still tracks through the listeners below */
-        }
-        beginLiveDrag();
-        const pointerId = event.pointerId;
-        let last = drag.positionOf(event);
-        let finished = false;
+    // Capture keeps the drag alive when the pointer outruns a few pixels of divider, but it
+    // is a nicety: it throws for a pointer that is not down - a synthetic press from the dev
+    // surface, or one the browser has already let go of - and taking the listeners with it
+    // would turn a lost capture into a dead splitter. The Changes pane's rail found this
+    // first; the release below throws for the same pointers.
+    try {
+      splitter.setPointerCapture(event.pointerId);
+    } catch {
+      /* the drag still tracks through the listeners below */
+    }
+    beginLiveDrag();
+    const pointerId = event.pointerId;
+    let last = drag.positionOf(event);
+    let finished = false;
 
-        const move = (moved: PointerEvent): void => {
-            if (moved.pointerId !== pointerId) {
-                return;
-            }
-            if ((moved.buttons & 1) === 0) {
-                finish();
-                return;
-            }
-            const position = drag.positionOf(moved);
-            drag.apply(position - last, moved);
-            last = position;
-        };
-
-        const finish = (): void => {
-            if (finished) {
-                return;
-            }
-            finished = true;
-            if (activeFinish === finish) {
-                activeFinish = null;
-            }
-            try {
-                splitter.releasePointerCapture(pointerId);
-            } catch {
-                /* never captured; nothing to let go of */
-            }
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", onPointerEnd);
-            window.removeEventListener("pointercancel", onPointerEnd);
-            window.removeEventListener("blur", finish);
-            splitter.removeEventListener("lostpointercapture", finish);
-            endLiveDrag(drag.settle);
-            drag.persist?.();
-        };
-
-        const onPointerEnd = (ended: PointerEvent): void => {
-            if (ended.pointerId !== pointerId) {
-                return;
-            }
-            finish();
-        };
-
-        activeFinish = finish;
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", onPointerEnd);
-        window.addEventListener("pointercancel", onPointerEnd);
-        window.addEventListener("blur", finish);
-        splitter.addEventListener("lostpointercapture", finish);
-    });
-    return () => {
-        activeFinish?.();
+    const move = (moved: PointerEvent): void => {
+      if (moved.pointerId !== pointerId) {
+        return;
+      }
+      if ((moved.buttons & 1) === 0) {
+        finish();
+        return;
+      }
+      const position = drag.positionOf(moved);
+      drag.apply(position - last, moved);
+      last = position;
     };
+
+    const finish = (): void => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      if (activeFinish === finish) {
+        activeFinish = null;
+      }
+      try {
+        splitter.releasePointerCapture(pointerId);
+      } catch {
+        /* never captured; nothing to let go of */
+      }
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", onPointerEnd);
+      window.removeEventListener("pointercancel", onPointerEnd);
+      window.removeEventListener("blur", finish);
+      splitter.removeEventListener("lostpointercapture", finish);
+      endLiveDrag(drag.settle);
+      drag.persist?.();
+    };
+
+    const onPointerEnd = (ended: PointerEvent): void => {
+      if (ended.pointerId !== pointerId) {
+        return;
+      }
+      finish();
+    };
+
+    activeFinish = finish;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", onPointerEnd);
+    window.addEventListener("pointercancel", onPointerEnd);
+    window.addEventListener("blur", finish);
+    splitter.addEventListener("lostpointercapture", finish);
+  });
+  return () => {
+    activeFinish?.();
+  };
 }

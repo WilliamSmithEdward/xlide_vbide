@@ -494,9 +494,12 @@ export class Menubar {
       return;
     }
     const from = level.highlighted;
-    const next = from < 0
-      ? delta > 0 ? 0 : level.items.length - 1
-      : (from + delta + level.items.length) % level.items.length;
+    const next =
+      from < 0
+        ? delta > 0
+          ? 0
+          : level.items.length - 1
+        : (from + delta + level.items.length) % level.items.length;
     this.setHighlight(level, next);
   }
 

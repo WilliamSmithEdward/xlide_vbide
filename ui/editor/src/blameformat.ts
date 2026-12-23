@@ -62,8 +62,9 @@ export function shortHashOf(row: { short?: string; hash?: string }): string {
 
 /** `  author, yyyy-mm-dd, short` - the end-of-line hint. Empty parts are left out, not blanked. */
 export function blameHint(row: BlameRow): string {
-  const parts = [row.author.trim(), blameDate(row.when), shortHashOf(row)]
-    .filter((part) => part.length > 0);
+  const parts = [row.author.trim(), blameDate(row.when), shortHashOf(row)].filter(
+    (part) => part.length > 0,
+  );
   return parts.length === 0 ? "" : `  ${parts.join(", ")}`;
 }
 
@@ -111,10 +112,11 @@ export function blameReadingOf(reply: Record<string, unknown> | null | undefined
   lines.sort((a, b) => a.line - b.line);
 
   const rawUncommitted = Array.isArray(reply?.uncommitted) ? reply.uncommitted : [];
-  const uncommitted = [...new Set(rawUncommitted
-    .map((one) => Number(one))
-    .filter((one) => Number.isInteger(one) && one >= 1))]
-    .sort((a, b) => a - b);
+  const uncommitted = [
+    ...new Set(
+      rawUncommitted.map((one) => Number(one)).filter((one) => Number.isInteger(one) && one >= 1),
+    ),
+  ].sort((a, b) => a - b);
 
   return {
     head: typeof reply?.head === "string" ? reply.head : "",

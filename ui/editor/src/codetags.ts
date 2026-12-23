@@ -66,7 +66,9 @@ export function tagTone(tag: string): string {
 }
 
 /** Formats the full structured tag label: `TAG`, `TAG|Category`, or `TAG|Category|Subcategory`. */
-export function formatTagBadge(item: Pick<CodeTagItem, "tag" | "category" | "subcategory">): string {
+export function formatTagBadge(
+  item: Pick<CodeTagItem, "tag" | "category" | "subcategory">,
+): string {
   if (item.category && item.subcategory) {
     return `${item.tag}|${item.category}|${item.subcategory}`;
   }
@@ -78,10 +80,12 @@ export function formatTagBadge(item: Pick<CodeTagItem, "tag" | "category" | "sub
 
 /** Stable comparison by project, module, line, and column. */
 export function compareCodeTags(left: CodeTagItem, right: CodeTagItem): number {
-  return COLLATOR.compare(left.project, right.project)
-    || COLLATOR.compare(left.module, right.module)
-    || (left.line - right.line)
-    || (left.column - right.column);
+  return (
+    COLLATOR.compare(left.project, right.project) ||
+    COLLATOR.compare(left.module, right.module) ||
+    left.line - right.line ||
+    left.column - right.column
+  );
 }
 
 /** Counts occurrences of each base tag present in `items`, in canonical display order. */
@@ -94,7 +98,7 @@ export function countByTag(items: readonly CodeTagItem[]): { tag: string; count:
 
   return [...counts.entries()]
     .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => (tagRank(a.tag) - tagRank(b.tag)) || COLLATOR.compare(a.tag, b.tag));
+    .sort((a, b) => tagRank(a.tag) - tagRank(b.tag) || COLLATOR.compare(a.tag, b.tag));
 }
 
 /** Filters items by optional base tag and case-insensitive substring query. */
@@ -114,10 +118,12 @@ export function filterCodeTags(
       return true;
     }
 
-    return formatTagBadge(item).toLowerCase().includes(query)
-      || item.text.toLowerCase().includes(query)
-      || item.module.toLowerCase().includes(query)
-      || item.project.toLowerCase().includes(query);
+    return (
+      formatTagBadge(item).toLowerCase().includes(query) ||
+      item.text.toLowerCase().includes(query) ||
+      item.module.toLowerCase().includes(query) ||
+      item.project.toLowerCase().includes(query)
+    );
   });
 }
 
@@ -146,9 +152,10 @@ export function groupCodeTags(
       if (!group) {
         group = {
           key,
-          label: includeProjectInModule && item.project.length > 0
-            ? `${item.module} (${item.project})`
-            : item.module,
+          label:
+            includeProjectInModule && item.project.length > 0
+              ? `${item.module} (${item.project})`
+              : item.module,
           kind: "module",
           depth: 0,
           count: 0,
@@ -215,7 +222,7 @@ export function groupCodeTags(
   }
 
   const tagBuckets = [...byTag.values()].sort(
-    (a, b) => (tagRank(a.tag) - tagRank(b.tag)) || COLLATOR.compare(a.tag, b.tag),
+    (a, b) => tagRank(a.tag) - tagRank(b.tag) || COLLATOR.compare(a.tag, b.tag),
   );
 
   return tagBuckets.map((tagBucket): TagTreeNode => {
@@ -235,7 +242,8 @@ export function groupCodeTags(
             children: [],
           }));
 
-        const catCount = catBucket.direct.length + subNodes.reduce((sum, node) => sum + node.count, 0);
+        const catCount =
+          catBucket.direct.length + subNodes.reduce((sum, node) => sum + node.count, 0);
         return {
           key: `tag:${tagBucket.tag.toLowerCase()}|${catBucket.label.toLowerCase()}`,
           label: catBucket.label,

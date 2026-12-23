@@ -22,32 +22,33 @@ const DIRECTIVES: DirectiveTemplate[] = [
   },
   {
     label: "@xlide-test-skip",
-    insert: "@xlide-test-skip reason=\"$1\"",
+    insert: '@xlide-test-skip reason="$1"',
     detail: "A test that is not run, with the reason shown in its row",
   },
   {
     label: "@xlide-test-xfail",
-    insert: "@xlide-test-xfail reason=\"$1\"",
+    insert: '@xlide-test-xfail reason="$1"',
     detail: "A test expected to fail: red reads as expected, a pass reads as news",
   },
   {
     label: "@EntryPoint",
     insert: "@EntryPoint",
-    detail: "Rubberduck: marks a Private procedure as externally called (silences unused-procedure)",
+    detail:
+      "Rubberduck: marks a Private procedure as externally called (silences unused-procedure)",
   },
   {
     label: "@Description",
-    insert: "@Description(\"$1\")",
+    insert: '@Description("$1")',
     detail: "Rubberduck: sets VB_Description and fallback hover docs on the following procedure",
   },
   {
     label: "@VariableDescription",
-    insert: "@VariableDescription(\"$1\")",
+    insert: '@VariableDescription("$1")',
     detail: "Rubberduck: sets VB_VarDescription and fallback hover docs on a module variable",
   },
   {
     label: "@Folder",
-    insert: "@Folder(\"$1\")",
+    insert: '@Folder("$1")',
     detail: "Rubberduck: places the module in a virtual folder in the explorer",
   },
   {
@@ -57,7 +58,7 @@ const DIRECTIVES: DirectiveTemplate[] = [
   },
   {
     label: "@ModuleDescription",
-    insert: "@ModuleDescription(\"$1\")",
+    insert: '@ModuleDescription("$1")',
     detail: "Rubberduck: sets VB_Description and fallback hover docs on the module",
   },
   {
@@ -77,7 +78,7 @@ const DIRECTIVES: DirectiveTemplate[] = [
   },
   {
     label: "@ExcelHotkey",
-    insert: "@ExcelHotkey(\"$1\")",
+    insert: '@ExcelHotkey("$1")',
     detail: "Rubberduck: assigns a Ctrl / Ctrl+Shift macro shortcut",
   },
   {
@@ -97,12 +98,12 @@ const DIRECTIVES: DirectiveTemplate[] = [
   },
   {
     label: "@TestMethod",
-    insert: "@TestMethod(\"$1\")",
+    insert: '@TestMethod("$1")',
     detail: "Rubberduck: marks the following zero-argument public Sub as a test",
   },
   {
     label: "@IgnoreTest",
-    insert: "@IgnoreTest(\"$1\")",
+    insert: '@IgnoreTest("$1")',
     detail: "Rubberduck: skips the following @TestMethod with an optional reason",
   },
   {
@@ -158,23 +159,71 @@ const DIRECTIVES: DirectiveTemplate[] = [
 ];
 
 const RUBBERDUCK_IGNORES: DirectiveTemplate[] = [
-  { label: "ProcedureNotUsed", insert: "ProcedureNotUsed", detail: "unused-procedure: suppresses unused Private procedure warnings" },
-  { label: "VariableNotUsed", insert: "VariableNotUsed", detail: "unused-variable: suppresses unused variable warnings" },
-  { label: "ConstantNotUsed", insert: "ConstantNotUsed", detail: "unused-variable: suppresses unused constant warnings" },
-  { label: "LineLabelNotUsed", insert: "LineLabelNotUsed", detail: "unused-label: suppresses unused line label warnings" },
-  { label: "EmptyStringLiteral", insert: "EmptyStringLiteral", detail: "empty-string-literal: suppresses empty string literal warnings" },
-  { label: "UnreachableCode", insert: "UnreachableCode", detail: "unreachable-code: suppresses unreachable code warnings" },
-  { label: "OptionExplicit", insert: "OptionExplicit", detail: "option-explicit-missing: suppresses missing Option Explicit warnings" },
+  {
+    label: "ProcedureNotUsed",
+    insert: "ProcedureNotUsed",
+    detail: "unused-procedure: suppresses unused Private procedure warnings",
+  },
+  {
+    label: "VariableNotUsed",
+    insert: "VariableNotUsed",
+    detail: "unused-variable: suppresses unused variable warnings",
+  },
+  {
+    label: "ConstantNotUsed",
+    insert: "ConstantNotUsed",
+    detail: "unused-variable: suppresses unused constant warnings",
+  },
+  {
+    label: "LineLabelNotUsed",
+    insert: "LineLabelNotUsed",
+    detail: "unused-label: suppresses unused line label warnings",
+  },
+  {
+    label: "EmptyStringLiteral",
+    insert: "EmptyStringLiteral",
+    detail: "empty-string-literal: suppresses empty string literal warnings",
+  },
+  {
+    label: "UnreachableCode",
+    insert: "UnreachableCode",
+    detail: "unreachable-code: suppresses unreachable code warnings",
+  },
+  {
+    label: "OptionExplicit",
+    insert: "OptionExplicit",
+    detail: "option-explicit-missing: suppresses missing Option Explicit warnings",
+  },
 ];
 
 const METADATA: DirectiveTemplate[] = [
-  { label: "tags", insert: "tags=\"$1\"", detail: "Comma-separated labels, shown as chips and usable to select runs" },
+  {
+    label: "tags",
+    insert: 'tags="$1"',
+    detail: "Comma-separated labels, shown as chips and usable to select runs",
+  },
   { label: "owner", insert: "owner=$1", detail: "Who answers for this test" },
   { label: "requirement", insert: "requirement=$1", detail: "The requirement this test pins" },
-  { label: "timeout", insert: "timeout=${1:30s}", detail: "Advisory only in this product: in-process VBA cannot be preempted" },
-  { label: "expected-error", insert: "expected-error=${1:13}", detail: "Passes only when this VBA error number is raised" },
-  { label: "expected-error (any)", insert: "expected-error", detail: "Passes when any VBA error at all is raised" },
-  { label: "reason", insert: "reason=\"$1\"", detail: "Why this test is skipped or expected to fail" },
+  {
+    label: "timeout",
+    insert: "timeout=${1:30s}",
+    detail: "Advisory only in this product: in-process VBA cannot be preempted",
+  },
+  {
+    label: "expected-error",
+    insert: "expected-error=${1:13}",
+    detail: "Passes only when this VBA error number is raised",
+  },
+  {
+    label: "expected-error (any)",
+    insert: "expected-error",
+    detail: "Passes when any VBA error at all is raised",
+  },
+  {
+    label: "reason",
+    insert: 'reason="$1"',
+    detail: "Why this test is skipped or expected to fail",
+  },
 ];
 
 export function registerTestDirectiveCompletion(languageId: string): void {
@@ -191,7 +240,12 @@ export function registerTestDirectiveCompletion(languageId: string): void {
       const body = comment[1] ?? "";
       const token = /@?[A-Za-z0-9-]*$/.exec(body)?.[0] ?? "";
       const start = position.column - token.length;
-      const range = new monaco.Range(position.lineNumber, start, position.lineNumber, position.column);
+      const range = new monaco.Range(
+        position.lineNumber,
+        start,
+        position.lineNumber,
+        position.column,
+      );
 
       // At the comment's first word: the directives and Rubberduck annotations.
       if (body.slice(0, body.length - token.length).trim().length === 0) {
@@ -228,15 +282,15 @@ export function registerTestDirectiveCompletion(languageId: string): void {
             .filter(Boolean),
         );
         return {
-          suggestions: RUBBERDUCK_IGNORES
-            .filter((item) => !used.has(item.label.toLowerCase()))
-            .map((item) => ({
+          suggestions: RUBBERDUCK_IGNORES.filter((item) => !used.has(item.label.toLowerCase())).map(
+            (item) => ({
               label: item.label,
               kind: monaco.languages.CompletionItemKind.EnumMember,
               detail: item.detail,
               insertText: item.insert,
               range,
-            })),
+            }),
+          ),
         };
       }
 
@@ -248,16 +302,14 @@ export function registerTestDirectiveCompletion(languageId: string): void {
 
       const withReason = directive[1] !== undefined;
       return {
-        suggestions: METADATA
-          .filter((key) => withReason || key.label !== "reason")
-          .map((key) => ({
-            label: key.label,
-            kind: monaco.languages.CompletionItemKind.Property,
-            detail: key.detail,
-            insertText: key.insert,
-            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-            range,
-          })),
+        suggestions: METADATA.filter((key) => withReason || key.label !== "reason").map((key) => ({
+          label: key.label,
+          kind: monaco.languages.CompletionItemKind.Property,
+          detail: key.detail,
+          insertText: key.insert,
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+          range,
+        })),
       };
     },
   });

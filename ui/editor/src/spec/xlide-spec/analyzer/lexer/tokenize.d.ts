@@ -4,9 +4,20 @@
 
 /** A token's category. `comment` covers ' and Rem, and runs on through a ` _` at its end. */
 export type TokenKind =
-  | "newline" | "comment" | "keyword" | "identifier" | "bracketedIdentifier"
-  | "integerLiteral" | "floatLiteral" | "dateLiteral" | "stringLiteral"
-  | "operator" | "punctuation" | "colon" | "directive" | "unknown";
+  | "newline"
+  | "comment"
+  | "keyword"
+  | "identifier"
+  | "bracketedIdentifier"
+  | "integerLiteral"
+  | "floatLiteral"
+  | "dateLiteral"
+  | "stringLiteral"
+  | "operator"
+  | "punctuation"
+  | "colon"
+  | "directive"
+  | "unknown";
 
 /** One lexical token. */
 export interface VbaToken {

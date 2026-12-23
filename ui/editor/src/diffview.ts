@@ -70,10 +70,7 @@ export function diffInlineSegments(
   }
 
   let suffix = 0;
-  while (
-    suffix < minLen - prefix
-    && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
-  ) {
+  while (suffix < minLen - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) {
     suffix++;
   }
 
@@ -174,7 +171,11 @@ function appendInlineSegments(
  * `prefix` names the css classes, so a pane can dress the rows as its own without the structure
  * being copied: `sync` gives `sync-diff-row`, `sync-gutter`, `sync-code`, `sync-gap`.
  */
-export function drawDiffRows(into: HTMLElement, lines: readonly SyncDiffLine[], prefix = "sync"): void {
+export function drawDiffRows(
+  into: HTMLElement,
+  lines: readonly SyncDiffLine[],
+  prefix = "sync",
+): void {
   const fragment = document.createDocumentFragment();
 
   for (const line of lines) {

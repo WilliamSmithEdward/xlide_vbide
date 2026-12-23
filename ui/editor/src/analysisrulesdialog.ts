@@ -156,7 +156,11 @@ export function openAnalysisRulesDialog(
       tick.checked = overrides.get(rule.code) !== "off";
       tick.title = "Unticked: this rule reports nothing on this machine";
       tick.addEventListener("change", () => {
-        if (tick.checked) { overrides.delete(rule.code); } else { overrides.set(rule.code, "off"); }
+        if (tick.checked) {
+          overrides.delete(rule.code);
+        } else {
+          overrides.set(rule.code, "off");
+        }
         access.set(rule.code, tick.checked ? "default" : "off");
         syncOverrideButtons();
       });
@@ -168,7 +172,11 @@ export function openAnalysisRulesDialog(
       tick.checked = overrides.get(rule.code) === "warning";
       tick.title = "Ticked: reported as a warning instead of an error, on this machine";
       tick.addEventListener("change", () => {
-        if (tick.checked) { overrides.set(rule.code, "warning"); } else { overrides.delete(rule.code); }
+        if (tick.checked) {
+          overrides.set(rule.code, "warning");
+        } else {
+          overrides.delete(rule.code);
+        }
         access.set(rule.code, tick.checked ? "warning" : "default");
         syncOverrideButtons();
       });
@@ -198,20 +206,23 @@ export function openAnalysisRulesDialog(
       if (modifiedOnly && !overrides.has(rule.code)) {
         return false;
       }
-      return wanted.length === 0
-        || rule.code.toLowerCase().includes(wanted)
-        || rule.title.toLowerCase().includes(wanted)
-        || rule.category.toLowerCase().includes(wanted);
+      return (
+        wanted.length === 0 ||
+        rule.code.toLowerCase().includes(wanted) ||
+        rule.title.toLowerCase().includes(wanted) ||
+        rule.category.toLowerCase().includes(wanted)
+      );
     });
 
     if (shown.length === 0) {
       const empty = document.createElement("div");
       empty.className = "settings-description";
-      empty.textContent = catalog.length === 0
-        ? uiT("ui.vbide.rules.engineNotRunning")
-        : modifiedOnly && overrides.size === 0
-          ? uiT("ui.vbide.rules.noModified")
-          : uiT("ui.vbide.rules.noMatches", { query: search.value.trim() });
+      empty.textContent =
+        catalog.length === 0
+          ? uiT("ui.vbide.rules.engineNotRunning")
+          : modifiedOnly && overrides.size === 0
+            ? uiT("ui.vbide.rules.noModified")
+            : uiT("ui.vbide.rules.noMatches", { query: search.value.trim() });
       body.replaceChildren(empty);
       return;
     }
@@ -292,28 +303,31 @@ export function openAnalysisRulesDialog(
 
   search.focus();
 
-  void access.fetch().then((answer) => {
-    if (!body.isConnected) {
-      return;
-    }
+  void access
+    .fetch()
+    .then((answer) => {
+      if (!body.isConnected) {
+        return;
+      }
 
-    loaded = true;
-    catalog = answer?.rules ?? [];
-    overrides.clear();
-    for (const [code, severity] of Object.entries(answer?.overrides ?? {})) {
-      overrides.set(code, severity);
-    }
+      loaded = true;
+      catalog = answer?.rules ?? [];
+      overrides.clear();
+      for (const [code, severity] of Object.entries(answer?.overrides ?? {})) {
+        overrides.set(code, severity);
+      }
 
-    draw();
-    if (!card.contains(document.activeElement)) {
-      search.focus();
-    }
-  }).catch(() => {
-    if (!body.isConnected) {
-      return;
-    }
-    loaded = true;
-    catalog = [];
-    draw();
-  });
+      draw();
+      if (!card.contains(document.activeElement)) {
+        search.focus();
+      }
+    })
+    .catch(() => {
+      if (!body.isConnected) {
+        return;
+      }
+      loaded = true;
+      catalog = [];
+      draw();
+    });
 }

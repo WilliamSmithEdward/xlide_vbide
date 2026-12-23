@@ -53,11 +53,16 @@ export function isQuickOpenOpen(): boolean {
 
 function iconForKind(kind: number): string {
   switch (kind) {
-    case ComponentKind.ClassModule: return "symbol-class";
-    case ComponentKind.Form: return "browser";
-    case ComponentKind.Document: return "file";
-    case ComponentKind.ActiveXDesigner: return "extensions";
-    default: return "file-code";
+    case ComponentKind.ClassModule:
+      return "symbol-class";
+    case ComponentKind.Form:
+      return "browser";
+    case ComponentKind.Document:
+      return "file";
+    case ComponentKind.ActiveXDesigner:
+      return "extensions";
+    default:
+      return "file-code";
   }
 }
 
@@ -89,7 +94,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       const sheetName = comp.caption?.trim() || undefined;
       const folder = comp.folder?.trim() || undefined;
       const scopedKey = `${project.name.toLowerCase()}\0${comp.name.toLowerCase()}`;
-      const match = openRankByKey.get(scopedKey) ?? (!multiProject ? openRankByKey.get(`\0${comp.name.toLowerCase()}`) : undefined);
+      const match =
+        openRankByKey.get(scopedKey) ??
+        (!multiProject ? openRankByKey.get(`\0${comp.name.toLowerCase()}`) : undefined);
       const haystack = [comp.name, sheetName ?? "", folder ?? "", project.name]
         .join(" ")
         .toLowerCase();
@@ -111,7 +118,15 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   for (const pq of pqItems) {
     const group = pq.group?.trim() || undefined;
     const loadTarget = pq.loadTarget?.trim() || undefined;
-    const haystack = [pq.name, "pq", "power query", group ?? "", pq.description ?? "", loadTarget ?? "", pq.project]
+    const haystack = [
+      pq.name,
+      "pq",
+      "power query",
+      group ?? "",
+      pq.description ?? "",
+      loadTarget ?? "",
+      pq.project,
+    ]
       .join(" ")
       .toLowerCase();
     entries.push({
@@ -162,9 +177,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
 
   const hint = document.createElement("div");
   hint.id = "quickopen-hint";
-  hint.textContent = hasPq
-    ? uiT("ui.vbide.quickOpen.hintWithPq")
-    : uiT("ui.vbide.quickOpen.hint");
+  hint.textContent = hasPq ? uiT("ui.vbide.quickOpen.hintWithPq") : uiT("ui.vbide.quickOpen.hint");
 
   card.append(input, list, hint);
 
@@ -215,36 +228,38 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   const render = (): void => {
     const raw = input.value.trim().toLowerCase();
     const terms = raw.length > 0 ? raw.split(/\s+/).filter(Boolean) : [];
-    shown = terms.length === 0
-      ? [...entries].sort((a, b) => {
-        if (a.openRank !== b.openRank) {
-          return a.openRank - b.openRank;
-        }
-        return nameCollator.compare(a.name, b.name);
-      })
-      : entries
-        .filter((entry) => terms.every((t) => entry.haystack.includes(t)))
-        .sort((a, b) => {
-          const aStarts = a.name.toLowerCase().startsWith(raw) ? 0 : 1;
-          const bStarts = b.name.toLowerCase().startsWith(raw) ? 0 : 1;
-          if (aStarts !== bStarts) {
-            return aStarts - bStarts;
-          }
-          if (a.openRank !== b.openRank) {
-            return a.openRank - b.openRank;
-          }
-          return nameCollator.compare(a.name, b.name);
-        });
+    shown =
+      terms.length === 0
+        ? [...entries].sort((a, b) => {
+            if (a.openRank !== b.openRank) {
+              return a.openRank - b.openRank;
+            }
+            return nameCollator.compare(a.name, b.name);
+          })
+        : entries
+            .filter((entry) => terms.every((t) => entry.haystack.includes(t)))
+            .sort((a, b) => {
+              const aStarts = a.name.toLowerCase().startsWith(raw) ? 0 : 1;
+              const bStarts = b.name.toLowerCase().startsWith(raw) ? 0 : 1;
+              if (aStarts !== bStarts) {
+                return aStarts - bStarts;
+              }
+              if (a.openRank !== b.openRank) {
+                return a.openRank - b.openRank;
+              }
+              return nameCollator.compare(a.name, b.name);
+            });
 
     if (shown.length === 0) {
       renderedRows = [];
       const empty = document.createElement("div");
       empty.className = "quickopen-empty";
-      empty.textContent = entries.length === 0
-        ? uiT("ui.vbide.quickOpen.emptyOpen")
-        : input.value.trim().length > 0
-          ? uiT("ui.vbide.quickOpen.noMatchesNamed", { query: input.value.trim() })
-          : uiT("ui.vbide.quickOpen.noMatches");
+      empty.textContent =
+        entries.length === 0
+          ? uiT("ui.vbide.quickOpen.emptyOpen")
+          : input.value.trim().length > 0
+            ? uiT("ui.vbide.quickOpen.noMatchesNamed", { query: input.value.trim() })
+            : uiT("ui.vbide.quickOpen.noMatches");
       list.replaceChildren(empty);
       selectedIndex = -1;
       input.removeAttribute("aria-activedescendant");

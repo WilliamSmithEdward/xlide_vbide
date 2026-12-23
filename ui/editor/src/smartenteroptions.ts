@@ -36,7 +36,11 @@ export function isOnErrorGoto0Ahead(
     if (/^end\s+(?:sub|function|property)\b/i.test(trimmed)) {
       return false;
     }
-    if (/^(?:(?:public|private|friend)\s+)?(?:static\s+)?(?:sub|function|property\s+(?:get|let|set))\b/i.test(trimmed)) {
+    if (
+      /^(?:(?:public|private|friend)\s+)?(?:static\s+)?(?:sub|function|property\s+(?:get|let|set))\b/i.test(
+        trimmed,
+      )
+    ) {
       return false;
     }
     if (/^on\s+error\s+goto\s+0(?:\s*$|\s*:)/i.test(trimmed)) {

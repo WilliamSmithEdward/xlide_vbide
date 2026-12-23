@@ -32,7 +32,10 @@ export function folderSegments(path: string | null | undefined): string[] {
   if (!path) {
     return [];
   }
-  return path.split(".").map((segment) => segment.trim()).filter((segment) => segment.length > 0);
+  return path
+    .split(".")
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0);
 }
 
 /** The key two spellings of one folder share. */
@@ -45,7 +48,10 @@ export function folderKey(path: string): string {
  * name among themselves. The root's `folders` are the top-level ones, its `modules` the
  * unannotated ones.
  */
-export function buildFolderTree<T extends Foldered>(components: readonly T[], order: (a: T, b: T) => number): FolderNode<T> {
+export function buildFolderTree<T extends Foldered>(
+  components: readonly T[],
+  order: (a: T, b: T) => number,
+): FolderNode<T> {
   const root: FolderNode<T> = { name: "", path: "", folders: [], modules: [] };
 
   for (const component of components) {

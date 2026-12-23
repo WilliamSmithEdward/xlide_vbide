@@ -29,20 +29,42 @@ import {
   type ControlHeaderLocation,
 } from "./markupblock.js";
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import type { FormMarkupApplied, FormMarkupControl, FormMarkupDraft, FormMarkupKind, FormMarkupLintFinding, FormMarkupPayload } from "./bridge.js";
+import type {
+  FormMarkupApplied,
+  FormMarkupControl,
+  FormMarkupDraft,
+  FormMarkupKind,
+  FormMarkupLintFinding,
+  FormMarkupPayload,
+} from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import type { DocumentId } from "./documents.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import {
-  FORM_MARKUP_LANGUAGE, TOOLBOX, completionsAt, headerHintAt, hoverAt,
-  markupVocabulary, registerMarkupLanguage, setMarkupVocabulary,
+  FORM_MARKUP_LANGUAGE,
+  TOOLBOX,
+  completionsAt,
+  headerHintAt,
+  hoverAt,
+  markupVocabulary,
+  registerMarkupLanguage,
+  setMarkupVocabulary,
 } from "./formmarkuplang.js";
 import { installSplitterDrag } from "./livedrag.js";
-import { currentSettings, editorFontFamilyCss, editorFontPixels, interfaceScale, onSettingsApplied } from "./settings.js";
+import {
+  currentSettings,
+  editorFontFamilyCss,
+  editorFontPixels,
+  interfaceScale,
+  onSettingsApplied,
+} from "./settings.js";
 import { addZoomActions } from "./editorzoom.js";
 import {
-  dressWithPicture, paintPictureSurface, pictureLayer,
-  SURFACE_PICTURE_TYPES, type PictureLayer,
+  dressWithPicture,
+  paintPictureSurface,
+  pictureLayer,
+  SURFACE_PICTURE_TYPES,
+  type PictureLayer,
 } from "./formpicture.js";
 import { showTabOrder, type OpenTabOrder } from "./taborderdialog.js";
 import { openModal } from "./modal.js";
@@ -126,20 +148,20 @@ const DRAG_THRESHOLD = 3;
  * `alt` is held for a whole gesture, the way a hand on the key is: the move and the drop both
  * read it, so the preview and the commit agree about the snapping override.
  */
-function sendPointer(
-  target: EventTarget, type: string, x: number, y: number, alt = false,
-): void {
-  target.dispatchEvent(new PointerEvent(type, {
-    bubbles: true,
-    cancelable: true,
-    pointerId: 1,
-    isPrimary: true,
-    button: 0,
-    buttons: type === "pointerup" ? 0 : 1,
-    clientX: x,
-    clientY: y,
-    altKey: alt,
-  }));
+function sendPointer(target: EventTarget, type: string, x: number, y: number, alt = false): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      buttons: type === "pointerup" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+      altKey: alt,
+    }),
+  );
 }
 
 /** How long the lint waits after a KEYSTROKE: long enough that a word is not asked about
@@ -231,19 +253,28 @@ const MIN_FORM = 24;
  */
 const TOOL_ICON: Readonly<Record<string, string>> = {
   Label: '<path d="M2.5 5h11M2.5 8h8M2.5 11h5"/>',
-  TextBox: '<rect x="1.5" y="4.5" width="13" height="7" rx="1"/><path d="M4 6.5v3M3 6.5h2M3 9.5h2"/>',
-  ComboBox: '<rect x="1.5" y="4.5" width="13" height="7" rx="1"/><path d="M10.5 4.5v7"/><path d="M11.5 7.5l1 1.5 1-1.5z" fill="currentColor"/>',
-  ListBox: '<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M4 5.5h8M4 8h8M4 10.5h5"/>',
+  TextBox:
+    '<rect x="1.5" y="4.5" width="13" height="7" rx="1"/><path d="M4 6.5v3M3 6.5h2M3 9.5h2"/>',
+  ComboBox:
+    '<rect x="1.5" y="4.5" width="13" height="7" rx="1"/><path d="M10.5 4.5v7"/><path d="M11.5 7.5l1 1.5 1-1.5z" fill="currentColor"/>',
+  ListBox:
+    '<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M4 5.5h8M4 8h8M4 10.5h5"/>',
   CheckBox: '<rect x="1.5" y="3.5" width="9" height="9" rx="1"/><path d="M3.5 8l2.5 2.5 4-5"/>',
-  OptionButton: '<circle cx="6" cy="8" r="4.5"/><circle cx="6" cy="8" r="1.8" fill="currentColor" stroke="none"/>',
-  ToggleButton: '<rect x="1.5" y="4.5" width="13" height="7" rx="1.5" fill="currentColor" fill-opacity="0.28"/><path d="M4.5 6.5v3"/>',
+  OptionButton:
+    '<circle cx="6" cy="8" r="4.5"/><circle cx="6" cy="8" r="1.8" fill="currentColor" stroke="none"/>',
+  ToggleButton:
+    '<rect x="1.5" y="4.5" width="13" height="7" rx="1.5" fill="currentColor" fill-opacity="0.28"/><path d="M4.5 6.5v3"/>',
   Frame: '<path d="M4.5 3.5H14v10H2v-10h1"/><path d="M3.5 3.5h1"/>',
   CommandButton: '<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M5 8h6"/>',
   TabStrip: '<path d="M1.5 5.5h5v-2h4v2h5v8h-14z"/>',
-  MultiPage: '<path d="M1.5 5.5h5v-2h4v2h5v8h-14z"/><path d="M2.5 5.5h4v-1h3v1" fill="currentColor" fill-opacity="0.35" stroke="none"/><path d="M4 9h8M4 11h5"/>',
-  ScrollBar: '<rect x="5.5" y="1.5" width="5" height="13" rx="1"/><path d="M6.8 4.4L8 3l1.2 1.4zM6.8 11.6L8 13l1.2-1.4z" fill="currentColor"/>',
-  SpinButton: '<rect x="5.5" y="3.5" width="5" height="9" rx="1"/><path d="M6.8 7L8 5.6 9.2 7zM6.8 9L8 10.4 9.2 9z" fill="currentColor"/>',
-  Image: '<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><circle cx="5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><path d="M2 11.5l3.5-3 2.5 2 2-1.5 4 2.5"/>',
+  MultiPage:
+    '<path d="M1.5 5.5h5v-2h4v2h5v8h-14z"/><path d="M2.5 5.5h4v-1h3v1" fill="currentColor" fill-opacity="0.35" stroke="none"/><path d="M4 9h8M4 11h5"/>',
+  ScrollBar:
+    '<rect x="5.5" y="1.5" width="5" height="13" rx="1"/><path d="M6.8 4.4L8 3l1.2 1.4zM6.8 11.6L8 13l1.2-1.4z" fill="currentColor"/>',
+  SpinButton:
+    '<rect x="5.5" y="3.5" width="5" height="9" rx="1"/><path d="M6.8 7L8 5.6 9.2 7zM6.8 9L8 10.4 9.2 9z" fill="currentColor"/>',
+  Image:
+    '<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><circle cx="5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><path d="M2 11.5l3.5-3 2.5 2 2-1.5 4 2.5"/>',
 };
 
 /** What a palette button says when the kind's own name is too long for one: short enough to
@@ -284,7 +315,9 @@ export interface DesignerViewDeps {
   lint(markup: string): void;
   /** Subscribe to the form's lint answers - squiggles, and the DRAFT the document parsed
    * to, which the canvas previews while the document is dirty; returns the unwatch. */
-  watchLint(listener: (findings: FormMarkupLintFinding[], draft: FormMarkupDraft | null) => void): () => void;
+  watchLint(
+    listener: (findings: FormMarkupLintFinding[], draft: FormMarkupDraft | null) => void,
+  ): () => void;
   /** Bring to Front / Send to Back: the one canvas gesture that writes the MODEL rather than the
    * document, because MSForms' collection order is not z-order and the dialect cannot say it. */
   zorder(control: string, front: boolean): void;
@@ -366,7 +399,8 @@ export class DesignerView {
   }
 
   private refreshCollapseTitles(): void {
-    this.hideMarkupButton.title = this.collapsed === "markup" ? "Show the document" : "Hide the document";
+    this.hideMarkupButton.title =
+      this.collapsed === "markup" ? "Show the document" : "Hide the document";
     this.hideMarkupButton.setAttribute("aria-label", this.hideMarkupButton.title);
     this.hideCanvasButton.title = this.collapsed === "canvas" ? "Show the form" : "Hide the form";
     this.hideCanvasButton.setAttribute("aria-label", this.hideCanvasButton.title);
@@ -471,7 +505,8 @@ export class DesignerView {
   /** The palette, its edge arrows, and the kind being carried out of it right now. */
   private readonly toolbox: HTMLElement;
   private readonly toolboxEdges: EdgeScroll;
-  private carrying: { kind: string; width: number; height: number; ghost: HTMLElement } | null = null;
+  private carrying: { kind: string; width: number; height: number; ghost: HTMLElement } | null =
+    null;
   private lastDroppedToolName: string | null = null;
   private stopToolboxDrag: (() => void) | null = null;
   private endSplitterDrag: (() => void) | null = null;
@@ -536,7 +571,8 @@ export class DesignerView {
     // reproduce (2026-08-15), and an inline path is immune to the whole class - border
     // rounding, margin interplay, rotation - at any zoom. One glyph pointing UP; the
     // stylesheet rotates it per orientation and collapse state.
-    const chevron = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 L5 3.5 L8 6.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+    const chevron =
+      '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 L5 3.5 L8 6.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 
     hideMarkup.className = "designer-collapse designer-collapse-markup";
     hideMarkup.innerHTML = chevron;
@@ -588,9 +624,10 @@ export class DesignerView {
       button.title = `Drag a ${tool.kind} onto the form`;
       const glyph = document.createElement("span");
       glyph.className = "designer-tool-glyph";
-      glyph.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" '
-        + 'fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" '
-        + `stroke-linejoin="round">${TOOL_ICON[tool.kind] ?? ""}</svg>`;
+      glyph.innerHTML =
+        '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" ' +
+        'fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" ' +
+        `stroke-linejoin="round">${TOOL_ICON[tool.kind] ?? ""}</svg>`;
       button.append(glyph, document.createTextNode(SHORT_KIND[tool.kind] ?? tool.kind));
       toolbox.appendChild(button);
     }
@@ -611,8 +648,9 @@ export class DesignerView {
       control.type = "button";
       control.className = "designer-snap";
       control.dataset.mode = mode;
-      control.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" '
-        + `fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">${glyph}</svg>`;
+      control.innerHTML =
+        '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" ' +
+        `fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">${glyph}</svg>`;
       // Each one is a TOGGLE of its own mode, and the two together are the either/or: pressing
       // the one that is already on turns snapping off, pressing the other switches. Two plain
       // buttons rather than one that cycles, because a cycling button hides its third state.
@@ -624,14 +662,18 @@ export class DesignerView {
     };
 
     // Nine dots for the grid; a shape between two guide lines for the neighbours.
-    this.snapToggle = switchFor("grid",
-      '<g fill="currentColor" stroke="none">'
-      + '<circle cx="4" cy="4" r="1"/><circle cx="8" cy="4" r="1"/><circle cx="12" cy="4" r="1"/>'
-      + '<circle cx="4" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12" cy="8" r="1"/>'
-      + '<circle cx="4" cy="12" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="12" r="1"/>'
-      + '</g>');
-    this.alignToggle = switchFor("objects",
-      '<path d="M3 1.5v13"/><path d="M13 1.5v13"/><rect x="5.5" y="5" width="5" height="6" rx="1"/>');
+    this.snapToggle = switchFor(
+      "grid",
+      '<g fill="currentColor" stroke="none">' +
+        '<circle cx="4" cy="4" r="1"/><circle cx="8" cy="4" r="1"/><circle cx="12" cy="4" r="1"/>' +
+        '<circle cx="4" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12" cy="8" r="1"/>' +
+        '<circle cx="4" cy="12" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="12" r="1"/>' +
+        "</g>",
+    );
+    this.alignToggle = switchFor(
+      "objects",
+      '<path d="M3 1.5v13"/><path d="M13 1.5v13"/><rect x="5.5" y="5" width="5" height="6" rx="1"/>',
+    );
 
     /*
      * TAB ORDER, on the strip beside the switches.
@@ -651,13 +693,16 @@ export class DesignerView {
     tabOrder.className = "designer-taborder";
     tabOrder.title = "The order the Tab key reaches the controls in";
     tabOrder.setAttribute("aria-label", "Tab order");
-    tabOrder.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" '
-      + 'fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" '
-      + 'stroke-linejoin="round">'
-      + '<path d="M2.5 4h6"/><path d="M2.5 8h6"/><path d="M2.5 12h6"/>'
-      + '<path d="M11 3.5v9"/><path d="M8.75 10.25 11 12.5l2.25-2.25"/>'
-      + "</svg>";
-    tabOrder.addEventListener("click", () => { this.showTabOrder(); });
+    tabOrder.innerHTML =
+      '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" ' +
+      'fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" ' +
+      'stroke-linejoin="round">' +
+      '<path d="M2.5 4h6"/><path d="M2.5 8h6"/><path d="M2.5 12h6"/>' +
+      '<path d="M11 3.5v9"/><path d="M8.75 10.25 11 12.5l2.25-2.25"/>' +
+      "</svg>";
+    tabOrder.addEventListener("click", () => {
+      this.showTabOrder();
+    });
     toolboxRow.appendChild(tabOrder);
 
     /*
@@ -681,10 +726,17 @@ export class DesignerView {
       showContextMenu(Math.round(box.left), Math.round(box.bottom + 2), [
         ...[0.5, 0.75, 1, 1.5, 2].map((factor) => ({
           label: `${Math.round(factor * 100)}%`,
-          run: () => { this.setZoom(factor); },
+          run: () => {
+            this.setZoom(factor);
+          },
         })),
         {},
-        { label: "Fit", run: () => { this.setZoom("fit"); } },
+        {
+          label: "Fit",
+          run: () => {
+            this.setZoom("fit");
+          },
+        },
       ]);
       event.preventDefault();
     });
@@ -703,11 +755,15 @@ export class DesignerView {
 
     // The wheel scrolls the canvas when it lands over the canvas area (not the toolbox row,
     // which has its own horizontal wheel scroll), and also gives the harness a wheel it can drive.
-    this.canvasScroll.addEventListener("wheel", (event) => {
-      this.canvasScroll.scrollTop += event.deltaY;
-      this.canvasScroll.scrollLeft += event.deltaX;
-      event.preventDefault();
-    }, { passive: false });
+    this.canvasScroll.addEventListener(
+      "wheel",
+      (event) => {
+        this.canvasScroll.scrollTop += event.deltaY;
+        this.canvasScroll.scrollLeft += event.deltaX;
+        event.preventDefault();
+      },
+      { passive: false },
+    );
 
     // A press gives the canvas focus, so PageUp, arrows and Ctrl+S work from either half:
     // a keydown routes through the view only when something inside it holds focus.
@@ -733,23 +789,36 @@ export class DesignerView {
 
     // Ctrl+S anywhere in the view is the same save. Capture, so it runs ahead of the
     // markup editor's own binding and nothing double-fires.
-    this.root.addEventListener("keydown", (event) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey
-        && (event.key === "s" || event.key === "S")) {
-        event.preventDefault();
-        event.stopPropagation();
-        this.applyNow();
-        return;
-      }
+    this.root.addEventListener(
+      "keydown",
+      (event) => {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          !event.altKey &&
+          (event.key === "s" || event.key === "S")
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.applyNow();
+          return;
+        }
 
-      // F7 is View Code in the native editor, and from the designer it is the one direction the
-      // code editor's own F7 cannot serve, since the key never reaches it from here.
-      if (event.key === "F7" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
-        event.preventDefault();
-        event.stopPropagation();
-        this.deps.viewCode();
-      }
-    }, { capture: true });
+        // F7 is View Code in the native editor, and from the designer it is the one direction the
+        // code editor's own F7 cannot serve, since the key never reaches it from here.
+        if (
+          event.key === "F7" &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey &&
+          !event.shiftKey
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.deps.viewCode();
+        }
+      },
+      { capture: true },
+    );
 
     this.notice = document.createElement("div");
     this.notice.className = "designer-notice";
@@ -773,8 +842,13 @@ export class DesignerView {
     this.splitter = splitter;
 
     registerMarkupLanguage();
-    this.model = monaco.editor.createModel("", FORM_MARKUP_LANGUAGE,
-      monaco.Uri.parse(`xlide-form://form/${encodeURIComponent((id.project ?? "").toLowerCase())}/${encodeURIComponent(id.module)}`));
+    this.model = monaco.editor.createModel(
+      "",
+      FORM_MARKUP_LANGUAGE,
+      monaco.Uri.parse(
+        `xlide-form://form/${encodeURIComponent((id.project ?? "").toLowerCase())}/${encodeURIComponent(id.module)}`,
+      ),
+    );
     this.editor = monaco.editor.create(this.markupHost, {
       model: this.model,
       // The view is BUILT detached - the workspace mounts it a beat later - so the editor's
@@ -848,7 +922,10 @@ export class DesignerView {
         this.lastCursorSyncLine = line;
         this.selectFromMarkup(line, multiTagLine ? event.position.column : undefined);
       } else if (event.reason === monaco.editor.CursorChangeReason.NotSet) {
-        if (this.model.getVersionId() === this.lastContentEditVersion && line === this.lastCursorSyncLine) {
+        if (
+          this.model.getVersionId() === this.lastContentEditVersion &&
+          line === this.lastCursorSyncLine
+        ) {
           return;
         }
         this.lastCursorSyncLine = line;
@@ -932,7 +1009,6 @@ export class DesignerView {
     // which is precisely the state a developer is in after a deploy. The ticket above is what
     // makes this safe to fire alongside the one `update` starts.
     this.refreshHandlers();
-
 
     // LAST, because it lays the editor out and the editor must exist: the first version ran
     // this beside the DOM build and the constructor died reaching for an editor not yet
@@ -1050,21 +1126,26 @@ export class DesignerView {
 
   /** The squiggles: the host's tolerant parse, drawn on the document's own model. */
   private showLint(findings: FormMarkupLintFinding[]): void {
-    monaco.editor.setModelMarkers(this.model, "xlide-form", findings.map((finding) => {
-      const line = Math.min(Math.max(1, finding.line), this.model.getLineCount());
-      const content = this.model.getLineContent(line);
-      const first = Math.max(1, content.length - content.trimStart().length + 1);
-      return {
-        startLineNumber: line,
-        startColumn: first,
-        endLineNumber: line,
-        endColumn: Math.max(first + 1, content.length + 1),
-        message: finding.message,
-        severity: finding.severity === "warning"
-          ? monaco.MarkerSeverity.Warning
-          : monaco.MarkerSeverity.Error,
-      };
-    }));
+    monaco.editor.setModelMarkers(
+      this.model,
+      "xlide-form",
+      findings.map((finding) => {
+        const line = Math.min(Math.max(1, finding.line), this.model.getLineCount());
+        const content = this.model.getLineContent(line);
+        const first = Math.max(1, content.length - content.trimStart().length + 1);
+        return {
+          startLineNumber: line,
+          startColumn: first,
+          endLineNumber: line,
+          endColumn: Math.max(first + 1, content.length + 1),
+          message: finding.message,
+          severity:
+            finding.severity === "warning"
+              ? monaco.MarkerSeverity.Warning
+              : monaco.MarkerSeverity.Error,
+        };
+      }),
+    );
   }
 
   /** The current squiggles as data, for the debug surface. */
@@ -1141,11 +1222,13 @@ export class DesignerView {
     // characters using `escapeMarkupQuoted` so multi-line captions never split the tag (#454).
     const kind = isForm ? "Form" : this.kindOf(target);
     const escaped = escapeMarkupQuoted(value);
-    const spelled = !this.canonicalSpells(target, property) && this.isDefaultFor(kind, property, value)
-      ? ""
-      : ` ${property}="${escaped}"`;
+    const spelled =
+      !this.canonicalSpells(target, property) && this.isDefaultFor(kind, property, value)
+        ? ""
+        : ` ${property}="${escaped}"`;
     const match = scanTagAttributes(inner).find(
-      (attr) => attr.name.toLowerCase() === property.toLowerCase());
+      (attr) => attr.name.toLowerCase() === property.toLowerCase(),
+    );
     const rebuilt = match
       ? inner.slice(0, match.fullStart) + spelled + inner.slice(match.end)
       : inner.trimEnd() + spelled;
@@ -1157,10 +1240,16 @@ export class DesignerView {
     }
 
     this.model.pushStackElement();
-    this.model.pushEditOperations([], [{
-      range: new monaco.Range(loc.line, startCol, endLine, endCol),
-      text: writtenTag,
-    }], () => null);
+    this.model.pushEditOperations(
+      [],
+      [
+        {
+          range: new monaco.Range(loc.line, startCol, endLine, endCol),
+          text: writtenTag,
+        },
+      ],
+      () => null,
+    );
 
     this.lintNow();
     return true;
@@ -1190,15 +1279,20 @@ export class DesignerView {
       return true;
     }
 
-    const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
+    const kind =
+      target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
     const known = markupVocabulary().find((row) => row.kind.toLowerCase() === kind.toLowerCase());
-    return known?.properties.some((row) => row.name.toLowerCase() === property.toLowerCase()) === true;
+    return (
+      known?.properties.some((row) => row.name.toLowerCase() === property.toLowerCase()) === true
+    );
   }
 
   /** Whether a value matches what an untouched control of that kind holds, by name or enum value. */
   private isDefaultFor(kind: string, property: string, value: string): boolean {
     const known = markupVocabulary().find((row) => row.kind.toLowerCase() === kind.toLowerCase());
-    const shape = known?.properties.find((row) => row.name.toLowerCase() === property.toLowerCase());
+    const shape = known?.properties.find(
+      (row) => row.name.toLowerCase() === property.toLowerCase(),
+    );
     if (!shape || shape.default === null || shape.default === undefined) {
       return false;
     }
@@ -1206,10 +1300,13 @@ export class DesignerView {
       return true;
     }
     const member = shape.members?.find(
-      (m) => m.name.toLowerCase() === value.toLowerCase() || String(m.value) === value.trim());
-    return member !== undefined
-      && (member.name.toLowerCase() === shape.default.toLowerCase()
-        || String(member.value) === shape.default.trim());
+      (m) => m.name.toLowerCase() === value.toLowerCase() || String(m.value) === value.trim(),
+    );
+    return (
+      member !== undefined &&
+      (member.name.toLowerCase() === shape.default.toLowerCase() ||
+        String(member.value) === shape.default.trim())
+    );
   }
 
   /** Whether the last canonical projection explicitly spells `property` on `target`. */
@@ -1251,13 +1348,22 @@ export class DesignerView {
     const lineNumber = Math.min(Math.max(1, Math.trunc(line) || 1), this.model.getLineCount());
     return {
       lineNumber,
-      column: Math.min(Math.max(1, Math.trunc(column) || 1), this.model.getLineMaxColumn(lineNumber)),
+      column: Math.min(
+        Math.max(1, Math.trunc(column) || 1),
+        this.model.getLineMaxColumn(lineNumber),
+      ),
     };
   }
 
   /** What the completion widget would offer here. */
-  completions(line: number, column: number): {
-    label: string; detail: string | null; documentation: string | null; insert: string;
+  completions(
+    line: number,
+    column: number,
+  ): {
+    label: string;
+    detail: string | null;
+    documentation: string | null;
+    insert: string;
     replaces: { from: number; to: number };
   }[] {
     const position = this.aim(line, column);
@@ -1266,15 +1372,14 @@ export class DesignerView {
       // What accepting would REPLACE, in columns. A suggestion is an insert and a range, and the
       // range is half the answer: a font face offered where the developer has already typed
       // `"Tah` has to take the quote with it or the line gains a second one.
-      const range = "startColumn" in item.range
-        ? item.range
-        : item.range.insert;
+      const range = "startColumn" in item.range ? item.range : item.range.insert;
       return {
         label: typeof item.label === "string" ? item.label : item.label.label,
         detail: item.detail ?? null,
-        documentation: typeof item.documentation === "string"
-          ? item.documentation
-          : item.documentation?.value ?? null,
+        documentation:
+          typeof item.documentation === "string"
+            ? item.documentation
+            : (item.documentation?.value ?? null),
         insert: item.insertText,
         replaces: { from: range.startColumn, to: range.endColumn },
       };
@@ -1290,7 +1395,10 @@ export class DesignerView {
   }
 
   /** The header hint here: the grammar it shows, and which clause it is pointing at. */
-  headerHint(line: number, column: number): { label: string; active: number; parameter: string } | null {
+  headerHint(
+    line: number,
+    column: number,
+  ): { label: string; active: number; parameter: string } | null {
     const position = this.aim(line, column);
     this.editor.setPosition(position);
     const help = headerHintAt(this.model, position);
@@ -1384,7 +1492,11 @@ export class DesignerView {
     this.canonical = payload.markup;
     this.lastCursorSyncLine = 0;
 
-    if (adopt && (this.model.getValueLength() !== payload.markup.length || this.model.getValue() !== payload.markup)) {
+    if (
+      adopt &&
+      (this.model.getValueLength() !== payload.markup.length ||
+        this.model.getValue() !== payload.markup)
+    ) {
       /*
        * THE PROJECTION MUST NOT MOVE THE SELECTION.
        *
@@ -1414,10 +1526,16 @@ export class DesignerView {
         // its own, so it rides in the element of whatever edit it is echoing - the print of a
         // form the machine reads back as 50.000025 must not become an undo step the developer
         // has to walk through to reach their own move.
-        this.model.pushEditOperations([], [{
-          range: this.model.getFullModelRange(),
-          text: payload.markup,
-        }], () => null);
+        this.model.pushEditOperations(
+          [],
+          [
+            {
+              range: this.model.getFullModelRange(),
+              text: payload.markup,
+            },
+          ],
+          () => null,
+        );
       }
 
       if (state) {
@@ -1515,29 +1633,29 @@ export class DesignerView {
       const worn = wardrobe.get(row.name.toLowerCase());
       return worn
         ? {
-          ...row,
-          // THE DRAFT WINS WHERE IT SPEAKS. The rule was always "an UNSPOKEN property keeps the
-          // applied one" - that is the dialect's own rule and the sentence below says so - but
-          // this took the applied value either way, so a property the document DID spell could
-          // never reach the canvas while the document was dirty. Typing a colour showed nothing,
-          // and so did the Properties panel once its edits became document edits (2026-08-17).
-          fontName: row.fontName ?? worn.fontName ?? null,
-          fontSize: row.fontSize ?? worn.fontSize ?? null,
-          fontBold: row.fontBold ?? worn.fontBold ?? null,
-          fontItalic: row.fontItalic ?? worn.fontItalic ?? null,
-          backColor: row.backColor ?? worn.backColor ?? null,
-          foreColor: row.foreColor ?? worn.foreColor ?? null,
-          insideWidth: worn.insideWidth ?? null,
-          insideHeight: worn.insideHeight ?? null,
-          tabs: row.tabs ?? worn.tabs ?? null,
-          tabIndex: row.tabIndex ?? worn.tabIndex ?? null,
-          tabStop: row.tabStop ?? worn.tabStop ?? null,
-          // The PICTURE is worn like the rest of them, and it has to be: a drag makes the
-          // document dirty, the draft renders in place of the applied projection, and a draft
-          // that does not carry a picture blanks every image on the form for as long as the
-          // document is unsaved (measured 2026-08-16 - the model kept it, the canvas lost it).
-          picture: row.picture ?? worn.picture ?? null,
-        }
+            ...row,
+            // THE DRAFT WINS WHERE IT SPEAKS. The rule was always "an UNSPOKEN property keeps the
+            // applied one" - that is the dialect's own rule and the sentence below says so - but
+            // this took the applied value either way, so a property the document DID spell could
+            // never reach the canvas while the document was dirty. Typing a colour showed nothing,
+            // and so did the Properties panel once its edits became document edits (2026-08-17).
+            fontName: row.fontName ?? worn.fontName ?? null,
+            fontSize: row.fontSize ?? worn.fontSize ?? null,
+            fontBold: row.fontBold ?? worn.fontBold ?? null,
+            fontItalic: row.fontItalic ?? worn.fontItalic ?? null,
+            backColor: row.backColor ?? worn.backColor ?? null,
+            foreColor: row.foreColor ?? worn.foreColor ?? null,
+            insideWidth: worn.insideWidth ?? null,
+            insideHeight: worn.insideHeight ?? null,
+            tabs: row.tabs ?? worn.tabs ?? null,
+            tabIndex: row.tabIndex ?? worn.tabIndex ?? null,
+            tabStop: row.tabStop ?? worn.tabStop ?? null,
+            // The PICTURE is worn like the rest of them, and it has to be: a drag makes the
+            // document dirty, the draft renders in place of the applied projection, and a draft
+            // that does not carry a picture blanks every image on the form for as long as the
+            // document is unsaved (measured 2026-08-16 - the model kept it, the canvas lost it).
+            picture: row.picture ?? worn.picture ?? null,
+          }
         : row;
     });
 
@@ -1546,17 +1664,20 @@ export class DesignerView {
     // the draft keeps the applied OUTER size - resized, the real insets are unknown until
     // the apply answers, and the canvas falls back to its floating title bar honestly.
     const appliedForm = applied?.form ?? null;
-    const sameSize = appliedForm !== null && draft.form !== null
-      && appliedForm.width === draft.form.width && appliedForm.height === draft.form.height;
+    const sameSize =
+      appliedForm !== null &&
+      draft.form !== null &&
+      appliedForm.width === draft.form.width &&
+      appliedForm.height === draft.form.height;
     const form = draft.form
       ? {
-        ...draft.form,
-        backColor: draft.form.backColor ?? appliedForm?.backColor ?? null,
-        foreColor: draft.form.foreColor ?? appliedForm?.foreColor ?? null,
-        insideWidth: sameSize ? appliedForm?.insideWidth ?? null : null,
-        insideHeight: sameSize ? appliedForm?.insideHeight ?? null : null,
-        picture: appliedForm?.picture ?? null,
-      }
+          ...draft.form,
+          backColor: draft.form.backColor ?? appliedForm?.backColor ?? null,
+          foreColor: draft.form.foreColor ?? appliedForm?.foreColor ?? null,
+          insideWidth: sameSize ? (appliedForm?.insideWidth ?? null) : null,
+          insideHeight: sameSize ? (appliedForm?.insideHeight ?? null) : null,
+          picture: appliedForm?.picture ?? null,
+        }
       : appliedForm;
 
     return { markup: null, reason: null, form, controls };
@@ -1582,17 +1703,19 @@ export class DesignerView {
       // Every tabbed container the canvas drew, its tabs as the strip labels them, and which
       // one is OPEN - read off the strip rather than off the map behind it, so a row sees what
       // the developer sees rather than what the view intended.
-      containers: [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")].map((strip) => {
-        const tabs = [...strip.querySelectorAll<HTMLElement>(".dc-page-tab")];
-        const open = tabs.findIndex((tab) => tab.classList.contains("current"));
-        return {
-          name: strip.dataset.container ?? "",
-          kind: strip.dataset.kind ?? "",
-          tabs: tabs.map((tab) => tab.textContent ?? ""),
-          open,
-          page: tabs[open]?.dataset.page ?? "",
-        };
-      }),
+      containers: [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")].map(
+        (strip) => {
+          const tabs = [...strip.querySelectorAll<HTMLElement>(".dc-page-tab")];
+          const open = tabs.findIndex((tab) => tab.classList.contains("current"));
+          return {
+            name: strip.dataset.container ?? "",
+            kind: strip.dataset.kind ?? "",
+            tabs: tabs.map((tab) => tab.textContent ?? ""),
+            open,
+            page: tabs[open]?.dataset.page ?? "",
+          };
+        },
+      ),
       draft: this.draftShown,
       dirty: this.dirty,
       // Whether the DOCUMENT has a gesture to give back. The canvas's own Ctrl+Z is only as
@@ -1637,7 +1760,8 @@ export class DesignerView {
     const drawn: { name: string; bytes: number; where: string }[] = [];
 
     const surfaces = this.canvasScroll.querySelectorAll<HTMLElement>(
-      ".dc-form-client, .dc-frame-client, .dc-page-body, .dc");
+      ".dc-form-client, .dc-frame-client, .dc-page-body, .dc",
+    );
     for (const element of surfaces) {
       const source = element.style.backgroundImage;
       if (!source.startsWith("url(")) {
@@ -1647,7 +1771,7 @@ export class DesignerView {
       drawn.push({
         name: element.classList.contains("dc-form-client")
           ? ""
-          : element.dataset.control ?? element.closest<HTMLElement>(".dc")?.dataset.control ?? "",
+          : (element.dataset.control ?? element.closest<HTMLElement>(".dc")?.dataset.control ?? ""),
         bytes: source.length,
         where: `${element.style.backgroundSize} ${element.style.backgroundPosition}`.trim(),
       });
@@ -1719,8 +1843,11 @@ export class DesignerView {
      * on the same physical control under the name the form still knows it by, which is the honest
      * answer until Ctrl+S makes the rename real.
      */
-    const known = name === ""
-      || (this.lastPayload?.controls ?? []).some((row) => row.name.toLowerCase() === name.toLowerCase());
+    const known =
+      name === "" ||
+      (this.lastPayload?.controls ?? []).some(
+        (row) => row.name.toLowerCase() === name.toLowerCase(),
+      );
     if (known) {
       this.deps.selection(name === "" ? null : name);
     }
@@ -1779,8 +1906,11 @@ export class DesignerView {
    * own ground. Spelled as the projection spells it; callers comparing two of them fold the case
    * themselves. */
   private parentOf(name: string): string {
-    return (this.shownPayload?.controls ?? [])
-      .find((one) => one.name.toLowerCase() === name.toLowerCase())?.parent ?? "";
+    return (
+      (this.shownPayload?.controls ?? []).find(
+        (one) => one.name.toLowerCase() === name.toLowerCase(),
+      )?.parent ?? ""
+    );
   }
 
   /** A canvas double-click, for the debug surface: the host's event-stub gesture. */
@@ -1907,8 +2037,8 @@ export class DesignerView {
     // client belongs to the form.
     const box = client.getBoundingClientRect();
     const parent = client.classList.contains("dc-page-body")
-      ? client.dataset.control ?? ""
-      : client.closest<HTMLElement>(".dc")?.dataset.control ?? "";
+      ? (client.dataset.control ?? "")
+      : (client.closest<HTMLElement>(".dc")?.dataset.control ?? "");
     return { parent, left: this.toPoints(x - box.left), top: this.toPoints(y - box.top) };
   }
 
@@ -1922,7 +2052,10 @@ export class DesignerView {
     }
 
     const wanted = (this.shownPage.get(key) ?? "").toLowerCase();
-    return Math.max(0, pages.findIndex((page) => page.name.toLowerCase() === wanted));
+    return Math.max(
+      0,
+      pages.findIndex((page) => page.name.toLowerCase() === wanted),
+    );
   }
 
   /**
@@ -1961,7 +2094,10 @@ export class DesignerView {
       const margin = 48 + 16;
       const wide = (room.width - margin) / Math.max(1, form.offsetWidth);
       const tall = (room.height - margin) / Math.max(1, form.offsetHeight);
-      this.zoom = Math.max(0.25, Math.min(2, Math.min(wide, tall) * interfaceScale(currentSettings())));
+      this.zoom = Math.max(
+        0.25,
+        Math.min(2, Math.min(wide, tall) * interfaceScale(currentSettings())),
+      );
     } else {
       this.zoom = Math.max(0.25, Math.min(4, what));
     }
@@ -2083,11 +2219,18 @@ export class DesignerView {
     const what = strip.dataset.kind === "TabStrip" ? "Tab" : "Page";
     const open = this.openChildOf(container);
     showContextMenu(event.clientX, event.clientY, [
-      { label: `New ${what}`, run: () => { this.addChild(container, what); } },
+      {
+        label: `New ${what}`,
+        run: () => {
+          this.addChild(container, what);
+        },
+      },
       {
         label: `Delete ${what}`,
         enabled: open !== "",
-        run: () => { this.deleteFromDocument(open); },
+        run: () => {
+          this.deleteFromDocument(open);
+        },
       },
     ]);
   }
@@ -2104,8 +2247,10 @@ export class DesignerView {
   private showArrangeMenu(event: MouseEvent): void {
     const target = event.target as HTMLElement;
     const control = target.closest<HTMLElement>(".dc")?.dataset.control;
-    if (control !== undefined
-      && !this.selection().some((one) => one.toLowerCase() === control.toLowerCase())) {
+    if (
+      control !== undefined &&
+      !this.selection().some((one) => one.toLowerCase() === control.toLowerCase())
+    ) {
       // A right-click somewhere else in the form picks that control first, the way every menu in
       // this product acts on the thing it marked.
       this.select(control);
@@ -2117,8 +2262,12 @@ export class DesignerView {
     }
 
     event.preventDefault();
-    const item = (label: string, how: string): ContextMenuItem =>
-      ({ label, run: () => { this.arrange(how); } });
+    const item = (label: string, how: string): ContextMenuItem => ({
+      label,
+      run: () => {
+        this.arrange(how);
+      },
+    });
 
     // DEPTH is offered for one control as well as for a group, and it is the one item here that
     // does not write the document: MSForms' collection is not in z-order, so the dialect has no
@@ -2126,11 +2275,15 @@ export class DesignerView {
     const depth: ContextMenuItem[] = [
       {
         label: "Bring to Front",
-        run: () => { this.zorder(chosen, true); },
+        run: () => {
+          this.zorder(chosen, true);
+        },
       },
       {
         label: "Send to Back",
-        run: () => { this.zorder(chosen, false); },
+        run: () => {
+          this.zorder(chosen, false);
+        },
       },
     ];
 
@@ -2144,30 +2297,77 @@ export class DesignerView {
      */
     const clipboard: ContextMenuItem[] = [
       {},
-      { label: "Cut", run: () => { this.say(this.cutSelection()); } },
-      { label: "Copy", run: () => { this.say(this.copySelection()); } },
+      {
+        label: "Cut",
+        run: () => {
+          this.say(this.cutSelection());
+        },
+      },
+      {
+        label: "Copy",
+        run: () => {
+          this.say(this.copySelection());
+        },
+      },
       {
         label: "Paste",
         enabled: this.clipboard !== null,
-        run: () => { this.say(this.pasteClipboard()); },
+        run: () => {
+          this.say(this.pasteClipboard());
+        },
       },
-      { label: "Duplicate", run: () => { this.say(this.duplicateSelection()); } },
-      { label: "Delete", run: () => { this.deleteSelection(); } },
+      {
+        label: "Duplicate",
+        run: () => {
+          this.say(this.duplicateSelection());
+        },
+      },
+      {
+        label: "Delete",
+        run: () => {
+          this.deleteSelection();
+        },
+      },
     ];
 
     // The three that act on each control on its own, so they are offered for ONE as much as for
     // a group - unlike align and distribute below, which need something to line up against.
     const shaping: ContextMenuItem[] = [
       {},
-      { label: "Center in Container (across)", run: () => { void this.sayLater(this.format("centreX")); } },
-      { label: "Center in Container (down)", run: () => { void this.sayLater(this.format("centreY")); } },
-      { label: "Size to Fit", run: () => { void this.sayLater(this.format("fit")); } },
-      { label: "Size to Grid", run: () => { void this.sayLater(this.format("grid")); } },
+      {
+        label: "Center in Container (across)",
+        run: () => {
+          void this.sayLater(this.format("centreX"));
+        },
+      },
+      {
+        label: "Center in Container (down)",
+        run: () => {
+          void this.sayLater(this.format("centreY"));
+        },
+      },
+      {
+        label: "Size to Fit",
+        run: () => {
+          void this.sayLater(this.format("fit"));
+        },
+      },
+      {
+        label: "Size to Grid",
+        run: () => {
+          void this.sayLater(this.format("grid"));
+        },
+      },
     ];
 
     const order: ContextMenuItem[] = [
       {},
-      { label: "Tab Order...", run: () => { this.showTabOrder(); } },
+      {
+        label: "Tab Order...",
+        run: () => {
+          this.showTabOrder();
+        },
+      },
     ];
 
     if (chosen.length < 2) {
@@ -2220,21 +2420,25 @@ export class DesignerView {
 
   showTabOrder(): string {
     const anchor = this.selectedName;
-    const container = anchor === null || anchor === ""
-      ? ""
-      : this.kindOf(anchor) === "MultiPage"
-        ? (this.openChildOf(anchor) || anchor)
-        : this.kindOf(anchor) === "Page" || this.isContainer(anchor)
-          ? anchor
-          : this.parentOf(anchor);
+    const container =
+      anchor === null || anchor === ""
+        ? ""
+        : this.kindOf(anchor) === "MultiPage"
+          ? this.openChildOf(anchor) || anchor
+          : this.kindOf(anchor) === "Page" || this.isContainer(anchor)
+            ? anchor
+            : this.parentOf(anchor);
 
     // A control with NO TabIndex is not in the tab order at all - an Image cannot take focus, and
     // MSForms answers null rather than a number for one. Listing it would put a row in the
     // sequence that the Tab key never visits, and every row below it would be numbered wrong.
     const controls = (this.shownPayload?.controls ?? [])
-      .filter((row) => (row.parent ?? "").toLowerCase() === container.toLowerCase()
-        && row.type !== "Page"
-        && typeof row.tabIndex === "number")
+      .filter(
+        (row) =>
+          (row.parent ?? "").toLowerCase() === container.toLowerCase() &&
+          row.type !== "Page" &&
+          typeof row.tabIndex === "number",
+      )
       .map((row) => ({
         name: row.name,
         type: row.type,
@@ -2252,18 +2456,25 @@ export class DesignerView {
 
     // Which container this decided on, and from what: a row that expected a Frame's list and got
     // the form's has no way to tell whether the selection or the projection was the surprise.
-    const from = anchor === null || anchor === ""
-      ? "the form is selected"
-      : `${anchor} is a ${this.kindOf(anchor) || "control the canvas does not know"}`;
+    const from =
+      anchor === null || anchor === ""
+        ? "the form is selected"
+        : `${anchor} is a ${this.kindOf(anchor) || "control the canvas does not know"}`;
 
     this.tabOrderDialog = showTabOrder({
       container,
       controls,
-      setIndex: (control, index) => { this.deps.setProperty(control, "TabIndex", String(index)); },
-      closed: () => { this.tabOrderDialog = null; },
+      setIndex: (control, index) => {
+        this.deps.setProperty(control, "TabIndex", String(index));
+      },
+      closed: () => {
+        this.tabOrderDialog = null;
+      },
     });
-    return `tab order for ${container === "" ? "the form" : container}: ${controls.length} control(s)`
-      + ` (${from})`;
+    return (
+      `tab order for ${container === "" ? "the form" : container}: ${controls.length} control(s)` +
+      ` (${from})`
+    );
   }
 
   /** Whether the drawn projection calls this a container - a Frame or a MultiPage. */
@@ -2386,8 +2597,14 @@ export class DesignerView {
         // gesture whose name says nothing about making it smaller.
         wanted.left = Math.floor(box.left / step) * step;
         wanted.top = Math.floor(box.top / step) * step;
-        wanted.width = Math.max(step, Math.ceil((box.left + box.width) / step) * step - wanted.left);
-        wanted.height = Math.max(step, Math.ceil((box.top + box.height) / step) * step - wanted.top);
+        wanted.width = Math.max(
+          step,
+          Math.ceil((box.left + box.width) / step) * step - wanted.left,
+        );
+        wanted.height = Math.max(
+          step,
+          Math.ceil((box.top + box.height) / step) * step - wanted.top,
+        );
       } else {
         return `${how} is not a format this knows`;
       }
@@ -2437,15 +2654,32 @@ export class DesignerView {
     const moves = all.map(({ name, box, element }) => {
       const wanted = { ...box };
       switch (how) {
-        case "left": wanted.left = anchor.left; break;
-        case "right": wanted.left = anchor.left + anchor.width - box.width; break;
-        case "centreX": wanted.left = anchor.left + (anchor.width - box.width) / 2; break;
-        case "top": wanted.top = anchor.top; break;
-        case "bottom": wanted.top = anchor.top + anchor.height - box.height; break;
-        case "centreY": wanted.top = anchor.top + (anchor.height - box.height) / 2; break;
-        case "width": wanted.width = anchor.width; break;
-        case "height": wanted.height = anchor.height; break;
-        default: break;
+        case "left":
+          wanted.left = anchor.left;
+          break;
+        case "right":
+          wanted.left = anchor.left + anchor.width - box.width;
+          break;
+        case "centreX":
+          wanted.left = anchor.left + (anchor.width - box.width) / 2;
+          break;
+        case "top":
+          wanted.top = anchor.top;
+          break;
+        case "bottom":
+          wanted.top = anchor.top + anchor.height - box.height;
+          break;
+        case "centreY":
+          wanted.top = anchor.top + (anchor.height - box.height) / 2;
+          break;
+        case "width":
+          wanted.width = anchor.width;
+          break;
+        case "height":
+          wanted.height = anchor.height;
+          break;
+        default:
+          break;
       }
 
       return {
@@ -2460,12 +2694,13 @@ export class DesignerView {
       // Equal GAPS between the boxes, which is what "make spacing equal" means: the two on the
       // ends stay where they are and everything between them is spread across what is left over.
       const order = [...all].sort((a, b) =>
-        across ? a.box.left - b.box.left : a.box.top - b.box.top);
+        across ? a.box.left - b.box.left : a.box.top - b.box.top,
+      );
       const first = order[0]?.box ?? anchor;
       const last = order[order.length - 1]?.box ?? anchor;
       const span = across
-        ? (last.left + last.width) - first.left
-        : (last.top + last.height) - first.top;
+        ? last.left + last.width - first.left
+        : last.top + last.height - first.top;
       const filled = order.reduce((sum, one) => sum + (across ? one.box.width : one.box.height), 0);
       const gap = (span - filled) / Math.max(1, order.length - 1);
 
@@ -2473,9 +2708,7 @@ export class DesignerView {
       for (const one of order) {
         const move = moves.find((each) => each.name === one.name);
         if (move) {
-          move.box = across
-            ? { ...one.box, left: run }
-            : { ...one.box, top: run };
+          move.box = across ? { ...one.box, left: run } : { ...one.box, top: run };
         }
 
         run += (across ? one.box.width : one.box.height) + gap;
@@ -2492,15 +2725,19 @@ export class DesignerView {
 
   /** The page or tab a container is showing, by NAME, read off the canvas as it stands now. */
   private openChildOf(container: string): string {
-    const strip = [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")]
-      .find((one) => (one.dataset.container ?? "").toLowerCase() === container.toLowerCase());
+    const strip = [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")].find(
+      (one) => (one.dataset.container ?? "").toLowerCase() === container.toLowerCase(),
+    );
     return strip?.querySelector<HTMLElement>(".dc-page-tab.current")?.dataset.name ?? "";
   }
 
   /** What the drawn projection calls a thing - the canvas's own answer, not the document's. */
   private kindOf(name: string): string {
-    return (this.shownPayload?.controls ?? [])
-      .find((row) => row.name.toLowerCase() === name.toLowerCase())?.type ?? "";
+    return (
+      (this.shownPayload?.controls ?? []).find(
+        (row) => row.name.toLowerCase() === name.toLowerCase(),
+      )?.type ?? ""
+    );
   }
 
   /**
@@ -2542,12 +2779,19 @@ export class DesignerView {
 
     if (container === "") {
       const span = readOpeningTagSpan(lines, 0, 0);
-      if (!span || span.closeOffset < 0 || !/^<Form[\s/>]/i.test(span.text.slice(span.openOffset))) {
+      if (
+        !span ||
+        span.closeOffset < 0 ||
+        !/^<Form[\s/>]/i.test(span.text.slice(span.openOffset))
+      ) {
         return null;
       }
       const childBody = buildChildren(4).join("\n");
       const rawTag = span.text.slice(span.openOffset, span.closeOffset + 1);
-      const selfClosing = span.text.slice(span.openOffset, span.closeOffset).trimEnd().endsWith("/");
+      const selfClosing = span.text
+        .slice(span.openOffset, span.closeOffset)
+        .trimEnd()
+        .endsWith("/");
       if (selfClosing) {
         const opened = rawTag.replace(/\s*\/>$/, ">");
         const startCol = span.openOffset + 1;
@@ -2578,9 +2822,10 @@ export class DesignerView {
       };
     }
 
-    const loc = lines === this.model.getLinesContent()
-      ? this.headerLocationOf(container)
-      : indexControlHeaderSpans(lines).get(container.toLowerCase()) ?? null;
+    const loc =
+      lines === this.model.getLinesContent()
+        ? this.headerLocationOf(container)
+        : (indexControlHeaderSpans(lines).get(container.toLowerCase()) ?? null);
     if (!loc) {
       return null;
     }
@@ -2690,23 +2935,27 @@ export class DesignerView {
      * the second drag's press became a phantom handler stub and the gesture it meant to start
      * was swallowed (the clamp-drop regression, same day).
      */
-    const pressedName = target.closest<HTMLElement>(".dc")?.dataset.control
-      ?? (target.closest(".dc-form") ? "" : null);
+    const pressedName =
+      target.closest<HTMLElement>(".dc")?.dataset.control ??
+      (target.closest(".dc-form") ? "" : null);
     const now = Date.now();
-    if (pressedName !== null
-      && this.lastPress !== null
-      && this.lastPress.clicked
-      && pressedName === this.lastPress.name
-      && now - this.lastPress.at < 450
-      && Math.abs(event.clientX - this.lastPress.x) < 6
-      && Math.abs(event.clientY - this.lastPress.y) < 6) {
+    if (
+      pressedName !== null &&
+      this.lastPress !== null &&
+      this.lastPress.clicked &&
+      pressedName === this.lastPress.name &&
+      now - this.lastPress.at < 450 &&
+      Math.abs(event.clientX - this.lastPress.x) < 6 &&
+      Math.abs(event.clientY - this.lastPress.y) < 6
+    ) {
       this.lastPress = null;
       this.deps.eventStub(pressedName === "" ? null : pressedName);
       return;
     }
-    this.lastPress = pressedName === null
-      ? null
-      : { name: pressedName, at: now, x: event.clientX, y: event.clientY, clicked: false };
+    this.lastPress =
+      pressedName === null
+        ? null
+        : { name: pressedName, at: now, x: event.clientX, y: event.clientY, clicked: false };
 
     // The handles come first, because they stand ON the selection's boundary: a press there is
     // a resize of the selected thing, never a pick of whatever the boundary crosses.
@@ -2727,9 +2976,10 @@ export class DesignerView {
 
     const control = target.closest<HTMLElement>(".dc");
     const onPageGround = control?.dataset.kind === "Page" && target === control;
-    const onSelectedFrameGround = control?.dataset.kind === "Frame"
-      && target.classList.contains("dc-frame-client")
-      && this.selectedName?.toLowerCase() === (control.dataset.control ?? "").toLowerCase();
+    const onSelectedFrameGround =
+      control?.dataset.kind === "Frame" &&
+      target.classList.contains("dc-frame-client") &&
+      this.selectedName?.toLowerCase() === (control.dataset.control ?? "").toLowerCase();
     if (!control?.dataset.control || onPageGround || onSelectedFrameGround) {
       // ANYWHERE on the canvas selects the FORM, not just the form's own ground. A press on the
       // grey around it used to select nothing at all and leave the last control dressed, so the
@@ -2783,8 +3033,9 @@ export class DesignerView {
    * click that selects the form, and the band only exists once the hand has travelled.
    */
   private armBand(event: PointerEvent): void {
-    const host = (event.target as HTMLElement)
-      .closest<HTMLElement>(".dc-frame-client, .dc-page-body, .dc-form-client");
+    const host = (event.target as HTMLElement).closest<HTMLElement>(
+      ".dc-frame-client, .dc-page-body, .dc-form-client",
+    );
     if (!host || !this.canvasScroll.contains(host)) {
       this.select("");
       return;
@@ -2794,8 +3045,8 @@ export class DesignerView {
       pointerId: event.pointerId,
       host,
       parent: host.classList.contains("dc-page-body")
-        ? host.dataset.control ?? ""
-        : host.closest<HTMLElement>(".dc")?.dataset.control ?? "",
+        ? (host.dataset.control ?? "")
+        : (host.closest<HTMLElement>(".dc")?.dataset.control ?? ""),
       startX: event.clientX,
       startY: event.clientY,
       element: null,
@@ -2816,8 +3067,9 @@ export class DesignerView {
       return;
     }
 
-    const travelled = Math.abs(event.clientX - band.startX) >= DRAG_THRESHOLD
-      || Math.abs(event.clientY - band.startY) >= DRAG_THRESHOLD;
+    const travelled =
+      Math.abs(event.clientX - band.startX) >= DRAG_THRESHOLD ||
+      Math.abs(event.clientY - band.startY) >= DRAG_THRESHOLD;
     if (!band.element && !travelled) {
       return;
     }
@@ -2878,13 +3130,18 @@ export class DesignerView {
     band.element.remove();
 
     const caught = [...band.host.children]
-      .filter((one): one is HTMLElement => one instanceof HTMLElement
-        && one.classList.contains("dc") && one.dataset.control !== undefined
-        && one.dataset.kind !== "Page")
+      .filter(
+        (one): one is HTMLElement =>
+          one instanceof HTMLElement &&
+          one.classList.contains("dc") &&
+          one.dataset.control !== undefined &&
+          one.dataset.kind !== "Page",
+      )
       .filter((one) => {
         const at = one.getBoundingClientRect();
-        return at.left < box.right && at.right > box.left
-          && at.top < box.bottom && at.bottom > box.top;
+        return (
+          at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top
+        );
       })
       .map((one) => one.dataset.control ?? "");
 
@@ -2965,7 +3222,7 @@ export class DesignerView {
       this.canvasScroll.classList.add("dragging");
       // The gesture's own cursor, worn by the whole canvas while it runs, so passing over
       // another control does not change what the hand is doing.
-      this.canvasScroll.style.cursor = drag.edge ? EDGE_CURSOR[drag.edge] ?? "move" : "move";
+      this.canvasScroll.style.cursor = drag.edge ? (EDGE_CURSOR[drag.edge] ?? "move") : "move";
     }
 
     // Reparenting happens WHILE the drag runs, not at the drop: the control has to be carried
@@ -3022,9 +3279,10 @@ export class DesignerView {
     // Capture the dragged element's own selection overlay BEFORE moving drag.element into host,
     // so multi-selection drags never grab another control's `.dc-selection-extra` overlay.
     const nextSibling = drag.element.nextElementSibling;
-    const overlay = nextSibling instanceof HTMLElement && nextSibling.classList.contains("dc-selection")
-      ? nextSibling
-      : null;
+    const overlay =
+      nextSibling instanceof HTMLElement && nextSibling.classList.contains("dc-selection")
+        ? nextSibling
+        : null;
 
     drag.element.style.left = `${left / zoom}px`;
     drag.element.style.top = `${top / zoom}px`;
@@ -3073,7 +3331,7 @@ export class DesignerView {
     }
 
     return host.classList.contains("dc-frame-client")
-      ? host.closest<HTMLElement>(".dc")?.dataset.control ?? ""
+      ? (host.closest<HTMLElement>(".dc")?.dataset.control ?? "")
       : "";
   }
 
@@ -3106,8 +3364,11 @@ export class DesignerView {
     // A drop the document refuses - a line this cannot rewrite - puts the thing back the way
     // the document still describes it, rather than leaving a picture nothing agrees with.
     const box = this.proposal(
-      drag, this.toPoints(event.clientX - drag.startX), this.toPoints(event.clientY - drag.startY),
-      event.altKey);
+      drag,
+      this.toPoints(event.clientX - drag.startX),
+      this.toPoints(event.clientY - drag.startY),
+      event.altKey,
+    );
 
     // A control that ended up somewhere else is REPARENTED: its whole block moves under the new
     // container and its position is read in that container's coordinates. A refusal redraws from
@@ -3128,9 +3389,10 @@ export class DesignerView {
     // A GROUP moves together: the anchor takes the gesture's box and everything else takes the
     // distance the anchor actually travelled, all in one edit and one undo step. A resize is the
     // anchor's alone - eight handles cannot promise anything about the others.
-    const moves = this.extras.size > 0 && drag.edge === null
-      ? this.groupMoves(drag.name, box, drag.origin)
-      : [{ name: drag.name, box, sized: drag.edge !== null }];
+    const moves =
+      this.extras.size > 0 && drag.edge === null
+        ? this.groupMoves(drag.name, box, drag.origin)
+        : [{ name: drag.name, box, sized: drag.edge !== null }];
 
     if (!this.writeBoxes(moves)) {
       this.paintBox(drag.element, drag.origin);
@@ -3170,16 +3432,22 @@ export class DesignerView {
     const rest = [...lines.slice(0, header.line - 1), ...lines.slice(last)];
     const appendEdit = this.buildContainerAppendEdit(rest, parent, (childIndent) => {
       const shift = childIndent - own;
-      const rewrittenHeader = `${" ".repeat(childIndent)}${header.head.trimStart().replace(/\r?\n\s*/g, " ")}`
-        + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
-        + (header.size !== null
+      const rewrittenHeader =
+        `${" ".repeat(childIndent)}${header.head.trimStart().replace(/\r?\n\s*/g, " ")}` +
+        ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"` +
+        (header.size !== null
           ? ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}"`
-          : "")
-        + (header.close === "/>" ? " />" : ">");
-      const trailingChildren = lines.slice(header.endLine, last).map((line) =>
-        line.trim().length === 0
-          ? ""
-          : shift >= 0 ? " ".repeat(shift) + line : line.slice(Math.min(-shift, indent(line))));
+          : "") +
+        (header.close === "/>" ? " />" : ">");
+      const trailingChildren = lines
+        .slice(header.endLine, last)
+        .map((line) =>
+          line.trim().length === 0
+            ? ""
+            : shift >= 0
+              ? " ".repeat(shift) + line
+              : line.slice(Math.min(-shift, indent(line))),
+        );
       return [rewrittenHeader, ...trailingChildren];
     });
     if (!appendEdit) {
@@ -3196,10 +3464,16 @@ export class DesignerView {
     ];
 
     this.model.pushStackElement();
-    this.model.pushEditOperations([], [{
-      range: this.model.getFullModelRange(),
-      text: nextLines.join("\n"),
-    }], () => null);
+    this.model.pushEditOperations(
+      [],
+      [
+        {
+          range: this.model.getFullModelRange(),
+          text: nextLines.join("\n"),
+        },
+      ],
+      () => null,
+    );
 
     this.lintNow();
     return true;
@@ -3229,7 +3503,8 @@ export class DesignerView {
     // The chrome above this thing's own client, if it has any: a container's grid snap goes
     // to the line it draws rather than to the top of its caption band.
     const chrome = drag.element.querySelector<HTMLElement>(
-      ":scope > .dc-frame-rule, :scope > .dc-page-rule");
+      ":scope > .dc-frame-rule, :scope > .dc-page-rule",
+    );
     const band = chrome ? Number.parseFloat(chrome.style.top || "0") / PT : 0;
 
     const settle = (box: Box, edge: string | null): Box => {
@@ -3243,8 +3518,12 @@ export class DesignerView {
       this.showGuides(lined.guides);
       return lined.guides.length > 0
         ? lined.box
-        : { left: Math.round(box.left), top: Math.round(box.top),
-            width: Math.round(box.width), height: Math.round(box.height) };
+        : {
+            left: Math.round(box.left),
+            top: Math.round(box.top),
+            width: Math.round(box.width),
+            height: Math.round(box.height),
+          };
     };
 
     // Snapped BEFORE the clamp, so an edge of the parent beats the grid rather than the other
@@ -3252,7 +3531,9 @@ export class DesignerView {
     if (drag.edge === null) {
       return this.clamp(
         settle({ ...origin, left: origin.left + dx, top: origin.top + dy }, null),
-        room, floor);
+        room,
+        floor,
+      );
     }
 
     // The grabbed edges move and the opposite ones stay: west and north change the origin as
@@ -3292,7 +3573,8 @@ export class DesignerView {
     // has no other way to tell an alignment from a coincidence.
     this.lastGuides = guides;
 
-    const host = this.selectedName === null ? null : this.elementOf(this.selectedName)?.parentElement;
+    const host =
+      this.selectedName === null ? null : this.elementOf(this.selectedName)?.parentElement;
     if (!host) {
       return;
     }
@@ -3422,9 +3704,8 @@ export class DesignerView {
         }
         event.preventDefault();
         const delta = event.shiftKey ? -1 : 1;
-        const nextIndex = currentIndex < 0
-          ? (event.shiftKey ? all.length - 1 : 0)
-          : currentIndex + delta;
+        const nextIndex =
+          currentIndex < 0 ? (event.shiftKey ? all.length - 1 : 0) : currentIndex + delta;
         const next = all[nextIndex];
         if (next) {
           this.select(next);
@@ -3446,15 +3727,19 @@ export class DesignerView {
         } else if (selectedEl?.dataset.kind === "MultiPage") {
           container = selectedEl.querySelector<HTMLElement>(":scope > .dc-page-body:not([hidden])");
         } else {
-          container = selectedEl?.parentElement
-            ?? this.canvasScroll.querySelector<HTMLElement>(".dc-form-client");
+          container =
+            selectedEl?.parentElement ??
+            this.canvasScroll.querySelector<HTMLElement>(".dc-form-client");
         }
         if (container) {
           const siblings = [...container.children]
-            .filter((one): one is HTMLElement => one instanceof HTMLElement
-              && one.classList.contains("dc")
-              && one.dataset.control !== undefined
-              && one.dataset.kind !== "Page")
+            .filter(
+              (one): one is HTMLElement =>
+                one instanceof HTMLElement &&
+                one.classList.contains("dc") &&
+                one.dataset.control !== undefined &&
+                one.dataset.kind !== "Page",
+            )
             .map((one) => one.dataset.control ?? "")
             .filter((name) => name.length > 0);
           if (siblings.length > 0) {
@@ -3507,11 +3792,14 @@ export class DesignerView {
       // The clipboard four, on the keys every designer uses for them. Ctrl+D duplicates without
       // touching what Ctrl+C last took, which is the whole reason it is a separate key.
       if (key === "c" || key === "x" || key === "v" || key === "d") {
-        const said = key === "c"
-          ? this.copySelection()
-          : key === "x"
-            ? this.cutSelection()
-            : key === "v" ? this.pasteClipboard() : this.duplicateSelection();
+        const said =
+          key === "c"
+            ? this.copySelection()
+            : key === "x"
+              ? this.cutSelection()
+              : key === "v"
+                ? this.pasteClipboard()
+                : this.duplicateSelection();
 
         // A refusal is said on the status line rather than swallowed: Ctrl+V with an empty
         // clipboard doing nothing at all is indistinguishable from Ctrl+V being unwired.
@@ -3561,15 +3849,21 @@ export class DesignerView {
     const base = this.baseBox(header, element);
     const room = this.roomFor(element);
     const floor = this.selectedName === "" ? MIN_FORM : MIN_CONTROL;
-    const box = this.clamp(event.shiftKey
-      ? { ...base, width: base.width + dx, height: base.height + dy }
-      : { ...base, left: base.left + dx, top: base.top + dy }, room, floor);
+    const box = this.clamp(
+      event.shiftKey
+        ? { ...base, width: base.width + dx, height: base.height + dy }
+        : { ...base, left: base.left + dx, top: base.top + dy },
+      room,
+      floor,
+    );
 
     // A nudge carries the whole group, like a drag; a Shift+arrow resizes the anchor alone, for
     // the same reason its handles do.
-    this.writeBoxes(this.extras.size > 0 && !event.shiftKey
-      ? this.groupMoves(this.selectedName, box, base)
-      : [{ name: this.selectedName, box, sized: event.shiftKey }]);
+    this.writeBoxes(
+      this.extras.size > 0 && !event.shiftKey
+        ? this.groupMoves(this.selectedName, box, base)
+        : [{ name: this.selectedName, box, sized: event.shiftKey }],
+    );
   }
 
   /**
@@ -3615,10 +3909,11 @@ export class DesignerView {
       const spellSize = move.sized || header.size !== null;
       edits.push({
         range: new monaco.Range(header.line, header.startCol, header.endLine, header.endCol),
-        text: header.head
-          + (header.form ? "" : ` Left="${box.left}" Top="${box.top}"`)
-          + (spellSize ? ` Width="${box.width}" Height="${box.height}"` : "")
-          + (header.close === "/>" ? " />" : ">"),
+        text:
+          header.head +
+          (header.form ? "" : ` Left="${box.left}" Top="${box.top}"`) +
+          (spellSize ? ` Width="${box.width}" Height="${box.height}"` : "") +
+          (header.close === "/>" ? " />" : ">"),
       });
       painted.push({ name: move.name, element, box });
     }
@@ -3627,9 +3922,11 @@ export class DesignerView {
       return false;
     }
 
-    edits.sort((a, b) =>
-      (a.range.startLineNumber - b.range.startLineNumber)
-      || (a.range.startColumn - b.range.startColumn));
+    edits.sort(
+      (a, b) =>
+        a.range.startLineNumber - b.range.startLineNumber ||
+        a.range.startColumn - b.range.startColumn,
+    );
 
     // A stack stop BEFORE the edit and none after. Monaco appends edits to whichever element is
     // open, so the stop is what keeps one gesture from joining the gesture before it; leaving
@@ -3660,7 +3957,11 @@ export class DesignerView {
    * container - the group move. The anchor's own box is the gesture's; the rest follow it by the
    * distance it actually travelled, which is what keeps a snapped group in formation.
    */
-  private groupMoves(anchor: string, box: Box, from: Box): { name: string; box: Box; sized: boolean }[] {
+  private groupMoves(
+    anchor: string,
+    box: Box,
+    from: Box,
+  ): { name: string; box: Box; sized: boolean }[] {
     const dLeft = box.left - from.left;
     const dTop = box.top - from.top;
     const moves = [{ name: anchor, box, sized: false }];
@@ -3677,7 +3978,9 @@ export class DesignerView {
         name,
         box: this.clamp(
           { ...base, left: base.left + dLeft, top: base.top + dTop },
-          this.roomFor(element), MIN_CONTROL),
+          this.roomFor(element),
+          MIN_CONTROL,
+        ),
         sized: false,
       });
     }
@@ -3715,21 +4018,26 @@ export class DesignerView {
     // takes the line it will DRAW, not the top of the caption band above it. There is nothing
     // rendered yet to measure, so the band is the one the stylesheet will give it.
     const room = this.roomOfContainer(where.parent);
-    const dropBand = carrying.kind === "Frame" || carrying.kind === "MultiPage"
-      || carrying.kind === "TabStrip"
-      ? (carrying.kind === "Frame" ? FRAME_RULE_TOP : PAGE_STRIP_HEIGHT) / PT
-      : 0;
+    const dropBand =
+      carrying.kind === "Frame" || carrying.kind === "MultiPage" || carrying.kind === "TabStrip"
+        ? (carrying.kind === "Frame" ? FRAME_RULE_TOP : PAGE_STRIP_HEIGHT) / PT
+        : 0;
     const box = this.clamp(
       this.snapped(
         { left: where.left, top: where.top, width: carrying.width, height: carrying.height },
-        null, free, dropBand),
-      room, MIN_CONTROL);
+        null,
+        free,
+        dropBand,
+      ),
+      room,
+      MIN_CONTROL,
+    );
     const name = this.freeName(carrying.kind);
     const lines = this.model.getLinesContent();
     const edit = this.buildContainerAppendEdit(lines, where.parent, (childIndent) => [
-      `${" ".repeat(childIndent)}<${carrying.kind} Name="${name}"`
-        + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
-        + ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}" />`,
+      `${" ".repeat(childIndent)}<${carrying.kind} Name="${name}"` +
+        ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"` +
+        ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}" />`,
     ]);
     if (!edit) {
       return null;
@@ -3761,11 +4069,12 @@ export class DesignerView {
    */
   private roomOfContainer(parent: string): { width: number; height: number } | null {
     const element = parent === "" ? null : this.elementFor(parent);
-    const client = parent === ""
-      ? this.canvasScroll.querySelector<HTMLElement>(".dc-form-client")
-      : element?.classList.contains("dc-page-body")
-        ? element
-        : element?.querySelector<HTMLElement>(".dc-frame-client");
+    const client =
+      parent === ""
+        ? this.canvasScroll.querySelector<HTMLElement>(".dc-form-client")
+        : element?.classList.contains("dc-page-body")
+          ? element
+          : element?.querySelector<HTMLElement>(".dc-frame-client");
     return client ? { width: client.clientWidth / PT, height: client.clientHeight / PT } : null;
   }
 
@@ -3856,7 +4165,8 @@ export class DesignerView {
     const reindented = rows.map((row) =>
       row.trim().length === 0
         ? ""
-        : " ".repeat(Math.max(0, indentOf(row) - base) + childIndent) + row.trimStart());
+        : " ".repeat(Math.max(0, indentOf(row) - base) + childIndent) + row.trimStart(),
+    );
 
     const lineStarts: number[] = [0];
     for (let i = 0; i < reindented.length; i++) {
@@ -3900,7 +4210,6 @@ export class DesignerView {
 
         const span = readOpeningTagSpan(reindented, lineIdx, open);
         if (!span || span.closeOffset < 0) {
-          col = text.length;
           break;
         }
 
@@ -4004,7 +4313,9 @@ export class DesignerView {
       return copied;
     }
 
-    return this.deleteSelection() ? copied.replace("copied", "cut") : "The selected controls could not be removed.";
+    return this.deleteSelection()
+      ? copied.replace("copied", "cut")
+      : "The selected controls could not be removed.";
   }
 
   /** Copy and paste in one gesture, without disturbing what the clipboard already holds - which
@@ -4051,17 +4362,21 @@ export class DesignerView {
      * selected thing itself lands beside it. Which is what the gesture means: Ctrl+C then Ctrl+V
      * asks for another one of these, not for one of these inside this one.
      */
-    const copyingItself = anchor !== null && anchor !== ""
-      && blocks.some((block) =>
-        DesignerView.readTopControlName(block).toLowerCase() === anchor.toLowerCase());
+    const copyingItself =
+      anchor !== null &&
+      anchor !== "" &&
+      blocks.some(
+        (block) => DesignerView.readTopControlName(block).toLowerCase() === anchor.toLowerCase(),
+      );
 
-    const host = anchor === null || anchor === ""
-      ? ""
-      : copyingItself
-        ? this.parentOf(anchor)
-        : this.kindOf(anchor) === "Page" || this.isContainer(anchor)
-          ? anchor
-          : this.parentOf(anchor);
+    const host =
+      anchor === null || anchor === ""
+        ? ""
+        : copyingItself
+          ? this.parentOf(anchor)
+          : this.kindOf(anchor) === "Page" || this.isContainer(anchor)
+            ? anchor
+            : this.parentOf(anchor);
 
     // A Page belongs to a MultiPage and a Tab to a TabStrip, and nowhere else. The parser would
     // refuse the document and the canvas would stop previewing, so the refusal is said here where
@@ -4127,9 +4442,7 @@ export class DesignerView {
       return false;
     }
 
-    return names.length === 1
-      ? this.deleteFromDocument(names[0] ?? "")
-      : this.deleteGroup(names);
+    return names.length === 1 ? this.deleteFromDocument(names[0] ?? "") : this.deleteGroup(names);
   }
 
   /**
@@ -4155,10 +4468,16 @@ export class DesignerView {
     }
 
     this.model.pushStackElement();
-    this.model.pushEditOperations([], [{
-      range: this.model.getFullModelRange(),
-      text: lines.filter((_, at) => !doomed.has(at + 1)).join("\n"),
-    }], () => null);
+    this.model.pushEditOperations(
+      [],
+      [
+        {
+          range: this.model.getFullModelRange(),
+          text: lines.filter((_, at) => !doomed.has(at + 1)).join("\n"),
+        },
+      ],
+      () => null,
+    );
 
     this.select("");
     this.lintNow();
@@ -4183,12 +4502,17 @@ export class DesignerView {
     // Eat the line break BEFORE the block when it runs to the end of the document, and the one
     // after it otherwise: either way the document is left without a blank line where the
     // control used to be, which is a line the parser would refuse.
-    const range = last < this.model.getLineCount()
-      ? new monaco.Range(first, 1, last + 1, 1)
-      : first > 1
-        ? new monaco.Range(first - 1, this.model.getLineMaxColumn(first - 1),
-          last, this.model.getLineMaxColumn(last))
-        : new monaco.Range(1, 1, last, this.model.getLineMaxColumn(last));
+    const range =
+      last < this.model.getLineCount()
+        ? new monaco.Range(first, 1, last + 1, 1)
+        : first > 1
+          ? new monaco.Range(
+              first - 1,
+              this.model.getLineMaxColumn(first - 1),
+              last,
+              this.model.getLineMaxColumn(last),
+            )
+          : new monaco.Range(1, 1, last, this.model.getLineMaxColumn(last));
 
     this.model.pushStackElement();
     this.model.pushEditOperations([], [{ range, text: "" }], () => null);
@@ -4257,7 +4581,12 @@ export class DesignerView {
   }
 
   private inPoints(box: Box): Box {
-    return { left: box.left / PT, top: box.top / PT, width: box.width / PT, height: box.height / PT };
+    return {
+      left: box.left / PT,
+      top: box.top / PT,
+      width: box.width / PT,
+      height: box.height / PT,
+    };
   }
 
   /**
@@ -4281,17 +4610,26 @@ export class DesignerView {
       control.setAttribute("aria-label", title);
     };
 
-    dress(this.snapToggle, on, on
-      ? `Snapping to a ${settings.designerGridSize}-point grid. Alt overrides it; arrow keys `
-        + "always move by one point."
-      : "Snap to grid: place controls on an even grid.");
-    dress(this.alignToggle, lining, lining
-      ? "Lining up with the other controls - their edges and centers, with a guide where it "
-        + "lands. Alt overrides it."
-      : "Snap to the other controls: line up with a neighbor's edge or center.");
+    dress(
+      this.snapToggle,
+      on,
+      on
+        ? `Snapping to a ${settings.designerGridSize}-point grid. Alt overrides it; arrow keys ` +
+            "always move by one point."
+        : "Snap to grid: place controls on an even grid.",
+    );
+    dress(
+      this.alignToggle,
+      lining,
+      lining
+        ? "Lining up with the other controls - their edges and centers, with a guide where it " +
+            "lands. Alt overrides it."
+        : "Snap to the other controls: line up with a neighbor's edge or center.",
+    );
 
-    const client = this.canvasScroll.querySelector<HTMLElement>(".dc-form-client")
-      ?? this.canvasScroll.querySelector<HTMLElement>(".dc-form");
+    const client =
+      this.canvasScroll.querySelector<HTMLElement>(".dc-form-client") ??
+      this.canvasScroll.querySelector<HTMLElement>(".dc-form");
     if (!client) {
       return;
     }
@@ -4324,7 +4662,8 @@ export class DesignerView {
         // a short ramp out to 1.4px is the smallest thing that reliably lands on a device pixel,
         // and it keeps the dot subtle the way the owner asked for on 2026-08-16 - subtle was never
         // the problem, invisible was.
-        image: "radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 0 1px, transparent 1.4px)",
+        image:
+          "radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 0 1px, transparent 1.4px)",
         size: `${step}px ${step}px`,
         position: `${half}px ${half}px`,
         repeat: "repeat",
@@ -4379,8 +4718,12 @@ export class DesignerView {
     const y: number[] = [];
 
     for (const other of host.children) {
-      if (!(other instanceof HTMLElement) || other === element
-        || !other.classList.contains("dc") || !other.dataset.control) {
+      if (
+        !(other instanceof HTMLElement) ||
+        other === element ||
+        !other.classList.contains("dc") ||
+        !other.dataset.control
+      ) {
         continue;
       }
 
@@ -4402,7 +4745,9 @@ export class DesignerView {
        * button should snap to the frame's edge, not the label"). A developer means the line
        * they can see. The same is true of a MultiPage, whose rectangle starts at the tabs.
        */
-      const rule = other.querySelector<HTMLElement>(":scope > .dc-frame-rule, :scope > .dc-page-rule");
+      const rule = other.querySelector<HTMLElement>(
+        ":scope > .dc-frame-rule, :scope > .dc-page-rule",
+      );
       const band = rule ? round(Number.parseFloat(rule.style.top || "0") / PT) : 0;
 
       x.push(left, round(left + width / 2), left + width);
@@ -4430,7 +4775,12 @@ export class DesignerView {
    * inside the tolerance wins and the others are ignored: two guides on one axis would be two
    * different answers to where the thing goes.
    */
-  private aligned(box: Box, name: string, edge: string | null, drag?: CanvasDrag): { box: Box; guides: Guide[] } {
+  private aligned(
+    box: Box,
+    name: string,
+    edge: string | null,
+    drag?: CanvasDrag,
+  ): { box: Box; guides: Guide[] } {
     let near: { x: number[]; y: number[] };
     if (drag) {
       if (!drag.neighbours || drag.neighbours.parent !== drag.parent) {
@@ -4449,8 +4799,10 @@ export class DesignerView {
       for (const candidate of mine) {
         for (const line of theirs) {
           const shift = line - candidate;
-          if (Math.abs(shift) <= ALIGN_REACH
-            && (best === null || Math.abs(shift) < Math.abs(best.shift))) {
+          if (
+            Math.abs(shift) <= ALIGN_REACH &&
+            (best === null || Math.abs(shift) < Math.abs(best.shift))
+          ) {
             best = { at: line, shift };
           }
         }
@@ -4466,12 +4818,14 @@ export class DesignerView {
     const holdsNorth = edge?.includes("n") ?? false;
     const holdsSouth = edge?.includes("s") ?? false;
 
-    const mineX = edge === null
-      ? [box.left, box.left + box.width / 2, box.left + box.width]
-      : [...(holdsWest ? [box.left] : []), ...(holdsEast ? [box.left + box.width] : [])];
-    const mineY = edge === null
-      ? [box.top, box.top + box.height / 2, box.top + box.height]
-      : [...(holdsNorth ? [box.top] : []), ...(holdsSouth ? [box.top + box.height] : [])];
+    const mineX =
+      edge === null
+        ? [box.left, box.left + box.width / 2, box.left + box.width]
+        : [...(holdsWest ? [box.left] : []), ...(holdsEast ? [box.left + box.width] : [])];
+    const mineY =
+      edge === null
+        ? [box.top, box.top + box.height / 2, box.top + box.height]
+        : [...(holdsNorth ? [box.top] : []), ...(holdsSouth ? [box.top + box.height] : [])];
 
     const onX = pick(mineX, near.x);
     if (onX) {
@@ -4589,7 +4943,9 @@ export class DesignerView {
 
   /** The element a name stands for: "" is the FORM's own face. */
   private elementOf(name: string): HTMLElement | null {
-    return name === "" ? this.canvasScroll.querySelector<HTMLElement>(".dc-form") : this.elementFor(name);
+    return name === ""
+      ? this.canvasScroll.querySelector<HTMLElement>(".dc-form")
+      : this.elementFor(name);
   }
 
   private elementFor(name: string): HTMLElement | null {
@@ -4686,7 +5042,8 @@ export class DesignerView {
     };
   }
 
-  private headerLineCache: { version: number; map: Map<string, ControlHeaderLocation> } | null = null;
+  private headerLineCache: { version: number; map: Map<string, ControlHeaderLocation> } | null =
+    null;
 
   private ensureHeaderLineIndex(): Map<string, ControlHeaderLocation> {
     const version = this.model.getVersionId();
@@ -4776,11 +5133,14 @@ export class DesignerView {
     // by pulling its centre a margin clear.
     handle.scrollIntoView({ block: "nearest", inline: "nearest" });
     const reach = handle.getBoundingClientRect();
-    const face = this.canvasScroll.querySelector<HTMLElement>(".dc-form-client")?.getBoundingClientRect();
+    const face = this.canvasScroll
+      .querySelector<HTMLElement>(".dc-form-client")
+      ?.getBoundingClientRect();
     if (face) {
       this.scrollToPoint(
         this.toPoints(reach.left + reach.width / 2 - face.left),
-        this.toPoints(reach.top + reach.height / 2 - face.top));
+        this.toPoints(reach.top + reach.height / 2 - face.top),
+      );
     }
 
     const box = handle.getBoundingClientRect();
@@ -4834,7 +5194,9 @@ export class DesignerView {
    * thing the caller cannot know in advance.
    */
   addFromToolbox(kind: string, left: number, top: number): string {
-    const button = this.toolbox.querySelector<HTMLElement>(`.designer-tool[data-kind="${CSS.escape(kind)}"]`);
+    const button = this.toolbox.querySelector<HTMLElement>(
+      `.designer-tool[data-kind="${CSS.escape(kind)}"]`,
+    );
     if (!button) {
       return `no ${kind} in the toolbox`;
     }
@@ -4873,10 +5235,12 @@ export class DesignerView {
     // different faults with one sentence between them until now.
     const under = document.elementFromPoint(Math.round(to.x), Math.round(to.y));
     const room = this.canvasScroll.getBoundingClientRect();
-    return `nothing landed at ${left},${top}: the pointer was at `
-      + `${Math.round(to.x)},${Math.round(to.y)} over ${under?.className || under?.tagName || "nothing"}`
-      + `, and the canvas is ${Math.round(room.left)},${Math.round(room.top)}`
-      + ` to ${Math.round(room.right)},${Math.round(room.bottom)}`;
+    return (
+      `nothing landed at ${left},${top}: the pointer was at ` +
+      `${Math.round(to.x)},${Math.round(to.y)} over ${under?.className || under?.tagName || "nothing"}` +
+      `, and the canvas is ${Math.round(room.left)},${Math.round(room.top)}` +
+      ` to ${Math.round(room.right)},${Math.round(room.bottom)}`
+    );
   }
 
   /**
@@ -4893,11 +5257,13 @@ export class DesignerView {
       return `${name} is not on the canvas to select`;
     }
 
-    this.canvasScroll.dispatchEvent(new KeyboardEvent("keydown", {
-      key: "Delete",
-      bubbles: true,
-      cancelable: true,
-    }));
+    this.canvasScroll.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Delete",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     return this.headerLineOf(name) === 0 ? `deleted ${name}` : `${name} is still in the document`;
   }
 
@@ -4913,12 +5279,23 @@ export class DesignerView {
     }
 
     const room = client.getBoundingClientRect();
-    const from = { x: Math.round(room.left + this.toPixels(left)), y: Math.round(room.top + this.toPixels(top)) };
-    const to = { x: Math.round(room.left + this.toPixels(right)), y: Math.round(room.top + this.toPixels(bottom)) };
+    const from = {
+      x: Math.round(room.left + this.toPixels(left)),
+      y: Math.round(room.top + this.toPixels(top)),
+    };
+    const to = {
+      x: Math.round(room.left + this.toPixels(right)),
+      y: Math.round(room.top + this.toPixels(bottom)),
+    };
     const send = sendPointer;
 
     send(client, "pointerdown", from.x, from.y);
-    send(this.canvasScroll, "pointermove", from.x + DRAG_THRESHOLD + 1, from.y + DRAG_THRESHOLD + 1);
+    send(
+      this.canvasScroll,
+      "pointermove",
+      from.x + DRAG_THRESHOLD + 1,
+      from.y + DRAG_THRESHOLD + 1,
+    );
     send(this.canvasScroll, "pointermove", to.x, to.y);
     send(this.canvasScroll, "pointerup", to.x, to.y);
     return `banded ${left},${top} to ${right},${bottom}: ${this.selection().join(", ") || "nothing"}`;
@@ -4932,33 +5309,37 @@ export class DesignerView {
    * A TabStrip has only the last two, since its tabs have no names.
    */
   openTabOn(container: string, which: string): string {
-    const strip = [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")]
-      .find((one) => (one.dataset.container ?? "").toLowerCase() === container.toLowerCase());
+    const strip = [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")].find(
+      (one) => (one.dataset.container ?? "").toLowerCase() === container.toLowerCase(),
+    );
     if (!strip) {
       return `the canvas draws no tabbed container called ${container}`;
     }
 
     const tabs = [...strip.querySelectorAll<HTMLElement>(".dc-page-tab")];
     const at = Number(which);
-    const tab = Number.isInteger(at) && at >= 1
-      ? tabs[at - 1]
-      : tabs.find((one) => (one.dataset.page ?? "").toLowerCase() === which.toLowerCase())
-        ?? tabs.find((one) => (one.textContent ?? "").toLowerCase() === which.toLowerCase());
+    const tab =
+      Number.isInteger(at) && at >= 1
+        ? tabs[at - 1]
+        : (tabs.find((one) => (one.dataset.page ?? "").toLowerCase() === which.toLowerCase()) ??
+          tabs.find((one) => (one.textContent ?? "").toLowerCase() === which.toLowerCase()));
     if (!tab) {
       return `${container} has no tab ${which} (it has ${tabs.length})`;
     }
 
     const box = tab.getBoundingClientRect();
-    tab.dispatchEvent(new PointerEvent("pointerdown", {
-      bubbles: true,
-      cancelable: true,
-      pointerId: 1,
-      isPrimary: true,
-      button: 0,
-      buttons: 1,
-      clientX: Math.round(box.left + box.width / 2),
-      clientY: Math.round(box.top + box.height / 2),
-    }));
+    tab.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        isPrimary: true,
+        button: 0,
+        buttons: 1,
+        clientX: Math.round(box.left + box.width / 2),
+        clientY: Math.round(box.top + box.height / 2),
+      }),
+    );
     return `opened ${which} on ${container}`;
   }
 
@@ -4968,19 +5349,21 @@ export class DesignerView {
    * the items off the menu and picks one with chooseMenuItem.
    */
   openTabMenu(container: string, which: string): string {
-    const strip = [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")]
-      .find((one) => (one.dataset.container ?? "").toLowerCase() === container.toLowerCase());
+    const strip = [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc-page-strip")].find(
+      (one) => (one.dataset.container ?? "").toLowerCase() === container.toLowerCase(),
+    );
     if (!strip) {
       return `the canvas draws no tabbed container called ${container}`;
     }
 
     const tabs = [...strip.querySelectorAll<HTMLElement>(".dc-page-tab")];
     const at = Number(which);
-    const aim = which === ""
-      ? strip
-      : Number.isInteger(at) && at >= 1
-        ? tabs[at - 1]
-        : tabs.find((one) => (one.dataset.page ?? "").toLowerCase() === which.toLowerCase());
+    const aim =
+      which === ""
+        ? strip
+        : Number.isInteger(at) && at >= 1
+          ? tabs[at - 1]
+          : tabs.find((one) => (one.dataset.page ?? "").toLowerCase() === which.toLowerCase());
     if (!aim) {
       return `${container} has no tab ${which} (it has ${tabs.length})`;
     }
@@ -4993,11 +5376,21 @@ export class DesignerView {
     // button's press is what dismisses a menu already standing. Without it, a right-click that
     // opens NOTHING - a TabStrip's strip - leaves the last menu on screen and a caller reading
     // the items back is told about a menu it did not open.
-    aim.dispatchEvent(new PointerEvent("pointerdown", {
-      bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 2, buttons: 2,
-      clientX: x, clientY: y,
-    }));
-    aim.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    aim.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        isPrimary: true,
+        button: 2,
+        buttons: 2,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+    aim.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y }),
+    );
     return `right-clicked ${which === "" ? `the strip of ${container}` : which}`;
   }
 
@@ -5005,7 +5398,11 @@ export class DesignerView {
    * past the threshold, one move the whole way, and the release - all but the press delivered
    * to the canvas, which is where a captured pointer's events go. */
   private sendGesture(
-    target: EventTarget, from: { x: number; y: number }, dx: number, dy: number, alt = false,
+    target: EventTarget,
+    from: { x: number; y: number },
+    dx: number,
+    dy: number,
+    alt = false,
   ): void {
     const send = (to: EventTarget, type: string, x: number, y: number): void =>
       sendPointer(to, type, x, y, alt);
@@ -5043,9 +5440,10 @@ export class DesignerView {
     }
 
     const label = name === "" ? "Form" : name;
-    this.boundsReadout.textContent = name === ""
-      ? `${label}: ${Math.round(box.width)} × ${Math.round(box.height)}`
-      : `${label}: ${Math.round(box.left)}, ${Math.round(box.top)} · ${Math.round(box.width)} × ${Math.round(box.height)}`;
+    this.boundsReadout.textContent =
+      name === ""
+        ? `${label}: ${Math.round(box.width)} × ${Math.round(box.height)}`
+        : `${label}: ${Math.round(box.left)}, ${Math.round(box.top)} · ${Math.round(box.width)} × ${Math.round(box.height)}`;
   }
 
   private dressSelection(): void {
@@ -5083,9 +5481,10 @@ export class DesignerView {
 
     this.updateBoundsReadout();
 
-    const target = name === ""
-      ? this.canvasScroll.querySelector<HTMLElement>(".dc-form")
-      : this.canvasScroll.querySelector<HTMLElement>(`.dc[data-control="${CSS.escape(name)}"]`);
+    const target =
+      name === ""
+        ? this.canvasScroll.querySelector<HTMLElement>(".dc-form")
+        : this.canvasScroll.querySelector<HTMLElement>(`.dc[data-control="${CSS.escape(name)}"]`);
     if (!target) {
       return;
     }
@@ -5199,7 +5598,8 @@ export class DesignerView {
   private readonly handlerLines = new Map<number, { name: string; line: number }[]>();
 
   /** The last canvas press, for the by-name double-click above. */
-  private lastPress: { name: string; at: number; x: number; y: number; clicked: boolean } | null = null;
+  private lastPress: { name: string; at: number; x: number; y: number; clicked: boolean } | null =
+    null;
 
   /**
    * A CLICK ON THE ANNOTATION OPENS THE HANDLER, in the code half, at its Sub.
@@ -5431,7 +5831,7 @@ export class DesignerView {
       const isForm = loc.tagName.toLowerCase() === "form";
       const found = [
         ...(byControl.get(loc.name.toLowerCase()) ?? []),
-        ...(isForm ? byControl.get("userform") ?? [] : []),
+        ...(isForm ? (byControl.get("userform") ?? []) : []),
       ];
       if (found.length === 0) {
         continue;
@@ -5459,8 +5859,9 @@ export class DesignerView {
         range: new monaco.Range(lineNum, column, lineNum, column),
         options: {
           after: {
-            content: `${found.length > 1 ? "Events" : "Event"}: `
-              + found.map((one) => one.name).join(", "),
+            content:
+              `${found.length > 1 ? "Events" : "Event"}: ` +
+              found.map((one) => one.name).join(", "),
             inlineClassName: "designer-handler-mark",
             cursorStops: monaco.editor.InjectedTextCursorStops.None,
           },
@@ -5483,17 +5884,29 @@ export class DesignerView {
     // The whole block, highlighted, with the caret at the end of its header so typing goes
     // where a hand would put it. The form's block is the document, and highlighting all of it
     // says nothing, so the form gets the caret and no wash.
-    this.blockMarks = this.editor.deltaDecorations(this.blockMarks, name === "" ? [] : [{
-      range: new monaco.Range(block.from, 1, block.to, this.model.getLineMaxColumn(block.to)),
-      options: {
-        isWholeLine: true,
-        className: "designer-block-mark",
-        overviewRuler: {
-          color: "rgba(100, 160, 255, 0.5)",
-          position: monaco.editor.OverviewRulerLane.Left,
-        },
-      },
-    }]);
+    this.blockMarks = this.editor.deltaDecorations(
+      this.blockMarks,
+      name === ""
+        ? []
+        : [
+            {
+              range: new monaco.Range(
+                block.from,
+                1,
+                block.to,
+                this.model.getLineMaxColumn(block.to),
+              ),
+              options: {
+                isWholeLine: true,
+                className: "designer-block-mark",
+                overviewRuler: {
+                  color: "rgba(100, 160, 255, 0.5)",
+                  position: monaco.editor.OverviewRulerLane.Left,
+                },
+              },
+            },
+          ],
+    );
 
     if (!moveCaret) {
       return;
@@ -5629,8 +6042,8 @@ export class DesignerView {
 
     const form = document.createElement("div");
     form.className = "dc-form";
-    form.style.width = `${Math.max(60, (payload.form?.width ?? 240)) * PT}px`;
-    form.style.height = `${Math.max(40, (payload.form?.height ?? 180)) * PT}px`;
+    form.style.width = `${Math.max(60, payload.form?.width ?? 240) * PT}px`;
+    form.style.height = `${Math.max(40, payload.form?.height ?? 180) * PT}px`;
     // The REAL colours, through the machine's own palette - what the form surface a user
     // without xlide sees would paint. The stylesheet's grey is only the fallback.
     if (payload.form?.backColor) {
@@ -5696,7 +6109,8 @@ export class DesignerView {
     const byParent = new Map<string, FormMarkupControl[]>();
     const names = new Set(rows.map((row) => row.name.toLowerCase()));
     for (const row of rows) {
-      const parent = row.parent && names.has(row.parent.toLowerCase()) ? row.parent.toLowerCase() : "";
+      const parent =
+        row.parent && names.has(row.parent.toLowerCase()) ? row.parent.toLowerCase() : "";
       const kin = byParent.get(parent) ?? [];
       kin.push(row);
       byParent.set(parent, kin);
@@ -5735,8 +6149,8 @@ export class DesignerView {
     box.className = `dc dc-${row.type}`;
     box.style.left = `${(row.left ?? 0) * PT}px`;
     box.style.top = `${(row.top ?? 0) * PT}px`;
-    box.style.width = `${Math.max(4, (row.width ?? 24)) * PT}px`;
-    box.style.height = `${Math.max(4, (row.height ?? 12)) * PT}px`;
+    box.style.width = `${Math.max(4, row.width ?? 24) * PT}px`;
+    box.style.height = `${Math.max(4, row.height ?? 12) * PT}px`;
     box.title = `${row.name} (${row.type})`;
     box.dataset.control = row.name;
     // The kind rides the element because the gestures ask about it: a Page has no position
@@ -5840,9 +6254,8 @@ export class DesignerView {
         // draft whose strip has no child rows yet.
         const kin = byParent.get(row.name.toLowerCase()) ?? [];
         const pages = kin.filter((one) => one.type !== "Tab");
-        const headers = kin.length > 0
-          ? kin.map((one) => one.caption ?? one.name)
-          : row.tabs ?? [];
+        const headers =
+          kin.length > 0 ? kin.map((one) => one.caption ?? one.name) : (row.tabs ?? []);
 
         // Which one is OPEN: the developer's own choice while it still exists, and the first
         // otherwise - a page deleted or renamed away puts the picture back at the front rather
@@ -6010,7 +6423,10 @@ export class DesignerView {
   private setOrientation(orientation: "stacked" | "beside"): void {
     this.orientation = orientation;
     this.root.classList.toggle("stacked", orientation === "stacked");
-    this.splitter.setAttribute("aria-orientation", orientation === "stacked" ? "horizontal" : "vertical");
+    this.splitter.setAttribute(
+      "aria-orientation",
+      orientation === "stacked" ? "horizontal" : "vertical",
+    );
     this.markupHalf.style.flex = "";
     this.layout();
   }
@@ -6062,11 +6478,13 @@ export class DesignerView {
       const parentBox = this.markupHalf.parentElement?.getBoundingClientRect();
       const min = this.orientation === "beside" ? 160 : 80;
       const total = parentBox
-        ? (this.orientation === "beside" ? parentBox.width : parentBox.height)
+        ? this.orientation === "beside"
+          ? parentBox.width
+          : parentBox.height
         : 0;
       const max = total > 0 ? Math.max(min, total - min - 8) : Number.POSITIVE_INFINITY;
-      const raw = (this.orientation === "beside" ? box.width : box.height)
-        + (event.key === grow ? 24 : -24);
+      const raw =
+        (this.orientation === "beside" ? box.width : box.height) + (event.key === grow ? 24 : -24);
       const size = Math.min(max, Math.max(min, raw));
       this.markupHalf.style.flex = `0 0 ${size}px`;
       this.layout();
@@ -6113,7 +6531,19 @@ export class DesignerView {
 }
 
 const KNOWN_TYPES = new Set([
-  "Label", "TextBox", "ComboBox", "ListBox", "CheckBox", "OptionButton", "ToggleButton",
-  "Frame", "CommandButton", "TabStrip", "MultiPage", "Page", "ScrollBar", "SpinButton", "Image",
+  "Label",
+  "TextBox",
+  "ComboBox",
+  "ListBox",
+  "CheckBox",
+  "OptionButton",
+  "ToggleButton",
+  "Frame",
+  "CommandButton",
+  "TabStrip",
+  "MultiPage",
+  "Page",
+  "ScrollBar",
+  "SpinButton",
+  "Image",
 ]);
-

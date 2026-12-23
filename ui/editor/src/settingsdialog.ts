@@ -6,12 +6,7 @@
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import {
-  XLIDE_LANGUAGE_OPTIONS,
-  getActiveUiLanguage,
-  onDidChangeUiLanguage,
-  uiT,
-} from "./i18n.js";
+import { XLIDE_LANGUAGE_OPTIONS, getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { openModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import {
@@ -96,8 +91,10 @@ function buildEditorFontChoices(): SettingChoiceItem[] {
   ];
 
   const configured = settings.editorFontFamily;
-  if (configured.length > 0
-    && !installed.some((font) => font.toLowerCase() === configured.toLowerCase())) {
+  if (
+    configured.length > 0 &&
+    !installed.some((font) => font.toLowerCase() === configured.toLowerCase())
+  ) {
     choices.push({ value: configured, label: configured });
   }
 
@@ -256,13 +253,13 @@ function buildOptions(): SettingRowDefinition[] {
       label: uiT("ui.vbide.settings.vimMode.label"),
       description: uiT("ui.vbide.settings.vimMode.description"),
       detail:
-        "Normal, insert, visual and replace modes, with Vim's motions, operators, text objects, "
-        + "counts, registers, marks, macros, / search and : commands.\n\n"
-        + ":w saves the project and :q closes the tab. u is the editor's own Undo.\n\n"
-        + "Ctrl shortcuts stay as they are, so Ctrl+C copies and Ctrl+V pastes. The exceptions: "
-        + "Ctrl+[ is Escape, Ctrl+Q starts a block selection, and Ctrl+D and Ctrl+U scroll half a "
-        + "page. Redo is :redo or Ctrl+Shift+Z, because Ctrl+R opens the Project Explorer.\n\n"
-        + "Yank and put use Vim's own registers. Ctrl+C and Ctrl+V use the Windows clipboard.",
+        "Normal, insert, visual and replace modes, with Vim's motions, operators, text objects, " +
+        "counts, registers, marks, macros, / search and : commands.\n\n" +
+        ":w saves the project and :q closes the tab. u is the editor's own Undo.\n\n" +
+        "Ctrl shortcuts stay as they are, so Ctrl+C copies and Ctrl+V pastes. The exceptions: " +
+        "Ctrl+[ is Escape, Ctrl+Q starts a block selection, and Ctrl+D and Ctrl+U scroll half a " +
+        "page. Redo is :redo or Ctrl+Shift+Z, because Ctrl+R opens the Project Explorer.\n\n" +
+        "Yank and put use Vim's own registers. Ctrl+C and Ctrl+V use the Windows clipboard.",
     },
 
     // Explorer & Tabs
@@ -386,13 +383,18 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
       return;
     }
 
-    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+    if (
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp" ||
+      event.key === "Home" ||
+      event.key === "End"
+    ) {
       const enabled = [...menu.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
       if (enabled.length === 0) return;
       event.preventDefault();
       event.stopPropagation();
       const idx = enabled.indexOf(document.activeElement as HTMLButtonElement);
-      let next = 0;
+      let next: number;
       if (event.key === "Home") {
         next = 0;
       } else if (event.key === "End") {
@@ -408,7 +410,7 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
 
   const draw = (): void => {
     const held = menu.contains(document.activeElement)
-      ? (document.activeElement as HTMLElement).dataset.pane ?? null
+      ? ((document.activeElement as HTMLElement).dataset.pane ?? null)
       : null;
     menu.replaceChildren();
 
@@ -479,7 +481,9 @@ export function openSettingsDialog(
   onResetAll?: () => void,
 ): void {
   if (document.getElementById("settings-backdrop")) {
-    (document.querySelector("#settings-card select, #settings-card input") as HTMLElement | null)?.focus();
+    (
+      document.querySelector("#settings-card select, #settings-card input") as HTMLElement | null
+    )?.focus();
     return;
   }
 
@@ -588,7 +592,8 @@ export function openSettingsDialog(
   const tabsRow = document.createElement("div");
   tabsRow.className = "settings-tabs";
   tabsRow.setAttribute("role", "tablist");
-  const tabButtons: { id: SettingsCategory | "all"; labelKey: string; btn: HTMLButtonElement }[] = [];
+  const tabButtons: { id: SettingsCategory | "all"; labelKey: string; btn: HTMLButtonElement }[] =
+    [];
   for (const cat of SETTINGS_CATEGORIES) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -768,7 +773,10 @@ export function openSettingsDialog(
       glyph.textContent = "i";
       more.appendChild(glyph);
 
-      more.setAttribute("aria-label", uiT("ui.vbide.settings.aboutOption", { label: option.label }));
+      more.setAttribute(
+        "aria-label",
+        uiT("ui.vbide.settings.aboutOption", { label: option.label }),
+      );
       more.setAttribute("aria-expanded", "false");
       more.setAttribute("aria-controls", detailId);
       more.dataset.escapeFirst = "true";
@@ -841,7 +849,11 @@ export function openSettingsDialog(
             // Short grace window so crossing the vertical gap into the tooltip does not dismiss it.
             hideTimer = window.setTimeout(() => {
               hideTimer = 0;
-              if (document.activeElement !== more && !more.matches(":hover") && !detail.matches(":hover")) {
+              if (
+                document.activeElement !== more &&
+                !more.matches(":hover") &&
+                !detail.matches(":hover")
+              ) {
                 show(false);
               }
             }, 120);
@@ -882,7 +894,9 @@ export function openSettingsDialog(
       });
 
       let lastInstalledFontsKey =
-        option.key === "editorFontFamily" ? currentSettings().installedMonospaceFonts.join("\0") : "";
+        option.key === "editorFontFamily"
+          ? currentSettings().installedMonospaceFonts.join("\0")
+          : "";
       refreshers.push(() => {
         if (option.key === "language") {
           select.value = currentSettings().language || getActiveUiLanguage();
@@ -899,7 +913,9 @@ export function openSettingsDialog(
               return exact.value;
             }
             const folded = desired.toLowerCase();
-            const matched = Array.from(select.options).find((entry) => entry.value.toLowerCase() === folded);
+            const matched = Array.from(select.options).find(
+              (entry) => entry.value.toLowerCase() === folded,
+            );
             return matched ? matched.value : null;
           };
           let matchedValue = resolveOptionValue();
@@ -929,7 +945,10 @@ export function openSettingsDialog(
         }
 
         const asked = Math.round(Number(field.value));
-        const legal = Math.min(option.max, Math.max(option.min, Number.isFinite(asked) ? asked : option.min));
+        const legal = Math.min(
+          option.max,
+          Math.max(option.min, Number.isFinite(asked) ? asked : option.min),
+        );
         field.value = String(legal);
         update(option.key, legal as never);
       });
@@ -965,7 +984,10 @@ export function openSettingsDialog(
       label.textContent = latest.label;
       description.textContent = latest.description;
       if (moreBtn) {
-        moreBtn.setAttribute("aria-label", uiT("ui.vbide.settings.aboutOption", { label: latest.label }));
+        moreBtn.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.settings.aboutOption", { label: latest.label }),
+        );
       }
       if (detailEl && "detail" in latest && typeof latest.detail === "string") {
         detailEl.textContent = latest.detail;
@@ -1071,7 +1093,10 @@ export function openSettingsDialog(
         remove.type = "button";
         remove.className = "settings-list-remove";
         remove.textContent = uiT("ui.vbide.settings.ignored.remove");
-        remove.setAttribute("aria-label", uiT("ui.vbide.settings.ignored.stopIgnoringAria", { entry }));
+        remove.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.settings.ignored.stopIgnoringAria", { entry }),
+        );
         remove.addEventListener("click", () => {
           const next = currentSettings().ignoredProjects.filter(
             (existing) => existing.toLowerCase() !== entry.toLowerCase(),
@@ -1108,7 +1133,9 @@ export function openSettingsDialog(
 
   const refreshLanguageCopyInPlace = (): void => {
     syncHeaderCopy();
-    const optionsByKey = new Map<string, SettingRowDefinition>(buildOptions().map((opt) => [opt.key, opt]));
+    const optionsByKey = new Map<string, SettingRowDefinition>(
+      buildOptions().map((opt) => [opt.key, opt]),
+    );
     for (const applyCopy of copyUpdaters) {
       applyCopy(optionsByKey);
     }

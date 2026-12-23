@@ -24,7 +24,6 @@ import { scanTagAttributes } from "./markupblock.js";
 /** The markup's own language id, for the designer tab's document. */
 export const FORM_MARKUP_LANGUAGE = "xlide-form";
 
-
 /**
  * The toolbox: the kinds a document can name, in the order the native palette lists them, each
  * with the size MSForms gives a control dropped rather than drawn. The palette draws from this
@@ -75,7 +74,9 @@ function kindNamed(name: string): FormMarkupKind | null {
 }
 
 function propertyNamed(kind: string, path: string): FormMarkupProperty | null {
-  return kindNamed(kind)?.properties.find((one) => one.name.toLowerCase() === path.toLowerCase()) ?? null;
+  return (
+    kindNamed(kind)?.properties.find((one) => one.name.toLowerCase() === path.toLowerCase()) ?? null
+  );
 }
 
 /** Every kind a header line may name, vocabulary first and the toolbox as the floor: the
@@ -108,7 +109,6 @@ interface Spot {
   /** A header line's own words - the kind it names and the name it gives, plus tag text up to the caret. */
   header: { kind: string; name: string; tagBefore: string } | null;
 }
-
 
 /**
  * Where the caret stands, worked out by scanning from the top of the document rather than by
@@ -159,7 +159,11 @@ function scanTo(text: string): { stack: string[]; inTag: string | null; tagText:
     }
 
     const body = text.slice(open + 1, end < 0 ? text.length : end);
-    const name = body.replace(/^\//, "").trim().split(/[\s/>]/)[0] ?? "";
+    const name =
+      body
+        .replace(/^\//, "")
+        .trim()
+        .split(/[\s/>]/)[0] ?? "";
 
     if (end < 0) {
       // The caret is INSIDE this tag - it has no `>` yet - which is the attribute case.
@@ -181,12 +185,14 @@ function scanTo(text: string): { stack: string[]; inTag: string | null; tagText:
 function spotAt(model: monaco.editor.ITextModel, position: monaco.IPosition): Spot {
   const line = model.getLineContent(position.lineNumber);
   const before = line.slice(0, position.column - 1);
-  const { stack, inTag, tagText } = scanTo(model.getValueInRange({
-    startLineNumber: 1,
-    startColumn: 1,
-    endLineNumber: position.lineNumber,
-    endColumn: position.column,
-  }));
+  const { stack, inTag, tagText } = scanTo(
+    model.getValueInRange({
+      startLineNumber: 1,
+      startColumn: 1,
+      endLineNumber: position.lineNumber,
+      endColumn: position.column,
+    }),
+  );
 
   // Inside a tag the vocabulary is that element's own; between tags it is the element the caret
   // sits inside, which is the top of the stack, and the Form when the stack is empty.
@@ -211,12 +217,12 @@ function spotAt(model: monaco.editor.ITextModel, position: monaco.IPosition): Sp
       }
     }
   }
-  const path = lastEquals >= 0
-    ? (tagText.slice(0, lastEquals).trim().split(/\s+/).pop() ?? null)
-    : null;
+  const path =
+    lastEquals >= 0 ? (tagText.slice(0, lastEquals).trim().split(/\s+/).pop() ?? null) : null;
   const afterEquals = lastEquals >= 0 ? tagText.slice(lastEquals + 1) : "";
-  const onValue = lastEquals >= 0
-    && (afterEquals.trim() === "" || (afterEquals.match(/"/g)?.length ?? 0) % 2 === 1);
+  const onValue =
+    lastEquals >= 0 &&
+    (afterEquals.trim() === "" || (afterEquals.match(/"/g)?.length ?? 0) % 2 === 1);
 
   return {
     depth: stack.length,
@@ -225,9 +231,14 @@ function spotAt(model: monaco.editor.ITextModel, position: monaco.IPosition): Sp
     before,
     path: onValue ? path : null,
     onValue,
-    header: inTag !== null
-      ? { kind: inTag, name: /\bName\s*=\s*"([^"]*)"/.exec(tagText)?.[1] ?? "", tagBefore: tagText }
-      : null,
+    header:
+      inTag !== null
+        ? {
+            kind: inTag,
+            name: /\bName\s*=\s*"([^"]*)"/.exec(tagText)?.[1] ?? "",
+            tagBefore: tagText,
+          }
+        : null,
   };
 }
 
@@ -258,7 +269,10 @@ function tokenRange(model: monaco.editor.ITextModel, position: monaco.IPosition)
  * finished value replaces the value rather than appending to it. Null when the value side holds
  * no string at all, where the plain token range is right.
  */
-function valueStringRange(model: monaco.editor.ITextModel, position: monaco.IPosition): monaco.Range | null {
+function valueStringRange(
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+): monaco.Range | null {
   const line = model.getLineContent(position.lineNumber);
   const caret = position.column - 1;
 
@@ -311,7 +325,10 @@ function valueStringRange(model: monaco.editor.ITextModel, position: monaco.IPos
 
 function collectIdentifierSet(model: monaco.editor.ITextModel): Set<string> {
   const set = new Set<string>();
-  const matches = model.getValue().toLowerCase().match(/\b[a-z_]\w*\b/g);
+  const matches = model
+    .getValue()
+    .toLowerCase()
+    .match(/\b[a-z_]\w*\b/g);
   if (matches) {
     for (const word of matches) {
       set.add(word);
@@ -375,9 +392,9 @@ function readEnclosingTagRemainder(
 function spellColour(value: number): string {
   return (value & 0x80000000) !== 0
     ? `&H${(value >>> 0).toString(16).toUpperCase().padStart(8, "0")}&`
-    : `#${(value & 0xFF).toString(16).padStart(2, "0")}`
-      + `${((value >> 8) & 0xFF).toString(16).padStart(2, "0")}`
-      + `${((value >> 16) & 0xFF).toString(16).padStart(2, "0")}`;
+    : `#${(value & 0xff).toString(16).padStart(2, "0")}` +
+        `${((value >> 8) & 0xff).toString(16).padStart(2, "0")}` +
+        `${((value >> 16) & 0xff).toString(16).padStart(2, "0")}`;
 }
 
 function asNumber(value: string | null): number | null {
@@ -426,7 +443,9 @@ function documentationOf(property: FormMarkupProperty): string[] {
   }
 
   if (property.members && property.members.length > 0) {
-    lines.push(property.members.map((member) => `- \`${member.name}\` = ${member.value}`).join("\n"));
+    lines.push(
+      property.members.map((member) => `- \`${member.name}\` = ${member.value}`).join("\n"),
+    );
   } else if (property.colour) {
     lines.push("A colour: `#rrggbb`, or a system colour like `&H8000000F&`.");
   }
@@ -437,7 +456,8 @@ function documentationOf(property: FormMarkupProperty): string[] {
 /* -------------------------------------------------------------- completions */
 
 export function completionsAt(
-  model: monaco.editor.ITextModel, position: monaco.IPosition,
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
 ): monaco.languages.CompletionList {
   const spot = spotAt(model, position);
   const range = tokenRange(model, position);
@@ -602,7 +622,9 @@ function kindsUnder(owner: string): string[] {
 }
 
 function kindCompletion(
-  takenIdentifiers: ReadonlySet<string>, kind: string, range: monaco.Range,
+  takenIdentifiers: ReadonlySet<string>,
+  kind: string,
+  range: monaco.Range,
 ): monaco.languages.CompletionItem {
   const size = TOOLBOX.find((one) => one.kind === kind);
   const name = freeName(takenIdentifiers, kind);
@@ -612,8 +634,8 @@ function kindCompletion(
   // of its own; everything else arrives placed and sized at MSForms' own drop size, which is the
   // scaffolding half of this feature - an element a developer can apply without finishing it.
   const insertText = size
-    ? `<${kind} Name="\${1:${name}}" Caption="\${2:${name}}" Left="\${3:12}" Top="\${4:12}" `
-      + `Width="\${5:${size.width}}" Height="\${6:${size.height}}" />`
+    ? `<${kind} Name="\${1:${name}}" Caption="\${2:${name}}" Left="\${3:12}" Top="\${4:12}" ` +
+      `Width="\${5:${size.width}}" Height="\${6:${size.height}}" />`
     : `<${kind} Name="\${1:${name}}" Caption="\${2:${name}}" />`;
 
   // The coclass only where it is not simply `Forms.` plus this kind, for the hover's own reason:
@@ -648,7 +670,8 @@ const UNIVERSAL_ATTRIBUTES: Readonly<Record<string, string>> = {
 /* -------------------------------------------------------------- hover */
 
 export function hoverAt(
-  model: monaco.editor.ITextModel, position: monaco.IPosition,
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
 ): monaco.languages.Hover | null {
   const spot = spotAt(model, position);
   const range = tokenRange(model, position);
@@ -673,14 +696,21 @@ export function hoverAt(
     // hover for a control's own name, which is the one a developer points at most.
     if (property !== null) {
       if (spot.onValue) {
-        const member = property.members?.find((one) => one.name.toLowerCase() === token.toLowerCase());
+        const member = property.members?.find(
+          (one) => one.name.toLowerCase() === token.toLowerCase(),
+        );
         return member
           ? contents("```vba\n" + `${member.name} = ${member.value}` + "\n```", property.doc)
-          : contents("```vba\n" + signatureOf(spot.owner, property) + "\n```", ...documentationOf(property));
+          : contents(
+              "```vba\n" + signatureOf(spot.owner, property) + "\n```",
+              ...documentationOf(property),
+            );
       }
 
       return contents(
-        "```vba\n" + signatureOf(spot.owner, property) + "\n```", ...documentationOf(property));
+        "```vba\n" + signatureOf(spot.owner, property) + "\n```",
+        ...documentationOf(property),
+      );
     }
   }
 
@@ -692,20 +722,26 @@ export function hoverAt(
   // neither the kind nor the control's name, so it is looked up as a property of this element.
   // `spot.path` only fills once the caret is past the `=`, and the pointer over `MatchEntry` is
   // not - which is why this asks the vocabulary rather than the spot.
-  if (token.toLowerCase() !== spot.header.kind.toLowerCase()
-    && token.toLowerCase() !== spot.header.name.toLowerCase()) {
+  if (
+    token.toLowerCase() !== spot.header.kind.toLowerCase() &&
+    token.toLowerCase() !== spot.header.name.toLowerCase()
+  ) {
     const attribute = propertyNamed(spot.header.kind, token);
     if (attribute) {
       return contents(
         "```vba\n" + signatureOf(spot.header.kind, attribute) + "\n```",
-        ...documentationOf(attribute));
+        ...documentationOf(attribute),
+      );
     }
 
     // The universals carry no type library entry of their own, and saying nothing about `Left`
     // would leave the hole where the commonest attributes are.
     const said = UNIVERSAL_ATTRIBUTES[token.toLowerCase()];
     if (said !== undefined) {
-      return contents("```vba\n" + `${spot.header.name || spot.header.kind}.${token}` + "\n```", said);
+      return contents(
+        "```vba\n" + `${spot.header.name || spot.header.kind}.${token}` + "\n```",
+        said,
+      );
     }
   }
 
@@ -734,7 +770,8 @@ export function hoverAt(
     return contents(
       "```vba\n" + (known.kind === "Form" ? "MSForms.UserForm" : `MSForms.${known.kind}`) + "\n```",
       known.doc ?? null,
-      known.progId && !derivable ? `\`${known.progId}\`` : null);
+      known.progId && !derivable ? `\`${known.progId}\`` : null,
+    );
   }
 
   // THE NAME: the control declared the way VBA declares it, which is also what hovering the same
@@ -758,12 +795,16 @@ export function hoverAt(
  * brackets are the documented spelling of "optional" and stay in the labels, so the hint reads
  * as the grammar rather than as a demand. A Form has no position of its own. */
 const HEADER_PARAMETERS = [
-  'Name="..."', '[Caption="..."]', '[Left="0" Top="0"]', '[Width="60" Height="20"]',
+  'Name="..."',
+  '[Caption="..."]',
+  '[Left="0" Top="0"]',
+  '[Width="60" Height="20"]',
 ];
 const FORM_PARAMETERS = ['Name="..."', '[Caption="..."]', '[Width="240" Height="180"]'];
 
 export function headerHintAt(
-  model: monaco.editor.ITextModel, position: monaco.IPosition,
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
 ): monaco.languages.SignatureHelpResult | null {
   const spot = spotAt(model, position);
   if (spot.header === null) {
@@ -791,14 +832,16 @@ export function headerHintAt(
     value: {
       // No documentation line: the label IS the grammar, and a sentence under it explaining
       // that a Form line is a form line is the kind of filler a hint has no room for.
-      signatures: [{
-        label: parameters.join(" "),
-        parameters: parameters.map((parameter) => ({ label: parameter })),
-      }],
+      signatures: [
+        {
+          label: parameters.join(" "),
+          parameters: parameters.map((parameter) => ({ label: parameter })),
+        },
+      ],
       activeSignature: 0,
       activeParameter: active,
     },
-    dispose: () => { },
+    dispose: () => {},
   };
 }
 
@@ -823,30 +866,47 @@ export function registerMarkupLanguage(): void {
     // The toolbox kinds plus the two structural words; a type outside this list still reads
     // as an identifier, which is honest - the apply treats it as foreign too.
     controlKinds: [
-      "Form", "Label", "TextBox", "ComboBox", "ListBox", "CheckBox", "OptionButton",
-      "ToggleButton", "Frame", "CommandButton", "TabStrip", "Tab", "MultiPage", "Page",
-      "ScrollBar", "SpinButton", "Image",
+      "Form",
+      "Label",
+      "TextBox",
+      "ComboBox",
+      "ListBox",
+      "CheckBox",
+      "OptionButton",
+      "ToggleButton",
+      "Frame",
+      "CommandButton",
+      "TabStrip",
+      "Tab",
+      "MultiPage",
+      "Page",
+      "ScrollBar",
+      "SpinButton",
+      "Image",
     ],
     tokenizer: {
       root: [
         // A comment swallows everything to its close, across lines.
         // A constructor avoids the legacy HTML-comment token in third-party JS parsers.
-        [new RegExp('<!--'), "comment", "@comment"],
+        [new RegExp("<!--"), "comment", "@comment"],
         // An opening or closing tag hands the rest of the element to @tag, so an attribute list
         // that wraps across lines keeps painting as attributes rather than as loose words.
         // The `next` rides the LAST GROUP rather than sitting as a third element: with an array
         // action Monarch ignores a rule-level next, so @tag was never entered and every
         // attribute and string fell through to root uncoloured while the kind alone painted
         // (the owner, looking at the tab: "no colors").
-        [/(<\/?)([A-Za-z_][\w]*)/, [
-          "delimiter.angle",
-          {
-            cases: {
-              "@controlKinds": { token: "type", next: "@tag" },
-              "@default": { token: "identifier", next: "@tag" },
+        [
+          /(<\/?)([A-Za-z_][\w]*)/,
+          [
+            "delimiter.angle",
+            {
+              cases: {
+                "@controlKinds": { token: "type", next: "@tag" },
+                "@default": { token: "identifier", next: "@tag" },
+              },
             },
-          },
-        ]],
+          ],
+        ],
         [/[<>]/, "delimiter.angle"],
       ],
       comment: [
@@ -876,10 +936,13 @@ export function registerMarkupLanguage(): void {
   monaco.languages.setLanguageConfiguration(FORM_MARKUP_LANGUAGE, {
     // An unclosed container tag opens a level, the way the printer indents its children; a
     // self-closing one does not, which is why the rule looks for a `>` that no `/` precedes.
-    onEnterRules: [{
-      beforeText: /^\s*<(?:Frame|MultiPage|Page|TabStrip|Form)\b(?:[^>"\r\n]|"[^"\r\n]*")*(?<!\/)>\s*$/,
-      action: { indentAction: monaco.languages.IndentAction.Indent },
-    }],
+    onEnterRules: [
+      {
+        beforeText:
+          /^\s*<(?:Frame|MultiPage|Page|TabStrip|Form)\b(?:[^>"\r\n]|"[^"\r\n]*")*(?<!\/)>\s*$/,
+        action: { indentAction: monaco.languages.IndentAction.Indent },
+      },
+    ],
     brackets: [],
     autoClosingPairs: [{ open: '"', close: '"' }],
     comments: { blockComment: ["<!--", "-->"] },

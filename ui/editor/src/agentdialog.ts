@@ -90,37 +90,37 @@ export function instructionsFor(state: ApiState): string {
   const isExcel = !state.host || state.host.toLowerCase() === "excel";
   const pqJobLines = isExcel
     ? [
-      "  Power Query        powerquery: list, get, preview (loaded sheet/model or live Mashup with",
-      "                     step= / drillPath= / draft body), create, update (rename +",
-      "                     rewriteReferences=1), delete, open/close (code tab or modal=1), load",
-      "                     (worksheet, dataModel, worksheetAndModel, connectionOnly), refresh,",
-      "                     refreshAll, fastCombine, analyze, outline, lineage, references, format,",
-      "                     catalog (Excel M standard library)",
-    ]
+        "  Power Query        powerquery: list, get, preview (loaded sheet/model or live Mashup with",
+        "                     step= / drillPath= / draft body), create, update (rename +",
+        "                     rewriteReferences=1), delete, open/close (code tab or modal=1), load",
+        "                     (worksheet, dataModel, worksheetAndModel, connectionOnly), refresh,",
+        "                     refreshAll, fastCombine, analyze, outline, lineage, references, format,",
+        "                     catalog (Excel M standard library)",
+      ]
     : [];
   const pqBehaviorLines = isExcel
     ? [
-      "- Power Query M is case-sensitive. Inspect queries and load targets with `GET powerquery`",
-      "  or `GET powerquery?action=get&name=<query>` before editing, and look up Excel M library",
-      "  signatures and enum constants with `GET powerquery?action=catalog&name=Table.Join` (or",
-      "  `namespace=Table`, `search=join`) instead of guessing.",
-      "- Preview real query output with `GET powerquery?action=preview&name=<query>&maxRows=50`",
-      "  (instant read for worksheet/Data Model queries, or live Mashup evaluation with `mode=live`,",
-      "  `step=<letStep>` for intermediate steps, `drillPath=` for nested tables/records/lists, or",
-      "  a POST raw M draft body without modifying the saved query).",
-      "- Validate M before or after writing with `POST powerquery?action=analyze` (raw M body) or",
-      "  `GET powerquery?action=analyze&name=<query>`, and format with",
-      "  `POST powerquery?action=format&name=<query>&apply=1`. Both `create` and `update` accept",
-      "  either a raw M formula body (with `name=` in the query string) or JSON.",
-      "- Rename queries safely with `POST powerquery?action=update&name=<old>&newName=<new>` plus",
-      "  `&rewriteReferences=1` so downstream queries are updated automatically; inspect dependencies",
-      "  with `GET powerquery?action=lineage` or `GET powerquery?action=references&name=<query>`.",
-      "- Load a query to a sheet table (`POST powerquery?action=load&name=<q>&target=worksheet`",
-      "  `&sheet=Out&cell=A1`), the Data Model (`target=dataModel`), both (`worksheetAndModel`), or",
-      "  back to connection-only (`target=connectionOnly`). `refresh` and `refreshAll` run live",
-      "  queries and may wait on external sources or credential dialogs; `command?name=save` saves",
-      "  the workbook.",
-    ]
+        "- Power Query M is case-sensitive. Inspect queries and load targets with `GET powerquery`",
+        "  or `GET powerquery?action=get&name=<query>` before editing, and look up Excel M library",
+        "  signatures and enum constants with `GET powerquery?action=catalog&name=Table.Join` (or",
+        "  `namespace=Table`, `search=join`) instead of guessing.",
+        "- Preview real query output with `GET powerquery?action=preview&name=<query>&maxRows=50`",
+        "  (instant read for worksheet/Data Model queries, or live Mashup evaluation with `mode=live`,",
+        "  `step=<letStep>` for intermediate steps, `drillPath=` for nested tables/records/lists, or",
+        "  a POST raw M draft body without modifying the saved query).",
+        "- Validate M before or after writing with `POST powerquery?action=analyze` (raw M body) or",
+        "  `GET powerquery?action=analyze&name=<query>`, and format with",
+        "  `POST powerquery?action=format&name=<query>&apply=1`. Both `create` and `update` accept",
+        "  either a raw M formula body (with `name=` in the query string) or JSON.",
+        "- Rename queries safely with `POST powerquery?action=update&name=<old>&newName=<new>` plus",
+        "  `&rewriteReferences=1` so downstream queries are updated automatically; inspect dependencies",
+        "  with `GET powerquery?action=lineage` or `GET powerquery?action=references&name=<query>`.",
+        "- Load a query to a sheet table (`POST powerquery?action=load&name=<q>&target=worksheet`",
+        "  `&sheet=Out&cell=A1`), the Data Model (`target=dataModel`), both (`worksheetAndModel`), or",
+        "  back to connection-only (`target=connectionOnly`). `refresh` and `refreshAll` run live",
+        "  queries and may wait on external sources or credential dialogs; `command?name=save` saves",
+        "  the workbook.",
+      ]
     : [];
   return [
     `xlide is running inside ${state.host || "Office"} and has opened a local api for you.`,
@@ -169,7 +169,7 @@ export function instructionsFor(state: ApiState): string {
     ...pqBehaviorLines,
     "- The project itself is a line away. `POST immediate?text=?ActiveSheet.Name` evaluates a",
     "  line in the Immediate window against the live project; a statement there, such as",
-    "  `Range(\"A1\").Value = 1`, takes effect at once and Excel's own undo does not cover it.",
+    '  `Range("A1").Value = 1`, takes effect at once and Excel\'s own undo does not cover it.',
     "  For more than a line, write a Sub, aim `caret` at it and `command?name=run`.",
     "  `model?type=Worksheet` says what the host's object model has. Nothing here saves the",
     "  project; `command?name=save` does.",
@@ -317,17 +317,19 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
     lit.className = state.on ? "agent-lit-on" : "agent-lit-off";
 
     consequence.textContent = state.on
-      ? "A program on this machine that has your token can read, write and run code in the open"
-        + " projects, exactly as this editor can. It stays on until you turn it off, including"
-        + " after a restart."
-      : "Off, nothing outside this editor can reach your projects. Turning it on opens a door on"
-        + " this machine only - no network - and writes a token to a file under your profile."
-        + " Anything running as you can read that file.";
+      ? "A program on this machine that has your token can read, write and run code in the open" +
+        " projects, exactly as this editor can. It stays on until you turn it off, including" +
+        " after a restart."
+      : "Off, nothing outside this editor can reach your projects. Turning it on opens a door on" +
+        " this machine only - no network - and writes a token to a file under your profile." +
+        " Anything running as you can read that file.";
 
     const script = instructionsFor(state);
-    text.value = script || (state.error
-      ? `The agent settings could not be read: ${state.error}`
-      : "Turn the switch on to get the text to give your agent.");
+    text.value =
+      script ||
+      (state.error
+        ? `The agent settings could not be read: ${state.error}`
+        : "Turn the switch on to get the text to give your agent.");
     text.disabled = !state.on;
     copy.disabled = !state.on || busy;
     paste.classList.toggle("agent-paste-shut", !state.on);
@@ -352,12 +354,11 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       state = { ...state, error: "No response." };
     } finally {
       busy = false;
-      if (!card.isConnected) {
-        return;
-      }
-      draw();
-      if (!card.contains(document.activeElement)) {
-        toggle.focus();
+      if (card.isConnected) {
+        draw();
+        if (!card.contains(document.activeElement)) {
+          toggle.focus();
+        }
       }
     }
   };
@@ -372,7 +373,7 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       return;
     }
 
-    let done = false;
+    let done: boolean;
     try {
       await navigator.clipboard.writeText(script);
       done = true;

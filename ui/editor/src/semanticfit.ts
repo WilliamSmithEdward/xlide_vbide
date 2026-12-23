@@ -48,7 +48,11 @@ export interface FitToken {
  * analysis - so reading twenty-odd of them answers the same question as reading sixty thousand.
  * `every` here would turn a colouring pass on a large module into a second walk of it.
  */
-export function tokensFitTheText(text: FitText, tokens: readonly FitToken[], samples = 24): boolean {
+export function tokensFitTheText(
+  text: FitText,
+  tokens: readonly FitToken[],
+  samples = 24,
+): boolean {
   if (tokens.length === 0) {
     return true;
   }
@@ -74,15 +78,23 @@ export function tokensFitTheText(text: FitText, tokens: readonly FitToken[], sam
     // a space or the end of the line is exactly what a well-placed token looks like.
     const insideStart = line[start.column - 1];
     const beforeStart = line[start.column - 2];
-    if (insideStart !== undefined && beforeStart !== undefined
-      && WORD.test(insideStart) && WORD.test(beforeStart)) {
+    if (
+      insideStart !== undefined &&
+      beforeStart !== undefined &&
+      WORD.test(insideStart) &&
+      WORD.test(beforeStart)
+    ) {
       return false;
     }
 
     const insideEnd = line[end.column - 2];
     const afterEnd = line[end.column - 1];
-    if (insideEnd !== undefined && afterEnd !== undefined
-      && WORD.test(insideEnd) && WORD.test(afterEnd)) {
+    if (
+      insideEnd !== undefined &&
+      afterEnd !== undefined &&
+      WORD.test(insideEnd) &&
+      WORD.test(afterEnd)
+    ) {
       return false;
     }
   }

@@ -22,8 +22,13 @@ export type ThemeSetting = string;
 
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
-  return value === "system" || value === "light" || value === "dark" || value === CONTRAST_SYSTEM
-    || (typeof value === "string" && (paletteById(value) !== null || isCustomThemeSetting(value)));
+  return (
+    value === "system" ||
+    value === "light" ||
+    value === "dark" ||
+    value === CONTRAST_SYSTEM ||
+    (typeof value === "string" && (paletteById(value) !== null || isCustomThemeSetting(value)))
+  );
 }
 
 export interface EditorSettings {
@@ -140,7 +145,18 @@ export function normalizeEditorFontFamily(value: unknown): string {
   let cleaned = "";
   for (const ch of value) {
     const code = ch.charCodeAt(0);
-    if (code < 0x20 || code === 0x7f || ch === '"' || ch === "'" || ch === ";" || ch === "{" || ch === "}" || ch === "\\" || ch === "<" || ch === ">") {
+    if (
+      code < 0x20 ||
+      code === 0x7f ||
+      ch === '"' ||
+      ch === "'" ||
+      ch === ";" ||
+      ch === "{" ||
+      ch === "}" ||
+      ch === "\\" ||
+      ch === "<" ||
+      ch === ">"
+    ) {
       continue;
     }
     cleaned += ch;
@@ -175,6 +191,7 @@ export function normalizePinnedCommands(value: unknown): string[] {
       continue;
     }
     const id = entry.trim();
+    // eslint-disable-next-line no-control-regex
     if (id.length === 0 || id.length > 96 || /[\s\x00-\x1f\x7f]/.test(id) || seen.has(id)) {
       continue;
     }
@@ -196,13 +213,18 @@ export function normalizeKeybindings(value: unknown): Record<string, string> {
   let count = 0;
   for (const [rawKey, rawVal] of Object.entries(value as Record<string, unknown>)) {
     const id = rawKey.trim();
+    // eslint-disable-next-line no-control-regex
     if (id.length === 0 || id.length > 96 || /[\s\x00-\x1f\x7f]/.test(id)) {
       continue;
     }
     if (typeof rawVal !== "string") {
       continue;
     }
-    const cleaned = rawVal.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 48);
+    const cleaned = rawVal
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\x00-\x1f\x7f]/g, "")
+      .trim()
+      .slice(0, 48);
     result[id] = cleaned;
     count += 1;
     if (count >= MAX_KEYBINDINGS) {
@@ -235,7 +257,8 @@ const EDITOR_FONT_PIXELS_AT_100 = 13;
  * own zoom puts it: 13 pixels at 100% whatever the interface text size is.
  */
 export function editorFontPixels(settings: EditorSettings): number {
-  const pixels = EDITOR_FONT_PIXELS_AT_100 * drawnEditorZoom(settings) / 100 / interfaceScale(settings);
+  const pixels =
+    (EDITOR_FONT_PIXELS_AT_100 * drawnEditorZoom(settings)) / 100 / interfaceScale(settings);
   return Math.round(pixels * 1000) / 1000;
 }
 
@@ -249,8 +272,12 @@ const EDITOR_FONT_PIXELS_FLOOR = 6;
  * same while the status bar went on counting down.
  */
 export function lowestDrawnZoom(settings: EditorSettings): number {
-  return Math.max(MIN_EDITOR_ZOOM,
-    Math.ceil(EDITOR_FONT_PIXELS_FLOOR * 100 * interfaceScale(settings) / EDITOR_FONT_PIXELS_AT_100));
+  return Math.max(
+    MIN_EDITOR_ZOOM,
+    Math.ceil(
+      (EDITOR_FONT_PIXELS_FLOOR * 100 * interfaceScale(settings)) / EDITOR_FONT_PIXELS_AT_100,
+    ),
+  );
 }
 
 /**
@@ -333,23 +360,28 @@ export function applySettings(next: IncomingSettings): void {
     insertOptionExplicit: next.insertOptionExplicit !== false,
     treeFollowsEditor: next.treeFollowsEditor !== false,
     explorerView: next.explorerView === "folders" ? "folders" : "tree",
-    explorerSort: next.explorerSort === "name" ? "name"
-      : next.explorerSort === "kind" ? "kind"
-        : next.explorerSort === "visibility" ? "visibility"
-          : "code",
+    explorerSort:
+      next.explorerSort === "name"
+        ? "name"
+        : next.explorerSort === "kind"
+          ? "kind"
+          : next.explorerSort === "visibility"
+            ? "visibility"
+            : "code",
     outlineAutoExpand: next.outlineAutoExpand !== false,
     applyAttributesOnSave: next.applyAttributesOnSave !== false,
     formatIndentSize: Math.min(8, Math.max(1, Math.round(next.formatIndentSize ?? 4) || 4)),
     syncEngine: next.syncEngine === "builtIn" ? "builtIn" : "xlide",
-    designerSnap: next.designerSnap === "objects" ? "objects"
-      : next.designerSnap === "off" ? "off" : "grid",
+    designerSnap:
+      next.designerSnap === "objects" ? "objects" : next.designerSnap === "off" ? "off" : "grid",
     designerGridSize: Math.min(24, Math.max(2, Math.round(next.designerGridSize ?? 6) || 6)),
     theme: isThemeSetting(next.theme) ? next.theme : "system",
     codeLens: next.codeLens !== false,
     vimMode: next.vimMode === true,
-    editorFontFamily: next.editorFontFamily !== undefined
-      ? normalizeEditorFontFamily(next.editorFontFamily)
-      : current.editorFontFamily,
+    editorFontFamily:
+      next.editorFontFamily !== undefined
+        ? normalizeEditorFontFamily(next.editorFontFamily)
+        : current.editorFontFamily,
     installedMonospaceFonts: Array.isArray(next.installedMonospaceFonts)
       ? (() => {
           const seen = new Set<string>();
@@ -369,10 +401,20 @@ export function applySettings(next: IncomingSettings): void {
           return result;
         })()
       : current.installedMonospaceFonts,
-    editorZoom: Math.min(MAX_EDITOR_ZOOM, Math.max(MIN_EDITOR_ZOOM,
-      Math.round(next.editorZoom ?? DEFAULT_EDITOR_ZOOM) || DEFAULT_EDITOR_ZOOM)),
-    uiFontSize: Math.min(MAX_UI_FONT_SIZE, Math.max(MIN_UI_FONT_SIZE,
-      Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE)),
+    editorZoom: Math.min(
+      MAX_EDITOR_ZOOM,
+      Math.max(
+        MIN_EDITOR_ZOOM,
+        Math.round(next.editorZoom ?? DEFAULT_EDITOR_ZOOM) || DEFAULT_EDITOR_ZOOM,
+      ),
+    ),
+    uiFontSize: Math.min(
+      MAX_UI_FONT_SIZE,
+      Math.max(
+        MIN_UI_FONT_SIZE,
+        Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE,
+      ),
+    ),
     updateCheckOnStart: next.updateCheckOnStart !== false,
     minimap: next.minimap !== false,
     ignoredProjects: Array.isArray(next.ignoredProjects)
@@ -382,51 +424,66 @@ export function applySettings(next: IncomingSettings): void {
       : [],
     language: normalizeConfiguredLanguage(next.language),
     languageWelcomeDismissed: next.languageWelcomeDismissed === true,
-    detectedLanguage: typeof next.detectedLanguage === "string" && next.detectedLanguage.trim().length > 0
-      ? next.detectedLanguage.trim()
-      : current.detectedLanguage || "en-US",
-    suppressLanguageWelcome: typeof next.suppressLanguageWelcome === "boolean"
-      ? next.suppressLanguageWelcome
-      : current.suppressLanguageWelcome,
-    toolbarPinnedCommands: next.toolbarPinnedCommands !== undefined
-      ? normalizePinnedCommands(next.toolbarPinnedCommands)
-      : current.toolbarPinnedCommands,
-    editorKeybindings: next.editorKeybindings !== undefined
-      ? normalizeKeybindings(next.editorKeybindings)
-      : current.editorKeybindings,
-    indentGuideStyle: next.indentGuideStyle === "dashed"
-      ? "dashed"
-      : next.indentGuideStyle === "dotted"
-        ? "dotted"
-        : next.indentGuideStyle === "off"
-          ? "off"
-          : next.indentGuideStyle !== undefined
-            ? "solid"
-            : current.indentGuideStyle,
-    explorerHideProblemBadges: next.explorerHideProblemBadges !== undefined
-      ? next.explorerHideProblemBadges === true
-      : current.explorerHideProblemBadges,
-    editorHideTabProblemBadges: next.editorHideTabProblemBadges !== undefined
-      ? next.editorHideTabProblemBadges === true
-      : current.editorHideTabProblemBadges,
-    explorerPinPersonalToBottom: next.explorerPinPersonalToBottom !== undefined
-      ? next.explorerPinPersonalToBottom !== false
-      : current.explorerPinPersonalToBottom,
-    immediateFreeEditMode: next.immediateFreeEditMode !== undefined
-      ? next.immediateFreeEditMode === true
-      : current.immediateFreeEditMode,
-    smartEnterOmitNextVariable: next.smartEnterOmitNextVariable !== undefined
-      ? next.smartEnterOmitNextVariable === true
-      : current.smartEnterOmitNextVariable,
-    smartEnterAutoOnErrorGoto0: next.smartEnterAutoOnErrorGoto0 !== undefined
-      ? next.smartEnterAutoOnErrorGoto0 === true
-      : current.smartEnterAutoOnErrorGoto0,
-    autoAlignAsKeywords: next.autoAlignAsKeywords !== undefined
-      ? next.autoAlignAsKeywords === true
-      : current.autoAlignAsKeywords,
-    customThemes: next.customThemes !== undefined && typeof next.customThemes === "object" && next.customThemes !== null
-      ? { ...next.customThemes }
-      : current.customThemes,
+    detectedLanguage:
+      typeof next.detectedLanguage === "string" && next.detectedLanguage.trim().length > 0
+        ? next.detectedLanguage.trim()
+        : current.detectedLanguage || "en-US",
+    suppressLanguageWelcome:
+      typeof next.suppressLanguageWelcome === "boolean"
+        ? next.suppressLanguageWelcome
+        : current.suppressLanguageWelcome,
+    toolbarPinnedCommands:
+      next.toolbarPinnedCommands !== undefined
+        ? normalizePinnedCommands(next.toolbarPinnedCommands)
+        : current.toolbarPinnedCommands,
+    editorKeybindings:
+      next.editorKeybindings !== undefined
+        ? normalizeKeybindings(next.editorKeybindings)
+        : current.editorKeybindings,
+    indentGuideStyle:
+      next.indentGuideStyle === "dashed"
+        ? "dashed"
+        : next.indentGuideStyle === "dotted"
+          ? "dotted"
+          : next.indentGuideStyle === "off"
+            ? "off"
+            : next.indentGuideStyle !== undefined
+              ? "solid"
+              : current.indentGuideStyle,
+    explorerHideProblemBadges:
+      next.explorerHideProblemBadges !== undefined
+        ? next.explorerHideProblemBadges === true
+        : current.explorerHideProblemBadges,
+    editorHideTabProblemBadges:
+      next.editorHideTabProblemBadges !== undefined
+        ? next.editorHideTabProblemBadges === true
+        : current.editorHideTabProblemBadges,
+    explorerPinPersonalToBottom:
+      next.explorerPinPersonalToBottom !== undefined
+        ? next.explorerPinPersonalToBottom !== false
+        : current.explorerPinPersonalToBottom,
+    immediateFreeEditMode:
+      next.immediateFreeEditMode !== undefined
+        ? next.immediateFreeEditMode === true
+        : current.immediateFreeEditMode,
+    smartEnterOmitNextVariable:
+      next.smartEnterOmitNextVariable !== undefined
+        ? next.smartEnterOmitNextVariable === true
+        : current.smartEnterOmitNextVariable,
+    smartEnterAutoOnErrorGoto0:
+      next.smartEnterAutoOnErrorGoto0 !== undefined
+        ? next.smartEnterAutoOnErrorGoto0 === true
+        : current.smartEnterAutoOnErrorGoto0,
+    autoAlignAsKeywords:
+      next.autoAlignAsKeywords !== undefined
+        ? next.autoAlignAsKeywords === true
+        : current.autoAlignAsKeywords,
+    customThemes:
+      next.customThemes !== undefined &&
+      typeof next.customThemes === "object" &&
+      next.customThemes !== null
+        ? { ...next.customThemes }
+        : current.customThemes,
   };
 
   for (const listener of listeners) {

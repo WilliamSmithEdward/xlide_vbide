@@ -13,14 +13,77 @@ export const VBA_LANGUAGE_ID = "vba";
  * formatter uses it as well as the tokenizer.
  */
 export const CANONICAL_KEYWORDS: readonly string[] = [
-  "Sub", "Function", "End", "If", "Then", "Else", "ElseIf", "For", "Next", "Do", "Loop",
-  "While", "Wend", "Select", "Case", "Dim", "Set", "Let", "Const", "Public", "Private",
-  "Friend", "Static", "Option", "Explicit", "On", "Error", "Resume", "GoTo", "With",
-  "Property", "Get", "Class", "Type", "Enum", "Event", "Declare", "PtrSafe", "ByVal", "ByRef",
-  "Optional", "ParamArray", "As", "New", "Nothing", "True", "False", "Null", "Empty",
-  "And", "Or", "Not", "Xor", "Mod", "Is", "Like", "To", "Step", "Each", "In", "Exit",
-  "Call", "RaiseEvent", "Implements", "WithEvents", "Preserve", "ReDim", "Erase", "Stop",
-  "Debug", "Me",
+  "Sub",
+  "Function",
+  "End",
+  "If",
+  "Then",
+  "Else",
+  "ElseIf",
+  "For",
+  "Next",
+  "Do",
+  "Loop",
+  "While",
+  "Wend",
+  "Select",
+  "Case",
+  "Dim",
+  "Set",
+  "Let",
+  "Const",
+  "Public",
+  "Private",
+  "Friend",
+  "Static",
+  "Option",
+  "Explicit",
+  "On",
+  "Error",
+  "Resume",
+  "GoTo",
+  "With",
+  "Property",
+  "Get",
+  "Class",
+  "Type",
+  "Enum",
+  "Event",
+  "Declare",
+  "PtrSafe",
+  "ByVal",
+  "ByRef",
+  "Optional",
+  "ParamArray",
+  "As",
+  "New",
+  "Nothing",
+  "True",
+  "False",
+  "Null",
+  "Empty",
+  "And",
+  "Or",
+  "Not",
+  "Xor",
+  "Mod",
+  "Is",
+  "Like",
+  "To",
+  "Step",
+  "Each",
+  "In",
+  "Exit",
+  "Call",
+  "RaiseEvent",
+  "Implements",
+  "WithEvents",
+  "Preserve",
+  "ReDim",
+  "Erase",
+  "Stop",
+  "Debug",
+  "Me",
 ];
 
 // The classification below is the companion editor's TextMate grammar, re-expressed as a
@@ -63,32 +126,132 @@ const BUILTIN_METHODS: string[] = ["Print", "Assert", "Raise", "Clear"];
  */
 const TOKEN_KEYWORDS: string[] = [
   ...CANONICAL_KEYWORDS.filter((word) => !BUILTIN_OBJECTS.includes(word)),
-  "Eqv", "Imp", "TypeOf", "AddressOf", "Lib", "Alias", "Spc", "Any", "Shared",
-  "Base", "Compare", "Attribute", "Write", "Seek", "Lock", "Unlock", "Put", "Open", "Close",
-  "Input", "Print", "LSet", "RSet", "GoSub", "Return",
-  "DefBool", "DefByte", "DefCur", "DefDate", "DefDbl", "DefDec", "DefInt", "DefLng",
-  "DefLngLng", "DefLngPtr", "DefObj", "DefSng", "DefStr", "DefVar",
+  "Eqv",
+  "Imp",
+  "TypeOf",
+  "AddressOf",
+  "Lib",
+  "Alias",
+  "Spc",
+  "Any",
+  "Shared",
+  "Base",
+  "Compare",
+  "Attribute",
+  "Write",
+  "Seek",
+  "Lock",
+  "Unlock",
+  "Put",
+  "Open",
+  "Close",
+  "Input",
+  "Print",
+  "LSet",
+  "RSet",
+  "GoSub",
+  "Return",
+  "DefBool",
+  "DefByte",
+  "DefCur",
+  "DefDate",
+  "DefDbl",
+  "DefDec",
+  "DefInt",
+  "DefLng",
+  "DefLngLng",
+  "DefLngPtr",
+  "DefObj",
+  "DefSng",
+  "DefStr",
+  "DefVar",
 ];
 
 /** The built-in type names, painted as types wherever they appear. */
 const BUILTIN_TYPES: string[] = [
-  "Boolean", "Byte", "Integer", "Long", "LongLong", "LongPtr", "Single", "Double",
-  "Currency", "Date", "String", "Variant", "Object",
+  "Boolean",
+  "Byte",
+  "Integer",
+  "Long",
+  "LongLong",
+  "LongPtr",
+  "Single",
+  "Double",
+  "Currency",
+  "Date",
+  "String",
+  "Variant",
+  "Object",
 ];
 
 /** Literal values and intrinsic constants, painted as constants. */
 const LANGUAGE_CONSTANTS: string[] = [
-  "True", "False", "Nothing", "Null", "Empty",
-  "vbCrLf", "vbCr", "vbLf", "vbNewLine", "vbTab", "vbNullString", "vbNullChar", "vbBack",
-  "vbFormFeed", "vbVerticalTab", "vbBlack", "vbRed", "vbGreen", "vbYellow", "vbBlue",
-  "vbMagenta", "vbCyan", "vbWhite", "vbOKOnly", "vbOKCancel", "vbAbortRetryIgnore",
-  "vbYesNoCancel", "vbYesNo", "vbRetryCancel", "vbCritical", "vbQuestion", "vbExclamation",
-  "vbInformation", "vbDefaultButton1", "vbDefaultButton2", "vbDefaultButton3",
-  "vbApplicationModal", "vbSystemModal", "vbOK", "vbCancel", "vbAbort", "vbRetry", "vbIgnore",
-  "vbYes", "vbNo", "vbString", "vbBinaryCompare", "vbTextCompare",
-  "xlUp", "xlDown", "xlToLeft", "xlToRight", "xlValues", "xlFormulas", "xlComments",
-  "xlWhole", "xlPart", "xlByRows", "xlByColumns", "xlNext", "xlPrevious",
-  "xlCellTypeLastCell", "xlCellTypeBlanks", "xlShiftUp", "xlShiftToLeft", "xlShiftDown",
+  "True",
+  "False",
+  "Nothing",
+  "Null",
+  "Empty",
+  "vbCrLf",
+  "vbCr",
+  "vbLf",
+  "vbNewLine",
+  "vbTab",
+  "vbNullString",
+  "vbNullChar",
+  "vbBack",
+  "vbFormFeed",
+  "vbVerticalTab",
+  "vbBlack",
+  "vbRed",
+  "vbGreen",
+  "vbYellow",
+  "vbBlue",
+  "vbMagenta",
+  "vbCyan",
+  "vbWhite",
+  "vbOKOnly",
+  "vbOKCancel",
+  "vbAbortRetryIgnore",
+  "vbYesNoCancel",
+  "vbYesNo",
+  "vbRetryCancel",
+  "vbCritical",
+  "vbQuestion",
+  "vbExclamation",
+  "vbInformation",
+  "vbDefaultButton1",
+  "vbDefaultButton2",
+  "vbDefaultButton3",
+  "vbApplicationModal",
+  "vbSystemModal",
+  "vbOK",
+  "vbCancel",
+  "vbAbort",
+  "vbRetry",
+  "vbIgnore",
+  "vbYes",
+  "vbNo",
+  "vbString",
+  "vbBinaryCompare",
+  "vbTextCompare",
+  "xlUp",
+  "xlDown",
+  "xlToLeft",
+  "xlToRight",
+  "xlValues",
+  "xlFormulas",
+  "xlComments",
+  "xlWhole",
+  "xlPart",
+  "xlByRows",
+  "xlByColumns",
+  "xlNext",
+  "xlPrevious",
+  "xlCellTypeLastCell",
+  "xlCellTypeBlanks",
+  "xlShiftUp",
+  "xlShiftToLeft",
+  "xlShiftDown",
   "xlShiftToRight",
 ];
 
@@ -97,21 +260,147 @@ const LANGUAGE_VALUES: string[] = ["Me"];
 
 /** The VBA standard library's functions, painted as calls wherever they appear. */
 const BUILTIN_FUNCTIONS: string[] = [
-  "Abs", "Array", "Asc", "AscB", "AscW", "Atn", "CBool", "CByte", "CCur", "CDate", "CDbl",
-  "CDec", "Choose", "Chr", "ChrB", "ChrW", "CInt", "CLng", "CLngLng", "CLngPtr", "Cos",
-  "CreateObject", "CSng", "CStr", "CurDir", "CVar", "CVErr", "DateAdd", "DateDiff", "DatePart",
-  "DateSerial", "DateValue", "Day", "DDB", "Dir", "DoEvents", "Environ", "EOF", "Err", "Exp",
-  "FileAttr", "FileCopy", "FileDateTime", "FileLen", "Filter", "Fix", "Format",
-  "FormatCurrency", "FormatDateTime", "FormatNumber", "FormatPercent", "FreeFile", "FV",
-  "GetAttr", "GetObject", "GetSetting", "Hex", "Hour", "IIf", "IMEStatus", "InputBox", "InStr",
-  "InStrB", "InStrRev", "Int", "IPmt", "IRR", "IsArray", "IsDate", "IsEmpty", "IsError",
-  "IsMissing", "IsNull", "IsNumeric", "IsObject", "Join", "LBound", "LCase", "Left", "LeftB",
-  "Len", "LenB", "Loc", "LOF", "Log", "LTrim", "Mid", "MidB", "Minute", "MIRR", "Month",
-  "MonthName", "MsgBox", "Now", "NPer", "NPV", "Oct", "Partition", "Pmt", "PPmt", "PSet", "PV",
-  "QBColor", "Randomize", "Rate", "Replace", "RGB", "Right", "RightB", "Rnd", "Round", "RTrim",
-  "Scale", "Second", "Sgn", "Shell", "Sin", "SLN", "Space", "Split", "Sqr", "Str", "StrComp",
-  "StrConv", "StrReverse", "Switch", "SYD", "Tan", "Time", "Timer", "TimeSerial", "TimeValue",
-  "Trim", "TypeName", "UBound", "UCase", "Val", "VarType", "Weekday", "WeekdayName", "Year",
+  "Abs",
+  "Array",
+  "Asc",
+  "AscB",
+  "AscW",
+  "Atn",
+  "CBool",
+  "CByte",
+  "CCur",
+  "CDate",
+  "CDbl",
+  "CDec",
+  "Choose",
+  "Chr",
+  "ChrB",
+  "ChrW",
+  "CInt",
+  "CLng",
+  "CLngLng",
+  "CLngPtr",
+  "Cos",
+  "CreateObject",
+  "CSng",
+  "CStr",
+  "CurDir",
+  "CVar",
+  "CVErr",
+  "DateAdd",
+  "DateDiff",
+  "DatePart",
+  "DateSerial",
+  "DateValue",
+  "Day",
+  "DDB",
+  "Dir",
+  "DoEvents",
+  "Environ",
+  "EOF",
+  "Err",
+  "Exp",
+  "FileAttr",
+  "FileCopy",
+  "FileDateTime",
+  "FileLen",
+  "Filter",
+  "Fix",
+  "Format",
+  "FormatCurrency",
+  "FormatDateTime",
+  "FormatNumber",
+  "FormatPercent",
+  "FreeFile",
+  "FV",
+  "GetAttr",
+  "GetObject",
+  "GetSetting",
+  "Hex",
+  "Hour",
+  "IIf",
+  "IMEStatus",
+  "InputBox",
+  "InStr",
+  "InStrB",
+  "InStrRev",
+  "Int",
+  "IPmt",
+  "IRR",
+  "IsArray",
+  "IsDate",
+  "IsEmpty",
+  "IsError",
+  "IsMissing",
+  "IsNull",
+  "IsNumeric",
+  "IsObject",
+  "Join",
+  "LBound",
+  "LCase",
+  "Left",
+  "LeftB",
+  "Len",
+  "LenB",
+  "Loc",
+  "LOF",
+  "Log",
+  "LTrim",
+  "Mid",
+  "MidB",
+  "Minute",
+  "MIRR",
+  "Month",
+  "MonthName",
+  "MsgBox",
+  "Now",
+  "NPer",
+  "NPV",
+  "Oct",
+  "Partition",
+  "Pmt",
+  "PPmt",
+  "PSet",
+  "PV",
+  "QBColor",
+  "Randomize",
+  "Rate",
+  "Replace",
+  "RGB",
+  "Right",
+  "RightB",
+  "Rnd",
+  "Round",
+  "RTrim",
+  "Scale",
+  "Second",
+  "Sgn",
+  "Shell",
+  "Sin",
+  "SLN",
+  "Space",
+  "Split",
+  "Sqr",
+  "Str",
+  "StrComp",
+  "StrConv",
+  "StrReverse",
+  "Switch",
+  "SYD",
+  "Tan",
+  "Time",
+  "Timer",
+  "TimeSerial",
+  "TimeValue",
+  "Trim",
+  "TypeName",
+  "UBound",
+  "UCase",
+  "Val",
+  "VarType",
+  "Weekday",
+  "WeekdayName",
+  "Year",
 ];
 
 /**
@@ -128,228 +417,288 @@ export function buildVbaMonarch(
   projectProcedures: readonly string[],
 ): monaco.languages.IMonarchLanguage {
   return {
-  ignoreCase: true,
+    ignoreCase: true,
 
-  /*
-   * COMPILES EVERY RULE BELOW WITH THE `u` FLAG, which is what makes \p{L} mean a letter rather
-   * than a literal 'p{L}'. Monarch reads this: `flags = (ignoreCase ? 'i' : '') + (unicode ? 'u' : '')`.
-   *
-   * Without it every declaration rule stopped at the first accented letter, so a name was painted
-   * in two pieces: measured 2026-08-09, `RécordAccent` rendered teal as far as the accent and then
-   * light blue, and `CalculérName` yellow then light blue, while their ASCII neighbours were one
-   * colour throughout.
-   */
-  unicode: true,
+    /*
+     * COMPILES EVERY RULE BELOW WITH THE `u` FLAG, which is what makes \p{L} mean a letter rather
+     * than a literal 'p{L}'. Monarch reads this: `flags = (ignoreCase ? 'i' : '') + (unicode ? 'u' : '')`.
+     *
+     * Without it every declaration rule stopped at the first accented letter, so a name was painted
+     * in two pieces: measured 2026-08-09, `RécordAccent` rendered teal as far as the accent and then
+     * light blue, and `CalculérName` yellow then light blue, while their ASCII neighbours were one
+     * colour throughout.
+     */
+    unicode: true,
 
-  /**
-   * A VBA identifier, for the rules below to share rather than spell out a dozen times. Monarch
-   * inlines an `@name` reference into the rule's own regex, so this is the same pattern the
-   * analyzer uses, in the same places the ASCII one used to be.
-   */
-  // The `u` here is for the TYPE CHECKER, which reads the literal as written. Monarch takes
-  // `.source` and recompiles with its own flags (monarchCompile.js:83), so the flag on the
-  // literal never reaches the tokenizer; `unicode: true` above is what actually sets it.
-  identifier: /[\p{L}_][\p{L}\p{M}\p{N}_]*/u,
+    /**
+     * A VBA identifier, for the rules below to share rather than spell out a dozen times. Monarch
+     * inlines an `@name` reference into the rule's own regex, so this is the same pattern the
+     * analyzer uses, in the same places the ASCII one used to be.
+     */
+    // The `u` here is for the TYPE CHECKER, which reads the literal as written. Monarch takes
+    // `.source` and recompiles with its own flags (monarchCompile.js:83), so the flag on the
+    // literal never reaches the tokenizer; `unicode: true` above is what actually sets it.
+    identifier: /[\p{L}_][\p{L}\p{M}\p{N}_]*/u,
 
-  /** One character that CONTINUES a name, for the lookaheads that ask "is the name over yet". */
-  identifierTail: /[\p{L}\p{M}\p{N}_]/u,
+    /** One character that CONTINUES a name, for the lookaheads that ask "is the name over yet". */
+    identifierTail: /[\p{L}\p{M}\p{N}_]/u,
 
-  defaultToken: "",
-  tokenPostfix: ".vba",
-  keywords: TOKEN_KEYWORDS,
-  builtinObjects: BUILTIN_OBJECTS,
-  builtinMethods: BUILTIN_METHODS,
-  builtinTypes: BUILTIN_TYPES,
-  languageConstants: LANGUAGE_CONSTANTS,
-  languageValues: LANGUAGE_VALUES,
-  builtinFunctions: BUILTIN_FUNCTIONS,
-  projectTypes: projectTypes as string[],
-  projectProcedures: projectProcedures as string[],
+    defaultToken: "",
+    tokenPostfix: ".vba",
+    keywords: TOKEN_KEYWORDS,
+    builtinObjects: BUILTIN_OBJECTS,
+    builtinMethods: BUILTIN_METHODS,
+    builtinTypes: BUILTIN_TYPES,
+    languageConstants: LANGUAGE_CONSTANTS,
+    languageValues: LANGUAGE_VALUES,
+    builtinFunctions: BUILTIN_FUNCTIONS,
+    projectTypes: projectTypes as string[],
+    projectProcedures: projectProcedures as string[],
 
-  tokenizer: {
-    root: [
-      // Rem is a statement level comment. It is matched before identifiers so `Rem` never
-      // tokenizes as a plain word; `\b` keeps `Remaining` out of it.
-      //
-      // A COMMENT ENDING IN ` _` RUNS ON THROUGH THE NEXT LINE (MS-VBAL 3.3.1). The VBE takes
-      // that line as comment text however much it looks like code, and so does the analyzer
-      // since 10.7.1 (its #82). This coloured only the first line, so an `End Sub` carried by a
-      // comment painted as a keyword while nothing else treated it as one (2026-09-23). The
-      // underscore needs whitespace before it, as a code continuation's does: `' note_` ends.
-      [/rem\b.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
-      [/rem\b.*$/, "comment"],
-      // Rubberduck annotations ('@EntryPoint, '@Folder, etc.) and XLIDE directives (' @xlide-*).
-      [/('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*\s_[ \t]*)$/, ["comment", "comment.annotation", { token: "comment", next: "@carriedComment" }]],
-      [/('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*)$/, ["comment", "comment.annotation", "comment"]],
-      // Structured comment tags ('TODO, 'BUG, 'FIXME, 'NOTE, 'HACK, 'TAG, with optional |Category|Subcategory) (#352).
-      [/('(?!'')[ \t]*)(bug(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.bug", { token: "comment", next: "@carriedComment" }]],
-      [/('(?!'')[ \t]*)(bug(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.bug", "comment"]],
-      [/('(?!'')[ \t]*)(fixme(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.fixme", { token: "comment", next: "@carriedComment" }]],
-      [/('(?!'')[ \t]*)(fixme(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.fixme", "comment"]],
-      [/('(?!'')[ \t]*)(hack(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.hack", { token: "comment", next: "@carriedComment" }]],
-      [/('(?!'')[ \t]*)(hack(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.hack", "comment"]],
-      [/('(?!'')[ \t]*)(note(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.note", { token: "comment", next: "@carriedComment" }]],
-      [/('(?!'')[ \t]*)(note(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.note", "comment"]],
-      [/('(?!'')[ \t]*)((?:todo|tag)(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag", { token: "comment", next: "@carriedComment" }]],
-      [/('(?!'')[ \t]*)((?:todo|tag)(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag", "comment"]],
-      [/'.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
-      [/'.*$/, "comment"],
+    tokenizer: {
+      root: [
+        // Rem is a statement level comment. It is matched before identifiers so `Rem` never
+        // tokenizes as a plain word; `\b` keeps `Remaining` out of it.
+        //
+        // A COMMENT ENDING IN ` _` RUNS ON THROUGH THE NEXT LINE (MS-VBAL 3.3.1). The VBE takes
+        // that line as comment text however much it looks like code, and so does the analyzer
+        // since 10.7.1 (its #82). This coloured only the first line, so an `End Sub` carried by a
+        // comment painted as a keyword while nothing else treated it as one (2026-09-23). The
+        // underscore needs whitespace before it, as a code continuation's does: `' note_` ends.
+        [/rem\b.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
+        [/rem\b.*$/, "comment"],
+        // Rubberduck annotations ('@EntryPoint, '@Folder, etc.) and XLIDE directives (' @xlide-*).
+        [
+          /('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*\s_[ \t]*)$/,
+          ["comment", "comment.annotation", { token: "comment", next: "@carriedComment" }],
+        ],
+        [
+          /('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*)$/,
+          ["comment", "comment.annotation", "comment"],
+        ],
+        // Structured comment tags ('TODO, 'BUG, 'FIXME, 'NOTE, 'HACK, 'TAG, with optional |Category|Subcategory) (#352).
+        [
+          /('(?!'')[ \t]*)(bug(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/,
+          ["comment", "comment.tag.bug", { token: "comment", next: "@carriedComment" }],
+        ],
+        [
+          /('(?!'')[ \t]*)(bug(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/,
+          ["comment", "comment.tag.bug", "comment"],
+        ],
+        [
+          /('(?!'')[ \t]*)(fixme(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/,
+          ["comment", "comment.tag.fixme", { token: "comment", next: "@carriedComment" }],
+        ],
+        [
+          /('(?!'')[ \t]*)(fixme(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/,
+          ["comment", "comment.tag.fixme", "comment"],
+        ],
+        [
+          /('(?!'')[ \t]*)(hack(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/,
+          ["comment", "comment.tag.hack", { token: "comment", next: "@carriedComment" }],
+        ],
+        [
+          /('(?!'')[ \t]*)(hack(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/,
+          ["comment", "comment.tag.hack", "comment"],
+        ],
+        [
+          /('(?!'')[ \t]*)(note(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/,
+          ["comment", "comment.tag.note", { token: "comment", next: "@carriedComment" }],
+        ],
+        [
+          /('(?!'')[ \t]*)(note(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/,
+          ["comment", "comment.tag.note", "comment"],
+        ],
+        [
+          /('(?!'')[ \t]*)((?:todo|tag)(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/,
+          ["comment", "comment.tag", { token: "comment", next: "@carriedComment" }],
+        ],
+        [
+          /('(?!'')[ \t]*)((?:todo|tag)(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/,
+          ["comment", "comment.tag", "comment"],
+        ],
+        [/'.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
+        [/'.*$/, "comment"],
 
-      // Conditional compilation directives, before the date literal can eat their #.
-      [/^(\s*)(#\s*(?:If|ElseIf|Else|End\s+If|EndIf|Const))\b/, ["", "keyword"]],
+        // Conditional compilation directives, before the date literal can eat their #.
+        [/^(\s*)(#\s*(?:If|ElseIf|Else|End\s+If|EndIf|Const))\b/, ["", "keyword"]],
 
-      // Date literal. Bounded to a single line.
-      [/#[^#\n]*#/, "number.date"],
+        // Date literal. Bounded to a single line.
+        [/#[^#\n]*#/, "number.date"],
 
-      // Radix prefixes must precede the `&` operator rule and the plain number rules.
-      [/&[hH][0-9a-fA-F]+&?/, "number.hex"],
-      [/&[oO][0-7]+&?/, "number.octal"],
+        // Radix prefixes must precede the `&` operator rule and the plain number rules.
+        [/&[hH][0-9a-fA-F]+&?/, "number.hex"],
+        [/&[oO][0-7]+&?/, "number.octal"],
 
-      [/[ \t\r\n]+/, ""],
+        [/[ \t\r\n]+/, ""],
 
-      // Line continuation: whitespace already consumed above, so the underscore sits at the
-      // current offset and only counts when nothing but whitespace follows it.
-      [/_[ \t]*$/, "keyword.continuation"],
+        // Line continuation: whitespace already consumed above, so the underscore sits at the
+        // current offset and only counts when nothing but whitespace follows it.
+        [/_[ \t]*$/, "keyword.continuation"],
 
-      // Floats before integers, exponents before both. VBA allows D as an exponent marker
-      // (Double literals) and the trailing type-declaration characters !#@&%.
-      [/\d*\.\d+(?:[eEdD][-+]?\d+)?[!#@&%]?/, "number.float"],
-      [/\d+\.(?![.\w])(?:[eEdD][-+]?\d+)?[!#@&%]?/, "number.float"],
-      [/\d+[eEdD][-+]?\d+[!#@&%]?/, "number.float"],
-      [/\d+[!#@&%]?/, "number"],
+        // Floats before integers, exponents before both. VBA allows D as an exponent marker
+        // (Double literals) and the trailing type-declaration characters !#@&%.
+        [/\d*\.\d+(?:[eEdD][-+]?\d+)?[!#@&%]?/, "number.float"],
+        [/\d+\.(?![.\w])(?:[eEdD][-+]?\d+)?[!#@&%]?/, "number.float"],
+        [/\d+[eEdD][-+]?\d+[!#@&%]?/, "number.float"],
+        [/\d+[!#@&%]?/, "number"],
 
-      // Option's argument has its own colour, the way the grammar scopes it apart.
-      [/(Option)(\s+)(Explicit|Base|Compare|Private\s+Module)\b/, ["keyword", "", "keyword.option"]],
+        // Option's argument has its own colour, the way the grammar scopes it apart.
+        [
+          /(Option)(\s+)(Explicit|Base|Compare|Private\s+Module)\b/,
+          ["keyword", "", "keyword.option"],
+        ],
 
-      // Declaration names: what follows the declaring keyword is the declared thing, and it
-      // is painted as one. Order matters: these run before the general word rule below.
-      [/\b(Sub|Function)(\s+)(@identifier)/, ["keyword", "", "function"]],
-      [/\b(Property)(\s+)(Get|Let|Set)(\s+)(@identifier)/, ["keyword", "", "keyword", "", "function"]],
-      [/\b(Event)(\s+)(@identifier)/, ["keyword", "", "function"]],
-      [/\b(Implements)(\s+)(@identifier)/, ["keyword", "", "type"]],
-      [/\b(Type|Enum)(\s+)(@identifier)/, ["keyword", "", "type"]],
+        // Declaration names: what follows the declaring keyword is the declared thing, and it
+        // is painted as one. Order matters: these run before the general word rule below.
+        [/\b(Sub|Function)(\s+)(@identifier)/, ["keyword", "", "function"]],
+        [
+          /\b(Property)(\s+)(Get|Let|Set)(\s+)(@identifier)/,
+          ["keyword", "", "keyword", "", "function"],
+        ],
+        [/\b(Event)(\s+)(@identifier)/, ["keyword", "", "function"]],
+        [/\b(Implements)(\s+)(@identifier)/, ["keyword", "", "type"]],
+        [/\b(Type|Enum)(\s+)(@identifier)/, ["keyword", "", "type"]],
 
-      // What follows As or New names a type, built-in or the project's own.
-      [/\b(As|New)(\s+)(@identifier(?:\.@identifier)*)/, ["keyword", "", "type"]],
+        // What follows As or New names a type, built-in or the project's own.
+        [/\b(As|New)(\s+)(@identifier(?:\.@identifier)*)/, ["keyword", "", "type"]],
 
-      // A statement that starts with a bare name is a call: `InternalBeginAsyncOpen`,
-      // `RequireDbConnection Me, "..."`. A name being assigned, labelled, or dotted is not.
-      [/^(\s*)(@identifier)(?!@identifierTail)(?!\s*[=:.(])/, ["", {
-        cases: {
-          "@keywords": "keyword",
-          "@languageConstants": "constant",
-          "@languageValues": "constant",
-          "@builtinTypes": "type",
-          "@builtinFunctions": "function",
-          "@default": "function",
-        },
-      }]],
+        // A statement that starts with a bare name is a call: `InternalBeginAsyncOpen`,
+        // `RequireDbConnection Me, "..."`. A name being assigned, labelled, or dotted is not.
+        [
+          /^(\s*)(@identifier)(?!@identifierTail)(?!\s*[=:.(])/,
+          [
+            "",
+            {
+              cases: {
+                "@keywords": "keyword",
+                "@languageConstants": "constant",
+                "@languageValues": "constant",
+                "@builtinTypes": "type",
+                "@builtinFunctions": "function",
+                "@default": "function",
+              },
+            },
+          ],
+        ],
 
-      /*
-       * AFTER A DOT, A KEYWORD IS NOT A KEYWORD. There is no VBA construct where `.Print` is the
-       * Print statement, or `.Close` the Close statement: the dot makes the next word a member,
-       * always, and nothing else can follow it.
-       *
-       * This used to consult `@keywords` first and keep what the comment called the grammar's
-       * quirk, so `Debug.Print`, `wb.Close`, `Workbooks.Open` and `.Type` all painted the colour of
-       * an If. That is not a considered rule over there either: TextMate matches its keyword
-       * pattern by position and its member pattern comes later in the file, so the keyword wins and
-       * saying "except after a dot" costs a lookbehind on every keyword. This tokenizer has an
-       * explicit member rule and can simply not ask (the developer, 2026-08-09).
-       *
-       * A member with an argument list is a call. A plain member is a member unless the language
-       * says otherwise, which only BUILTIN_METHODS does: a property and a method are both a dot
-       * and a word, so anything wider would paint `Application.Version` as a call.
-       */
-      [/(\.)(@identifier)(?=\s*\()/, ["delimiter", "function"]],
-      /*
-       * A QUALIFIED MEMBER THE PROJECT DECLARES AS A PROCEDURE IS A CALL, parentheses or not.
-       *
-       * This rule did not consult `@projectProcedures`, while both the rule above it (a member
-       * with an argument list) and the bare-word rule below it do. So one procedure was painted
-       * two ways: `Helpers.Total(1)` read as a call and `Helpers.Recalculate "x"` as an ordinary
-       * identifier, and the second of those is how EVERY Sub call with arguments looks in VBA,
-       * where a Sub takes its arguments without parentheses. Spotted on screen, 2026-08-09.
-       *
-       * THE TRADE, which is the same one the other two rules already make: a project procedure
-       * whose name matches a library member paints that member as a call, so a project Sub named
-       * `Value` would colour `Range.Value` yellow. The tokenizer is a heuristic built from the
-       * words the engine sends, and accepting that here rather than above it is what makes one
-       * procedure look like one thing.
-       */
-      [/(\.)(@identifier)/, ["delimiter", {
-        cases: {
-          "@languageConstants": "constant",
-          "@builtinMethods": "function",
-          "@projectProcedures": "function",
-          "@default": "identifier",
-        },
-      }]],
+        /*
+         * AFTER A DOT, A KEYWORD IS NOT A KEYWORD. There is no VBA construct where `.Print` is the
+         * Print statement, or `.Close` the Close statement: the dot makes the next word a member,
+         * always, and nothing else can follow it.
+         *
+         * This used to consult `@keywords` first and keep what the comment called the grammar's
+         * quirk, so `Debug.Print`, `wb.Close`, `Workbooks.Open` and `.Type` all painted the colour of
+         * an If. That is not a considered rule over there either: TextMate matches its keyword
+         * pattern by position and its member pattern comes later in the file, so the keyword wins and
+         * saying "except after a dot" costs a lookbehind on every keyword. This tokenizer has an
+         * explicit member rule and can simply not ask (the developer, 2026-08-09).
+         *
+         * A member with an argument list is a call. A plain member is a member unless the language
+         * says otherwise, which only BUILTIN_METHODS does: a property and a method are both a dot
+         * and a word, so anything wider would paint `Application.Version` as a call.
+         */
+        [/(\.)(@identifier)(?=\s*\()/, ["delimiter", "function"]],
+        /*
+         * A QUALIFIED MEMBER THE PROJECT DECLARES AS A PROCEDURE IS A CALL, parentheses or not.
+         *
+         * This rule did not consult `@projectProcedures`, while both the rule above it (a member
+         * with an argument list) and the bare-word rule below it do. So one procedure was painted
+         * two ways: `Helpers.Total(1)` read as a call and `Helpers.Recalculate "x"` as an ordinary
+         * identifier, and the second of those is how EVERY Sub call with arguments looks in VBA,
+         * where a Sub takes its arguments without parentheses. Spotted on screen, 2026-08-09.
+         *
+         * THE TRADE, which is the same one the other two rules already make: a project procedure
+         * whose name matches a library member paints that member as a call, so a project Sub named
+         * `Value` would colour `Range.Value` yellow. The tokenizer is a heuristic built from the
+         * words the engine sends, and accepting that here rather than above it is what makes one
+         * procedure look like one thing.
+         */
+        [
+          /(\.)(@identifier)/,
+          [
+            "delimiter",
+            {
+              cases: {
+                "@languageConstants": "constant",
+                "@builtinMethods": "function",
+                "@projectProcedures": "function",
+                "@default": "identifier",
+              },
+            },
+          ],
+        ],
 
-      // A name with an argument list is a call when the project (or the runtime) declares a
-      // procedure by that name, and stays a variable otherwise: array indexing wears the same
-      // parentheses, and `values(index, 1)` is data, not a call.
-      [/(@identifier)(?=\s*\()/, {
-        cases: {
-          "@keywords": "keyword",
-          "@languageConstants": "constant",
-          "@languageValues": "constant",
-          "@builtinTypes": "type",
-          "@projectTypes": "type",
-          "@builtinFunctions": "function",
-          "@projectProcedures": "function",
-          "@default": "identifier",
-        },
-      }],
+        // A name with an argument list is a call when the project (or the runtime) declares a
+        // procedure by that name, and stays a variable otherwise: array indexing wears the same
+        // parentheses, and `values(index, 1)` is data, not a call.
+        [
+          /(@identifier)(?=\s*\()/,
+          {
+            cases: {
+              "@keywords": "keyword",
+              "@languageConstants": "constant",
+              "@languageValues": "constant",
+              "@builtinTypes": "type",
+              "@projectTypes": "type",
+              "@builtinFunctions": "function",
+              "@projectProcedures": "function",
+              "@default": "identifier",
+            },
+          },
+        ],
 
-      // Every word that remains: constants, types, built-ins, keywords, then identifiers.
-      [/@identifier/, {
-        cases: {
-          "@languageConstants": "constant",
-          "@languageValues": "constant",
-          "@builtinTypes": "type",
-          // BEFORE the functions: `Err` is in both lists, because it is genuinely both the object
-          // and the old `Err()` function, and the object is what anybody means now.
-          "@builtinObjects": "type",
-          "@projectTypes": "type",
-          "@builtinFunctions": "function",
-          "@projectProcedures": "function",
-          "@keywords": "keyword",
-          "@default": "identifier",
-        },
-      }],
+        // Every word that remains: constants, types, built-ins, keywords, then identifiers.
+        [
+          /@identifier/,
+          {
+            cases: {
+              "@languageConstants": "constant",
+              "@languageValues": "constant",
+              "@builtinTypes": "type",
+              // BEFORE the functions: `Err` is in both lists, because it is genuinely both the object
+              // and the old `Err()` function, and the object is what anybody means now.
+              "@builtinObjects": "type",
+              "@projectTypes": "type",
+              "@builtinFunctions": "function",
+              "@projectProcedures": "function",
+              "@keywords": "keyword",
+              "@default": "identifier",
+            },
+          },
+        ],
 
-      // A foreign name is an identifier wearing brackets.
-      [/\[[^\]\n]+\]/, "identifier"],
+        // A foreign name is an identifier wearing brackets.
+        [/\[[^\]\n]+\]/, "identifier"],
 
-      // VBA string literals never span lines: a lone opening quote at EOL stays on this line.
-      [/"$/, "string.quote"],
-      [/"/, { token: "string.quote", bracket: "@open", next: "@string" }],
+        // VBA string literals never span lines: a lone opening quote at EOL stays on this line.
+        [/"$/, "string.quote"],
+        [/"/, { token: "string.quote", bracket: "@open", next: "@string" }],
 
-      [/[()]/, "@brackets"],
-      [/[<>]=?|[-+*/\\^&=]|<>/, "operator"],
-      [/[,;:.]/, "delimiter"],
-    ],
+        [/[()]/, "@brackets"],
+        [/[<>]=?|[-+*/\\^&=]|<>/, "operator"],
+        [/[,;:.]/, "delimiter"],
+      ],
 
-    string: [
-      // An unclosed string ends at EOL rather than bleeding @string into subsequent lines.
-      [/""$/, { token: "string.escape", next: "@pop" }],
-      [/[^"]+$/, { token: "string", next: "@pop" }],
-      [/[^"]+/, "string"],
-      // "" is the escaped quote; it must be tested before the closing quote.
-      [/""/, "string.escape"],
-      [/"/, { token: "string.quote", bracket: "@close", next: "@pop" }],
-    ],
+      string: [
+        // An unclosed string ends at EOL rather than bleeding @string into subsequent lines.
+        [/""$/, { token: "string.escape", next: "@pop" }],
+        [/[^"]+$/, { token: "string", next: "@pop" }],
+        [/[^"]+/, "string"],
+        // "" is the escaped quote; it must be tested before the closing quote.
+        [/""/, "string.escape"],
+        [/"/, { token: "string.quote", bracket: "@close", next: "@pop" }],
+      ],
 
-    // The lines a comment carries on to. Each is comment text end to end; one that ends in ` _`
-    // carries it again, and the first that does not ends the run. An EMPTY line ends it too, as
-    // it ends the VBE's: monarch visits an empty line once with nothing to match, and `.*$`
-    // matching nothing there is what pops the state (test/tokenizer.mjs holds both cases).
-    carriedComment: [
-      [/.*\s_[ \t]*$/, "comment"],
-      [/.*$/, { token: "comment", next: "@pop" }],
-    ],
-  },
+      // The lines a comment carries on to. Each is comment text end to end; one that ends in ` _`
+      // carries it again, and the first that does not ends the run. An EMPTY line ends it too, as
+      // it ends the VBE's: monarch visits an empty line once with nothing to match, and `.*$`
+      // matching nothing there is what pops the state (test/tokenizer.mjs holds both cases).
+      carriedComment: [
+        [/.*\s_[ \t]*$/, "comment"],
+        [/.*$/, { token: "comment", next: "@pop" }],
+      ],
+    },
   };
 }
 
@@ -431,17 +780,17 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
     // which is not among the modifiers. A one-line `If ... Then <stmt>` never matches: Then
     // must end the line, give or take a trailing comment.
     increaseIndentPattern: new RegExp(
-      "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]"
-      + "|^[ \\t]*(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]"
-      + "|^[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$"
-      + "|^[ \\t]*(?:For[ \\t]+Each[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]+In[ \\t]+\\S.*"
-      + "|For[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]*=.*\\bTo\\b.+)[ \\t]*(?:'.*)?$"
-      + "|^[ \\t]*Do(?:[ \\t]+(?:While|Until)[ \\t]+\\S.*)?[ \\t]*(?:'.*)?$"
-      + "|^[ \\t]*While[ \\t]+\\S.*[ \\t]*(?:'.*)?$"
-      + "|^[ \\t]*With[ \\t]+\\S.*[ \\t]*(?:'.*)?$"
-      + "|^[ \\t]*Select[ \\t]+Case[ \\t]+\\S.*[ \\t]*(?:'.*)?$"
-      + "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]"
-      + "|^[ \\t]*#[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$",
+      "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]" +
+        "|^[ \\t]*(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]" +
+        "|^[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*(?:For[ \\t]+Each[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]+In[ \\t]+\\S.*" +
+        "|For[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]*=.*\\bTo\\b.+)[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*Do(?:[ \\t]+(?:While|Until)[ \\t]+\\S.*)?[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*While[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*With[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*Select[ \\t]+Case[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]" +
+        "|^[ \\t]*#[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$",
       // `u` so the \p{L} in the rules above is a letter rather than a literal 'p{L}', which
       // would match nothing and quietly stop the rule firing for every loop, ASCII included.
       "iu",
@@ -452,8 +801,8 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
     // it back as `End If`; the directive's `#EndIf` was already here and the block's was not
     // (upstream #88, 2026-09-23). `\b` keeps a name like `EndIfCount` from outdenting.
     decreaseIndentPattern: new RegExp(
-      "^[ \\t]*(?:End[ \\t]+(?:Sub|Function|Property|If|With|Select|Type|Enum)"
-      + "|EndIf\\b|#[ \\t]*End[ \\t]*If\\b|Next\\b|Loop\\b|Wend\\b|Else\\b|ElseIf\\b|Case\\b)",
+      "^[ \\t]*(?:End[ \\t]+(?:Sub|Function|Property|If|With|Select|Type|Enum)" +
+        "|EndIf\\b|#[ \\t]*End[ \\t]*If\\b|Next\\b|Loop\\b|Wend\\b|Else\\b|ElseIf\\b|Case\\b)",
       "i",
     ),
   },
@@ -461,9 +810,9 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
   folding: {
     markers: {
       start: new RegExp(
-        "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]"
-        + "|^[ \\t]*(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]"
-        + "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]",
+        "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]" +
+          "|^[ \\t]*(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]" +
+          "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]",
         "iu",
       ),
       end: new RegExp("^[ \\t]*End[ \\t]+(?:Sub|Function|Property|Type|Enum)\\b", "i"),
@@ -484,7 +833,8 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*(?:For[ \t]+Each[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]+In[ \t]+\S.*|For[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]*=.*\bTo\b.+|Do(?:[ \t]+(?:While|Until)[ \t]+\S.*)?|While[ \t]+\S.*|With[ \t]+\S.*)[ \t]*(?:'.*)?$/iu,
+      beforeText:
+        /^[ \t]*(?:For[ \t]+Each[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]+In[ \t]+\S.*|For[ \t]+[\p{L}_][\p{L}\p{M}\p{N}_]*[ \t]*=.*\bTo\b.+|Do(?:[ \t]+(?:While|Until)[ \t]+\S.*)?|While[ \t]+\S.*|With[ \t]+\S.*)[ \t]*(?:'.*)?$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
@@ -492,11 +842,13 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(?:Sub|Function)[ \t]+[\p{L}_].*$/iu,
+      beforeText:
+        /^[ \t]*(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(?:Sub|Function)[ \t]+[\p{L}_].*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*(?:(?:Public|Private|Friend|Static)[ \t]+)*Property[ \t]+(?:Get|Let|Set)[ \t]+[\p{L}_].*$/iu,
+      beforeText:
+        /^[ \t]*(?:(?:Public|Private|Friend|Static)[ \t]+)*Property[ \t]+(?:Get|Let|Set)[ \t]+[\p{L}_].*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {

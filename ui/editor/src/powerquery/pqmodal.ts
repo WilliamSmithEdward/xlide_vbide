@@ -2,7 +2,12 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import { installSplitterDrag } from "../livedrag.js";
 import { memberGlyphElement, pqQueryGlyphClass } from "../membericons.js";
 import { openModal, type OpenModal } from "../modal.js";
-import { currentSettings, editorFontFamilyCss, editorFontPixels, onSettingsApplied } from "../settings.js";
+import {
+  currentSettings,
+  editorFontFamilyCss,
+  editorFontPixels,
+  onSettingsApplied,
+} from "../settings.js";
 import { effectiveTheme } from "../theme.js";
 import { escapeMStringLiteral } from "./mCatalog.js";
 import { formatMDocument } from "./mFormat.js";
@@ -12,7 +17,11 @@ import {
   applyPowerQueryMarkers,
   getModelMParse,
 } from "./mLanguage.js";
-import { computeRelatedQueryRewrites, computeWorkbookLineage, rewriteQueryReferences } from "./mLineage.js";
+import {
+  computeRelatedQueryRewrites,
+  computeWorkbookLineage,
+  rewriteQueryReferences,
+} from "./mLineage.js";
 import {
   PqPreviewPane,
   computePreviewDelta,
@@ -42,7 +51,12 @@ export interface PowerQueryLoadPayload {
 export interface PowerQueryModalHost {
   readonly store: PowerQueryStore;
   readonly refreshList: () => Promise<void>;
-  readonly createQuery: (project: string, name: string, formula: string, description: string) => Promise<PowerQueryMutationReply>;
+  readonly createQuery: (
+    project: string,
+    name: string,
+    formula: string,
+    description: string,
+  ) => Promise<PowerQueryMutationReply>;
   readonly updateQuery: (
     project: string,
     queryName: string,
@@ -53,10 +67,18 @@ export interface PowerQueryModalHost {
       relatedUpdates?: { name: string; formula: string }[];
     },
   ) => Promise<PowerQueryMutationReply>;
-  readonly deleteQuery: (project: string, queryName: string, deleteConnection: boolean) => Promise<PowerQueryMutationReply>;
+  readonly deleteQuery: (
+    project: string,
+    queryName: string,
+    deleteConnection: boolean,
+  ) => Promise<PowerQueryMutationReply>;
   readonly refreshQuery: (project: string, queryName: string) => Promise<PowerQueryMutationReply>;
   readonly refreshAll: (project: string) => Promise<PowerQueryMutationReply>;
-  readonly loadQuery: (project: string, queryName: string, payload: PowerQueryLoadPayload) => Promise<PowerQueryMutationReply>;
+  readonly loadQuery: (
+    project: string,
+    queryName: string,
+    payload: PowerQueryLoadPayload,
+  ) => Promise<PowerQueryMutationReply>;
   readonly previewQuery: (
     project: string,
     queryName: string,
@@ -82,18 +104,13 @@ export interface PowerQueryModalController {
   readonly applyCurrent: () => Promise<boolean>;
   readonly isOpen: () => boolean;
   readonly state: () => { open: boolean; project: string | null; queryName: string | null };
-  readonly resolveModalContext: (model: monaco.editor.ITextModel) => { project: string; queryName: string } | null;
+  readonly resolveModalContext: (
+    model: monaco.editor.ITextModel,
+  ) => { project: string; queryName: string } | null;
 }
 
 type DatabaseConnectorKind =
-  | "sqlserver"
-  | "sqlite"
-  | "odbc"
-  | "oledb"
-  | "access"
-  | "postgresql"
-  | "mysql"
-  | "oracle";
+  "sqlserver" | "sqlite" | "odbc" | "oledb" | "access" | "postgresql" | "mysql" | "oracle";
 
 interface DatabaseWizardSpec {
   readonly kind: DatabaseConnectorKind;
@@ -131,7 +148,9 @@ function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
       const odbcSqlitePath = /[;{}]/.test(rawSqlitePath)
         ? `{${rawSqlitePath.replace(/}/g, "}}")}}`
         : rawSqlitePath;
-      const sqliteConn = escapeMStringLiteral(`Driver=SQLite3 ODBC Driver;Database=${odbcSqlitePath};`);
+      const sqliteConn = escapeMStringLiteral(
+        `Driver=SQLite3 ODBC Driver;Database=${odbcSqlitePath};`,
+      );
       return {
         defaultName: "SqliteQuery1",
         description: "SQLite database query via ODBC.",
@@ -206,7 +225,9 @@ function openDatabaseWizardModal(
 ): Promise<{ name: string; formula: string; description: string } | null> {
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (result: { name: string; formula: string; description: string } | null): void => {
+    const finish = (
+      result: { name: string; formula: string; description: string } | null,
+    ): void => {
       if (settled) return;
       settled = true;
       resolve(result);
@@ -325,7 +346,12 @@ function openDatabaseWizardModal(
 
     const syncVisibilityAndPreview = (): void => {
       const kind = kindSelect.value as DatabaseConnectorKind;
-      serverRow.hidden = !(kind === "sqlserver" || kind === "postgresql" || kind === "mysql" || kind === "oracle");
+      serverRow.hidden = !(
+        kind === "sqlserver" ||
+        kind === "postgresql" ||
+        kind === "mysql" ||
+        kind === "oracle"
+      );
       dbRow.hidden = !(kind === "sqlserver" || kind === "postgresql" || kind === "mysql");
       connRow.hidden = !(kind === "odbc" || kind === "oledb");
       fileRow.hidden = !(kind === "sqlite" || kind === "access");
@@ -397,33 +423,41 @@ function openDatabaseWizardModal(
   });
 }
 
-const TEMPLATES: readonly { id: string; label: string; defaultName: string; formula: string; description: string }[] = [
+const TEMPLATES: readonly {
+  id: string;
+  label: string;
+  defaultName: string;
+  formula: string;
+  description: string;
+}[] = [
   {
     id: "blank",
     label: "Blank Query",
     defaultName: "Query1",
-    formula: "let\r\n    Source = \"\"\r\nin\r\n    Source",
+    formula: 'let\r\n    Source = ""\r\nin\r\n    Source',
     description: "",
   },
   {
     id: "table",
     label: "From Excel Table",
     defaultName: "TableQuery1",
-    formula: "let\r\n    Source = Excel.CurrentWorkbook(){[Name=\"Table1\"]}[Content]\r\nin\r\n    Source",
+    formula:
+      'let\r\n    Source = Excel.CurrentWorkbook(){[Name="Table1"]}[Content]\r\nin\r\n    Source',
     description: "Loads an Excel table from the current workbook.",
   },
   {
     id: "parameter",
     label: "Parameter",
     defaultName: "Param1",
-    formula: "\"Value\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]",
+    formula: '"Value" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]',
     description: "Power Query parameter.",
   },
   {
     id: "function",
     label: "Custom Function",
     defaultName: "fnTransform",
-    formula: "(input as text) as text =>\r\nlet\r\n    Cleaned = Text.Trim(input)\r\nin\r\n    Cleaned",
+    formula:
+      "(input as text) as text =>\r\nlet\r\n    Cleaned = Text.Trim(input)\r\nin\r\n    Cleaned",
     description: "Reusable M function.",
   },
 ];
@@ -448,7 +482,8 @@ export function confirmDeletePowerQuery(
         name: q.name,
         formula: store.getEffectiveFormula(wb.display, q.name),
       }));
-      downstream = computeWorkbookLineage(refs).get(found?.query.name ?? queryName)?.downstream ?? [];
+      downstream =
+        computeWorkbookLineage(refs).get(found?.query.name ?? queryName)?.downstream ?? [];
     }
 
     let settled = false;
@@ -489,7 +524,9 @@ export function confirmDeletePowerQuery(
     if (downstream.length > 0) {
       const depWarn = document.createElement("p");
       depWarn.className = "pq-confirm-warn";
-      const listPreview = downstream.slice(0, 6).join(", ") + (downstream.length > 6 ? `, +${downstream.length - 6} more` : "");
+      const listPreview =
+        downstream.slice(0, 6).join(", ") +
+        (downstream.length > 6 ? `, +${downstream.length - 6} more` : "");
       depWarn.textContent = `Referenced by ${downstream.length} downstream quer${downstream.length === 1 ? "y" : "ies"}: ${listPreview}. Deleting it will break those queries.`;
       dlg.card.appendChild(depWarn);
     }
@@ -546,7 +583,10 @@ function isElementVisiblyShown(el: Element | null): boolean {
   return rect.width > 0 && rect.height > 0;
 }
 
-function hasOpenMonacoPopup(container: HTMLElement | null, editor: monaco.editor.IStandaloneCodeEditor | null): boolean {
+function hasOpenMonacoPopup(
+  container: HTMLElement | null,
+  editor: monaco.editor.IStandaloneCodeEditor | null,
+): boolean {
   if (editor && editor.hasTextFocus()) {
     const sel = editor.getSelection();
     if (sel && !sel.isEmpty()) return true;
@@ -567,7 +607,9 @@ function hasOpenMonacoPopup(container: HTMLElement | null, editor: monaco.editor
   for (const sel of selectors) {
     const el =
       container.querySelector(sel) ??
-      (editor?.hasWidgetFocus() ? document.querySelector(`.overflowingContentWidgets ${sel}`) : null);
+      (editor?.hasWidgetFocus()
+        ? document.querySelector(`.overflowingContentWidgets ${sel}`)
+        : null);
     if (isElementVisiblyShown(el)) {
       return true;
     }
@@ -607,7 +649,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let previewMaximized = false;
   let suppressEditorSync = false;
   let suppressStoreSync = false;
-  let collapsedGroups = new Set<string>();
+  const collapsedGroups = new Set<string>();
   let busy = false;
   let diagCursorIndex = 0;
   let diagNavigatedOnce = false;
@@ -740,14 +782,18 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
   const updateRenameVisibility = (): void => {
     if (!nameInput || !renameRefsWrap) return;
-    const changed = Boolean(selectedQuery) && nameInput.value.trim() !== "" && nameInput.value.trim() !== selectedQuery;
+    const changed =
+      Boolean(selectedQuery) &&
+      nameInput.value.trim() !== "" &&
+      nameInput.value.trim() !== selectedQuery;
     renameRefsWrap.hidden = !changed;
   };
 
   const syncActionDisabled = (): void => {
     const hasWb = Boolean(currentWorkbook());
     const hasQuery = Boolean(currentQueryItem());
-    const dirty = selectedProject && selectedQuery ? host.store.isDirty(selectedProject, selectedQuery) : false;
+    const dirty =
+      selectedProject && selectedQuery ? host.store.isDirty(selectedProject, selectedQuery) : false;
 
     if (applyBtn) {
       applyBtn.disabled = busy || !hasQuery || !dirty;
@@ -789,7 +835,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const frag = document.createDocumentFragment();
     const summary = document.createElement("button");
     summary.type = "button";
-    summary.className = "pq-diag-summary" + (errors.length > 0 ? " has-error" : warnings.length > 0 ? " has-warning" : "");
+    summary.className =
+      "pq-diag-summary" +
+      (errors.length > 0 ? " has-error" : warnings.length > 0 ? " has-warning" : "");
     const parts: string[] = [];
     if (errors.length > 0 || warnings.length > 0) {
       parts.push(`${errors.length} error${errors.length === 1 ? "" : "s"}`);
@@ -799,9 +847,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       parts.push(`${infos.length} info`);
     }
     summary.textContent =
-      ordered.length === 0
-        ? "No Power Query M syntax or semantic issues"
-        : parts.join(", ");
+      ordered.length === 0 ? "No Power Query M syntax or semantic issues" : parts.join(", ");
     summary.disabled = ordered.length === 0;
     summary.title = ordered.length > 0 ? "Click to cycle through diagnostics" : "";
     summary.addEventListener("click", () => {
@@ -841,12 +887,21 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     }
   };
 
-  const triggerStepPreview = async (stepName: string | null, prevStepName: string | null): Promise<void> => {
+  const triggerStepPreview = async (
+    stepName: string | null,
+    prevStepName: string | null,
+  ): Promise<void> => {
     if (!previewPane || !selectedProject || !selectedQuery) return;
     const proj = selectedProject;
     const qName = selectedQuery;
     const reply = await previewPane.triggerPreview(stepName ? "live" : "auto", stepName);
-    if (!reply || !modal || selectedProject !== proj || selectedQuery !== qName || previewPane?.getActiveStep() !== stepName) {
+    if (
+      !reply ||
+      !modal ||
+      selectedProject !== proj ||
+      selectedQuery !== qName ||
+      previewPane?.getActiveStep() !== stepName
+    ) {
       return;
     }
     if (prevStepName && !host.store.isPreviewStale(proj, qName, prevStepName)) {
@@ -867,7 +922,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     if (!wb || !q || !model) {
       const empty = document.createElement("div");
       empty.className = "pq-empty-note";
-      empty.textContent = "Select a query to inspect its applied steps, dependencies, and load target.";
+      empty.textContent =
+        "Select a query to inspect its applied steps, dependencies, and load target.";
       inspectorBody.replaceChildren(empty);
       return;
     }
@@ -893,13 +949,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         ): void => {
           const rowWrap = document.createElement("div");
           rowWrap.className =
-            "pq-step-item" +
-            (activePreviewStep === item.name ? " previewing" : "");
+            "pq-step-item" + (activePreviewStep === item.name ? " previewing" : "");
 
           const btn = document.createElement("button");
           btn.type = "button";
           const isCurrent = caretLine >= item.line && caretLine <= item.endLine;
-          btn.className = "pq-step-row" + (isCurrent ? " current" : "") + (item.isResultStep ? " result" : "");
+          btn.className =
+            "pq-step-row" + (isCurrent ? " current" : "") + (item.isResultStep ? " result" : "");
           btn.style.paddingLeft = `${10 + depth * 14}px`;
           btn.dataset.stepLine = String(item.line);
           btn.dataset.stepEndLine = String(item.endLine);
@@ -912,8 +968,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           const detailSpan = document.createElement("span");
           detailSpan.className = "pq-step-detail";
           detailSpan.textContent = item.isResultStep
-            ? (item.operation ? `${item.operation} · in` : "in")
-            : (item.operation || item.detail || item.kind);
+            ? item.operation
+              ? `${item.operation} · in`
+              : "in"
+            : item.operation || item.detail || item.kind;
 
           btn.append(glyph, nameSpan, detailSpan);
           btn.addEventListener("click", () => {
@@ -931,8 +989,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
             const eyeBtn = document.createElement("button");
             eyeBtn.type = "button";
             eyeBtn.className =
-              "pq-step-preview-btn codicon codicon-eye" +
-              (isPreviewing ? " active" : "");
+              "pq-step-preview-btn codicon codicon-eye" + (isPreviewing ? " active" : "");
             eyeBtn.title = isPreviewing
               ? `Return from step '${item.name}' to final query output`
               : `Preview real data at step '${item.name}'`;
@@ -1000,7 +1057,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "pq-lineage-link";
-        const targetItem = wb.queries.find((item) => item.name.toLowerCase() === targetName.toLowerCase());
+        const targetItem = wb.queries.find(
+          (item) => item.name.toLowerCase() === targetName.toLowerCase(),
+        );
         const targetAnalysis = host.store.getAnalysis(wb.display, targetItem?.name ?? targetName);
         const ic = document.createElement("span");
         ic.className = `codicon ${pqQueryGlyphClass(targetItem?.isParameterQuery === true, targetAnalysis.queryKind)}`;
@@ -1015,8 +1074,16 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }
     };
 
-    addSection("Upstream Dependencies", lineage.upstream, "No references to other queries in this workbook.");
-    addSection("Referenced By (Downstream)", lineage.downstream, "No other queries in this workbook reference this query.");
+    addSection(
+      "Upstream Dependencies",
+      lineage.upstream,
+      "No references to other queries in this workbook.",
+    );
+    addSection(
+      "Referenced By (Downstream)",
+      lineage.downstream,
+      "No other queries in this workbook reference this query.",
+    );
 
     // Load Destination controls (`action=load`)
     const loadHead = document.createElement("div");
@@ -1065,7 +1132,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     sheetRow.append(sheetInput, cellInput);
 
     const syncSheetRow = (): void => {
-      const needsSheet = targetSelect.value === "worksheet" || targetSelect.value === "worksheetAndModel";
+      const needsSheet =
+        targetSelect.value === "worksheet" || targetSelect.value === "worksheetAndModel";
       sheetRow.hidden = !needsSheet;
     };
     syncSheetRow();
@@ -1100,12 +1168,17 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         }
         if (!modal || openSeq !== mySeq) return;
         setStatus(
-          reply.ok ? (reply.detail ?? `Updated load target for '${qName}'.`) : (reply.refusal ?? "Load failed."),
+          reply.ok
+            ? (reply.detail ?? `Updated load target for '${qName}'.`)
+            : (reply.refusal ?? "Load failed."),
           !reply.ok,
         );
         if (reply.ok) {
           renderTree();
-          if (selectedProject.toLowerCase() === proj.toLowerCase() && selectedQuery.toLowerCase() === qName.toLowerCase()) {
+          if (
+            selectedProject.toLowerCase() === proj.toLowerCase() &&
+            selectedQuery.toLowerCase() === qName.toLowerCase()
+          ) {
             loadSelectedIntoEditor(false);
           } else {
             syncActionDisabled();
@@ -1125,8 +1198,18 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const rows: [string, string][] = [
       ["Load target", loadTargetLabel(q.connection)],
       ["Connection", q.connection.name ?? "(none)"],
-      ["Worksheet ranges", q.connection.ranges.length > 0 ? q.connection.ranges.join(", ") : "(none)"],
-      ["Data Model", q.connection.inModel ? (typeof q.connection.recordCount === "number" ? `Yes (${q.connection.recordCount.toLocaleString()} rows)` : "Yes") : "No"],
+      [
+        "Worksheet ranges",
+        q.connection.ranges.length > 0 ? q.connection.ranges.join(", ") : "(none)",
+      ],
+      [
+        "Data Model",
+        q.connection.inModel
+          ? typeof q.connection.recordCount === "number"
+            ? `Yes (${q.connection.recordCount.toLocaleString()} rows)`
+            : "Yes"
+          : "No",
+      ],
       ["Last refreshed", q.connection.refreshDate ?? "(never / unknown)"],
       ["Refresh All", q.connection.refreshWithRefreshAll ? "Included" : "Excluded"],
       ["Background refresh", q.connection.backgroundQuery ? "Enabled" : "Synchronous"],
@@ -1172,16 +1255,20 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     const needle = filterText.trim().toLowerCase();
     const filtered = needle
-      ? wb.queries.filter((q) =>
-          q.name.toLowerCase().includes(needle)
-          || q.description.toLowerCase().includes(needle)
-          || host.store.getEffectiveFormula(wb.display, q.name).toLowerCase().includes(needle))
+      ? wb.queries.filter(
+          (q) =>
+            q.name.toLowerCase().includes(needle) ||
+            q.description.toLowerCase().includes(needle) ||
+            host.store.getEffectiveFormula(wb.display, q.name).toLowerCase().includes(needle),
+        )
       : wb.queries;
 
     if (filtered.length === 0) {
       const empty = document.createElement("div");
       empty.className = "pq-empty-note";
-      empty.textContent = needle ? `No queries matching "${filterText}".` : "No Power Queries in this workbook. Click Create to add one.";
+      empty.textContent = needle
+        ? `No queries matching "${filterText}".`
+        : "No Power Queries in this workbook. Click Create to add one.";
       frag.appendChild(empty);
       treeContainer.replaceChildren(frag);
       return;
@@ -1278,7 +1365,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           if (collapsedGroups.has(groupId)) collapsedGroups.delete(groupId);
           else collapsedGroups.add(groupId);
           renderTree();
-          treeContainer?.querySelector<HTMLElement>(`.pq-tree-group[data-group-id="${CSS.escape(groupId)}"]`)?.focus();
+          treeContainer
+            ?.querySelector<HTMLElement>(`.pq-tree-group[data-group-id="${CSS.escape(groupId)}"]`)
+            ?.focus();
         });
         frag.appendChild(gBtn);
         if (isOpen) {
@@ -1425,7 +1514,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       metaLoadEl.hidden = false;
     }
     if (metaRefreshedEl) {
-      metaRefreshedEl.textContent = q.connection.refreshDate ? `Refreshed ${q.connection.refreshDate}` : "";
+      metaRefreshedEl.textContent = q.connection.refreshDate
+        ? `Refreshed ${q.connection.refreshDate}`
+        : "";
       metaRefreshedEl.hidden = !q.connection.refreshDate;
     }
 
@@ -1551,8 +1642,11 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         );
       }
 
-      const selfRewritten = isRename ? rewriteQueryReferences(newFormula, origName, requestedName) : null;
-      const formulaToSave = selfRewritten && selfRewritten.count > 0 ? selfRewritten.formula : newFormula;
+      const selfRewritten = isRename
+        ? rewriteQueryReferences(newFormula, origName, requestedName)
+        : null;
+      const formulaToSave =
+        selfRewritten && selfRewritten.count > 0 ? selfRewritten.formula : newFormula;
 
       setStatus(`Applying '${requestedName}' to ${proj}...`);
       const mySeq = openSeq;
@@ -1577,14 +1671,17 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
       appliedOk = true;
       const stillOnSameQuery =
-        selectedProject.toLowerCase() === proj.toLowerCase()
-        && selectedQuery.toLowerCase() === origName.toLowerCase();
-      const liveFormula = stillOnSameQuery && model && !model.isDisposed() ? model.getValue() : newFormula;
+        selectedProject.toLowerCase() === proj.toLowerCase() &&
+        selectedQuery.toLowerCase() === origName.toLowerCase();
+      const liveFormula =
+        stillOnSameQuery && model && !model.isDisposed() ? model.getValue() : newFormula;
       const liveDesc = stillOnSameQuery ? (descInput?.value ?? newDesc) : newDesc;
-      const liveName = stillOnSameQuery ? (nameInput?.value ?? requestedName).trim() : requestedName;
+      const liveName = stillOnSameQuery
+        ? (nameInput?.value ?? requestedName).trim()
+        : requestedName;
       const editedWhileSaving =
-        stillOnSameQuery
-        && (liveFormula !== newFormula || liveDesc !== newDesc || liveName !== requestedName);
+        stillOnSameQuery &&
+        (liveFormula !== newFormula || liveDesc !== newDesc || liveName !== requestedName);
 
       host.store.clearDraft(proj, origName);
       host.setCodeTabDirty?.(proj, origName, false);
@@ -1611,9 +1708,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         host.setCodeTabDirty?.(proj, finalName, false);
       }
 
-      const refNote = reply.updatedReferences && reply.updatedReferences > 0
-        ? ` (updated ${reply.updatedReferences} dependent quer${reply.updatedReferences === 1 ? "y" : "ies"})`
-        : "";
+      const refNote =
+        reply.updatedReferences && reply.updatedReferences > 0
+          ? ` (updated ${reply.updatedReferences} dependent quer${reply.updatedReferences === 1 ? "y" : "ies"})`
+          : "";
       setStatus(`${reply.detail ?? `Applied '${finalName}'.`}${refNote}`);
       syncWorkbooksDropdown();
       renderTree();
@@ -1665,7 +1763,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const desc = document.createElement("p");
     desc.id = "pq-unsaved-desc";
     desc.className = "pq-confirm-desc";
-    const names = dirtyList.slice(0, 4).map((d) => d.queryName).join(", ");
+    const names = dirtyList
+      .slice(0, 4)
+      .map((d) => d.queryName)
+      .join(", ");
     desc.textContent = `${dirtyList.length} quer${dirtyList.length === 1 ? "y has" : "ies have"} unapplied changes (${names}${dirtyList.length > 4 ? ", ..." : ""}). Close and keep drafts in memory, discard them, or keep editing?`;
     dlg.card.setAttribute("aria-describedby", desc.id);
 
@@ -1688,7 +1789,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const saved = host.store.findQuery(item.project, item.queryName)?.query;
         if (saved) {
           host.syncOpenCodeModel(item.project, item.queryName, saved.formula);
-          if (host.store.getDiagnosticsForFormula(item.project, item.queryName, saved.formula) === null) {
+          if (
+            host.store.getDiagnosticsForFormula(item.project, item.queryName, saved.formula) ===
+            null
+          ) {
             host.analyzeQuery?.(item.project, item.queryName, saved.formula);
           }
         }
@@ -1753,12 +1857,14 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     pendingOpenTarget = opts?.project || opts?.queryName ? opts : null;
 
     const snap = host.store.getSnapshot();
-    const initWb = (opts?.project ? host.store.findWorkbook(opts.project) : undefined) ?? snap.workbooks[0];
+    const initWb =
+      (opts?.project ? host.store.findWorkbook(opts.project) : undefined) ?? snap.workbooks[0];
     selectedProject = initWb?.display ?? "";
     selectedQuery =
-      opts?.queryName && initWb?.queries.some((q) => q.name.toLowerCase() === opts.queryName!.toLowerCase())
+      opts?.queryName &&
+      initWb?.queries.some((q) => q.name.toLowerCase() === opts.queryName!.toLowerCase())
         ? initWb.queries.find((q) => q.name.toLowerCase() === opts.queryName!.toLowerCase())!.name
-        : initWb?.queries[0]?.name ?? "";
+        : (initWb?.queries[0]?.name ?? "");
 
     const editorActionDisposables: monaco.IDisposable[] = [];
     const isNarrowModal = (): boolean => {
@@ -1851,7 +1957,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const formatted = formatMDocument(original, indent, model.getEOL());
       if (formatted !== original) {
         editor.pushUndoStop();
-        editor.executeEdits("pq-modal-format", [{ range: model.getFullModelRange(), text: formatted }]);
+        editor.executeEdits("pq-modal-format", [
+          { range: model.getFullModelRange(), text: formatted },
+        ]);
         editor.pushUndoStop();
       }
       editor.focus();
@@ -1865,7 +1973,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const key = ev.key.toLowerCase();
       if (key === "s" && !ev.shiftKey && !ev.altKey) {
         ev.preventDefault();
-        if (!busy && selectedProject && selectedQuery && host.store.isDirty(selectedProject, selectedQuery)) {
+        if (
+          !busy &&
+          selectedProject &&
+          selectedQuery &&
+          host.store.isDirty(selectedProject, selectedQuery)
+        ) {
           void applyCurrentDraft();
         }
       } else if (ev.key === "Enter" && !ev.shiftKey && !ev.altKey) {
@@ -1964,7 +2077,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     dbWizardBtn.type = "button";
     dbWizardBtn.className = "modal-button";
     dbWizardBtn.textContent = "+ Database";
-    dbWizardBtn.title = "Create a Power Query from SQL Server, SQLite, ODBC, OLE DB, Access, PostgreSQL, MySQL, or Oracle";
+    dbWizardBtn.title =
+      "Create a Power Query from SQL Server, SQLite, ODBC, OLE DB, Access, PostgreSQL, MySQL, or Oracle";
     dbWizardBtn.addEventListener("click", () => {
       void runBusy(async () => {
         const mySeq = openSeq;
@@ -1974,7 +2088,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           return;
         }
         const existingNames = new Set(wb.queries.map((q) => q.name.toLowerCase()));
-        const chosen = await openDatabaseWizardModal((base) => uniqueNameInWorkbook(wb, base), existingNames);
+        const chosen = await openDatabaseWizardModal(
+          (base) => uniqueNameInWorkbook(wb, base),
+          existingNames,
+        );
         if (!chosen || !modal || openSeq !== mySeq) return;
         const proj = wb.display;
         setStatus(`Creating '${chosen.name}'...`);
@@ -2012,7 +2129,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           host.store.invalidatePreview(wb.display);
         }
         if (!modal || openSeq !== mySeq) return;
-        setStatus(reply.ok ? (reply.detail ?? "Refreshed all queries.") : (reply.refusal ?? "RefreshAll failed."), !reply.ok);
+        setStatus(
+          reply.ok
+            ? (reply.detail ?? "Refreshed all queries.")
+            : (reply.refusal ?? "RefreshAll failed."),
+          !reply.ok,
+        );
       });
     });
 
@@ -2037,7 +2159,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const inspectorToggleBtn = document.createElement("button");
     inspectorToggleEl = inspectorToggleBtn;
     inspectorToggleBtn.type = "button";
-    inspectorToggleBtn.className = "pq-icon-btn pq-inspector-toggle codicon codicon-layout-sidebar-right";
+    inspectorToggleBtn.className =
+      "pq-icon-btn pq-inspector-toggle codicon codicon-layout-sidebar-right";
     inspectorToggleBtn.title = "Hide Steps & Lineage Inspector";
     inspectorToggleBtn.setAttribute("aria-label", "Toggle Steps & Lineage Inspector");
     inspectorToggleBtn.setAttribute("aria-expanded", String(inspectorOpen));
@@ -2253,8 +2376,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         setStatus(reply.detail ?? `Deleted '${qName}'.`);
         syncWorkbooksDropdown();
         const deletedWasSelected =
-          selectedProject.toLowerCase() === proj.toLowerCase()
-          && selectedQuery.toLowerCase() === qName.toLowerCase();
+          selectedProject.toLowerCase() === proj.toLowerCase() &&
+          selectedQuery.toLowerCase() === qName.toLowerCase();
         if (deletedWasSelected || !currentQueryItem()) {
           const nextWb = currentWorkbook();
           selectedQuery = nextWb?.queries[0]?.name ?? "";
@@ -2288,7 +2411,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     nameInput.className = "modal-text-input pq-name-input";
     nameInput.addEventListener("input", () => {
       if (selectedProject && selectedQuery && model) {
-        const dirty = host.store.setDraft(selectedProject, selectedQuery, model.getValue(), descInput?.value, nameInput!.value.trim());
+        const dirty = host.store.setDraft(
+          selectedProject,
+          selectedQuery,
+          model.getValue(),
+          descInput?.value,
+          nameInput!.value.trim(),
+        );
         host.setCodeTabDirty?.(selectedProject, selectedQuery, dirty);
         updateRenameVisibility();
         syncActionDisabled();
@@ -2317,7 +2446,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     descInput.placeholder = "Optional query description...";
     descInput.addEventListener("input", () => {
       if (selectedProject && selectedQuery && model) {
-        const dirty = host.store.setDraft(selectedProject, selectedQuery, model.getValue(), descInput!.value, nameInput?.value.trim());
+        const dirty = host.store.setDraft(
+          selectedProject,
+          selectedQuery,
+          model.getValue(),
+          descInput!.value,
+          nameInput?.value.trim(),
+        );
         host.setCodeTabDirty?.(selectedProject, selectedQuery, dirty);
         syncActionDisabled();
       }
@@ -2347,7 +2482,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     applyBtn.className = "modal-button primary";
     applyBtn.textContent = "Apply";
     applyBtn.title = "Write formula, description, and name to Excel (Ctrl+S)";
-    applyBtn.addEventListener("click", () => { void applyCurrentDraft(); });
+    applyBtn.addEventListener("click", () => {
+      void applyCurrentDraft();
+    });
 
     discardBtn = document.createElement("button");
     discardBtn.type = "button";
@@ -2396,7 +2533,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           host.store.invalidatePreview(proj, qName);
         }
         if (!modal || openSeq !== mySeq) return;
-        setStatus(reply.ok ? (reply.detail ?? `Refreshed '${qName}'.`) : (reply.refusal ?? "Refresh failed."), !reply.ok);
+        setStatus(
+          reply.ok
+            ? (reply.detail ?? `Refreshed '${qName}'.`)
+            : (reply.refusal ?? "Refresh failed."),
+          !reply.ok,
+        );
         if (reply.ok && selectedProject === proj && selectedQuery === qName && hasLoaded) {
           void previewPane?.triggerPreview("loaded", null);
         }
@@ -2434,7 +2576,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     editorHost.className = "pq-monaco-host";
     emptyEditorEl = document.createElement("div");
     emptyEditorEl.className = "pq-empty-editor";
-    emptyEditorEl.textContent = "Select a Power Query on the left or create a new query to edit its M formula.";
+    emptyEditorEl.textContent =
+      "Select a Power Query on the left or create a new query to edit its M formula.";
     editorStage.append(editorHost, emptyEditorEl);
 
     diagFooter = document.createElement("div");
@@ -2448,7 +2591,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     previewSplitter.setAttribute("role", "separator");
     previewSplitter.setAttribute("aria-orientation", "horizontal");
     previewSplitter.setAttribute("aria-label", "Resize preview pane");
-    previewSplitter.title = "Drag or use Up/Down arrows to resize preview pane (double-click to reset)";
+    previewSplitter.title =
+      "Drag or use Up/Down arrows to resize preview pane (double-click to reset)";
 
     const setPreviewMaximized = (next: boolean): void => {
       previewMaximized = next;
@@ -2477,7 +2621,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
             refusal: "No query selected.",
           };
         }
-        const effectiveFormula = model?.getValue() ?? host.store.getEffectiveFormula(wb.display, q.name);
+        const effectiveFormula =
+          model?.getValue() ?? host.store.getEffectiveFormula(wb.display, q.name);
         const isDirty = host.store.isDirty(wb.display, q.name);
         const reply = await host.previewQuery(wb.display, q.name, {
           ...reqOpts,
@@ -2491,24 +2636,37 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       onInsertStep: (stepName, mExprTemplate) => {
         if (!editor || !model) return false;
         const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
-        const inserted = insertStepIntoMFormulaDetailed(model.getValue(), stepName, mExprTemplate, indent);
+        const inserted = insertStepIntoMFormulaDetailed(
+          model.getValue(),
+          stepName,
+          mExprTemplate,
+          indent,
+        );
         if (!inserted) {
           setStatus("Step insertion requires a top-level 'let ... in <Step>' M query.", true);
           return false;
         }
         editor.pushUndoStop();
-        editor.executeEdits("pq-preview-insert-step", [{ range: model.getFullModelRange(), text: inserted.formula }]);
+        editor.executeEdits("pq-preview-insert-step", [
+          { range: model.getFullModelRange(), text: inserted.formula },
+        ]);
         editor.pushUndoStop();
         editor.focus();
-        setStatus(`Inserted step '${inserted.stepName}'. Press Ctrl+Enter to preview or Ctrl+S to apply.`);
+        setStatus(
+          `Inserted step '${inserted.stepName}'. Press Ctrl+Enter to preview or Ctrl+S to apply.`,
+        );
         return true;
       },
       onStatus: (text, isErr) => setStatus(text, isErr),
       isStale: () =>
         Boolean(
           selectedProject &&
-            selectedQuery &&
-            host.store.isPreviewStale(selectedProject, selectedQuery, previewPane?.getActiveStep() ?? null),
+          selectedQuery &&
+          host.store.isPreviewStale(
+            selectedProject,
+            selectedQuery,
+            previewPane?.getActiveStep() ?? null,
+          ),
         ),
       onStepCleared: () => {
         if (inspectorTab === "steps") renderInspector();
@@ -2537,7 +2695,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const step = ev.shiftKey ? 48 : 16;
         const curH = previewPane.root.getBoundingClientRect().height;
         const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
-        const nextH = Math.max(110, Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))));
+        const nextH = Math.max(
+          110,
+          Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))),
+        );
         previewPane.root.style.setProperty("--pq-preview-flex", `0 0 ${nextH}px`);
         previewPane.root.style.setProperty("--pq-preview-max-height", "none");
         editor?.layout();
@@ -2602,13 +2763,21 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       stepsTabBtn.setAttribute("aria-selected", String(tab === "steps"));
       lineageTabBtn.classList.toggle("active", tab === "lineage");
       lineageTabBtn.setAttribute("aria-selected", String(tab === "lineage"));
-      inspectorBody?.setAttribute("aria-labelledby", tab === "steps" ? stepsTabBtn.id : lineageTabBtn.id);
+      inspectorBody?.setAttribute(
+        "aria-labelledby",
+        tab === "steps" ? stepsTabBtn.id : lineageTabBtn.id,
+      );
       renderInspector();
     };
     stepsTabBtn.addEventListener("click", () => setInspTab("steps"));
     lineageTabBtn.addEventListener("click", () => setInspTab("lineage"));
     inspTabs.addEventListener("keydown", (ev) => {
-      if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Home" || ev.key === "End") {
+      if (
+        ev.key === "ArrowLeft" ||
+        ev.key === "ArrowRight" ||
+        ev.key === "Home" ||
+        ev.key === "End"
+      ) {
         ev.preventDefault();
         const nextTab: "steps" | "lineage" =
           ev.key === "Home"
@@ -2628,7 +2797,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     inspectorBody.id = "pq-inspector-panel";
     inspectorBody.className = "pq-inspector-body";
     inspectorBody.setAttribute("role", "tabpanel");
-    inspectorBody.setAttribute("aria-labelledby", inspectorTab === "steps" ? stepsTabBtn.id : lineageTabBtn.id);
+    inspectorBody.setAttribute(
+      "aria-labelledby",
+      inspectorTab === "steps" ? stepsTabBtn.id : lineageTabBtn.id,
+    );
     inspectorEl.append(inspTabs, inspectorBody);
 
     body.append(sidebar, main, inspectorEl);
@@ -2640,7 +2812,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     statusEl.className = "pq-status-text";
     statusEl.setAttribute("role", "status");
     statusEl.setAttribute("aria-live", "polite");
-    statusEl.textContent = "Full Excel Power Query M IntelliSense + Live Data Preview active (Ctrl+Space completions, Ctrl+Enter preview, Ctrl+S apply).";
+    statusEl.textContent =
+      "Full Excel Power Query M IntelliSense + Live Data Preview active (Ctrl+Space completions, Ctrl+Enter preview, Ctrl+S apply).";
     foot.appendChild(statusEl);
 
     card.append(head, body, foot);
@@ -2695,7 +2868,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
             rafId = requestAnimationFrame(() => {
               rafId = 0;
               if (!modal) return;
-              head.classList.toggle("pq-head-stacked", card.clientWidth > 0 && card.clientWidth < 1040);
+              head.classList.toggle(
+                "pq-head-stacked",
+                card.clientWidth > 0 && card.clientWidth < 1040,
+              );
               syncInspectorLayout();
             });
           }
@@ -2788,7 +2964,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
         precondition: "xlidePqModalEditor",
         run: () => {
-          if (!busy && selectedProject && selectedQuery && host.store.isDirty(selectedProject, selectedQuery)) {
+          if (
+            !busy &&
+            selectedProject &&
+            selectedQuery &&
+            host.store.isDirty(selectedProject, selectedQuery)
+          ) {
             void applyCurrentDraft();
           }
         },
@@ -2818,7 +2999,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const proj = selectedProject;
       const qName = selectedQuery;
       const value = model.getValue();
-      const dirty = host.store.setDraft(proj, qName, value, descInput?.value, nameInput?.value.trim());
+      const dirty = host.store.setDraft(
+        proj,
+        qName,
+        value,
+        descInput?.value,
+        nameInput?.value.trim(),
+      );
       host.setCodeTabDirty?.(proj, qName, dirty);
       syncActionDisabled();
       previewPane?.refreshStaleIndicator(true);
@@ -2886,7 +3073,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         if (!host.store.isDirty(wb.display, q.name)) {
           loadSelectedIntoEditor(false);
         } else {
-          setStatus(`'${q.name}' changed in Excel while you have unsaved edits. Click Discard to reload or Apply to overwrite.`, true);
+          setStatus(
+            `'${q.name}' changed in Excel while you have unsaved edits. Click Discard to reload or Apply to overwrite.`,
+            true,
+          );
         }
       } else {
         // Refresh metadata pills (load target, refresh date, group) without resetting editor or active form inputs
@@ -2901,7 +3091,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
             metaLoadEl.hidden = false;
           }
           if (metaRefreshedEl) {
-            metaRefreshedEl.textContent = q.connection.refreshDate ? `Refreshed ${q.connection.refreshDate}` : "";
+            metaRefreshedEl.textContent = q.connection.refreshDate
+              ? `Refreshed ${q.connection.refreshDate}`
+              : "";
             metaRefreshedEl.hidden = !q.connection.refreshDate;
           }
           const activeInInspector = inspectorBody?.contains(document.activeElement) ?? false;
@@ -2913,44 +3105,47 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     });
 
     // Fetch fresh Excel state on open while preserving any explicit pre-hydration target!
-    void host.refreshList().then(() => {
-      if (!modal || openSeq !== myOpenSeq) return;
-      const prevProject = selectedProject;
-      const prevQuery = selectedQuery;
-      syncWorkbooksDropdown();
-      if (pendingOpenTarget) {
-        const targetWb = pendingOpenTarget.project
-          ? host.store.findWorkbook(pendingOpenTarget.project)
-          : currentWorkbook();
-        if (targetWb) {
-          selectedProject = targetWb.display;
-          if (wbSelect) wbSelect.value = targetWb.display;
-          if (pendingOpenTarget.queryName) {
-            const found = targetWb.queries.find(
-              (q) => q.name.toLowerCase() === pendingOpenTarget!.queryName!.toLowerCase(),
-            );
-            if (found) selectedQuery = found.name;
+    void host
+      .refreshList()
+      .then(() => {
+        if (!modal || openSeq !== myOpenSeq) return;
+        const prevProject = selectedProject;
+        const prevQuery = selectedQuery;
+        syncWorkbooksDropdown();
+        if (pendingOpenTarget) {
+          const targetWb = pendingOpenTarget.project
+            ? host.store.findWorkbook(pendingOpenTarget.project)
+            : currentWorkbook();
+          if (targetWb) {
+            selectedProject = targetWb.display;
+            if (wbSelect) wbSelect.value = targetWb.display;
+            if (pendingOpenTarget.queryName) {
+              const found = targetWb.queries.find(
+                (q) => q.name.toLowerCase() === pendingOpenTarget!.queryName!.toLowerCase(),
+              );
+              if (found) selectedQuery = found.name;
+            }
           }
+          pendingOpenTarget = null;
         }
-        pendingOpenTarget = null;
-      }
-      if (!selectedQuery) {
-        const wb = currentWorkbook();
-        selectedQuery = wb?.queries[0]?.name ?? "";
-      }
-      renderTree();
-      if (
-        selectedProject !== prevProject ||
-        selectedQuery !== prevQuery ||
-        (!model && Boolean(selectedQuery))
-      ) {
-        loadSelectedIntoEditor(true);
-      }
-    }).catch((err) => {
-      if (modal && openSeq === myOpenSeq) {
-        setStatus(err instanceof Error ? err.message : String(err), true);
-      }
-    });
+        if (!selectedQuery) {
+          const wb = currentWorkbook();
+          selectedQuery = wb?.queries[0]?.name ?? "";
+        }
+        renderTree();
+        if (
+          selectedProject !== prevProject ||
+          selectedQuery !== prevQuery ||
+          (!model && Boolean(selectedQuery))
+        ) {
+          loadSelectedIntoEditor(true);
+        }
+      })
+      .catch((err) => {
+        if (modal && openSeq === myOpenSeq) {
+          setStatus(err instanceof Error ? err.message : String(err), true);
+        }
+      });
   };
 
   return {

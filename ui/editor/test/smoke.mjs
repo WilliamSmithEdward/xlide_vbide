@@ -57,38 +57,66 @@ check("the semantic legend carries every type the engine emits, append-only", as
   // paints the default foreground.
   const bundle = await readFile(path.join(dist, "editor.js"), "utf8");
   assert.ok(
-    bundle.includes('["class","enum","struct","type","variable","function","enumMember"]')
-    || bundle.includes('["class", "enum", "struct", "type", "variable", "function", "enumMember"]'),
-    "the bundled legend is not the six known types plus enumMember, in that order");
-  assert.match(bundle, /token:\s*"function",\s*foreground:\s*"dcdcaa"/i,
-    'the theme does not map semantic "function" to the call yellow');
-  assert.match(bundle, /token:\s*"enumMember",\s*foreground:\s*"4fc1ff"/i,
-    'the dark theme does not map semantic "enumMember" to the host-known blue');
-  assert.match(bundle, /token:\s*"enumMember",\s*foreground:\s*"0070c1"/i,
-    'the light theme does not map semantic "enumMember" to the host-known blue');
+    bundle.includes('["class","enum","struct","type","variable","function","enumMember"]') ||
+      bundle.includes('["class", "enum", "struct", "type", "variable", "function", "enumMember"]'),
+    "the bundled legend is not the six known types plus enumMember, in that order",
+  );
+  assert.match(
+    bundle,
+    /token:\s*"function",\s*foreground:\s*"dcdcaa"/i,
+    'the theme does not map semantic "function" to the call yellow',
+  );
+  assert.match(
+    bundle,
+    /token:\s*"enumMember",\s*foreground:\s*"4fc1ff"/i,
+    'the dark theme does not map semantic "enumMember" to the host-known blue',
+  );
+  assert.match(
+    bundle,
+    /token:\s*"enumMember",\s*foreground:\s*"0070c1"/i,
+    'the light theme does not map semantic "enumMember" to the host-known blue',
+  );
 });
 
 check("codicon font shipped and referenced relatively from the stylesheet", async () => {
   assert.ok(await fileExists(path.join(dist, "codicon.ttf")), "dist/codicon.ttf is missing");
   const css = await readFile(path.join(dist, "editor.css"), "utf8");
-  assert.match(css, /url\(["']?\.\/codicon\.ttf["']?\)/, "editor.css does not reference ./codicon.ttf");
+  assert.match(
+    css,
+    /url\(["']?\.\/codicon\.ttf["']?\)/,
+    "editor.css does not reference ./codicon.ttf",
+  );
 });
 
 check("editor context menu ships opaque, contrasting surfaces in both themes (#51)", async () => {
   const css = await readFile(path.join(dist, "editor.css"), "utf8");
   const shellMenus = [...css.matchAll(/\.menu-dropdown\s*\{([^}]+)\}/g)];
   // Three, in this order: dark, a color theme's own (#265), light.
-  assert.equal(shellMenus.length, 3, "shell menus need dark, color-theme and light selection colors");
+  assert.equal(
+    shellMenus.length,
+    3,
+    "shell menus need dark, color-theme and light selection colors",
+  );
   assert.match(shellMenus[0][1], /--vscode-menu-selectionBackground:\s*#094771/i);
   assert.match(shellMenus[0][1], /--vscode-menu-selectionForeground:\s*#ffffff/i);
-  assert.match(shellMenus[1][1], /--vscode-menu-selectionBackground:\s*var\(--xl-menu-selection\)/i);
-  assert.match(shellMenus[1][1], /--vscode-menu-selectionForeground:\s*var\(--xl-menu-selection-text\)/i);
+  assert.match(
+    shellMenus[1][1],
+    /--vscode-menu-selectionBackground:\s*var\(--xl-menu-selection\)/i,
+  );
+  assert.match(
+    shellMenus[1][1],
+    /--vscode-menu-selectionForeground:\s*var\(--xl-menu-selection-text\)/i,
+  );
   assert.match(shellMenus[2][1], /--vscode-menu-selectionBackground:\s*#cce8ff/i);
   assert.match(shellMenus[2][1], /--vscode-menu-selectionForeground:\s*#1b1b1f/i);
   // Monaco creates the menu inside a shadow root. The earlier rule selected its inner element
   // from the document stylesheet and passed this test despite never affecting the live menu.
   const hosts = [...css.matchAll(/\.shadow-root-host\s*\{([^}]+)\}/g)];
-  assert.equal(hosts.length, 3, "the shadow host needs dark, color-theme and light menu theme variables");
+  assert.equal(
+    hosts.length,
+    3,
+    "the shadow host needs dark, color-theme and light menu theme variables",
+  );
   assert.match(hosts[1][1], /--vscode-menu-background:\s*var\(--xl-menu-ground\)/i);
   assert.match(hosts[1][1], /--vscode-menu-selectionBackground:\s*var\(--xl-menu-selection\)/i);
   assert.match(hosts[1][1], /--vscode-list-hoverBackground:\s*var\(--xl-menu-selection\)/i);

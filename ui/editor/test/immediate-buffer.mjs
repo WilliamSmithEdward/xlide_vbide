@@ -18,12 +18,8 @@ try {
     platform: "node",
   });
 
-  const {
-    lineAtCaret,
-    prepareLineExecution,
-    insertBufferResult,
-    insertPlainNewline,
-  } = await import(pathToFileURL(outFile).href);
+  const { lineAtCaret, prepareLineExecution, insertBufferResult, insertPlainNewline } =
+    await import(pathToFileURL(outFile).href);
 
   // 1. lineAtCaret extracts the exact line from middle of multi-line buffer
   const multi = "? 1 + 1\n2\n? 3 * 4";

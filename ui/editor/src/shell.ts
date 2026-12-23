@@ -9,9 +9,28 @@
  * concept of them.
  */
 
-import { closeColourPicker, colourPickerState, onColourPickerClosed, openColourPicker } from "./colourpicker.js";
-import { dismissPopups, registerPopupDisposer, showContextMenu, type ContextMenuItem } from "./contextmenu.js";
-import { ComponentKind, Explorer, problemCountKey, type ExplorerPowerQueryHandlers, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
+import {
+  closeColourPicker,
+  colourPickerState,
+  onColourPickerClosed,
+  openColourPicker,
+} from "./colourpicker.js";
+import {
+  dismissPopups,
+  registerPopupDisposer,
+  showContextMenu,
+  type ContextMenuItem,
+} from "./contextmenu.js";
+import {
+  ComponentKind,
+  Explorer,
+  problemCountKey,
+  type ExplorerPowerQueryHandlers,
+  type ExplorerProcedure,
+  type ExplorerProject,
+  type ExplorerSort,
+  type ExplorerView,
+} from "./explorer.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import { ImmediateEntry } from "./immediateentry.js";
 import { insertBufferResult, insertPlainNewline, prepareLineExecution } from "./immediatebuffer.js";
@@ -28,7 +47,12 @@ import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
 import {
-  buildToolbar, closeGroupIfDisabled, openToolbarGroup, pressGroupedCommand, toolbarEntries, type ToolbarCommand,
+  buildToolbar,
+  closeGroupIfDisabled,
+  openToolbarGroup,
+  pressGroupedCommand,
+  toolbarEntries,
+  type ToolbarCommand,
 } from "./toolbar.js";
 
 type FindingSeverity = "error" | "warning" | "info" | "hint";
@@ -43,14 +67,14 @@ function findingsEqual(left: readonly ShellFinding[], right: readonly ShellFindi
     const a = left[i]!;
     const b = right[i]!;
     if (
-      a.severity !== b.severity
-      || (a.project ?? "") !== (b.project ?? "")
-      || (a.face ?? "") !== (b.face ?? "")
-      || a.module !== b.module
-      || a.line !== b.line
-      || a.column !== b.column
-      || (a.code ?? "") !== (b.code ?? "")
-      || a.message !== b.message
+      a.severity !== b.severity ||
+      (a.project ?? "") !== (b.project ?? "") ||
+      (a.face ?? "") !== (b.face ?? "") ||
+      a.module !== b.module ||
+      a.line !== b.line ||
+      a.column !== b.column ||
+      (a.code ?? "") !== (b.code ?? "") ||
+      a.message !== b.message
     ) {
       return false;
     }
@@ -102,12 +126,30 @@ interface ShellHandlers {
   /** The developer asked for a form's designer tab - markup beside the visual form. */
   openDesigner(name: string, project?: string): void;
   /** The developer picked a finding or a procedure, and wants to be taken to it. */
-  navigate(module: string, line: number, column: number, selectLine?: boolean, project?: string, face?: string): void;
+  navigate(
+    module: string,
+    line: number,
+    column: number,
+    selectLine?: boolean,
+    project?: string,
+    face?: string,
+  ): void;
   /**
    * A tree row is being dragged toward the editor: a module, or a procedure with its line.
    * The workspace runs the gesture; `became` says the press turned into a real drag.
    */
-  dragFromTree(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragFromTree(
+    payload: {
+      module: string;
+      project?: string;
+      kind?: number;
+      line?: number;
+      member?: string;
+      face?: string;
+    },
+    start: PointerEvent,
+    became: () => void,
+  ): void;
   dragProjectFromTree?: (project: string, start: PointerEvent, became: () => void) => void;
   openReferenceMap?: (project?: string) => void;
   /** The panel was shown or hidden, so the editor has to re-measure. */
@@ -125,9 +167,21 @@ interface ShellHandlers {
    * at the squiggle, for the Problems pane's menu. Null when the page holds no text for the module,
    * which is when there is nothing to compute offsets against.
    */
-  quickFixesFor(module: string, project: string | null, line: number, column: number, face?: string): Promise<{ title: string; run: () => void }[] | null>;
+  quickFixesFor(
+    module: string,
+    project: string | null,
+    line: number,
+    column: number,
+    face?: string,
+  ): Promise<{ title: string; run: () => void }[] | null>;
   /** Goes to the finding and opens the editor's own quick-fix menu there. */
-  quickFixAt(module: string, project: string | null, line: number, column: number, face?: string): void;
+  quickFixAt(
+    module: string,
+    project: string | null,
+    line: number,
+    column: number,
+    face?: string,
+  ): void;
   /** The developer asked to turn one analyzer rule off machine-wide, from the same menu. */
   turnOffRule(code: string): void;
   /** Whether the analyzer permits turning this rule off - the menu leaves the item out otherwise. */
@@ -216,11 +270,16 @@ function tabKey(tab: TabIdentity): string {
 /** What to call a component in a sentence. Falls back to the word that is true of all of them. */
 function kindWord(kind: number): string {
   switch (kind) {
-    case ComponentKind.StandardModule: return "module";
-    case ComponentKind.ClassModule: return "class module";
-    case ComponentKind.Form: return "form";
-    case ComponentKind.ActiveXDesigner: return "designer";
-    default: return "component";
+    case ComponentKind.StandardModule:
+      return "module";
+    case ComponentKind.ClassModule:
+      return "class module";
+    case ComponentKind.Form:
+      return "form";
+    case ComponentKind.ActiveXDesigner:
+      return "designer";
+    default:
+      return "component";
   }
 }
 
@@ -278,7 +337,8 @@ export class Shell {
    * follows the same tab, and this is the one place both roads through - the host's setActive
    * and the workspace's own tab activation - already meet.
    */
-  activeModuleChanged: ((module: string | null, project: string | null, face?: string | null) => void) | null = null;
+  activeModuleChanged:
+    ((module: string | null, project: string | null, face?: string | null) => void) | null = null;
 
   /** The four sections around the editor, and everything docked in them. */
   private readonly docks: PanelDocks;
@@ -332,13 +392,27 @@ export class Shell {
   private lastLocalsState: {
     stopped: boolean;
     context: string | null;
-    rows: { expression: string; value: string; kind: string; depth?: number; expandable?: boolean; expanded?: boolean; nativeIndex?: number }[];
+    rows: {
+      expression: string;
+      value: string;
+      kind: string;
+      depth?: number;
+      expandable?: boolean;
+      expanded?: boolean;
+      nativeIndex?: number;
+    }[];
   } = { stopped: false, context: null, rows: [] };
   private lastWatchesState: {
     stopped: boolean;
     rows: { expression: string; value: string; kind: string; context: string }[];
   } = { stopped: false, rows: [] };
-  private lastPositionState: { line: number; column: number; selectedChars: number; selectedLines: number; rawColumn?: number } | null = null;
+  private lastPositionState: {
+    line: number;
+    column: number;
+    selectedChars: number;
+    selectedLines: number;
+    rawColumn?: number;
+  } | null = null;
   private debugMode = "design";
   private powerQueryAvailable = true;
 
@@ -433,7 +507,9 @@ export class Shell {
         showContextMenu(event.clientX, event.clientY, [
           {
             label: uiT("ui.vbide.tabs.copyQueryName"),
-            run: () => { void navigator.clipboard?.writeText(mod).catch(() => {}); },
+            run: () => {
+              void navigator.clipboard?.writeText(mod).catch(() => {});
+            },
           },
         ]);
         return;
@@ -442,7 +518,9 @@ export class Shell {
       showContextMenu(event.clientX, event.clientY, [
         {
           label: uiT("ui.vbide.tabs.copyModuleName"),
-          run: () => { void navigator.clipboard?.writeText(mod).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(mod).catch(() => {});
+          },
         },
         {
           label: uiT("ui.vbide.common.renameMenu"),
@@ -462,34 +540,41 @@ export class Shell {
       if (this.statusProcedure.textContent) this.showOutline(true);
     });
 
-    this.explorer = new Explorer(root.querySelector("#sidebar-tree") as HTMLElement, {
-      select: (name, project) => handlers.selectComponent(name, project),
-      changeView: (view) => handlers.changeView(view),
-      changeSort: (sort) => handlers.changeSort(sort),
-      open: (name, project) => handlers.activateModule(name, project),
-      context: (name, kind, x, y, project) => this.componentMenu(name, kind, x, y, project),
-      badgeContext: (x, y) => showContextMenu(x, y, [
-        {
-          label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
-          run: () => handlers.hideExplorerProblemBadges?.(),
-        },
-      ]),
-      projectContext: (project, x, y) => this.projectMenu(project, x, y),
-      projectAdd: (project, x, y) => showContextMenu(x, y, this.newComponentItems(project)),
-      unlockProject: (project) => this.hostCommand("unlockProject", project),
-      outline: (module, project) => handlers.requestOutline(module, project),
-      openProcedure: (module, line, project) => handlers.navigate(module, line, 1, true, project),
-      openDesigner: (module, project) => handlers.openDesigner(module, project),
-      dragRow: (payload, start, became) => handlers.dragFromTree(payload, start, became),
-      dragProject: (project, start, became) => handlers.dragProjectFromTree?.(project, start, became),
-      trace: (text) => handlers.trace(text),
-    }, root.querySelector("#explorer-views") as HTMLElement | null);
+    this.explorer = new Explorer(
+      root.querySelector("#sidebar-tree") as HTMLElement,
+      {
+        select: (name, project) => handlers.selectComponent(name, project),
+        changeView: (view) => handlers.changeView(view),
+        changeSort: (sort) => handlers.changeSort(sort),
+        open: (name, project) => handlers.activateModule(name, project),
+        context: (name, kind, x, y, project) => this.componentMenu(name, kind, x, y, project),
+        badgeContext: (x, y) =>
+          showContextMenu(x, y, [
+            {
+              label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+              run: () => handlers.hideExplorerProblemBadges?.(),
+            },
+          ]),
+        projectContext: (project, x, y) => this.projectMenu(project, x, y),
+        projectAdd: (project, x, y) => showContextMenu(x, y, this.newComponentItems(project)),
+        unlockProject: (project) => this.hostCommand("unlockProject", project),
+        outline: (module, project) => handlers.requestOutline(module, project),
+        openProcedure: (module, line, project) => handlers.navigate(module, line, 1, true, project),
+        openDesigner: (module, project) => handlers.openDesigner(module, project),
+        dragRow: (payload, start, became) => handlers.dragFromTree(payload, start, became),
+        dragProject: (project, start, became) =>
+          handlers.dragProjectFromTree?.(project, start, became),
+        trace: (text) => handlers.trace(text),
+      },
+      root.querySelector("#explorer-views") as HTMLElement | null,
+    );
 
     this.outline = new OutlinePane(
       root.querySelector("#outline-actions") as HTMLElement,
       root.querySelector("#outline-list") as HTMLElement,
       {
-        navigate: (module, line, project, face) => handlers.navigate(module, line, 1, true, project, face),
+        navigate: (module, line, project, face) =>
+          handlers.navigate(module, line, 1, true, project, face),
         focusEditor: () => handlers.focusEditor?.(),
       },
     );
@@ -518,10 +603,14 @@ export class Shell {
     };
 
     this.propertiesList = root.querySelector("#properties-list") as HTMLElement;
-    this.propertiesList.addEventListener("scroll", () => {
-      closeColourPicker();
-      closeOptionLists();
-    }, { passive: true });
+    this.propertiesList.addEventListener(
+      "scroll",
+      () => {
+        closeColourPicker();
+        closeOptionLists();
+      },
+      { passive: true },
+    );
     this.propertiesList.addEventListener("focusout", (event) => {
       const next = event.relatedTarget;
       if (next instanceof HTMLInputElement && this.propertiesList.contains(next)) {
@@ -578,11 +667,15 @@ export class Shell {
       showContextMenu(event.clientX, event.clientY, [
         {
           label: "Copy Value",
-          run: () => { void navigator.clipboard?.writeText(prop.value).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(prop.value).catch(() => {});
+          },
         },
         {
           label: "Copy Name = Value",
-          run: () => { void navigator.clipboard?.writeText(`${prop.name} = ${prop.value}`).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(`${prop.name} = ${prop.value}`).catch(() => {});
+          },
         },
       ]);
     });
@@ -597,7 +690,9 @@ export class Shell {
     // Ctrl+click SOLOS a group - only it shows - and soloing the solo brings everything back,
     // the same gesture the Tests pane's filters take.
     this.problemsFilters.addEventListener("click", (event) => {
-      const button = (event.target as HTMLElement).closest("[data-severity-filter]") as HTMLElement | null;
+      const button = (event.target as HTMLElement).closest(
+        "[data-severity-filter]",
+      ) as HTMLElement | null;
       const group = button?.dataset.severityFilter as SeverityGroup | undefined;
       if (!button || !group) {
         return;
@@ -605,8 +700,9 @@ export class Shell {
 
       const groups = Object.keys(this.severityFilters) as SeverityGroup[];
       if (event.ctrlKey || event.metaKey) {
-        const alreadySolo = this.severityFilters[group]
-          && groups.every((other) => other === group || !this.severityFilters[other]);
+        const alreadySolo =
+          this.severityFilters[group] &&
+          groups.every((other) => other === group || !this.severityFilters[other]);
         for (const other of groups) {
           this.severityFilters[other] = alreadySolo || other === group;
         }
@@ -615,7 +711,8 @@ export class Shell {
       }
 
       for (const other of groups) {
-        this.problemsFilters.querySelector(`[data-severity-filter="${other}"]`)
+        this.problemsFilters
+          .querySelector(`[data-severity-filter="${other}"]`)
           ?.setAttribute("aria-pressed", String(this.severityFilters[other]));
       }
 
@@ -661,7 +758,9 @@ export class Shell {
     this.immediateBody = root.querySelector("#immediate") as HTMLElement;
     this.immediateLog = root.querySelector("#immediate-log") as HTMLElement;
     this.immediateBuffer = root.querySelector("#immediate-buffer") as HTMLTextAreaElement;
-    this.immediateModeToggle = root.querySelector("#immediate-mode-toggle") as HTMLButtonElement | null;
+    this.immediateModeToggle = root.querySelector(
+      "#immediate-mode-toggle",
+    ) as HTMLButtonElement | null;
     this.immediatePrompt = root.querySelector("#immediate-prompt") as HTMLElement | null;
     this.immediateInputHost = root.querySelector("#immediate-input") as HTMLElement | null;
     this.immediateFreeHint = root.querySelector("#immediate-free-hint") as HTMLElement | null;
@@ -670,7 +769,8 @@ export class Shell {
       (text) => this.submitImmediate(text),
       () => this.clearImmediate(),
       () => handlers.focusEditor?.(),
-      () => this.toggleImmediateFocus());
+      () => this.toggleImmediateFocus(),
+    );
 
     this.immediateBuffer.addEventListener("keydown", (event) => {
       if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyG") {
@@ -704,7 +804,10 @@ export class Shell {
           return;
         }
         if (!event.shiftKey && !event.altKey) {
-          const prep = prepareLineExecution(this.immediateBuffer.value, this.immediateBuffer.selectionStart);
+          const prep = prepareLineExecution(
+            this.immediateBuffer.value,
+            this.immediateBuffer.selectionStart,
+          );
           if (prep !== null) {
             event.preventDefault();
             this.immediateBuffer.value = prep.nextValue;
@@ -739,7 +842,12 @@ export class Shell {
     // elements travel together. Problems brings its filter row, and the explorer and the
     // properties inspector are panes like any other now - dockable to any side, tabbable
     // onto any group (the developer's ask, 2026-08-06).
-    const seat = (name: string, title: string, bodies: HTMLElement[], onShown?: () => void): PanelSeat => ({
+    const seat = (
+      name: string,
+      title: string,
+      bodies: HTMLElement[],
+      onShown?: () => void,
+    ): PanelSeat => ({
       name,
       title,
       tab: this.makePanelTab(name, title),
@@ -749,45 +857,82 @@ export class Shell {
 
     const seats: PanelSeat[] = [
       // The layout tabs travel with the tree: they are the pane's own header row.
-      { ...seat("explorer", uiT("ui.vbide.pane.explorer"), [
-        root.querySelector("#explorer-views") as HTMLElement,
-        root.querySelector("#sidebar-tree") as HTMLElement,
-      ]), permanent: true },
+      {
+        ...seat("explorer", uiT("ui.vbide.pane.explorer"), [
+          root.querySelector("#explorer-views") as HTMLElement,
+          root.querySelector("#sidebar-tree") as HTMLElement,
+        ]),
+        permanent: true,
+      },
       seat("properties", uiT("ui.vbide.pane.properties"), [
         root.querySelector("#properties-object") as HTMLElement,
         this.propertiesFilter,
         this.propertiesList,
       ]),
-      seat("outline", uiT("ui.vbide.pane.outline"), [
-        root.querySelector("#outline-actions") as HTMLElement,
-        root.querySelector("#outline-list") as HTMLElement,
-      ], () => handlers.outlineShown()),
-      seat("problems", uiT("ui.vbide.pane.problems"), [this.problemsFilters, this.problemsBody], () => this.renderPanel()),
+      seat(
+        "outline",
+        uiT("ui.vbide.pane.outline"),
+        [
+          root.querySelector("#outline-actions") as HTMLElement,
+          root.querySelector("#outline-list") as HTMLElement,
+        ],
+        () => handlers.outlineShown(),
+      ),
+      seat(
+        "problems",
+        uiT("ui.vbide.pane.problems"),
+        [this.problemsFilters, this.problemsBody],
+        () => this.renderPanel(),
+      ),
       seat("immediate", uiT("ui.vbide.pane.immediate"), [this.immediateBody], () => {
         this.immediateInput.focus();
         this.immediateLog.scrollTop = this.immediateLog.scrollHeight;
       }),
       seat("locals", uiT("ui.vbide.pane.locals"), [this.localsBody]),
       seat("watch", uiT("ui.vbide.pane.watch"), [this.watchBody]),
-      seat("tests", uiT("ui.vbide.pane.tests"), [root.querySelector("#tests") as HTMLElement], () => handlers.testsShown()),
+      seat("tests", uiT("ui.vbide.pane.tests"), [root.querySelector("#tests") as HTMLElement], () =>
+        handlers.testsShown(),
+      ),
       // The change log is READ when the pane is opened and not before: every count in it is a
       // comparison of two whole module texts, and that belongs nowhere near the write path.
-      seat("changes", uiT("ui.vbide.pane.changes"), [root.querySelector("#changes") as HTMLElement], () => handlers.changesShown()),
+      seat(
+        "changes",
+        uiT("ui.vbide.pane.changes"),
+        [root.querySelector("#changes") as HTMLElement],
+        () => handlers.changesShown(),
+      ),
       // Source control runs git, which is seconds rather than milliseconds: read when the pane
       // is looked at and when the host taps it, never on the write path.
-      seat("scm", uiT("ui.vbide.pane.scm"), [root.querySelector("#scm") as HTMLElement], () => handlers.scmShown()),
+      seat("scm", uiT("ui.vbide.pane.scm"), [root.querySelector("#scm") as HTMLElement], () =>
+        handlers.scmShown(),
+      ),
       // Structured comment tags ('TODO, 'BUG, 'FIXME, 'NOTE, 'HACK, 'TAG) across open projects (#352).
-      seat("tags", uiT("ui.vbide.pane.tags"), [root.querySelector("#tags") as HTMLElement], () => handlers.tagsShown()),
+      seat("tags", uiT("ui.vbide.pane.tags"), [root.querySelector("#tags") as HTMLElement], () =>
+        handlers.tagsShown(),
+      ),
       // Every module's bookmarks at once (#111), drawn by bookmarkspane.ts from the store.
-      seat("bookmarks", uiT("ui.vbide.pane.bookmarks"), [root.querySelector("#bookmarks") as HTMLElement]),
+      seat("bookmarks", uiT("ui.vbide.pane.bookmarks"), [
+        root.querySelector("#bookmarks") as HTMLElement,
+      ]),
     ];
 
     const dockOf = (side: string) => root.querySelector(`#dock-${side}`) as HTMLElement;
-    const splitterOf = (side: string) => root.querySelector(`#dock-${side}-splitter`) as HTMLElement;
+    const splitterOf = (side: string) =>
+      root.querySelector(`#dock-${side}-splitter`) as HTMLElement;
 
     this.docks = new PanelDocks(
-      { left: dockOf("left"), right: dockOf("right"), top: dockOf("top"), bottom: dockOf("bottom") },
-      { left: splitterOf("left"), right: splitterOf("right"), top: splitterOf("top"), bottom: splitterOf("bottom") },
+      {
+        left: dockOf("left"),
+        right: dockOf("right"),
+        top: dockOf("top"),
+        bottom: dockOf("bottom"),
+      },
+      {
+        left: splitterOf("left"),
+        right: splitterOf("right"),
+        top: splitterOf("top"),
+        bottom: splitterOf("bottom"),
+      },
       root.querySelector("#editor-area") as HTMLElement,
       // Stands in the editor area's place while no module is open, when the area itself is
       // display:none and measures nothing.
@@ -797,7 +942,8 @@ export class Shell {
       {
         visibilityChanged: (name, visible) => handlers.panelChanged(name, visible),
         layoutChanged: () => handlers.layoutChanged(),
-      });
+      },
+    );
 
     this.installWatchActions(root);
     this.setLocals(false, null, []);
@@ -837,7 +983,9 @@ export class Shell {
       // that time means the developer has gone on to something else, and a menu arriving at the
       // old point would land under whatever they pressed next.
       const asked = ++this.problemMenuAsked;
-      const movedOn = (): void => { this.problemMenuAsked++; };
+      const movedOn = (): void => {
+        this.problemMenuAsked++;
+      };
       document.addEventListener("pointerdown", movedOn, { capture: true, once: true });
       document.addEventListener("keydown", movedOn, { capture: true, once: true });
 
@@ -846,19 +994,31 @@ export class Shell {
           const formattedFinding = `${module} (${line}, ${column})${code ? ` [${code}]` : ""}: ${message}`;
           const items: ContextMenuItem[] = [
             { label: uiT("ui.vbide.common.goTo"), run: () => this.goTo(row) },
-            { label: uiT("ui.vbide.problems.copyMessage"), run: () => { void navigator.clipboard?.writeText(message).catch(() => {}); } },
-            { label: uiT("ui.vbide.problems.copyFinding"), run: () => { void navigator.clipboard?.writeText(formattedFinding).catch(() => {}); } },
+            {
+              label: uiT("ui.vbide.problems.copyMessage"),
+              run: () => {
+                void navigator.clipboard?.writeText(message).catch(() => {});
+              },
+            },
+            {
+              label: uiT("ui.vbide.problems.copyFinding"),
+              run: () => {
+                void navigator.clipboard?.writeText(formattedFinding).catch(() => {});
+              },
+            },
             {
               label: uiT("ui.vbide.problems.copyAllVisible"),
               run: () => {
-                const all = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")].map((r) => {
-                  const m = r.dataset.moduleName ?? "";
-                  const l = r.dataset.line ?? "1";
-                  const c = r.dataset.column ?? "1";
-                  const rc = r.dataset.code ?? "";
-                  const msg = r.querySelector(".message")?.textContent ?? "";
-                  return `${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`;
-                }).join("\n");
+                const all = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")]
+                  .map((r) => {
+                    const m = r.dataset.moduleName ?? "";
+                    const l = r.dataset.line ?? "1";
+                    const c = r.dataset.column ?? "1";
+                    const rc = r.dataset.code ?? "";
+                    const msg = r.querySelector(".message")?.textContent ?? "";
+                    return `${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`;
+                  })
+                  .join("\n");
                 if (all) {
                   void navigator.clipboard?.writeText(all).catch(() => {});
                 }
@@ -889,7 +1049,10 @@ export class Shell {
             try {
               const fixes = await this.handlers.quickFixesFor(module, project, line, column, face);
               if (fixes === null) {
-                items.push({ label: uiT("ui.vbide.problems.quickFixMenu"), run: () => this.handlers.quickFixAt(module, project, line, column, face) });
+                items.push({
+                  label: uiT("ui.vbide.problems.quickFixMenu"),
+                  run: () => this.handlers.quickFixAt(module, project, line, column, face),
+                });
                 items.push({});
               } else if (fixes.length > 0) {
                 for (const fix of fixes) {
@@ -919,7 +1082,10 @@ export class Shell {
               });
             }
 
-            items.push({ label: uiT("ui.vbide.problems.analyzerRulesMenu"), run: () => this.handlers.openAnalysisRules(code) });
+            items.push({
+              label: uiT("ui.vbide.problems.analyzerRulesMenu"),
+              run: () => this.handlers.openAnalysisRules(code),
+            });
           }
 
           if (asked !== this.problemMenuAsked) {
@@ -979,22 +1145,31 @@ export class Shell {
         .join("\r\n");
       const selected = window.getSelection()?.toString() ?? "";
       const items: ContextMenuItem[] = [];
-      if (selected.length > 0 && this.immediateLog.contains(window.getSelection()?.anchorNode ?? null)) {
+      if (
+        selected.length > 0 &&
+        this.immediateLog.contains(window.getSelection()?.anchorNode ?? null)
+      ) {
         items.push({
           label: "Copy Selection",
-          run: () => { void navigator.clipboard?.writeText(selected).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(selected).catch(() => {});
+          },
         });
       }
       if (lineText) {
         items.push({
           label: "Copy Line",
-          run: () => { void navigator.clipboard?.writeText(lineText).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(lineText).catch(() => {});
+          },
         });
       }
       if (allText) {
         items.push({
           label: "Copy All",
-          run: () => { void navigator.clipboard?.writeText(allText).catch(() => {}); },
+          run: () => {
+            void navigator.clipboard?.writeText(allText).catch(() => {});
+          },
         });
       }
       if (items.length > 0) {
@@ -1020,17 +1195,26 @@ export class Shell {
     const installDebugTableContextMenu = (table: HTMLElement): void => {
       table.addEventListener("contextmenu", (event) => {
         const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]');
-        if (!row || row.classList.contains("debug-head") || row.classList.contains("locals-header")) {
+        if (
+          !row ||
+          row.classList.contains("debug-head") ||
+          row.classList.contains("locals-header")
+        ) {
           return;
         }
         const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
         const firstCell = cells[0];
-        let expr = (firstCell?.querySelector<HTMLElement>("span:last-child")?.textContent
-          ?? firstCell?.textContent
-          ?? "").trim();
+        let expr = (
+          firstCell?.querySelector<HTMLElement>("span:last-child")?.textContent ??
+          firstCell?.textContent ??
+          ""
+        ).trim();
         const localPath = row.dataset.local;
         if (localPath && localPath.includes("\0")) {
-          const parts = localPath.split("\0").map((part) => part.trim()).filter(Boolean);
+          const parts = localPath
+            .split("\0")
+            .map((part) => part.trim())
+            .filter(Boolean);
           const root = parts[0];
           if (root) {
             let qualified = root;
@@ -1057,13 +1241,17 @@ export class Shell {
         if (val) {
           items.push({
             label: uiT("ui.vbide.locals.copyValue"),
-            run: () => { void navigator.clipboard?.writeText(val).catch(() => {}); },
+            run: () => {
+              void navigator.clipboard?.writeText(val).catch(() => {});
+            },
           });
         }
         if (expr) {
           items.push({
             label: uiT("ui.vbide.locals.copyExpression"),
-            run: () => { void navigator.clipboard?.writeText(expr).catch(() => {}); },
+            run: () => {
+              void navigator.clipboard?.writeText(expr).catch(() => {});
+            },
           });
           items.push({});
           items.push({
@@ -1085,7 +1273,9 @@ export class Shell {
     // Full keyboard navigation for Locals and Watch tables.
     const installDebugTableNav = (table: HTMLElement, isWatch: boolean): void => {
       table.addEventListener("keydown", (event) => {
-        const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]:not(.locals-header)');
+        const row = (event.target as HTMLElement).closest<HTMLElement>(
+          '[role="row"]:not(.locals-header)',
+        );
         if (!row) {
           return;
         }
@@ -1094,8 +1284,11 @@ export class Shell {
           this.handlers.focusEditor?.();
           return;
         }
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c"
-          && !(window.getSelection()?.toString().length)) {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          event.key.toLowerCase() === "c" &&
+          !window.getSelection()?.toString().length
+        ) {
           const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
           const val = cells[1]?.textContent?.trim() ?? "";
           if (val) {
@@ -1108,9 +1301,11 @@ export class Shell {
           const toggle = row.querySelector<HTMLButtonElement>(".locals-toggle");
           if (toggle) {
             const expanded = toggle.getAttribute("aria-expanded") === "true";
-            if ((event.key === "ArrowRight" && !expanded)
-              || (event.key === "ArrowLeft" && expanded)
-              || ((event.key === "Enter" || event.key === " ") && event.target === row)) {
+            if (
+              (event.key === "ArrowRight" && !expanded) ||
+              (event.key === "ArrowLeft" && expanded) ||
+              ((event.key === "Enter" || event.key === " ") && event.target === row)
+            ) {
               event.preventDefault();
               toggle.click();
               return;
@@ -1119,7 +1314,9 @@ export class Shell {
           if (event.key === "ArrowLeft") {
             const depth = Number(row.dataset.depth ?? "0");
             if (depth > 0) {
-              const rows = [...table.querySelectorAll<HTMLElement>('[role="row"]:not(.locals-header)')];
+              const rows = [
+                ...table.querySelectorAll<HTMLElement>('[role="row"]:not(.locals-header)'),
+              ];
               const idx = rows.indexOf(row);
               for (let i = idx - 1; i >= 0; i--) {
                 if (Number(rows[i]?.dataset.depth ?? "0") === depth - 1) {
@@ -1135,7 +1332,12 @@ export class Shell {
           this.handlers.command({ id: "editWatch", target: "host", icon: "", label: "" });
           return;
         }
-        if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+        if (
+          event.key !== "ArrowDown" &&
+          event.key !== "ArrowUp" &&
+          event.key !== "Home" &&
+          event.key !== "End"
+        ) {
           return;
         }
         const rows = [...table.querySelectorAll<HTMLElement>('[role="row"]:not(.locals-header)')];
@@ -1144,20 +1346,23 @@ export class Shell {
           return;
         }
         event.preventDefault();
-        const next = event.key === "Home"
-          ? rows[0]
-          : event.key === "End"
-            ? rows[rows.length - 1]
-            : event.key === "ArrowDown"
-              ? rows[Math.min(rows.length - 1, idx + 1)]
-              : rows[Math.max(0, idx - 1)];
+        const next =
+          event.key === "Home"
+            ? rows[0]
+            : event.key === "End"
+              ? rows[rows.length - 1]
+              : event.key === "ArrowDown"
+                ? rows[Math.min(rows.length - 1, idx + 1)]
+                : rows[Math.max(0, idx - 1)];
         next?.focus();
       });
     };
     installDebugTableNav(this.localsTable, false);
     installDebugTableNav(this.watchTable, true);
     this.watchTable.addEventListener("dblclick", (event) => {
-      const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]:not(.locals-header)');
+      const row = (event.target as HTMLElement).closest<HTMLElement>(
+        '[role="row"]:not(.locals-header)',
+      );
       if (row) {
         this.handlers.command({ id: "editWatch", target: "host", icon: "", label: "" });
       }
@@ -1179,19 +1384,22 @@ export class Shell {
           : [...this.immediateLog.querySelectorAll<HTMLElement>(".immediate-line")]
               .map((el) => el.textContent ?? "")
               .join("\r\n");
-        void navigator.clipboard?.writeText(text).then(() => {
-          const icon = copyImmediateBtn.querySelector(".codicon");
-          if (icon) {
-            icon.classList.remove("codicon-copy");
-            icon.classList.add("codicon-check");
-            if (copyResetTimer !== null) clearTimeout(copyResetTimer);
-            copyResetTimer = setTimeout(() => {
-              icon.classList.remove("codicon-check");
-              icon.classList.add("codicon-copy");
-              copyResetTimer = null;
-            }, 1200);
-          }
-        }).catch(() => {});
+        void navigator.clipboard
+          ?.writeText(text)
+          .then(() => {
+            const icon = copyImmediateBtn.querySelector(".codicon");
+            if (icon) {
+              icon.classList.remove("codicon-copy");
+              icon.classList.add("codicon-check");
+              if (copyResetTimer !== null) clearTimeout(copyResetTimer);
+              copyResetTimer = setTimeout(() => {
+                icon.classList.remove("codicon-check");
+                icon.classList.add("codicon-copy");
+                copyResetTimer = null;
+              }, 1200);
+            }
+          })
+          .catch(() => {});
       });
     }
     const toggleNativeImmediate = (): void => {
@@ -1203,30 +1411,44 @@ export class Shell {
         labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
       });
     };
-    (root.querySelector("#immediate-popout") as HTMLButtonElement | null)?.addEventListener("click", toggleNativeImmediate);
-    (root.querySelector("#immediate-native-close") as HTMLButtonElement | null)?.addEventListener("click", toggleNativeImmediate);
+    (root.querySelector("#immediate-popout") as HTMLButtonElement | null)?.addEventListener(
+      "click",
+      toggleNativeImmediate,
+    );
+    (root.querySelector("#immediate-native-close") as HTMLButtonElement | null)?.addEventListener(
+      "click",
+      toggleNativeImmediate,
+    );
 
     this.panelList.addEventListener("keydown", (event) => {
       if (event.target instanceof HTMLButtonElement) {
         return;
       }
-      const active = document.activeElement instanceof HTMLElement && this.panelList.contains(document.activeElement)
-        ? document.activeElement.closest<HTMLElement>(".row[data-line]")
-        : null;
+      const active =
+        document.activeElement instanceof HTMLElement &&
+        this.panelList.contains(document.activeElement)
+          ? document.activeElement.closest<HTMLElement>(".row[data-line]")
+          : null;
       if (event.key === "Escape") {
         event.preventDefault();
         handlers.focusEditor?.();
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && active
-        && !(window.getSelection()?.toString().length)) {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "c" &&
+        active &&
+        !window.getSelection()?.toString().length
+      ) {
         const m = active.dataset.moduleName ?? "";
         const l = active.dataset.line ?? "1";
         const c = active.dataset.column ?? "1";
         const rc = active.dataset.code ?? "";
         const msg = active.querySelector(".message")?.textContent ?? "";
         event.preventDefault();
-        void navigator.clipboard?.writeText(`${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`).catch(() => {});
+        void navigator.clipboard
+          ?.writeText(`${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`)
+          .catch(() => {});
         return;
       }
       if (event.key === "Home" || event.key === "End") {
@@ -1311,7 +1533,9 @@ export class Shell {
 
   /** A pane tab's count, the way Problems wears one; zero takes it off. */
   setTabBadge(panel: string, title: string, count: number): void {
-    const tab = this.panelTabs.get(panel) ?? document.querySelector<HTMLElement>(`.panel-tab[data-panel="${panel}"]`);
+    const tab =
+      this.panelTabs.get(panel) ??
+      document.querySelector<HTMLElement>(`.panel-tab[data-panel="${panel}"]`);
     if (!tab) {
       return;
     }
@@ -1335,7 +1559,11 @@ export class Shell {
    * The active module changed, however it changed. The tabs themselves are the workspace's;
    * the shell keeps the status line and the explorer highlight honest.
    */
-  setActiveModule(active: string | null, activeProject: string | null, face: string | null = null): void {
+  setActiveModule(
+    active: string | null,
+    activeProject: string | null,
+    face: string | null = null,
+  ): void {
     const nextFace = face ?? null;
     const isPq = nextFace === "pq";
     this.statusModule.textContent = active ? (isPq ? `${active} [PQ]` : active) : "";
@@ -1350,9 +1578,10 @@ export class Shell {
 
     // A Current Module scope follows the tab, so the panel is rebuilt behind it - and the
     // Tests pane, whose scope follows the same tab, hears it here.
-    const moved = active !== this.activeModuleName
-      || activeProject !== this.activeModuleProject
-      || nextFace !== this.activeModuleFace;
+    const moved =
+      active !== this.activeModuleName ||
+      activeProject !== this.activeModuleProject ||
+      nextFace !== this.activeModuleFace;
     this.activeModuleName = active;
     this.activeModuleProject = activeProject;
     this.activeModuleFace = nextFace;
@@ -1473,10 +1702,11 @@ export class Shell {
     }
 
     const sameComponent = component !== "" && component === this.propertiesPaintedComponent;
-    const activeInput = document.activeElement instanceof HTMLInputElement
-      && this.propertiesList.contains(document.activeElement)
-      ? document.activeElement
-      : null;
+    const activeInput =
+      document.activeElement instanceof HTMLInputElement &&
+      this.propertiesList.contains(document.activeElement)
+        ? document.activeElement
+        : null;
     const optionsOpen = this.propertiesList.querySelector(".prop-options:not([hidden])") !== null;
     if (sameComponent && (activeInput || optionsOpen)) {
       this.propertiesDeferred = true;
@@ -1499,13 +1729,18 @@ export class Shell {
       return;
     }
     if (
-      (document.activeElement instanceof HTMLInputElement && this.propertiesList.contains(document.activeElement))
-      || this.propertiesList.querySelector(".prop-options:not([hidden])") !== null
+      (document.activeElement instanceof HTMLInputElement &&
+        this.propertiesList.contains(document.activeElement)) ||
+      this.propertiesList.querySelector(".prop-options:not([hidden])") !== null
     ) {
       return;
     }
     this.propertiesDeferred = false;
-    this.propertiesKey = JSON.stringify([this.propertiesComponent, this.propertiesKind, this.properties]);
+    this.propertiesKey = JSON.stringify([
+      this.propertiesComponent,
+      this.propertiesKind,
+      this.properties,
+    ]);
     this.renderProperties();
   }
 
@@ -1515,7 +1750,9 @@ export class Shell {
     for (const prop of this.properties) {
       byName.set(prop.name, prop);
     }
-    for (const row of this.propertiesList.querySelectorAll<HTMLElement>(".prop-row[data-property]")) {
+    for (const row of this.propertiesList.querySelectorAll<HTMLElement>(
+      ".prop-row[data-property]",
+    )) {
       const propName = row.dataset.property;
       if (!propName) {
         continue;
@@ -1534,11 +1771,11 @@ export class Shell {
         if (input === activeInput) {
           // Only revert the focused input if the user has not typed past what was just committed.
           if (
-            this.lastCommittedProperty
-            && this.lastCommittedProperty.component === this.propertiesComponent
-            && this.lastCommittedProperty.name === propName
-            && input.value === this.lastCommittedProperty.value
-            && latest.value !== input.value
+            this.lastCommittedProperty &&
+            this.lastCommittedProperty.component === this.propertiesComponent &&
+            this.lastCommittedProperty.name === propName &&
+            input.value === this.lastCommittedProperty.value &&
+            latest.value !== input.value
           ) {
             input.value = latest.value;
             input.dataset.committedValue = latest.value;
@@ -1569,7 +1806,9 @@ export class Shell {
   private renderProperties(): void {
     // Preserve scroll position when republishing the same component (for example after editing a
     // property near the bottom of a 40+ row control), and reset to top when switching objects.
-    const sameComponent = this.propertiesComponent !== "" && this.propertiesComponent === this.propertiesPaintedComponent;
+    const sameComponent =
+      this.propertiesComponent !== "" &&
+      this.propertiesComponent === this.propertiesPaintedComponent;
     const scrollTop = sameComponent ? this.propertiesList.scrollTop : 0;
     this.propertiesPaintedComponent = this.propertiesComponent;
 
@@ -1598,19 +1837,22 @@ export class Shell {
     this.propertiesObject.append(objectName, objectKind);
 
     const needle = this.propertiesFilterText.trim().toLowerCase();
-    const shownProperties = needle.length > 0
-      ? this.properties.filter((p) =>
-        p.name.toLowerCase().includes(needle) || p.value.toLowerCase().includes(needle))
-      : this.properties;
+    const shownProperties =
+      needle.length > 0
+        ? this.properties.filter(
+            (p) => p.name.toLowerCase().includes(needle) || p.value.toLowerCase().includes(needle),
+          )
+        : this.properties;
 
     if (shownProperties.length === 0) {
       const empty = document.createElement("div");
       empty.className = "prop-empty";
-      empty.textContent = needle.length > 0
-        ? uiT("ui.vbide.properties.emptyNoMatch", { query: this.propertiesFilterText.trim() })
-        : this.propertiesComponent
-          ? uiT("ui.vbide.properties.emptyNone")
-          : uiT("ui.vbide.properties.emptyIdle");
+      empty.textContent =
+        needle.length > 0
+          ? uiT("ui.vbide.properties.emptyNoMatch", { query: this.propertiesFilterText.trim() })
+          : this.propertiesComponent
+            ? uiT("ui.vbide.properties.emptyNone")
+            : uiT("ui.vbide.properties.emptyIdle");
       this.propertiesList.replaceChildren(empty);
       return;
     }
@@ -1699,7 +1941,11 @@ export class Shell {
             }
           });
           input.addEventListener("blur", (event) => {
-            if (optionsList && event.relatedTarget instanceof Node && optionsList.contains(event.relatedTarget)) {
+            if (
+              optionsList &&
+              event.relatedTarget instanceof Node &&
+              optionsList.contains(event.relatedTarget)
+            ) {
               return;
             }
             this.commitProperty(property, input);
@@ -1763,9 +2009,10 @@ export class Shell {
     caret.tabIndex = -1;
     caret.title = `Choose a value for ${property.name}`;
     caret.setAttribute("aria-label", caret.title);
-    caret.innerHTML = '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">'
-      + '<path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.2" '
-      + 'stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    caret.innerHTML =
+      '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">' +
+      '<path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.2" ' +
+      'stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
     const list = document.createElement("div");
     list.className = "prop-options";
@@ -1786,10 +2033,11 @@ export class Shell {
       // Everything, unless the developer is typing something the list can narrow to. A filter
       // that matches nothing shows the whole list rather than an empty box: they may be typing
       // a number, which is allowed and is in no list.
-      const matching = needle.length === 0
-        ? options
-        : options.filter((option) => option.toLowerCase().includes(needle));
-      for (const option of (matching.length > 0 ? matching : options)) {
+      const matching =
+        needle.length === 0
+          ? options
+          : options.filter((option) => option.toLowerCase().includes(needle));
+      for (const option of matching.length > 0 ? matching : options) {
         const choice = document.createElement("div");
         choice.className = "prop-option";
         choice.setAttribute("role", "option");
@@ -1856,7 +2104,10 @@ export class Shell {
       if (!removeOutsidePointerDown) {
         const onDocPointerDown = (event: PointerEvent): void => {
           const target = event.target;
-          if (target instanceof Node && (list.contains(target) || caret.contains(target) || target === input)) {
+          if (
+            target instanceof Node &&
+            (list.contains(target) || caret.contains(target) || target === input)
+          ) {
             return;
           }
           close();
@@ -1892,9 +2143,8 @@ export class Shell {
         return;
       }
 
-      active = active < 0
-        ? (by > 0 ? 0 : items.length - 1)
-        : (active + by + items.length) % items.length;
+      active =
+        active < 0 ? (by > 0 ? 0 : items.length - 1) : (active + by + items.length) % items.length;
       highlight();
     };
 
@@ -1958,7 +2208,10 @@ export class Shell {
       if (list.hidden) {
         return;
       }
-      if (event.relatedTarget === input || (event.relatedTarget instanceof Node && list.contains(event.relatedTarget))) {
+      if (
+        event.relatedTarget === input ||
+        (event.relatedTarget instanceof Node && list.contains(event.relatedTarget))
+      ) {
         return;
       }
       close();
@@ -2020,9 +2273,10 @@ export class Shell {
       const clear = document.createElement("button");
       clear.type = "button";
       clear.className = "prop-browse prop-clear";
-      clear.innerHTML = '<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">'
-        + '<path d="M2 2l6 6M8 2l-6 6" fill="none" stroke="currentColor" stroke-width="1.4" '
-        + 'stroke-linecap="round"/></svg>';
+      clear.innerHTML =
+        '<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">' +
+        '<path d="M2 2l6 6M8 2l-6 6" fill="none" stroke="currentColor" stroke-width="1.4" ' +
+        'stroke-linecap="round"/></svg>';
       clear.title = `Remove the picture from ${property.name}`;
       clear.setAttribute("aria-label", clear.title);
       clear.addEventListener("click", () => {
@@ -2117,7 +2371,11 @@ export class Shell {
       if (kind === "echo") {
         return;
       }
-      const nearBottom = this.immediateBuffer.scrollHeight - this.immediateBuffer.scrollTop - this.immediateBuffer.clientHeight <= 24;
+      const nearBottom =
+        this.immediateBuffer.scrollHeight -
+          this.immediateBuffer.scrollTop -
+          this.immediateBuffer.clientHeight <=
+        24;
       const offset = this.immediateAwaitingResult ? this.immediateBufferPendingOffset : null;
       this.immediateBufferPendingOffset = null;
       const inserted = insertBufferResult(this.immediateBuffer.value, text, offset);
@@ -2141,9 +2399,13 @@ export class Shell {
 
     // Keep pinned to the bottom only when already near the bottom (or when echoing a command),
     // coalesced to one layout per frame so Debug.Print bursts do not force O(N^2) synchronous reflows.
-    const wasAtBottom = kind === "echo"
-      || this.immediateScrollQueued
-      || (this.immediateLog.scrollHeight - this.immediateLog.scrollTop - this.immediateLog.clientHeight <= 24);
+    const wasAtBottom =
+      kind === "echo" ||
+      this.immediateScrollQueued ||
+      this.immediateLog.scrollHeight -
+        this.immediateLog.scrollTop -
+        this.immediateLog.clientHeight <=
+        24;
     this.immediateLog.appendChild(line);
     while (this.immediateLog.childElementCount > Shell.MAX_IMMEDIATE_LINES) {
       this.immediateLog.firstElementChild?.remove();
@@ -2258,9 +2520,10 @@ export class Shell {
   showExplorer(): void {
     this.docks.reveal("explorer");
     const tree = document.getElementById("sidebar-tree");
-    const target = tree?.querySelector<HTMLElement>('[role="treeitem"].active')
-      ?? tree?.querySelector<HTMLElement>('[role="treeitem"].selected')
-      ?? tree?.querySelector<HTMLElement>('[role="treeitem"]');
+    const target =
+      tree?.querySelector<HTMLElement>('[role="treeitem"].active') ??
+      tree?.querySelector<HTMLElement>('[role="treeitem"].selected') ??
+      tree?.querySelector<HTMLElement>('[role="treeitem"]');
     target?.focus();
   }
 
@@ -2277,7 +2540,19 @@ export class Shell {
    * rows is a break with nothing readable in scope - the panel must not claim "not stopped"
    * while the editor sits at a breakpoint, whatever the reader managed to see.
    */
-  setLocals(stopped: boolean, context: string | null, rows: { expression: string; value: string; kind: string; depth?: number; expandable?: boolean; expanded?: boolean; nativeIndex?: number }[]): void {
+  setLocals(
+    stopped: boolean,
+    context: string | null,
+    rows: {
+      expression: string;
+      value: string;
+      kind: string;
+      depth?: number;
+      expandable?: boolean;
+      expanded?: boolean;
+      nativeIndex?: number;
+    }[],
+  ): void {
     this.lastLocalsState = { stopped, context, rows };
     const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${context ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
     if (signature === this.lastLocalsSignature) {
@@ -2292,7 +2567,10 @@ export class Shell {
     // the focus went to the page. It goes back to the twisty of the same row.
     const scrollTop = stopped ? this.localsTable.scrollTop : 0;
     const at = document.activeElement;
-    const focused = at instanceof HTMLElement && this.localsTable.contains(at) ? at.dataset.local ?? null : null;
+    const focused =
+      at instanceof HTMLElement && this.localsTable.contains(at)
+        ? (at.dataset.local ?? null)
+        : null;
     const focusedWasToggle = at instanceof HTMLElement && at.classList.contains("locals-toggle");
 
     if (rows.length === 0) {
@@ -2348,9 +2626,14 @@ export class Shell {
         toggle.dataset.sf = "@toggle";
         toggle.type = "button";
         toggle.textContent = row.expanded ? "▾" : "▸";
-        toggle.setAttribute("aria-label", `${row.expanded ? "Collapse" : "Expand"} ${row.expression}`);
+        toggle.setAttribute(
+          "aria-label",
+          `${row.expanded ? "Collapse" : "Expand"} ${row.expression}`,
+        );
         toggle.setAttribute("aria-expanded", String(!!row.expanded));
-        toggle.addEventListener("click", () => this.handlers.toggleLocal(row.nativeIndex ?? index, row.expression, depth, context));
+        toggle.addEventListener("click", () =>
+          this.handlers.toggleLocal(row.nativeIndex ?? index, row.expression, depth, context),
+        );
         toggle.dataset.local = localKey;
         nameCell.appendChild(toggle);
       } else {
@@ -2425,13 +2708,19 @@ export class Shell {
   setDebugMode(mode: string): void {
     this.debugMode = mode;
     const stopped = mode === "break";
-    for (const button of this.toolbarRoot.querySelectorAll<HTMLButtonElement>("[data-needs-break]")) {
+    for (const button of this.toolbarRoot.querySelectorAll<HTMLButtonElement>(
+      "[data-needs-break]",
+    )) {
       button.disabled = !stopped;
     }
 
-    const runButton = this.toolbarRoot.querySelector<HTMLButtonElement>('button[data-command="run"]');
+    const runButton = this.toolbarRoot.querySelector<HTMLButtonElement>(
+      'button[data-command="run"]',
+    );
     if (runButton) {
-      const label = stopped ? uiT("ui.vbide.toolbar.cmd.continue") : uiT("ui.vbide.toolbar.cmd.run");
+      const label = stopped
+        ? uiT("ui.vbide.toolbar.cmd.continue")
+        : uiT("ui.vbide.toolbar.cmd.run");
       runButton.title = label;
       runButton.setAttribute("aria-label", label);
     }
@@ -2464,7 +2753,10 @@ export class Shell {
    * Replaces the Watch panel content. Not stopped is the idle state; stopped with no rows
    * means no watches are set.
    */
-  setWatches(stopped: boolean, rows: { expression: string; value: string; kind: string; context: string }[]): void {
+  setWatches(
+    stopped: boolean,
+    rows: { expression: string; value: string; kind: string; context: string }[],
+  ): void {
     this.lastWatchesState = { stopped, rows };
     const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${rows.map((r) => `${r.expression}|${r.value}|${r.kind}|${r.context}`).join("\u0001")}`;
     if (signature === this.lastWatchesSignature) {
@@ -2474,7 +2766,8 @@ export class Shell {
 
     const scrollTop = stopped ? this.watchTable.scrollTop : 0;
     const at = document.activeElement;
-    const focused = at instanceof HTMLElement && this.watchTable.contains(at) ? at.dataset.watch ?? null : null;
+    const focused =
+      at instanceof HTMLElement && this.watchTable.contains(at) ? (at.dataset.watch ?? null) : null;
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -2528,7 +2821,9 @@ export class Shell {
     this.watchTable.scrollTop = scrollTop;
 
     if (focused !== null) {
-      for (const target of this.watchTable.querySelectorAll<HTMLElement>(".watch-row:not(.locals-header)")) {
+      for (const target of this.watchTable.querySelectorAll<HTMLElement>(
+        ".watch-row:not(.locals-header)",
+      )) {
         if (target.dataset.watch === focused) {
           target.focus({ preventScroll: true });
           break;
@@ -2545,19 +2840,23 @@ export class Shell {
    * menu route is retired with them.
    */
   private installWatchActions(root: HTMLElement): void {
-    const run = (id: string) => this.handlers.command({
-      id,
-      target: "host",
-      icon: "",
-      label: "",
-    });
+    const run = (id: string) =>
+      this.handlers.command({
+        id,
+        target: "host",
+        icon: "",
+        label: "",
+      });
 
-    (root.querySelector("#watch-add") as HTMLButtonElement)
-      .addEventListener("click", () => run("addWatch"));
-    (root.querySelector("#watch-edit") as HTMLButtonElement)
-      .addEventListener("click", () => run("editWatch"));
-    (root.querySelector("#watch-quick") as HTMLButtonElement)
-      .addEventListener("click", () => run("quickWatch"));
+    (root.querySelector("#watch-add") as HTMLButtonElement).addEventListener("click", () =>
+      run("addWatch"),
+    );
+    (root.querySelector("#watch-edit") as HTMLButtonElement).addEventListener("click", () =>
+      run("editWatch"),
+    );
+    (root.querySelector("#watch-quick") as HTMLButtonElement).addEventListener("click", () =>
+      run("quickWatch"),
+    );
   }
 
   /** A line the entry ran: Enter, history and the one-line rule live in ImmediateEntry. */
@@ -2657,7 +2956,9 @@ export class Shell {
    */
   pressToolbarCommand(id: string): { did: boolean; detail: string } {
     const wanted = id.trim().toLowerCase();
-    const buttons = [...this.toolbarRoot.querySelectorAll<HTMLButtonElement>("button[data-command]")];
+    const buttons = [
+      ...this.toolbarRoot.querySelectorAll<HTMLButtonElement>("button[data-command]"),
+    ];
     const button = buttons.find((one) => (one.dataset.command ?? "").toLowerCase() === wanted);
 
     if (!button || button.hidden) {
@@ -2671,19 +2972,23 @@ export class Shell {
         return { did: false, detail: `${id} is not available in this host` };
       }
 
-      const drawn = toolbarEntries(this.toolbarRoot).map((one) => one.id).filter(Boolean);
+      const drawn = toolbarEntries(this.toolbarRoot)
+        .map((one) => one.id)
+        .filter(Boolean);
       return {
         did: false,
-        detail: `the toolbar has no ${id}. A command whose editor action was not bundled is left `
-          + `out of the strip rather than drawn dead. It is showing: ${drawn.join(", ")}`,
+        detail:
+          `the toolbar has no ${id}. A command whose editor action was not bundled is left ` +
+          `out of the strip rather than drawn dead. It is showing: ${drawn.join(", ")}`,
       };
     }
 
     if (button.disabled) {
       return {
         did: false,
-        detail: `${id} is on the strip and disabled`
-          + (button.dataset.needsBreak === "1" ? "; it needs break mode" : ""),
+        detail:
+          `${id} is on the strip and disabled` +
+          (button.dataset.needsBreak === "1" ? "; it needs break mode" : ""),
       };
     }
 
@@ -2710,7 +3015,7 @@ export class Shell {
   /** What the status line is saying, for the snapshot. Empty when it is showing nothing. */
   currentNotice(): string {
     return this.statusNotice.classList.contains("visible")
-      ? this.statusNotice.textContent ?? ""
+      ? (this.statusNotice.textContent ?? "")
       : "";
   }
 
@@ -2743,8 +3048,10 @@ export class Shell {
     // Asking twice about the same tab answers nothing twice: a repeated Ctrl+W while the
     // question is up would otherwise queue the same question behind itself.
     const mine = tabKey({ name, project, ...(face ? { face } : {}) });
-    if ((this.askedCloseConfirm && tabKey(this.askedCloseConfirm) === mine)
-      || this.closeConfirms.some((waiting) => tabKey(waiting) === mine)) {
+    if (
+      (this.askedCloseConfirm && tabKey(this.askedCloseConfirm) === mine) ||
+      this.closeConfirms.some((waiting) => tabKey(waiting) === mine)
+    ) {
       return;
     }
 
@@ -2762,7 +3069,11 @@ export class Shell {
   }
 
   /** Highlights an unlocked target project row during inter-project module drag (#493). */
-  highlightProjectDropTarget(clientX: number, clientY: number, sourceProject: string | null): string | null {
+  highlightProjectDropTarget(
+    clientX: number,
+    clientY: number,
+    sourceProject: string | null,
+  ): string | null {
     return this.explorer.highlightProjectDropTarget(clientX, clientY, sourceProject);
   }
 
@@ -2783,7 +3094,9 @@ export class Shell {
 
   /** Ask before replacing the shared pane arrangement with its first-run defaults. */
   confirmRestorePaneDefaults(): void {
-    if (document.getElementById("restore-panes-backdrop")) { return; }
+    if (document.getElementById("restore-panes-backdrop")) {
+      return;
+    }
     let restore = false;
     const { card, dismiss } = openModal({
       backdropId: "restore-panes-backdrop",
@@ -2812,7 +3125,10 @@ export class Shell {
     apply.type = "button";
     apply.className = "modal-button";
     apply.textContent = uiT("ui.vbide.confirm.restoreDefaultsBtn");
-    apply.addEventListener("click", () => { restore = true; dismiss(); });
+    apply.addEventListener("click", () => {
+      restore = true;
+      dismiss();
+    });
     buttons.append(cancel, apply);
     card.append(title, detail, buttons);
     cancel.focus();
@@ -2849,7 +3165,10 @@ export class Shell {
     apply.type = "button";
     apply.className = "modal-button";
     apply.textContent = uiT("ui.vbide.confirm.resetAndApply");
-    apply.addEventListener("click", () => { reset = true; dismiss(); });
+    apply.addEventListener("click", () => {
+      reset = true;
+      dismiss();
+    });
     buttons.append(keep, apply);
     card.append(title, detail, buttons);
     keep.focus();
@@ -2897,21 +3216,24 @@ export class Shell {
     const title = document.createElement("div");
     title.id = "close-confirm-title";
     title.className = "modal-title";
-    const shownName = asked.face === "design"
-      ? `${asked.name} [Design]`
-      : asked.face === "pq"
-        ? `${asked.name} [PQ]`
-        : asked.name;
-    title.textContent = asked.face === "pq"
-      ? uiT("ui.vbide.confirm.closeApplyPqTitle", { name: shownName })
-      : uiT("ui.vbide.confirm.closeSaveTitle", { name: shownName });
+    const shownName =
+      asked.face === "design"
+        ? `${asked.name} [Design]`
+        : asked.face === "pq"
+          ? `${asked.name} [PQ]`
+          : asked.name;
+    title.textContent =
+      asked.face === "pq"
+        ? uiT("ui.vbide.confirm.closeApplyPqTitle", { name: shownName })
+        : uiT("ui.vbide.confirm.closeSaveTitle", { name: shownName });
 
     const detail = document.createElement("div");
     detail.id = "close-confirm-detail";
     detail.className = "modal-detail";
-    detail.textContent = asked.face === "pq"
-      ? uiT("ui.vbide.confirm.closeApplyPqDetail")
-      : uiT("ui.vbide.confirm.closeSaveDetail");
+    detail.textContent =
+      asked.face === "pq"
+        ? uiT("ui.vbide.confirm.closeApplyPqDetail")
+        : uiT("ui.vbide.confirm.closeSaveDetail");
 
     const buttons = document.createElement("div");
     buttons.id = "close-confirm-buttons";
@@ -2922,7 +3244,11 @@ export class Shell {
       dismiss();
     };
 
-    const button = (label: string, chosen: "save" | "discard" | null, primary = false): HTMLButtonElement => {
+    const button = (
+      label: string,
+      chosen: "save" | "discard" | null,
+      primary = false,
+    ): HTMLButtonElement => {
       const control = document.createElement("button");
       control.type = "button";
       control.className = primary
@@ -2943,29 +3269,49 @@ export class Shell {
   }
 
   /** Shows where the caret is, plus selection size when text is selected. */
-  setPosition(line: number, column: number, selectedChars = 0, selectedLines = 0, rawColumn?: number): void {
-    this.lastPositionState = { line, column, selectedChars, selectedLines, ...(rawColumn !== undefined ? { rawColumn } : {}) };
-    const sel = selectedChars > 0
-      ? selectedLines > 1
-        ? ` ${uiT("ui.vbide.status.selectedLinesChars", { lines: selectedLines, chars: selectedChars })}`
-        : ` ${uiT("ui.vbide.status.selectedChars", { chars: selectedChars })}`
-      : "";
+  setPosition(
+    line: number,
+    column: number,
+    selectedChars = 0,
+    selectedLines = 0,
+    rawColumn?: number,
+  ): void {
+    this.lastPositionState = {
+      line,
+      column,
+      selectedChars,
+      selectedLines,
+      ...(rawColumn !== undefined ? { rawColumn } : {}),
+    };
+    const sel =
+      selectedChars > 0
+        ? selectedLines > 1
+          ? ` ${uiT("ui.vbide.status.selectedLinesChars", { lines: selectedLines, chars: selectedChars })}`
+          : ` ${uiT("ui.vbide.status.selectedChars", { chars: selectedChars })}`
+        : "";
     this.statusPosition.hidden = false;
     this.statusPosition.textContent = `${uiT("ui.vbide.status.position", { line, column })}${sel}`;
     const baseTip = uiT("ui.vbide.status.goToLine");
-    this.statusPosition.title = rawColumn !== undefined && rawColumn !== column
-      ? `${baseTip} (Col ${column} / Char ${rawColumn})`
-      : baseTip;
+    this.statusPosition.title =
+      rawColumn !== undefined && rawColumn !== column
+        ? `${baseTip} (Col ${column} / Char ${rawColumn})`
+        : baseTip;
   }
 
   private lastPqCaretStepName: string | null = null;
   private lastPqCaretHasQuery = false;
 
   /** Shows which procedure the caret is in, beside the module (#23). */
-  setCaret(module: string | null, project: string | null, line: number, procedure: ProcedureRange | null): void {
+  setCaret(
+    module: string | null,
+    project: string | null,
+    line: number,
+    procedure: ProcedureRange | null,
+  ): void {
     this.lastPqCaretHasQuery = false;
     this.lastPqCaretStepName = null;
-    this.statusProcedure.textContent = module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
+    this.statusProcedure.textContent =
+      module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setPowerQueryCaret(null, null, 1, null);
     this.explorer.setCaret(module, project, line, procedure?.name ?? null);
@@ -2984,11 +3330,12 @@ export class Shell {
   ): void {
     this.lastPqCaretHasQuery = queryName !== null;
     this.lastPqCaretStepName = stepName;
-    this.statusProcedure.textContent = queryName === null
-      ? ""
-      : stepName
-        ? uiT("ui.vbide.status.pqStep", { step: stepName })
-        : "Power Query M";
+    this.statusProcedure.textContent =
+      queryName === null
+        ? ""
+        : stepName
+          ? uiT("ui.vbide.status.pqStep", { step: stepName })
+          : "Power Query M";
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setCaret(null, null, 1, null);
     this.explorer.setPowerQueryCaret(project, queryName, stepLine, stepName);
@@ -3060,7 +3407,8 @@ export class Shell {
         : "Power Query M";
     }
 
-    const problemsFilter = this.problemsFilters.querySelector<HTMLInputElement>("#problems-text-filter");
+    const problemsFilter =
+      this.problemsFilters.querySelector<HTMLInputElement>("#problems-text-filter");
     if (problemsFilter) {
       problemsFilter.placeholder = uiT("ui.vbide.problems.textFilterPlaceholder");
       problemsFilter.setAttribute("aria-label", uiT("ui.vbide.problems.textFilterAria"));
@@ -3074,7 +3422,11 @@ export class Shell {
     this.renderProperties();
 
     this.lastLocalsSignature = null;
-    this.setLocals(this.lastLocalsState.stopped, this.lastLocalsState.context, this.lastLocalsState.rows);
+    this.setLocals(
+      this.lastLocalsState.stopped,
+      this.lastLocalsState.context,
+      this.lastLocalsState.rows,
+    );
 
     this.lastWatchesSignature = null;
     this.setWatches(this.lastWatchesState.stopped, this.lastWatchesState.rows);
@@ -3103,7 +3455,8 @@ export class Shell {
   }
 
   private applyMergedFindings(): void {
-    const merged = this.pqFindings.length === 0 ? this.vbaFindings : [...this.vbaFindings, ...this.pqFindings];
+    const merged =
+      this.pqFindings.length === 0 ? this.vbaFindings : [...this.vbaFindings, ...this.pqFindings];
     if (findingsEqual(this.findings, merged)) {
       return;
     }
@@ -3146,25 +3499,45 @@ export class Shell {
     const items: ContextMenuItem[] = [
       // WITH THE PROJECT. Every call site outside this menu passed one and this one did not, so
       // a module named the same in two projects was renamed in whichever answered first.
-      { label: uiT("ui.vbide.common.renameMenu"), run: () => this.beginRename(name, project ?? null) },
-      { label: uiT("ui.vbide.explorer.exportFile"), run: () => this.handlers.exportComponent(name, project) },
+      {
+        label: uiT("ui.vbide.common.renameMenu"),
+        run: () => this.beginRename(name, project ?? null),
+      },
+      {
+        label: uiT("ui.vbide.explorer.exportFile"),
+        run: () => this.handlers.exportComponent(name, project),
+      },
       {
         label: uiT("ui.vbide.explorer.copyModuleName"),
-        run: () => { void navigator.clipboard?.writeText(name).catch(() => {}); },
+        run: () => {
+          void navigator.clipboard?.writeText(name).catch(() => {});
+        },
       },
     ];
 
     // A form's designer HAS no shorter gesture - the click opens the code-behind - so the
     // menu is exactly where it belongs by this menu's own rule.
     if (kind === ComponentKind.Form) {
-      items.unshift({ label: uiT("ui.vbide.explorer.openDesigner"), run: () => this.handlers.openDesigner(name, project) }, {});
+      items.unshift(
+        {
+          label: uiT("ui.vbide.explorer.openDesigner"),
+          run: () => this.handlers.openDesigner(name, project),
+        },
+        {},
+      );
     }
 
     // A document module cannot be removed: ThisWorkbook and a sheet's code belong to the project
     // and the host refuses Remove on them. Left out rather than shown greyed, the way the rest of
     // this menu treats what does not apply.
     if (kind !== ComponentKind.Document) {
-      items.push({}, { label: uiT("ui.vbide.explorer.removeComponent"), run: () => this.confirmRemove(name, kind, project) });
+      items.push(
+        {},
+        {
+          label: uiT("ui.vbide.explorer.removeComponent"),
+          run: () => this.confirmRemove(name, kind, project),
+        },
+      );
     }
 
     // The tree marked the row this menu is about, and that mark is part of the gesture. It comes
@@ -3213,9 +3586,10 @@ export class Shell {
     const detail = document.createElement("div");
     detail.id = "remove-confirm-detail";
     detail.className = "modal-detail";
-    detail.textContent = `The ${kindWord(kind)} and all of its code will be deleted`
-      + `${project ? ` from ${project}` : ""}. This cannot be undone. `
-      + "Export it first if you want to keep a copy.";
+    detail.textContent =
+      `The ${kindWord(kind)} and all of its code will be deleted` +
+      `${project ? ` from ${project}` : ""}. This cannot be undone. ` +
+      "Export it first if you want to keep a copy.";
 
     const buttons = document.createElement("div");
     buttons.id = "remove-confirm-buttons";
@@ -3226,7 +3600,11 @@ export class Shell {
       dismiss();
     };
 
-    const button = (label: string, choice: "cancel" | "remove" | "exportAndRemove", danger = false): HTMLButtonElement => {
+    const button = (
+      label: string,
+      choice: "cancel" | "remove" | "exportAndRemove",
+      danger = false,
+    ): HTMLButtonElement => {
       const control = document.createElement("button");
       control.type = "button";
       control.className = danger ? "modal-button danger" : "modal-button";
@@ -3271,7 +3649,10 @@ export class Shell {
       {},
       { label: "References...", run: () => this.hostCommand("references", project) },
       { label: "Project Properties...", run: () => this.hostCommand("projectProperties", project) },
-      { label: uiT("ui.vbide.toolbar.cmd.openReferenceMap"), run: () => this.handlers.openReferenceMap?.(project) },
+      {
+        label: uiT("ui.vbide.toolbar.cmd.openReferenceMap"),
+        run: () => this.handlers.openReferenceMap?.(project),
+      },
       {},
       ignoreItem,
     ]);
@@ -3298,7 +3679,13 @@ export class Shell {
   }
 
   private hostCommand(id: string, project?: string): void {
-    this.handlers.command({ id, target: "host", icon: "", label: id, ...(project ? { project } : {}) });
+    this.handlers.command({
+      id,
+      target: "host",
+      icon: "",
+      label: id,
+      ...(project ? { project } : {}),
+    });
   }
 
   /**
@@ -3328,7 +3715,8 @@ export class Shell {
 
     const detail = document.createElement("p");
     detail.className = "modal-detail";
-    detail.textContent = "Enter a new VBA identifier for this module. References across the project will be updated.";
+    detail.textContent =
+      "Enter a new VBA identifier for this module. References across the project will be updated.";
 
     const input = document.createElement("input");
     input.type = "text";
@@ -3376,8 +3764,14 @@ export class Shell {
   /** What the panel was last built from, so an identical publish does not rebuild it. */
   private lastPanelKey: string | null = null;
 
-  private problemScopeKeyOf(project: string | null | undefined, module: string, face?: string | null): string {
-    return face === "pq" ? `pq\0${problemCountKey(project, module)}` : problemCountKey(project, module);
+  private problemScopeKeyOf(
+    project: string | null | undefined,
+    module: string,
+    face?: string | null,
+  ): string {
+    return face === "pq"
+      ? `pq\0${problemCountKey(project, module)}`
+      : problemCountKey(project, module);
   }
 
   private currentProblemScope(): { key: string; name: string; file: string } | null {
@@ -3385,8 +3779,13 @@ export class Shell {
       return null;
     }
     return {
-      key: this.problemScopeKeyOf(this.activeModuleProject, this.activeModuleName, this.activeModuleFace),
-      name: this.activeModuleFace === "pq" ? `${this.activeModuleName} [PQ]` : this.activeModuleName,
+      key: this.problemScopeKeyOf(
+        this.activeModuleProject,
+        this.activeModuleName,
+        this.activeModuleFace,
+      ),
+      name:
+        this.activeModuleFace === "pq" ? `${this.activeModuleName} [PQ]` : this.activeModuleName,
       file: this.activeModuleProject ?? "",
     };
   }
@@ -3449,7 +3848,9 @@ export class Shell {
       }
 
       this.problemsScope.setEntries(
-        [...scopes.values()].sort((a, b) => collator.compare(a.file, b.file) || collator.compare(a.name, b.name)),
+        [...scopes.values()].sort(
+          (a, b) => collator.compare(a.file, b.file) || collator.compare(a.name, b.name),
+        ),
         current,
         [...fileCounts.values()].sort((a, b) => collator.compare(a.name, b.name)),
       );
@@ -3474,7 +3875,8 @@ export class Shell {
     // list scoped to one module means two in that module, or the number and the list would
     // contradict each other - while the tree badges and the squiggles keep the full picture.
     const inScope = this.findings.filter((finding) =>
-      this.problemsScope.admits(homeOf(finding), finding.project ?? ""));
+      this.problemsScope.admits(homeOf(finding), finding.project ?? ""),
+    );
 
     // A filtered-out severity still says how many it is hiding, which is what makes toggling it
     // back on an informed act.
@@ -3483,16 +3885,25 @@ export class Shell {
       totals[severityGroup(finding.severity)]++;
     }
 
-    for (const button of this.problemsFilters.querySelectorAll<HTMLElement>("[data-severity-filter]")) {
+    for (const button of this.problemsFilters.querySelectorAll<HTMLElement>(
+      "[data-severity-filter]",
+    )) {
       const group = button.dataset.severityFilter as SeverityGroup;
       const label = button.querySelector(".filter-count");
       if (label) {
         const n = totals[group];
-        label.textContent = group === "errors"
-          ? (n === 1 ? uiT("ui.vbide.problems.errorOne") : uiT("ui.vbide.problems.errorMany", { count: n }))
-          : group === "warnings"
-            ? (n === 1 ? uiT("ui.vbide.problems.warningOne") : uiT("ui.vbide.problems.warningMany", { count: n }))
-            : (n === 1 ? uiT("ui.vbide.problems.messageOne") : uiT("ui.vbide.problems.messageMany", { count: n }));
+        label.textContent =
+          group === "errors"
+            ? n === 1
+              ? uiT("ui.vbide.problems.errorOne")
+              : uiT("ui.vbide.problems.errorMany", { count: n })
+            : group === "warnings"
+              ? n === 1
+                ? uiT("ui.vbide.problems.warningOne")
+                : uiT("ui.vbide.problems.warningMany", { count: n })
+              : n === 1
+                ? uiT("ui.vbide.problems.messageOne")
+                : uiT("ui.vbide.problems.messageMany", { count: n });
       }
     }
 
@@ -3504,9 +3915,11 @@ export class Shell {
       if (!needle) {
         return true;
       }
-      return finding.message.toLowerCase().includes(needle)
-        || finding.module.toLowerCase().includes(needle)
-        || (finding.code ?? "").toLowerCase().includes(needle);
+      return (
+        finding.message.toLowerCase().includes(needle) ||
+        finding.module.toLowerCase().includes(needle) ||
+        (finding.code ?? "").toLowerCase().includes(needle)
+      );
     });
 
     // THE TAB WEARS THE NUMBER the list is showing: what the scope admits and the toggles let
@@ -3527,15 +3940,19 @@ export class Shell {
       }
     }
     this.statusProblems.hidden = allErrors === 0 && allWarnings === 0;
-    this.statusProblems.innerHTML = `<span class="codicon codicon-error" aria-hidden="true"></span>${allErrors}`
-      + ` <span class="codicon codicon-warning" aria-hidden="true"></span>${allWarnings}`;
-    const summaryLabel = allErrors === 1 && allWarnings === 1
-      ? uiT("ui.vbide.status.errorsWarningsOneOne")
-      : getActiveUiLanguage() === "en"
-        ? `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"}`
-        : uiT("ui.vbide.status.errorsWarnings", { errors: allErrors, warnings: allWarnings });
+    this.statusProblems.innerHTML =
+      `<span class="codicon codicon-error" aria-hidden="true"></span>${allErrors}` +
+      ` <span class="codicon codicon-warning" aria-hidden="true"></span>${allWarnings}`;
+    const summaryLabel =
+      allErrors === 1 && allWarnings === 1
+        ? uiT("ui.vbide.status.errorsWarningsOneOne")
+        : getActiveUiLanguage() === "en"
+          ? `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"}`
+          : uiT("ui.vbide.status.errorsWarnings", { errors: allErrors, warnings: allWarnings });
     this.statusProblems.setAttribute("aria-label", summaryLabel);
-    this.statusProblems.title = uiT("ui.vbide.status.errorsWarningsTitle", { summary: summaryLabel });
+    this.statusProblems.title = uiT("ui.vbide.status.errorsWarningsTitle", {
+      summary: summaryLabel,
+    });
 
     if (hidden) {
       this.publishProblemCounts();
@@ -3543,9 +3960,11 @@ export class Shell {
     }
 
     const scrollTop = this.panelList.scrollTop;
-    const activeRow = document.activeElement instanceof HTMLElement && this.panelList.contains(document.activeElement)
-      ? document.activeElement.closest<HTMLElement>(".row[data-line]")
-      : null;
+    const activeRow =
+      document.activeElement instanceof HTMLElement &&
+      this.panelList.contains(document.activeElement)
+        ? document.activeElement.closest<HTMLElement>(".row[data-line]")
+        : null;
     const focusedProblem = activeRow
       ? {
           project: activeRow.dataset.project ?? "",
@@ -3560,11 +3979,13 @@ export class Shell {
     // Worst first, then by where they are, so the order does not depend on which module the
     // engine happened to analyse first. Severities the developer pressed out stay out of the
     // list; every other surface - badges, squiggles, tree - keeps the full picture.
-    const sorted = visible.sort((a, b) =>
-      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
-      || collator.compare(a.module, b.module)
-      || a.line - b.line
-      || a.column - b.column);
+    const sorted = visible.sort(
+      (a, b) =>
+        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+        collator.compare(a.module, b.module) ||
+        a.line - b.line ||
+        a.column - b.column,
+    );
 
     if (sorted.length === 0) {
       this.panelList.replaceChildren(this.emptyPanel(inScope.length));
@@ -3623,11 +4044,12 @@ export class Shell {
 
       const where = document.createElement("div");
       where.className = "where";
-      where.textContent = `${finding.module}`
-        + (finding.face === "pq" ? " [PQ]" : "")
-        + (collides && finding.project ? ` (${finding.project})` : "")
-        + ` (${finding.line}, ${finding.column})`
-        + (finding.code ? `   ${finding.code}` : "");
+      where.textContent =
+        `${finding.module}` +
+        (finding.face === "pq" ? " [PQ]" : "") +
+        (collides && finding.project ? ` (${finding.project})` : "") +
+        ` (${finding.line}, ${finding.column})` +
+        (finding.code ? `   ${finding.code}` : "");
 
       body.append(message, where);
       row.append(mark, body);
@@ -3638,8 +4060,9 @@ export class Shell {
       const more = document.createElement("div");
       more.className = "panel-more";
       more.dataset.sf = "xl-panel-more";
-      more.textContent = `${sorted.length.toLocaleString()} problems here. `
-        + `Showing the first ${drawn.length.toLocaleString()} - narrow by file or module to see the rest.`;
+      more.textContent =
+        `${sorted.length.toLocaleString()} problems here. ` +
+        `Showing the first ${drawn.length.toLocaleString()} - narrow by file or module to see the rest.`;
       fragment.appendChild(more);
     }
 
@@ -3649,12 +4072,14 @@ export class Shell {
     }
     if (focusedProblem) {
       const target = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")].find(
-        (el) => (el.dataset.project ?? "") === focusedProblem.project
-          && (el.dataset.moduleName ?? "") === focusedProblem.moduleName
-          && (el.dataset.line ?? "") === focusedProblem.line
-          && (el.dataset.column ?? "") === focusedProblem.column
-          && (el.dataset.code ?? "") === focusedProblem.code
-          && (el.dataset.face ?? "") === focusedProblem.face);
+        (el) =>
+          (el.dataset.project ?? "") === focusedProblem.project &&
+          (el.dataset.moduleName ?? "") === focusedProblem.moduleName &&
+          (el.dataset.line ?? "") === focusedProblem.line &&
+          (el.dataset.column ?? "") === focusedProblem.column &&
+          (el.dataset.code ?? "") === focusedProblem.code &&
+          (el.dataset.face ?? "") === focusedProblem.face,
+      );
       target?.focus({ preventScroll: true });
     }
 
@@ -3677,12 +4102,12 @@ export class Shell {
     if (inScope > 0) {
       const byText = this.problemsFilterText.trim().length > 0;
       said.textContent = byText
-        ? (inScope === 1
+        ? inScope === 1
           ? uiT("ui.vbide.problems.emptyHiddenByTextOne")
-          : uiT("ui.vbide.problems.emptyHiddenByTextMany", { count: inScope }))
-        : (inScope === 1
+          : uiT("ui.vbide.problems.emptyHiddenByTextMany", { count: inScope })
+        : inScope === 1
           ? uiT("ui.vbide.problems.emptyHiddenBySeverityOne")
-          : uiT("ui.vbide.problems.emptyHiddenBySeverityMany", { count: inScope }));
+          : uiT("ui.vbide.problems.emptyHiddenBySeverityMany", { count: inScope });
       const clearBtn = document.createElement("button");
       clearBtn.type = "button";
       clearBtn.className = "panel-empty-act";
@@ -3696,7 +4121,8 @@ export class Shell {
         }
         for (const group of Object.keys(this.severityFilters) as SeverityGroup[]) {
           this.severityFilters[group] = true;
-          this.problemsFilters.querySelector(`[data-severity-filter="${group}"]`)
+          this.problemsFilters
+            .querySelector(`[data-severity-filter="${group}"]`)
             ?.setAttribute("aria-pressed", "true");
         }
         this.renderPanel();
@@ -3714,8 +4140,11 @@ export class Shell {
 
     const where = this.problemsScope.scopeName();
     const elsewhere = this.findings.length;
-    said.textContent = (where ? uiT("ui.vbide.problems.emptyInWhere", { where }) : uiT("ui.vbide.shell.emptyTitle"))
-      + (elsewhere > 0 ? ` ${uiT("ui.vbide.problems.elsewhere", { count: elsewhere })}` : "");
+    said.textContent =
+      (where
+        ? uiT("ui.vbide.problems.emptyInWhere", { where })
+        : uiT("ui.vbide.shell.emptyTitle")) +
+      (elsewhere > 0 ? ` ${uiT("ui.vbide.problems.elsewhere", { count: elsewhere })}` : "");
 
     const showAll = document.createElement("button");
     showAll.type = "button";
