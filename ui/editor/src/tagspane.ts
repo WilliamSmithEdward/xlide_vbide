@@ -657,6 +657,7 @@ export class TagsPane {
     if (filtered.length === 0) {
       const empty = document.createElement("div");
       empty.className = "panel-empty";
+      empty.dataset.sf = "xl-panel-empty";
       const said = document.createElement("span");
       empty.appendChild(said);
 
@@ -667,6 +668,7 @@ export class TagsPane {
         const showAll = document.createElement("button");
         showAll.type = "button";
         showAll.className = "panel-empty-act";
+        showAll.dataset.sf = "@act";
         showAll.textContent = "Show All";
         showAll.addEventListener("click", () => this.resetFilters());
         empty.appendChild(showAll);

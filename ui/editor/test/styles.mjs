@@ -31,12 +31,15 @@ assert.match(lightTheme, /--vscode-editorGhostText-foreground\s*:/);
 assert.match(blockFor('.tag-select-popup'), /position\s*:\s*fixed\s*;/);
 
 // 5. Toolbar summary/project labels must ellipsize on a single line.
-for (const selector of ['#bookmarks-summary', '#changes-project', '#scm-project', '.pq-lineage-link-text', '.pq-inspector-heading']) {
+// (#bookmarks-summary is governed by StarfallCSS xl-panel-bar @summary via @include xl-truncate-rules().)
+for (const selector of ['#changes-project', '#scm-project', '.pq-lineage-link-text', '.pq-inspector-heading']) {
   const block = blockFor(selector);
   assert.match(block, /white-space\s*:\s*nowrap\s*;/, `${selector} nowrap`);
   assert.match(block, /overflow\s*:\s*hidden\s*;/, `${selector} overflow`);
   assert.match(block, /text-overflow\s*:\s*ellipsis\s*;/, `${selector} ellipsis`);
 }
+const indexHtml = await readFile(path.join(root, 'index.html'), 'utf8');
+assert.match(indexHtml, /id="bookmarks-summary"[^>]*data-sf="@summary"/, '#bookmarks-summary uses StarfallCSS @summary truncation');
 
 // 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
 assert.match(blockFor('.modal-button:disabled'), /pointer-events\s*:\s*none\s*;/);

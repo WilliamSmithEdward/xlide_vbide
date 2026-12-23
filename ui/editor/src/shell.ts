@@ -1291,6 +1291,7 @@ export class Shell {
     const tab = document.createElement("button");
     tab.type = "button";
     tab.className = "panel-tab";
+    tab.dataset.sf = "xl-panel-tab";
     tab.dataset.panel = name;
     tab.textContent = title;
     tab.setAttribute("role", "tab");
@@ -1588,9 +1589,11 @@ export class Shell {
     this.propertiesObject.replaceChildren();
     const objectName = document.createElement("span");
     objectName.className = this.propertiesComponent ? "prop-object-name" : "prop-object-none";
+    objectName.dataset.sf = this.propertiesComponent ? "@name" : "@none";
     objectName.textContent = this.propertiesComponent || uiT("ui.vbide.properties.nothingSelected");
     const objectKind = document.createElement("span");
     objectKind.className = "prop-object-kind";
+    objectKind.dataset.sf = "@kind";
     objectKind.textContent = this.propertiesKind;
     this.propertiesObject.append(objectName, objectKind);
 
@@ -1616,6 +1619,7 @@ export class Shell {
     for (const property of shownProperties) {
       const row = document.createElement("div");
       row.className = "prop-row";
+      row.dataset.sf = "xl-prop-row";
       row.setAttribute("role", "listitem");
       // Named on the element, so a probe aims at the row a developer would click rather than
       // counting children.
@@ -1623,6 +1627,7 @@ export class Shell {
 
       const name = document.createElement("span");
       name.className = "prop-name";
+      name.dataset.sf = "@name";
       name.textContent = property.name;
       name.title = property.name;
 
@@ -2293,6 +2298,7 @@ export class Shell {
     if (rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
+      empty.dataset.sf = "@empty";
       empty.textContent = stopped
         ? uiT("ui.vbide.locals.emptyStopped")
         : uiT("ui.vbide.locals.emptyIdle");
@@ -2303,6 +2309,7 @@ export class Shell {
     const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row locals-header";
+    header.dataset.sf = "@header";
     header.setAttribute("role", "row");
     for (const title of [
       uiT("ui.vbide.locals.colExpression"),
@@ -2324,6 +2331,7 @@ export class Shell {
       const localKey = pathStack.join("\0");
       const line = document.createElement("div");
       line.className = "locals-row";
+      line.dataset.sf = "@row";
       line.tabIndex = 0;
       line.dataset.local = localKey;
       line.dataset.depth = String(depth);
@@ -2331,11 +2339,13 @@ export class Shell {
 
       const nameCell = document.createElement("span");
       nameCell.className = "locals-name";
+      nameCell.dataset.sf = "@name";
       nameCell.setAttribute("role", "cell");
       nameCell.style.paddingInlineStart = `${Math.min(depth, 12) * 14}px`;
       if (row.expandable) {
         const toggle = document.createElement("button");
         toggle.className = "locals-toggle";
+        toggle.dataset.sf = "@toggle";
         toggle.type = "button";
         toggle.textContent = row.expanded ? "▾" : "▸";
         toggle.setAttribute("aria-label", `${row.expanded ? "Collapse" : "Expand"} ${row.expression}`);
@@ -2346,6 +2356,7 @@ export class Shell {
       } else {
         const spacer = document.createElement("span");
         spacer.className = "locals-toggle-spacer";
+        spacer.dataset.sf = "@spacer";
         nameCell.appendChild(spacer);
       }
       const name = document.createElement("span");
@@ -2468,6 +2479,7 @@ export class Shell {
     if (rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
+      empty.dataset.sf = "@empty";
       empty.textContent = stopped
         ? uiT("ui.vbide.watch.emptyStopped")
         : uiT("ui.vbide.watch.emptyIdle");
@@ -2478,6 +2490,7 @@ export class Shell {
     const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row watch-row locals-header";
+    header.dataset.sf = "@header";
     header.setAttribute("role", "row");
     for (const title of [
       uiT("ui.vbide.locals.colExpression"),
@@ -2496,6 +2509,7 @@ export class Shell {
       const watchKey = `${index}|${row.expression}|${row.context}`;
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
+      line.dataset.sf = "@row";
       line.tabIndex = 0;
       line.dataset.watch = watchKey;
       line.setAttribute("role", "row");
@@ -3623,6 +3637,7 @@ export class Shell {
     if (sorted.length > drawn.length) {
       const more = document.createElement("div");
       more.className = "panel-more";
+      more.dataset.sf = "xl-panel-more";
       more.textContent = `${sorted.length.toLocaleString()} problems here. `
         + `Showing the first ${drawn.length.toLocaleString()} - narrow by file or module to see the rest.`;
       fragment.appendChild(more);
@@ -3655,6 +3670,7 @@ export class Shell {
   private emptyPanel(inScope: number): HTMLElement {
     const empty = document.createElement("div");
     empty.className = "panel-empty";
+    empty.dataset.sf = "xl-panel-empty";
     const said = document.createElement("span");
     empty.appendChild(said);
 
@@ -3670,6 +3686,7 @@ export class Shell {
       const clearBtn = document.createElement("button");
       clearBtn.type = "button";
       clearBtn.className = "panel-empty-act";
+      clearBtn.dataset.sf = "@act";
       clearBtn.textContent = uiT("ui.vbide.problems.clearFilters");
       clearBtn.addEventListener("click", () => {
         this.problemsFilterText = "";
@@ -3703,6 +3720,7 @@ export class Shell {
     const showAll = document.createElement("button");
     showAll.type = "button";
     showAll.className = "panel-empty-act";
+    showAll.dataset.sf = "@act";
     showAll.textContent = uiT("ui.vbide.problems.showAll");
     showAll.addEventListener("click", () => {
       this.problemsScope.reset();

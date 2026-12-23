@@ -195,40 +195,7 @@ body {
 /* #dock-*, #dock-*-splitter, .dock-split, .dock-cell, .dock-group, .dock-head, .dock-tabs,
    .dock-close, and .dock-body migrated to src/starfall/docks.sf.css (#513 Milestone 4). */
 
-/* A dragged pane's title fades and wears the same outline the editor's dragged tab does -
-   the fade says "in flight", the outline says WHICH; the zone preview does the rest. */
-.panel-tab.dragging {
-  opacity: 0.45;
-  outline: 1px solid var(--vscode-focusBorder, #0078d4);
-  outline-offset: -1px;
-}
-
-/* A pane title, in whichever section it has been dragged to. */
-.panel-tab {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  opacity: 0.6;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.panel-tab:hover {
-  opacity: 0.9;
-}
-
-.panel-tab.active {
-  opacity: 1;
-  box-shadow: inset 0 -2px 0 var(--vscode-focusBorder, #0078d4);
-}
+/* .panel-tab* migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 /* The editor area: the group split tree fills it; the empty view replaces it when the last
    tab closes. Exactly one of the two is displayed at a time, and the displayed one takes
@@ -354,36 +321,7 @@ html.drag-live * {
 
 /* .drop-compass, .drop-petal*, and splitter grips migrated to src/starfall/docks.sf.css (#513 Milestone 4). */
 
-#properties-object {
-  /* The header must never be squeezed by the list below it: in a column flex, every child
-     shrinks by default, and a long list crushed this line to half its height. */
-  flex: 0 0 auto;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 2px 10px 5px 10px;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.2));
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.prop-object-name {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.prop-object-kind {
-  font-size: 12px;
-  opacity: 0.6;
-}
-
-/* The header with nothing to name. Not bold, because it is a state and not a title. */
-.prop-object-none {
-  opacity: 0.55;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* #properties-object, .prop-object-*, .prop-row, and .prop-name migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 /* The idle panel's one line, sharing the Locals panel's shape so the two read as one product. */
 .prop-empty {
@@ -392,26 +330,7 @@ html.drag-live * {
 }
 
 #properties-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  min-height: 0;
   padding-bottom: 6px;
-}
-
-.prop-row {
-  display: grid;
-  grid-template-columns: minmax(70px, 42%) 1fr;
-  gap: 6px;
-  align-items: center;
-  padding: 2px 10px;
-}
-
-.prop-name {
-  font-size: 12px;
-  opacity: 0.75;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 input.prop-value {
@@ -1029,17 +948,7 @@ span.prop-value.readonly {
 :root[data-theme="light"] .member-tone-declare { color: #652d90; }
 :root[data-theme="light"] .member-tone-param { color: #005a9e; }
 
-/* Outline pane toolbar and tree rows. */
-#outline-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
-  flex: 0 0 auto;
-  min-width: 0;
-  overflow: hidden;
-}
+/* #outline-actions, .outline-icon-btn, .outline-module, and .outline-row migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 #outline-actions .outline-select {
   flex: 0 1 auto;
@@ -1068,26 +977,6 @@ span.prop-value.readonly {
   box-sizing: border-box;
 }
 
-#outline-actions .outline-icon-btn {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-#outline-actions .outline-icon-btn:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-}
-
-#outline-actions .outline-icon-btn:focus-visible,
 #outline-actions .outline-select:focus-visible,
 #outline-actions .outline-filter:focus-visible {
   outline: 2px solid var(--vscode-focusBorder, #0078d4);
@@ -1095,48 +984,8 @@ span.prop-value.readonly {
 }
 
 #outline-actions .outline-module {
-  flex: 0 1 auto;
-  min-width: 0;
   font-size: 11px;
   opacity: 0.65;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.outline-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  padding: 2px 8px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: var(--ui-font-size, 12px);
-  text-align: left;
-  cursor: pointer;
-  user-select: none;
-  min-width: 0;
-  box-sizing: border-box;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 1lh;
-}
-
-.outline-row:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
-}
-
-.outline-row.current {
-  background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.35));
-  font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
-}
-
-.outline-row:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, #0078d4);
-  outline-offset: -2px;
 }
 
 .outline-twisty {
@@ -2252,7 +2101,6 @@ body.live-resize .minimap {
 }
 
 .tab:focus-visible,
-.panel-tab:focus-visible,
 .row:focus-visible {
   outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: -2px;
@@ -3202,125 +3050,12 @@ body.live-resize .minimap {
 
 
 
-.panel-tab:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, #0078d4);
-  outline-offset: -2px;
-}
-
-#immediate {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
-#immediate[hidden] {
-  display: none;
-}
-
-#immediate-log {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 10px;
-  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
-  font-size: 12px;
-  white-space: pre-wrap;
-}
-
-.immediate-line.echo {
-  opacity: 0.65;
-}
-
-.immediate-line.failed {
-  color: var(--vscode-editorError-foreground, #f14c4c);
-}
-
-#immediate-entry {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-}
-
-#immediate-clear,
-#immediate-copy,
-#immediate-popout {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  opacity: 0.7;
-}
-
-#immediate-clear:hover,
-#immediate-copy:hover,
-#immediate-popout:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  opacity: 1;
-}
+/* Immediate, Locals, Watch, Tests, and Tags pane containers, toolbars, and subgrid tables
+   migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 #immediate-popout.active {
   color: var(--vscode-focusBorder, #0078d4);
   opacity: 1;
-}
-
-.immediate-native-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 10px;
-  background: rgba(0, 120, 212, 0.12);
-  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
-  font-size: 12px;
-}
-
-.immediate-native-banner[hidden] {
-  display: none;
-}
-
-#immediate-native-banner-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#immediate-native-close {
-  flex: 0 0 auto;
-  padding: 2px 8px;
-  border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
-  border-radius: 3px;
-  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.18));
-  color: inherit;
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-#immediate-native-close:hover {
-  background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.28));
-}
-
-#immediate-clear .codicon,
-#immediate-copy .codicon,
-#immediate-popout .codicon {
-  font-size: 14px;
-}
-
-#immediate-log:focus {
-  outline: none;
 }
 
 /* Keep drag-selection started in Immediate log strictly contained within #immediate-log (#491). */
@@ -3350,17 +3085,6 @@ body.live-resize .minimap {
   overflow: hidden;
 }
 
-#locals {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
-#locals[hidden] {
-  display: none;
-}
-
 #locals-context {
   padding: 3px 10px;
   font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
@@ -3374,157 +3098,6 @@ body.live-resize .minimap {
 
 #locals-context[hidden] {
   display: none;
-}
-
-/* The tables own the columns and each row subgrids into them: columns hug the longest
-   content (header included) up to a cap, clustering left instead of spreading across a
-   wide panel ("columns are too spread out", 2026-08-05). The trailing 1fr track is a
-   spacer so row boxes still span the full width — hover bands and the sticky header
-   would otherwise stop at the last column's edge. */
-#locals-table {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 2px 0 4px;
-  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
-  font-size: 12px;
-  display: grid;
-  grid-template-columns: fit-content(30%) fit-content(45%) fit-content(25%) 1fr;
-  column-gap: 24px;
-  align-content: start;
-}
-
-.locals-row {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  padding: 1px 10px;
-}
-
-.locals-row span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.locals-name {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.locals-name > span:last-child {
-  min-width: 0;
-}
-
-.locals-toggle,
-.locals-toggle-spacer {
-  flex: 0 0 16px;
-  width: 16px;
-}
-
-.locals-toggle {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  font: inherit;
-}
-
-.locals-toggle:hover,
-.locals-toggle:focus-visible {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
-  outline: 2px solid var(--vscode-focusBorder, #0078d4);
-}
-
-.locals-row:not(.locals-header):hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
-}
-
-.locals-header {
-  position: sticky;
-  top: 0;
-  background: var(--vscode-panel-background, #1e1e1e);
-  /* Dimmed by colour, not opacity: the header is sticky, and opacity thinned its ground too, so
-     the rows scrolling under it showed through. */
-  color: var(--vscode-descriptionForeground, #a6a6a6);
-  font-family: inherit;
-}
-
-.locals-empty {
-  grid-column: 1 / -1;
-  padding: 6px 10px;
-  opacity: 0.55;
-}
-
-/* The Watch panel is the Locals table's twin with a fourth column for the watch's
-   context; its rows subgrid into these tracks the same way, so no per-row column
-   override is needed. */
-#watch {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
-#watch[hidden] {
-  display: none;
-}
-
-/* THE TESTS PANE. A toolbar the watch pane's shape, then the tree: module headings over test
-   rows, each row a glyph, the clickable name, the directive chips, the time, and the two acts.
-   Failure text sits under its row in the finding's own red, output lines under that. */
-#tests {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1;
-}
-
-#tests[hidden] {
-  display: none;
-}
-
-/* The Tags pane: structured comment tags across open projects (#352). */
-#tags {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1;
-}
-
-#tags[hidden] {
-  display: none;
-}
-
-#tags-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-}
-
-#tags-actions button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  opacity: 0.8;
-}
-
-#tags-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  opacity: 1;
 }
 
 #tags-search {
@@ -3544,42 +3117,6 @@ body.live-resize .minimap {
 #tags-search:focus {
   outline: 1px solid var(--vscode-focusBorder, #007acc);
   outline-offset: -1px;
-}
-
-#tags-summary {
-  font-size: 12px;
-  opacity: 0.7;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-.tags-help-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  opacity: 0.7;
-  cursor: pointer;
-  flex: 0 0 auto;
-}
-
-.tags-help-button:hover,
-.tags-help-button:focus-visible {
-  opacity: 1;
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  outline: none;
-}
-
-.tags-help-button:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #0078d4);
 }
 
 #tags-help-backdrop {
@@ -3691,11 +3228,7 @@ body.live-resize .minimap {
   white-space: normal;
 }
 
-#tags-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  min-height: 0;
-}
+/* #tags-list migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 .tag-group-row {
   display: flex;
@@ -3876,70 +3409,7 @@ body.live-resize .minimap {
 :root[data-palette] .tag-mark.tag-tone-hack { color: var(--vscode-charts-purple, #b180d7); }
 :root[data-palette] .tag-mark.tag-tone-note { color: var(--vscode-editorInfo-foreground, #3794ff); }
 
-/* The Bookmarks pane: a bar like the Tests pane's over a list like the Problems pane's. */
-#bookmarks {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1;
-}
-
-#bookmarks[hidden] {
-  display: none;
-}
-
-#bookmarks-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-}
-
-#bookmarks-actions button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  opacity: 0.8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-#bookmarks-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  opacity: 1;
-}
-
-#bookmarks-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-#bookmarks-summary {
-  font-size: 12px;
-  opacity: 0.7;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#bookmarks-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  min-height: 0;
-}
+/* #bookmarks, #bookmarks-actions, #bookmarks-summary, and #bookmarks-list migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 .bookmark-row .mark {
   color: var(--vscode-charts-blue, #3794ff);
@@ -3964,41 +3434,7 @@ body.live-resize .minimap {
   opacity: 0.6;
 }
 
-#tests-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  /* Wider on the right than the left: the support chip ends the row, and a chip against the
-     pane's edge reads as clipped (the owner, 2026-08-20). */
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-}
-
-#tests-actions button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  opacity: 0.8;
-}
-
-#tests-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  opacity: 1;
-}
-
-#tests-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+/* #tests-actions base toolbar rules migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 /* The support chip: a status first, an action second. Yellow says the press installs or
    updates; green says there is nothing left to press. Set apart from the summary count. */
@@ -4472,54 +3908,10 @@ body.live-resize .minimap {
   white-space: pre-wrap;
 }
 
-#watch-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-}
-
-#watch-actions button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  opacity: 0.8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-#watch-actions button:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  opacity: 1;
-}
+/* #watch-actions and #watch-table migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 #watch-actions .codicon {
   font-size: 14px;
-}
-
-#watch-table {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 2px 0 4px;
-  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
-  font-size: 12px;
-  display: grid;
-  grid-template-columns: fit-content(25%) fit-content(35%) fit-content(15%) fit-content(25%) 1fr;
-  column-gap: 24px;
-  align-content: start;
 }
 
 /* The Object Browser: a large card over the editor — search, modules, members, detail. */
@@ -4880,25 +4272,7 @@ body.objbrowser-page #objbrowser-card {
   margin-left: auto;
 }
 
-/* What a list pane says when it has nothing to show, and its way back when a scope is the
-   reason. A blank pane cannot tell "nothing is wrong" from "nothing is shown". */
-.panel-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  font-size: 12px;
-  opacity: 0.7;
-}
-
-/* What the list is not drawing, said at the end of what it is. */
-.panel-more {
-  padding: 10px 12px;
-  font-size: 12px;
-  opacity: 0.7;
-  border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
-}
+/* .panel-empty, .panel-more, and pane container/scroll-list rules migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
 .panel-empty-act {
   padding: 1px 8px;
@@ -4927,34 +4301,6 @@ body.objbrowser-page #objbrowser-card {
   color: var(--vscode-problemsInfoIcon-foreground, #3794ff);
 }
 
-/* Every pane body fills the group it is docked in and scrolls inside itself, so a long list
-   never grows the section it sits in. */
-
-#panel-list,
-#sidebar-tree,
-#properties-list,
-#outline-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  min-height: 0;
-}
-
-#immediate,
-#locals,
-#watch {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-#immediate[hidden],
-#locals[hidden],
-#watch[hidden],
-#panel-list[hidden],
-#sidebar-tree[hidden],
-#properties-list[hidden],
-#properties-object[hidden],
-#outline-actions[hidden],
-#outline-list[hidden],
 #problems-filters[hidden] {
   display: none;
 }
@@ -12627,58 +11973,10 @@ body.objbrowser-page #objbrowser-card {
   display: none;
 }
 
-/* Immediate pane free-edit single-buffer mode (#471). */
-.immediate-buffer {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 6px 10px;
-  border: 0;
-  resize: none;
-  outline: none;
-  overflow: auto;
-  background: transparent;
-  color: var(--vscode-editor-foreground, inherit);
-  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
-  font-size: 12px;
-  line-height: 1.45;
-  white-space: pre;
-  tab-size: 4;
-}
+/* Immediate pane free-edit single-buffer mode (#471) migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
-.immediate-buffer[hidden],
 .immediate-free-hint[hidden] {
   display: none;
-}
-
-#immediate-mode-toggle {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  opacity: 0.72;
-  cursor: pointer;
-}
-
-#immediate-mode-toggle:hover {
-  opacity: 1;
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-}
-
-#immediate-mode-toggle.active,
-#immediate-mode-toggle[aria-pressed="true"] {
-  opacity: 1;
-  border-color: var(--vscode-focusBorder, #0078d4);
-  background: rgba(0, 120, 212, 0.18);
 }
 
 .immediate-free-hint {

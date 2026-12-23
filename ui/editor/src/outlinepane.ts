@@ -264,6 +264,7 @@ export class OutlinePane {
     expandAll.type = "button";
     expandAll.id = "outline-expand-all";
     expandAll.className = "outline-icon-btn";
+    expandAll.dataset.sf = "@icon-btn";
     expandAll.title = uiT("ui.vbide.outline.expandAll");
     expandAll.setAttribute("aria-label", uiT("ui.vbide.outline.expandAll"));
     expandAll.innerHTML = '<span class="codicon codicon-expand-all" aria-hidden="true"></span>';
@@ -273,6 +274,7 @@ export class OutlinePane {
     collapseAll.type = "button";
     collapseAll.id = "outline-collapse-all";
     collapseAll.className = "outline-icon-btn";
+    collapseAll.dataset.sf = "@icon-btn";
     collapseAll.title = uiT("ui.vbide.outline.collapseAll");
     collapseAll.setAttribute("aria-label", uiT("ui.vbide.outline.collapseAll"));
     collapseAll.innerHTML = '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
@@ -281,6 +283,7 @@ export class OutlinePane {
     const modLabel = document.createElement("span");
     modLabel.id = "outline-module";
     modLabel.className = "outline-module";
+    modLabel.dataset.sf = "@summary";
     this.moduleLabel = modLabel;
 
     this.actions.append(sort, filter, expandAll, collapseAll, modLabel);
@@ -660,6 +663,7 @@ export class OutlinePane {
     row.type = "button";
     const isCurrent = this.activeKey === key;
     row.className = "outline-row" + (depth > 0 ? " outline-child" : "") + (isCurrent ? " current" : "");
+    row.dataset.sf = "xl-outline-row";
     row.setAttribute("role", "treeitem");
     row.dataset.outlineKey = key;
     row.dataset.outlineLine = String(sym.line);

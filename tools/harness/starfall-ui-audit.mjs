@@ -176,6 +176,22 @@ const DRIVE = `(async () => {
     JSON.stringify({ display: closeCs?.display, pl: closeCs?.paddingLeft, pr: closeCs?.paddingRight, closeRect, glyphRect }),
   );
 
+  // 4e. Verify Milestone 5 Workbench Panels render cleanly via StarfallCSS.
+  const panelTab = document.querySelector('.panel-tab');
+  const propHeader = document.getElementById('properties-object');
+  const propList = document.getElementById('properties-list');
+  const panelTabCs = panelTab ? getComputedStyle(panelTab) : null;
+  const propHeaderCs = propHeader ? getComputedStyle(propHeader) : null;
+  const propListCs = propList ? getComputedStyle(propList) : null;
+  check(
+    'Milestone 5 Workbench panel tabs, properties header, and scroll lists render via StarfallCSS',
+    (panelTabCs?.display === 'flex' || panelTabCs?.display === 'inline-flex')
+      && panelTabCs?.whiteSpace === 'nowrap'
+      && propHeaderCs?.display === 'flex'
+      && propListCs?.overflowY === 'auto',
+    JSON.stringify({ tabDisplay: panelTabCs?.display, tabWs: panelTabCs?.whiteSpace, propHeaderDisplay: propHeaderCs?.display, propListOverflowY: propListCs?.overflowY }),
+  );
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

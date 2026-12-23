@@ -13,6 +13,7 @@
   $color.text: var(--vscode-foreground, #d4d4d4);
   $color.muted: var(--vscode-descriptionForeground, #9d9d9d);
   $color.border: var(--vscode-panel-border, #3c3c3c);
+  $color.border-subtle: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
   $color.edge: var(--vscode-input-border, #3c3c3c);
   $color.primary: var(--vscode-button-background, #007acc);
   $color.on-primary: var(--vscode-button-foreground, #ffffff);
@@ -46,6 +47,7 @@
   $color.text: var(--vscode-foreground, #d4d4d4);
   $color.muted: var(--vscode-descriptionForeground, #9d9d9d);
   $color.border: var(--vscode-panel-border, #3c3c3c);
+  $color.border-subtle: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
   $color.edge: var(--vscode-input-border, #3c3c3c);
   $color.primary: var(--vscode-button-background, #007acc);
   $color.on-primary: var(--vscode-button-foreground, #ffffff);

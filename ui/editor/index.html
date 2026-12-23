@@ -58,54 +58,54 @@
        tab sits in, so their markup never has to know where they live. -->
   <div id="pane-bodies" hidden>
     <div id="explorer-views"></div>
-    <div id="sidebar-tree" role="tree" aria-label="Project explorer"></div>
-    <div id="properties-object" aria-label="Selected object"></div>
+    <div id="sidebar-tree" data-sf="xl-panel-list" role="tree" aria-label="Project explorer"></div>
+    <div id="properties-object" data-sf="xl-prop-header" aria-label="Selected object"></div>
     <input id="properties-filter" type="search" aria-label="Filter properties" placeholder="Filter properties...">
-    <div id="properties-list" role="list" aria-label="Properties of the selected component"></div>
-    <div id="outline-actions" role="toolbar" aria-label="Outline controls"></div>
-    <div id="outline-list" role="tree" aria-label="Module outline"></div>
+    <div id="properties-list" data-sf="xl-panel-list" role="list" aria-label="Properties of the selected component"></div>
+    <div id="outline-actions" data-sf="xl-panel-bar compact" role="toolbar" aria-label="Outline controls"></div>
+    <div id="outline-list" data-sf="xl-panel-list" role="tree" aria-label="Module outline"></div>
     <div id="problems-filters" role="toolbar" aria-label="Filter problems by severity">
       <button class="problems-filter" data-severity-filter="errors" type="button" aria-pressed="true"><span class="codicon codicon-error" aria-hidden="true"></span><span class="filter-count">0 Errors</span></button>
       <button class="problems-filter" data-severity-filter="warnings" type="button" aria-pressed="true"><span class="codicon codicon-warning" aria-hidden="true"></span><span class="filter-count">0 Warnings</span></button>
       <button class="problems-filter" data-severity-filter="messages" type="button" aria-pressed="true"><span class="codicon codicon-info" aria-hidden="true"></span><span class="filter-count">0 Messages</span></button>
     </div>
-    <div id="panel-list" role="list"></div>
-    <div id="immediate">
-      <div id="immediate-native-banner" class="immediate-native-banner" hidden>
-        <span id="immediate-native-banner-text">Native Immediate window is open. Output is paused here while it is popped out.</span>
-        <button id="immediate-native-close" type="button">Close native window</button>
+    <div id="panel-list" data-sf="xl-panel-list" role="list"></div>
+    <div id="immediate" data-sf="xl-panel">
+      <div id="immediate-native-banner" class="immediate-native-banner" data-sf="xl-immediate-banner" hidden>
+        <span id="immediate-native-banner-text" data-sf="@text">Native Immediate window is open. Output is paused here while it is popped out.</span>
+        <button id="immediate-native-close" data-sf="@close" type="button">Close native window</button>
       </div>
-      <div id="immediate-log" role="log" tabindex="-1" aria-live="polite" aria-label="Immediate window output"></div>
-      <textarea id="immediate-buffer" class="immediate-buffer" spellcheck="false" hidden
+      <div id="immediate-log" data-sf="xl-immediate-log" role="log" tabindex="-1" aria-live="polite" aria-label="Immediate window output"></div>
+      <textarea id="immediate-buffer" class="immediate-buffer" data-sf="xl-immediate-buffer" spellcheck="false" hidden
                 aria-label="Immediate window free-edit buffer" placeholder="? 1 + 1"></textarea>
-      <div id="immediate-entry">
-        <button id="immediate-clear" type="button" title="Clear the output"
+      <div id="immediate-entry" data-sf="xl-panel-bar bottom">
+        <button id="immediate-clear" data-sf="@icon-btn" type="button" title="Clear the output"
                 aria-label="Clear the Immediate output"><span class="codicon codicon-clear-all" aria-hidden="true"></span></button>
-        <button id="immediate-copy" type="button" title="Copy all Immediate output"
+        <button id="immediate-copy" data-sf="@icon-btn" type="button" title="Copy all Immediate output"
                 aria-label="Copy all Immediate output"><span class="codicon codicon-copy" aria-hidden="true"></span></button>
-        <button id="immediate-popout" type="button" title="Toggle native Immediate window"
+        <button id="immediate-popout" data-sf="@icon-btn" type="button" title="Toggle native Immediate window"
                 aria-label="Toggle native Immediate window"><span class="codicon codicon-link-external" aria-hidden="true"></span></button>
-        <button id="immediate-mode-toggle" type="button" title="Free-edit single-buffer mode"
+        <button id="immediate-mode-toggle" data-sf="@icon-btn" type="button" title="Free-edit single-buffer mode"
                 aria-label="Free-edit single-buffer mode" aria-pressed="false"><span class="codicon codicon-edit" aria-hidden="true"></span></button>
         <span id="immediate-prompt" aria-hidden="true">&gt;</span>
         <div id="immediate-input"></div>
         <span id="immediate-free-hint" class="immediate-free-hint" hidden>Enter: run line · Ctrl+Enter: new line</span>
       </div>
     </div>
-    <div id="locals">
+    <div id="locals" data-sf="xl-panel">
       <div id="locals-context" aria-live="polite" hidden></div>
-      <div id="locals-table" role="table" aria-label="Local variables"></div>
+      <div id="locals-table" data-sf="xl-subgrid-table cols3" role="table" aria-label="Local variables"></div>
     </div>
-    <div id="watch">
-      <div id="watch-actions" role="toolbar" aria-label="Watch expressions">
+    <div id="watch" data-sf="xl-panel">
+      <div id="watch-actions" data-sf="xl-panel-bar" role="toolbar" aria-label="Watch expressions">
         <button id="watch-add" type="button" title="Add a watch"><span class="codicon codicon-add" aria-hidden="true"></span>Add</button>
         <button id="watch-edit" type="button" title="Edit or delete the selected watch"><span class="codicon codicon-edit" aria-hidden="true"></span>Edit</button>
         <button id="watch-quick" type="button" title="Quick watch on the selected expression (Shift+F9)"><span class="codicon codicon-eye" aria-hidden="true"></span>Quick</button>
       </div>
-      <div id="watch-table" role="table" aria-label="Watch expressions"></div>
+      <div id="watch-table" data-sf="xl-subgrid-table cols4" role="table" aria-label="Watch expressions"></div>
     </div>
-    <div id="tests">
-      <div id="tests-actions" role="toolbar" aria-label="Test runner">
+    <div id="tests" data-sf="xl-panel">
+      <div id="tests-actions" data-sf="xl-panel-bar wide-end" role="toolbar" aria-label="Test runner">
         <button id="tests-run" type="button" disabled title="Run every test"><span class="codicon codicon-run-all" aria-hidden="true"></span><span class="tests-label">Run All</span></button>
         <button id="tests-run-failed" type="button" disabled title="Rerun what failed"><span class="codicon codicon-debug-rerun" aria-hidden="true"></span><span class="tests-label">Run Failed</span></button>
         <button id="tests-run-displayed" type="button" disabled title="Run exactly the tests the filters are showing"><span class="codicon codicon-play-circle" aria-hidden="true"></span><span class="tests-label">Run Displayed</span></button>
@@ -159,8 +159,8 @@
         </div>
       </div>
     </div>
-    <div id="tags">
-      <div id="tags-actions" role="toolbar" aria-label="Code tags">
+    <div id="tags" data-sf="xl-panel">
+      <div id="tags-actions" data-sf="xl-panel-bar wide-end gap-md" role="toolbar" aria-label="Code tags">
         <select id="tags-group" class="scope-select" aria-label="Group tags">
           <option value="tag">By Tag</option>
           <option value="module">By Module</option>
@@ -170,17 +170,17 @@
         <span id="tags-scope-seat"></span>
         <input id="tags-search" type="search" aria-label="Filter tags" placeholder="Filter tags...">
         <button id="tags-refresh" type="button" title="Rescan open projects for tags" aria-label="Rescan open projects for tags"><span class="codicon codicon-refresh" aria-hidden="true"></span></button>
-        <span id="tags-summary" aria-live="polite"></span>
-        <button id="tags-help" type="button" class="tags-help-button" title="Code tag syntax and options" aria-label="Code tag syntax and options"><span class="codicon codicon-question" aria-hidden="true"></span></button>
+        <span id="tags-summary" data-sf="@summary" aria-live="polite"></span>
+        <button id="tags-help" type="button" class="tags-help-button" data-sf="@icon-btn" title="Code tag syntax and options" aria-label="Code tag syntax and options"><span class="codicon codicon-question" aria-hidden="true"></span></button>
       </div>
-      <div id="tags-list" role="tree" aria-label="Code tags"></div>
+      <div id="tags-list" data-sf="xl-panel-list" role="tree" aria-label="Code tags"></div>
     </div>
-    <div id="bookmarks">
-      <div id="bookmarks-actions" role="toolbar" aria-label="Bookmarks">
+    <div id="bookmarks" data-sf="xl-panel">
+      <div id="bookmarks-actions" data-sf="xl-panel-bar wide-end gap-lg" role="toolbar" aria-label="Bookmarks">
         <button id="bookmarks-clear" type="button" title="Clear all bookmarks (Ctrl+Alt+Shift+K)"><span class="codicon codicon-clear-all" aria-hidden="true"></span><span>Clear All</span></button>
-        <span id="bookmarks-summary" aria-live="polite"></span>
+        <span id="bookmarks-summary" data-sf="@summary" aria-live="polite"></span>
       </div>
-      <div id="bookmarks-list" role="list" aria-label="Bookmarks"></div>
+      <div id="bookmarks-list" data-sf="xl-panel-list" role="list" aria-label="Bookmarks"></div>
     </div>
   </div>
   <div id="status" data-sf="xl-statusbar"><span id="status-debug" data-sf="@debug" hidden></span><span id="status-problems" data-sf="@problems" role="button" tabindex="0" hidden></span><span id="status-vim" hidden></span><span id="status-position" data-sf="@position" role="button" tabindex="0">Ln 1, Col 1</span><span id="status-module" data-sf="@segment" role="button" tabindex="0"></span><span id="status-procedure" data-sf="@segment" role="button" tabindex="0"></span><span id="status-notice" data-sf="@notice" role="status" aria-live="polite"></span><span id="status-zoom" data-sf="@zoom" role="group" aria-label="Code zoom"></span></div>
