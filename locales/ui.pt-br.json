@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Salvar em arquivo...",
   "ui.vbide.refmap.loading": "Gerando mapa de referências...",
   "ui.vbide.refmap.noProjects": "Nenhum projeto VBA desbloqueado está aberto.",
-  "ui.vbide.refmap.stats": "{modules} módulos · {procedures} procedimentos · {calls} chamadas"
+  "ui.vbide.refmap.stats": "{modules} módulos · {procedures} procedimentos · {calls} chamadas",
+  "ui.vbide.hotkeys.cat.quick": "Referência rápida",
+  "ui.vbide.hotkeys.quick.pinned": "Fixados",
+  "ui.vbide.hotkeys.quick.multiCursor": "Multicursor",
+  "ui.vbide.hotkeys.quick.editing": "Edição e refatoração",
+  "ui.vbide.hotkeys.quick.navigation": "Navegação",
+  "ui.vbide.hotkeys.quick.debugPanes": "Depuração e painéis",
+  "ui.vbide.hotkeys.pin": "Fixar na Referência rápida",
+  "ui.vbide.hotkeys.unpin": "Desafixar da Referência rápida"
 }

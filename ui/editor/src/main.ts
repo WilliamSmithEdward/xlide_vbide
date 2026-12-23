@@ -223,7 +223,10 @@ import {
   effectiveHotkeyFor,
   findCustomHotkeyCommand,
   findDisplacedDefaultHotkey,
+  hotkeyFromKeyboardEvent,
+  isHotkeysRecording,
   openHotkeysDialog,
+  toggleQuickReferenceHotkeys,
 } from "./hotkeys.js";
 import { COMMANDS } from "./toolbar.js";
 import { openSponsorDialog } from "./sponsordialog.js";
@@ -611,6 +614,14 @@ function boot(): void {
 
   const openHotkeys = (): void => {
     openHotkeysDialog(
+      (next) => bridge.changeSetting("editorKeybindings", next),
+      () => workspace.activeEditor().focus(),
+      (active) => bridge.setHotkeyRecording(active),
+    );
+  };
+
+  const toggleQuickReference = (): void => {
+    toggleQuickReferenceHotkeys(
       (next) => bridge.changeSetting("editorKeybindings", next),
       () => workspace.activeEditor().focus(),
       (active) => bridge.setHotkeyRecording(active),
@@ -4005,6 +4016,9 @@ function boot(): void {
     }
 
     switch (commandId) {
+      case "openCheatSheet":
+        toggleQuickReference();
+        return true;
       case "xlide.quickOpen":
         if (shell) openQuickOpen();
         return true;
@@ -4053,6 +4067,24 @@ function boot(): void {
   document.addEventListener(
     "keydown",
     (event) => {
+      // Quick Reference cheat sheet toggle (#508): works when no modal is open OR when the
+      // Keyboard Shortcuts modal itself is open (unless actively recording a new keystroke).
+      const cheatSheetKey = effectiveHotkeyFor(
+        "openCheatSheet",
+        currentSettings().editorKeybindings,
+      );
+      if (
+        cheatSheetKey.length > 0 &&
+        !isHotkeysRecording() &&
+        hotkeyFromKeyboardEvent(event) === cheatSheetKey &&
+        (!hasOpenModal() || document.getElementById("hotkeys-backdrop") !== null)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleQuickReference();
+        return;
+      }
+
       // Custom keybindings (#477): checked before built-in shortcuts when no modal is open and
       // focus is not inside a standalone non-Monaco input/select/textarea.
       if (!hasOpenModal()) {

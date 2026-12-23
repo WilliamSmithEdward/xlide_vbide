@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "حفظ إلى ملف...",
   "ui.vbide.refmap.loading": "جارٍ إنشاء خريطة المراجع...",
   "ui.vbide.refmap.noProjects": "لا توجد مشاريع VBA مفتوحة وغير مقفلة.",
-  "ui.vbide.refmap.stats": "{modules} وحدة · {procedures} إجراء · {calls} استدعاء"
+  "ui.vbide.refmap.stats": "{modules} وحدة · {procedures} إجراء · {calls} استدعاء",
+  "ui.vbide.hotkeys.cat.quick": "مرجع سريع",
+  "ui.vbide.hotkeys.quick.pinned": "مثبتة",
+  "ui.vbide.hotkeys.quick.multiCursor": "مؤشرات متعددة",
+  "ui.vbide.hotkeys.quick.editing": "التحرير وإعادة الهيكلة",
+  "ui.vbide.hotkeys.quick.navigation": "التنقل",
+  "ui.vbide.hotkeys.quick.debugPanes": "التصحيح والألواح",
+  "ui.vbide.hotkeys.pin": "تثبيت في المرجع السريع",
+  "ui.vbide.hotkeys.unpin": "إلغاء التثبيت من المرجع السريع"
 }

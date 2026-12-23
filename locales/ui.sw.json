@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Hifadhi kwenye faili...",
   "ui.vbide.refmap.loading": "Inajenga ramani ya marejeleo...",
   "ui.vbide.refmap.noProjects": "Hakuna miradi ya VBA iliyo wazi isiyofungwa.",
-  "ui.vbide.refmap.stats": "moduli {modules} · taratibu {procedures} · wito {calls}"
+  "ui.vbide.refmap.stats": "moduli {modules} · taratibu {procedures} · wito {calls}",
+  "ui.vbide.hotkeys.cat.quick": "Marejeleo ya Haraka",
+  "ui.vbide.hotkeys.quick.pinned": "Zilizobandikwa",
+  "ui.vbide.hotkeys.quick.multiCursor": "Vielekezi Vingi",
+  "ui.vbide.hotkeys.quick.editing": "Uhariri na Uundaji Upya",
+  "ui.vbide.hotkeys.quick.navigation": "Urambazaji",
+  "ui.vbide.hotkeys.quick.debugPanes": "Utatuzi na Vidirisha",
+  "ui.vbide.hotkeys.pin": "Bandika kwenye Marejeleo ya Haraka",
+  "ui.vbide.hotkeys.unpin": "Ondoa kwenye Marejeleo ya Haraka"
 }

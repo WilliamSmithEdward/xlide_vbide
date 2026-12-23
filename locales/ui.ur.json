@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "فائل میں محفوظ کریں...",
   "ui.vbide.refmap.loading": "حوالہ نقشہ تیار ہو رہا ہے...",
   "ui.vbide.refmap.noProjects": "کوئی غیر مقفل VBA پروجیکٹ کھلا نہیں ہے۔",
-  "ui.vbide.refmap.stats": "{modules} ماڈیولز · {procedures} پروسیجرز · {calls} کالز"
+  "ui.vbide.refmap.stats": "{modules} ماڈیولز · {procedures} پروسیجرز · {calls} کالز",
+  "ui.vbide.hotkeys.cat.quick": "فوری حوالہ",
+  "ui.vbide.hotkeys.quick.pinned": "پن کردہ",
+  "ui.vbide.hotkeys.quick.multiCursor": "ملٹی کرسر",
+  "ui.vbide.hotkeys.quick.editing": "تدوین اور ری فیکٹرنگ",
+  "ui.vbide.hotkeys.quick.navigation": "نیویگیشن",
+  "ui.vbide.hotkeys.quick.debugPanes": "ڈیبگ اور پینز",
+  "ui.vbide.hotkeys.pin": "فوری حوالہ میں پن کریں",
+  "ui.vbide.hotkeys.unpin": "فوری حوالہ سے ان پن کریں"
 }

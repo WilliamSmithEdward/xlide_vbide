@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "파일로 저장...",
   "ui.vbide.refmap.loading": "참조 맵 생성 중...",
   "ui.vbide.refmap.noProjects": "열려 있는 잠금 해제된 VBA 프로젝트가 없습니다.",
-  "ui.vbide.refmap.stats": "모듈 {modules}개 · 프로시저 {procedures}개 · 호출 {calls}건"
+  "ui.vbide.refmap.stats": "모듈 {modules}개 · 프로시저 {procedures}개 · 호출 {calls}건",
+  "ui.vbide.hotkeys.cat.quick": "빠른 참조",
+  "ui.vbide.hotkeys.quick.pinned": "고정됨",
+  "ui.vbide.hotkeys.quick.multiCursor": "다중 커서",
+  "ui.vbide.hotkeys.quick.editing": "편집 및 리팩터링",
+  "ui.vbide.hotkeys.quick.navigation": "탐색",
+  "ui.vbide.hotkeys.quick.debugPanes": "디버그 및 창",
+  "ui.vbide.hotkeys.pin": "빠른 참조에 고정",
+  "ui.vbide.hotkeys.unpin": "빠른 참조에서 고정 해제"
 }

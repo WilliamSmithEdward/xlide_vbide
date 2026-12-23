@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Lưu vào tệp...",
   "ui.vbide.refmap.loading": "Đang tạo bản đồ tham chiếu...",
   "ui.vbide.refmap.noProjects": "Không có dự án VBA mở khóa nào đang mở.",
-  "ui.vbide.refmap.stats": "{modules} mô-đun · {procedures} thủ tục · {calls} lệnh gọi"
+  "ui.vbide.refmap.stats": "{modules} mô-đun · {procedures} thủ tục · {calls} lệnh gọi",
+  "ui.vbide.hotkeys.cat.quick": "Tra cứu nhanh",
+  "ui.vbide.hotkeys.quick.pinned": "Đã ghim",
+  "ui.vbide.hotkeys.quick.multiCursor": "Đa con trỏ",
+  "ui.vbide.hotkeys.quick.editing": "Chỉnh sửa & Tái cấu trúc",
+  "ui.vbide.hotkeys.quick.navigation": "Điều hướng",
+  "ui.vbide.hotkeys.quick.debugPanes": "Gỡ lỗi & Bảng",
+  "ui.vbide.hotkeys.pin": "Ghim vào Tra cứu nhanh",
+  "ui.vbide.hotkeys.unpin": "Bỏ ghim khỏi Tra cứu nhanh"
 }

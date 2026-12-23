@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Сохранить в файл...",
   "ui.vbide.refmap.loading": "Построение карты ссылок...",
   "ui.vbide.refmap.noProjects": "Нет открытых незаблокированных проектов VBA.",
-  "ui.vbide.refmap.stats": "Модулей: {modules} · Процедур: {procedures} · Вызовов: {calls}"
+  "ui.vbide.refmap.stats": "Модулей: {modules} · Процедур: {procedures} · Вызовов: {calls}",
+  "ui.vbide.hotkeys.cat.quick": "Краткая справка",
+  "ui.vbide.hotkeys.quick.pinned": "Закреплённые",
+  "ui.vbide.hotkeys.quick.multiCursor": "Мультикурсор",
+  "ui.vbide.hotkeys.quick.editing": "Редактирование и рефакторинг",
+  "ui.vbide.hotkeys.quick.navigation": "Навигация",
+  "ui.vbide.hotkeys.quick.debugPanes": "Отладка и панели",
+  "ui.vbide.hotkeys.pin": "Закрепить в краткой справке",
+  "ui.vbide.hotkeys.unpin": "Открепить из краткой справки"
 }

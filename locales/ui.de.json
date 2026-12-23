@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "In Datei speichern...",
   "ui.vbide.refmap.loading": "Referenzkarte wird erstellt...",
   "ui.vbide.refmap.noProjects": "Keine entsperrten VBA-Projekte geöffnet.",
-  "ui.vbide.refmap.stats": "{modules} Module · {procedures} Prozeduren · {calls} Aufrufe"
+  "ui.vbide.refmap.stats": "{modules} Module · {procedures} Prozeduren · {calls} Aufrufe",
+  "ui.vbide.hotkeys.cat.quick": "Kurzreferenz",
+  "ui.vbide.hotkeys.quick.pinned": "Angeheftet",
+  "ui.vbide.hotkeys.quick.multiCursor": "Mehrfachcursor",
+  "ui.vbide.hotkeys.quick.editing": "Bearbeiten & Refactoring",
+  "ui.vbide.hotkeys.quick.navigation": "Navigation",
+  "ui.vbide.hotkeys.quick.debugPanes": "Debuggen & Bereiche",
+  "ui.vbide.hotkeys.pin": "An Kurzreferenz anheften",
+  "ui.vbide.hotkeys.unpin": "Von Kurzreferenz lösen"
 }

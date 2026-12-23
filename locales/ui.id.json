@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Simpan ke file...",
   "ui.vbide.refmap.loading": "Membangun peta referensi...",
   "ui.vbide.refmap.noProjects": "Tidak ada proyek VBA terbuka yang tidak terkunci.",
-  "ui.vbide.refmap.stats": "{modules} modul · {procedures} prosedur · {calls} panggilan"
+  "ui.vbide.refmap.stats": "{modules} modul · {procedures} prosedur · {calls} panggilan",
+  "ui.vbide.hotkeys.cat.quick": "Referensi Cepat",
+  "ui.vbide.hotkeys.quick.pinned": "Disematkan",
+  "ui.vbide.hotkeys.quick.multiCursor": "Multi-Kursor",
+  "ui.vbide.hotkeys.quick.editing": "Pengeditan & Refaktor",
+  "ui.vbide.hotkeys.quick.navigation": "Navigasi",
+  "ui.vbide.hotkeys.quick.debugPanes": "Debug & Panel",
+  "ui.vbide.hotkeys.pin": "Sematkan ke Referensi Cepat",
+  "ui.vbide.hotkeys.unpin": "Lepas sematan dari Referensi Cepat"
 }

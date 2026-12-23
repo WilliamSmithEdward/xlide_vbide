@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "ఫైల్కు సేవ్ చేయండి...",
   "ui.vbide.refmap.loading": "రిఫరెన్స్ మ్యాప్ రూపొందించబడుతోంది...",
   "ui.vbide.refmap.noProjects": "అన్లాక్ చేసిన VBA ప్రాజెక్ట్లు ఏవీ తెరిచి లేవు.",
-  "ui.vbide.refmap.stats": "{modules} మాడ్యూల్లు · {procedures} ప్రొసీజర్లు · {calls} కాల్స్"
+  "ui.vbide.refmap.stats": "{modules} మాడ్యూల్లు · {procedures} ప్రొసీజర్లు · {calls} కాల్స్",
+  "ui.vbide.hotkeys.cat.quick": "త్వరిత సూచన",
+  "ui.vbide.hotkeys.quick.pinned": "పిన్ చేసినవి",
+  "ui.vbide.hotkeys.quick.multiCursor": "మల్టీ-కర్సర్",
+  "ui.vbide.hotkeys.quick.editing": "సవరణ మరియు రిఫాక్టరింగ్",
+  "ui.vbide.hotkeys.quick.navigation": "నావిగేషన్",
+  "ui.vbide.hotkeys.quick.debugPanes": "డీబగ్ మరియు పేన్లు",
+  "ui.vbide.hotkeys.pin": "త్వరిత సూచనకు పిన్ చేయండి",
+  "ui.vbide.hotkeys.unpin": "త్వరిత సూచన నుండి అన్పిన్ చేయండి"
 }

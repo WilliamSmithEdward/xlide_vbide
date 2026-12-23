@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Save to file...",
   "ui.vbide.refmap.loading": "Dey build reference map...",
   "ui.vbide.refmap.noProjects": "No unlocked VBA project dey open.",
-  "ui.vbide.refmap.stats": "{modules} modules · {procedures} procedures · {calls} calls"
+  "ui.vbide.refmap.stats": "{modules} modules · {procedures} procedures · {calls} calls",
+  "ui.vbide.hotkeys.cat.quick": "Quick Reference",
+  "ui.vbide.hotkeys.quick.pinned": "Pinned",
+  "ui.vbide.hotkeys.quick.multiCursor": "Multi-Cursor",
+  "ui.vbide.hotkeys.quick.editing": "Editing & Refactoring",
+  "ui.vbide.hotkeys.quick.navigation": "Navigation",
+  "ui.vbide.hotkeys.quick.debugPanes": "Debug & Panes",
+  "ui.vbide.hotkeys.pin": "Pin to Quick Reference",
+  "ui.vbide.hotkeys.unpin": "Unpin from Quick Reference"
 }

@@ -184,6 +184,55 @@ try {
   console.log(
     "ok   canRunCustomHotkeyInImmediate allows panels/debug/save and excludes text-editing actions",
   );
+
+  // Quick Reference cheat sheet & hotkey pinning (#508)
+  assert.equal(hotkeys.effectiveHotkeyFor("openCheatSheet", {}), "Alt+/");
+  assert.equal(
+    hotkeys.hotkeyFromKeyboardEvent({
+      key: "/",
+      code: "Slash",
+      ctrlKey: false,
+      altKey: true,
+      shiftKey: false,
+    }),
+    "Alt+/",
+  );
+  assert.deepEqual(hotkeys.parsePinnedHotkeys(null), []);
+  assert.deepEqual(hotkeys.parsePinnedHotkeys("not json"), []);
+  assert.deepEqual(
+    hotkeys.parsePinnedHotkeys(
+      JSON.stringify([
+        "editor.action.quickFix",
+        "unknown.cmd",
+        "editor.action.quickFix",
+        42,
+        "save",
+      ]),
+    ),
+    ["editor.action.quickFix", "save"],
+  );
+
+  const defaultGroups = hotkeys.buildQuickReferenceGroups([]);
+  assert.deepEqual(
+    defaultGroups.map((g) => g.id),
+    ["multiCursor", "editing", "navigation", "debugPanes"],
+  );
+  const pinnedGroups = hotkeys.buildQuickReferenceGroups(["editor.action.quickFix", "save"]);
+  assert.equal(pinnedGroups[0].id, "pinned");
+  assert.deepEqual(
+    pinnedGroups[0].entries.map((e) => e.id),
+    ["editor.action.quickFix", "save"],
+  );
+  // Pinned curated entry must not be duplicated in its original section
+  const editingGroup = pinnedGroups.find((g) => g.id === "editing");
+  assert.ok(editingGroup);
+  assert.equal(
+    editingGroup.entries.some((e) => e.id === "editor.action.quickFix"),
+    false,
+  );
+  console.log(
+    "ok   Quick Reference cheat sheet groups, Alt+/ default, and pin deduplication work cleanly (#508)",
+  );
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

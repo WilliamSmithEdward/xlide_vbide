@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Ajiye a fayil...",
   "ui.vbide.refmap.loading": "Ana gina taswirar nassoshi...",
   "ui.vbide.refmap.noProjects": "Babu buɗaɗɗun ayyukan VBA da ba a kulle ba.",
-  "ui.vbide.refmap.stats": "moduloli {modules} · hanyoyi {procedures} · kiraye {calls}"
+  "ui.vbide.refmap.stats": "moduloli {modules} · hanyoyi {procedures} · kiraye {calls}",
+  "ui.vbide.hotkeys.cat.quick": "Taƙaitaccen Bayani",
+  "ui.vbide.hotkeys.quick.pinned": "An liƙa",
+  "ui.vbide.hotkeys.quick.multiCursor": "Manuni da yawa",
+  "ui.vbide.hotkeys.quick.editing": "Gyara da Tsara Lamba",
+  "ui.vbide.hotkeys.quick.navigation": "Kewaya",
+  "ui.vbide.hotkeys.quick.debugPanes": "Gyara kuskure da Alluna",
+  "ui.vbide.hotkeys.pin": "Liƙa zuwa Taƙaitaccen Bayani",
+  "ui.vbide.hotkeys.unpin": "Cire daga Taƙaitaccen Bayani"
 }

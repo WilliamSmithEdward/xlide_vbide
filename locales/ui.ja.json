@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "ファイルに保存...",
   "ui.vbide.refmap.loading": "参照マップを作成しています...",
   "ui.vbide.refmap.noProjects": "ロック解除された VBA プロジェクトが開いていません。",
-  "ui.vbide.refmap.stats": "{modules} モジュール · {procedures} プロシージャ · {calls} 呼び出し"
+  "ui.vbide.refmap.stats": "{modules} モジュール · {procedures} プロシージャ · {calls} 呼び出し",
+  "ui.vbide.hotkeys.cat.quick": "クイックリファレンス",
+  "ui.vbide.hotkeys.quick.pinned": "ピン留め",
+  "ui.vbide.hotkeys.quick.multiCursor": "マルチカーソル",
+  "ui.vbide.hotkeys.quick.editing": "編集とリファクタリング",
+  "ui.vbide.hotkeys.quick.navigation": "ナビゲーション",
+  "ui.vbide.hotkeys.quick.debugPanes": "デバッグとペイン",
+  "ui.vbide.hotkeys.pin": "クイックリファレンスにピン留め",
+  "ui.vbide.hotkeys.unpin": "クイックリファレンスからピン留め解除"
 }

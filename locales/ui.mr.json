@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "फाइलमध्ये जतन करा...",
   "ui.vbide.refmap.loading": "संदर्भ नकाशा तयार होत आहे...",
   "ui.vbide.refmap.noProjects": "कोणताही अनलॉक VBA प्रकल्प उघडा नाही.",
-  "ui.vbide.refmap.stats": "{modules} मॉड्यूल · {procedures} प्रोसीजर · {calls} कॉल"
+  "ui.vbide.refmap.stats": "{modules} मॉड्यूल · {procedures} प्रोसीजर · {calls} कॉल",
+  "ui.vbide.hotkeys.cat.quick": "त्वरित संदर्भ",
+  "ui.vbide.hotkeys.quick.pinned": "पिन केलेले",
+  "ui.vbide.hotkeys.quick.multiCursor": "मल्टी-कर्सर",
+  "ui.vbide.hotkeys.quick.editing": "संपादन आणि रिफॅक्टरिंग",
+  "ui.vbide.hotkeys.quick.navigation": "नेव्हिगेशन",
+  "ui.vbide.hotkeys.quick.debugPanes": "डीबग आणि पेन",
+  "ui.vbide.hotkeys.pin": "त्वरित संदर्भात पिन करा",
+  "ui.vbide.hotkeys.unpin": "त्वरित संदर्भातून अनपिन करा"
 }

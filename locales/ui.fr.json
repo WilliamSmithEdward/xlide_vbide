@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "Enregistrer dans un fichier...",
   "ui.vbide.refmap.loading": "Génération de la carte des références...",
   "ui.vbide.refmap.noProjects": "Aucun projet VBA déverrouillé n'est ouvert.",
-  "ui.vbide.refmap.stats": "{modules} modules · {procedures} procédures · {calls} appels"
+  "ui.vbide.refmap.stats": "{modules} modules · {procedures} procédures · {calls} appels",
+  "ui.vbide.hotkeys.cat.quick": "Aide-mémoire",
+  "ui.vbide.hotkeys.quick.pinned": "Épinglés",
+  "ui.vbide.hotkeys.quick.multiCursor": "Multicurseur",
+  "ui.vbide.hotkeys.quick.editing": "Édition et refactorisation",
+  "ui.vbide.hotkeys.quick.navigation": "Navigation",
+  "ui.vbide.hotkeys.quick.debugPanes": "Débogage et volets",
+  "ui.vbide.hotkeys.pin": "Épingler dans l'aide-mémoire",
+  "ui.vbide.hotkeys.unpin": "Désépingler de l'aide-mémoire"
 }

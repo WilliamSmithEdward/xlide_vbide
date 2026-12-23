@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "ফাইলে সেভ করুন...",
   "ui.vbide.refmap.loading": "রেফারেন্স ম্যাপ তৈরি হচ্ছে...",
   "ui.vbide.refmap.noProjects": "কোনো আনলক করা VBA প্রোজেক্ট খোলা নেই।",
-  "ui.vbide.refmap.stats": "{modules} মডিউল · {procedures} প্রসিডিউর · {calls} কল"
+  "ui.vbide.refmap.stats": "{modules} মডিউল · {procedures} প্রসিডিউর · {calls} কল",
+  "ui.vbide.hotkeys.cat.quick": "দ্রুত রেফারেন্স",
+  "ui.vbide.hotkeys.quick.pinned": "পিন করা",
+  "ui.vbide.hotkeys.quick.multiCursor": "মাল্টি-কার্সার",
+  "ui.vbide.hotkeys.quick.editing": "সম্পাদনা ও রিফ্যাক্টরিং",
+  "ui.vbide.hotkeys.quick.navigation": "নেভিগেশন",
+  "ui.vbide.hotkeys.quick.debugPanes": "ডিবাগ ও পেন",
+  "ui.vbide.hotkeys.pin": "দ্রুত রেফারেন্সে পিন করুন",
+  "ui.vbide.hotkeys.unpin": "দ্রুত রেফারেন্স থেকে আনপিন করুন"
 }

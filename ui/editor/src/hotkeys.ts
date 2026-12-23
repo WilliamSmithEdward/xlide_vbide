@@ -8,9 +8,11 @@
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 import { openModal } from "./modal.js";
+import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
 
 export type HotkeyCategory = "editing" | "navigation" | "debug" | "intellisense" | "panels";
+export type HotkeysTab = "quick" | HotkeyCategory | "all" | "customized";
 
 export interface HotkeyEntry {
   /** Stable command identifier matching toolbar/editor actions, or a reference-only id. */
@@ -675,6 +677,13 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     label: "Keyboard shortcuts",
     editable: true,
   },
+  {
+    id: "openCheatSheet",
+    category: "panels",
+    defaultKeys: "Alt+/",
+    label: "Quick Reference cheat sheet",
+    editable: true,
+  },
   { id: "openThemes", category: "panels", defaultKeys: "", label: "Color themes", editable: true },
   { id: "openSettings", category: "panels", defaultKeys: "", label: "Settings", editable: true },
   {
@@ -864,24 +873,225 @@ function categoryLabel(category: HotkeyCategory): string {
   }
 }
 
+const HOTKEY_IDS = new Set(HOTKEY_CATALOG.map((entry) => entry.id));
+
+export interface QuickReferenceSectionSpec {
+  id: "multiCursor" | "editing" | "navigation" | "debugPanes";
+  labelKey:
+    | "ui.vbide.hotkeys.quick.multiCursor"
+    | "ui.vbide.hotkeys.quick.editing"
+    | "ui.vbide.hotkeys.quick.navigation"
+    | "ui.vbide.hotkeys.quick.debugPanes";
+  entryIds: readonly string[];
+}
+
+/** Curated everyday shortcuts shown in the Quick Reference tab (#508). */
+export const QUICK_REFERENCE_SECTIONS: readonly QuickReferenceSectionSpec[] = [
+  {
+    id: "multiCursor",
+    labelKey: "ui.vbide.hotkeys.quick.multiCursor",
+    entryIds: [
+      "editor.action.addSelectionToNextFindMatch",
+      "editor.action.insertCursorAbove",
+      "editor.action.insertCursorBelow",
+      "ref.multiCursor.altClick",
+      "ref.multiCursor.boxSelect",
+    ],
+  },
+  {
+    id: "editing",
+    labelKey: "ui.vbide.hotkeys.quick.editing",
+    entryIds: [
+      "editor.action.quickFix",
+      "editor.action.rename",
+      "editor.action.formatDocument",
+      "editor.action.commentLine",
+    ],
+  },
+  {
+    id: "navigation",
+    labelKey: "ui.vbide.hotkeys.quick.navigation",
+    entryIds: [
+      "xlide.quickOpen",
+      "editor.action.revealDefinition",
+      "xlide.findReferences",
+      "xlide.outline",
+    ],
+  },
+  {
+    id: "debugPanes",
+    labelKey: "ui.vbide.hotkeys.quick.debugPanes",
+    entryIds: ["run", "stepInto", "toggleBreakpoint", "xlide.pane.immediate"],
+  },
+];
+
+/** Parses a stored JSON pin list, keeping only unique valid catalog command ids (#508). */
+export function parsePinnedHotkeys(raw: string | null): string[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== "string" || !HOTKEY_IDS.has(item) || seen.has(item)) {
+        continue;
+      }
+      seen.add(item);
+      out.push(item);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+let cachedPinnedHotkeys: string[] | null = null;
+
+/** Returns the user's pinned Quick Reference shortcut ids, persisted across sessions (#508). */
+export function readPinnedHotkeys(): string[] {
+  if (cachedPinnedHotkeys === null) {
+    cachedPinnedHotkeys = parsePinnedHotkeys(readUiPreference("hotkeyPins"));
+  }
+  return [...cachedPinnedHotkeys];
+}
+
+/** Toggles a shortcut id in the user's pinned Quick Reference list and persists it (#508). */
+export function togglePinnedHotkey(id: string): string[] {
+  if (!HOTKEY_IDS.has(id)) {
+    return readPinnedHotkeys();
+  }
+  const current = readPinnedHotkeys();
+  const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+  cachedPinnedHotkeys = next;
+  writeUiPreference("hotkeyPins", JSON.stringify(next));
+  return [...next];
+}
+
+watchUiPreference("hotkeyPins", (raw) => {
+  cachedPinnedHotkeys = parsePinnedHotkeys(raw);
+  activeHotkeysController?.refresh();
+});
+
+export interface QuickReferenceGroup {
+  id: string;
+  labelKey:
+    | "ui.vbide.hotkeys.quick.pinned"
+    | "ui.vbide.hotkeys.quick.multiCursor"
+    | "ui.vbide.hotkeys.quick.editing"
+    | "ui.vbide.hotkeys.quick.navigation"
+    | "ui.vbide.hotkeys.quick.debugPanes";
+  entries: HotkeyEntry[];
+}
+
 /**
- * Opens the dedicated Keyboard Shortcuts modal (#477, #474).
- * One at a time: opening while already open focuses the search input.
+ * Builds the Quick Reference groups: a Pinned group at top (when non-empty) followed by the
+ * curated sections deduplicated against pinned entries (#508).
+ */
+export function buildQuickReferenceGroups(pins: readonly string[]): QuickReferenceGroup[] {
+  const byId = new Map(HOTKEY_CATALOG.map((entry) => [entry.id, entry]));
+  const pinnedSet = new Set<string>();
+  const pinnedEntries: HotkeyEntry[] = [];
+  for (const id of pins) {
+    const entry = byId.get(id);
+    if (entry && !pinnedSet.has(id)) {
+      pinnedSet.add(id);
+      pinnedEntries.push(entry);
+    }
+  }
+
+  const groups: QuickReferenceGroup[] = [];
+  if (pinnedEntries.length > 0) {
+    groups.push({
+      id: "pinned",
+      labelKey: "ui.vbide.hotkeys.quick.pinned",
+      entries: pinnedEntries,
+    });
+  }
+
+  for (const section of QUICK_REFERENCE_SECTIONS) {
+    const entries: HotkeyEntry[] = [];
+    for (const id of section.entryIds) {
+      if (pinnedSet.has(id)) {
+        continue;
+      }
+      const entry = byId.get(id);
+      if (entry) {
+        entries.push(entry);
+      }
+    }
+    if (entries.length > 0) {
+      groups.push({
+        id: section.id,
+        labelKey: section.labelKey,
+        entries,
+      });
+    }
+  }
+
+  return groups;
+}
+
+interface HotkeysController {
+  activeTab: () => HotkeysTab;
+  isRecording: () => boolean;
+  selectTab: (tab: HotkeysTab) => void;
+  refresh: () => void;
+  dismiss: () => void;
+}
+
+let activeHotkeysController: HotkeysController | null = null;
+
+/** True while the Keyboard Shortcuts modal is actively recording a new keystroke. */
+export function isHotkeysRecording(): boolean {
+  return activeHotkeysController?.isRecording() ?? false;
+}
+
+/**
+ * Toggles the Keyboard Shortcuts modal directly on the Quick Reference tab (#508):
+ * closes it if already showing Quick Reference, switches to Quick Reference if open on another
+ * tab, or opens it on Quick Reference if closed.
+ */
+export function toggleQuickReferenceHotkeys(
+  saveKeybindings: (next: Record<string, string>) => void,
+  closed?: () => void,
+  onRecordingChange?: (active: boolean) => void,
+): void {
+  if (activeHotkeysController) {
+    if (activeHotkeysController.activeTab() === "quick") {
+      activeHotkeysController.dismiss();
+    } else {
+      activeHotkeysController.selectTab("quick");
+    }
+    return;
+  }
+  openHotkeysDialog(saveKeybindings, closed, onRecordingChange, "quick");
+}
+
+/**
+ * Opens the dedicated Keyboard Shortcuts modal (#477, #474, #508).
+ * One at a time: opening while already open selects `initialTab` (if given) and focuses search.
  */
 export function openHotkeysDialog(
   saveKeybindings: (next: Record<string, string>) => void,
   closed?: () => void,
   onRecordingChange?: (active: boolean) => void,
+  initialTab: HotkeysTab = "all",
 ): void {
   const existing = document.getElementById("hotkeys-card");
   if (existing) {
+    activeHotkeysController?.selectTab(initialTab);
     existing.querySelector<HTMLElement>("#hotkeys-filter")?.focus();
     return;
   }
 
   let stopSettings = (): void => {};
   let recordingId: string | null = null;
-  let activeCategory: HotkeyCategory | "all" | "customized" = "all";
+  let activeCategory: HotkeysTab = initialTab;
   let conflictMessage = "";
 
   const stopRecording = (): void => {
@@ -897,6 +1107,7 @@ export function openHotkeysDialog(
     cardId: "hotkeys-card",
     label: uiT("ui.vbide.hotkeys.title"),
     closed: () => {
+      activeHotkeysController = null;
       stopRecording();
       stopSettings();
       closed?.();
@@ -936,7 +1147,8 @@ export function openHotkeysDialog(
   tabs.className = "hotkeys-tabs";
   tabs.setAttribute("role", "tablist");
 
-  const tabSpecs: { id: HotkeyCategory | "all" | "customized"; label: string }[] = [
+  const tabSpecs: { id: HotkeysTab; label: string }[] = [
+    { id: "quick", label: uiT("ui.vbide.hotkeys.cat.quick") },
     { id: "all", label: uiT("ui.vbide.hotkeys.cat.all") },
     { id: "editing", label: categoryLabel("editing") },
     { id: "navigation", label: categoryLabel("navigation") },
@@ -947,23 +1159,25 @@ export function openHotkeysDialog(
   ];
 
   const tabButtons = new Map<string, HTMLButtonElement>();
+  const selectTab = (tab: HotkeysTab): void => {
+    stopRecording();
+    activeCategory = tab;
+    for (const [id, button] of tabButtons) {
+      const isCurrent = id === activeCategory;
+      button.classList.toggle("active", isCurrent);
+      button.setAttribute("aria-selected", String(isCurrent));
+    }
+    render();
+  };
+
   for (const spec of tabSpecs) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "hotkeys-tab" + (spec.id === "all" ? " active" : "");
+    btn.className = "hotkeys-tab" + (spec.id === activeCategory ? " active" : "");
     btn.setAttribute("role", "tab");
-    btn.setAttribute("aria-selected", String(spec.id === "all"));
+    btn.setAttribute("aria-selected", String(spec.id === activeCategory));
     btn.textContent = spec.label;
-    btn.addEventListener("click", () => {
-      stopRecording();
-      activeCategory = spec.id;
-      for (const [id, button] of tabButtons) {
-        const isCurrent = id === activeCategory;
-        button.classList.toggle("active", isCurrent);
-        button.setAttribute("aria-selected", String(isCurrent));
-      }
-      render();
-    });
+    btn.addEventListener("click", () => selectTab(spec.id));
     tabButtons.set(spec.id, btn);
     tabs.appendChild(btn);
   }
@@ -1070,6 +1284,8 @@ export function openHotkeysDialog(
 
   const render = (): void => {
     const overrides = currentSettings().editorKeybindings;
+    const pinnedIds = readPinnedHotkeys();
+    const pinnedSet = new Set(pinnedIds);
     const customCount = Object.keys(overrides).length;
     summary.textContent =
       customCount > 0
@@ -1081,6 +1297,106 @@ export function openHotkeysDialog(
     notice.textContent = conflictMessage;
 
     const needle = filterInput.value.trim().toLowerCase();
+
+    const makePinButton = (entry: HotkeyEntry, isPinned: boolean): HTMLButtonElement => {
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = "hotkeys-pin-btn" + (isPinned ? " pinned" : "");
+      const tip = isPinned ? uiT("ui.vbide.hotkeys.unpin") : uiT("ui.vbide.hotkeys.pin");
+      pinBtn.title = tip;
+      pinBtn.setAttribute("aria-label", `${tip}: ${entry.label}`);
+      pinBtn.setAttribute("aria-pressed", String(isPinned));
+      pinBtn.innerHTML = `<span class="codicon codicon-${isPinned ? "pinned" : "pin"}" aria-hidden="true"></span>`;
+      pinBtn.addEventListener("click", () => {
+        togglePinnedHotkey(entry.id);
+        render();
+      });
+      return pinBtn;
+    };
+
+    if (activeCategory === "quick") {
+      const groups = buildQuickReferenceGroups(pinnedIds);
+      const fragment = document.createDocumentFragment();
+      const grid = document.createElement("div");
+      grid.className = "hotkeys-quick-grid";
+
+      let shownCount = 0;
+      for (const group of groups) {
+        const filteredEntries =
+          needle.length === 0
+            ? group.entries
+            : group.entries.filter((entry) => {
+                const activeKeys = effectiveHotkeyFor(entry.id, overrides);
+                const haystack =
+                  `${entry.label} ${entry.id} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
+                return haystack.includes(needle);
+              });
+        if (filteredEntries.length === 0) {
+          continue;
+        }
+        shownCount += filteredEntries.length;
+
+        const section = document.createElement("section");
+        section.className = "hotkeys-quick-section" + (group.id === "pinned" ? " pinned" : "");
+
+        const heading = document.createElement("h3");
+        heading.className = "hotkeys-quick-head";
+        heading.textContent = uiT(group.labelKey);
+        section.appendChild(heading);
+
+        const rows = document.createElement("div");
+        rows.className = "hotkeys-quick-rows";
+
+        for (const entry of filteredEntries) {
+          const isPinned = pinnedSet.has(entry.id);
+          const activeKeys = effectiveHotkeyFor(entry.id, overrides);
+
+          const item = document.createElement("div");
+          item.className = "hotkeys-quick-item";
+          item.dataset.hotkeyId = entry.id;
+
+          const label = document.createElement("span");
+          label.className = "hotkeys-quick-label";
+          label.textContent = entry.labelKey ? uiT(entry.labelKey) : entry.label;
+
+          const right = document.createElement("span");
+          right.className = "hotkeys-quick-right";
+
+          if (activeKeys.length > 0) {
+            const kbd = document.createElement("kbd");
+            kbd.className = "hotkeys-quick-kbd";
+            kbd.dir = "ltr";
+            kbd.textContent = activeKeys;
+            right.appendChild(kbd);
+          } else {
+            const unbound = document.createElement("span");
+            unbound.className = "hotkeys-unbound";
+            unbound.textContent = uiT("ui.vbide.hotkeys.unbound");
+            right.appendChild(unbound);
+          }
+
+          right.appendChild(makePinButton(entry, isPinned));
+          item.append(label, right);
+          rows.appendChild(item);
+        }
+
+        section.appendChild(rows);
+        grid.appendChild(section);
+      }
+
+      if (shownCount === 0) {
+        const empty = document.createElement("div");
+        empty.className = "hotkeys-empty";
+        empty.textContent = uiT("ui.vbide.hotkeys.noMatches", { query: filterInput.value.trim() });
+        fragment.appendChild(empty);
+      } else {
+        fragment.appendChild(grid);
+      }
+
+      list.replaceChildren(fragment);
+      return;
+    }
+
     const matched = HOTKEY_CATALOG.filter((entry) => {
       const isCustom = Object.prototype.hasOwnProperty.call(overrides, entry.id);
       if (activeCategory === "customized" && !isCustom) {
@@ -1212,6 +1528,7 @@ export function openHotkeysDialog(
         actions.appendChild(refKbd);
       }
 
+      actions.appendChild(makePinButton(entry, pinnedSet.has(entry.id)));
       row.append(info, actions);
       fragment.appendChild(row);
     };
@@ -1263,6 +1580,14 @@ export function openHotkeysDialog(
       render();
     }
   });
+
+  activeHotkeysController = {
+    activeTab: () => activeCategory,
+    isRecording: () => recordingId !== null,
+    selectTab,
+    refresh: render,
+    dismiss,
+  };
 
   stopSettings = onSettingsApplied(render);
   render();

@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "保存到文件...",
   "ui.vbide.refmap.loading": "正在生成引用映射...",
   "ui.vbide.refmap.noProjects": "没有已打开的未锁定 VBA 项目。",
-  "ui.vbide.refmap.stats": "{modules} 个模块 · {procedures} 个过程 · {calls} 次调用"
+  "ui.vbide.refmap.stats": "{modules} 个模块 · {procedures} 个过程 · {calls} 次调用",
+  "ui.vbide.hotkeys.cat.quick": "快速参考",
+  "ui.vbide.hotkeys.quick.pinned": "已固定",
+  "ui.vbide.hotkeys.quick.multiCursor": "多光标",
+  "ui.vbide.hotkeys.quick.editing": "编辑与重构",
+  "ui.vbide.hotkeys.quick.navigation": "导航",
+  "ui.vbide.hotkeys.quick.debugPanes": "调试与窗格",
+  "ui.vbide.hotkeys.pin": "固定到快速参考",
+  "ui.vbide.hotkeys.unpin": "从快速参考取消固定"
 }

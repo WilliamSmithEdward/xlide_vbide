@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "儲存至檔案...",
   "ui.vbide.refmap.loading": "正在建立參照對應...",
   "ui.vbide.refmap.noProjects": "沒有已開啟的未鎖定 VBA 專案。",
-  "ui.vbide.refmap.stats": "{modules} 個模組 · {procedures} 個程序 · {calls} 次呼叫"
+  "ui.vbide.refmap.stats": "{modules} 個模組 · {procedures} 個程序 · {calls} 次呼叫",
+  "ui.vbide.hotkeys.cat.quick": "快速參考",
+  "ui.vbide.hotkeys.quick.pinned": "已釘選",
+  "ui.vbide.hotkeys.quick.multiCursor": "多游標",
+  "ui.vbide.hotkeys.quick.editing": "編輯與重構",
+  "ui.vbide.hotkeys.quick.navigation": "導覽",
+  "ui.vbide.hotkeys.quick.debugPanes": "偵錯與窗格",
+  "ui.vbide.hotkeys.pin": "釘選到快速參考",
+  "ui.vbide.hotkeys.unpin": "從快速參考取消釘選"
 }

@@ -665,5 +665,13 @@
   "ui.vbide.refmap.saveFile": "שמירה לקובץ...",
   "ui.vbide.refmap.loading": "בונה מפת הפניות...",
   "ui.vbide.refmap.noProjects": "אין פרויקטי VBA פתוחים שאינם נעולים.",
-  "ui.vbide.refmap.stats": "{modules} מודולים · {procedures} פרוצדורות · {calls} קריאות"
+  "ui.vbide.refmap.stats": "{modules} מודולים · {procedures} פרוצדורות · {calls} קריאות",
+  "ui.vbide.hotkeys.cat.quick": "עזר מהיר",
+  "ui.vbide.hotkeys.quick.pinned": "נעוצים",
+  "ui.vbide.hotkeys.quick.multiCursor": "ריבוי סמנים",
+  "ui.vbide.hotkeys.quick.editing": "עריכה ושיפור קוד",
+  "ui.vbide.hotkeys.quick.navigation": "ניווט",
+  "ui.vbide.hotkeys.quick.debugPanes": "ניפוי שגיאות וחלוניות",
+  "ui.vbide.hotkeys.pin": "הצמד לעזר המהיר",
+  "ui.vbide.hotkeys.unpin": "בטל הצמדה מהעזר המהיר"
 }
