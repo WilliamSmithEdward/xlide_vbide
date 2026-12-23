@@ -993,6 +993,7 @@ export class ChangesPane {
     toggle.type = "button";
     toggle.id = "changes-full-toggle";
     toggle.className = "toolbar-button";
+    toggle.dataset.sf = "xl-toolbar-btn";
     toggle.setAttribute("aria-controls", "changes-full-list");
     toggle.innerHTML = '<span class="codicon codicon-list-flat" aria-hidden="true"></span>';
     toggle.addEventListener("click", () => this.showRail(this.railHidden));
@@ -1006,6 +1007,7 @@ export class ChangesPane {
     restoreOne.type = "button";
     restoreOne.id = "changes-full-restore";
     restoreOne.className = "toolbar-button changes-full-action";
+    restoreOne.dataset.sf = "xl-toolbar-btn";
     restoreOne.innerHTML = '<span class="codicon codicon-history" aria-hidden="true"></span>'
       + '<span class="changes-label-text">Restore this module</span>';
     restoreOne.addEventListener("click", () => {
@@ -1023,6 +1025,7 @@ export class ChangesPane {
     const copyFull = document.createElement("button");
     copyFull.type = "button";
     copyFull.className = "toolbar-button changes-full-action";
+    copyFull.dataset.sf = "xl-toolbar-btn";
     copyFull.title = "Copy unified diff";
     copyFull.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>'
       + '<span class="changes-label-text">Copy diff</span>';

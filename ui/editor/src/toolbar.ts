@@ -213,6 +213,7 @@ export function buildToolbar(
   // height is the point. Chevrons appear only when there is something past the edge.
   const strip = document.createElement("div");
   strip.className = "toolbar-strip";
+  strip.dataset.sf = "xl-toolbar-strip";
 
   if (lead) {
     root.append(lead);
@@ -240,6 +241,7 @@ export function buildToolbar(
     if (command.separatorBefore) {
       const divider = document.createElement("span");
       divider.className = "toolbar-divider";
+      divider.dataset.sf = "xl-toolbar-divider";
       // Decorative: the grouping is already conveyed by the labels.
       divider.setAttribute("aria-hidden", "true");
       strip.appendChild(divider);
@@ -255,6 +257,7 @@ export function buildToolbar(
     const button = document.createElement("button");
     button.type = "button";
     button.className = "toolbar-button";
+    button.dataset.sf = "xl-toolbar-btn";
     button.dataset.command = command.id;
     const spoken = commandLabel(command);
     button.title = spoken;
@@ -283,6 +286,7 @@ export function buildToolbar(
   if (trayOptions) {
     const divider = document.createElement("span");
     divider.className = "toolbar-divider toolbar-tray-divider";
+    divider.dataset.sf = "xl-toolbar-divider";
     divider.setAttribute("aria-hidden", "true");
     strip.appendChild(divider);
 
@@ -467,6 +471,7 @@ function buildCustomTray(
     const button = document.createElement("button");
     button.type = "button";
     button.className = "toolbar-button toolbar-tray-item";
+    button.dataset.sf = "xl-toolbar-btn";
     button.dataset.command = command.id;
     button.dataset.trayCommand = command.id;
     button.draggable = true;
@@ -611,6 +616,7 @@ function buildCustomTray(
   addButton.type = "button";
   addButton.id = "toolbar-tray-add";
   addButton.className = "toolbar-button toolbar-tray-add";
+  addButton.dataset.sf = "xl-toolbar-btn";
   const addLabel = uiT("ui.vbide.toolbar.tray.add");
   addButton.title = addLabel;
   addButton.setAttribute("aria-label", addLabel);
@@ -836,6 +842,7 @@ function buildGroup(name: string, items: ToolbarCommand[], run: (command: Toolba
   const button = document.createElement("button");
   button.type = "button";
   button.className = "toolbar-button toolbar-group";
+  button.dataset.sf = "xl-toolbar-btn";
   button.dataset.group = name;
   button.title = faceLabel;
   button.setAttribute("aria-label", faceLabel);

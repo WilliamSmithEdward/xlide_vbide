@@ -440,6 +440,7 @@ export class TagsPane {
     close.type = "button";
     close.id = "tags-help-close";
     close.className = "toolbar-button";
+    close.dataset.sf = "xl-toolbar-btn";
     close.title = "Close (Esc)";
     close.setAttribute("aria-label", "Close");
     close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';

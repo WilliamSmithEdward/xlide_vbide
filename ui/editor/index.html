@@ -27,9 +27,9 @@
 
        Both live inside the toolbar and both survive its rebuild: buildToolbar keeps whatever it
        finds here and puts the sliding strip of commands between them. -->
-  <div id="toolbar" role="toolbar" aria-label="Editor commands">
-    <div id="menubar" role="menubar" aria-label="Menus"></div>
-    <div id="brand" aria-hidden="true"><span id="brand-name">XLIDE</span><span id="brand-version"></span></div>
+  <div id="toolbar" data-sf="xl-toolbar" role="toolbar" aria-label="Editor commands">
+    <div id="menubar" data-sf="xl-menubar" role="menubar" aria-label="Menus"></div>
+    <div id="brand" data-sf="xl-brand" aria-hidden="true"><span id="brand-name" data-sf="@name">XLIDE</span><span id="brand-version" data-sf="@version"></span></div>
   </div>
   <!-- The four dock sections around the editor. Each holds a split tree of tabbed pane
        groups; the panes themselves are the elements below, which the dock system places
@@ -183,7 +183,7 @@
       <div id="bookmarks-list" role="list" aria-label="Bookmarks"></div>
     </div>
   </div>
-  <div id="status"><span id="status-debug" hidden></span><span id="status-problems" role="button" tabindex="0" hidden></span><span id="status-vim" hidden></span><span id="status-position" role="button" tabindex="0">Ln 1, Col 1</span><span id="status-module" role="button" tabindex="0"></span><span id="status-procedure" role="button" tabindex="0"></span><span id="status-notice" role="status" aria-live="polite"></span><span id="status-zoom" role="group" aria-label="Code zoom"></span></div>
+  <div id="status" data-sf="xl-statusbar"><span id="status-debug" data-sf="@debug" hidden></span><span id="status-problems" data-sf="@problems" role="button" tabindex="0" hidden></span><span id="status-vim" hidden></span><span id="status-position" data-sf="@position" role="button" tabindex="0">Ln 1, Col 1</span><span id="status-module" data-sf="@segment" role="button" tabindex="0"></span><span id="status-procedure" data-sf="@segment" role="button" tabindex="0"></span><span id="status-notice" data-sf="@notice" role="status" aria-live="polite"></span><span id="status-zoom" data-sf="@zoom" role="group" aria-label="Code zoom"></span></div>
 </div>
 <script src="./editor.js"></script>
 </body>

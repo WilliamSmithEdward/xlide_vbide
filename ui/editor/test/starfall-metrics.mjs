@@ -59,6 +59,13 @@ for (const expectedTemplate of [
   "xl-popover",
   "xl-pane",
   "xl-row",
+  "xl-toolbar",
+  "xl-menubar",
+  "xl-brand",
+  "xl-toolbar-strip",
+  "xl-toolbar-btn",
+  "xl-toolbar-divider",
+  "xl-statusbar",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),

@@ -129,6 +129,21 @@ const DRIVE = `(async () => {
     probeHost.remove();
   }
 
+  // 4c. Verify Milestone 3 Shell Chrome (toolbar, brand, toolbar buttons, status bar) render cleanly via StarfallCSS.
+  const tbCs = getComputedStyle(document.getElementById('toolbar'));
+  const stCs = getComputedStyle(document.getElementById('status'));
+  const firstToolBtn = document.querySelector('#toolbar .toolbar-button');
+  const firstToolBtnCs = firstToolBtn ? getComputedStyle(firstToolBtn) : null;
+  check(
+    'Milestone 3 Shell Chrome #toolbar, .toolbar-button, and #status render via StarfallCSS',
+    tbCs.display === 'flex'
+      && tbCs.overflow === 'hidden'
+      && stCs.display === 'flex'
+      && firstToolBtnCs?.width === '26px'
+      && firstToolBtnCs?.height === '24px',
+    JSON.stringify({ tbDisplay: tbCs.display, stDisplay: stCs.display, btnW: firstToolBtnCs?.width, btnH: firstToolBtnCs?.height }),
+  );
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));
