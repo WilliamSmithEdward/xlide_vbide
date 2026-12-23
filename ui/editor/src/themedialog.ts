@@ -290,10 +290,10 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
   const SWATCH_COLUMNS = [
     { label: "Bg", pick: (d: ResolvedThemeDraft): string => d.colors.background },
-    { label: "Text", pick: (d: ResolvedThemeDraft): string => d.colors.foreground },
     { label: "Key", pick: (d: ResolvedThemeDraft): string => d.tokens.keyword.color },
     { label: "Func", pick: (d: ResolvedThemeDraft): string => d.tokens.function.color },
     { label: "Type", pick: (d: ResolvedThemeDraft): string => d.tokens.type.color },
+    { label: "Text", pick: (d: ResolvedThemeDraft): string => d.colors.foreground },
   ] as const;
 
   interface ThemePickerEntry {
