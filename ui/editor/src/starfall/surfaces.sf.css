@@ -37,6 +37,17 @@
     border-radius: $radius.sm;
     padding: 3px 6px;
     font: inherit;
+
+    &:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+
+    &:focus-visible {
+      outline: 1px solid $color.accent;
+      outline-offset: -1px;
+      border-color: $color.accent;
+    }
   }
 
   @slot search {
@@ -48,6 +59,17 @@
     border-radius: $radius.sm;
     padding: 4px 8px;
     font: inherit;
+
+    &:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+
+    &:focus-visible {
+      outline: 1px solid $color.accent;
+      outline-offset: -1px;
+      border-color: $color.accent;
+    }
   }
 
   @slot body {

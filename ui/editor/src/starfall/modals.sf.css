@@ -136,6 +136,17 @@
       outline: 2px solid $color.accent;
       outline-offset: -2px;
     }
+
+    & select:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+
+    & select:focus-visible {
+      outline: 1px solid $color.accent;
+      outline-offset: -1px;
+      border-color: $color.accent;
+    }
   }
 
   @block surface {
@@ -237,6 +248,17 @@
     & select option {
       background: var(--vscode-menu-background, #252526);
       color: var(--vscode-menu-foreground, #cccccc);
+    }
+
+    & select:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+
+    & select:focus-visible {
+      outline: 1px solid $color.accent;
+      outline-offset: -1px;
+      border-color: $color.accent;
     }
   }
 
