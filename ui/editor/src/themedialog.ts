@@ -23,6 +23,7 @@ import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 import { openModal } from "./modal.js";
 import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
+import { positionAnchoredPopup } from "./popupPosition.js";
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { applyPreviewTheme, preferredTheme, THEME_LIGHT } from "./theme.js";
 
@@ -107,12 +108,14 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   let activeTab: EditorTab = "syntax";
   let namePromptMode: "saveAs" | "rename" | null = null;
   let stopSettings = (): void => {};
+  let closeThemePicker = (): void => {};
 
   const { card, dismiss } = openModal({
     backdropId: "theme-backdrop",
     cardId: "theme-card",
     label: uiT("ui.vbide.themes.title"),
     closed: () => {
+      closeThemePicker();
       stopSettings();
       if (dirty) {
         callbacks.restoreTheme();
@@ -146,10 +149,27 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   const selectWrap = document.createElement("div");
   selectWrap.className = "theme-select-wrap";
 
-  const select = document.createElement("select");
+  const select = document.createElement("button");
+  select.type = "button";
   select.id = "theme-select";
   select.className = "theme-select";
+  select.setAttribute("role", "combobox");
+  select.setAttribute("aria-haspopup", "listbox");
+  select.setAttribute("aria-expanded", "false");
   select.setAttribute("aria-label", uiT("ui.vbide.settings.theme.label"));
+
+  const selectLabel = document.createElement("span");
+  selectLabel.className = "theme-select-label";
+
+  const selectPills = document.createElement("span");
+  selectPills.className = "theme-select-pills";
+  selectPills.setAttribute("aria-hidden", "true");
+
+  const selectChevron = document.createElement("span");
+  selectChevron.className = "codicon codicon-chevron-down theme-select-chevron";
+  selectChevron.setAttribute("aria-hidden", "true");
+
+  select.append(selectLabel, selectPills, selectChevron);
 
   const actionsBar = document.createElement("div");
   actionsBar.className = "theme-top-actions";
@@ -268,58 +288,319 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
   // --- Rendering helpers ---
 
-  const renderSelectOptions = (): void => {
+  const SWATCH_COLUMNS = [
+    { label: "Bg", pick: (d: ResolvedThemeDraft): string => d.colors.background },
+    { label: "Text", pick: (d: ResolvedThemeDraft): string => d.colors.foreground },
+    { label: "Key", pick: (d: ResolvedThemeDraft): string => d.tokens.keyword.color },
+    { label: "Func", pick: (d: ResolvedThemeDraft): string => d.tokens.function.color },
+    { label: "Type", pick: (d: ResolvedThemeDraft): string => d.tokens.type.color },
+  ] as const;
+
+  interface ThemePickerEntry {
+    value: string;
+    label: string;
+    colors: string[];
+  }
+
+  interface ThemePickerSection {
+    label: string;
+    items: ThemePickerEntry[];
+  }
+
+  let pickerSections: ThemePickerSection[] = [];
+  let pickerPopup: HTMLDivElement | null = null;
+  let pickerOptionEls: HTMLButtonElement[] = [];
+  let pickerActiveIndex = -1;
+  let pickerCleanup = (): void => {};
+
+  const swatchColorsFor = (
+    themeId: string,
+    customThemes: Readonly<Record<string, import("./customthemes.js").CustomThemeDefinition>>,
+  ): string[] => {
+    const resolved = resolveThemeDraft(themeId, customThemes, systemPrefersLight());
+    return SWATCH_COLUMNS.map((col) => col.pick(resolved));
+  };
+
+  const buildPickerSections = (): ThemePickerSection[] => {
     const customThemes = currentSettings().customThemes;
     const customEntries = Object.entries(customThemes).sort((a, b) =>
       (a[1].name || a[0]).localeCompare(b[1].name || b[0], undefined, { sensitivity: "base" }),
     );
 
-    select.replaceChildren();
-
-    const addOption = (parent: HTMLElement, value: string, label: string): void => {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = label;
-      parent.appendChild(opt);
-    };
+    const sections: ThemePickerSection[] = [];
+    const makeItem = (value: string, label: string): ThemePickerEntry => ({
+      value,
+      label,
+      colors: swatchColorsFor(value, customThemes),
+    });
 
     if (customEntries.length > 0) {
-      const group = document.createElement("optgroup");
-      group.label = uiT("ui.vbide.themes.groupCustom");
-      for (const [slug, def] of customEntries) {
-        addOption(group, `${CUSTOM_THEME_PREFIX}${slug}`, def.name || slug);
-      }
-      select.appendChild(group);
+      sections.push({
+        label: uiT("ui.vbide.themes.groupCustom"),
+        items: customEntries.map(([slug, def]) =>
+          makeItem(`${CUSTOM_THEME_PREFIX}${slug}`, def.name || slug),
+        ),
+      });
     }
 
-    const winGroup = document.createElement("optgroup");
-    winGroup.label = uiT("ui.vbide.settings.theme.groupWindows");
-    addOption(winGroup, "system", uiT("ui.vbide.settings.theme.useSystem"));
-    select.appendChild(winGroup);
+    sections.push({
+      label: uiT("ui.vbide.settings.theme.groupWindows"),
+      items: [makeItem("system", uiT("ui.vbide.settings.theme.useSystem"))],
+    });
 
-    const stdGroup = document.createElement("optgroup");
-    stdGroup.label = uiT("ui.vbide.settings.theme.groupStandard");
-    addOption(stdGroup, "light", uiT("ui.vbide.settings.theme.light"));
-    addOption(stdGroup, "dark", uiT("ui.vbide.settings.theme.dark"));
-    select.appendChild(stdGroup);
+    sections.push({
+      label: uiT("ui.vbide.settings.theme.groupStandard"),
+      items: [
+        makeItem("light", uiT("ui.vbide.settings.theme.light")),
+        makeItem("dark", uiT("ui.vbide.settings.theme.dark")),
+      ],
+    });
 
-    const addPaletteGroup = (label: string, groupKind: "color" | "pair" | "contrast"): void => {
-      const group = document.createElement("optgroup");
-      group.label = label;
+    const addPaletteSection = (label: string, groupKind: "color" | "pair" | "contrast"): void => {
+      const items: ThemePickerEntry[] = [];
       if (groupKind === "contrast") {
-        addOption(group, CONTRAST_SYSTEM, uiT("ui.vbide.settings.theme.highContrastSystem"));
+        items.push(makeItem(CONTRAST_SYSTEM, uiT("ui.vbide.settings.theme.highContrastSystem")));
       }
       for (const palette of PALETTES.filter((p) => p.group === groupKind)) {
-        addOption(group, palette.id, palette.label);
+        items.push(makeItem(palette.id, palette.label));
       }
-      select.appendChild(group);
+      sections.push({ label, items });
     };
 
-    addPaletteGroup(uiT("ui.vbide.settings.theme.groupColor"), "color");
-    addPaletteGroup(uiT("ui.vbide.settings.theme.groupPair"), "pair");
-    addPaletteGroup(uiT("ui.vbide.settings.theme.groupHighContrast"), "contrast");
+    addPaletteSection(uiT("ui.vbide.settings.theme.groupColor"), "color");
+    addPaletteSection(uiT("ui.vbide.settings.theme.groupPair"), "pair");
+    addPaletteSection(uiT("ui.vbide.settings.theme.groupHighContrast"), "contrast");
 
-    select.value = selectedTheme;
+    return sections;
+  };
+
+  const renderTrigger = (): void => {
+    const allItems = pickerSections.flatMap((s) => s.items);
+    const active = allItems.find((item) => item.value === selectedTheme);
+    selectLabel.textContent = active?.label ?? draft.name;
+    const colors = SWATCH_COLUMNS.map((col) => col.pick(draft));
+    selectPills.replaceChildren(
+      ...colors.map((hex) => {
+        const pill = document.createElement("span");
+        pill.className = "theme-color-pill theme-color-pill-compact";
+        pill.style.background = hex;
+        return pill;
+      }),
+    );
+  };
+
+  const setPickerHighlight = (index: number): void => {
+    if (pickerOptionEls.length === 0) {
+      pickerActiveIndex = -1;
+      return;
+    }
+    const clamped =
+      ((index % pickerOptionEls.length) + pickerOptionEls.length) % pickerOptionEls.length;
+    pickerActiveIndex = clamped;
+    pickerOptionEls.forEach((el, i) => {
+      el.classList.toggle("active", i === clamped);
+    });
+    pickerOptionEls[clamped]?.scrollIntoView({ block: "nearest" });
+  };
+
+  closeThemePicker = (): void => {
+    pickerCleanup();
+    pickerCleanup = (): void => {};
+    pickerPopup?.remove();
+    pickerPopup = null;
+    pickerOptionEls = [];
+    pickerActiveIndex = -1;
+    select.setAttribute("aria-expanded", "false");
+  };
+
+  const applyThemeSelection = (nextTheme: string): void => {
+    closeThemePicker();
+    closeNameBar();
+    selectedTheme = nextTheme;
+    draft = resolveThemeDraft(selectedTheme, currentSettings().customThemes, systemPrefersLight());
+    dirty = false;
+    callbacks.saveSettings({ theme: selectedTheme });
+    renderTrigger();
+    renderPreview();
+    renderControls();
+    renderActionState();
+    select.focus();
+  };
+
+  const openThemePicker = (): void => {
+    if (pickerPopup) {
+      closeThemePicker();
+      return;
+    }
+
+    pickerSections = buildPickerSections();
+    const popup = document.createElement("div");
+    popup.className = "theme-picker-popup";
+    popup.setAttribute("role", "listbox");
+    popup.setAttribute("aria-label", uiT("ui.vbide.settings.theme.label"));
+
+    // Sticky column header with labels directly above the 5 aligned color pills
+    const header = document.createElement("div");
+    header.className = "theme-picker-header";
+    const nameHead = document.createElement("span");
+    nameHead.className = "theme-picker-header-name";
+    nameHead.textContent = uiT("ui.vbide.settings.theme.label");
+    header.appendChild(nameHead);
+    for (const col of SWATCH_COLUMNS) {
+      const colHead = document.createElement("span");
+      colHead.className = "theme-picker-col-label";
+      colHead.textContent = col.label;
+      header.appendChild(colHead);
+    }
+    popup.appendChild(header);
+
+    const listBody = document.createElement("div");
+    listBody.className = "theme-picker-list";
+    const optionEls: HTMLButtonElement[] = [];
+    let selectedIdx = 0;
+
+    for (const section of pickerSections) {
+      const groupHeading = document.createElement("div");
+      groupHeading.className = "theme-picker-group";
+      groupHeading.textContent = section.label;
+      listBody.appendChild(groupHeading);
+
+      for (const item of section.items) {
+        const idx = optionEls.length;
+        const isCurrent = item.value === selectedTheme;
+        if (isCurrent) {
+          selectedIdx = idx;
+        }
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "theme-picker-option";
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", String(isCurrent));
+        row.dataset.value = item.value;
+
+        const nameCell = document.createElement("span");
+        nameCell.className = "theme-picker-option-name";
+        const check = document.createElement("span");
+        check.className = isCurrent
+          ? "codicon codicon-check theme-picker-check"
+          : "theme-picker-check";
+        check.setAttribute("aria-hidden", "true");
+        const labelSpan = document.createElement("span");
+        labelSpan.className = "theme-picker-option-label";
+        labelSpan.textContent = item.label;
+        nameCell.append(check, labelSpan);
+        row.appendChild(nameCell);
+
+        for (let i = 0; i < item.colors.length; i++) {
+          const pill = document.createElement("span");
+          pill.className = "theme-color-pill";
+          pill.style.background = item.colors[i]!;
+          pill.title = `${SWATCH_COLUMNS[i]!.label}: ${item.colors[i]!}`;
+          row.appendChild(pill);
+        }
+
+        row.addEventListener("mouseenter", () => setPickerHighlight(idx));
+        row.addEventListener("click", (e) => {
+          e.stopPropagation();
+          applyThemeSelection(item.value);
+        });
+
+        optionEls.push(row);
+        listBody.appendChild(row);
+      }
+    }
+
+    popup.appendChild(listBody);
+    document.body.appendChild(popup);
+    pickerPopup = popup;
+    pickerOptionEls = optionEls;
+    select.setAttribute("aria-expanded", "true");
+
+    const placePopup = (): void => {
+      const anchorRect = select.getBoundingClientRect();
+      const targetWidth = Math.max(Math.round(anchorRect.width), 430);
+      popup.style.minWidth = `${targetWidth}px`;
+      const measured = popup.getBoundingClientRect();
+      const coords = positionAnchoredPopup(
+        anchorRect,
+        {
+          width: Math.max(measured.width, targetWidth),
+          height: Math.min(measured.height || 440, 440),
+        },
+        { width: window.innerWidth, height: window.innerHeight },
+        {
+          align: "start",
+          rtl: document.documentElement.dir === "rtl",
+          margin: 8,
+          gap: 4,
+          minHeight: 160,
+        },
+      );
+      popup.style.left = `${Math.round(coords.left)}px`;
+      popup.style.top = `${Math.round(coords.top)}px`;
+      if (coords.maxHeight !== undefined) {
+        popup.style.maxHeight = `${Math.round(coords.maxHeight)}px`;
+      }
+    };
+
+    placePopup();
+    setPickerHighlight(selectedIdx);
+
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (popup.contains(target) || select.contains(target)) return;
+      closeThemePicker();
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeThemePicker();
+        select.focus();
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        event.stopPropagation();
+        setPickerHighlight(pickerActiveIndex + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        event.stopPropagation();
+        setPickerHighlight(pickerActiveIndex - 1);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        event.stopPropagation();
+        setPickerHighlight(0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        event.stopPropagation();
+        setPickerHighlight(pickerOptionEls.length - 1);
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        const chosen = pickerOptionEls[pickerActiveIndex]?.dataset.value;
+        if (chosen) {
+          applyThemeSelection(chosen);
+        }
+      }
+    };
+    const onResize = (): void => {
+      if (!pickerPopup) return;
+      placePopup();
+    };
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", onResize);
+    pickerCleanup = (): void => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", onResize);
+    };
+  };
+
+  const renderSelectOptions = (): void => {
+    pickerSections = buildPickerSections();
+    renderTrigger();
   };
 
   const renderPreview = (): void => {
@@ -524,6 +805,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
   const markDirtyAndPreview = (): void => {
     dirty = true;
+    renderTrigger();
     renderPreview();
     renderActionState();
     applyPreviewTheme(draft);
@@ -759,15 +1041,20 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     }
   };
 
-  select.addEventListener("change", () => {
-    closeNameBar();
-    selectedTheme = select.value;
-    draft = resolveThemeDraft(selectedTheme, currentSettings().customThemes, systemPrefersLight());
-    dirty = false;
-    callbacks.saveSettings({ theme: selectedTheme });
-    renderPreview();
-    renderControls();
-    renderActionState();
+  select.addEventListener("click", () => {
+    openThemePicker();
+  });
+  select.addEventListener("keydown", (event) => {
+    if (
+      !pickerPopup &&
+      (event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Enter" ||
+        event.key === " ")
+    ) {
+      event.preventDefault();
+      openThemePicker();
+    }
   });
 
   saveBtn.addEventListener("click", () => {
@@ -808,6 +1095,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     draft = resolveThemeDraft(selectedTheme, currentSettings().customThemes, systemPrefersLight());
     dirty = false;
     callbacks.restoreTheme();
+    renderTrigger();
     renderPreview();
     renderControls();
     renderActionState();
