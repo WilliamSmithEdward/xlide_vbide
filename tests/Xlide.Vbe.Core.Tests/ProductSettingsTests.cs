@@ -200,6 +200,29 @@ public class ProductSettingsTests
         Assert.DoesNotContain("UiScale", written, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-4, 0)]
+    [InlineData(4, 9)]
+    [InlineData(9, 9)]
+    [InlineData(16, 16)]
+    [InlineData(24, 24)]
+    [InlineData(99, 24)]
+    public void TheToolPaneTextSizeDefaultsToZeroAndClampsPositiveValues(int asked, int kept)
+    {
+        var settings = ProductSettings.Parse($"{{ \"ui.toolPaneFontSize\": {asked} }}");
+
+        Assert.Equal(kept, settings.ToolPaneFontSize);
+    }
+
+    [Fact]
+    public void TheToolPaneTextSizeRoundTrips()
+    {
+        var written = (ProductSettings.Default with { ToolPaneFontSize = 16 }).ToJson();
+
+        Assert.Equal(16, ProductSettings.Parse(written).ToolPaneFontSize);
+    }
+
     [Fact]
     public void TheEditorZoomRoundTrips()
     {

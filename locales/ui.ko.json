@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "작업 중인 모듈의 프로시저를 트리에서 펼치고 해당 경로의 폴더는 열며 다른 폴더는 접습니다. 마지막 탭을 닫으면 모두 접힙니다. 끄면 트리를 사용자가 둔 상태 그대로 유지합니다.",
   "ui.vbide.settings.treeFollows.label": "탐색기가 편집기를 따라감",
   "ui.vbide.settings.uiFontSize.description": "코드를 제외한 모든 영역(프로젝트 탐색기, 창, 메뉴, 탭, 대화 상자, 개체 브라우저)의 픽셀 단위 텍스트 크기입니다. 행 높이, 아이콘, 간격도 함께 조정됩니다. 코드는 편집기 확대/축소 크기를 별도로 유지합니다.",
+  "ui.vbide.settings.toolPaneFontSize.label": "도구 창 텍스트 크기",
+  "ui.vbide.settings.toolPaneFontSize.description": "하단 도구 창(직접 실행, 로컬, 조사식, 문제, 테스트, 변경 내용, 소스 제어, 태그, 북마크)의 텍스트 크기(픽셀)입니다. 인터페이스 텍스트 크기 및 편집기 확대/축소와 독립적으로 적용됩니다.",
   "ui.vbide.settings.uiFontSize.label": "인터페이스 텍스트 크기",
   "ui.vbide.settings.updateCheck.description": "Office 세션당 한 번 GitHub에서 최신 릴리스를 확인하고 현재 빌드보다 새 버전이 있으면 알려줍니다. 끄더라도 도구 모음의 설정 메뉴에 있는 업데이트 확인은 정상 작동합니다.",
   "ui.vbide.settings.updateCheck.label": "편집기를 열 때 업데이트 확인",

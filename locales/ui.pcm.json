@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Di module wey you dey work on go open im procedures inside di tree, di folders wey lead go dere go open while di others go fold, and everything go fold when di last tab close. Off go leave di tree how you leave am.",
   "ui.vbide.settings.treeFollows.label": "Explorer dey follow editor",
   "ui.vbide.settings.uiFontSize.description": "Di size of di text everywhere wey no be code, in pixels: Project Explorer, di panes, di menus, di tabs, di dialogs and Object Browser. Rows, icons and spacing dey scale follow am. Di code dey keep im own size, wey be Editor zoom.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Tool pane text size",
+  "ui.vbide.settings.toolPaneFontSize.description": "Text size for pixels wey bottom tool panes (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, and Bookmarks) dey use, separate from Interface text size and Editor zoom.",
   "ui.vbide.settings.uiFontSize.label": "Size for interface text",
   "ui.vbide.settings.updateCheck.description": "E dey ask GitHub for di newest release once per Office session come offer am if e new pass dis build. When e dey off, Check for updates under Settings for di toolbar go still check.",
   "ui.vbide.settings.updateCheck.label": "Check for updates when editor open",

@@ -509,6 +509,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.uiFontSize.label": "Interface text size",
   "ui.vbide.settings.uiFontSize.description":
     "The size of the text everywhere that is not the code, in pixels: the Project Explorer, the panes, the menus, the tabs, the dialogs and the Object Browser. Rows, icons and spacing scale with it. The code keeps its own size, which is Editor zoom.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Tool pane text size",
+  "ui.vbide.settings.toolPaneFontSize.description":
+    "Text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, and Bookmarks), independent of Interface text size and Editor zoom.",
   "ui.vbide.settings.indentSize.label": "Indent size",
   "ui.vbide.settings.indentSize.description":
     "One indent level, in spaces. Used by typing, by smart Enter, by Backspace, and by formatting.",

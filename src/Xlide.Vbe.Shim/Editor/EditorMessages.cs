@@ -330,6 +330,8 @@ public sealed record SetSettingsMessage(
     [property: JsonPropertyName("editorZoom")] int EditorZoom = 100,
     /// <summary>The size of the text outside the code, in pixels.</summary>
     [property: JsonPropertyName("uiFontSize")] int UiFontSize = 12,
+    /// <summary>Separate font size for bottom tool panes in pixels, or 0 to follow uiFontSize (#506).</summary>
+    [property: JsonPropertyName("toolPaneFontSize")] int ToolPaneFontSize = 0,
     /// <summary>Whether the code editors show the minimap.</summary>
     [property: JsonPropertyName("minimap")] bool Minimap = true,
     /// <summary>Projects ignored by linting, Problems, and Tests (#344).</summary>

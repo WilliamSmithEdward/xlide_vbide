@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Das aktuell bearbeitete Modul klappt seine Prozeduren im Baum auf, übergeordnete Ordner öffnen sich, während andere sich schließen, und beim Schließen des letzten Tabs wird alles eingeklappt. Deaktiviert lässt den Baum unverändert.",
   "ui.vbide.settings.treeFollows.label": "Explorer folgt dem Editor",
   "ui.vbide.settings.uiFontSize.description": "Die Textgröße überall außerhalb des Codes in Pixeln: Projekt-Explorer, Bereiche, Menüs, Tabs, Dialogfelder und Objektkatalog. Zeilen, Symbole und Abstände skalieren mit. Der Code behält seine eigene Größe über den Editor-Zoom.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Textgröße der Werkzeugbereiche",
+  "ui.vbide.settings.toolPaneFontSize.description": "Textgröße in Pixeln für untere Werkzeugbereiche (Direktbereich, Lokal, Überwachung, Probleme, Tests, Änderungen, Quellcodeverwaltung, Tags und Lesezeichen), unabhängig von der Oberflächentextgröße und dem Editor-Zoom.",
   "ui.vbide.settings.uiFontSize.label": "Textgröße der Oberfläche",
   "ui.vbide.settings.updateCheck.description": "Fragt einmal pro Office-Sitzung auf GitHub die neueste Version ab und bietet sie an, wenn sie neuer als dieser Build ist. Auch wenn deaktiviert, prüft Nach Updates suchen unter Einstellungen in der Symbolleiste weiterhin manuell.",
   "ui.vbide.settings.updateCheck.label": "Beim Öffnen des Editors nach Updates suchen",

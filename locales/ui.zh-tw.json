@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "在樹狀目錄中展開目前編輯模組的程序，開啟通往該模組的資料夾並摺疊其他資料夾；關閉最後一個分頁時全部摺疊。關閉此選項則保持樹狀目錄原狀。",
   "ui.vbide.settings.treeFollows.label": "總管跟隨編輯器",
   "ui.vbide.settings.uiFontSize.description": "程式碼以外所有介面文字的像素大小，包括專案總管、各窗格、功能表、分頁、對話方塊與物件瀏覽器。列高、圖示與間距也會隨之縮放。程式碼則維持其獨立的「編輯器縮放」大小。",
+  "ui.vbide.settings.toolPaneFontSize.label": "工具窗格文字大小",
+  "ui.vbide.settings.toolPaneFontSize.description": "底部工具窗格（即時、區域變數、監看式、問題、測試、變更、原始檔控制、標籤與書籤）的文字大小（像素），獨立於介面文字大小與編輯器縮放。",
   "ui.vbide.settings.uiFontSize.label": "介面文字大小",
   "ui.vbide.settings.updateCheck.description": "每個 Office 工作階段向 GitHub 查詢一次最新發行版本，若有比目前組建更新的版本則提示升級。關閉時，工具列「設定」下的「檢查更新」仍可手動檢查。",
   "ui.vbide.settings.updateCheck.label": "開啟編輯器時檢查更新",

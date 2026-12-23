@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Moduli unayoifanyia kazi hukunjua taratibu zake kwenye mti, folda zinazoelekea humo hufunguka huku nyingine zikikunjwa, na kila kitu hukunjwa kichupo cha mwisho kinapofungwa. Ikizimwa, mti hubaki kama ulivyouacha.",
   "ui.vbide.settings.treeFollows.label": "Kichunguzi hufuata kihariri",
   "ui.vbide.settings.uiFontSize.description": "Ukubwa wa maandishi kila mahali ambapo si msimbo, kwa pikseli: Kichunguzi cha Mradi, vidirisha, menyu, vichupo, visanduku vidadisi na Kivinjari cha Vipengee. Safu mlalo, aikoni na nafasi hubadilika nao. Msimbo hubaki na ukubwa wake kupitia Ukuzaji wa kihariri.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Ukubwa wa maandishi ya vidirisha vya zana",
+  "ui.vbide.settings.toolPaneFontSize.description": "Ukubwa wa maandishi kwa pikseli kwa vidirisha vya zana vya chini (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, na Bookmarks), bila kutegemea ukubwa wa maandishi ya kiolesura au kukuza kwa kihariri.",
   "ui.vbide.settings.uiFontSize.label": "Ukubwa wa maandishi ya kiolesura",
   "ui.vbide.settings.updateCheck.description": "Huuliza GitHub kuhusu toleo jipya zaidi mara moja kwa kila kipindi cha Office na kulipendekeza likiwa jipya kuliko toleo hili. Ikizimwa, Angalia masasisho chini ya Mipangilio kwenye upau wa zana bado huangalia.",
   "ui.vbide.settings.updateCheck.label": "Angalia masasisho kihariri kinapofunguka",

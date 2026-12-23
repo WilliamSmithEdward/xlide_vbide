@@ -17,7 +17,12 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import "monaco-editor/features/placeholderText/register.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
-import { currentSettings, editorFontFamilyCss, onSettingsApplied } from "./settings.js";
+import {
+  currentSettings,
+  editorFontFamilyCss,
+  onSettingsApplied,
+  toolPaneFontPixels,
+} from "./settings.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
 /** The scheme the providers recognise the entry line by. */
@@ -66,8 +71,8 @@ export class ImmediateEntry {
       selectionHighlight: false,
       renderWhitespace: "none",
       fontFamily: editorFontFamilyCss(currentSettings()),
-      fontSize: 12,
-      lineHeight: 18,
+      fontSize: toolPaneFontPixels(currentSettings()),
+      lineHeight: Math.round(toolPaneFontPixels(currentSettings()) * 1.5),
       padding: { top: 2, bottom: 2 },
       // The lists and tips are taller than the line; drawn fixed they can leave its box.
       fixedOverflowWidgets: true,
@@ -80,7 +85,12 @@ export class ImmediateEntry {
       this.editor.updateOptions({ ariaLabel: uiT("ui.vbide.shell.immediateInputAria") });
     });
     onSettingsApplied((next) => {
-      this.editor.updateOptions({ fontFamily: editorFontFamilyCss(next) });
+      const fontSize = toolPaneFontPixels(next);
+      this.editor.updateOptions({
+        fontFamily: editorFontFamilyCss(next),
+        fontSize,
+        lineHeight: Math.round(fontSize * 1.5),
+      });
     });
 
     // ONE LINE. A newline typed or pasted becomes a space: the native window runs one line per

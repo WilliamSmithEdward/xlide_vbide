@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Module ɗin da kake aiki a kai yana buɗe tsarin ayyukansa a cikin bishiya, manyan fayilolin da suka kai gare shi suna buɗewa yayin da sauran ke naɗewa, kuma komai yana naɗewa idan shafin ƙarshe ya rufe. Idan an kashe, bishiyar tana zama daidai yadda ka bar ta.",
   "ui.vbide.settings.treeFollows.label": "Mai bincike yana bin edita",
   "ui.vbide.settings.uiFontSize.description": "Girman rubutu a ko'ina ban da lamba, a ma'aunin pixel: Mai Binciken Aiki, bangarori, jerin zaɓi, shafuka, akwatunan tattaunawa da Mai Binciken Abubuwa. Layuka, gumaka da tazara suna daidaita da shi. Lambar tana riƙe nata girman ta hanyar Zuƙowar edita.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Girman rubutun allunan kayan aiki",
+  "ui.vbide.settings.toolPaneFontSize.description": "Girman rubutu a cikin pixels don allunan kayan aiki na ƙasa (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, da Bookmarks), ba tare da dogaro ga girman rubutun fuska ko zuƙowa na edita ba.",
   "ui.vbide.settings.uiFontSize.label": "Girman rubutun fuskar manhaja",
   "ui.vbide.settings.updateCheck.description": "Yana tambayar GitHub sabon saki sau ɗaya a kowane zaman Office kuma ya gabatar da shi idan ya fi wannan ginin sabuntawa. Idan an kashe, Duba sabuntawa a ƙarƙashin Saituna a kan sandar kayan aiki har yanzu yana dubawa.",
   "ui.vbide.settings.updateCheck.label": "Duba sabuntawa idan editan ya buɗe",

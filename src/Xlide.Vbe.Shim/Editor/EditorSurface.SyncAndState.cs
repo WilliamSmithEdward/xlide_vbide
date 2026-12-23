@@ -1033,6 +1033,7 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.VimMode,
                     settings.EditorZoom,
                     settings.UiFontSize,
+                    settings.ToolPaneFontSize,
                     settings.Minimap,
                     settings.IgnoredProjects?.ToArray() ?? [],
                     settings.OutlineAutoExpand,

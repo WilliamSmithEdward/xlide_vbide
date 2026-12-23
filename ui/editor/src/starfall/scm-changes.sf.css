@@ -12,6 +12,7 @@
     overflow: auto;
     border-right: 1px solid $color.border-subtle;
     padding: 4px 0;
+    font-size: var(--tool-pane-font-size, 12px);
   }
 
   @slot diff {
@@ -21,7 +22,7 @@
     min-height: 0;
     overflow: auto;
     font-family: $font.mono;
-    font-size: 12px;
+    font-size: var(--tool-pane-font-size, 12px);
   }
 }
 

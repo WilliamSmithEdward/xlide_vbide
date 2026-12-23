@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Le module sur lequel vous travaillez déplie ses procédures dans l'arborescence, les dossiers qui y mènent s'ouvrent tandis que les autres se replient, et tout se replie à la fermeture du dernier onglet. Désactivé laisse l'arborescence exactement telle quelle.",
   "ui.vbide.settings.treeFollows.label": "L'explorateur suit l'éditeur",
   "ui.vbide.settings.uiFontSize.description": "La taille du texte partout ailleurs que dans le code, en pixels : Explorateur de projets, volets, menus, onglets, boîtes de dialogue et Explorateur d'objets. Les lignes, icônes et espacements s'adaptent avec elle. Le code conserve sa propre taille (Zoom de l'éditeur).",
+  "ui.vbide.settings.toolPaneFontSize.label": "Taille du texte des volets d'outils",
+  "ui.vbide.settings.toolPaneFontSize.description": "Taille du texte en pixels pour les volets d'outils inférieurs (Exécution, Variables locales, Espions, Problèmes, Tests, Modifications, Contrôle de code source, Balises et Signets), indépendamment de la taille de l'interface et du zoom de l'éditeur.",
   "ui.vbide.settings.uiFontSize.label": "Taille du texte de l'interface",
   "ui.vbide.settings.updateCheck.description": "Interroge GitHub une fois par session Office pour connaître la dernière version et la propose si elle est plus récente que cette build. Désactivé laisse disponible Rechercher des mises à jour sous Paramètres dans la barre d'outils.",
   "ui.vbide.settings.updateCheck.label": "Rechercher des mises à jour à l'ouverture de l'éditeur",

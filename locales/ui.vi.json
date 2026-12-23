@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Mô-đun bạn đang làm việc sẽ mở rộng danh sách thủ tục trong cây, các thư mục dẫn tới nó sẽ mở ra trong khi các thư mục khác thu gọn lại, và mọi thứ sẽ thu gọn khi đóng tab cuối cùng. Khi tắt, cây sẽ giữ nguyên trạng thái bạn đã để lại.",
   "ui.vbide.settings.treeFollows.label": "Trình khám phá đi theo trình soạn thảo",
   "ui.vbide.settings.uiFontSize.description": "Cỡ chữ ở mọi nơi không phải là mã nguồn, tính bằng pixel: Trình khám phá dự án, các khung, menu, tab, hộp thoại và Trình duyệt đối tượng. Chiều cao dòng, biểu tượng và khoảng cách sẽ co giãn theo. Mã nguồn giữ kích thước riêng là Thu phóng trình soạn thảo.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Cỡ chữ bảng công cụ",
+  "ui.vbide.settings.toolPaneFontSize.description": "Cỡ chữ tính bằng pixel cho các bảng công cụ phía dưới (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags và Bookmarks), độc lập với cỡ chữ giao diện và thu phóng trình soạn thảo.",
   "ui.vbide.settings.uiFontSize.label": "Cỡ chữ giao diện",
   "ui.vbide.settings.updateCheck.description": "Truy vấn GitHub để kiểm tra bản phát hành mới nhất mỗi phiên Office một lần và đề xuất cập nhật nếu mới hơn bản dựng này. Khi tắt, mục Kiểm tra cập nhật trong phần Cài đặt trên thanh công cụ vẫn hoạt động.",
   "ui.vbide.settings.updateCheck.label": "Kiểm tra cập nhật khi mở trình soạn thảo",

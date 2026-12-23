@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "تتوسع إجراءات الوحدة النمطية التي تعمل عليها في الشجرة، وتُفتح المجلدات المؤدية إليها بينما تُطوى المجلدات الأخرى، ويُطوى كل شيء عند إغلاق آخر تبويب. إيقاف هذا الخيار يترك الشجرة كما تركتها تمامًا.",
   "ui.vbide.settings.treeFollows.label": "تتبّع المستكشف للمحرر",
   "ui.vbide.settings.uiFontSize.description": "حجم النص بالبكسل في كل مكان عدا الشيفرة: مستكشف المشاريع والأجزاء والقوائم والتبويبات ومربعات الحوار ومستعرض الكائنات. تتناسب الصفوف والأيقونات والمسافات معه، بينما تحتفظ الشيفرة بحجمها الخاص في «تكبير المحرر».",
+  "ui.vbide.settings.toolPaneFontSize.label": "حجم نص أجزاء الأدوات",
+  "ui.vbide.settings.toolPaneFontSize.description": "حجم النص بالبكسل لأجزاء الأدوات السفلية (Immediate وLocals وWatch وProblems وTests وChanges وSource Control وTags وBookmarks)، بشكل مستقل عن حجم نص الواجهة وتكبير المحرر.",
   "ui.vbide.settings.uiFontSize.label": "حجم نص الواجهة",
   "ui.vbide.settings.updateCheck.description": "يسأل GitHub عن أحدث إصدار مرة واحدة لكل جلسة Office ويعرضه إذا كان أحدث من هذا البناء. وعند الإيقاف، يظل أمر «التحقق من وجود تحديثات» ضمن الإعدادات في شريط الأدوات يعمل يدويًا.",
   "ui.vbide.settings.updateCheck.label": "التحقق من وجود تحديثات عند فتح المحرر",

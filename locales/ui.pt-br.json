@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "O módulo em que você está trabalhando expande seus procedimentos na árvore, as pastas até ele se abrem enquanto as demais se recolhem, e tudo se recolhe quando a última guia é fechada. Desativado mantém a árvore exatamente como você a deixou.",
   "ui.vbide.settings.treeFollows.label": "O Explorador acompanha o editor",
   "ui.vbide.settings.uiFontSize.description": "O tamanho do texto em tudo o que não é código, em pixels: Explorador de Projetos, painéis, menus, guias, caixas de diálogo e Pesquisador de Objetos. Linhas, ícones e espaçamento acompanham a escala. O código mantém seu próprio tamanho, definido pelo Zoom do editor.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Tamanho do texto dos painéis",
+  "ui.vbide.settings.toolPaneFontSize.description": "Tamanho do texto em pixels para os painéis inferiores (Imediata, Locais, Inspeção, Problemas, Testes, Alterações, Controle do código-fonte, Tags e Marcadores), independente do tamanho da interface e do zoom do editor.",
   "ui.vbide.settings.uiFontSize.label": "Tamanho do texto da interface",
   "ui.vbide.settings.updateCheck.description": "Consulta o GitHub pela versão mais recente uma vez por sessão do Office e a oferece quando for mais nova que esta compilação. Quando desativado, Verificar atualizações em Configurações na barra de ferramentas continua funcionando.",
   "ui.vbide.settings.updateCheck.label": "Verificar atualizações ao abrir o editor",

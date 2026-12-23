@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "جس ماڈیول پر آپ کام کر رہے ہیں وہ ٹری میں اپنے پروسیجرز کھول دیتا ہے، اس تک جانے والے فولڈرز کھل جاتے ہیں جبکہ باقی سکڑ جاتے ہیں، اور آخری ٹیب بند ہونے پر سب سکڑ جاتا ہے۔ بند رکھنے پر ٹری بالکل ویسا ہی رہتا ہے جیسا آپ نے چھوڑا تھا۔",
   "ui.vbide.settings.treeFollows.label": "ایکسپلورر ایڈیٹر کی پیروی کرے",
   "ui.vbide.settings.uiFontSize.description": "کوڈ کے علاوہ ہر جگہ متن کا سائز، پکسلز میں: پروجیکٹ ایکسپلورر، پینز، مینوز، ٹیبز، ڈائیلاگز اور آبجیکٹ براؤزر۔ قطاریں، آئیکنز اور فاصلے اس کے ساتھ بدلتے ہیں۔ کوڈ اپنا الگ سائز رکھتا ہے جو ایڈیٹر زوم ہے۔",
+  "ui.vbide.settings.toolPaneFontSize.label": "ٹول پین متن کا سائز",
+  "ui.vbide.settings.toolPaneFontSize.description": "نچلے ٹول پینز (Immediate، Locals، Watch، Problems، Tests، Changes، Source Control، Tags، اور Bookmarks) کے لیے پکسلز میں متن کا سائز، انٹرفیس متن کے سائز اور ایڈیٹر زوم سے آزاد۔",
   "ui.vbide.settings.uiFontSize.label": "انٹرفیس کے متن کا سائز",
   "ui.vbide.settings.updateCheck.description": "ہر Office سیشن میں ایک بار GitHub سے تازہ ترین ریلیز دریافت کرتا ہے اور اس بلڈ سے نئی ہونے پر پیش کرتا ہے۔ بند ہونے پر بھی ٹول بار کی ترتیبات کے تحت «اپ ڈیٹس چیک کریں» کام کرتا رہتا ہے۔",
   "ui.vbide.settings.updateCheck.label": "ایڈیٹر کھلنے پر اپ ڈیٹس چیک کریں",

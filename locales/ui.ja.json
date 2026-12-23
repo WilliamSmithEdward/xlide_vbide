@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "作業中のモジュールのプロシージャをツリー内で展開し、そこに至るフォルダーを開いて他のフォルダーを折りたたみます。最後のタブを閉じるとすべて折りたたまれます。オフにすると、ツリーは操作したままの状態を維持します。",
   "ui.vbide.settings.treeFollows.label": "エクスプローラーをエディターに追従させる",
   "ui.vbide.settings.uiFontSize.description": "プロジェクト エクスプローラー、各ペイン、メニュー、タブ、ダイアログ、オブジェクト ブラウザーなど、コード以外のすべての文字サイズ (ピクセル単位) です。行の高さ、アイコン、余白もこれに合わせて拡大縮小されます。コード自体は「エディターのズーム」のサイズを維持します。",
+  "ui.vbide.settings.toolPaneFontSize.label": "ツールペインの文字サイズ",
+  "ui.vbide.settings.toolPaneFontSize.description": "下部ツールペイン（イミディエイト、ローカル、ウォッチ、問題、テスト、変更、ソース管理、タグ、ブックマーク）の文字サイズ（ピクセル）。インターフェースの文字サイズやエディターのズームとは独立して設定できます。",
   "ui.vbide.settings.uiFontSize.label": "インターフェイスの文字サイズ",
   "ui.vbide.settings.updateCheck.description": "Office セッションごとに 1 回 GitHub で最新リリースを確認し、現在のビルドより新しいバージョンがあれば通知します。オフにしても、ツール バーの「設定」メニューにある「更新プログラムを確認」から手動で確認できます。",
   "ui.vbide.settings.updateCheck.label": "エディター起動時に更新を確認",

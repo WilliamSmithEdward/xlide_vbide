@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "המודול שבו אתה עובד מרחיב את הפרוצדורות שלו בעץ, התיקיות בדרך אליו נפתחות בעוד האחרות מתכווצות, והכול מתכווץ עם סגירת הלשונית האחרונה. מצב כבוי משאיר את העץ בדיוק כפי שהשארת אותו.",
   "ui.vbide.settings.treeFollows.label": "הסייר עוקב אחר העורך",
   "ui.vbide.settings.uiFontSize.description": "גודל הטקסט בפיקסלים בכל מקום שאינו קוד: סייר הפרויקטים, החלוניות, התפריטים, הלשוניות, תיבות הדו-שיח ודפדפן האובייקטים. שורות, סמלים וריווח משתנים בהתאם. הקוד שומר על גודלו הנפרד תחת 'זום עורך'.",
+  "ui.vbide.settings.toolPaneFontSize.label": "גודל טקסט בחלוניות הכלים",
+  "ui.vbide.settings.toolPaneFontSize.description": "גודל הטקסט בפיקסלים עבור חלוניות הכלים התחתונות (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags ו-Bookmarks), באופן בלתי תלוי בגודל טקסט הממשק ובזום העורך.",
   "ui.vbide.settings.uiFontSize.label": "גודל טקסט ממשק",
   "ui.vbide.settings.updateCheck.description": "בודק מול GitHub פעם אחת בכל הפעלה של Office אם קיימת מהדורה חדשה יותר מזו ומציע אותה. גם במצב כבוי, האפשרות 'בדיקת עדכונים' תחת הגדרות בסרגל הכלים ממשיכה לבדוק.",
   "ui.vbide.settings.updateCheck.label": "בדוק אם קיימים עדכונים עם פתיחת העורך",

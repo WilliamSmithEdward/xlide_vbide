@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "الموديول اللي إنت شغال فيه بيفرد إجراءاته في الشجرة، والفولدرات اللي في سكته بتفتح والباقي بيتطوي، وكل حاجة بتتطوي لما تقفل آخر تبويب. لو قفلته، الشجرة بتفضل زي ما سيبتها بالظبط.",
   "ui.vbide.settings.treeFollows.label": "المستكشف يمشي مع المحرر",
   "ui.vbide.settings.uiFontSize.description": "حجم الخط بالبكسل في كل حتة غير الكود: مستكشف المشاريع والأجزاء والقوايم والتبويبات ونوافذ الحوار ومستعرض الكائنات. الصفوف والأيقونات والمسافات بتكبر وتصغر معاه، أما الكود فبيحتفظ بحجمه الخاص في «زوم المحرر».",
+  "ui.vbide.settings.toolPaneFontSize.label": "حجم نص ألواح الأدوات",
+  "ui.vbide.settings.toolPaneFontSize.description": "حجم النص بالبكسل لألواح الأدوات السفلية (Immediate وLocals وWatch وProblems وTests وChanges وSource Control وTags وBookmarks)، بشكل مستقل عن حجم نص الواجهة وتكبير المحرر.",
   "ui.vbide.settings.uiFontSize.label": "حجم خط الواجهة",
   "ui.vbide.settings.updateCheck.description": "بيسأل GitHub عن أحدث إصدار مرة واحدة في كل جلسة Office ويعرضهولك لو أحدث من النسخة دي. حتى وهو مقفول، زرار «دوّر على تحديثات» تحت الإعدادات في شريط الأدوات بيفضل شغال.",
   "ui.vbide.settings.updateCheck.label": "التحقق من التحديثات أول ما المحرر يفتح",

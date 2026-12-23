@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "在树中展开当前正在编辑模块的过程，打开通向该模块的文件夹并折叠其他文件夹；关闭最后一个标签页时全部折叠。关闭此项则使目录树保持原状。",
   "ui.vbide.settings.treeFollows.label": "资源管理器跟随编辑器",
   "ui.vbide.settings.uiFontSize.description": "除代码外所有界面文字的像素大小，包括项目资源管理器、各窗格、菜单、标签页、对话框和对象浏览器。行高、图标和间距也会随之缩放。代码保持其独立的“编辑器缩放”大小。",
+  "ui.vbide.settings.toolPaneFontSize.label": "工具窗格文字大小",
+  "ui.vbide.settings.toolPaneFontSize.description": "底部工具窗格（立即、本地、监视、问题、测试、更改、源代码管理、标签和书签）的文字大小（像素），独立于界面文字大小和编辑器缩放。",
   "ui.vbide.settings.uiFontSize.label": "界面字号",
   "ui.vbide.settings.updateCheck.description": "每次 Office 会话向 GitHub 查询一次最新发布版本，若比当前版本更新则提示升级。关闭后，仍可通过工具栏“设置”菜单下的“检查更新”手动检查。",
   "ui.vbide.settings.updateCheck.label": "打开编辑器时检查更新",

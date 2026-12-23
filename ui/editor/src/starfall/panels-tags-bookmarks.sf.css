@@ -27,20 +27,21 @@
   #immediate-prompt {
     opacity: 0.6;
     font-family: $font.code;
+    font-size: var(--tool-pane-font-size, 12px);
   }
 
   /* A one-line code editor (#97): the box is fixed at one line, the editor fills it. */
   #immediate-input {
     flex: 1;
     min-width: 0;
-    height: 22px;
+    height: calc(var(--tool-pane-font-size, 12px) * 1.5 + 4px);
     overflow: hidden;
   }
 
   #locals-context {
     padding: 3px 10px;
     font-family: $font.code;
-    font-size: 12px;
+    font-size: var(--tool-pane-font-size, 12px);
     opacity: 0.7;
     border-bottom: 1px solid $color.border-subtle;
     @include xl-truncate-rules();
@@ -184,7 +185,7 @@
     padding: 3px 10px 3px calc(10px + var(--tag-depth, 0) * 16px);
     cursor: pointer;
     user-select: none;
-    font-size: 12px;
+    font-size: var(--tool-pane-font-size, 12px);
     font-weight: 600;
     min-width: 0;
   }

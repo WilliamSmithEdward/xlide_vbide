@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Il modulo su cui lavori espande le sue routine nell'albero, le cartelle lungo il percorso si aprono mentre le altre si chiudono e tutto si comprime alla chiusura dell'ultima scheda. Disattivato lascia l'albero esattamente come lo hai lasciato.",
   "ui.vbide.settings.treeFollows.label": "Esplora segue l'editor",
   "ui.vbide.settings.uiFontSize.description": "La dimensione in pixel di tutto il testo esterno al codice: Esplora progetti, riquadri, menu, schede, finestre di dialogo e Visualizzatore oggetti. Righe, icone e spaziature scalano di conseguenza. Il codice mantiene la propria dimensione tramite Zoom dell'editor.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Dimensione testo dei riquadri strumenti",
+  "ui.vbide.settings.toolPaneFontSize.description": "Dimensione del testo in pixel per i riquadri strumenti inferiori (Immediata, Variabili locali, Espressioni di controllo, Problemi, Test, Modifiche, Controllo del codice sorgente, Tag e Segnalibri), indipendente dal testo dell'interfaccia e dallo zoom dell'editor.",
   "ui.vbide.settings.uiFontSize.label": "Dimensione testo dell'interfaccia",
   "ui.vbide.settings.updateCheck.description": "Verifica su GitHub la presenza dell'ultima versione una volta per sessione di Office e la propone se è più recente di questa build. Quando è disattivato, Controlla aggiornamenti sotto Impostazioni nella barra degli strumenti resta comunque disponibile.",
   "ui.vbide.settings.updateCheck.label": "Controlla aggiornamenti all'apertura dell'editor",

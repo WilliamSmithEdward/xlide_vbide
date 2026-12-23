@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "Modul yang sedang Anda kerjakan membentangkan prosedurnya di pohon, folder menuju modul tersebut terbuka sementara yang lain terlipat, dan semuanya terlipat kembali saat tab terakhir ditutup. Nonaktif membiarkan pohon persis seperti terakhir Anda tinggalkan.",
   "ui.vbide.settings.treeFollows.label": "Penjelajah mengikuti editor",
   "ui.vbide.settings.uiFontSize.description": "Ukuran teks di semua tempat selain kode, dalam piksel: Penjelajah Proyek, panel, menu, tab, dialog, dan Penjelajah Objek. Baris, ikon, dan jarak menyesuaikan skalanya. Kode mempertahankan ukurannya sendiri melalui Zoom editor.",
+  "ui.vbide.settings.toolPaneFontSize.label": "Ukuran teks panel alat",
+  "ui.vbide.settings.toolPaneFontSize.description": "Ukuran teks dalam piksel untuk panel alat bagian bawah (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, dan Bookmarks), terpisah dari ukuran teks antarmuka dan zoom editor.",
   "ui.vbide.settings.uiFontSize.label": "Ukuran teks antarmuka",
   "ui.vbide.settings.updateCheck.description": "Memeriksa rilis terbaru di GitHub sekali per sesi Office dan menawarkannya jika lebih baru dari versi ini. Saat nonaktif, Periksa pembaruan di bawah Pengaturan pada bilah alat tetap dapat memeriksa.",
   "ui.vbide.settings.updateCheck.label": "Periksa pembaruan saat editor dibuka",

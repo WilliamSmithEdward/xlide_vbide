@@ -11,10 +11,13 @@ import { openModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import {
   currentSettings,
+  effectiveToolPaneFontSize,
   onSettingsApplied,
   MAX_EDITOR_ZOOM,
+  MAX_TOOL_PANE_FONT_SIZE,
   MAX_UI_FONT_SIZE,
   MIN_EDITOR_ZOOM,
+  MIN_TOOL_PANE_FONT_SIZE,
   MIN_UI_FONT_SIZE,
   type EditorSettings,
 } from "./settings.js";
@@ -73,7 +76,8 @@ type SettingRowDefinition =
       detail?: string;
     }
   | {
-      key: "editorZoom" | "uiFontSize" | "formatIndentSize" | "designerGridSize";
+      key:
+        "editorZoom" | "uiFontSize" | "toolPaneFontSize" | "formatIndentSize" | "designerGridSize";
       category: SettingsCategory;
       kind: "number";
       label: string;
@@ -130,6 +134,15 @@ function buildOptions(): SettingRowDefinition[] {
       description: uiT("ui.vbide.settings.uiFontSize.description"),
       min: MIN_UI_FONT_SIZE,
       max: MAX_UI_FONT_SIZE,
+    },
+    {
+      key: "toolPaneFontSize",
+      category: "appearance",
+      kind: "number",
+      label: uiT("ui.vbide.settings.toolPaneFontSize.label"),
+      description: uiT("ui.vbide.settings.toolPaneFontSize.description"),
+      min: MIN_TOOL_PANE_FONT_SIZE,
+      max: MAX_TOOL_PANE_FONT_SIZE,
     },
     {
       key: "editorFontFamily",
@@ -941,9 +954,16 @@ export function openSettingsDialog(
       field.max = String(option.max);
       field.step = "1";
 
+      const readNumber = (): number => {
+        const current = currentSettings();
+        return option.key === "toolPaneFontSize"
+          ? effectiveToolPaneFontSize(current)
+          : current[option.key];
+      };
+
       field.addEventListener("change", () => {
         if (field.value.trim() === "") {
-          field.value = String(currentSettings()[option.key]);
+          field.value = String(readNumber());
           return;
         }
 
@@ -957,7 +977,7 @@ export function openSettingsDialog(
       });
 
       refreshers.push(() => {
-        field.value = String(currentSettings()[option.key]);
+        field.value = String(readNumber());
       });
       control = field;
     } else {

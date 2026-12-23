@@ -191,6 +191,7 @@ import {
   editorFontFamilyCss,
   editorFontPixels,
   onSettingsApplied,
+  toolPaneFontPixels,
   type EditorSettings,
 } from "./settings.js";
 import { Lenses } from "./lenses.js";
@@ -5365,9 +5366,17 @@ function boot(): void {
   // (#114). Applied once now, from the settings the page holds before the host's arrive.
   let settingsArrived = false;
   let welcomeChecked = false;
+  const applyToolPaneFontSize = (settings: EditorSettings): void => {
+    document.documentElement.style.setProperty(
+      "--tool-pane-font-size",
+      `${toolPaneFontPixels(settings)}px`,
+    );
+  };
+  applyToolPaneFontSize(currentSettings());
   bridge.applyTheme(currentSettings().theme, { report: false });
   onSettingsApplied((next) => {
     settingsArrived = true;
+    applyToolPaneFontSize(next);
     bridge.applyTheme(next.theme);
     void loadAndApplyUiLanguage(next.language || "en");
     if (!welcomeChecked) {

@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "আপনি যে মডিউলে কাজ করছেন ট্রিতে তার প্রসিডিউরগুলো খুলে যায়, সেটির পথের ফোল্ডারগুলো খোলে এবং অন্যগুলো ভাঁজ হয়ে যায়, আর শেষ ট্যাব বন্ধ হলে সব ভাঁজ হয়ে যায়। বন্ধ থাকলে ট্রি ঠিক যেমন রেখেছিলেন তেমনই থাকে।",
   "ui.vbide.settings.treeFollows.label": "এক্সপ্লোরার এডিটর অনুসরণ করে",
   "ui.vbide.settings.uiFontSize.description": "কোড বাদে অন্য সব জায়গার টেক্সটের আকার, পিক্সেলে: প্রজেক্ট এক্সপ্লোরার, পেন, মেনু, ট্যাব, ডায়ালগ এবং অবজেক্ট ব্রাউজার। সারি, আইকন ও ফাঁকা স্থান এর সাথে সামঞ্জস্য রেখে পরিবর্তিত হয়। কোডের নিজস্ব আকার এডিটর জুম দ্বারা নির্ধারিত থাকে।",
+  "ui.vbide.settings.toolPaneFontSize.label": "টুল পেনের টেক্সট সাইজ",
+  "ui.vbide.settings.toolPaneFontSize.description": "নিচের টুল পেনগুলোর (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, Bookmarks) জন্য পিক্সেলে টেক্সট সাইজ, ইন্টারফেস টেক্সট সাইজ ও এডিটর জুম থেকে আলাদা।",
   "ui.vbide.settings.uiFontSize.label": "ইন্টারফেস টেক্সটের আকার",
   "ui.vbide.settings.updateCheck.description": "প্রতি Office সেশনে একবার GitHub-এ সর্বশেষ রিলিজ খোঁজে এবং এই বিল্ডের চেয়ে নতুন হলে তা জানায়। বন্ধ থাকলেও টুলবারে সেটিংসের অধীনে 'আপডেট পরীক্ষা করুন' কাজ করে।",
   "ui.vbide.settings.updateCheck.label": "এডিটর খোলার সময় আপডেট পরীক্ষা করুন",

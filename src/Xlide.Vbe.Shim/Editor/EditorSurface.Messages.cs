@@ -736,6 +736,13 @@ internal sealed partial class EditorSurface : IDisposable
                             && uiSizeValue.TryGetInt32(out var uiSizeAsked)
                             ? uiSizeAsked
                             : held.UiFontSize;
+                        var toolPaneFontSize = document.RootElement.TryGetProperty(
+                            "toolPaneFontSize",
+                            out var toolPaneSizeValue
+                        )
+                            && toolPaneSizeValue.TryGetInt32(out var toolPaneSizeAsked)
+                            ? toolPaneSizeAsked
+                            : held.ToolPaneFontSize;
                         var minimap = document.RootElement.TryGetProperty("minimap", out var minimapValue)
                             ? minimapValue.ValueKind is not JsonValueKind.False
                             : held.Minimap;
@@ -914,6 +921,7 @@ internal sealed partial class EditorSurface : IDisposable
                                 EditorFontFamily = editorFontFamily,
                                 EditorZoom = editorZoom,
                                 UiFontSize = uiFontSize,
+                                ToolPaneFontSize = toolPaneFontSize,
                                 Minimap = minimap,
                                 IgnoredProjects = ignoredProjects,
                                 OutlineAutoExpand = outlineAutoExpand,

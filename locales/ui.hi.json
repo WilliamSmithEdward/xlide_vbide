@@ -369,6 +369,8 @@
   "ui.vbide.settings.treeFollows.description": "जिस मॉड्यूल पर आप काम कर रहे हैं उसके प्रोसीजर ट्री में खुल जाते हैं, उस तक के फ़ोल्डर खुलते हैं जबकि अन्य सिमट जाते हैं, और अंतिम टैब बंद होने पर सब कुछ सिमट जाता है। बंद रहने पर ट्री ठीक वैसा ही रहता है जैसा आपने छोड़ा था।",
   "ui.vbide.settings.treeFollows.label": "एक्सप्लोरर एडिटर का अनुसरण करता है",
   "ui.vbide.settings.uiFontSize.description": "कोड के अलावा हर जगह टेक्स्ट का आकार, पिक्सेल में: प्रोजेक्ट एक्सप्लोरर, पेन, मेनू, टैब, डायलॉग और ऑब्जेक्ट ब्राउज़र। पंक्तियाँ, आइकन और स्पेसिंग इसके साथ स्केल होते हैं। कोड अपना आकार अलग रखता है, जो एडिटर ज़ूम है।",
+  "ui.vbide.settings.toolPaneFontSize.label": "टूल पेन टेक्स्ट आकार",
+  "ui.vbide.settings.toolPaneFontSize.description": "निचले टूल पेन (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags और Bookmarks) के लिए पिक्सेल में टेक्स्ट आकार, इंटरफ़ेस टेक्स्ट आकार और एडिटर ज़ूम से स्वतंत्र।",
   "ui.vbide.settings.uiFontSize.label": "इंटरफ़ेस टेक्स्ट का आकार",
   "ui.vbide.settings.updateCheck.description": "प्रत्येक Office सत्र में एक बार GitHub से नवीनतम रिलीज़ पूछता है और इस बिल्ड से नया होने पर उसे प्रस्तुत करता है। बंद रहने पर भी टूलबार पर सेटिंग्स के अंतर्गत 'अपडेट की जाँच करें' जाँच करता है।",
   "ui.vbide.settings.updateCheck.label": "एडिटर खुलने पर अपडेट की जाँच करें",

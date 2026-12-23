@@ -163,6 +163,21 @@ public sealed record ProductSettings
     public double UiScale => (double)UiFontSize / DefaultUiFontSize;
 
     /// <summary>
+    /// Separate text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems,
+    /// Tests, Changes, Source Control, Tags, Bookmarks) (#506). Zero means follow
+    /// <see cref="UiFontSize"/>; positive values are clamped to
+    /// <see cref="MinimumToolPaneFontSize"/>..<see cref="MaximumToolPaneFontSize"/>.
+    /// </summary>
+    [JsonPropertyName("ui.toolPaneFontSize")]
+    public int ToolPaneFontSize { get; set; }
+
+    /// <summary>The smallest tool pane text size offered.</summary>
+    public const int MinimumToolPaneFontSize = 9;
+
+    /// <summary>The largest tool pane text size offered.</summary>
+    public const int MaximumToolPaneFontSize = 24;
+
+    /// <summary>
     /// The explorer's tree follows the editor: the module being worked on unfolds its procedures,
     /// the folders on the way to it open while the workbook's others fold (#23), and everything
     /// folds away when the last tab closes. Off leaves the tree entirely to the hand that opened
@@ -585,6 +600,9 @@ public sealed record ProductSettings
             UiFontSize = UiFontSize <= 0
                 ? DefaultUiFontSize
                 : Math.Clamp(UiFontSize, MinimumUiFontSize, MaximumUiFontSize),
+            ToolPaneFontSize = ToolPaneFontSize <= 0
+                ? 0
+                : Math.Clamp(ToolPaneFontSize, MinimumToolPaneFontSize, MaximumToolPaneFontSize),
             DesignerGridSize = Math.Clamp(DesignerGridSize, 2, 24),
             DesignerSnap = DesignerSnap?.ToLowerInvariant() switch
             {

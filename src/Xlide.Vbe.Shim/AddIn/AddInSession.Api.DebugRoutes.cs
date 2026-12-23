@@ -1538,6 +1538,10 @@ internal sealed partial class AddInSession
                                 && int.TryParse(uiSize, out var uiSizeAsked)
                                 ? uiSizeAsked
                                 : settings.UiFontSize,
+                            ToolPaneFontSize = request.Query.TryGetValue("toolPaneFontSize", out var toolPaneSize)
+                                && int.TryParse(toolPaneSize, out var toolPaneSizeAsked)
+                                ? toolPaneSizeAsked
+                                : settings.ToolPaneFontSize,
                             Minimap = Flag("minimap", settings.Minimap),
                             IgnoredProjects = request.Query.TryGetValue("ignoredProjects", out var ignoredRaw)
                                 ?
@@ -1582,6 +1586,7 @@ internal sealed partial class AddInSession
                             settings.VimMode,
                             settings.EditorZoom,
                             settings.UiFontSize,
+                            settings.ToolPaneFontSize,
                             settings.Minimap,
                             settings.IgnoredProjects?.ToArray() ?? [],
                             settings.OutlineAutoExpand,
