@@ -463,6 +463,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.theme.groupHighContrast": "High contrast",
   "ui.vbide.settings.theme.groupPair": "Two-color themes",
   "ui.vbide.settings.theme.groupColor": "Color themes",
+  "ui.vbide.settings.theme.groupCommunity": "Community themes",
   "ui.vbide.settings.blockLayout.label": "Smart Enter block layout",
   "ui.vbide.settings.blockLayout.description":
     "'Comfy' opens spacer lines around the editable body; 'compact' places the body directly above the closer.",

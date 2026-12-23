@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "개요에서 활성 멤버 자동 펼치기",
   "ui.vbide.settings.theme.dark": "어둡게",
   "ui.vbide.settings.theme.groupColor": "컬러 테마",
+  "ui.vbide.settings.theme.groupCommunity": "커뮤니티 테마",
   "ui.vbide.settings.theme.groupHighContrast": "고대비",
   "ui.vbide.settings.theme.groupPair": "2색 테마",
   "ui.vbide.settings.theme.groupStandard": "표준",

@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "Espandi automaticamente il membro attivo in Struttura",
   "ui.vbide.settings.theme.dark": "Scuro",
   "ui.vbide.settings.theme.groupColor": "Temi a colori",
+  "ui.vbide.settings.theme.groupCommunity": "Temi della community",
   "ui.vbide.settings.theme.groupHighContrast": "Contrasto elevato",
   "ui.vbide.settings.theme.groupPair": "Temi a due colori",
   "ui.vbide.settings.theme.groupStandard": "Standard",

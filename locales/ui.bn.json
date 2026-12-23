@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "আউটলাইনে সক্রিয় মেম্বার স্বয়ংক্রিয়ভাবে প্রসারিত করুন",
   "ui.vbide.settings.theme.dark": "ডার্ক",
   "ui.vbide.settings.theme.groupColor": "রঙিন থিম",
+  "ui.vbide.settings.theme.groupCommunity": "কমিউনিটি থিম",
   "ui.vbide.settings.theme.groupHighContrast": "হাই কনট্রাস্ট",
   "ui.vbide.settings.theme.groupPair": "দুই-রঙের থিম",
   "ui.vbide.settings.theme.groupStandard": "স্ট্যান্ডার্ড",

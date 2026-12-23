@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "Автоматически раскрывать активный элемент в структуре",
   "ui.vbide.settings.theme.dark": "Тёмная",
   "ui.vbide.settings.theme.groupColor": "Цветные темы",
+  "ui.vbide.settings.theme.groupCommunity": "Темы сообщества",
   "ui.vbide.settings.theme.groupHighContrast": "Высокая контрастность",
   "ui.vbide.settings.theme.groupPair": "Двухцветные темы",
   "ui.vbide.settings.theme.groupStandard": "Стандартные",

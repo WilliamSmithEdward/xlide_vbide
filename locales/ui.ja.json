@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "アウトラインでアクティブなメンバーを自動展開",
   "ui.vbide.settings.theme.dark": "ダーク",
   "ui.vbide.settings.theme.groupColor": "カラー テーマ",
+  "ui.vbide.settings.theme.groupCommunity": "コミュニティテーマ",
   "ui.vbide.settings.theme.groupHighContrast": "ハイ コントラスト",
   "ui.vbide.settings.theme.groupPair": "2 色テーマ",
   "ui.vbide.settings.theme.groupStandard": "標準",

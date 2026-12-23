@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "Aktives Element in Gliederung automatisch ausklappen",
   "ui.vbide.settings.theme.dark": "Dunkel",
   "ui.vbide.settings.theme.groupColor": "Farbdesigns",
+  "ui.vbide.settings.theme.groupCommunity": "Community-Designs",
   "ui.vbide.settings.theme.groupHighContrast": "Hoher Kontrast",
   "ui.vbide.settings.theme.groupPair": "Zweifarbige Designs",
   "ui.vbide.settings.theme.groupStandard": "Standard",

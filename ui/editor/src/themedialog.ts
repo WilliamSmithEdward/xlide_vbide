@@ -357,7 +357,10 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       ],
     });
 
-    const addPaletteSection = (label: string, groupKind: "color" | "pair" | "contrast"): void => {
+    const addPaletteSection = (
+      label: string,
+      groupKind: "color" | "community" | "pair" | "contrast",
+    ): void => {
       const items: ThemePickerEntry[] = [];
       if (groupKind === "contrast") {
         items.push(makeItem(CONTRAST_SYSTEM, uiT("ui.vbide.settings.theme.highContrastSystem")));
@@ -369,6 +372,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     };
 
     addPaletteSection(uiT("ui.vbide.settings.theme.groupColor"), "color");
+    addPaletteSection(uiT("ui.vbide.settings.theme.groupCommunity"), "community");
     addPaletteSection(uiT("ui.vbide.settings.theme.groupPair"), "pair");
     addPaletteSection(uiT("ui.vbide.settings.theme.groupHighContrast"), "contrast");
 

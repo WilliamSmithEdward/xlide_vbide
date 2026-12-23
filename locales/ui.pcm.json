@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "Auto-open active member inside Outline",
   "ui.vbide.settings.theme.dark": "Dark",
   "ui.vbide.settings.theme.groupColor": "Color themes",
+  "ui.vbide.settings.theme.groupCommunity": "Community themes",
   "ui.vbide.settings.theme.groupHighContrast": "High contrast",
   "ui.vbide.settings.theme.groupPair": "Two-color themes",
   "ui.vbide.settings.theme.groupStandard": "Standard",

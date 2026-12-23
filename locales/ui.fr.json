@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "Développer automatiquement le membre actif dans Plan",
   "ui.vbide.settings.theme.dark": "Sombre",
   "ui.vbide.settings.theme.groupColor": "Thèmes colorés",
+  "ui.vbide.settings.theme.groupCommunity": "Thèmes de la communauté",
   "ui.vbide.settings.theme.groupHighContrast": "Contraste élevé",
   "ui.vbide.settings.theme.groupPair": "Thèmes bicolores",
   "ui.vbide.settings.theme.groupStandard": "Standard",

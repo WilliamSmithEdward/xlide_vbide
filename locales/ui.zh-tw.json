@@ -357,6 +357,7 @@
   "ui.vbide.settings.outlineAutoExpand.label": "在大綱中自動展開使用中成員",
   "ui.vbide.settings.theme.dark": "深色",
   "ui.vbide.settings.theme.groupColor": "彩色佈景主題",
+  "ui.vbide.settings.theme.groupCommunity": "社群佈景主題",
   "ui.vbide.settings.theme.groupHighContrast": "高對比",
   "ui.vbide.settings.theme.groupPair": "雙色佈景主題",
   "ui.vbide.settings.theme.groupStandard": "標準",
