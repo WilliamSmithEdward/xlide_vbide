@@ -1168,12 +1168,12 @@ internal sealed partial class AddInSession
 
                           var rules = [];
                           if ({{(withRules ? "true" : "false")}}) {
-                            for (var s = 0; s < document.styleSheets.length; s++) {
-                              var sheet = document.styleSheets[s];
-                              var list;
-                              try { list = sheet.cssRules; } catch (blocked) { continue; }
+                            var walkRules = function (list) {
                               for (var r = 0; r < list.length; r++) {
                                 var rule = list[r];
+                                if (rule.cssRules && rule.cssRules.length) {
+                                  walkRules(rule.cssRules);
+                                }
                                 if (!rule.selectorText) { continue; }
                                 var matches = false;
                                 try { matches = element.matches(rule.selectorText); } catch (bad) { matches = false; }
@@ -1188,6 +1188,12 @@ internal sealed partial class AddInSession
                                   }
                                 }
                               }
+                            };
+                            for (var s = 0; s < document.styleSheets.length; s++) {
+                              var sheet = document.styleSheets[s];
+                              var list;
+                              try { list = sheet.cssRules; } catch (blocked) { continue; }
+                              walkRules(list);
                             }
                           }
 
