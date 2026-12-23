@@ -216,16 +216,6 @@ export function hotkeyFromKeyboardEvent(event: KeyboardEvent): string | null {
   return parts.join("+");
 }
 
-/** Whether a live `KeyboardEvent` matches a canonical shortcut string. */
-export function matchesHotkeyEvent(event: KeyboardEvent, shortcut: string): boolean {
-  const expected = normalizeHotkey(shortcut);
-  if (expected.length === 0) {
-    return false;
-  }
-  const actual = hotkeyFromKeyboardEvent(event);
-  return actual !== null && actual === expected;
-}
-
 /** Complete catalog of XLIDE shortcuts and bindable commands (#474, #477). */
 export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
   // Editing & Multi-cursor

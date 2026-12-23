@@ -47,7 +47,9 @@ internal sealed partial class AddInSession
     private CancellationTokenSource? _updateWork;
     private int _updateRound;
     private bool _updateCheckScheduled;
+#pragma warning disable IDE0044 // Mutated in #if DEBUG by AddInSession.Api.cs loopback update harness.
     private UpdateSource _updateSource = UpdateSource.GitHub;
+#pragma warning restore IDE0044
 
     private UpdateService Updater => _updateService ??= new UpdateService();
 
