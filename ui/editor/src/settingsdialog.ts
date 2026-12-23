@@ -358,6 +358,7 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
   const menu = document.createElement("div");
   menu.id = "panes-menu";
   menu.className = "menu-dropdown";
+  menu.dataset.sf = "xl-menu-dropdown";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", uiT("ui.vbide.toolbar.cmd.openPanes"));
 

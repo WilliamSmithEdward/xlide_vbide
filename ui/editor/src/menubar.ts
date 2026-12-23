@@ -263,6 +263,7 @@ export class Menubar {
   private pushLevel(path: number[], anchor: HTMLElement, fromKeyboard: boolean): void {
     const dropdown = document.createElement("div");
     dropdown.className = "menu-dropdown";
+    dropdown.dataset.sf = "xl-menu-dropdown";
     dropdown.setAttribute("role", "menu");
     document.body.appendChild(dropdown);
 

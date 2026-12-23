@@ -942,6 +942,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   const priorFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const flyout = document.createElement("div");
   flyout.className = "menu-dropdown toolbar-flyout";
+  flyout.dataset.sf = "xl-menu-dropdown";
   flyout.dataset.group = group.name;
   flyout.setAttribute("role", "menu");
   flyout.setAttribute("aria-label", button.getAttribute("aria-label") ?? group.name);

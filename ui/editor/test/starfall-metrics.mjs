@@ -87,6 +87,11 @@ for (const expectedTemplate of [
   "xl-immediate-log",
   "xl-immediate-banner",
   "xl-immediate-buffer",
+  "xl-modal-backdrop",
+  "xl-modal-card",
+  "xl-modal-close",
+  "xl-menu-dropdown",
+  "xl-search-widget",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),

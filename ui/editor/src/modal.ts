@@ -98,10 +98,12 @@ export function openModal(options: ModalOptions): OpenModal {
   const backdrop = document.createElement("div");
   backdrop.id = options.backdropId;
   backdrop.className = "modal-backdrop";
+  backdrop.dataset.sf = "xl-modal-backdrop";
 
   const card = document.createElement("div");
   card.id = options.cardId;
   card.className = "modal-card";
+  card.dataset.sf = "xl-modal-card";
   card.setAttribute("role", options.role ?? "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-label", options.label);

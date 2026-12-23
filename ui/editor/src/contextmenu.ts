@@ -102,6 +102,7 @@ export function showContextMenu(
 
   const menu = document.createElement("div");
   menu.className = "menu-dropdown";
+  menu.dataset.sf = "xl-menu-dropdown";
   menu.setAttribute("role", "menu");
   let pointerDownInMenu = false;
   menu.addEventListener("pointerdown", (event) => {

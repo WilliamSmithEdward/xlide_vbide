@@ -192,6 +192,17 @@ const DRIVE = `(async () => {
     JSON.stringify({ tabDisplay: panelTabCs?.display, tabWs: panelTabCs?.whiteSpace, propHeaderDisplay: propHeaderCs?.display, propListOverflowY: propListCs?.overflowY }),
   );
 
+  // 4f. Verify Milestone 6 Modals & Floating Search Widget render cleanly via StarfallCSS.
+  const searchWidget = document.getElementById('search-widget');
+  const searchWidgetCs = searchWidget ? getComputedStyle(searchWidget) : null;
+  check(
+    'Milestone 6 Floating Search Widget uses StarfallCSS xl-search-widget',
+    searchWidget?.dataset.sf === 'xl-search-widget'
+      && searchWidgetCs?.position === 'absolute'
+      && searchWidgetCs?.zIndex === '40',
+    JSON.stringify({ sf: searchWidget?.dataset.sf, pos: searchWidgetCs?.position, z: searchWidgetCs?.zIndex }),
+  );
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

@@ -605,6 +605,7 @@ export function bootObjectBrowserPage(): void {
         const retry = document.createElement("button");
         retry.type = "button";
         retry.className = "modal-button";
+        retry.dataset.sf = "xl-btn";
         retry.textContent = uiT("ui.vbide.objbrowser.retry");
         retry.addEventListener("click", () => {
           failedMembers.delete(currentKey);

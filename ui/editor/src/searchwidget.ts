@@ -259,10 +259,12 @@ export class SearchWidget {
 
     this.root = document.createElement("div");
     this.root.id = "search-widget";
+    this.root.dataset.sf = "xl-search-widget";
     this.root.hidden = true;
 
     const findRow = document.createElement("div");
     findRow.className = "search-widget-row";
+    findRow.dataset.sf = "@row";
     this.findInput = this.makeInput(
       uiT("ui.webviews.moduleSearch.findPlaceholder"),
       uiT("ui.vbide.search.findAria"),
@@ -294,6 +296,7 @@ export class SearchWidget {
 
     this.counter = document.createElement("span");
     this.counter.className = "search-widget-counter";
+    this.counter.dataset.sf = "@counter";
     this.counter.setAttribute("aria-live", "polite");
     this.findAllButton = this.makeTextButton(uiT("ui.vbide.search.findAll"));
     this.previousButton = this.makeIconButton("arrow-up", uiT("ui.vbide.search.previousMatch"));
@@ -315,6 +318,7 @@ export class SearchWidget {
 
     this.replaceRow = document.createElement("div");
     this.replaceRow.className = "search-widget-row";
+    this.replaceRow.dataset.sf = "@row";
     this.replaceInput = this.makeInput(
       uiT("ui.vbide.search.replacePlaceholder"),
       uiT("ui.vbide.search.replaceAria"),
@@ -352,6 +356,7 @@ export class SearchWidget {
     this.expandButton = document.createElement("button");
     this.expandButton.type = "button";
     this.expandButton.className = "search-widget-expand";
+    this.expandButton.dataset.sf = "@expand";
     this.expandButton.title = uiT("ui.vbide.search.toggleReplace");
     this.expandButton.setAttribute("aria-label", uiT("ui.vbide.search.toggleReplace"));
     this.expandButton.setAttribute("aria-expanded", "false");
@@ -363,14 +368,17 @@ export class SearchWidget {
 
     const rows = document.createElement("div");
     rows.className = "search-widget-rows";
+    rows.dataset.sf = "@rows";
     rows.append(findRow, this.replaceRow, this.scopeBar);
 
     const head = document.createElement("div");
     head.className = "search-widget-head";
+    head.dataset.sf = "@head";
     head.append(this.expandButton, rows);
 
     this.results = document.createElement("div");
     this.results.id = "search-widget-results";
+    this.results.dataset.sf = "@results";
     this.results.setAttribute("role", "list");
     this.results.setAttribute("aria-label", uiT("ui.vbide.search.resultsAria"));
     this.results.hidden = true;
@@ -694,6 +702,7 @@ export class SearchWidget {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "search-toggle";
+    button.dataset.sf = "@toggle";
     button.textContent = text;
     button.title = title;
     button.setAttribute("aria-pressed", "false");
@@ -704,6 +713,7 @@ export class SearchWidget {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "search-widget-icon";
+    button.dataset.sf = "@icon";
     button.title = title;
     button.setAttribute("aria-label", title);
     const glyph = document.createElement("span");
@@ -717,6 +727,7 @@ export class SearchWidget {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "search-widget-run";
+    button.dataset.sf = "@run";
     button.textContent = text;
     return button;
   }

@@ -5,10 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const css = await readFile(path.join(root, 'src/styles.css'), 'utf8');
+const modalsSf = await readFile(path.join(root, 'src/starfall/modals.sf.css'), 'utf8');
 
-function blockFor(selector) {
+function blockFor(selector, source = css) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, 'm'));
+  const match = source.match(new RegExp(`(?:^|\\n)[ \\t]*${escaped}\\s*\\{([^}]*)\\}`, 'm'));
   assert.ok(match, `expected CSS rule for ${selector}`);
   return match[1];
 }
@@ -17,9 +18,8 @@ function blockFor(selector) {
 assert.match(blockFor('[hidden]'), /display\s*:\s*none\s*!important\s*;/);
 
 // 2. Modal cards must use border-box sizing and keep responsive viewport insets.
-const modalCard = blockFor('.modal-card');
-assert.match(modalCard, /box-sizing\s*:\s*border-box\s*;/);
-assert.match(modalCard, /max-width\s*:\s*calc\(100vw - 40px\)\s*;/);
+assert.match(modalsSf, /@template xl-modal-card[\s\S]*box-sizing\s*:\s*border-box\s*;/);
+assert.match(modalsSf, /@template xl-modal-card[\s\S]*max-width\s*:\s*calc\(100vw - 40px\)\s*;/);
 assert.match(blockFor('#close-confirm-card'), /max-width\s*:\s*min\(460px,\s*calc\(100vw - 40px\)\)\s*;/);
 
 // 3. Light theme must define readable tokens for git conflicts and blame ghost text.
@@ -42,19 +42,19 @@ const indexHtml = await readFile(path.join(root, 'index.html'), 'utf8');
 assert.match(indexHtml, /id="bookmarks-summary"[^>]*data-sf="@summary"/, '#bookmarks-summary uses StarfallCSS @summary truncation');
 
 // 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
-assert.match(blockFor('.modal-button:disabled'), /pointer-events\s*:\s*none\s*;/);
+assert.match(blockFor('& .modal-button:disabled', modalsSf), /pointer-events\s*:\s*none\s*;/);
 assert.match(blockFor('.pq-tree-err'), /--xl-badge-bg/);
 assert.match(blockFor('.pq-tree-err.warn'), /color\s*:\s*#ffffff\s*;/);
 assert.match(blockFor('.pq-mini-btn.danger:hover'), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor('.modal-button.danger'), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor('.modal-button.danger:hover'), /--vscode-inputValidation-errorBorder/);
+assert.match(blockFor('& .modal-button.danger', modalsSf), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor('& .modal-button.danger:hover', modalsSf), /--vscode-inputValidation-errorBorder/);
 assert.ok(!css.includes('--vscode-symbolIcon-structForeground'), 'must not rely on undefined structForeground token');
 assert.ok(!css.includes('--vscode-inputValidation-warningBorder'), 'must not rely on undefined warningBorder token');
 
 // 7. Context menus must layer above modals so right-click menus inside #pq-modal are visible.
-const backdropZ = Number(blockFor('.modal-backdrop').match(/z-index\s*:\s*(\d+)/)?.[1] ?? 0);
-const menuZ = Number(blockFor('.menu-dropdown').match(/z-index\s*:\s*(\d+)/)?.[1] ?? 0);
-assert.ok(menuZ > backdropZ, `expected .menu-dropdown z-index (${menuZ}) > .modal-backdrop (${backdropZ})`);
+const backdropZ = Number(modalsSf.match(/@template xl-modal-backdrop[\s\S]*?z-index\s*:\s*(\d+)/)?.[1] ?? 0);
+const menuZ = Number(modalsSf.match(/@template xl-menu-dropdown[\s\S]*?z-index\s*:\s*(\d+)/)?.[1] ?? 0);
+assert.ok(menuZ > backdropZ, `expected xl-menu-dropdown z-index (${menuZ}) > xl-modal-backdrop (${backdropZ})`);
 
 // 8. Sticky preview row-number column must stay opaque over scrolling data cells, and drawer collapse must shrink.
 assert.ok(
