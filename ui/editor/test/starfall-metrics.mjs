@@ -1,0 +1,64 @@
+// Milestone 0 & 1 regression checks and DRY metrics for the StarfallCSS migration (#513).
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { compileStarfall } from "starfallcss";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const sfEntry = path.join(root, "src/starfall/index.sf.css");
+const sfSource = await readFile(sfEntry, "utf8");
+const legacyCss = await readFile(path.join(root, "src/styles.css"), "utf8");
+
+// 1. StarfallCSS entry stylesheet compiles with zero diagnostics.
+const compiled = compileStarfall(sfSource, {
+  file: sfEntry,
+  includeReset: false,
+  includeTheme: true,
+  treeShakeStdlib: true,
+  imports: (specifier, fromFile) => {
+    const baseDir = fromFile ? path.dirname(fromFile) : path.dirname(sfEntry);
+    return readFileSync(path.resolve(baseDir, specifier), "utf8");
+  },
+});
+
+assert.equal(
+  compiled.diagnostics.length,
+  0,
+  `Expected zero StarfallCSS diagnostics, got: ${JSON.stringify(compiled.diagnostics)}`,
+);
+
+// 2. Semantic token bridge binds StarfallCSS theme variables to XLIDE's --vscode-* / --xl-* tokens.
+for (const [sfVar, xlVar] of [
+  ["--sf-color-bg", "--vscode-editor-background"],
+  ["--sf-color-surface", "--vscode-sideBar-background"],
+  ["--sf-color-text", "--vscode-foreground"],
+  ["--sf-color-border", "--vscode-panel-border"],
+  ["--sf-color-primary", "--vscode-button-background"],
+  ["--sf-color-accent", "--vscode-focusBorder"],
+  ["--sf-color-danger", "--vscode-errorForeground"],
+]) {
+  assert.ok(
+    compiled.css.includes(sfVar) && compiled.css.includes(xlVar),
+    `Expected token bridge ${sfVar} -> ${xlVar} in compiled StarfallCSS output`,
+  );
+}
+
+// 3. Built dist/editor.css includes the StarfallCSS cascade layer declaration.
+const builtCss = await readFile(path.join(root, "dist/editor.css"), "utf8");
+assert.ok(
+  builtCss.includes("@layer sf.reset,sf.tokens,sf.templates,sf.slots,sf.variants,sf.utilities,sf.states,sf.overrides")
+    || builtCss.includes("@layer sf.reset, sf.tokens, sf.templates, sf.slots, sf.variants, sf.utilities, sf.states, sf.overrides"),
+  "Built dist/editor.css must declare the 8-tier StarfallCSS @layer stack",
+);
+
+// 4. Report baseline DRY migration metrics so progress is visible across milestones.
+const legacyLines = legacyCss.split(/\r?\n/).length;
+const legacyImportantCount = (legacyCss.match(/!important/g) || []).length;
+console.log(
+  `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), `
+    + `legacy styles.css=${legacyLines} lines (${legacyImportantCount} !important), `
+    + `dist/editor.css=${builtCss.length} bytes`,
+);

@@ -1,0 +1,19 @@
+// Root StarfallCSS stylesheet for XLIDE (#513).
+// Compiled at build time by ui/editor/build.mjs into dist/editor.css (0 KB runtime).
+
+@import "./tokens.sf.css";
+
+// Shared horizontal traits (@use) enforcing XLIDE UI/UX invariants from AGENTS.md.
+@template xl-truncate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+@template xl-focus-ring {
+  &:focus-visible {
+    outline: 1px solid $color.accent;
+    outline-offset: -1px;
+  }
+}

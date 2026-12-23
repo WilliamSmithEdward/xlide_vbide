@@ -1,0 +1,108 @@
+// Headless UI/UX regression probe for the StarfallCSS migration (#513).
+//
+// Audits computed StarfallCSS token resolution, modal inset padding (>= 16px per AGENTS.md),
+// single-line truncation, and zero page errors across Dark, Light, High Contrast Dark,
+// High Contrast Light, and Royal Blue themes.
+//
+// Prints a JSON verdict {pass, checks} on stdout and exits nonzero on failure.
+
+import { runPageProbe } from "./page-probe.mjs";
+
+const DRIVE = `(async () => {
+  const sleep = (ms) => new Promise((settle) => setTimeout(settle, ms));
+  const act = (name, args) => window.xlideUi.act(name, args ?? {});
+  const checks = [];
+  const check = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail ?? null });
+
+  const tabs = () => [...document.querySelectorAll('.tab')];
+  for (let waited = 0; tabs().length < 2 && waited < 20000; waited += 200) await sleep(200);
+
+  // 1. Verify StarfallCSS semantic token bridge resolves to XLIDE's live theme ground across 5 themes.
+  const expectedGrounds = [
+    ['dark', '#1e1e1e'],
+    ['light', '#ffffff'],
+    ['high-contrast-dark', '#000000'],
+    ['high-contrast-light', '#ffffff'],
+    ['royal-blue', '#0b1f3d'],
+  ];
+  for (const [theme, expectedBg] of expectedGrounds) {
+    act('settings', { key: 'theme', value: theme });
+    await sleep(60);
+    const rootStyle = getComputedStyle(document.documentElement);
+    const sfBg = rootStyle.getPropertyValue('--sf-color-bg').trim().toLowerCase();
+    const sfText = rootStyle.getPropertyValue('--sf-color-text').trim();
+    const sfPrimary = rootStyle.getPropertyValue('--sf-color-primary').trim();
+    const sfAccent = rootStyle.getPropertyValue('--sf-color-accent').trim();
+    const ok = sfBg === expectedBg && sfText.length > 0 && sfPrimary.length > 0 && sfAccent.length > 0;
+    check('StarfallCSS tokens match XLIDE ground in theme ' + theme, ok, JSON.stringify({ sfBg, expectedBg, sfText, sfPrimary, sfAccent }));
+  }
+
+  // Restore dark theme for modal and layout checks.
+  act('settings', { key: 'theme', value: 'dark' });
+  await sleep(60);
+
+  // 2. Verify Settings modal card insets and viewport containment.
+  act('settings');
+  await sleep(80);
+  const settingsCard = document.getElementById('settings-card');
+  const settingsTitle = document.querySelector('#settings-head > span');
+  if (settingsCard && settingsTitle) {
+    const cardRect = settingsCard.getBoundingClientRect();
+    const titleRect = settingsTitle.getBoundingClientRect();
+    const leftInset = Math.round(titleRect.left - cardRect.left);
+    const topInset = Math.round(titleRect.top - cardRect.top);
+    check(
+      'Settings modal stays within viewport and insets header cleanly',
+      leftInset >= 12 && topInset >= 10 && cardRect.left >= 0 && cardRect.right <= window.innerWidth + 1,
+      JSON.stringify({ leftInset, topInset, width: Math.round(cardRect.width), vw: window.innerWidth }),
+    );
+  } else {
+    check('Settings modal opens cleanly', false, 'settings card not visible');
+  }
+  act('closeDialogs');
+  await sleep(60);
+
+  // 3. Verify Remove confirmation alertdialog receives >= 16px padding (AGENTS.md invariant).
+  act('expandProject', { project: 'Book1.xlsm', open: true });
+  for (let waited = 0; !document.querySelector('[data-component="Module1"]') && waited < 6000; waited += 100) {
+    await sleep(100);
+  }
+  act('treeMenu', { module: 'Module1' });
+  act('chooseMenuItem', { label: 'Remove' });
+  await sleep(80);
+  const alertCard = document.querySelector('#remove-confirm-backdrop:not([hidden]) .modal-card[role="alertdialog"]');
+  if (alertCard) {
+    const cs = getComputedStyle(alertCard);
+    const padMin = Math.min(
+      parseFloat(cs.paddingTop),
+      parseFloat(cs.paddingRight),
+      parseFloat(cs.paddingBottom),
+      parseFloat(cs.paddingLeft),
+    );
+    check(
+      'Remove alertdialog has >= 16px padding on all sides',
+      padMin >= 16,
+      JSON.stringify({ pt: cs.paddingTop, pr: cs.paddingRight, pb: cs.paddingBottom, pl: cs.paddingLeft }),
+    );
+  } else {
+    check('Remove alertdialog opens cleanly', false, 'alertdialog card not visible');
+  }
+  act('answerRemoveConfirm', { choice: 'Cancel' });
+  await sleep(60);
+
+  // 4. Verify editor tabs and Explorer rows stay single-line (no wrapping).
+  const tabWrap = tabs().some((t) => {
+    const label = t.querySelector('.tab-label');
+    return label && getComputedStyle(label).whiteSpace !== 'nowrap';
+  });
+  check('Editor tab labels keep single-line nowrap', !tabWrap, 'tabs=' + tabs().length);
+
+  // 5. Verify zero uncaught page errors in boot ring.
+  const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
+  const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));
+  check('Zero uncaught page errors', uncaught.length === 0, JSON.stringify(uncaught));
+
+  return { pass: checks.every((c) => c.ok), checks };
+})()`;
+
+await runPageProbe({ drive: DRIVE });

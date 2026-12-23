@@ -71,6 +71,7 @@ import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/context
 import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions.js";
 
 import "./styles.css";
+import "virtual:starfall.css";
 import { EditorBridge, MARKER_OWNER, demoTransport, webView2Transport, type HostCodeAction, type HostCompletionItem, type HostHoverPayload, type HostLocation, type HostRefactorCandidate, type HostRenameAnswer } from "./bridge.js";
 import { showContextMenu } from "./contextmenu.js";
 import { installDevSurface, reportSemanticMisfits } from "./devsurface.js";
