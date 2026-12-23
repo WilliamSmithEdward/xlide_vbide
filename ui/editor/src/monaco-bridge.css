@@ -87,7 +87,7 @@
 }
 
 .xlide-current-line {
-  background: var(--xl-execution-line-bg, rgba(255, 210, 74, 0.16));
+  background: var(--xl-execution-line-bg, rgb(255 210 74 / 16%));
 }
 
 .xlide-current-line-glyph::before {
@@ -109,8 +109,8 @@
 }
 
 .monaco-editor .glyph-margin {
-  background: var(--vscode-editorGutter-background, rgba(128, 128, 128, 0.13));
-  box-shadow: inset -1px 0 0 var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.3));
+  background: var(--vscode-editorGutter-background, rgb(128 128 128 / 13%));
+  box-shadow: inset -1px 0 0 var(--vscode-editorGroup-border, rgb(128 128 128 / 30%));
 }
 
 .monaco-editor .rename-box .rename-input {
@@ -152,11 +152,11 @@
 
 /* Visual scope boundary decoration inside Monaco for Selection and Procedure scopes. */
 .monaco-editor .search-scope-range {
-  background: var(--vscode-editor-findRangeHighlightBackground, rgba(58, 61, 65, 0.4));
+  background: var(--vscode-editor-findRangeHighlightBackground, rgb(58 61 65 / 40%));
 }
 
 .monaco-editor .search-scope-inline {
-  background: var(--vscode-editor-findRangeHighlightBackground, rgba(58, 61, 65, 0.45));
+  background: var(--vscode-editor-findRangeHighlightBackground, rgb(58 61 65 / 45%));
   border-bottom: 1px dashed var(--vscode-focusBorder, #0078d4);
 }
 
