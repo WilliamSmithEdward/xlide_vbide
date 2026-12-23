@@ -777,7 +777,7 @@ internal sealed partial class AddInSession
             try
             {
                 var displayKey = (project ?? string.Empty).ToLowerInvariant();
-                identities ??= [with(StringComparer.Ordinal)];
+                identities ??= new(StringComparer.Ordinal);
 
                 if (!identities.TryGetValue(displayKey, out var projectId))
                 {

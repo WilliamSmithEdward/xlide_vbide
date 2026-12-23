@@ -14,20 +14,11 @@ public class EventHandlerTests
     private static string Text(params string[] lines) => string.Join("\r\n", lines);
 
     /// <summary>The handlers a sheet, a workbook and a class with an Application variable can have, in part.</summary>
-    private static readonly HashSet<string> Handlers =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "Workbook_Activate",
-        "Workbook_Open",
-        "Worksheet_Activate",
-        "Worksheet_Change",
-        "Worksheet_SelectionChange",
-        "Worksheet_TableUpdate",
-        "Class_Initialize",
-        "Class_Terminate",
-        "app_AfterCalculate",
-        "app_WorkbookOpen"
-    ];
+    private static readonly HashSet<string> Handlers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Workbook_Activate", "Workbook_Open", "Worksheet_Activate", "Worksheet_Change", "Worksheet_SelectionChange",
+        "Worksheet_TableUpdate", "Class_Initialize", "Class_Terminate", "app_AfterCalculate", "app_WorkbookOpen"
+    };
 
     [Fact]
     public void TheFirstHandlerGoesAtTheEnd()

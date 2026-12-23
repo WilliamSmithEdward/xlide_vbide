@@ -614,38 +614,13 @@ internal sealed partial class AddInSession
     /// Runtime-only or structural properties that MSForms declares on a control's type library
     /// but that the native VBE Properties window does not show at design time.
     /// </summary>
-    private static readonly HashSet<string> NotDesignControlProperties =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "Name",
-        "Parent",
-        "Object",
-        "Application",
-        "Controls",
-        "Pages",
-        "Tabs",
-        "ActiveControl",
-        "Selected",
-        "InSelection",
-        "LayoutEffect",
-        "BoundValue",
-        "ListIndex",
-        "TopIndex",
-        "SelStart",
-        "SelLength",
-        "SelText",
-        "CurLine",
-        "CurX",
-        "CurTargetX",
-        "List",
-        "Column",
-        "DesignMode",
-        "OldHeight",
-        "OldLeft",
-        "OldTop",
-        "OldWidth",
+    private static readonly HashSet<string> NotDesignControlProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Name", "Parent", "Object", "Application", "Controls", "Pages", "Tabs", "ActiveControl", "Selected",
+        "InSelection", "LayoutEffect", "BoundValue", "ListIndex", "TopIndex", "SelStart", "SelLength", "SelText",
+        "CurLine", "CurX", "CurTargetX", "List", "Column", "DesignMode", "OldHeight", "OldLeft", "OldTop", "OldWidth",
         "Index"
-    ];
+    };
 
     /// <summary>
     /// The panel aimed at a CONTROL: enumerates every browsable, settable design-time property

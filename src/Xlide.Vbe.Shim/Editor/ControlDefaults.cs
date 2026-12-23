@@ -69,54 +69,15 @@ internal sealed class ControlDefaults(PropertyTypes types)
     /// and the rest name things that cannot mean the same twice: a tab order in a form the
     /// document does not describe, a parent, a live value the developer typed at runtime.
     /// </summary>
-    private static readonly HashSet<string> NotWorthPrinting =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "Name",
-        "Left",
-        "Top",
-        "Width",
-        "Height",
-        "Caption",
-        "TabIndex",
-        "TabStop",
-        "Parent",
-        "Object",
-        "Application",
-        "Value",
-        "Text",
-        "Tag",
-        "Index",
-        "OldHeight",
-        "OldLeft",
-        "OldTop",
-        "OldWidth",
-        "Font",
-        "Picture",
-        "MouseIcon",
-        "Controls",
-        "Pages",
-        "Tabs",
-        "ActiveControl",
-        "Selected",
-        "ListIndex",
-        "ListCount",
-        "TopIndex",
-        "CurTargetX",
-        "CurX",
-        "InsideHeight",
-        "InsideWidth",
-        "ScrollHeight",
-        "ScrollWidth",
-        "ScrollLeft",
-        "ScrollTop",
-        "SelLength",
-        "SelStart",
-        "SelText",
-        "LineCount",
-        "TextLength"
-    ];
-    private readonly Dictionary<string, Vocabulary> _byKind = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly HashSet<string> NotWorthPrinting = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Name", "Left", "Top", "Width", "Height", "Caption", "TabIndex", "TabStop", "Parent", "Object", "Application",
+        "Value", "Text", "Tag", "Index", "OldHeight", "OldLeft", "OldTop", "OldWidth", "Font", "Picture", "MouseIcon",
+        "Controls", "Pages", "Tabs", "ActiveControl", "Selected", "ListIndex", "ListCount", "TopIndex", "CurTargetX",
+        "CurX", "InsideHeight", "InsideWidth", "ScrollHeight", "ScrollWidth", "ScrollLeft", "ScrollTop", "SelLength",
+        "SelStart", "SelText", "LineCount", "TextLength"
+    };
+    private readonly Dictionary<string, Vocabulary> _byKind = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// One kind's untouched values, by property name. Empty for a kind with no ProgID of ours -

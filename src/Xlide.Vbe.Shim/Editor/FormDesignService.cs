@@ -842,23 +842,11 @@ internal static partial class FormDesignService
     /// rides its own face. The packed fields name many properties with one bit and cannot say
     /// which, so their members keep the comparison they have.
     /// </summary>
-    private static readonly HashSet<string> NotFromTheSavedMask =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "BackColor",
-        "ForeColor",
-        "Picture",
-        "MouseIcon",
-        "VariousPropertyBits",
-        "BooleanProperties",
-        "FontName",
-        "FontHeight",
-        "FontWeight",
-        "FontEffects",
-        "FontCharSet",
-        "FontPitchAndFamily",
-        "ParagraphAlign"
-    ];
+    private static readonly HashSet<string> NotFromTheSavedMask = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "BackColor", "ForeColor", "Picture", "MouseIcon", "VariousPropertyBits", "BooleanProperties", "FontName",
+        "FontHeight", "FontWeight", "FontEffects", "FontCharSet", "FontPitchAndFamily", "ParagraphAlign"
+    };
 
     /// <summary>
     /// One property the saved file says is not the format's default, printed only if it also

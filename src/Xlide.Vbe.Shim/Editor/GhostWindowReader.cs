@@ -270,7 +270,7 @@ internal abstract class GhostWindowReader : IDisposable
             // not descend at all, because those child lists also go empty after an expand and a
             // collapse; it works the nesting out from the list's own chain of rows.
             var poisoned = 0;
-            HashSet<string> visited = [with(StringComparer.Ordinal)];
+            HashSet<string> visited = new(StringComparer.Ordinal);
             Visit(root.Target, 0, 0);
 
             void Visit(IUIAutomationElement parent, int listDepth, int treeDepth)

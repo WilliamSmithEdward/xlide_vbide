@@ -14,26 +14,18 @@ internal static class ReferenceTypeLibraryModels
 {
     private const int MaxCachedLibraries = 32;
     private static readonly Lock CacheGate = new();
-    private static readonly Dictionary<string, EngineReferenceLibrary?> Cache =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
-    private static readonly HashSet<string> ModelledGuids =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
+    private static readonly Dictionary<string, EngineReferenceLibrary?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> ModelledGuids = new(StringComparer.OrdinalIgnoreCase)
+    {
         "{00020813-0000-0000-C000-000000000046}", // Excel
         "{00020905-0000-0000-C000-000000000046}", // Word
         "{91493440-5A91-11CF-8700-00AA0060263B}", // PowerPoint
         "{4AFFC9A0-5F99-101B-AF4E-00AA003F0F07}" // Access
-    ];
-    private static readonly HashSet<string> BuiltInNames =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "VBA",
-        "stdole",
-        "Office",
-        "MSForms"
-    ];
+    };
+    private static readonly HashSet<string> BuiltInNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "VBA", "stdole", "Office", "MSForms"
+    };
 
     public static EngineReferenceLibrary[] For(ProjectReference[] references)
     {

@@ -44,13 +44,12 @@ namespace Xlide.Vbe.Shim.AddIn;
 internal sealed partial class AddInSession
 {
     /// <summary>The attribute findings of every project, replaced per project on each pass.</summary>
-    private readonly Dictionary<string, List<Finding>> _attributeFindings = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, List<Finding>> _attributeFindings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The drift items behind those findings, by project and module, for the fixes and the api.</summary>
-    private readonly Dictionary<string, IReadOnlyList<DriftItem>> _attributeDrift =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private readonly Dictionary<string, IReadOnlyList<DriftItem>> _attributeDrift = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// Per project, each module's kind and whether its code carries '@PredeclaredId, from the last
@@ -60,7 +59,7 @@ internal sealed partial class AddInSession
     private readonly Dictionary<string, Dictionary<string, (
         string Kind,
         bool AnnotatedPredeclared
-    )>> _annotationShapes = [with(StringComparer.OrdinalIgnoreCase)];
+    )>> _annotationShapes = new(StringComparer.OrdinalIgnoreCase);
     private const int StandardModuleType = 1;
     private const int ClassModuleType = 2;
     private const int UserFormModuleType = 3;
@@ -362,10 +361,9 @@ internal sealed partial class AddInSession
     private void RefreshAttributeFindingsForSeverityOverrides()
     {
         var changed = false;
-        Dictionary<string, List<(string Module, IReadOnlyList<DriftItem> Drift)>> byProject =
-        [
-            with(StringComparer.OrdinalIgnoreCase)
-        ];
+        Dictionary<string, List<(string Module, IReadOnlyList<DriftItem> Drift)>> byProject = new(
+            StringComparer.OrdinalIgnoreCase
+        );
 
         lock (_attributeDrift)
         {
@@ -1286,7 +1284,7 @@ internal sealed partial class AddInSession
                     if (breakpoints.Length > 0)
                     {
                         var key = WrittenKey(module, display);
-                        _breakpoints[key] = new BreakpointRecord(module, display, [with(breakpoints)]);
+                        _breakpoints[key] = new BreakpointRecord(module, display, [.. breakpoints]);
                     }
 
                     if (wasShown)
@@ -1372,7 +1370,7 @@ internal sealed partial class AddInSession
                 if (breakpoints.Length > 0)
                 {
                     var key = WrittenKey(module, display);
-                    _breakpoints[key] = new BreakpointRecord(module, display, [with(breakpoints)]);
+                    _breakpoints[key] = new BreakpointRecord(module, display, [.. breakpoints]);
                 }
 
                 if (wasShown)

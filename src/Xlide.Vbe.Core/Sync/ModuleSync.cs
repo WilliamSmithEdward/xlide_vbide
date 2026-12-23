@@ -210,13 +210,11 @@ public static class ModuleSync
     /// Excel's document class ids: Worksheet, Chart and Workbook. A .cls whose VB_Base names one of
     /// these is a sheet or the workbook, not a class the developer can new up.
     /// </summary>
-    private static readonly HashSet<string> DocumentClassIds =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "{00020819-0000-0000-C000-000000000046}",
-        "{00020820-0000-0000-C000-000000000046}",
+    private static readonly HashSet<string> DocumentClassIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "{00020819-0000-0000-C000-000000000046}", "{00020820-0000-0000-C000-000000000046}",
         "{00020821-0000-0000-C000-000000000046}"
-    ];
+    };
 
     /// <summary>
     /// What a sheet module is called in the Excel versions a developer is likely to meet. The name

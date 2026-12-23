@@ -22,14 +22,10 @@ internal static class FormMarkupVocabulary
     /// <summary>The containers, which the completions filter by: a Page belongs to a MultiPage,
     /// a control belongs to anything that holds one. The parser is the authority on this and
     /// refuses the rest; this is the same rule said early, as a suggestion.</summary>
-    private static readonly HashSet<string> Containers =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "Frame",
-        "MultiPage",
-        "Page",
-        "TabStrip"
-    ];
+    private static readonly HashSet<string> Containers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Frame", "MultiPage", "Page", "TabStrip"
+    };
 
     /// <summary>
     /// What each kind IS, in a line - the sentence a hover leads with (the owner, 2026-08-16:
@@ -310,37 +306,11 @@ internal static class FormMarkupVocabulary
 
     /// <summary>What a Form line never carries: the header's own clauses, and the members that
     /// name live state rather than design.</summary>
-    private static readonly HashSet<string> NotAFormLine =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "Name",
-        "Caption",
-        "Left",
-        "Top",
-        "Width",
-        "Height",
-        "Parent",
-        "Object",
-        "Application",
-        "Controls",
-        "ActiveControl",
-        "Font",
-        "Picture",
-        "MouseIcon",
-        "Value",
-        "Tag",
-        "InsideHeight",
-        "InsideWidth",
-        "OldHeight",
-        "OldLeft",
-        "OldTop",
-        "OldWidth",
-        "CurTargetX",
-        "CurX",
-        "Selected",
-        "DesignMode",
-        "CanPaste",
-        "CanRedo",
+    private static readonly HashSet<string> NotAFormLine = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Name", "Caption", "Left", "Top", "Width", "Height", "Parent", "Object", "Application", "Controls",
+        "ActiveControl", "Font", "Picture", "MouseIcon", "Value", "Tag", "InsideHeight", "InsideWidth", "OldHeight",
+        "OldLeft", "OldTop", "OldWidth", "CurTargetX", "CurX", "Selected", "DesignMode", "CanPaste", "CanRedo",
         "CanUndo"
-    ];
+    };
 }

@@ -20,7 +20,7 @@ namespace Xlide.Vbe.Shim.AddIn;
 internal sealed partial class AddInSession
 {
     /// <summary>Folder by project identity and module name, as last read. Null is "none", kept so a read is not repeated.</summary>
-    private readonly Dictionary<string, string?> _folders = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string?> _folders = new(StringComparer.OrdinalIgnoreCase);
 
     private static string FolderKey(string projectId, string module) => $"{projectId}\0{module}";
 

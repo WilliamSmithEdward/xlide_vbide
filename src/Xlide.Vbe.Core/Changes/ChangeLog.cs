@@ -124,7 +124,7 @@ public sealed class ChangeLog
     public const long LargestHeldBytes = 64L * 1024 * 1024;
     private readonly List<ChangeRound> _rounds = [];
     private readonly List<ChangeEntry> _open = [];
-    private readonly Dictionary<string, string> _texts = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
     private long _held;
     private long _supersededBytes;
     private int _agedThrough;

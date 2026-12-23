@@ -106,7 +106,7 @@ internal sealed partial class AddInSession : IDisposable
     /// workbooks' Module1 both live (decision 12), a name-keyed baseline would diff one module
     /// against the other's text and write the resulting merge over real code.
     /// </summary>
-    private readonly Dictionary<string, string> _writtenModules = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, string> _writtenModules = new(StringComparer.Ordinal);
 
     /// <summary>The written-baseline key: a module of one workbook, by lowercased display name.</summary>
     private static string WrittenKey(string component, string? projectDisplay) =>
@@ -120,7 +120,7 @@ internal sealed partial class AddInSession : IDisposable
     /// the second is the same sentence and the tenth is in the way of the work. Cleared when the
     /// module writes, so the next real problem is announced.
     /// </summary>
-    private readonly Dictionary<string, string> _saidAboutWrite = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, string> _saidAboutWrite = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The last thing said about a module losing a character to the host's code page.
@@ -130,7 +130,7 @@ internal sealed partial class AddInSession : IDisposable
     /// holding the original, so every later write-back finds the same loss. Saying it again each
     /// time would be exactly the repetition the other record exists to prevent.
     /// </summary>
-    private readonly Dictionary<string, string> _saidAboutConversion = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, string> _saidAboutConversion = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Identity of the project whose module the surface is showing, or null when it could not

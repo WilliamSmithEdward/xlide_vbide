@@ -28,7 +28,7 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
         public required string Path;
         public required ComHandle<ITypeLib> Library;
         public List<LoadedType>? Types;
-        public readonly Dictionary<string, IReadOnlyList<MemberRow>> Members = [with(StringComparer.OrdinalIgnoreCase)];
+        public readonly Dictionary<string, IReadOnlyList<MemberRow>> Members = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly List<LoadedLibrary> _libraries = [];

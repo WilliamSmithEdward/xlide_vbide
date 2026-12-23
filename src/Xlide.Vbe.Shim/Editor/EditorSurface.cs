@@ -74,7 +74,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// the page, one mirror per key here - two workbooks' Module1 are two documents (decision
     /// 12), where a name-keyed table would have merged them.
     /// </summary>
-    private readonly Dictionary<string, OpenDoc> _docs = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, OpenDoc> _docs = new(StringComparer.Ordinal);
 
     /// <summary>The active document's key - the module the native active pane shows.</summary>
     private string? _activeKey;

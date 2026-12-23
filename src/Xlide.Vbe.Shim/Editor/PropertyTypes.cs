@@ -77,13 +77,13 @@ internal sealed unsafe class PropertyTypes
         new Dictionary<string, Described>(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, IReadOnlyDictionary<string, Described>> _byClass =
-        [with(StringComparer.OrdinalIgnoreCase)];
+        new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, IReadOnlyDictionary<string, Shape>> _shapesByClass =
-        [with(StringComparer.OrdinalIgnoreCase)];
+        new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, IReadOnlyList<string>> _namesByClass =
-        [with(StringComparer.OrdinalIgnoreCase)];
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The shapes of one object's properties, by property name. Empty when the object has no type

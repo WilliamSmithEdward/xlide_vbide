@@ -31,10 +31,9 @@ internal sealed partial class AddInSession
     );
 
     /// <summary>The latest outcome per (file, test), kept across runs so the pane remembers.</summary>
-    private readonly Dictionary<string, TestRunService.TestResult> _testOutcomes =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private readonly Dictionary<string, TestRunService.TestResult> _testOutcomes = new(
+        StringComparer.OrdinalIgnoreCase
+    );
     private bool _testsRunning;
     private string? _testsCurrent;
     private string? _testsCurrentProject;
@@ -64,7 +63,7 @@ internal sealed partial class AddInSession
     /// pane paints is decided by <see cref="Shown"/> instead - see the three symptoms written
     /// there for why this must not be the place a file is left out.
     /// </summary>
-    private readonly Dictionary<string, TestFile> _testsSeen = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, TestFile> _testsSeen = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The key an outcome is filed under: the file's identity, then the test's.</summary>
     private static string TestKey(string projectId, string id) => $"{projectId}\0{id}";
@@ -548,7 +547,7 @@ internal sealed partial class AddInSession
     private string _lastProjectSet = string.Empty;
 
     /// <summary>Each project's module names as last seen, so only a changed SET republishes.</summary>
-    private readonly Dictionary<string, string> _moduleShapes = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _moduleShapes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The analysis pass has counted the open projects. A workbook opening or closing in the

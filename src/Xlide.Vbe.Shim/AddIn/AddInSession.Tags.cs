@@ -24,10 +24,10 @@ internal sealed partial class AddInSession
     {
         public string DisplayName { get; set; } = displayName;
         public string? ProjectName { get; set; } = projectName;
-        public Dictionary<string, IReadOnlyList<CodeTag>> Modules { get; } = [with(StringComparer.OrdinalIgnoreCase)];
+        public Dictionary<string, IReadOnlyList<CodeTag>> Modules { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    private readonly Dictionary<string, ProjectTagCache> _tagsSeen = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, ProjectTagCache> _tagsSeen = new(StringComparer.OrdinalIgnoreCase);
     private bool _tagsWalked;
     private string? _lastTagsFingerprint;
 

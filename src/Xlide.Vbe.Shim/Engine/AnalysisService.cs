@@ -341,10 +341,9 @@ internal sealed partial class AnalysisService : IAsyncDisposable
     /// once, so the value is every home it has, and resolution prefers the shown project.
     /// Swapped wholesale per pass - readers snapshot the reference.
     /// </summary>
-    private Dictionary<string, List<(string ProjectId, string ModuleType)>> _moduleHomes =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private Dictionary<string, List<(string ProjectId, string ModuleType)>> _moduleHomes = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// Identity of the project whose module the surface is showing, kept by the session. The

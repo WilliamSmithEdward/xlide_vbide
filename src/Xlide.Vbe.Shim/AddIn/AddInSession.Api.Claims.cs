@@ -145,7 +145,7 @@ internal sealed partial class AddInSession
     /// as long as it stands. Without this the guard would helpfully cancel the very dialog
     /// the request existed to open.
     /// </summary>
-    private readonly HashSet<string> _dialogsToKeep = [with(StringComparer.Ordinal)];
+    private readonly HashSet<string> _dialogsToKeep = new(StringComparer.Ordinal);
 
     /// <summary>
     /// When a request last asked to keep what it opens, by the tick count.

@@ -63,30 +63,28 @@ public sealed class SavedModules
     /// is the cheap version of the same warning.
     /// </summary>
     private const int MaxCachedFiles = 32;
-    private static readonly Dictionary<string, (DateTime Stamp, SavedModules Modules)> Cache =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private static readonly Dictionary<string, (DateTime Stamp, SavedModules Modules)> Cache = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>Shared gate guarding Doubted and Asserted so doubt and assertion transitions stay atomic.</summary>
     private static readonly object StateLock = new();
 
     /// <summary>Per document, the module names the saved file can no longer be trusted about,
     /// along with the document's write time when the doubt was recorded.</summary>
-    private static readonly Dictionary<string, Dictionary<string, DateTime>> Doubted =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private static readonly Dictionary<string, Dictionary<string, DateTime>> Doubted = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>Module name to the attribute lines its saved stream carries.</summary>
-    private readonly Dictionary<string, string[]> attributes = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string[]> attributes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Module name to its raw compressed stream bytes and source offset from the single
     /// package walk, so <see cref="AttributesOf"/> never re-opens the ZIP or CFB per module.</summary>
-    private readonly Dictionary<string, (byte[] Raw, int Offset)> streams = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, (byte[] Raw, int Offset)> streams = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The whole attribute set of a module, read once per save and only when asked for.</summary>
-    private readonly Dictionary<string, AttributeSet?> full = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, AttributeSet?> full = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Per document, the attribute sets this product itself wrote into modules since the document
@@ -97,7 +95,7 @@ public sealed class SavedModules
     private static readonly Dictionary<string, Dictionary<string, (
         DateTime Stamp,
         AttributeSet Attributes
-    )>> Asserted = [with(StringComparer.OrdinalIgnoreCase)];
+    )>> Asserted = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The whole of a module stream may be decompressed for its member attributes.</summary>
     private const int MostModuleBytes = 16 * 1024 * 1024;
@@ -149,7 +147,7 @@ public sealed class SavedModules
                     Doubted.Remove(oldest);
                 }
 
-                names = [with(StringComparer.OrdinalIgnoreCase)];
+                names = new(StringComparer.OrdinalIgnoreCase);
                 Doubted[documentPath] = names;
             }
 
@@ -319,7 +317,7 @@ public sealed class SavedModules
                     Asserted.Remove(oldest);
                 }
 
-                byModule = [with(StringComparer.OrdinalIgnoreCase)];
+                byModule = new(StringComparer.OrdinalIgnoreCase);
                 Asserted[documentPath] = byModule;
             }
 

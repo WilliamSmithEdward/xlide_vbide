@@ -1043,7 +1043,7 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.EditorFontFamily,
                     SystemFonts.InstalledMonospace(),
                     settings.ToolbarPinnedCommands?.ToArray() ?? [],
-                    settings.EditorKeybindings ?? [with(StringComparer.Ordinal)],
+                    settings.EditorKeybindings ?? new(StringComparer.Ordinal),
                     settings.IndentGuideStyle,
                     settings.ExplorerHideProblemBadges,
                     settings.ExplorerPinPersonalToBottom,
@@ -1052,7 +1052,7 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.SmartEnterOmitNextVariable,
                     settings.SmartEnterAutoOnErrorGoto0,
                     settings.AutoAlignAsKeywords,
-                    settings.CustomThemes ?? [with(StringComparer.Ordinal)]
+                    settings.CustomThemes ?? new(StringComparer.Ordinal)
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )
@@ -1311,7 +1311,7 @@ internal sealed partial class EditorSurface : IDisposable
     private SurfaceFinding[]? _lastFindings;
 
     /// <summary>The squiggles each document was last given, for the same reason.</summary>
-    private readonly Dictionary<string, EditorMarker[]> _lastMarkers = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, EditorMarker[]> _lastMarkers = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Scrolls a one-based line into view. Not held: where the developer wanted to be some seconds
@@ -1514,7 +1514,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// 1,490 KB of identical findings across the bridge for the page to parse and rebuild
     /// 36,005 nodes from, at 182ms of layout a time (measured 2026-08-21).
     /// </summary>
-    private readonly Dictionary<string, string> _sentByKind = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, string> _sentByKind = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Sends a state message unless the page already has exactly this one. Only for messages

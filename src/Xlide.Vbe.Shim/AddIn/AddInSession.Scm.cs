@@ -98,7 +98,7 @@ internal sealed partial class AddInSession
     /// time of the last commit made here, which is the boundary the suggested commit message
     /// reads the change log from. Keyed by project identity, pruned with the workbook.
     /// </summary>
-    private readonly Dictionary<string, ScmProjectState> _scm = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, ScmProjectState> _scm = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>How often the folder or the repository moved on. Only ever compared by the pane.</summary>
     private int _scmStamp;
@@ -480,7 +480,7 @@ internal sealed partial class AddInSession
                 [],
                 [],
                 [],
-                [with(StringComparer.Ordinal)],
+                new(StringComparer.Ordinal),
                 null,
                 null,
                 null,

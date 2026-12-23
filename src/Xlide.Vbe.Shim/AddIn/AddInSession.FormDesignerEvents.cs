@@ -139,7 +139,7 @@ internal sealed partial class AddInSession
     /// product's funnel can be noticed. Keyed by project id and module name so two open
     /// workbooks carrying a form of the same name do not overwrite each other's fingerprint.
     /// </summary>
-    private readonly Dictionary<string, string> _designerFingerprints = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _designerFingerprints = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>When the liveness check last ran, and the shortest gap between two of them.</summary>
     private long _lastDesignerCheck;

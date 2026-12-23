@@ -53,7 +53,7 @@ internal sealed partial class AddInSession
         + "recorded: references, project properties, or form designs.";
 
     /// <summary>One log per project, opened when a project is first written to.</summary>
-    private readonly Dictionary<string, ChangeLog> _changeLogs = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, ChangeLog> _changeLogs = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Who the write in flight belongs to, or null for the developer at the keyboard.

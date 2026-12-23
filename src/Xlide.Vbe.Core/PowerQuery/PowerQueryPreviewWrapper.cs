@@ -27,42 +27,12 @@ public static class PowerQueryPreviewWrapper
     public const int MaxMaxColumns = 200;
     public const int ChunkChars = 28000;
     public const int MaxDrillIndex = 100_000;
-    private static readonly HashSet<string> Keywords =
-    [
-        with(StringComparer.Ordinal),
-        "and",
-        "as",
-        "each",
-        "else",
-        "error",
-        "false",
-        "if",
-        "in",
-        "is",
-        "let",
-        "meta",
-        "not",
-        "null",
-        "or",
-        "otherwise",
-        "section",
-        "shared",
-        "then",
-        "true",
-        "try",
-        "type",
-        "#binary",
-        "#date",
-        "#datetime",
-        "#datetimezone",
-        "#duration",
-        "#infinity",
-        "#nan",
-        "#sections",
-        "#shared",
-        "#table",
-        "#time"
-    ];
+    private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
+    {
+        "and", "as", "each", "else", "error", "false", "if", "in", "is", "let", "meta", "not", "null", "or",
+        "otherwise", "section", "shared", "then", "true", "try", "type", "#binary", "#date", "#datetime",
+        "#datetimezone", "#duration", "#infinity", "#nan", "#sections", "#shared", "#table", "#time"
+    };
 
     private enum TokKind
     {

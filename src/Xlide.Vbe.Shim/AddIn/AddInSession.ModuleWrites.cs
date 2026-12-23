@@ -1106,7 +1106,7 @@ internal sealed partial class AddInSession
     /// against the other: the dot drew on the wrong module and a run that should have stopped did
     /// not. Fifth defect of that shape in this codebase (2026-08-07), and the last of the ones
     /// that were known.
-    private readonly Dictionary<string, BreakpointRecord> _breakpoints = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, BreakpointRecord> _breakpoints = new(StringComparer.Ordinal);
 
     /// <summary>
     /// One module's breakpoints, with the names AS SPELLED beside them.

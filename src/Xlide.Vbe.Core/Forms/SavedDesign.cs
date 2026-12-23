@@ -39,14 +39,13 @@ public sealed class SavedDesign
     /// classes running in parallel were enough to make one read go the long way round.
     /// </summary>
     private const int MaxCachedFiles = 32;
-    private static readonly Dictionary<string, (DateTime Stamp, SavedDesign Design)> Cache =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private static readonly Dictionary<string, (DateTime Stamp, SavedDesign Design)> Cache = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>Form name to control path (`Options.PickGround`) to the properties its masks
     /// name. A control absent from the map has nothing recorded, which is a real answer.</summary>
-    private readonly Dictionary<string, Dictionary<string, string[]>> forms = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, Dictionary<string, string[]>> forms = new(StringComparer.OrdinalIgnoreCase);
 
     private SavedDesign() { }
 
@@ -734,41 +733,13 @@ public sealed class SavedDesign
     /// <summary>The names a developer never sets: bookkeeping, the MUST-be-1 bits, the fields
     /// carrying a container's own children, and TabIndex - which is set on every control but the
     /// first, so it distinguishes nothing, and already rides its own row.</summary>
-    private static readonly HashSet<string> Structural =
-    [
-        with(StringComparer.Ordinal),
-        "Size",
-        "NewVersion",
-        "Reserved",
-        "DrawBuffer",
-        "NextAvailableID",
-        "ShapeCookie",
-        "GroupCnt",
-        "LogicalSize",
-        "DisplayedSize",
-        "ScrollPosition",
-        "ObjectStreamSize",
-        "ID",
-        "ClsidCacheIndex",
-        "BitFlags",
-        "Position",
-        "GroupID",
-        "Name",
-        "DisplayStyle",
-        "cColumnInfo",
-        "TabsAllocated",
-        "TabData",
-        "Items",
-        "Names",
-        "Tags",
-        "TipStrings",
-        "Accelerators",
-        "ListIndex",
-        "PrevEnabled",
-        "NextEnabled",
-        "RuntimeLicKey",
-        "TabIndex"
-    ];
+    private static readonly HashSet<string> Structural = new(StringComparer.Ordinal)
+    {
+        "Size", "NewVersion", "Reserved", "DrawBuffer", "NextAvailableID", "ShapeCookie", "GroupCnt", "LogicalSize",
+        "DisplayedSize", "ScrollPosition", "ObjectStreamSize", "ID", "ClsidCacheIndex", "BitFlags", "Position",
+        "GroupID", "Name", "DisplayStyle", "cColumnInfo", "TabsAllocated", "TabData", "Items", "Names", "Tags",
+        "TipStrings", "Accelerators", "ListIndex", "PrevEnabled", "NextEnabled", "RuntimeLicKey", "TabIndex"
+    };
     private static readonly (int, string)[] FormBits =
     [
         (1, "BackColor"),

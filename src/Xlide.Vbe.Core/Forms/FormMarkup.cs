@@ -49,14 +49,10 @@ public static class FormMarkup
     /// The kinds a MultiPage's children must be, and the kinds that may hold children at all.
     /// Case-insensitive membership, because the dialect is VBA's.
     /// </summary>
-    private static readonly HashSet<string> Containers =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "Frame",
-        "MultiPage",
-        "Page",
-        "TabStrip"
-    ];
+    private static readonly HashSet<string> Containers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Frame", "MultiPage", "Page", "TabStrip"
+    };
 
     // ------------------------------------------------------------------ printing
 
@@ -649,26 +645,11 @@ public static class FormMarkup
 
     /// <summary>The toolbox spellings the dialect commits to - the same set the printer
     /// writes and an apply resolves without a ProgId line.</summary>
-    private static readonly HashSet<string> ToolboxTypes =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "Label",
-        "TextBox",
-        "ComboBox",
-        "ListBox",
-        "CheckBox",
-        "OptionButton",
-        "ToggleButton",
-        "Frame",
-        "CommandButton",
-        "TabStrip",
-        "MultiPage",
-        "Page",
-        "Tab",
-        "ScrollBar",
-        "SpinButton",
-        "Image"
-    ];
+    private static readonly HashSet<string> ToolboxTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Label", "TextBox", "ComboBox", "ListBox", "CheckBox", "OptionButton", "ToggleButton", "Frame", "CommandButton",
+        "TabStrip", "MultiPage", "Page", "Tab", "ScrollBar", "SpinButton", "Image"
+    };
 
     /// <summary>
     /// Reads a whole document, or refuses it with the line that is wrong. Nothing partial: an

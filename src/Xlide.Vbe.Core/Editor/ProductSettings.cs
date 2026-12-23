@@ -964,7 +964,7 @@ public sealed record ProductSettings
 
             if (pair.Value.Tokens is { Count: > 0 })
             {
-                tokens = [with(StringComparer.Ordinal)];
+                tokens = new(StringComparer.Ordinal);
 
                 foreach (var t in pair.Value.Tokens)
                 {
@@ -998,7 +998,7 @@ public sealed record ProductSettings
 
             if (pair.Value.Colors is { Count: > 0 })
             {
-                colors = [with(StringComparer.Ordinal)];
+                colors = new(StringComparer.Ordinal);
 
                 foreach (var c in pair.Value.Colors)
                 {

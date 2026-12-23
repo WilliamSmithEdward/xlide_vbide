@@ -798,7 +798,7 @@ internal sealed partial class EditorSurface : IDisposable
                             && keybindingsValue.ValueKind == JsonValueKind.Object
                         )
                         {
-                            editorKeybindings = [with(StringComparer.Ordinal)];
+                            editorKeybindings = new(StringComparer.Ordinal);
 
                             foreach (var prop in keybindingsValue.EnumerateObject())
                             {

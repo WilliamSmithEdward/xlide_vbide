@@ -994,7 +994,7 @@ internal sealed partial class AddInSession
 
         if (drillSteps is { Length: > 0 })
         {
-            coreDrill = [with(drillSteps.Length)];
+            coreDrill = new(drillSteps.Length);
 
             foreach (var d in drillSteps)
             {

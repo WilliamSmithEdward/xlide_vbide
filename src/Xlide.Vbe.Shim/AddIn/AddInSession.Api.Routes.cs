@@ -2667,7 +2667,7 @@ internal sealed partial class AddInSession
     /// works is watching for a short while AFTER each request, on a pool thread, and owning
     /// only what appears in that window.
     /// </summary>
-    private readonly HashSet<string> _dialogsWeRaised = [with(StringComparer.Ordinal)];
+    private readonly HashSet<string> _dialogsWeRaised = new(StringComparer.Ordinal);
     private readonly Lock _dialogGate = new();
 
     /// <summary>How long after a request a dialog may appear and still be counted as its doing.</summary>

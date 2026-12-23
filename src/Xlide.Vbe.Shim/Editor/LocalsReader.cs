@@ -160,7 +160,7 @@ internal sealed class LocalsReader : GhostWindowReader
         public string Structure = string.Empty;
 
         /// <summary>The identities of the rows read so far, so a recovery stops where it meets one.</summary>
-        public HashSet<string> Seen = [with(StringComparer.Ordinal)];
+        public HashSet<string> Seen = new(StringComparer.Ordinal);
 
         /// <summary>
         /// The rows that enclose the last row read, outermost first, each with its place among

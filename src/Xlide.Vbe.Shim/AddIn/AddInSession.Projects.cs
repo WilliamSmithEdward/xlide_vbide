@@ -954,7 +954,7 @@ internal sealed partial class AddInSession
     /// module. This is what lets an edit undone back to the saved text drop its dot: the host
     /// flag never un-dirties, but the text can be compared.
     /// </summary>
-    private readonly Dictionary<string, string> _savedBaselines = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, string> _savedBaselines = new(StringComparer.Ordinal);
 
     private static string BaselineKey(string display, string module) => (display + "\0" + module).ToLowerInvariant();
 
@@ -1056,7 +1056,7 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>AutoSave answers per document display name, with when each was read.</summary>
-    private readonly Dictionary<string, (bool On, long At)> _autoSaveRead = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, (bool On, long At)> _autoSaveRead = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether a document has AutoSave on, read through the trust-free application route and
@@ -1111,10 +1111,9 @@ internal sealed partial class AddInSession
     }
 
     private const long WorkbookSavedCacheTtlMilliseconds = 500;
-    private readonly Dictionary<string, (bool? Saved, long At)> _workbookSavedCache =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private readonly Dictionary<string, (bool? Saved, long At)> _workbookSavedCache = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     private void InvalidateWorkbookSavedCache(string? display = null)
     {

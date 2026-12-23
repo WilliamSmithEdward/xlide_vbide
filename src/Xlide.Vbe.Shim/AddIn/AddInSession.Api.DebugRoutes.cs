@@ -1591,7 +1591,7 @@ internal sealed partial class AddInSession
                             settings.EditorFontFamily,
                             Interop.SystemFonts.InstalledMonospace(),
                             settings.ToolbarPinnedCommands?.ToArray() ?? [],
-                            settings.EditorKeybindings ?? [with(StringComparer.Ordinal)],
+                            settings.EditorKeybindings ?? new(StringComparer.Ordinal),
                             settings.IndentGuideStyle,
                             settings.ExplorerHideProblemBadges,
                             settings.ExplorerPinPersonalToBottom,
@@ -1600,7 +1600,7 @@ internal sealed partial class AddInSession
                             settings.SmartEnterOmitNextVariable,
                             settings.SmartEnterAutoOnErrorGoto0,
                             settings.AutoAlignAsKeywords,
-                            settings.CustomThemes ?? [with(StringComparer.Ordinal)]
+                            settings.CustomThemes ?? new(StringComparer.Ordinal)
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

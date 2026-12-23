@@ -47,29 +47,12 @@ internal sealed partial class AddInSession
 
     private readonly record struct HostCrossingResult<T>(bool Ok, T? Value, string? Refusal);
 
-    private static readonly HashSet<string> KnownWriteBodyKeys =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        "name",
-        "newName",
-        "formula",
-        "description",
-        "deleteConnection",
-        "rewriteReferences",
-        "relatedUpdates",
-        "target",
-        "sheet",
-        "cell",
-        "tableName",
-        "step",
-        "maxRows",
-        "maxColumns",
-        "mode",
-        "drillPath",
-        "fastCombine",
-        "queries",
-        "graph"
-    ];
+    private static readonly HashSet<string> KnownWriteBodyKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "name", "newName", "formula", "description", "deleteConnection", "rewriteReferences", "relatedUpdates",
+        "target", "sheet", "cell", "tableName", "step", "maxRows", "maxColumns", "mode", "drillPath", "fastCombine",
+        "queries", "graph"
+    };
 
     private static bool IsPowerQueryFace(string? face) => string.Equals(face, PowerQueryFace, StringComparison.Ordinal);
 

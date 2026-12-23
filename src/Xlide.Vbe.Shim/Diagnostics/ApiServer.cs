@@ -386,10 +386,9 @@ internal sealed class ApiServer : IDisposable
      * actually spends its seconds in.
      */
     private const int MaxTrackedRoutes = 128;
-    private static readonly Dictionary<string, (long Count, long TotalMs, long MaxMs)> Durations =
-    [
-        with(StringComparer.Ordinal)
-    ];
+    private static readonly Dictionary<string, (long Count, long TotalMs, long MaxMs)> Durations = new(
+        StringComparer.Ordinal
+    );
 
     private static void RecordDuration(string route, long elapsedMs)
     {

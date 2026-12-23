@@ -30,7 +30,7 @@ internal static unsafe partial class InstalledFonts
     /// <summary>Where the callback puts what it finds: an UnmanagedCallersOnly method captures
     /// nothing, so the collection is static and the lock below is what keeps it one walk at a
     /// time.</summary>
-    private static readonly SortedSet<string> Found = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly SortedSet<string> Found = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The installed families, sorted the way a list is read. Cached: the walk costs a few

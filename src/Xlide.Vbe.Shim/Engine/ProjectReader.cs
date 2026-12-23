@@ -464,10 +464,7 @@ internal static class ProjectReader
     /// instead, where every component is already walked on every pass, and every route in is
     /// covered by one rule rather than by remembering to call one thing from each of them.
     /// </summary>
-    private static readonly Dictionary<string, HashSet<string>> ClassesLastPass =
-    [
-        with(StringComparer.OrdinalIgnoreCase)
-    ];
+    private static readonly Dictionary<string, HashSet<string>> ClassesLastPass = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Notes the class modules this pass found, and doubts the ones that were not here before.
@@ -1049,7 +1046,7 @@ internal static class ProjectReader
     /// A sheet does not change kind, a renamed module is a new name, and the classification walks
     /// over a hundred property names, so it is done once rather than on every analysis pass.
     /// </summary>
-    private static readonly Dictionary<string, string?> DocumentTypes = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly Dictionary<string, string?> DocumentTypes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// What a document module's object is, as the analyzer names it: `worksheet`, `chart` or

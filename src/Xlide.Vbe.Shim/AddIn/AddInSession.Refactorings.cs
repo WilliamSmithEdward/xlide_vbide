@@ -213,7 +213,7 @@ internal sealed partial class AddInSession
                     () => surface.ShowAnalysisRules(
                         requestId,
                         rules,
-                        _settings.AnalysisRuleSeverityOverrides ?? [with(StringComparer.Ordinal)],
+                        _settings.AnalysisRuleSeverityOverrides ?? new(StringComparer.Ordinal),
                         failed
                     )
                 );

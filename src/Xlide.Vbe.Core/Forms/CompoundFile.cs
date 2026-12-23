@@ -31,7 +31,7 @@ public sealed class CompoundFile
     private readonly byte[] miniStream;
 
     /// <summary>Every stream and storage by path, `/EntryForm/f` style (case-insensitive per MS-CFB 2.6.4).</summary>
-    public Dictionary<string, Entry> Paths { get; } = [with(StringComparer.OrdinalIgnoreCase)];
+    public Dictionary<string, Entry> Paths { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public readonly record struct Entry(byte Type, uint Start, int Size);
 
