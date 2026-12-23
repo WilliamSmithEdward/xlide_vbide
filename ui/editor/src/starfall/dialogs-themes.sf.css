@@ -1,5 +1,110 @@
 // XLIDE Color Theme Editor, Keyboard Shortcuts & Reference Map Modals (#513 Milestone 9)
 
+@macro xl-theme-picker-grid-rules() {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(5, 38px);
+  align-items: center;
+  gap: 6px;
+}
+
+@template xl-color-pill {
+  @block layout {
+    display: block;
+    width: 100%;
+    height: 14px;
+    border-radius: 999px;
+    box-sizing: border-box;
+  }
+
+  @block surface {
+    border: 1px solid color-mix(in srgb, $color.text 24%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  @variant compact {
+    width: 16px;
+    height: 10px;
+  }
+}
+
+@template xl-theme-picker extends xl-menu-dropdown {
+  @block layout {
+    @parent;
+    z-index: 140;
+    display: flex;
+    flex-direction: column;
+    max-width: calc(100vw - 16px);
+    max-height: min(440px, calc(100vh - 24px));
+    padding: 0;
+    overflow: hidden;
+  }
+
+  @block surface {
+    @parent;
+    border-color: $color.widget-border;
+    border-radius: $radius.lg;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  }
+
+  @slot header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    @include xl-theme-picker-grid-rules();
+    padding: 7px 14px 6px 12px;
+    border-bottom: 1px solid $color.border;
+    background: $color.surface-2;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: $color.muted;
+    user-select: none;
+  }
+
+  @slot list {
+    flex: 1 1 auto;
+    min-height: 0;
+    @include xl-scroll-pane-rules();
+    padding: 0 0 6px;
+  }
+
+  @slot group {
+    padding: 8px 12px 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: $color.muted;
+    user-select: none;
+    @include xl-truncate-rules();
+
+    &:first-child {
+      padding-top: 4px;
+    }
+  }
+
+  @slot option {
+    width: 100%;
+    @include xl-theme-picker-grid-rules();
+    padding: 5px 14px 5px 12px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+
+    &.active,
+    &:hover {
+      background: $color.selection;
+      color: $color.on-selection;
+    }
+  }
+}
+
 @layer sf.utilities {
   #theme-card {
     width: min(760px, calc(100vw - 32px));
@@ -82,40 +187,6 @@
     opacity: 0.78;
   }
 
-  .theme-picker-popup {
-    position: fixed;
-    z-index: 140;
-    display: flex;
-    flex-direction: column;
-    max-width: calc(100vw - 16px);
-    max-height: min(440px, calc(100vh - 24px));
-    background: $color.menu-bg;
-    color: $color.menu-fg;
-    border: 1px solid $color.widget-border;
-    border-radius: 6px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
-    overflow: hidden;
-  }
-
-  .theme-picker-header {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(5, 38px);
-    align-items: center;
-    gap: 6px;
-    padding: 7px 14px 6px 12px;
-    border-bottom: 1px solid $color.border;
-    background: $color.surface-2;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: $color.muted;
-    user-select: none;
-  }
-
   .theme-picker-header-name {
     padding-left: 20px;
     @include xl-truncate-rules();
@@ -124,51 +195,6 @@
   .theme-picker-col-label {
     text-align: center;
     @include xl-truncate-rules();
-  }
-
-  .theme-picker-list {
-    flex: 1 1 auto;
-    min-height: 0;
-    @include xl-scroll-pane-rules();
-    padding: 0 0 6px;
-  }
-
-  .theme-picker-group {
-    padding: 8px 12px 4px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: $color.muted;
-    user-select: none;
-    @include xl-truncate-rules();
-  }
-
-  .theme-picker-group:first-child {
-    padding-top: 4px;
-  }
-
-  .theme-picker-option {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(5, 38px);
-    align-items: center;
-    gap: 6px;
-    padding: 5px 14px 5px 12px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    text-align: left;
-    cursor: pointer;
-    box-sizing: border-box;
-  }
-
-  .theme-picker-option.active,
-  .theme-picker-option:hover {
-    background: $color.selection;
-    color: $color.on-selection;
   }
 
   .theme-picker-option-name {
@@ -188,21 +214,6 @@
   .theme-picker-option-label {
     flex: 1 1 auto;
     @include xl-truncate-rules();
-  }
-
-  .theme-color-pill {
-    display: block;
-    width: 100%;
-    height: 14px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, $color.text 24%, transparent);
-    box-sizing: border-box;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  }
-
-  .theme-color-pill-compact {
-    width: 16px;
-    height: 10px;
   }
 
   .theme-top-actions {

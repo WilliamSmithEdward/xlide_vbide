@@ -144,6 +144,8 @@ for (const expectedTemplate of [
   "xl-objbrowser",
   "xl-designer-view",
   "xl-pq-shell",
+  "xl-color-pill",
+  "xl-theme-picker",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),
