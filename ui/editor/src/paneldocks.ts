@@ -649,8 +649,12 @@ export class PanelDocks {
     const close = existing ?? document.createElement("button");
     if (!existing) {
       close.type = "button";
-      close.className = "dock-close codicon codicon-close";
+      close.className = "dock-close";
       close.dataset.sf = "@close";
+      const glyph = document.createElement("span");
+      glyph.className = "codicon codicon-close";
+      glyph.setAttribute("aria-hidden", "true");
+      close.appendChild(glyph);
       head.appendChild(close);
     }
     const closeLabel = uiT("ui.vbide.pane.closeNamed", { title: shown.title });

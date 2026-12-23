@@ -148,9 +148,17 @@ const DRIVE = `(async () => {
   const dockLeft = document.getElementById('dock-left');
   const dockLeftSplitter = document.getElementById('dock-left-splitter');
   const dockGroup = document.querySelector('.dock-group');
+  const dockClose = document.querySelector('.dock-close');
+  const dockCloseGlyph = dockClose ? dockClose.querySelector('.codicon') : null;
   const dockLeftCs = dockLeft ? getComputedStyle(dockLeft) : null;
   const splitterCs = dockLeftSplitter ? getComputedStyle(dockLeftSplitter) : null;
   const groupCs = dockGroup ? getComputedStyle(dockGroup) : null;
+  const closeCs = dockClose ? getComputedStyle(dockClose) : null;
+  const closeRect = dockClose ? dockClose.getBoundingClientRect() : null;
+  const glyphRect = dockCloseGlyph ? dockCloseGlyph.getBoundingClientRect() : null;
+  const closeCentered = !!(closeRect && glyphRect
+    && Math.abs((glyphRect.left + glyphRect.width / 2) - (closeRect.left + closeRect.width / 2)) <= 1
+    && Math.abs((glyphRect.top + glyphRect.height / 2) - (closeRect.top + closeRect.height / 2)) <= 1);
   check(
     'Milestone 4 Dock containers, splitters, and dock groups render via StarfallCSS',
     dockLeftCs?.display === 'flex'
@@ -158,6 +166,14 @@ const DRIVE = `(async () => {
       && splitterCs?.cursor === 'ew-resize'
       && groupCs?.display === 'grid',
     JSON.stringify({ dockDisplay: dockLeftCs?.display, splitterW: splitterCs?.width, cursor: splitterCs?.cursor, groupDisplay: groupCs?.display }),
+  );
+  check(
+    'Milestone 4 Dock close button centers its icon with zero padding',
+    (closeCs?.display === 'flex' || closeCs?.display === 'inline-flex')
+      && closeCs?.paddingLeft === '0px'
+      && closeCs?.paddingRight === '0px'
+      && closeCentered,
+    JSON.stringify({ display: closeCs?.display, pl: closeCs?.paddingLeft, pr: closeCs?.paddingRight, closeRect, glyphRect }),
   );
 
   // 5. Verify zero uncaught page errors in boot ring.

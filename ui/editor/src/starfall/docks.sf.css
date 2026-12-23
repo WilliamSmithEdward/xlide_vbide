@@ -201,13 +201,20 @@
     justify-content: center;
     width: 18px;
     height: 18px;
+    padding: 0;
     border: 0;
     border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     font-size: 13px;
+    line-height: 1;
     opacity: 0.55;
     cursor: pointer;
+
+    & .codicon {
+      font-size: 13px;
+      line-height: 1;
+    }
 
     &:hover {
       opacity: 1;
