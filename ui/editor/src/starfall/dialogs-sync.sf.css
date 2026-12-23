@@ -43,7 +43,7 @@
     flex: 1 1 0;
     padding: 10px 12px;
     border: 1px solid $color.widget-border;
-    border-radius: 6px;
+    border-radius: $radius.lg;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -57,7 +57,7 @@
 
   .sync-direction.active {
     border-color: $color.accent;
-    background: var(--vscode-list-activeSelectionBackground, rgba(0, 127, 212, 0.18));
+    background: $color.selection;
   }
 
   .sync-direction .codicon {
@@ -102,7 +102,7 @@
     min-width: 0;
     padding: 4px 8px;
     border: 1px solid $color.edge;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.input-bg;
     color: $color.input-fg;
     font: inherit;
@@ -111,7 +111,7 @@
   .sync-mode {
     padding: 3px 6px;
     border: 1px solid $color.dropdown-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.dropdown-bg;
     color: $color.dropdown-fg;
     font: inherit;
@@ -122,7 +122,7 @@
     max-width: 100%;
     padding: 4px 12px;
     border: 1px solid $color.button-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.secondary;
     color: $color.on-secondary;
     font: inherit;
@@ -154,7 +154,7 @@
     min-height: 0;
     margin: 6px 14px;
     border: 1px solid $color.widget-border;
-    border-radius: 6px;
+    border-radius: $radius.lg;
     overflow: hidden;
   }
 
@@ -212,7 +212,7 @@
   }
 
   .sync-item.selected {
-    background: var(--vscode-list-activeSelectionBackground, rgba(0, 127, 212, 0.25));
+    background: $color.selection;
   }
 
   .sync-tick {
@@ -258,19 +258,19 @@
   }
 
   .sync-chip[data-tone="create"] {
-    color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+    color: $color.git-added;
     border-color: rgba(129, 184, 139, 0.45);
   }
 
   .sync-chip[data-tone="write"] {
-    color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+    color: $color.git-modified;
     border-color: rgba(226, 192, 141, 0.45);
   }
 
   /* The dark red is the Changes pane's, for the reason given there: #c74e39 read 3.3:1 on this
   card. The border keeps the hue it had. */
   .sync-chip[data-tone="remove"] {
-    color: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
+    color: $color.git-deleted;
     border-color: rgba(199, 78, 57, 0.45);
   }
 
@@ -371,18 +371,18 @@
   edited identifier, literal, or operator stands out on both the before and after sides. */
   .sync-inline-del {
     background: rgba(244, 71, 71, 0.34);
-    border-radius: 2px;
+    border-radius: $radius.xs;
   }
 
   .sync-inline-add {
     background: rgba(106, 153, 85, 0.36);
-    border-radius: 2px;
+    border-radius: $radius.xs;
   }
 
   .sync-empty {
     padding: 16px;
     opacity: 0.6;
-    font-family: var(--vscode-font-family, sans-serif);
+    font-family: $font.ui;
     font-size: 12px;
     white-space: normal;
   }
@@ -408,7 +408,7 @@
   }
 
   #sync-status[data-tone="good"] {
-    color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+    color: $color.git-added;
     opacity: 1;
   }
 
@@ -423,7 +423,7 @@
 
   .sync-gap {
     padding: 2px 12px;
-    font-family: var(--vscode-font-family, sans-serif);
+    font-family: $font.ui;
     font-size: 11px;
     /* "6 identical lines" is a sentence: 0.55 read 4.2:1, and 0.7 is the line numbers' figure. */
     opacity: 0.7;

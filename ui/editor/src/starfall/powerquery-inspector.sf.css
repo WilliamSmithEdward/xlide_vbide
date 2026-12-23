@@ -22,7 +22,7 @@
     bottom: 0;
     width: min(290px, 82%);
     z-index: 50;
-    box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
+    box-shadow: $shadow.drawer;
   }
 
   @media (max-width: 960px) {
@@ -38,7 +38,7 @@
       bottom: 0;
       width: min(290px, 82%);
       z-index: 50;
-      box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
+      box-shadow: $shadow.drawer;
     }
   }
 
@@ -116,7 +116,7 @@
   }
 
   .pq-step-row.current {
-    background: var(--vscode-list-inactiveSelectionBackground, rgba(0, 120, 212, 0.2));
+    background: $color.selection-inactive;
     border-left-color: $color.accent;
   }
 
@@ -148,7 +148,7 @@
     margin-right: 4px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: $color.muted;
     cursor: pointer;
@@ -219,7 +219,7 @@
   .pq-lineage-warn {
     margin: 6px 10px;
     padding: 8px 10px;
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: color-mix(in srgb, $color.warning 15%, transparent);
     border: 1px solid $color.warning;
     color: $color.text;
@@ -272,7 +272,7 @@
     color: $color.dropdown-fg;
     background: $color.dropdown-bg;
     border: 1px solid $color.dropdown-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     box-sizing: border-box;
     @include xl-truncate-rules();
   }

@@ -42,6 +42,18 @@ for (const file of sfModuleFiles) {
   for (const m of text.matchAll(/@include\s+([\w-]+)/g)) {
     usedMacros.add(m[1]);
   }
+  if (file !== "tokens.sf.css") {
+    for (const m of text.matchAll(/var\((--vscode-[a-z0-9-]+)/gi)) {
+      const varName = m[1];
+      const allowedScoped =
+        varName === "--vscode-menu-selectionBackground" ||
+        varName === "--vscode-menu-selectionForeground";
+      assert.ok(
+        allowedScoped,
+        `${file} references raw ${varName} directly; bridge it through tokens.sf.css as a $color.* or $font.* token`,
+      );
+    }
+  }
   const hits = text.match(/!important/g) || [];
   if (file === "base.sf.css") {
     assert.equal(hits.length, 1, "base.sf.css may only use !important for [hidden]");
@@ -147,6 +159,12 @@ for (const expectedTemplate of [
   "xl-color-pill",
   "xl-theme-picker",
   "xl-tag-select-popup",
+  "xl-prop-options",
+  "xl-colour-picker",
+  "xl-editor-group",
+  "xl-drag-ghost",
+  "xl-empty-view",
+  "xl-code-bar",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),

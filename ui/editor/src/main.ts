@@ -2831,6 +2831,7 @@ function boot(): void {
         clearResumedProjectMapGhost();
         resumedProjectMapGhost = document.createElement("div");
         resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
+        resumedProjectMapGhost.dataset.sf = "xl-drag-ghost";
         resumedProjectMapGhost.textContent = `${payload.project ?? ""} (Reference map)`;
         resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
         document.body.appendChild(resumedProjectMapGhost);
@@ -2947,6 +2948,7 @@ function boot(): void {
           became();
           ghost = document.createElement("div");
           ghost.className = "drag-ghost drag-ghost-copy";
+          ghost.dataset.sf = "xl-drag-ghost";
           ghost.textContent = `${project} (Reference map)`;
           document.body.appendChild(ghost);
         }

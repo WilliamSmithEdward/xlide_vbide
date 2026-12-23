@@ -107,7 +107,7 @@
     height: 18px;
     padding: 0;
     border: 0;
-    border-radius: 2px;
+    border-radius: $radius.xs;
     background: transparent;
     color: $color.muted;
     cursor: pointer;
@@ -128,7 +128,7 @@
     color: $color.dropdown-fg;
     background: $color.dropdown-bg;
     border: 1px solid $color.dropdown-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     flex: 0 1 auto;
     min-width: 58px;
     @include xl-truncate-rules();
@@ -161,7 +161,7 @@
     max-width: 180px;
     padding: 1px 6px;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: $color.link;
     font-size: 11px;
@@ -230,7 +230,7 @@
     display: inline-flex;
     align-items: center;
     padding: 1px 6px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.surface-2;
     border: 1px solid $color.border;
     color: $color.text;
@@ -251,8 +251,7 @@
   }
 
   .pq-profile-chip:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   .pq-profile-bar-fill {
@@ -260,7 +259,7 @@
     left: 0;
     top: 0;
     bottom: 0;
-    background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 22%, transparent);
+    background: color-mix(in srgb, $color.chart-blue 22%, transparent);
     pointer-events: none;
   }
 
@@ -317,7 +316,7 @@
   .pq-preview-error-card {
     margin: 10px 12px;
     padding: 10px 12px;
-    border-radius: 4px;
+    border-radius: $radius.md;
     border: 1px solid $color.error-border;
     background: color-mix(in srgb, $color.error 12%, transparent);
     overflow-y: auto;
@@ -339,7 +338,7 @@
 
   .pq-preview-error-detail {
     margin-top: 6px;
-    font-family: var(--xl-code-font, Consolas, monospace);
+    font-family: $font.code;
     font-size: 11px;
     color: $color.muted;
     /* Error diagnostic detail wraps intentionally. */
@@ -358,10 +357,10 @@
 
   .pq-preview-scalar-val,
   .pq-preview-fn-sig {
-    font-family: var(--xl-code-font, Consolas, monospace);
+    font-family: $font.code;
     font-size: 12px;
     padding: 3px 8px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.surface-2;
     border: 1px solid $color.border;
     /* Value / signature code wraps intentionally. */
@@ -421,7 +420,7 @@
   }
 
   .pq-grid-colhead.selected {
-    background: var(--vscode-list-inactiveSelectionBackground, rgba(0, 120, 212, 0.2));
+    background: $color.selection-inactive;
     box-shadow: inset 0 -2px 0 $color.accent;
   }
 
@@ -450,21 +449,21 @@
   .pq-type-glyph {
     flex: 0 0 auto;
     padding: 0 4px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     font-size: 10px;
     font-weight: 700;
-    font-family: var(--xl-code-font, Consolas, monospace);
+    font-family: $font.code;
     background: $color.bg;
     border: 1px solid $color.border;
     color: $color.text;
   }
 
   .pq-type-glyph.tone-num {
-    color: var(--vscode-charts-blue, #3794ff);
+    color: $color.chart-blue;
   }
 
   .pq-type-glyph.tone-date {
-    color: var(--vscode-charts-purple, #b180d7);
+    color: $color.chart-purple;
   }
 
   .pq-type-glyph.tone-bool {
@@ -479,7 +478,7 @@
     display: flex;
     height: 3px;
     margin-top: 3px;
-    border-radius: 2px;
+    border-radius: $radius.xs;
     overflow: hidden;
     background: $color.border;
   }
@@ -552,12 +551,12 @@
 
   .pq-cell-num {
     text-align: right;
-    font-family: var(--xl-code-font, Consolas, monospace);
+    font-family: $font.code;
   }
 
   .pq-cell-bool,
   .pq-cell-date {
-    font-family: var(--xl-code-font, Consolas, monospace);
+    font-family: $font.code;
   }
 
   .pq-kv-key {
@@ -565,7 +564,7 @@
   }
 
   .pq-kv-type {
-    font-family: var(--xl-code-font, Consolas, monospace);
+    font-family: $font.code;
     color: $color.muted;
   }
 
@@ -575,15 +574,14 @@
     max-width: 100%;
     min-width: 0;
     padding: 1px 6px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     font-size: 11px;
     cursor: pointer;
     @include xl-truncate-rules();
   }
 
   .pq-cell-pill:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   .pq-cell-pill.nested {
@@ -629,8 +627,7 @@
   }
 
   .pq-diag-summary:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   .pq-diag-summary.has-error {

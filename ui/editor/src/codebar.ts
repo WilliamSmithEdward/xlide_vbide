@@ -63,6 +63,7 @@ export class CodeBar {
   ) {
     this.root = document.createElement("div");
     this.root.className = "code-bar";
+    this.root.dataset.sf = "xl-code-bar";
     this.root.hidden = true;
 
     this.objectSelect = document.createElement("select");

@@ -2016,6 +2016,7 @@ export class Shell {
 
     const list = document.createElement("div");
     list.className = "prop-options";
+    list.dataset.sf = "xl-prop-options";
     list.setAttribute("role", "listbox");
     list.tabIndex = -1;
     list.hidden = true;

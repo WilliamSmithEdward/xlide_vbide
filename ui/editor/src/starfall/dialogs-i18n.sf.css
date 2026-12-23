@@ -37,7 +37,7 @@
   .language-welcome-banner {
     padding: 10px 12px;
     border-radius: 5px;
-    background: color-mix(in srgb, var(--vscode-textBlockQuote-background, rgba(0, 120, 212, 0.14)) 85%, transparent);
+    background: color-mix(in srgb, $color.quote-bg 85%, transparent);
     border: 1px solid color-mix(in srgb, $color.accent 45%, transparent);
     font-size: 12px;
     line-height: 1.5;
@@ -65,7 +65,7 @@
     min-height: 30px;
     padding: 4px 8px;
     border: 1px solid $color.dropdown-border;
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: $color.dropdown-bg;
     color: $color.dropdown-fg;
     font: inherit;
@@ -127,7 +127,7 @@
   .language-welcome-disclaimer {
     margin: 0;
     padding-top: 10px;
-    border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
+    border-top: 1px solid $color.widget-border;
     font-size: 11.5px;
     line-height: 1.5;
     color: $color.muted;
@@ -155,7 +155,7 @@
   .language-welcome-link:focus-visible {
     outline: 2px solid $color.accent;
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: $radius.xs;
   }
 
   /* Spatial splitters, dock grids, toolbars, and code/identifier surfaces keep physical LTR
@@ -262,7 +262,7 @@
     align-items: center;
     gap: 2px;
     flex: 0 0 auto;
-    border-radius: 4px;
+    border-radius: $radius.md;
     border: 1px dashed transparent;
     padding: 0 2px;
     transition: border-color 120ms ease, background-color 120ms ease;
@@ -345,8 +345,8 @@
     flex-direction: column;
     background: $color.menu-bg;
     color: $color.menu-fg;
-    border: 1px solid var(--vscode-menu-border, $color.widget-border);
-    border-radius: 6px;
+    border: 1px solid $color.menu-border;
+    border-radius: $radius.lg;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
     overflow: hidden;
     font-size: 12px;
@@ -357,8 +357,8 @@
     width: calc(100% - 16px);
     margin: 8px;
     padding: 5px 8px;
-    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.4));
-    border-radius: 3px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
     background: $color.input-bg;
     color: $color.input-fg;
     font: inherit;
@@ -383,7 +383,7 @@
     min-width: 0;
     padding: 5px 8px;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -422,7 +422,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 6px 10px;
-    border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.2));
+    border-top: 1px solid $color.widget-border;
   }
 
   .toolbar-tray-picker-count {
@@ -435,9 +435,9 @@
   .toolbar-tray-clear {
     flex: 0 0 auto;
     padding: 3px 8px;
-    border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
-    border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.16));
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: $color.secondary;
     color: inherit;
     font: inherit;
     white-space: nowrap;
@@ -472,7 +472,7 @@
     color: inherit;
     cursor: pointer;
     padding: 2px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
   }
 
   #hotkeys-close:hover {
@@ -484,7 +484,7 @@
     flex-direction: column;
     gap: 8px;
     padding: 10px 14px 8px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.2));
+    border-bottom: 1px solid $color.widget-border;
   }
 
   .hotkeys-tabs {
@@ -496,7 +496,7 @@
   .hotkeys-tab {
     padding: 3px 8px;
     border: 1px solid transparent;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     opacity: 0.78;
@@ -521,7 +521,7 @@
   /* Conflict warning prose wraps so the conflicting command name is never truncated. */
   .hotkeys-notice {
     padding: 6px 8px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     border: 1px solid $color.warning;
     background: rgba(204, 167, 0, 0.12);
     font-size: 12px;
@@ -569,7 +569,7 @@
     text-transform: uppercase;
     opacity: 0.7;
     background: rgba(128, 128, 128, 0.08);
-    border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
+    border-top: 1px solid $color.widget-border;
     border-bottom: 1px solid rgba(128, 128, 128, 0.15);
     @include xl-truncate-rules();
   }
@@ -605,9 +605,9 @@
     min-width: 96px;
     max-width: 100%;
     padding: 3px 8px;
-    border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.38));
-    border-radius: 3px;
-    background: var(--vscode-input-background, rgba(128, 128, 128, 0.1));
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
     color: inherit;
     font: inherit;
     font-size: 12px;
@@ -630,7 +630,7 @@
 
   .hotkeys-key-btn kbd,
   .hotkeys-ref-kbd {
-    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+    font-family: $font.code;
     font-size: 11px;
     white-space: nowrap;
   }
@@ -645,7 +645,7 @@
     box-sizing: border-box;
     padding: 3px 8px;
     border: 1px dashed rgba(128, 128, 128, 0.35);
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: rgba(128, 128, 128, 0.08);
     opacity: 0.88;
     cursor: not-allowed;
@@ -682,7 +682,7 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     opacity: 0.72;
@@ -706,7 +706,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 10px 14px;
-    border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.2));
+    border-top: 1px solid $color.widget-border;
   }
 
   .hotkeys-summary {

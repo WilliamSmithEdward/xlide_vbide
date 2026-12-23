@@ -57,7 +57,7 @@
   #agent-lit {
     font-size: 11px;
     padding: 0 6px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     border: 1px solid currentColor;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -113,7 +113,7 @@
     min-height: 24px;
     padding: 4px 12px;
     border: 1px solid $color.button-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.primary;
     color: $color.on-primary;
     font: inherit;
@@ -131,8 +131,7 @@
   }
 
   .agent-action:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   #agent-text {
@@ -141,7 +140,7 @@
     resize: vertical;
     padding: 8px 10px;
     border: 1px solid $color.edge;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.input-bg;
     color: $color.input-fg;
     font-family: $font.mono;
@@ -160,8 +159,7 @@
   }
 
   #agent-text:focus-visible {
-    outline: 1px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-rules();
   }
 
   /* Shut: the box still stands, holding the sentence that says how to fill it. Emptying the card
@@ -215,7 +213,7 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: transparent;
     color: inherit;
     opacity: 0.75;
@@ -280,7 +278,7 @@
     padding-block: 3px;
     padding-inline: 8px 4px;
     border: 1px solid $color.dropdown-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.dropdown-bg;
     color: inherit;
     font: inherit;
@@ -308,8 +306,7 @@
 
   .settings-row input[type="number"]:focus-visible,
   .settings-row select:focus-visible {
-    outline: 1px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-rules();
   }
 
   #analysis-rules-card {
@@ -350,7 +347,7 @@
     max-height: min(320px, calc(100vh - 320px));
     overflow-y: auto;
     border: 1px solid $color.widget-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
   }
 
   /* Also an explanation: the empty list says what to do about being empty. */
@@ -381,13 +378,12 @@
 
   /* The row being edited: a bar at its start as well as a fill, so it is not colour alone. */
   .snippets-row[aria-selected="true"] {
-    background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.24));
+    background: $color.selection-inactive;
     box-shadow: inset 2px 0 0 $color.accent;
   }
 
   .snippets-row:focus-visible {
-    outline: 1px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-rules();
   }
 
   .snippets-row-keyword {
@@ -430,7 +426,7 @@
     background: $color.input-bg;
     color: $color.input-fg;
     border: 1px solid $color.edge;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     font: inherit;
   }
 
@@ -483,7 +479,7 @@
     background: $color.input-bg;
     color: $color.input-fg;
     border: 1px solid $color.edge;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     font: inherit;
   }
 

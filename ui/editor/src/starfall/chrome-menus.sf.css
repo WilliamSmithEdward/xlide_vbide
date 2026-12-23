@@ -1,36 +1,38 @@
 // XLIDE Empty View, Menus, Toolbar Extras, Editor Tabs & Breadcrumbs (#513 Milestone 9)
 
-@layer sf.utilities {
-  #empty-view {
+@template xl-empty-view {
+  @block layout {
     display: flex;
     min-height: 0;
     align-items: center;
     justify-content: center;
+
+    &[hidden] {
+      display: none;
+    }
   }
 
-  #empty-view[hidden] {
-    display: none;
-  }
-
-  #empty-view-message {
+  @slot message {
     text-align: center;
     opacity: 0.55;
     user-select: none;
+
+    & .codicon {
+      font-size: 44px;
+    }
+
+    & p {
+      margin: 8px 0 0 0;
+    }
   }
 
-  #empty-view-message .codicon {
-    font-size: 44px;
-  }
-
-  #empty-view-message p {
-    margin: 8px 0 0 0;
-  }
-
-  #empty-view-message .empty-hint {
+  @slot hint {
     font-size: 12px;
     opacity: 0.8;
   }
+}
 
+@layer sf.utilities {
   /* The menu button, at the head of the toolbar. It was a row of its own carrying ten native menus;
   it is one button carrying one menu, so it lives on the bar with everything else. The dropdowns
   are still fixed-position children of the body, so they hang over the editor unclipped. */
@@ -53,7 +55,7 @@
     width: 26px;
     height: 24px;
     padding: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     cursor: pointer;
   }
 
@@ -144,7 +146,7 @@
   .menu-separator {
     height: 1px;
     margin: 4px 8px;
-    background: var(--vscode-menu-separatorBackground, rgba(128, 128, 128, 0.35));
+    background: $color.menu-separator;
   }
 
   .menu-empty {
@@ -250,7 +252,7 @@
 
   .toolbar-group.open {
     opacity: 1;
-    background: var(--vscode-toolbar-activeBackground, rgba(128, 128, 128, 0.3));
+    background: $color.toolbar-active;
   }
 
   .toolbar-flyout {
@@ -336,7 +338,7 @@
     width: 24px;
     height: 24px;
     border: 0;
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: transparent;
     color: inherit;
     opacity: 0.75;
@@ -407,8 +409,8 @@
     min-width: 78px;
     padding: 1px 6px;
     border: 1px solid $color.widget-border;
-    border-radius: 3px;
-    background: var(--vscode-keybindingLabel-background, rgba(128, 128, 128, 0.17));
+    border-radius: $radius.sm;
+    background: $color.keybinding-bg;
     font-family: inherit;
     font-size: 11px;
     text-align: center;
@@ -434,8 +436,8 @@
     flex: 0 0 auto;
     padding: 3px 10px;
     border: 1px solid $color.button-border;
-    border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
+    border-radius: $radius.sm;
+    background: $color.secondary;
     color: inherit;
     font: inherit;
     font-size: 12px;
@@ -481,7 +483,7 @@
     width: 24px;
     height: 24px;
     border: 0;
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: transparent;
     color: inherit;
     opacity: 0.75;
@@ -523,8 +525,8 @@
     min-width: 0;
     padding: 8px 10px;
     border: 1px solid $color.widget-border;
-    border-radius: 4px;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.12));
+    border-radius: $radius.md;
+    background: $color.secondary;
     color: inherit;
     font: inherit;
     text-align: start;
@@ -575,8 +577,8 @@
     flex: 0 0 auto;
     padding: 3px 10px;
     border: 1px solid $color.button-border;
-    border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
+    border-radius: $radius.sm;
+    background: $color.secondary;
     color: inherit;
     font: inherit;
     font-size: 12px;
@@ -633,9 +635,9 @@
     margin: 0 0 0 2px;
     padding: 0 2px;
     border: 0;
-    border-radius: 2px;
+    border-radius: $radius.xs;
     font: inherit;
-    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+    font-family: $font.code;
     color: inherit;
     background: transparent;
   }
@@ -647,7 +649,7 @@
 
   #status-vim-keys {
     flex: 0 0 auto;
-    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+    font-family: $font.code;
   }
 
   #status-zoom-level {
@@ -660,7 +662,7 @@
     position: relative;
     display: flex;
     min-width: 0;
-    background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
+    background: $color.tabs;
     border-bottom: 1px solid $color.border-subtle;
   }
 
@@ -692,7 +694,7 @@
     margin: 2px 4px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     cursor: pointer;
@@ -745,9 +747,9 @@
 
   .tab-badge {
     padding: 0 5px;
-    border-radius: 8px;
+    border-radius: $radius.xl;
     font-size: 11px;
-    background: var(--xl-badge-bg, #c93c3c);
+    background: $color.danger-bg;
     color: #ffffff;
   }
 
@@ -760,7 +762,7 @@
     justify-content: center;
     width: 16px;
     height: 16px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     font-size: 13px;
     opacity: 0;
   }
@@ -805,8 +807,7 @@
     Inset, because the strip clips at its edges and an outline on the boundary would lose
     its top and bottom lines. */
     opacity: 0.55;
-    outline: 1px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-rules();
   }
 
   /* The settings dialog: a small modal card, one row per choice, saved as choices change. */

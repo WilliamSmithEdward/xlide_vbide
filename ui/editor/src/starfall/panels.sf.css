@@ -67,8 +67,7 @@
 
     &.dragging {
       opacity: 0.45;
-      outline: 1px solid $color.accent;
-      outline-offset: -1px;
+      @include xl-focus-ring-rules();
     }
   }
 }
@@ -247,7 +246,7 @@
     padding: 1px 10px;
     position: sticky;
     top: 0;
-    background: var(--vscode-panel-background, #1e1e1e);
+    background: $color.panel-bg;
     color: $color.muted;
     font-family: inherit;
 
@@ -474,7 +473,7 @@
     gap: 8px;
     padding: 5px 10px;
     background: rgba(0, 120, 212, 0.12);
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid $color.border;
     font-size: 12px;
 
     &[hidden] {
@@ -490,9 +489,9 @@
   @slot close {
     flex: 0 0 auto;
     padding: 2px 8px;
-    border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
+    border: 1px solid $color.button-border;
     border-radius: $radius.sm;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.18));
+    background: $color.secondary;
     color: inherit;
     font: inherit;
     font-size: 11px;
@@ -500,7 +499,7 @@
     cursor: pointer;
 
     &:hover {
-      background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.28));
+      background: $color.secondary-hover;
     }
   }
 }
@@ -518,7 +517,7 @@
     outline: none;
     overflow: auto;
     background: transparent;
-    color: var(--vscode-editor-foreground, inherit);
+    color: $color.editor-fg;
     font-family: $font.mono;
     font-size: 12px;
     line-height: 1.45;

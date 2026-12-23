@@ -11,7 +11,7 @@
 
   body {
     font: 13px "Segoe UI", system-ui, sans-serif;
-    color: var(--vscode-editor-foreground, #d4d4d4);
+    color: $color.editor-fg;
     background: $color.bg;
   }
 
@@ -25,20 +25,20 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.35));
+    background: $color.scrollbar;
     border-radius: 5px;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--vscode-scrollbarSlider-hoverBackground, rgba(160, 160, 160, 0.5));
+    background: $color.scrollbar-hover;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
 
   ::-webkit-scrollbar-thumb:active {
-    background: var(--vscode-scrollbarSlider-activeBackground, rgba(180, 180, 180, 0.6));
+    background: $color.scrollbar-active;
     border: 2px solid transparent;
     background-clip: padding-box;
   }

@@ -19,7 +19,7 @@
     background: $color.surface-2;
     border: 1px solid $color.widget-border;
     border-radius: $radius.lg;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    box-shadow: $shadow.modal;
   }
 
   @slot head {
@@ -44,8 +44,7 @@
     }
 
     &:focus-visible {
-      outline: 1px solid $color.accent;
-      outline-offset: -1px;
+      @include xl-focus-ring-rules();
       border-color: $color.accent;
     }
   }
@@ -66,8 +65,7 @@
     }
 
     &:focus-visible {
-      outline: 1px solid $color.accent;
-      outline-offset: -1px;
+      @include xl-focus-ring-rules();
       border-color: $color.accent;
     }
   }
@@ -178,7 +176,7 @@
     width: 100%;
     height: 100%;
     min-height: 0;
-    background: var(--xl-editor-bg, $color.bg);
+    background: $color.editor-bg;
   }
 
   @slot markup-half {

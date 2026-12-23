@@ -16,7 +16,7 @@
 
   @block surface {
     @parent;
-    border-color: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
+    border-color: $color.widget-border;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   }
 
@@ -122,7 +122,7 @@
     gap: 4px;
     padding: 2px 8px;
     border: 1px solid transparent;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -157,7 +157,7 @@
   }
 
   .tests-filter .codicon-error {
-    color: var(--vscode-testing-iconFailed, #f14c4c);
+    color: $color.failed;
   }
 
   /* The XFail toggle's check speaks the same amber its rows do, after the green rule so the
@@ -338,7 +338,7 @@
   }
 
   .tests-failed .tests-glyph {
-    color: var(--vscode-testing-iconFailed, #e51400);
+    color: $color.failed;
   }
 
   .tests-error .tests-glyph {
@@ -392,7 +392,7 @@
   .tests-meta .tests-tag {
     padding: 0 6px;
     border: 1px solid $color.border-subtle;
-    border-radius: 8px;
+    border-radius: $radius.xl;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -469,7 +469,7 @@
   .tests-row-block .tests-message {
     padding: 4px 10px 3px 38px;
     line-height: 1.45;
-    color: var(--vscode-testing-message-error-decorationForeground, $color.danger);
+    color: $color.testing-error;
     white-space: pre-wrap;
   }
 
@@ -485,7 +485,7 @@
   .tests-row-block .tests-output {
     padding: 1px 10px 2px 38px;
     opacity: 0.75;
-    font-family: var(--monaco-monospace-font, Consolas, monospace);
+    font-family: $font.code;
     font-size: 11px;
     white-space: pre-wrap;
   }
@@ -533,14 +533,14 @@
   editor already uses for "about the line, not of it". A line not yet committed says so in the
   same voice, a shade warmer, because it is the one a developer is looking for. */
   .xlide-blame {
-    color: var(--vscode-editorLineNumber-foreground, #6e7681);
+    color: $color.line-number;
     opacity: 0.8;
     font-style: italic;
     font-size: 0.9em;
   }
 
   .xlide-blame-uncommitted {
-    color: var(--vscode-editorGhostText-foreground, #8b949e);
+    color: $color.ghost-text;
     opacity: 0.85;
     font-style: italic;
     font-size: 0.9em;

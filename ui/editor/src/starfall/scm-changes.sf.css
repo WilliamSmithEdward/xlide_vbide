@@ -66,20 +66,20 @@
   .changes-by {
     font-size: 11px;
     padding: 0 5px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     border: 1px solid transparent;
     flex-shrink: 0;
     white-space: nowrap;
   }
 
   .changes-by-agent {
-    color: var(--vscode-charts-purple, #b180d7);
-    border-color: var(--vscode-charts-purple, #b180d7);
+    color: $color.chart-purple;
+    border-color: $color.chart-purple;
   }
 
   .changes-by-developer {
-    color: var(--vscode-charts-blue, #4daafc);
-    border-color: var(--vscode-charts-blue, #4daafc);
+    color: $color.chart-blue;
+    border-color: $color.chart-blue;
   }
 
   .changes-label {
@@ -116,7 +116,7 @@
   /* The bar, not the fill alone: the same cue the card's rail uses, and for the same reason - a
   selection said only in colour is not said to everybody. */
   .changes-entry-showing {
-    background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
+    background: $color.selection;
     border-left-color: $color.accent;
   }
 
@@ -144,7 +144,7 @@
   }
 
   .changes-added {
-    color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+    color: $color.git-added;
   }
 
   /* The fallback is the DARK colour; the light surface names its own. It was #c74e39, the red git
@@ -152,7 +152,7 @@
   hue lifted until it reads as the green beside it does, ground for ground: 6.8:1 at rest and
   4.6:1 or better picked, against the green's 6.9:1 and 4.7:1. */
   .changes-removed {
-    color: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
+    color: $color.git-deleted;
   }
 
   /* "text let go", in place of the counts. 0.5 worked out to 3.7:1 on the dark ground; 0.75 is the
@@ -219,7 +219,7 @@
     /* A resting outline and a whisper of ground, so it reads as a button before the pointer
     proves it. */
     border: 1px solid rgba(140, 140, 140, 0.45);
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: rgba(128, 128, 128, 0.08);
   }
 
@@ -292,14 +292,14 @@
   .changes-phantom-line {
     display: flex;
     background: rgba(248, 81, 73, 0.14);
-    color: var(--vscode-editor-foreground, #d4d4d4);
+    color: $color.editor-fg;
   }
 
   .changes-phantom-number {
     flex: 0 0 auto;
     text-align: right;
     padding-right: 8px;
-    color: var(--vscode-editorLineNumber-foreground, #858585);
+    color: $color.line-number;
   }
 
   .changes-phantom-text {
@@ -317,7 +317,7 @@
     height: 20px;
     padding: 0;
     border: none;
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: none;
     color: inherit;
     cursor: pointer;
@@ -416,7 +416,7 @@
     height: 22px;
     padding: 0;
     border: none;
-    border-radius: 4px;
+    border-radius: $radius.md;
     background: none;
     color: inherit;
     cursor: pointer;
@@ -551,7 +551,7 @@
   #changes-full-toggle[aria-pressed="true"] {
     opacity: 1;
     background: $color.option-active-bg;
-    box-shadow: inset 0 0 0 1px var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+    box-shadow: inset 0 0 0 1px $color.option-active-border;
   }
 
   #changes-full-toggle[aria-pressed="false"] {
@@ -591,7 +591,7 @@
   /* WHICH ONE IS OPEN, said three ways: the bar, the weight, and the fill. A fill on its own is a
   colour, and a reader who cannot separate it from the row above learns nothing from it. */
   .changes-full-showing {
-    background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
+    background: $color.selection;
     border-left-color: $color.accent;
     font-weight: 600;
   }
@@ -676,7 +676,7 @@
     transform: translate(-50%, -50%);
     width: 4px;
     height: 34px;
-    border-radius: 2px;
+    border-radius: $radius.xs;
     background: currentColor;
     opacity: 0.45;
     pointer-events: none;

@@ -81,7 +81,7 @@
     & .modal-button {
       @include xl-truncate-rules();
       max-width: 100%;
-      border: 1px solid var(--vscode-button-border, $color.widget-border);
+      border: 1px solid $color.button-border;
       border-radius: $radius.sm;
       background: $color.secondary;
       color: $color.on-secondary;
@@ -115,8 +115,7 @@
     }
 
     & .modal-button:focus-visible {
-      outline: 2px solid $color.accent;
-      outline-offset: 1px;
+      @include xl-focus-ring-outer-rules();
     }
 
     & .modal-button:disabled {
@@ -134,8 +133,7 @@
 
     & .modal-close:focus-visible {
       opacity: 1;
-      outline: 2px solid $color.accent;
-      outline-offset: -2px;
+      @include xl-focus-ring-inset-rules();
     }
 
     & select:focus {
@@ -144,8 +142,7 @@
     }
 
     & select:focus-visible {
-      outline: 1px solid $color.accent;
-      outline-offset: -1px;
+      @include xl-focus-ring-rules();
       border-color: $color.accent;
     }
   }
@@ -154,7 +151,7 @@
     background: $color.surface-2;
     border: 1px solid $color.widget-border;
     border-radius: $radius.lg;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    box-shadow: $shadow.modal;
   }
 }
 
@@ -169,8 +166,7 @@
 
     &:focus-visible {
       opacity: 1;
-      outline: 2px solid $color.accent;
-      outline-offset: -2px;
+      @include xl-focus-ring-inset-rules();
     }
   }
 }
@@ -194,7 +190,7 @@
   @block surface {
     background: $color.menu-bg;
     color: $color.menu-fg;
-    border: 1px solid var(--vscode-menu-border, rgba(128, 128, 128, 0.35));
+    border: 1px solid $color.menu-border;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   }
 }
@@ -228,7 +224,7 @@
       padding: 3px 8px;
       border: 1px solid transparent;
       border-radius: $radius.sm;
-      background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+      background: $color.input-bg;
       color: inherit;
       font-size: 12px;
       cursor: pointer;
@@ -245,14 +241,13 @@
     }
 
     & select:focus-visible {
-      outline: 1px solid $color.accent;
-      outline-offset: -1px;
+      @include xl-focus-ring-rules();
       border-color: $color.accent;
     }
   }
 
   @block surface {
-    border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
+    border: 1px solid $color.widget-border;
     border-radius: $radius.md;
     background: $color.surface-2;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -312,7 +307,7 @@
       padding: 3px 8px;
       border: 1px solid transparent;
       border-radius: $radius.sm;
-      background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+      background: $color.input-bg;
       color: inherit;
       font: inherit;
       font-size: 12px;
@@ -351,7 +346,7 @@
     padding: 3px 8px;
     border: 1px solid transparent;
     border-radius: $radius.sm;
-    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    background: $color.input-bg;
     color: inherit;
     font-size: 12px;
     cursor: pointer;

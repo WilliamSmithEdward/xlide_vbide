@@ -47,7 +47,7 @@
     flex-direction: column;
     gap: 8px;
     padding: 10px 14px 8px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.2));
+    border-bottom: 1px solid $color.widget-border;
   }
 
   .settings-controls .settings-filter-row {
@@ -64,7 +64,7 @@
   .settings-tab {
     padding: 3px 9px;
     border: 1px solid transparent;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     opacity: 0.78;
@@ -100,7 +100,7 @@
     text-transform: uppercase;
     opacity: 0.72;
     background: rgba(128, 128, 128, 0.08);
-    border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.22));
+    border-top: 1px solid $color.widget-border;
     border-bottom: 1px solid rgba(128, 128, 128, 0.14);
     @include xl-truncate-rules();
   }
@@ -167,8 +167,8 @@
     flex: 1 1 auto;
     min-width: 0;
     padding: 4px 8px;
-    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
-    border-radius: 3px;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
     background: $color.input-bg;
     color: inherit;
     font: inherit;
@@ -178,9 +178,9 @@
   .settings-list-remove {
     flex: 0 0 auto;
     padding: 4px 8px;
-    border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
-    border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.16));
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
+    background: $color.secondary;
     color: inherit;
     font: inherit;
     font-size: 12px;
@@ -190,7 +190,7 @@
 
   .settings-list-add:hover,
   .settings-list-remove:hover {
-    background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.28));
+    background: $color.secondary-hover;
   }
 
   .settings-list {
@@ -207,7 +207,7 @@
     gap: 6px;
     min-width: 0;
     padding: 3px 6px;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: rgba(128, 128, 128, 0.08);
   }
 
@@ -320,7 +320,7 @@
     height: 15px;
     border: 1px solid currentColor;
     border-radius: 50%;
-    font: 600 10px/1 var(--vscode-font-family, sans-serif);
+    font: 600 10px/1 $font.ui;
   }
 
   .settings-more:hover,
@@ -329,9 +329,8 @@
   }
 
   .settings-more:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
-    border-radius: 4px;
+    @include xl-focus-ring-outer-rules();
+    border-radius: $radius.md;
     opacity: 1;
   }
 
@@ -348,9 +347,9 @@
     max-width: min(360px, 70vw);
     padding: 8px 10px;
     border: 1px solid $color.widget-border;
-    border-radius: 4px;
-    background: var(--vscode-editorHoverWidget-background, $color.surface-2);
-    color: var(--vscode-editorHoverWidget-foreground, inherit);
+    border-radius: $radius.md;
+    background: $color.hover-bg;
+    color: $color.hover-fg;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     font-weight: 400;
     font-size: 12px;
@@ -388,7 +387,7 @@
     background: $color.dropdown-bg;
     color: inherit;
     border: 1px solid $color.dropdown-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     padding: 3px 8px;
     font: inherit;
   }
@@ -480,8 +479,8 @@
     box-sizing: border-box;
     padding: 4px 8px;
     border: 1px solid $color.edge;
-    border-radius: 3px;
-    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    border-radius: $radius.sm;
+    background: $color.input-bg;
     color: $color.input-fg;
     font: inherit;
   }
@@ -502,7 +501,7 @@
     margin: 8px 0 0;
     padding: 6px 8px;
     border-inline-start: 2px solid $color.error-border;
-    background: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 0, 0.12));
+    background: $color.error-bg;
     font-size: 12px;
     line-height: 1.45;
   }
@@ -571,8 +570,8 @@
     max-height: 200px;
     overflow-y: auto;
     border: 1px solid $color.widget-border;
-    border-radius: 3px;
-    background: var(--vscode-editor-background, rgba(128, 128, 128, 0.08));
+    border-radius: $radius.sm;
+    background: $color.bg;
     font: inherit;
     font-size: 12px;
     line-height: 1.5;
@@ -585,7 +584,7 @@
     width: 100%;
     height: 6px;
     margin-top: 8px;
-    accent-color: var(--vscode-progressBar-background, #0e70c0);
+    accent-color: $color.progress;
   }
 
   .update-path {
@@ -608,7 +607,7 @@
     max-height: 320px;
     overflow-y: auto;
     border: 1px solid $color.widget-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
   }
 
   .taborder-row {

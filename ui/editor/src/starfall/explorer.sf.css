@@ -1,5 +1,51 @@
 // XLIDE Explorer Tree & Outline Controls (#513 Milestone 9)
 
+@template xl-code-bar {
+  @block layout {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    & select {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 24px;
+      padding: 0 6px;
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      border-radius: $radius.sm;
+      background: rgba(128, 128, 128, 0.12);
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+
+    & select:hover {
+      border-color: rgba(128, 128, 128, 0.6);
+    }
+
+    & select:focus-visible {
+      outline: 2px solid $color.accent;
+      outline-offset: -1px;
+    }
+
+    & option {
+      background: $color.menu-bg;
+      color: $color.menu-fg;
+    }
+  }
+
+  @block surface {
+    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  }
+}
+
 @layer sf.utilities {
   #explorer-views {
     display: flex;
@@ -21,48 +67,6 @@
     gap: 2px;
   }
 
-  /* The code window's Object and Procedure lists (#101), a row between the tabs and the code. */
-  .code-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
-  }
-
-  .code-bar[hidden] {
-    display: none;
-  }
-
-  /* Two equal halves, as the native lists are. The bar is shell chrome, dark in both editor
-  themes like the tab strip above it. The page defines no dropdown colours, so the field is a
-  translucent fill and the popup rows state their colours, as .scope-select's do, or the
-  browser draws them in its own greys. */
-  .code-bar select {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 24px;
-    padding: 0 6px;
-    border: 1px solid rgba(128, 128, 128, 0.35);
-    border-radius: 3px;
-    background: rgba(128, 128, 128, 0.12);
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    text-overflow: ellipsis;
-    cursor: pointer;
-  }
-
-  .code-bar select:hover {
-    border-color: rgba(128, 128, 128, 0.6);
-  }
-
-  .code-bar select:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
-  }
-
-  .code-bar option,
   .explorer-sort option,
   #outline-actions .outline-select option {
     background: $color.menu-bg;
@@ -103,8 +107,8 @@
     @include xl-truncate-rules();
     color: $color.dropdown-fg;
     background: $color.dropdown-bg;
-    border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.4));
-    border-radius: 2px;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.xs;
     padding: 0 2px;
   }
 
@@ -169,11 +173,11 @@
   follows; active is the module whose code the editor is showing. */
 
   .tree-item.selected {
-    background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.2));
+    background: $color.selection-inactive;
   }
 
   .tree-item.active {
-    background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.35));
+    background: $color.selection;
   }
 
   .tree-item:focus-visible {
@@ -195,11 +199,11 @@
     flex: 0 0 auto;
     margin-left: auto;
     padding: 0 5px;
-    border-radius: 8px;
+    border-radius: $radius.xl;
     font-size: 11px;
     /* Darker than the error red the squiggles use: white on that is 3.6:1, short of what 11px
     text needs. Light names its own, which was already dark enough. */
-    background: var(--xl-badge-bg, #c93c3c);
+    background: $color.danger-bg;
     color: #ffffff;
   }
 
@@ -274,7 +278,7 @@
   }
 
   .tree-item.tree-proc.selected .member-vis-plate {
-    fill: var(--vscode-list-inactiveSelectionBackground, #37373d);
+    fill: $color.selection-inactive;
   }
 
   .outline-row.current .member-vis-plate,
@@ -406,7 +410,7 @@
     color: inherit;
     background: $color.dropdown-bg;
     border: 1px solid $color.dropdown-border;
-    border-radius: 2px;
+    border-radius: $radius.xs;
     text-overflow: ellipsis;
   }
 
@@ -419,7 +423,7 @@
     color: inherit;
     background: $color.input-bg;
     border: 1px solid $color.edge;
-    border-radius: 2px;
+    border-radius: $radius.xs;
     box-sizing: border-box;
   }
 
@@ -474,7 +478,7 @@
   /* The procedure the caret is in: weight and a bar at its edge, so the mark survives without
   its colour. aria-current carries it to a reader. */
   .tree-item.tree-proc.current {
-    background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.35));
+    background: $color.selection;
     font-weight: 600;
     box-shadow: inset 2px 0 0 $color.accent;
   }
@@ -598,7 +602,7 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     /* Opaque, because a sticky control slides over the name when the tree is scrolled and a
     translucent one would put the plus on top of legible text. */
     background: $color.surface;
@@ -628,7 +632,7 @@
   product and not two. The shape carries the meaning as well — colour is never the only cue. */
   .tree-add .codicon {
     font-size: 15px;
-    color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+    color: $color.git-added;
   }
 
   .tree-add:hover {

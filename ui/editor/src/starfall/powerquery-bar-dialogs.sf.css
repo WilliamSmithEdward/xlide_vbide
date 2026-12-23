@@ -33,7 +33,7 @@
     height: 20px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     cursor: pointer;
@@ -66,7 +66,7 @@
   }
 
   .tree-pq-item.dirty .tree-item-name {
-    color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+    color: $color.git-modified;
   }
 
   .tree-twisty.empty {
@@ -127,7 +127,7 @@
     color: $color.dropdown-fg;
     background: $color.dropdown-bg;
     border: 1px solid $color.dropdown-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     @include xl-truncate-rules();
   }
 
@@ -141,9 +141,9 @@
     min-width: 0;
     padding: 1px 7px;
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: $radius.pill;
     font-size: 11px;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
+    background: $color.secondary;
     color: $color.on-secondary;
     cursor: pointer;
     @include xl-truncate-rules();
@@ -154,8 +154,7 @@
   }
 
   .pq-codebar-badge:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   .pq-codebar-actions {
@@ -175,7 +174,7 @@
     height: 22px;
     padding: 0 8px;
     border: 1px solid $color.button-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.secondary;
     color: $color.on-secondary;
     font-size: 11px;
@@ -208,8 +207,7 @@
   }
 
   .pq-codebar-btn:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   .pq-codebar-btn:disabled {
@@ -292,7 +290,7 @@
   .pq-confirm-warn {
     margin: 6px 0 8px;
     padding: 8px 10px;
-    border-radius: 4px;
+    border-radius: $radius.md;
     border: 1px solid $color.warning;
     background: color-mix(in srgb, $color.warning 14%, transparent);
     color: $color.text;

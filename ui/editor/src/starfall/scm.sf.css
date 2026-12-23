@@ -83,9 +83,9 @@
     padding: 4px 6px;
     resize: vertical;
     min-height: 2.6em;
-    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
-    border-radius: 3px;
-    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
     color: inherit;
     font: inherit;
     font-size: 12px;
@@ -116,7 +116,7 @@
     padding: 4px 10px;
     background: $color.bg;
     border-bottom: 1px solid $color.border-subtle;
-    font-family: var(--vscode-font-family, system-ui, sans-serif);
+    font-family: $font.ui;
   }
 
   .scm-diff-title {
@@ -132,7 +132,7 @@
     gap: 4px;
     padding: 1px 8px;
     border: 1px solid $color.border-subtle;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -160,7 +160,7 @@
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--vscode-descriptionForeground, rgba(212, 212, 212, 0.72));
+    color: $color.muted;
   }
 
   .scm-section-count {
@@ -196,7 +196,7 @@
   /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
   to everybody. */
   .scm-entry-showing {
-    background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
+    background: $color.selection;
     border-left-color: $color.accent;
   }
 
@@ -234,22 +234,22 @@
   Never colour alone: the word beside it says the same thing. */
   .scm-status-added,
   .scm-status-missingInFolder {
-    color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+    color: $color.git-added;
   }
 
   .scm-status-modified,
   .scm-status-folderNewer {
-    color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+    color: $color.git-modified;
   }
 
   /* The dark red is the Changes pane's, for the reason given there. */
   .scm-status-deleted,
   .scm-status-missingInProject {
-    color: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
+    color: $color.git-deleted;
   }
 
   .scm-status-renamed {
-    color: var(--vscode-gitDecoration-renamedResourceForeground, #73c991);
+    color: $color.git-renamed;
   }
 
   /* A commit: the short hash in the round-number's grey, the subject taking the slack, the
@@ -298,8 +298,8 @@
     flex: 0 0 auto;
     margin: 2px 8px 2px 0;
     padding: 0 8px;
-    border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
-    border-radius: 3px;
+    border: 1px solid $color.button-border;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -381,9 +381,9 @@
     width: 100%;
     max-width: 320px;
     padding: 3px 6px;
-    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
-    border-radius: 3px;
-    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
     color: inherit;
     font: inherit;
     font-size: 12px;
@@ -398,7 +398,7 @@
   }
 
   .scm-remote {
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.2));
+    border-bottom: 1px solid $color.border;
   }
 
   .scm-remote .scm-state-text {
@@ -409,7 +409,7 @@
     padding: 1px 0 1px 12px;
     font-family: $font.mono;
     font-size: 12px;
-    color: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b);
+    color: $color.git-conflict;
   }
 
   /* The restore question and its outcome ride the same card the Changes pane's does. */
@@ -454,9 +454,9 @@
 
   #scm-branch-name {
     padding: 4px 6px;
-    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
-    border-radius: 3px;
-    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
     color: inherit;
     font: inherit;
     font-size: 13px;
@@ -483,7 +483,7 @@
     width: 100%;
     height: 100%;
     min-height: 0;
-    background: var(--xl-editor-bg, #1e1e1e);
+    background: $color.editor-bg;
   }
 
   .history-view > .history-editor {

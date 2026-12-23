@@ -51,7 +51,7 @@
     color: $color.dropdown-fg;
     background: $color.dropdown-bg;
     border: 1px solid $color.dropdown-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     flex: 0 1 170px;
     min-width: 105px;
     max-width: 210px;
@@ -234,7 +234,7 @@
   .pq-count-pill {
     flex: 0 0 auto;
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: $radius.pill;
     font-size: 11px;
     background: $color.secondary;
     color: $color.on-secondary;
@@ -250,7 +250,7 @@
     height: 22px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: transparent;
     color: inherit;
     cursor: pointer;
@@ -317,7 +317,7 @@
   }
 
   .pq-tree-row.dirty .pq-tree-name {
-    color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+    color: $color.git-modified;
   }
 
   .pq-tree-row.active.dirty .pq-tree-name {
@@ -345,8 +345,8 @@
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
-    border-radius: 999px;
-    background: var(--xl-badge-bg, #c93c3c);
+    border-radius: $radius.pill;
+    background: $color.danger-bg;
     color: #ffffff;
     font-size: 10px;
     line-height: 16px;
@@ -377,7 +377,7 @@
     height: 24px;
     padding: 0 6px;
     border: 1px solid $color.button-border;
-    border-radius: 3px;
+    border-radius: $radius.sm;
     background: $color.secondary;
     color: $color.on-secondary;
     font-size: 11px;
@@ -390,8 +390,7 @@
   }
 
   .pq-mini-btn:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   .pq-mini-btn:disabled {
@@ -491,9 +490,9 @@
     flex: 0 1 auto;
     min-width: 0;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: $radius.pill;
     font-size: 11px;
-    background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
+    background: $color.secondary;
     color: $color.on-secondary;
     @include xl-truncate-rules();
   }
@@ -526,8 +525,7 @@
 
   .pq-stale-pill:focus-visible,
   .pq-step-target-btn:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: 1px;
+    @include xl-focus-ring-outer-rules();
   }
 
   .pq-step-target-btn {
@@ -632,7 +630,7 @@
 
   .pq-icon-btn.active {
     background: $color.option-active-bg;
-    color: var(--vscode-inputOption-activeForeground, $color.text);
+    color: $color.option-active-fg;
   }
 
   #pq-db-wizard-card {
@@ -693,7 +691,7 @@
     min-height: 64px;
     padding: 6px 8px;
     line-height: 1.4;
-    font-family: var(--monaco-monospace-font, Consolas, monospace);
+    font-family: $font.code;
     font-size: 12px;
     resize: vertical;
   }
@@ -701,10 +699,10 @@
   .pq-db-preview {
     margin: 4px 0 0;
     padding: 8px 10px;
-    border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
-    border-radius: 3px;
+    border: 1px solid $color.border;
+    border-radius: $radius.sm;
     background: $color.bg;
-    font-family: var(--monaco-monospace-font, Consolas, monospace);
+    font-family: $font.code;
     font-size: 11px;
     white-space: pre-wrap;
     word-break: break-word;

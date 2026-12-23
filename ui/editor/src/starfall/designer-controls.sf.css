@@ -311,7 +311,7 @@
     flex: 0 0 auto;
     margin-left: 4px;
     min-width: 46px;
-    border: 1px solid var(--xl-border, #333);
+    border: 1px solid $color.xl-border;
     border-radius: 3px;
     background: transparent;
     color: inherit;
@@ -507,9 +507,9 @@
     width: 15px;
     height: 15px;
     padding: 0;
-    border: 1px solid var(--xl-border, #333);
+    border: 1px solid $color.xl-border;
     border-radius: 3px;
-    background: var(--xl-editor-bg, #1e1e1e);
+    background: $color.editor-bg;
     color: inherit;
     cursor: pointer;
     display: grid;
@@ -517,7 +517,7 @@
   }
 
   .designer-collapse:hover {
-    background: var(--xl-accent, #0e639c);
+    background: $color.xl-accent;
   }
 
   /* One SVG chevron per button, pointing UP at rest; rotation carries the meaning. A real

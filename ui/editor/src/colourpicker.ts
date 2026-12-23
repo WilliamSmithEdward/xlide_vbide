@@ -201,6 +201,7 @@ export function openColourPicker(options: {
 
   const root = document.createElement("div");
   root.className = "colour-picker";
+  root.dataset.sf = "xl-colour-picker";
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", `Color for ${options.property}`);
 

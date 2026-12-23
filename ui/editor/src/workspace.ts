@@ -227,6 +227,7 @@ class EditorGroup {
   constructor(private readonly workspace: Workspace) {
     this.root = document.createElement("div");
     this.root.className = "editor-group";
+    this.root.dataset.sf = "xl-editor-group";
     this.root.dataset.group = String(nextGroupNumber++);
 
     this.strip = document.createElement("div");
@@ -2080,6 +2081,7 @@ export class Workspace {
       hooks.became?.();
       ghost = document.createElement("div");
       ghost.className = "drag-ghost";
+      ghost.dataset.sf = "xl-drag-ghost";
       ghost.textContent = label;
       ghost.style.transform = `translate3d(${x + 12}px, ${y + 12}px, 0)`;
       document.body.appendChild(ghost);

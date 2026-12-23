@@ -12,7 +12,7 @@
   }
 
   @block surface {
-    background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
+    background: $color.tabs;
     border-bottom: 1px solid $color.border-subtle;
   }
 }
@@ -96,8 +96,7 @@
   }
 
   @state focus {
-    outline: 2px solid $color.accent;
-    outline-offset: -2px;
+    @include xl-focus-ring-inset-rules();
   }
 
   @state disabled {
@@ -129,7 +128,7 @@
   }
 
   @block surface {
-    background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
+    background: $color.tabs;
     border-top: 1px solid $color.border-subtle;
   }
 
@@ -145,13 +144,13 @@
     flex-shrink: 0;
 
     &[data-mode="break"] {
-      background: var(--vscode-statusBar-debuggingBackground, #a84718);
-      color: var(--vscode-statusBar-debuggingForeground, #ffffff);
+      background: $color.debug-bg;
+      color: $color.debug-fg;
     }
 
     &[data-mode="run"] {
-      background: var(--vscode-badge-background, #007acc);
-      color: var(--vscode-badge-foreground, #ffffff);
+      background: $color.badge-bg;
+      color: $color.badge-fg;
     }
   }
 
@@ -224,8 +223,7 @@
     }
 
     & button:focus-visible {
-      outline: 2px solid $color.accent;
-      outline-offset: -2px;
+      @include xl-focus-ring-inset-rules();
     }
 
     & button:disabled {
