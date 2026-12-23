@@ -120,9 +120,7 @@
     }
 
     & .modal-button:disabled {
-      opacity: 0.48;
-      cursor: default;
-      pointer-events: none;
+      @include xl-disabled-rules();
     }
 
     & .modal-close {

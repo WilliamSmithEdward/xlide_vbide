@@ -2,9 +2,7 @@
 
 @layer sf.utilities {
   #scm-actions #scm-blame[aria-pressed="true"] {
-    background: $color.option-active-bg;
-    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
-    opacity: 1;
+    @include xl-option-active-rules();
   }
 
   #scm-branch {
@@ -40,10 +38,7 @@
   }
 
   #scm-splitter::before {
-    content: "";
-    position: absolute;
-    inset: 0 -4px;
-    z-index: 4;
+    @include xl-vsplitter-hit-rules();
   }
 
   #scm-splitter:hover,
@@ -53,16 +48,7 @@
   }
 
   #scm-grip {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: 3px;
-    height: 34px;
-    border-radius: 2px;
-    background: currentColor;
-    opacity: 0.45;
-    pointer-events: none;
+    @include xl-vsplitter-grip-rules();
   }
 
   #scm-detail {

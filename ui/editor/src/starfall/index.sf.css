@@ -24,6 +24,7 @@
 @import "./dialogs-tools.sf.css";
 @import "./scm.sf.css";
 @import "./theme-overrides.sf.css";
+@import "./powerquery-bar-dialogs.sf.css";
 @import "./powerquery-shell.sf.css";
 @import "./powerquery-preview.sf.css";
 @import "./powerquery-inspector.sf.css";

@@ -830,10 +830,7 @@
   }
 
   .designer-splitter::before {
-    content: "";
-    position: absolute;
-    inset: 0 -4px;
-    z-index: 4;
+    @include xl-vsplitter-hit-rules();
   }
 
   .designer-view.stacked .designer-splitter::before {
@@ -846,16 +843,7 @@
   }
 
   .designer-splitter-grip {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: 3px;
-    height: 34px;
-    border-radius: 2px;
-    background: currentColor;
-    opacity: 0.45;
-    pointer-events: none;
+    @include xl-vsplitter-grip-rules();
   }
 
   .designer-view.stacked .designer-splitter-grip {

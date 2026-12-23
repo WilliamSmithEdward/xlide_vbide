@@ -30,6 +30,38 @@
   overscroll-behavior: contain;
 }
 
+@macro xl-disabled-rules() {
+  opacity: 0.48;
+  cursor: default;
+  pointer-events: none;
+}
+
+@macro xl-option-active-rules() {
+  opacity: 1;
+  background: $color.option-active-bg;
+  border-color: $color.option-active-border;
+}
+
+@macro xl-vsplitter-hit-rules() {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+  z-index: 4;
+}
+
+@macro xl-vsplitter-grip-rules() {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 34px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 @template xl-truncate {
   @include xl-truncate-rules();
 }
@@ -81,9 +113,7 @@
   }
 
   @state disabled {
-    opacity: 0.48;
-    cursor: default;
-    pointer-events: none;
+    @include xl-disabled-rules();
   }
 
   @variant primary {

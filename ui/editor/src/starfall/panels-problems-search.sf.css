@@ -34,9 +34,7 @@
   }
 
   .problems-filter[aria-pressed="true"] {
-    opacity: 1;
-    background: $color.option-active-bg;
-    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+    @include xl-option-active-rules();
   }
 
   .problems-filter:focus-visible {
@@ -82,9 +80,7 @@
   }
 
   .scope-select.scope-narrowed {
-    opacity: 1;
-    background: $color.option-active-bg;
-    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+    @include xl-option-active-rules();
   }
 
   .scope-select:focus-visible {
@@ -328,7 +324,7 @@
     min-width: 0;
     padding: 2px 6px;
     border-radius: 3px;
-    border: 1px solid var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.45));
+    border: 1px solid $color.option-active-border;
     background: $color.option-active-bg;
     font-size: 11px;
   }

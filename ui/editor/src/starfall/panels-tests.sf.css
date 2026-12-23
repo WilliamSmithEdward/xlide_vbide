@@ -44,9 +44,7 @@
   }
 
   #tests-actions #tests-tags.tag-narrowed {
-    opacity: 1;
-    background: $color.option-active-bg;
-    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+    @include xl-option-active-rules();
   }
 
   /* Dressed as the product's menus are - same background, same foreground, same dark fallbacks.
@@ -144,9 +142,7 @@
      because the generic `#tests-actions button` rule outranks a bare class and flattened
      this to transparent the first time. */
   #tests-actions .tests-filter[aria-pressed="true"] {
-    opacity: 1;
-    background: $color.option-active-bg;
-    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+    @include xl-option-active-rules();
   }
 
   #tests-actions .tests-filter[aria-pressed="false"] {
@@ -409,8 +405,7 @@
   }
 
   .tests-meta .tests-tag[aria-pressed="true"] {
-    background: $color.option-active-bg;
-    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+    @include xl-option-active-rules();
   }
 
   /* Beside the content it times, not exiled to the pane's far edge (the owner, 2026-08-20):
