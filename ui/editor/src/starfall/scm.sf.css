@@ -1,5 +1,48 @@
 // XLIDE Source Control Pane & History Viewer (#513 Milestone 9)
 
+@template xl-scm-split {
+  @block layout {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  @slot list {
+    flex: 0 0 var(--scm-list-width, max(180px, 33%));
+    max-width: max(180px, calc(100% - 260px));
+    min-width: 0;
+    overflow: auto;
+    padding: 4px 0;
+  }
+
+  @slot splitter {
+    position: relative;
+    flex: 0 0 6px;
+    cursor: ew-resize;
+    background: $color.border-subtle;
+
+    &::before {
+      @include xl-vsplitter-hit-rules();
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: $color.accent;
+      outline: none;
+    }
+  }
+
+  @slot detail {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
 @layer sf.utilities {
   #scm-actions #scm-blame[aria-pressed="true"] {
     @include xl-option-active-rules();
@@ -9,55 +52,8 @@
     width: 150px;
   }
 
-  #scm-body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  /* A third of the pane until the divider is dragged, and never under the floor a drag may not
-  cross; then the width the drag left, in pixels, which ScmPane sets on the body and keeps across
-  reloads. The cap is for a pane narrower than the width was left in: the comparison side keeps
-  its room, and the next drag clamps against the width that then exists. */
-  #scm-list {
-    flex: 0 0 var(--scm-list-width, max(180px, 33%));
-    max-width: max(180px, calc(100% - 260px));
-    min-width: 0;
-    overflow: auto;
-    padding: 4px 0;
-  }
-
-  /* The divider, the Changes pane's: a grip that says it can be dragged, and the arrow keys for
-  anyone who cannot drag. It is the line between the halves, so the list draws none of its own. */
-  #scm-splitter {
-    position: relative;
-    flex: 0 0 6px;
-    cursor: ew-resize;
-    background: $color.border-subtle;
-  }
-
-  #scm-splitter::before {
-    @include xl-vsplitter-hit-rules();
-  }
-
-  #scm-splitter:hover,
-  #scm-splitter:focus-visible {
-    background: $color.accent;
-    outline: none;
-  }
-
   #scm-grip {
     @include xl-vsplitter-grip-rules();
-  }
-
-  #scm-detail {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
   }
 
   /* What the last action said. Empty most of the time, and takes no room then. */

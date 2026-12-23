@@ -32,6 +32,60 @@
   }
 }
 
+@template xl-tabbar {
+  @block layout {
+    position: relative;
+    display: flex;
+    min-width: 0;
+  }
+
+  @block surface {
+    background: $color.tabs;
+    border-bottom: 1px solid $color.border-subtle;
+  }
+
+  @slot tabs {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-height: 28px;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  @slot close {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: 2px 4px;
+    padding: 0;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:hover {
+      background: $color.toolbar-hover;
+    }
+
+    &:focus-visible {
+      @include xl-focus-ring-rules();
+    }
+  }
+}
+
 @layer sf.utilities {
   /* The menu button, at the head of the toolbar. It was a row of its own carrying ten native menus;
   it is one button carrying one menu, so it lives on the bar with everything else. The dropdowns
@@ -654,62 +708,6 @@
 
   #status-zoom-level {
     min-width: 44px;
-  }
-
-  /* The strip and its two edges. The edges live here rather than in the strip so they hold still
-  while it moves under them. */
-  .group-tabbar {
-    position: relative;
-    display: flex;
-    min-width: 0;
-    background: $color.tabs;
-    border-bottom: 1px solid $color.border-subtle;
-  }
-
-  .group-tabs {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    /* The bar scrolls by its edges, not by a scrollbar. A native one appearing under the tabs was
-    unstyled, took a row of height the tabs needed, and said nothing the edges do not
-    (the developer, 2026-08-06). */
-    scrollbar-width: none;
-    min-height: 28px;
-  }
-
-  .group-tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* An empty group's way out, at the end of the strip it has no tabs in. 24px square: the smallest
-  target a pointer is owed. */
-  .group-close {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    margin: 2px 4px;
-    padding: 0;
-    border: 0;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-
-  .group-close[hidden] {
-    display: none;
-  }
-
-  .group-close:hover {
-    background: $color.toolbar-hover;
-  }
-
-  .group-close:focus-visible {
-    @include xl-focus-ring-rules();
   }
 
   .tab {

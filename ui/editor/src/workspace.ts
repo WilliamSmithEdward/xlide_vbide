@@ -232,6 +232,7 @@ class EditorGroup {
 
     this.strip = document.createElement("div");
     this.strip.className = "group-tabs";
+    this.strip.dataset.sf = "@tabs";
     this.strip.setAttribute("role", "tablist");
     this.strip.setAttribute("aria-label", uiT("ui.vbide.tabs.openModulesAria"));
 
@@ -240,6 +241,7 @@ class EditorGroup {
     // and every selector that names it are attached to exactly this node.
     this.tabbar = document.createElement("div");
     this.tabbar.className = "group-tabbar";
+    this.tabbar.dataset.sf = "xl-tabbar";
 
     // The way out of a split a past session saved. It comes back empty by design, to take the
     // next document opened in it, and until this there was no way to say "not this time": it
@@ -247,6 +249,7 @@ class EditorGroup {
     this.closer = document.createElement("button");
     this.closer.type = "button";
     this.closer.className = "group-close";
+    this.closer.dataset.sf = "@close";
     const closeEmptyLabel = uiT("ui.vbide.tabs.closeEmptyGroup");
     this.closer.title = closeEmptyLabel;
     this.closer.setAttribute("aria-label", closeEmptyLabel);

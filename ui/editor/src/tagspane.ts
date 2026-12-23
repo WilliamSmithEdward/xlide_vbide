@@ -480,6 +480,7 @@ export class TagsPane {
     for (const kw of ["TODO", "BUG", "FIXME", "NOTE", "HACK", "TAG"]) {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tagTone(kw)}`;
+      pill.dataset.sf = "xl-tag-pill";
       pill.textContent = kw;
       pills.appendChild(pill);
     }

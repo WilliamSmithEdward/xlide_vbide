@@ -165,6 +165,10 @@ for (const expectedTemplate of [
   "xl-drag-ghost",
   "xl-empty-view",
   "xl-code-bar",
+  "xl-tabbar",
+  "xl-pq-codebar",
+  "xl-tag-pill",
+  "xl-scm-split",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),

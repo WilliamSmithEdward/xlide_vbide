@@ -1,5 +1,49 @@
 // XLIDE Power Query Explorer, Codebar & Modal Chrome (#513 Milestone 9)
 
+@template xl-pq-codebar {
+  @block layout {
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: var(--ui-font-size, 12px);
+    flex: 0 0 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  @block surface {
+    background: $color.surface-2;
+    border-bottom: 1px solid $color.border;
+  }
+
+  @slot left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  @slot title {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-weight: 600;
+    @include xl-truncate-rules();
+  }
+
+  @slot actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}
+
 @layer sf.utilities {
   .tree-pq-root {
     position: relative;
@@ -81,41 +125,9 @@
     border-top-color: $color.chart-green;
   }
 
-  /* Power Query Code View header bar (shown in place of VBA CodeBar) */
-  .pq-codebar {
-    container-type: inline-size;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    height: 30px;
-    padding: 0 10px;
-    background: $color.surface-2;
-    border-bottom: 1px solid $color.border;
-    font-size: var(--ui-font-size, 12px);
-    flex: 0 0 auto;
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .pq-codebar-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
   .pq-codebar-icon {
     flex: 0 0 auto;
     color: $color.chart-green;
-  }
-
-  .pq-codebar-title {
-    flex: 0 1 auto;
-    min-width: 0;
-    font-weight: 600;
-    @include xl-truncate-rules();
   }
 
   .pq-codebar-steps {
@@ -155,14 +167,6 @@
 
   .pq-codebar-badge:focus-visible {
     @include xl-focus-ring-outer-rules();
-  }
-
-  .pq-codebar-actions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex: 0 1 auto;
-    min-width: 0;
   }
 
   .pq-codebar-btn {

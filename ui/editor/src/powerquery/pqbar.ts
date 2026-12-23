@@ -65,6 +65,7 @@ export class PqCodeBar {
   ) {
     this.root = document.createElement("div");
     this.root.className = "pq-codebar";
+    this.root.dataset.sf = "xl-pq-codebar";
     this.root.hidden = true;
 
     this.previewDrawer = document.createElement("div");
@@ -73,6 +74,7 @@ export class PqCodeBar {
 
     const left = document.createElement("div");
     left.className = "pq-codebar-left";
+    left.dataset.sf = "@left";
 
     this.iconEl = document.createElement("span");
     this.iconEl.className = "codicon codicon-table member-tone-struct pq-codebar-icon";
@@ -80,6 +82,7 @@ export class PqCodeBar {
 
     this.titleEl = document.createElement("span");
     this.titleEl.className = "pq-codebar-title";
+    this.titleEl.dataset.sf = "@title";
     left.appendChild(this.titleEl);
 
     this.stepSelect = document.createElement("select");
@@ -114,6 +117,7 @@ export class PqCodeBar {
 
     const right = document.createElement("div");
     right.className = "pq-codebar-actions";
+    right.dataset.sf = "@actions";
 
     const runAction = (fn: () => void | Promise<void>): void => {
       if (this.busy) return;
