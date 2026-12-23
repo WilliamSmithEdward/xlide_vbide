@@ -6,6 +6,22 @@
 // 1. Modal Backdrop & Card (xl-modal-backdrop, xl-modal-card, xl-modal-close)
 // ---------------------------------------------------------------------------
 
+@macro xl-close-btn-rules() {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: $radius.md;
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
 @template xl-modal-backdrop {
   @block layout {
     position: fixed;
@@ -111,19 +127,7 @@
     }
 
     & .modal-close {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex: 0 0 auto;
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      border: 0;
-      border-radius: $radius.md;
-      background: transparent;
-      color: inherit;
-      opacity: 0.75;
-      cursor: pointer;
+      @include xl-close-btn-rules();
     }
 
     & .modal-close:hover {
@@ -159,19 +163,7 @@
 
 @template xl-modal-close {
   @block layout {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: $radius.md;
-    background: transparent;
-    color: inherit;
-    opacity: 0.75;
-    cursor: pointer;
+    @include xl-close-btn-rules();
 
     &:hover {
       opacity: 1;
