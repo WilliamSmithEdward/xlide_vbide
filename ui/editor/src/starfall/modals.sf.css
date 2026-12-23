@@ -44,8 +44,7 @@
     box-sizing: border-box;
     max-width: calc(100vw - 40px);
     max-height: min(76vh, 100%);
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    @include xl-scroll-pane-rules();
     font-size: 13px;
 
     &[role="alertdialog"] {
@@ -82,7 +81,7 @@
     & .modal-button {
       @include xl-truncate-rules();
       max-width: 100%;
-      border: 1px solid var(--vscode-button-border, var(--vscode-editorWidget-border, #454545));
+      border: 1px solid var(--vscode-button-border, $color.widget-border);
       border-radius: $radius.sm;
       background: $color.secondary;
       color: var(--vscode-button-secondaryForeground, #cccccc);
@@ -107,12 +106,12 @@
 
     & .modal-button.danger {
       border-color: var(--vscode-button-border, transparent);
-      background: var(--vscode-inputValidation-errorBorder, #be1100);
+      background: $color.error-border;
       color: #ffffff;
     }
 
     & .modal-button.danger:hover {
-      background: color-mix(in srgb, var(--vscode-inputValidation-errorBorder, #be1100) 82%, black);
+      background: color-mix(in srgb, $color.error-border 82%, black);
     }
 
     & .modal-button:focus-visible {
@@ -132,7 +131,7 @@
 
     & .modal-close:hover {
       opacity: 1;
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
     }
 
     & .modal-close:focus-visible {
@@ -155,7 +154,7 @@
 
   @block surface {
     background: $color.surface-2;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: $radius.lg;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   }
@@ -167,7 +166,7 @@
 
     &:hover {
       opacity: 1;
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
     }
 
     &:focus-visible {
@@ -281,7 +280,7 @@
     opacity: 0.75;
 
     &:hover {
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
       opacity: 1;
     }
 
@@ -392,7 +391,7 @@
     }
 
     &:hover:not(:disabled) {
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
       opacity: 1;
     }
 

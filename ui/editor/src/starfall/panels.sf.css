@@ -110,7 +110,7 @@
     }
 
     & button:hover:not(:disabled) {
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
       opacity: 1;
     }
 
@@ -183,7 +183,7 @@
 
     &:hover {
       opacity: 1;
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
     }
 
     &:focus-visible {
@@ -312,7 +312,7 @@
 
   @slot act {
     padding: 1px 8px;
-    border: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border: 1px solid $color.border-subtle;
     border-radius: $radius.sm;
     background: transparent;
     color: inherit;
@@ -321,7 +321,7 @@
     cursor: pointer;
 
     &:hover {
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
     }
   }
 }
@@ -331,7 +331,7 @@
     padding: 10px 12px;
     font-size: 12px;
     opacity: 0.7;
-    border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border-top: 1px solid $color.border-subtle;
   }
 }
 
@@ -346,7 +346,7 @@
     align-items: baseline;
     gap: 8px;
     padding: 2px 10px 5px 10px;
-    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.2));
+    border-bottom: 1px solid $color.border-subtle;
     white-space: nowrap;
     overflow: hidden;
 

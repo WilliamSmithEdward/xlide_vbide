@@ -70,7 +70,7 @@
   }
 
   @block surface {
-    border: 1px solid var(--vscode-button-border, var(--vscode-editorWidget-border, #454545));
+    border: 1px solid var(--vscode-button-border, $color.widget-border);
     border-radius: $radius.sm;
     background: $color.secondary;
     color: var(--vscode-button-secondaryForeground, #cccccc);
@@ -98,11 +98,11 @@
 
   @variant danger {
     border-color: var(--vscode-button-border, transparent);
-    background: var(--vscode-inputValidation-errorBorder, #be1100);
+    background: $color.error-border;
     color: #ffffff;
 
     &:hover {
-      background: color-mix(in srgb, var(--vscode-inputValidation-errorBorder, #be1100) 82%, black);
+      background: color-mix(in srgb, $color.error-border 82%, black);
     }
   }
 
@@ -158,7 +158,7 @@
   }
 
   @state invalid {
-    border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+    border-color: $color.error-border;
   }
 
   @state disabled {
@@ -262,7 +262,7 @@
     max-width: calc(100vw - 40px);
     max-height: min(76vh, 100%);
     background: $color.surface-2;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: $radius.lg;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
     color: $color.text;
@@ -319,8 +319,8 @@
   @block surface {
     box-sizing: border-box;
     background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
-    color: var(--vscode-menu-foreground, var(--vscode-foreground, #f0f0f0));
-    border: 1px solid var(--vscode-menu-border, var(--vscode-editorWidget-border, #454545));
+    color: var(--vscode-menu-foreground, $color.text);
+    border: 1px solid var(--vscode-menu-border, $color.widget-border);
     border-radius: $radius.md;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
   }
@@ -338,15 +338,15 @@
     }
 
     &:hover {
-      background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground, #094771));
-      color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground, #ffffff));
+      background: var(--vscode-menu-selectionBackground, $color.selection);
+      color: var(--vscode-menu-selectionForeground, $color.on-selection);
     }
   }
 
   @slot separator {
     height: 1px;
     margin: 4px 8px;
-    background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border, #3c3c3c));
+    background: var(--vscode-menu-separatorBackground, $color.border);
   }
 }
 

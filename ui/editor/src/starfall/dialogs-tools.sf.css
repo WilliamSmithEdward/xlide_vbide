@@ -86,7 +86,7 @@
     flex-direction: column;
     min-height: 0;
     padding: 0 14px 14px;
-    border-top: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-top: 1px solid $color.widget-border;
   }
 
   #agent-paste-head {
@@ -114,15 +114,15 @@
     padding: 4px 12px;
     border: 1px solid var(--vscode-button-border, transparent);
     border-radius: 3px;
-    background: var(--vscode-button-background, #0e639c);
-    color: var(--vscode-button-foreground, #ffffff);
+    background: $color.primary;
+    color: $color.on-primary;
     font: inherit;
     @include xl-truncate-rules();
     cursor: pointer;
   }
 
   .agent-action:hover:not(:disabled) {
-    background: var(--vscode-button-hoverBackground, #1177bb);
+    background: $color.primary-hover;
   }
 
   .agent-action:disabled {
@@ -140,11 +140,11 @@
     min-height: 0;
     resize: vertical;
     padding: 8px 10px;
-    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border: 1px solid $color.edge;
     border-radius: 3px;
-    background: var(--vscode-input-background, #1e1e1e);
-    color: var(--vscode-input-foreground, #cccccc);
-    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    background: $color.input-bg;
+    color: $color.input-fg;
+    font-family: $font.mono;
     font-size: 12px;
     line-height: 1.5;
 
@@ -185,7 +185,7 @@
   .changes-more {
     font-size: 11px;
     opacity: 0.6;
-    border-top: 1px dashed var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border-top: 1px dashed $color.border-subtle;
     margin-top: 4px;
   }
 
@@ -235,7 +235,7 @@
   #language-welcome-close:hover,
   .modal-close:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   #settings-close:focus-visible,
@@ -279,9 +279,9 @@
     height: 28px;
     padding-block: 3px;
     padding-inline: 8px 4px;
-    border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
+    border: 1px solid $color.dropdown-border;
     border-radius: 3px;
-    background: var(--vscode-dropdown-background, #3c3c3c);
+    background: $color.dropdown-bg;
     color: inherit;
     font: inherit;
     text-align: start;
@@ -349,7 +349,7 @@
     min-height: 96px;
     max-height: min(320px, calc(100vh - 320px));
     overflow-y: auto;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 3px;
   }
 
@@ -393,7 +393,7 @@
   .snippets-row-keyword {
     flex: 0 1 auto;
     min-width: 0;
-    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    font-family: $font.mono;
     @include xl-truncate-rules();
   }
 
@@ -427,9 +427,9 @@
     box-sizing: border-box;
     width: 100%;
     padding: 4px 8px;
-    background: var(--vscode-input-background, #3c3c3c);
-    color: var(--vscode-input-foreground, #cccccc);
-    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    background: $color.input-bg;
+    color: $color.input-fg;
+    border: 1px solid $color.edge;
     border-radius: 3px;
     font: inherit;
   }
@@ -437,7 +437,7 @@
   /* Code, so it is not wrapped and is set in the code font. */
   .snippets-form textarea,
   #snippet-keyword {
-    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    font-family: $font.mono;
   }
 
   .snippets-form textarea {
@@ -454,7 +454,7 @@
   }
 
   .snippets-form input[aria-invalid="true"] {
-    border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+    border-color: $color.error-border;
   }
 
   /* Says why a snippet cannot be saved yet. An explanation, so it wraps; it keeps its line when
@@ -462,7 +462,7 @@
   #snippet-problem {
     min-height: 16px;
     font-size: 12px;
-    color: var(--vscode-errorForeground, #f14c4c);
+    color: $color.danger;
   }
 
   #snippet-delete-card {
@@ -480,9 +480,9 @@
     padding: 4px 8px;
     width: calc(100% - 32px);
     box-sizing: border-box;
-    background: var(--vscode-input-background, #3c3c3c);
-    color: var(--vscode-input-foreground, #cccccc);
-    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    background: $color.input-bg;
+    color: $color.input-fg;
+    border: 1px solid $color.edge;
     border-radius: 3px;
     font: inherit;
   }
@@ -560,7 +560,7 @@
   /* Tags is an informational catalog rather than an error count, so its badge uses the theme's accent. */
   .panel-tab[data-panel="tags"] .tab-badge,
   :root[data-theme="light"] .panel-tab[data-panel="tags"] .tab-badge {
-    background: var(--vscode-button-background, #005fb8);
+    background: $color.primary;
   }
 
   /* ---- the Source Control pane ------------------------------------------------------------- */

@@ -17,13 +17,13 @@
   }
 
   #tests-actions #tests-install.tests-install-needed {
-    border-color: var(--vscode-editorWarning-foreground, #bf8803);
-    color: var(--vscode-editorWarning-foreground, #bf8803);
+    border-color: $color.warning;
+    color: $color.warning;
   }
 
   #tests-actions #tests-install.tests-install-ok {
-    border-color: var(--vscode-testing-iconPassed, #388a34);
-    color: var(--vscode-testing-iconPassed, #388a34);
+    border-color: $color.success;
+    color: $color.success;
     cursor: default;
   }
 
@@ -135,7 +135,7 @@
   }
 
   .tests-filter:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
     opacity: 1;
   }
 
@@ -158,7 +158,7 @@
   }
 
   .tests-filter .codicon-pass {
-    color: var(--vscode-testing-iconPassed, #388a34);
+    color: $color.success;
   }
 
   .tests-filter .codicon-error {
@@ -168,7 +168,7 @@
   /* The XFail toggle's check speaks the same amber its rows do, after the green rule so the
      later declaration wins the tie. */
   .tests-filter-xfail .codicon {
-    color: var(--vscode-editorWarning-foreground, #bf8803);
+    color: $color.warning;
   }
 
   /* The tally, the clock and the support chip are ONE group at the row's end. Left as three
@@ -332,13 +332,13 @@
   }
 
   .tests-passed .tests-glyph {
-    color: var(--vscode-testing-iconPassed, #388a34);
+    color: $color.success;
   }
 
   /* An expected failure has its own voice: amber, between the pass green it must not wear and
      the finding red it must not cry - grey read as no colour at all (the owner, 2026-08-20). */
   .tests-xfail .tests-glyph {
-    color: var(--vscode-editorWarning-foreground, #bf8803);
+    color: $color.warning;
   }
 
   .tests-failed .tests-glyph {
@@ -346,7 +346,7 @@
   }
 
   .tests-error .tests-glyph {
-    color: var(--vscode-editorWarning-foreground, #bf8803);
+    color: $color.warning;
   }
 
   .tests-skipped .tests-glyph,
@@ -395,7 +395,7 @@
      active colors while its tag is chosen. */
   .tests-meta .tests-tag {
     padding: 0 6px;
-    border: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border: 1px solid $color.border-subtle;
     border-radius: 8px;
     background: transparent;
     color: inherit;
@@ -405,7 +405,7 @@
   }
 
   .tests-meta .tests-tag:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .tests-meta .tests-tag[aria-pressed="true"] {
@@ -474,7 +474,7 @@
   .tests-row-block .tests-message {
     padding: 4px 10px 3px 38px;
     line-height: 1.45;
-    color: var(--vscode-testing-message-error-decorationForeground, var(--vscode-errorForeground, #e51400));
+    color: var(--vscode-testing-message-error-decorationForeground, $color.danger);
     white-space: pre-wrap;
   }
 
@@ -484,7 +484,7 @@
   }
 
   .tests-row-block.tests-xfail .tests-message {
-    color: var(--vscode-editorWarning-foreground, #bf8803);
+    color: $color.warning;
   }
 
   .tests-row-block .tests-output {
@@ -507,7 +507,7 @@
     margin: 0;
     height: 100vh;
     overflow: hidden;
-    color: var(--vscode-foreground, #cccccc);
+    color: $color.text;
     font-family: -apple-system, "Segoe UI", sans-serif;
     -webkit-user-select: none;
     user-select: none;

@@ -20,13 +20,28 @@ assert.equal(
   "Legacy src/styles.css must remain deleted; author all UI styles in src/starfall/*.sf.css",
 );
 
-// 0b. Zero !important across all .sf.css modules (except the spec-required [hidden] invariant in base.sf.css).
+// 0b. Zero !important across all .sf.css modules (except the spec-required [hidden] invariant in base.sf.css),
+//     every .sf.css module stays under 1,000 lines, and every declared @macro is used.
+const MAX_SF_MODULE_LINES = 1000;
 const sfModuleFiles = readdirSync(sfDir)
   .filter((f) => f.endsWith(".sf.css"))
   .sort();
 let sfImportantCount = 0;
+const declaredMacros = new Set();
+const usedMacros = new Set();
 for (const file of sfModuleFiles) {
   const text = readFileSync(path.join(sfDir, file), "utf8");
+  const lineCount = text.split(/\r?\n/).length;
+  assert.ok(
+    lineCount < MAX_SF_MODULE_LINES,
+    `${file} must stay under ${MAX_SF_MODULE_LINES} lines (found ${lineCount}); split into focused modules`,
+  );
+  for (const m of text.matchAll(/@macro\s+([\w-]+)/g)) {
+    declaredMacros.add(m[1]);
+  }
+  for (const m of text.matchAll(/@include\s+([\w-]+)/g)) {
+    usedMacros.add(m[1]);
+  }
   const hits = text.match(/!important/g) || [];
   if (file === "base.sf.css") {
     assert.equal(hits.length, 1, "base.sf.css may only use !important for [hidden]");
@@ -38,6 +53,12 @@ for (const file of sfModuleFiles) {
     );
   }
   sfImportantCount += hits.length;
+}
+for (const macroName of declaredMacros) {
+  assert.ok(
+    usedMacros.has(macroName),
+    `Declared StarfallCSS @macro '${macroName}' is unused; remove dead macros`,
+  );
 }
 
 // 1. StarfallCSS entry stylesheet compiles with zero diagnostics.

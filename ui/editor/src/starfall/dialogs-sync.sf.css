@@ -20,7 +20,7 @@
     gap: 8px;
     padding: 10px 14px;
     font-weight: 600;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
   }
 
   #sync-title {
@@ -42,7 +42,7 @@
     gap: 10px;
     flex: 1 1 0;
     padding: 10px 12px;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 6px;
     background: transparent;
     color: inherit;
@@ -52,7 +52,7 @@
   }
 
   .sync-direction:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.toolbar-hover;
   }
 
   .sync-direction.active {
@@ -101,19 +101,19 @@
     flex: 1 1 auto;
     min-width: 0;
     padding: 4px 8px;
-    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border: 1px solid $color.edge;
     border-radius: 3px;
-    background: var(--vscode-input-background, #3c3c3c);
-    color: var(--vscode-input-foreground, #cccccc);
+    background: $color.input-bg;
+    color: $color.input-fg;
     font: inherit;
   }
 
   .sync-mode {
     padding: 3px 6px;
-    border: 1px solid var(--vscode-dropdown-border, #3c3c3c);
+    border: 1px solid $color.dropdown-border;
     border-radius: 3px;
-    background: var(--vscode-dropdown-background, #3c3c3c);
-    color: var(--vscode-dropdown-foreground, #cccccc);
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
     font: inherit;
   }
 
@@ -123,7 +123,7 @@
     padding: 4px 12px;
     border: 1px solid var(--vscode-button-border, transparent);
     border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    background: $color.secondary;
     color: var(--vscode-button-secondaryForeground, #cccccc);
     font: inherit;
     @include xl-truncate-rules();
@@ -131,16 +131,16 @@
   }
 
   .sync-button:hover:not(:disabled) {
-    background: var(--vscode-button-secondaryHoverBackground, #45494e);
+    background: $color.secondary-hover;
   }
 
   .sync-button.sync-primary {
-    background: var(--vscode-button-background, #0e639c);
-    color: var(--vscode-button-foreground, #ffffff);
+    background: $color.primary;
+    color: $color.on-primary;
   }
 
   .sync-button.sync-primary:hover:not(:disabled) {
-    background: var(--vscode-button-hoverBackground, #1177bb);
+    background: $color.primary-hover;
   }
 
   .sync-button:disabled {
@@ -153,7 +153,7 @@
     flex: 1 1 auto;
     min-height: 0;
     margin: 6px 14px;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 6px;
     overflow: hidden;
   }
@@ -163,7 +163,7 @@
     flex-direction: column;
     flex: 0 0 300px;
     min-width: 0;
-    border-right: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-right: 1px solid $color.widget-border;
   }
 
   .sync-list-head {
@@ -171,7 +171,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 10px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
     font-size: 11px;
   }
 
@@ -184,7 +184,7 @@
   .sync-link {
     border: 0;
     background: transparent;
-    color: var(--vscode-textLink-foreground, #3794ff);
+    color: $color.link;
     font: inherit;
     cursor: pointer;
     padding: 0 2px;
@@ -243,7 +243,7 @@
   .sync-item-warning {
     flex: 0 0 auto;
     font-size: 13px;
-    color: var(--vscode-editorWarning-foreground, #cca700);
+    color: $color.warning;
   }
 
   /* The status chip. The tone carries a word as well as a colour, so nothing here is said by
@@ -283,7 +283,7 @@
      row; 0.75 is the detail line's figure beside it, for the same row. */
   .sync-chip[data-tone="muted"] {
     opacity: 0.75;
-    border-color: var(--vscode-editorWidget-border, #454545);
+    border-color: $color.widget-border;
   }
 
   #sync-diff-side {
@@ -298,7 +298,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 10px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
     font-size: 11px;
   }
 
@@ -320,7 +320,7 @@
   #sync-diff {
     flex: 1 1 auto;
     overflow: auto;
-    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-family: $font.mono;
     font-size: 12px;
     line-height: 1.45;
   }
@@ -392,7 +392,7 @@
     align-items: center;
     gap: 8px;
     padding: 10px 14px;
-    border-top: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-top: 1px solid $color.widget-border;
   }
 
   #sync-status {
@@ -417,8 +417,8 @@
   .sync-diff-row[data-kind="gap"] {
     grid-template-columns: 1fr;
     background: $color.surface-2;
-    border-top: 1px solid var(--vscode-editorWidget-border, #454545);
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-top: 1px solid $color.widget-border;
+    border-bottom: 1px solid $color.widget-border;
   }
 
   .sync-gap {

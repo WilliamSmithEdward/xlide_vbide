@@ -63,7 +63,7 @@
 
   .menu-top:hover,
   .menu-top.open {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .menu-top:focus-visible {
@@ -195,12 +195,12 @@
 
   .toolbar-edge-start,
   .tab-edge-start {
-    border-right: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border-right: 1px solid $color.border-subtle;
   }
 
   .toolbar-edge-end,
   .tab-edge-end {
-    border-left: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border-left: 1px solid $color.border-subtle;
   }
 
   /* Whatever is scrolling — commands or tabs — darkens as it passes beneath the edge. */
@@ -345,7 +345,7 @@
 
   #help-close:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .help-blurb {
@@ -406,7 +406,7 @@
     display: inline-block;
     min-width: 78px;
     padding: 1px 6px;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 3px;
     background: var(--vscode-keybindingLabel-background, rgba(128, 128, 128, 0.17));
     font-family: inherit;
@@ -444,7 +444,7 @@
   }
 
   .help-copy:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
@@ -490,7 +490,7 @@
 
   #sponsor-close:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .sponsor-blurb {
@@ -522,7 +522,7 @@
     gap: 10px;
     min-width: 0;
     padding: 8px 10px;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 4px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.12));
     color: inherit;
@@ -532,7 +532,7 @@
   }
 
   .sponsor-open:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   /* An emoji standing in for a codicon: the same 16px box, so a row that uses one lines its label up
@@ -585,7 +585,7 @@
   }
 
   .sponsor-copy:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .sponsor-thanks {
@@ -703,7 +703,7 @@
   }
 
   .group-close:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .group-close:focus-visible {
@@ -732,7 +732,7 @@
 
   .tab.active {
     opacity: 1;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     /* The active tab is marked by a rule as well as by its background, so it is still identifiable
        where a background difference is not. */
     box-shadow: inset 0 2px 0 $color.accent;
@@ -795,7 +795,7 @@
 
   .tab .tab-close:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .tab.dragging {

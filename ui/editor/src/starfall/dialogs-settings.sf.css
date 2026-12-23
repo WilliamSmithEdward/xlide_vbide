@@ -77,7 +77,7 @@
 
   .settings-tab:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.16));
+    background: $color.toolbar-hover;
   }
 
   .settings-tab.active {
@@ -122,7 +122,7 @@
     gap: 8px;
     padding: 10px 14px;
     font-weight: 600;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
   }
 
   #settings-head > span,
@@ -169,7 +169,7 @@
     padding: 4px 8px;
     border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
     border-radius: 3px;
-    background: var(--vscode-input-background, transparent);
+    background: $color.input-bg;
     color: inherit;
     font: inherit;
   }
@@ -347,7 +347,7 @@
     width: max-content;
     max-width: min(360px, 70vw);
     padding: 8px 10px;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 4px;
     background: var(--vscode-editorHoverWidget-background, $color.surface-2);
     color: var(--vscode-editorHoverWidget-foreground, inherit);
@@ -385,9 +385,9 @@
     max-width: 48%;
     height: 28px;
     @include xl-truncate-rules();
-    background: var(--vscode-dropdown-background, #3c3c3c);
+    background: $color.dropdown-bg;
     color: inherit;
-    border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
+    border: 1px solid $color.dropdown-border;
     border-radius: 3px;
     padding: 3px 8px;
     font: inherit;
@@ -479,10 +479,10 @@
     width: 100%;
     box-sizing: border-box;
     padding: 4px 8px;
-    border: 1px solid var(--vscode-input-border, transparent);
+    border: 1px solid $color.edge;
     border-radius: 3px;
     background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
-    color: var(--vscode-input-foreground, inherit);
+    color: $color.input-fg;
     font: inherit;
   }
 
@@ -495,13 +495,13 @@
      than a word. The border carries the same meaning as the colour, because colour alone must
      never be what says a field is wrong. */
   #extract-name[aria-invalid="true"] {
-    border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+    border-color: $color.error-border;
   }
 
   #extract-problem {
     margin: 8px 0 0;
     padding: 6px 8px;
-    border-inline-start: 2px solid var(--vscode-inputValidation-errorBorder, #be1100);
+    border-inline-start: 2px solid $color.error-border;
     background: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 0, 0.12));
     font-size: 12px;
     line-height: 1.45;
@@ -570,7 +570,7 @@
     padding: 8px 10px;
     max-height: 200px;
     overflow-y: auto;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 3px;
     background: var(--vscode-editor-background, rgba(128, 128, 128, 0.08));
     font: inherit;
@@ -607,7 +607,7 @@
     margin-top: 10px;
     max-height: 320px;
     overflow-y: auto;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: 3px;
   }
 
@@ -664,8 +664,8 @@
   }
 
   .taborder-row.current {
-    background: var(--vscode-list-activeSelectionBackground, #094771);
-    color: var(--vscode-list-activeSelectionForeground, #ffffff);
+    background: $color.selection;
+    color: $color.on-selection;
   }
 
   /* Fixed width and tabular, so the numbers line up as a column rather than drifting with the

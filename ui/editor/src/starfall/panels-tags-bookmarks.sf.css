@@ -45,7 +45,7 @@
     border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
     border-radius: 3px;
     background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
-    color: var(--vscode-input-foreground, inherit);
+    color: $color.input-fg;
     font: inherit;
     font-size: 12px;
   }
@@ -69,7 +69,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
   }
 
   .tags-help-title {
@@ -122,7 +122,7 @@
   }
 
   .tags-help-examples code {
-    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    font-family: $font.mono;
     font-size: 11.5px;
     padding: 1px 5px;
     border-radius: 3px;
@@ -236,7 +236,7 @@
     max-width: 200px;
     padding: 0 6px;
     border-radius: 3px;
-    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    font-family: $font.mono;
     font-size: 11px;
     font-weight: 700;
     line-height: 17px;
@@ -312,8 +312,8 @@
   :root[data-palette] .tag-pill.tag-tone-todo,
   :root[data-palette] .tag-pill.tag-tone-tag,
   :root[data-palette] .tag-pill.tag-tone-fixme {
-    color: var(--vscode-editorWarning-foreground, #cca700);
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, transparent);
+    color: $color.warning;
+    background: color-mix(in srgb, $color.warning 14%, transparent);
   }
 
   :root[data-palette] .tag-pill.tag-tone-bug {
@@ -327,16 +327,16 @@
   }
 
   :root[data-palette] .tag-pill.tag-tone-note {
-    color: var(--vscode-editorInfo-foreground, #3794ff);
-    background: color-mix(in srgb, var(--vscode-editorInfo-foreground, #3794ff) 14%, transparent);
+    color: $color.info;
+    background: color-mix(in srgb, $color.info 14%, transparent);
   }
 
   :root[data-palette] .tag-mark.tag-tone-todo,
   :root[data-palette] .tag-mark.tag-tone-tag,
-  :root[data-palette] .tag-mark.tag-tone-fixme { color: var(--vscode-editorWarning-foreground, #cca700); }
+  :root[data-palette] .tag-mark.tag-tone-fixme { color: $color.warning; }
   :root[data-palette] .tag-mark.tag-tone-bug { color: var(--vscode-editorError-foreground, #f14c4c); }
   :root[data-palette] .tag-mark.tag-tone-hack { color: var(--vscode-charts-purple, #b180d7); }
-  :root[data-palette] .tag-mark.tag-tone-note { color: var(--vscode-editorInfo-foreground, #3794ff); }
+  :root[data-palette] .tag-mark.tag-tone-note { color: $color.info; }
 
   .bookmark-row .mark {
     color: var(--vscode-charts-blue, #3794ff);
@@ -345,7 +345,7 @@
   }
 
   .bookmark-row .message {
-    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    font-family: $font.mono;
     white-space: pre;
     overflow: hidden;
     text-overflow: ellipsis;

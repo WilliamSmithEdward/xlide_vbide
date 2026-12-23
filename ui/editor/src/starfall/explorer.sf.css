@@ -101,8 +101,8 @@
     min-width: 24px;
     max-width: 100%;
     @include xl-truncate-rules();
-    color: var(--vscode-dropdown-foreground, inherit);
-    background: var(--vscode-dropdown-background, transparent);
+    color: $color.dropdown-fg;
+    background: $color.dropdown-bg;
     border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.4));
     border-radius: 2px;
     padding: 0 2px;
@@ -123,7 +123,7 @@
 
   .explorer-view:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   /* The showing layout: full strength and underlined, so it reads without the colour. */
@@ -265,7 +265,7 @@
   }
 
   .member-vis-plate {
-    fill: var(--vscode-editor-background, #1e1e1e);
+    fill: $color.bg;
   }
 
   .outline-row:hover .member-vis-plate,
@@ -280,7 +280,7 @@
   .outline-row.current .member-vis-plate,
   .tree-item.tree-proc.current .member-vis-plate,
   .tree-item.tree-proc.active .member-vis-plate {
-    fill: var(--vscode-list-activeSelectionBackground, #094771);
+    fill: $color.selection;
   }
 
   .member-vis-public { color: #4ec968; }
@@ -324,8 +324,8 @@
     padding: 0 4px;
     font-size: var(--ui-font-size, 12px);
     color: inherit;
-    background: var(--vscode-dropdown-background, #3c3c3c);
-    border: 1px solid var(--vscode-dropdown-border, $color.border);
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
     border-radius: 2px;
     text-overflow: ellipsis;
   }
@@ -337,8 +337,8 @@
     padding: 0 6px;
     font-size: var(--ui-font-size, 12px);
     color: inherit;
-    background: var(--vscode-input-background, #3c3c3c);
-    border: 1px solid var(--vscode-input-border, $color.border);
+    background: $color.input-bg;
+    border: 1px solid $color.edge;
     border-radius: 2px;
     box-sizing: border-box;
   }
@@ -521,7 +521,7 @@
     border-radius: 3px;
     /* Opaque, because a sticky control slides over the name when the tree is scrolled and a
        translucent one would put the plus on top of legible text. */
-    background: var(--vscode-sideBar-background, #252526);
+    background: $color.surface;
     cursor: pointer;
     opacity: 0;
     transition: opacity 80ms ease-out;
@@ -552,13 +552,13 @@
   }
 
   .tree-add:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .tree-add:hover .codicon,
   .tree-add:focus-visible .codicon {
     /* Brighter on the way in, still the same hue. */
-    color: var(--vscode-testing-iconPassed, #73c991);
+    color: $color.success;
   }
 
   .tree-add:focus-visible {

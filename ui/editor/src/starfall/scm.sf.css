@@ -86,7 +86,7 @@
   }
 
   #scm-notice.scm-notice-error {
-    color: var(--vscode-errorForeground, #f14c4c);
+    color: $color.danger;
     opacity: 1;
   }
 
@@ -116,7 +116,7 @@
   #scm-diff {
     flex: 1;
     overflow: auto;
-    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-family: $font.mono;
     font-size: 12px;
   }
 
@@ -128,7 +128,7 @@
     align-items: center;
     gap: 8px;
     padding: 4px 10px;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     border-bottom: 1px solid $color.border-subtle;
     font-family: var(--vscode-font-family, system-ui, sans-serif);
   }
@@ -145,7 +145,7 @@
     align-items: center;
     gap: 4px;
     padding: 1px 8px;
-    border: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border: 1px solid $color.border-subtle;
     border-radius: 3px;
     background: transparent;
     color: inherit;
@@ -157,7 +157,7 @@
   }
 
   .scm-diff-head button:hover:not(:disabled) {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .scm-diff-head button:disabled {
@@ -324,7 +324,7 @@
   }
 
   .scm-undo:hover:not(:disabled) {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
     opacity: 1;
   }
 
@@ -334,7 +334,7 @@
   }
 
   .scm-short {
-    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-family: $font.mono;
     font-size: 11px;
     opacity: 0.6;
     flex-shrink: 0;
@@ -421,7 +421,7 @@
 
   .scm-conflict {
     padding: 1px 0 1px 12px;
-    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-family: $font.mono;
     font-size: 12px;
     color: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b);
   }
@@ -484,7 +484,7 @@
     min-height: 1.2em;
     margin-top: 6px;
     font-size: 12px;
-    color: var(--vscode-errorForeground, #f14c4c);
+    color: $color.danger;
   }
 
   #scm-branch-card .modal-buttons {

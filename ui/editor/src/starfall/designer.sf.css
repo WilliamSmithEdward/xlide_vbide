@@ -190,7 +190,7 @@
 
   .designer-snap:hover {
     opacity: 0.9;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .designer-snap.on {
@@ -225,7 +225,7 @@
 
   .designer-taborder:hover {
     opacity: 0.9;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .designer-taborder:focus-visible {
@@ -271,7 +271,7 @@
 
   .designer-tool:hover {
     border-color: var(--xl-accent, #0e639c);
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
     /* A lift small enough to feel rather than watch: the row must not shift under the pointer. */
     transform: translateY(-1px);
   }
@@ -724,7 +724,7 @@
   }
 
   .designer-zoom:hover {
-    background: var(--vscode-toolbar-hoverBackground, #2a2d2e);
+    background: $color.toolbar-hover;
   }
 
   /* The rubber band: drawn inside the container whose children it can catch, so it never stretches

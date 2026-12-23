@@ -230,7 +230,9 @@ jobs:
 
       - name: Lint the page
         working-directory: ui/editor
-        run: npm run lint
+        run: |
+          npm run lint
+          npm run lint:css
 
       - name: Check page formatting
         working-directory: ui/editor

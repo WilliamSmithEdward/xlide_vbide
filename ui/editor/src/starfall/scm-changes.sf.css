@@ -35,7 +35,7 @@
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-family: $font.mono;
     font-size: 12px;
   }
 
@@ -45,7 +45,7 @@
     z-index: 1;
     padding: 4px 10px;
     color: $color.muted;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     border-bottom: 1px solid $color.border-subtle;
   }
 
@@ -250,7 +250,7 @@
   }
 
   #changes-summary.changes-summary-open {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   /* The counts sit in a COLUMN beside the names, not flung to the far edge (the owner: "so
@@ -330,7 +330,7 @@
 
   .changes-restore:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .changes-restore:focus-visible {
@@ -374,11 +374,11 @@
 
   .changes-restore-skipped,
   .changes-restore-failed {
-    color: var(--vscode-editorWarning-foreground, #cca700);
+    color: $color.warning;
   }
 
   .changes-restore-failed {
-    color: var(--vscode-errorForeground, #f14c4c);
+    color: $color.danger;
   }
 
   #changes-restore-summary {
@@ -429,7 +429,7 @@
 
   .changes-grow:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .changes-grow:focus-visible {
@@ -666,7 +666,7 @@
     left: 50%;
     width: 1px;
     transform: translateX(-50%);
-    background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    background: $color.border-subtle;
   }
 
   .changes-diff-divider:hover::before,
@@ -710,7 +710,7 @@
     min-height: 0;
     overflow: auto;
     padding: 10px 0;
-    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-family: $font.mono;
     font-size: 12px;
   }
 
@@ -747,8 +747,8 @@
   #changes-full-diff .sync-diff-row[data-kind="gap"] > .sync-gap {
     grid-column: 1 / -1;
     background: $color.surface-2;
-    border-top: 1px solid var(--vscode-editorWidget-border, #454545);
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-top: 1px solid $color.widget-border;
+    border-bottom: 1px solid $color.widget-border;
   }
 
   #changes-full-diff .sync-gutter {

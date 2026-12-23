@@ -8,7 +8,7 @@
     min-height: 110px;
     max-height: 46%;
     border-top: 1px solid $color.border;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     min-width: 0;
     overflow: hidden;
     container-type: inline-size;
@@ -117,17 +117,17 @@
   }
 
   .pq-filter-clear:hover {
-    color: var(--vscode-foreground, #ffffff);
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+    color: $color.text;
+    background: $color.toolbar-hover;
   }
 
   .pq-preview-select {
     height: 22px;
     padding: 0 5px;
     font-size: 11px;
-    color: var(--vscode-dropdown-foreground, #cccccc);
-    background: var(--vscode-dropdown-background, #3c3c3c);
-    border: 1px solid var(--vscode-dropdown-border, $color.border);
+    color: $color.dropdown-fg;
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
     border-radius: 3px;
     flex: 0 1 auto;
     min-width: 58px;
@@ -149,7 +149,7 @@
     gap: 4px;
     padding: 4px 10px;
     border-bottom: 1px solid $color.border;
-    background: var(--vscode-sideBar-background, #252526);
+    background: $color.surface;
     font-size: 11px;
     overflow-x: auto;
     flex: 0 0 auto;
@@ -163,14 +163,14 @@
     border: 0;
     border-radius: 3px;
     background: transparent;
-    color: var(--vscode-textLink-foreground, #3794ff);
+    color: $color.link;
     font-size: 11px;
     cursor: pointer;
     @include xl-truncate-rules();
   }
 
   .pq-crumb-btn:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
     text-decoration: underline;
   }
 
@@ -180,7 +180,7 @@
   }
 
   .pq-crumb-btn.current {
-    color: var(--vscode-foreground, #cccccc);
+    color: $color.text;
     font-weight: 600;
     cursor: default;
   }
@@ -195,7 +195,7 @@
     gap: 4px;
     padding: 6px 10px;
     border-bottom: 1px solid $color.border;
-    background: var(--vscode-sideBar-background, #252526);
+    background: $color.surface;
     font-size: 11px;
     flex: 0 0 auto;
   }
@@ -233,7 +233,7 @@
     border-radius: 3px;
     background: $color.surface-2;
     border: 1px solid $color.border;
-    color: var(--vscode-foreground, #cccccc);
+    color: $color.text;
     cursor: pointer;
     overflow: hidden;
     max-width: 210px;
@@ -246,8 +246,8 @@
 
   .pq-profile-chip.active {
     border-color: $color.accent;
-    background: var(--vscode-list-activeSelectionBackground, #094771);
-    color: var(--vscode-list-activeSelectionForeground, #ffffff);
+    background: $color.selection;
+    color: $color.on-selection;
   }
 
   .pq-profile-chip:focus-visible {
@@ -276,10 +276,10 @@
     align-items: center;
     gap: 8px;
     padding: 5px 10px;
-    border-bottom: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
-    border-left: 3px solid var(--vscode-inputValidation-errorBorder, #be1100);
+    border-bottom: 1px solid $color.error-border;
+    border-left: 3px solid $color.error-border;
     background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 10%, $color.surface-2);
-    color: var(--vscode-foreground, #e0e0e0);
+    color: $color.text;
     font-size: 11px;
     flex: 0 0 auto;
   }
@@ -318,7 +318,7 @@
     margin: 10px 12px;
     padding: 10px 12px;
     border-radius: 4px;
-    border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+    border: 1px solid $color.error-border;
     background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 12%, transparent);
     overflow-y: auto;
   }
@@ -332,7 +332,7 @@
 
   .pq-preview-error-msg {
     font-size: 12px;
-    color: var(--vscode-foreground, #cccccc);
+    color: $color.text;
     /* Evaluation error explanation wraps intentionally. */
     white-space: normal;
   }
@@ -454,9 +454,9 @@
     font-size: 10px;
     font-weight: 700;
     font-family: var(--xl-code-font, Consolas, monospace);
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     border: 1px solid $color.border;
-    color: var(--vscode-foreground, #cccccc);
+    color: $color.text;
   }
 
   .pq-type-glyph.tone-num {
@@ -468,7 +468,7 @@
   }
 
   .pq-type-glyph.tone-bool {
-    color: var(--vscode-editorWarning-foreground, #cca700);
+    color: $color.warning;
   }
 
   .pq-type-glyph.tone-text {
@@ -587,19 +587,19 @@
   }
 
   .pq-cell-pill.nested {
-    border: 1px solid color-mix(in srgb, var(--vscode-textLink-foreground, #3794ff) 55%, transparent);
-    background: color-mix(in srgb, var(--vscode-textLink-foreground, #3794ff) 10%, var(--vscode-editor-background, #1e1e1e));
-    color: var(--vscode-textLink-foreground, #4ea6ff);
+    border: 1px solid color-mix(in srgb, $color.link 55%, transparent);
+    background: color-mix(in srgb, $color.link 10%, $color.bg);
+    color: $color.link;
   }
 
   .pq-cell-pill.nested:hover {
-    background: color-mix(in srgb, var(--vscode-textLink-foreground, #3794ff) 20%, var(--vscode-editor-background, #1e1e1e));
+    background: color-mix(in srgb, $color.link 20%, $color.bg);
   }
 
   .pq-cell-pill.error {
-    border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
-    background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 12%, var(--vscode-editor-background, #1e1e1e));
-    color: var(--vscode-foreground, #e6e6e6);
+    border: 1px solid $color.error-border;
+    background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 12%, $color.bg);
+    color: $color.text;
   }
 
   .pq-diag-bar {
@@ -638,7 +638,7 @@
   }
 
   .pq-diag-summary.has-warning {
-    color: var(--vscode-editorWarning-foreground, #cca700);
+    color: $color.warning;
   }
 
   .pq-diag-first {

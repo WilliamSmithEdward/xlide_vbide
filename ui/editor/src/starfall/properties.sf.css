@@ -76,7 +76,7 @@
     padding: 2px;
     border: 1px solid var(--xl-border, #333);
     border-radius: 3px;
-    background: var(--vscode-dropdown-background, #252526);
+    background: $color.dropdown-bg;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   }
 
@@ -94,7 +94,7 @@
 
   .prop-option:hover,
   .prop-option.active {
-    background: var(--vscode-list-activeSelectionBackground, #04395e);
+    background: $color.selection;
   }
 
   /* The row's swatch: it PAINTS the value - a system colour as the host resolved it - and opens
@@ -121,7 +121,7 @@
     padding: 6px;
     border: 1px solid var(--xl-border, #333);
     border-radius: 4px;
-    background: var(--vscode-dropdown-background, #252526);
+    background: $color.dropdown-bg;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   }
 
@@ -186,7 +186,7 @@
   }
 
   .colour-system-row:hover {
-    background: var(--vscode-list-activeSelectionBackground, #04395e);
+    background: $color.selection;
   }
 
   .colour-chip {

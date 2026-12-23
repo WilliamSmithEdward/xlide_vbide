@@ -64,10 +64,10 @@
     min-width: 0;
     min-height: 30px;
     padding: 4px 8px;
-    border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, #3c3c3c));
+    border: 1px solid var(--vscode-dropdown-border, $color.edge);
     border-radius: 4px;
-    background: var(--vscode-dropdown-background, var(--vscode-input-background, #3c3c3c));
-    color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground, #cccccc));
+    background: var(--vscode-dropdown-background, $color.input-bg);
+    color: var(--vscode-dropdown-foreground, $color.input-fg);
     font: inherit;
     font-size: 13px;
     box-sizing: border-box;
@@ -142,7 +142,7 @@
     border: 0;
     background: none;
     font: inherit;
-    color: var(--vscode-textLink-foreground, #3794ff);
+    color: $color.link;
     text-decoration: none;
     cursor: pointer;
     unicode-bidi: isolate;
@@ -345,7 +345,7 @@
     flex-direction: column;
     background: var(--vscode-menu-background, $color.surface-2);
     color: var(--vscode-menu-foreground, inherit);
-    border: 1px solid var(--vscode-menu-border, var(--vscode-editorWidget-border, #454545));
+    border: 1px solid var(--vscode-menu-border, $color.widget-border);
     border-radius: 6px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
     overflow: hidden;
@@ -359,8 +359,8 @@
     padding: 5px 8px;
     border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.4));
     border-radius: 3px;
-    background: var(--vscode-input-background, transparent);
-    color: var(--vscode-input-foreground, inherit);
+    background: $color.input-bg;
+    color: $color.input-fg;
     font: inherit;
   }
 
@@ -463,7 +463,7 @@
     justify-content: space-between;
     padding: 10px 14px;
     font-weight: 600;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
   }
 
   #hotkeys-close {
@@ -476,7 +476,7 @@
   }
 
   #hotkeys-close:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .hotkeys-controls {
@@ -509,7 +509,7 @@
 
   .hotkeys-tab:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.16));
+    background: $color.toolbar-hover;
   }
 
   .hotkeys-tab.active {
@@ -522,7 +522,7 @@
   .hotkeys-notice {
     padding: 6px 8px;
     border-radius: 3px;
-    border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
+    border: 1px solid $color.warning;
     background: rgba(204, 167, 0, 0.12);
     font-size: 12px;
     line-height: 1.4;
@@ -691,7 +691,7 @@
 
   .hotkeys-reset-btn:hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .hotkeys-empty {

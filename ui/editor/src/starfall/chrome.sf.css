@@ -92,7 +92,7 @@
 
   @state hover {
     opacity: 1;
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   @state focus {
@@ -113,7 +113,7 @@
     width: 1px;
     height: 16px;
     margin: 0 4px;
-    background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    background: $color.border-subtle;
   }
 }
 
@@ -220,7 +220,7 @@
     }
 
     & button:hover:not(:disabled) {
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
     }
 
     & button:focus-visible {

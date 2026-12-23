@@ -120,7 +120,7 @@
 
   .panel-empty-act {
     padding: 1px 8px;
-    border: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border: 1px solid $color.border-subtle;
     border-radius: 3px;
     background: transparent;
     color: inherit;
@@ -130,7 +130,7 @@
   }
 
   .panel-empty-act:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    background: $color.toolbar-hover;
   }
 
   .problems-filter .codicon-error {
@@ -173,12 +173,12 @@
   }
 
   .row.warning .mark {
-    color: var(--vscode-editorWarning-foreground, #cca700);
+    color: $color.warning;
   }
 
   .row.info .mark,
   .row.hint .mark {
-    color: var(--vscode-editorInfo-foreground, #3794ff);
+    color: $color.info;
   }
 
   .row .where {
@@ -362,7 +362,7 @@
   }
 
   .search-scope-widen:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.28));
+    background: $color.toolbar-hover;
   }
 
   /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that
@@ -389,7 +389,7 @@
     gap: 12px;
     padding-block: 10px 8px;
     padding-inline: 14px 12px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
   }
 
   #references-title {

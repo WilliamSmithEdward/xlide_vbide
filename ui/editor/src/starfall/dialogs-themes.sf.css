@@ -44,8 +44,8 @@
     padding: 0 8px;
     border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.38));
     border-radius: 3px;
-    background: var(--vscode-dropdown-background, #252526);
-    color: var(--vscode-dropdown-foreground, inherit);
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
     font-size: 12px;
   }
 
@@ -82,8 +82,8 @@
     padding: 0 8px;
     border: 1px solid $color.accent;
     border-radius: 3px;
-    background: var(--vscode-input-background, #1e1e1e);
-    color: var(--vscode-input-foreground, inherit);
+    background: $color.input-bg;
+    color: $color.input-fg;
     font-size: 12px;
   }
 
@@ -260,8 +260,8 @@
     padding: 0 5px;
     border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.38));
     border-radius: 3px;
-    background: var(--vscode-input-background, #1e1e1e);
-    color: var(--vscode-input-foreground, inherit);
+    background: $color.input-bg;
+    color: $color.input-fg;
     font-family: var(--xl-code-font, "Cascadia Mono", Consolas, monospace);
     font-size: 11px;
   }
@@ -297,8 +297,8 @@
 
   .settings-reset-all-btn:hover {
     opacity: 1;
-    border-color: var(--vscode-inputValidation-errorBorder, #be1100);
-    color: var(--vscode-errorForeground, #f14c4c);
+    border-color: $color.error-border;
+    color: $color.danger;
   }
 
   #reset-all-settings-card {
@@ -370,8 +370,8 @@
     padding: 0 8px;
     border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.38));
     border-radius: 3px;
-    background: var(--vscode-dropdown-background, #252526);
-    color: var(--vscode-dropdown-foreground, inherit);
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
     font-size: 12px;
   }
 
@@ -418,7 +418,7 @@
     padding: 10px 12px;
     border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.32));
     border-radius: 4px;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     color: var(--vscode-editor-foreground, inherit);
     font-family: var(--xl-code-font, "Cascadia Mono", Consolas, monospace);
     font-size: 12px;
@@ -459,7 +459,7 @@
     opacity: 1;
     border-color: $color.accent;
     background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.25));
-    color: var(--vscode-list-activeSelectionForeground, inherit);
+    color: $color.on-selection;
   }
 
   .theme-foot {

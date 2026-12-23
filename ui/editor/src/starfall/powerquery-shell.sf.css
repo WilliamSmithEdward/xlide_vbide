@@ -40,7 +40,7 @@
   }
 
   .tree-pq-action-btn:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+    background: $color.toolbar-hover;
   }
 
   .tree-pq-action-btn:focus-visible {
@@ -124,9 +124,9 @@
     height: 22px;
     padding: 0 6px;
     font-size: 11px;
-    color: var(--vscode-dropdown-foreground, #cccccc);
-    background: var(--vscode-dropdown-background, #3c3c3c);
-    border: 1px solid var(--vscode-dropdown-border, $color.border);
+    color: $color.dropdown-fg;
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
     border-radius: 3px;
     @include xl-truncate-rules();
   }
@@ -144,13 +144,13 @@
     border-radius: 999px;
     font-size: 11px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
-    color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #cccccc));
+    color: var(--vscode-button-secondaryForeground, $color.text);
     cursor: pointer;
     @include xl-truncate-rules();
   }
 
   .pq-codebar-badge:hover {
-    background: var(--vscode-button-secondaryHoverBackground, #45494e);
+    background: $color.secondary-hover;
   }
 
   .pq-codebar-badge:focus-visible {
@@ -176,7 +176,7 @@
     padding: 0 8px;
     border: 1px solid var(--vscode-button-border, transparent);
     border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    background: $color.secondary;
     color: var(--vscode-button-secondaryForeground, #ffffff);
     font-size: 11px;
     cursor: pointer;
@@ -203,7 +203,7 @@
   }
 
   .pq-codebar-btn:hover {
-    background: var(--vscode-button-secondaryHoverBackground, #45494e);
+    background: $color.secondary-hover;
   }
 
   .pq-codebar-btn:focus-visible {
@@ -219,13 +219,13 @@
 
   .pq-codebar-btn.primary.dirty,
   .pq-codebar-btn.active {
-    background: var(--vscode-button-background, #0e639c);
-    color: var(--vscode-button-foreground, #ffffff);
+    background: $color.primary;
+    color: $color.on-primary;
   }
 
   .pq-codebar-btn.primary.dirty:hover,
   .pq-codebar-btn.active:hover {
-    background: var(--vscode-button-hoverBackground, #1177bb);
+    background: $color.primary-hover;
   }
 
   .pq-code-preview-drawer {
@@ -236,7 +236,7 @@
     min-height: 120px;
     max-height: var(--pq-drawer-max-height, 75%);
     border-top: 1px solid $color.border;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     overflow: hidden;
   }
 
@@ -285,7 +285,7 @@
     margin: 8px 0 6px;
     font-size: 12px;
     line-height: 1.45;
-    color: var(--vscode-foreground, #cccccc);
+    color: $color.text;
     /* Dialog description wraps intentionally. */
     white-space: normal;
   }
@@ -294,9 +294,9 @@
     margin: 6px 0 8px;
     padding: 8px 10px;
     border-radius: 4px;
-    border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, transparent);
-    color: var(--vscode-foreground, #cccccc);
+    border: 1px solid $color.warning;
+    background: color-mix(in srgb, $color.warning 14%, transparent);
+    color: $color.text;
     font-size: 11px;
     line-height: 1.45;
     /* Warning explanation wraps intentionally. */
@@ -358,9 +358,9 @@
     height: 28px;
     padding: 0 8px;
     font-size: 12px;
-    color: var(--vscode-dropdown-foreground, #cccccc);
-    background: var(--vscode-dropdown-background, #3c3c3c);
-    border: 1px solid var(--vscode-dropdown-border, $color.border);
+    color: $color.dropdown-fg;
+    background: $color.dropdown-bg;
+    border: 1px solid $color.dropdown-border;
     border-radius: 3px;
     flex: 0 1 170px;
     min-width: 105px;
@@ -474,7 +474,7 @@
     min-width: 0;
     min-height: 0;
     border-right: 1px solid $color.border;
-    background: var(--vscode-sideBar-background, #252526);
+    background: $color.surface;
   }
 
   .pq-pane-head {
@@ -495,7 +495,7 @@
     padding: 0 6px;
     border-radius: 999px;
     font-size: 11px;
-    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    background: $color.secondary;
     color: var(--vscode-button-secondaryForeground, #cccccc);
   }
 
@@ -516,7 +516,7 @@
   }
 
   .pq-icon-btn:hover {
-    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+    background: $color.toolbar-hover;
   }
 
   .pq-icon-btn:focus-visible {
@@ -571,8 +571,8 @@
   }
 
   .pq-tree-row.active {
-    background: var(--vscode-list-activeSelectionBackground, #094771);
-    color: var(--vscode-list-activeSelectionForeground, #ffffff);
+    background: $color.selection;
+    color: $color.on-selection;
   }
 
   .pq-tree-row.dirty .pq-tree-name {
@@ -637,7 +637,7 @@
     padding: 0 6px;
     border: 1px solid var(--vscode-button-border, transparent);
     border-radius: 3px;
-    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    background: $color.secondary;
     color: var(--vscode-button-secondaryForeground, #ffffff);
     font-size: 11px;
     cursor: pointer;
@@ -645,7 +645,7 @@
   }
 
   .pq-mini-btn:hover {
-    background: var(--vscode-button-secondaryHoverBackground, #45494e);
+    background: $color.secondary-hover;
   }
 
   .pq-mini-btn:focus-visible {
@@ -660,8 +660,8 @@
   }
 
   .pq-mini-btn.danger:hover {
-    background: var(--vscode-inputValidation-errorBorder, #be1100);
-    border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+    background: $color.error-border;
+    border-color: $color.error-border;
     color: #ffffff;
   }
 
@@ -672,7 +672,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     overflow: hidden;
   }
 
@@ -755,13 +755,13 @@
     border-radius: 999px;
     font-size: 11px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
-    color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #cccccc));
+    color: var(--vscode-button-secondaryForeground, $color.text);
     @include xl-truncate-rules();
   }
 
   .pq-pill.accent {
-    background: var(--vscode-button-background, #0e639c);
-    color: var(--vscode-button-foreground, #ffffff);
+    background: $color.primary;
+    color: $color.on-primary;
   }
 
   .pq-pill.muted {
@@ -770,19 +770,19 @@
 
   .pq-delta-pill {
     background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 12%, $color.surface-2);
-    color: var(--vscode-foreground, #cccccc);
+    color: $color.text;
     border: 1px solid color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 55%, transparent);
   }
 
   .pq-stale-pill {
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, $color.surface-2);
-    color: var(--vscode-foreground, #cccccc);
-    border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
+    background: color-mix(in srgb, $color.warning 14%, $color.surface-2);
+    color: $color.text;
+    border: 1px solid $color.warning;
     cursor: pointer;
   }
 
   .pq-stale-pill:hover {
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 24%, $color.surface-2);
+    background: color-mix(in srgb, $color.warning 24%, $color.surface-2);
   }
 
   .pq-stale-pill:focus-visible,
@@ -893,7 +893,7 @@
 
   .pq-icon-btn.active {
     background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.25));
-    color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground, #ffffff));
+    color: var(--vscode-inputOption-activeForeground, $color.text);
   }
 
   #pq-db-wizard-card {
@@ -909,7 +909,7 @@
     gap: 8px;
     margin: -16px -16px 0;
     padding: 14px 16px 10px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
   }
 
   #pq-db-wizard-card .modal-title {
@@ -964,7 +964,7 @@
     padding: 8px 10px;
     border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
     border-radius: 3px;
-    background: var(--vscode-editor-background, #1e1e1e);
+    background: $color.bg;
     font-family: var(--monaco-monospace-font, Consolas, monospace);
     font-size: 11px;
     white-space: pre-wrap;

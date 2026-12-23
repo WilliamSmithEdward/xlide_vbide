@@ -71,10 +71,7 @@ assert.match(blockFor(".pq-tree-err"), /--xl-badge-bg/);
 assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*#ffffff\s*;/);
 assert.match(blockFor(".pq-mini-btn.danger:hover"), /color\s*:\s*#ffffff\s*;/);
 assert.match(blockFor("& .modal-button.danger", modalsSf), /color\s*:\s*#ffffff\s*;/);
-assert.match(
-  blockFor("& .modal-button.danger:hover", modalsSf),
-  /--vscode-inputValidation-errorBorder/,
-);
+assert.match(blockFor("& .modal-button.danger:hover", modalsSf), /\$color\.error-border/);
 assert.ok(
   !allSf.includes("--vscode-symbolIcon-structForeground"),
   "must not rely on undefined structForeground token",

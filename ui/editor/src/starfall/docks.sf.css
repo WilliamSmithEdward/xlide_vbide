@@ -218,7 +218,7 @@
 
     &:hover {
       opacity: 1;
-      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+      background: $color.toolbar-hover;
     }
 
     &:focus-visible {

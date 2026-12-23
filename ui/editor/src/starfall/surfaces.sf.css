@@ -17,7 +17,7 @@
 
   @block surface {
     background: $color.surface-2;
-    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border: 1px solid $color.widget-border;
     border-radius: $radius.lg;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   }
@@ -27,13 +27,13 @@
     align-items: center;
     gap: 10px;
     padding: 10px 14px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-bottom: 1px solid $color.widget-border;
   }
 
   @slot picker {
-    background: var(--vscode-dropdown-background, #3c3c3c);
+    background: $color.dropdown-bg;
     color: inherit;
-    border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
+    border: 1px solid $color.dropdown-border;
     border-radius: $radius.sm;
     padding: 3px 6px;
     font: inherit;
@@ -55,7 +55,7 @@
     min-width: 0;
     background: $color.input-bg;
     color: $color.input-fg;
-    border: 1px solid var(--vscode-input-border, #5a5a5a);
+    border: 1px solid $color.edge;
     border-radius: $radius.sm;
     padding: 4px 8px;
     font: inherit;
@@ -83,7 +83,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     padding: 6px 0;
-    border-right: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-right: 1px solid $color.widget-border;
   }
 
   @slot members {

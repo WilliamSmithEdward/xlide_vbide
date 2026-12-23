@@ -32,6 +32,13 @@
   $color.success: var(--vscode-testing-iconPassed, #73c991);
   $color.input-bg: var(--vscode-input-background, #252526);
   $color.input-fg: var(--vscode-input-foreground, #d4d4d4);
+  $color.toolbar-hover: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+  $color.widget-border: var(--vscode-editorWidget-border, #454545);
+  $color.error-border: var(--vscode-inputValidation-errorBorder, #be1100);
+  $color.dropdown-bg: var(--vscode-dropdown-background, #3c3c3c);
+  $color.dropdown-fg: var(--vscode-dropdown-foreground, #f0f0f0);
+  $color.dropdown-border: var(--vscode-dropdown-border, #3c3c3c);
+  $font.mono: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
   $radius.xs: 2px;
   $radius.sm: 3px;
   $radius.md: 4px;
@@ -66,4 +73,10 @@
   $color.success: var(--vscode-testing-iconPassed, #73c991);
   $color.input-bg: var(--vscode-input-background, #252526);
   $color.input-fg: var(--vscode-input-foreground, #d4d4d4);
+  $color.toolbar-hover: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+  $color.widget-border: var(--vscode-editorWidget-border, #454545);
+  $color.error-border: var(--vscode-inputValidation-errorBorder, #be1100);
+  $color.dropdown-bg: var(--vscode-dropdown-background, #3c3c3c);
+  $color.dropdown-fg: var(--vscode-dropdown-foreground, #f0f0f0);
+  $color.dropdown-border: var(--vscode-dropdown-border, #3c3c3c);
 }
