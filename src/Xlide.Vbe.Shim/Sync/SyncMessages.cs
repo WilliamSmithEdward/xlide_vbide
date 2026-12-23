@@ -8,7 +8,8 @@ public sealed record SyncDiffRow(
     [property: JsonPropertyName("rightNumber")] int? RightNumber,
     [property: JsonPropertyName("left")] string Left,
     [property: JsonPropertyName("right")] string Right,
-    [property: JsonPropertyName("kind")] string Kind);
+    [property: JsonPropertyName("kind")] string Kind
+);
 
 /// <summary>One row of an import or export plan, as the dialog draws it and the api reads it.</summary>
 public sealed record SyncItemRow(
@@ -27,9 +28,14 @@ public sealed record SyncItemRow(
     [property: JsonPropertyName("rightTitle")] string RightTitle,
     [property: JsonPropertyName("diff")] SyncDiffRow[] Diff,
     [property: JsonPropertyName("diffWithHeaders")] SyncDiffRow[] DiffWithHeaders,
-    [property: JsonPropertyName("diskFolder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DiskFolder = null,
-    [property: JsonPropertyName("annotatedFolder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AnnotatedFolder = null,
-    [property: JsonPropertyName("folderAnnotationMismatch")] bool FolderAnnotationMismatch = false);
+    [property: JsonPropertyName("diskFolder"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? DiskFolder = null,
+    [property: JsonPropertyName("annotatedFolder"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? AnnotatedFolder = null,
+    [property: JsonPropertyName("folderAnnotationMismatch")] bool FolderAnnotationMismatch = false
+);
 
 /// <summary>What an import or export would do, without doing any of it.</summary>
 public sealed record SyncPlanReply(
@@ -48,7 +54,8 @@ public sealed record SyncPlanReply(
     [property: JsonPropertyName("planner")] string Planner,
     [property: JsonPropertyName("items")] SyncItemRow[] Items,
     [property: JsonPropertyName("warnings")] string[] Warnings,
-    [property: JsonPropertyName("folderLayout")] string FolderLayout = "folders");
+    [property: JsonPropertyName("folderLayout")] string FolderLayout = "folders"
+);
 
 /// <summary>What applying it actually did.</summary>
 public sealed record SyncApplyReply(
@@ -56,7 +63,8 @@ public sealed record SyncApplyReply(
     [property: JsonPropertyName("changed")] string[] Changed,
     [property: JsonPropertyName("skipped")] string[] Skipped,
     [property: JsonPropertyName("removed")] string[] Removed,
-    [property: JsonPropertyName("failed")] string[] Failed);
+    [property: JsonPropertyName("failed")] string[] Failed
+);
 
 /// <summary>The folder and modes a project remembers.</summary>
 public sealed record SyncSettingsReply(
@@ -64,7 +72,8 @@ public sealed record SyncSettingsReply(
     [property: JsonPropertyName("folder")] string Folder,
     [property: JsonPropertyName("exportMode")] string ExportMode,
     [property: JsonPropertyName("importMode")] string ImportMode,
-    [property: JsonPropertyName("folderLayout")] string FolderLayout = "folders");
+    [property: JsonPropertyName("folderLayout")] string FolderLayout = "folders"
+);
 
 /// <summary>Why the request could not be answered.</summary>
 public sealed record SyncErrorReply([property: JsonPropertyName("error")] string Error);

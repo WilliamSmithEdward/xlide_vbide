@@ -22,7 +22,6 @@ public sealed class CompoundFile
     /// <summary>A runaway chain is a corrupt file, not a big one. No real VBA storage is anywhere
     /// near this, and a cycle in the FAT would otherwise spin for ever inside the editor.</summary>
     private const int MostSectors = 100_000;
-
     private readonly byte[] bytes;
     private readonly int sectorSize;
     private readonly int miniSize;
@@ -32,7 +31,7 @@ public sealed class CompoundFile
     private readonly byte[] miniStream;
 
     /// <summary>Every stream and storage by path, `/EntryForm/f` style (case-insensitive per MS-CFB 2.6.4).</summary>
-    public Dictionary<string, Entry> Paths { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, Entry> Paths { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     public readonly record struct Entry(byte Type, uint Start, int Size);
 
@@ -48,6 +47,7 @@ public sealed class CompoundFile
         // be 1, negative, or wrap.
         var version = Read16(26);
         var shift = Read16(30);
+
         if (shift != (version == 3 ? 9 : version == 4 ? 12 : -1) || Read16(32) != 6)
         {
             throw new InvalidDataException($"Not a version 3 or 4 compound file (version {version}, shift {shift}).");
@@ -60,9 +60,11 @@ public sealed class CompoundFile
         // The FAT reaches through the DIFAT: 109 entries live in the header, the rest in a chain
         // of sectors each ending with the next one's number.
         var fatSectors = new List<uint>();
+
         for (var i = 0; i < 109; i++)
         {
             var sector = Read32(76 + (i * 4));
+
             if (sector == FreeSector)
             {
                 break;
@@ -76,6 +78,7 @@ public sealed class CompoundFile
         var difat = Read32(68);
         var difatCount = Read32(72);
         var visited = new HashSet<uint>();
+
         for (var n = 0; n < difatCount && difat != FreeSector && difat != EndOfChain; n++)
         {
             if (!visited.Add(difat) || visited.Count > MostSectors)
@@ -84,9 +87,11 @@ public sealed class CompoundFile
             }
 
             var here = Offset(difat);
+
             for (var i = 0; i < (sectorSize / 4) - 1; i++)
             {
                 var sector = Read32(here + (i * 4));
+
                 if (sector != FreeSector)
                 {
                     fatSectors.Add(sector);
@@ -100,14 +105,18 @@ public sealed class CompoundFile
         // checked before the table is sized from the count.
         if (fatSectors.Count > bytes.Length / sectorSize)
         {
-            throw new InvalidDataException($"{fatSectors.Count} FAT sectors do not fit a file of {bytes.Length} bytes.");
+            throw new InvalidDataException(
+                $"{fatSectors.Count} FAT sectors do not fit a file of {bytes.Length} bytes."
+            );
         }
 
         var entries = new uint[fatSectors.Count * (sectorSize / 4)];
         var written = 0;
+
         foreach (var sector in fatSectors)
         {
             var here = Offset(sector);
+
             for (var i = 0; i < sectorSize / 4; i++)
             {
                 entries[written++] = Read32(here + (i * 4));
@@ -118,10 +127,12 @@ public sealed class CompoundFile
 
         var directory = ReadChain(Read32(48), -1);
         var found = new List<DirEntry>();
+
         for (var i = 0; (i + 1) * 128 <= directory.Length; i++)
         {
             var at = i * 128;
             var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(directory.AsSpan(at + 64));
+
             if (nameLength is < 2 or > 64 || (nameLength & 1) != 0)
             {
                 found.Add(default);
@@ -133,18 +144,22 @@ public sealed class CompoundFile
             var rawSize = version == 3
                 ? BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 120))
                 : BinaryPrimitives.ReadUInt64LittleEndian(directory.AsSpan(at + 120));
-            found.Add(new DirEntry(
-                System.Text.Encoding.Unicode.GetString(directory, at, nameLength - 2),
-                directory[at + 66],
-                BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 68)),
-                BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 72)),
-                BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 76)),
-                BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 116)),
-                (int)Math.Min(rawSize, int.MaxValue)));
+            found.Add(
+                new DirEntry(
+                    System.Text.Encoding.Unicode.GetString(directory, at, nameLength - 2),
+                    directory[at + 66],
+                    BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 68)),
+                    BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 72)),
+                    BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 76)),
+                    BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 116)),
+                    (int)Math.Min(rawSize, int.MaxValue)
+                )
+            );
         }
 
         // Small streams are cut out of the mini stream, which hangs off the root entry.
         var rootIndex = found.FindIndex(one => one.Type == 5);
+
         if (rootIndex < 0)
         {
             throw new InvalidDataException("Compound file has no root directory entry.");
@@ -152,8 +167,9 @@ public sealed class CompoundFile
 
         var root = found[rootIndex];
         miniStream = root.Size > 0 ? ReadChain(root.Start, root.Size) : [];
-        byte[] miniFatBytes = Read32(60) == EndOfChain ? [] : ReadChain(Read32(60), -1);
+        var miniFatBytes = Read32(60) == EndOfChain ? [] : ReadChain(Read32(60), -1);
         miniFat = new uint[miniFatBytes.Length / 4];
+
         for (var i = 0; i < miniFat.Length; i++)
         {
             miniFat[i] = BinaryPrimitives.ReadUInt32LittleEndian(miniFatBytes.AsSpan(i * 4));
@@ -163,7 +179,14 @@ public sealed class CompoundFile
     }
 
     private readonly record struct DirEntry(
-        string Name, byte Type, uint Left, uint Right, uint Child, uint Start, int Size);
+        string Name,
+        byte Type,
+        uint Left,
+        uint Right,
+        uint Child,
+        uint Start,
+        int Size
+    );
 
     /// <summary>
     /// The reader, or null when the bytes are not a compound file or are too damaged to walk.
@@ -174,14 +197,14 @@ public sealed class CompoundFile
     {
         try
         {
-            if (source.Length < 512
-                || BinaryPrimitives.ReadUInt64LittleEndian(source) != Signature)
+            if (source.Length < 512 || BinaryPrimitives.ReadUInt64LittleEndian(source) != Signature)
             {
                 return null;
             }
 
             return new CompoundFile(source);
         }
+
         catch
         {
             return null;
@@ -207,15 +230,26 @@ public sealed class CompoundFile
         var seen = new HashSet<uint>();
         var sector = entry.Start;
         var maxMiniSectors = ((long)entry.Size + miniSize - 1) / miniSize;
-        for (var n = 0; n < MostSectors && miniSectors.Count < maxMiniSectors && sector != EndOfChain && sector != FreeSector && seen.Add(sector); n++)
+
+        for (
+            var n = 0;
+            n < MostSectors
+                && miniSectors.Count < maxMiniSectors
+                && sector != EndOfChain
+                && sector != FreeSector
+                && seen.Add(sector);
+            n++
+        )
         {
             var from = (long)sector * miniSize;
+
             if (from >= miniStream.Length)
             {
                 break;
             }
 
             miniSectors.Add(sector);
+
             if (sector >= miniFat.Length)
             {
                 break;
@@ -232,9 +266,11 @@ public sealed class CompoundFile
         var capacity = Math.Min(entry.Size, Math.Min(miniStream.Length, (long)miniSectors.Count * miniSize));
         var whole = new byte[capacity];
         var written = 0;
+
         foreach (var one in miniSectors)
         {
             var from = (long)one * miniSize;
+
             if (from >= miniStream.Length || written >= whole.Length)
             {
                 break;
@@ -260,6 +296,7 @@ public sealed class CompoundFile
     private int Offset(uint sector)
     {
         var at = At(sector);
+
         if (at + sectorSize > bytes.Length)
         {
             throw new InvalidDataException($"Sector {sector} is past the end of the file.");
@@ -279,9 +316,11 @@ public sealed class CompoundFile
         var sectors = new List<uint>();
         var seen = new HashSet<uint>();
         var sector = start;
+
         for (var n = 0; n < MostSectors && sector != EndOfChain && sector != FreeSector && seen.Add(sector); n++)
         {
             sectors.Add(sector);
+
             if (sector >= fat.Length)
             {
                 break;
@@ -295,6 +334,7 @@ public sealed class CompoundFile
         var reachableBytes = (long)sectors.Count * sectorSize;
         var length = size >= 0 ? Math.Min((long)size, reachableBytes) : reachableBytes;
         var capacity = Math.Min(length, bytes.Length);
+
         if (capacity <= 0)
         {
             return [];
@@ -302,9 +342,11 @@ public sealed class CompoundFile
 
         var whole = new byte[capacity];
         var written = 0;
+
         foreach (var one in sectors)
         {
             var from = At(one);
+
             if (from >= bytes.Length || written >= whole.Length)
             {
                 break;
@@ -332,12 +374,14 @@ public sealed class CompoundFile
         while (stack.Count > 0)
         {
             var (index, prefix, storageDepth) = stack.Pop();
+
             if (index == FreeSector || index >= found.Count || storageDepth > 64 || !visited.Add(index))
             {
                 continue;
             }
 
             var entry = found[(int)index];
+
             if (entry.Name is null)
             {
                 continue;

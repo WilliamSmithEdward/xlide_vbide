@@ -1,0 +1,6 @@
+# prettycsharp, the C# formatter the CI workflow checks.
+# prettycsharp.txt is compiled from this file with hashes for every package in the
+# tree:
+#   uv pip compile prettycsharp.in --universal --generate-hashes --python-version 3.12 -o prettycsharp.txt
+# Dependabot proposes each new release.
+prettycsharp==1.1.12

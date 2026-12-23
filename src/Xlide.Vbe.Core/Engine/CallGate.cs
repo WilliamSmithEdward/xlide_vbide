@@ -23,7 +23,7 @@ public enum CallKind
     /// A read-only query a person is waiting for with their hands on the keyboard: the
     /// completion list, the tooltip, the call tip, the re-casing of what they just typed.
     /// </summary>
-    Interactive,
+    Interactive
 }
 
 /// <summary>
@@ -53,7 +53,6 @@ public sealed class CallGate
     /// how far behind the squiggles may fall during a burst of typing - not a preference.
     /// </summary>
     public const int Patience = 4;
-
     private readonly object _turn = new();
     private readonly LinkedList<Waiter> _waiting = new();
     private bool _busy;
@@ -82,6 +81,7 @@ public sealed class CallGate
         }
 
         LinkedListNode<Waiter> node;
+
         lock (_turn)
         {
             if (!_busy)
@@ -104,6 +104,7 @@ public sealed class CallGate
         var registration = cancellation.Register(() =>
         {
             var dropped = false;
+
             lock (_turn)
             {
                 if (node.List is not null)
@@ -127,9 +128,12 @@ public sealed class CallGate
             {
                 await ready.ConfigureAwait(false);
             }
+
             finally
             {
-                await registration.DisposeAsync().ConfigureAwait(false);
+                await registration
+                    .DisposeAsync()
+                    .ConfigureAwait(false);
             }
         }
     }
@@ -138,13 +142,16 @@ public sealed class CallGate
     public void Leave()
     {
         Waiter? next = null;
+
         lock (_turn)
         {
             var chosen = Next();
+
             if (chosen is null)
             {
                 _busy = false;
             }
+
             else
             {
                 next = chosen.Value;
@@ -163,6 +170,7 @@ public sealed class CallGate
     private LinkedListNode<Waiter>? Next()
     {
         var head = _waiting.First;
+
         if (head is null || head.Value.Kind != CallKind.Background)
         {
             return head;
@@ -200,8 +208,6 @@ public sealed class CallGate
 
         /// <summary>How many interactive queries have gone in front of this one.</summary>
         public int PassedOver { get; set; }
-
-        public TaskCompletionSource Ready { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

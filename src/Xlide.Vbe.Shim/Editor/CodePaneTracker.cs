@@ -23,7 +23,8 @@ internal readonly record struct CodePane(
     string? Component,
     PixelRect Bounds,
     bool IsVisible,
-    string? Project = null);
+    string? Project = null
+);
 
 /// <summary>A component that has a pane open, with the identity of the project that owns it.</summary>
 internal readonly record struct OpenComponent(string Name, string? Project);
@@ -47,11 +48,9 @@ internal sealed class CodePaneTracker : IDisposable
 
     /// <summary>Window class of the editor's own frame.</summary>
     internal const string FrameClass = "wndclass_desked_gsk";
-
     private readonly DispatchObject _editor;
     private readonly List<CodePane> _panes = [];
     private readonly List<nint> _candidates = [];
-
     private WindowEventHook? _hook;
     private bool _refreshing;
 
@@ -170,9 +169,11 @@ internal sealed class CodePaneTracker : IDisposable
         var ours = Win32.GetCurrentProcessId();
 
         nint frame = 0;
+
         while ((frame = Win32.FindWindowEx(0, frame, FrameClass, null)) != 0)
         {
             Win32.GetWindowThreadProcessId(frame, out var owner);
+
             if (owner == ours)
             {
                 return frame;
@@ -216,11 +217,13 @@ internal sealed class CodePaneTracker : IDisposable
     {
         var hits = new List<nint>();
         var gc = GCHandle.Alloc(hits);
+
         try
         {
             Win32.EnumWindows((nint)(delegate* unmanaged<nint, nint, int>)&OnTopLevelMiniFrame, GCHandle.ToIntPtr(gc));
             return [.. hits];
         }
+
         finally
         {
             gc.Free();
@@ -238,15 +241,21 @@ internal sealed class CodePaneTracker : IDisposable
             }
 
             Win32.GetWindowThreadProcessId(window, out var owner);
-            if (owner == Win32.GetCurrentProcessId()
+
+            if (
+                owner == Win32.GetCurrentProcessId()
                 && Win32.IsWindowVisible(window)
-                && Win32.ReadClassName(window).StartsWith(MiniFramePrefix, StringComparison.Ordinal))
+                && Win32
+                    .ReadClassName(window)
+                    .StartsWith(MiniFramePrefix, StringComparison.Ordinal)
+            )
             {
                 hits.Add(window);
             }
 
             return hits.Count < 32 ? 1 : 0;
         }
+
         catch
         {
             return 1;
@@ -266,9 +275,11 @@ internal sealed class CodePaneTracker : IDisposable
         {
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var candidate = windows!.GetItem(i);
+
                 if (candidate?.GetInt32("Type") == 10)
                 {
                     _toolboxWindow = (nint)(uint)candidate.GetInt32("HWnd");
@@ -276,6 +287,7 @@ internal sealed class CodePaneTracker : IDisposable
                 }
             }
         }
+
         catch
         {
             // An editor that will not answer keeps its palette this once.
@@ -345,9 +357,11 @@ internal sealed class CodePaneTracker : IDisposable
         // restored Toolbox stood). A VBFloatingPalette goes down only when it IS the
         // Toolbox, matched by HANDLE off the object model - Type 10, never the localised
         // caption - because the Watches and Locals ghosts share that class.
-        if (windowEvent.IsShow
+        if (
+            windowEvent.IsShow
             && (className.StartsWith(MiniFramePrefix, StringComparison.Ordinal)
-                || (className == FloatingPaletteClass && IsTheToolbox(windowEvent.Window))))
+                || (className == FloatingPaletteClass && IsTheToolbox(windowEvent.Window)))
+        )
         {
             Log.Info($"window event: putting the toolbox down {windowEvent.Window:X} ({className})");
             Win32.ShowWindow(windowEvent.Window, 0);
@@ -448,9 +462,13 @@ internal sealed class CodePaneTracker : IDisposable
     }
 
     /// <summary>The window classes whose movements concern the editor surface.</summary>
-    private static bool IsEditorClass(string? className) => className
-        is FrameClass or "MDIClient" or PaneClass or "XlideEditorOverlay"
-        or "MsoCommandBarDock" or "MsoCommandBar";
+    private static bool IsEditorClass(string? className) =>
+        className is FrameClass
+            or "MDIClient"
+            or PaneClass
+            or "XlideEditorOverlay"
+            or "MsoCommandBarDock"
+            or "MsoCommandBar";
 
     /// <summary>
     /// Whether a window MOVING can have moved a code pane. Narrower than the editor's own
@@ -469,8 +487,7 @@ internal sealed class CodePaneTracker : IDisposable
     /// Appearing and disappearing is unaffected and still refreshes for every class, because a
     /// pane closing is exactly the thing that must never be missed.
     /// </summary>
-    private static bool MovesPanes(string? className) => className
-        is FrameClass or "MDIClient" or PaneClass;
+    private static bool MovesPanes(string? className) => className is FrameClass or "MDIClient" or PaneClass;
 
     /// <summary>Set when events arrive while a refresh is running, so none of them are lost.</summary>
     private bool _refreshQueued;
@@ -537,8 +554,11 @@ internal sealed class CodePaneTracker : IDisposable
         {
             if (refresh || frame || destroy || stir)
             {
-                Log.Verbose($"code panes: hold released, replaying what it heard:{(refresh ? " refresh" : "")}{(frame ? " frame" : "")}{(destroy ? " destroy" : "")}{(stir ? " stir" : "")}");
+                Log.Verbose(
+                    $"code panes: hold released, replaying what it heard:{(refresh ? " refresh" : "")}{(frame ? " frame" : "")}{(destroy ? " destroy" : "")}{(stir ? " stir" : "")}"
+                );
             }
+
             else
             {
                 Log.Verbose("code panes: hold released, nothing heard while held");
@@ -570,10 +590,7 @@ internal sealed class CodePaneTracker : IDisposable
     {
         private CodePaneTracker? _tracker;
 
-        public HoldToken(CodePaneTracker tracker)
-        {
-            _tracker = tracker;
-        }
+        public HoldToken(CodePaneTracker tracker) => _tracker = tracker;
 
         public void Dispose()
         {
@@ -620,6 +637,7 @@ internal sealed class CodePaneTracker : IDisposable
                 _refreshQueued = false;
                 RefreshOnce();
             }
+
             while (_refreshQueued && ++passes < 4);
 
             Diagnostics.PerfCounters.Refresh(Environment.TickCount64 - refreshStartedAt);
@@ -634,11 +652,13 @@ internal sealed class CodePaneTracker : IDisposable
                 Log.Verbose("code panes: a burst outran the trailing passes, deferring to the poll");
                 RefreshFailed?.Invoke();
             }
+
             else
             {
                 _refreshDropped = false;
             }
         }
+
         finally
         {
             _refreshing = false;
@@ -665,12 +685,14 @@ internal sealed class CodePaneTracker : IDisposable
             foreach (var window in found)
             {
                 var caption = Win32.ReadWindowText(window);
+
                 if (CodePaneCaption.IsKnownNonCodePane(caption))
                 {
                     continue;
                 }
 
                 var component = CodePaneCaption.MatchComponent(caption, openNames);
+
                 if (component is null)
                 {
                     // Unmatched windows are dropped rather than guessed at. Placing a surface over
@@ -678,12 +700,15 @@ internal sealed class CodePaneTracker : IDisposable
                     continue;
                 }
 
-                updated.Add(new CodePane(
-                    window,
-                    component,
-                    ReadBounds(window),
-                    Win32.IsWindowVisible(window),
-                    ProjectOf(open, component)));
+                updated.Add(
+                    new CodePane(
+                        window,
+                        component,
+                        ReadBounds(window),
+                        Win32.IsWindowVisible(window),
+                        ProjectOf(open, component)
+                    )
+                );
             }
 
             var changed = !SameAs(updated);
@@ -692,8 +717,10 @@ internal sealed class CodePaneTracker : IDisposable
             // exact pass that adopted it. Collapses while nothing changes.
             if (Log.VerboseEnabled)
             {
-                var composition = string.Join("|",
-                    updated.Select(pane => pane.Component + (pane.IsVisible ? string.Empty : "~")));
+                var composition = string.Join(
+                    "|",
+                    updated.Select(pane => pane.Component + (pane.IsVisible ? string.Empty : "~"))
+                );
                 Log.Verbose($"code panes: pass saw {updated.Count} [{composition}]{(changed ? "" : " unchanged")}");
             }
 
@@ -710,6 +737,7 @@ internal sealed class CodePaneTracker : IDisposable
 
             Changed?.Invoke(_panes);
         }
+
         catch (Exception ex)
         {
             // The editor stops answering while it runs the developer's code and while it tears
@@ -724,6 +752,7 @@ internal sealed class CodePaneTracker : IDisposable
                 var detail = ex is COMException com ? $"0x{com.HResult:X8}" : $"{ex.GetType().Name}: {ex.Message}";
                 Log.Info($"code panes: refresh abandoned, {detail} ({_failedRefreshes} in a row)");
             }
+
             else
             {
                 // The failures between the loud ones, for the development log: a silent
@@ -738,6 +767,7 @@ internal sealed class CodePaneTracker : IDisposable
     private static (List<OpenComponent> Components, string[] Names) CacheOpenComponents(List<OpenComponent> open)
     {
         var names = new string[open.Count];
+
         for (var i = 0; i < open.Count; i++)
         {
             names[i] = open[i].Name;
@@ -808,14 +838,17 @@ internal sealed class CodePaneTracker : IDisposable
             _paneListUnavailableLogged = false;
             return names;
         }
+
         catch (Exception ex)
         {
             if (!_paneListUnavailableLogged)
             {
                 _paneListUnavailableLogged = true;
                 var stage = ex.Data["stage"] as string ?? "?";
-                Log.Info($"code panes: the pane list is unavailable at {stage} "
-                         + $"({ex.GetType().Name}: {ex.Message}); matching against every project component");
+                Log.Info(
+                    $"code panes: the pane list is unavailable at {stage} "
+                        + $"({ex.GetType().Name}: {ex.Message}); matching against every project component"
+                );
             }
 
             return ReadAllComponentNames();
@@ -832,6 +865,7 @@ internal sealed class CodePaneTracker : IDisposable
             var names = new List<OpenComponent>();
 
             using var panes = _editor.GetObject("CodePanes");
+
             if (panes is null)
             {
                 return names;
@@ -851,6 +885,7 @@ internal sealed class CodePaneTracker : IDisposable
 
                 stage = $"Item({i}).Name";
                 var name = component?.GetString("Name");
+
                 if (!string.IsNullOrEmpty(name))
                 {
                     names.Add(new OpenComponent(name, ProjectIdentityOf(component!)));
@@ -859,6 +894,7 @@ internal sealed class CodePaneTracker : IDisposable
 
             return names;
         }
+
         catch (Exception ex)
         {
             ex.Data["stage"] = stage;
@@ -879,6 +915,7 @@ internal sealed class CodePaneTracker : IDisposable
             using var project = collection?.GetObject("Parent");
             return project is null ? null : ProjectReader.Identity(project).Id;
         }
+
         catch (Exception)
         {
             return null;
@@ -898,6 +935,7 @@ internal sealed class CodePaneTracker : IDisposable
             try
             {
                 using var project = projects!.GetItem(i);
+
                 if (project is null)
                 {
                     continue;
@@ -911,12 +949,14 @@ internal sealed class CodePaneTracker : IDisposable
                 {
                     using var component = components!.GetItem(j);
                     var name = component?.GetString("Name");
+
                     if (!string.IsNullOrEmpty(name))
                     {
                         names.Add(new OpenComponent(name, identity));
                     }
                 }
             }
+
             catch (Exception)
             {
                 // A project that will not answer contributes nothing; the others still do.
@@ -943,22 +983,22 @@ internal sealed class CodePaneTracker : IDisposable
             var param = GCHandle.ToIntPtr(gc);
 
             nint frame = 0;
+
             while ((frame = Win32.FindWindowEx(0, frame, FrameClass, null)) != 0)
             {
                 Win32.GetWindowThreadProcessId(frame, out var owner);
+
                 if (owner != ours)
                 {
                     continue;
                 }
 
-                Win32.EnumChildWindows(
-                    frame,
-                    (nint)(delegate* unmanaged<nint, nint, int>)&OnVisiblePane,
-                    param);
+                Win32.EnumChildWindows(frame, (nint)(delegate* unmanaged<nint, nint, int>)&OnVisiblePane, param);
             }
 
             return visible;
         }
+
         finally
         {
             gc.Free();
@@ -1011,22 +1051,22 @@ internal sealed class CodePaneTracker : IDisposable
             var param = GCHandle.ToIntPtr(gc);
 
             nint frame = 0;
+
             while (state.Found == 0 && (frame = Win32.FindWindowEx(0, frame, FrameClass, null)) != 0)
             {
                 Win32.GetWindowThreadProcessId(frame, out var owner);
+
                 if (owner != ours)
                 {
                     continue;
                 }
 
-                Win32.EnumChildWindows(
-                    frame,
-                    (nint)(delegate* unmanaged<nint, nint, int>)&OnCaptionCandidate,
-                    param);
+                Win32.EnumChildWindows(frame, (nint)(delegate* unmanaged<nint, nint, int>)&OnCaptionCandidate, param);
             }
 
             return state.Found;
         }
+
         finally
         {
             gc.Free();
@@ -1047,9 +1087,11 @@ internal sealed class CodePaneTracker : IDisposable
         {
             Win32.EnumWindows(
                 (nint)(delegate* unmanaged<nint, nint, int>)&OnTopLevelCaptionCandidate,
-                GCHandle.ToIntPtr(gc));
+                GCHandle.ToIntPtr(gc)
+            );
             return state.Found;
         }
+
         finally
         {
             gc.Free();
@@ -1067,13 +1109,14 @@ internal sealed class CodePaneTracker : IDisposable
             }
 
             Win32.GetWindowThreadProcessId(window, out var owner);
-            if (owner == Win32.GetCurrentProcessId()
-                && Win32.ReadWindowText(window) == state.Wanted)
+
+            if (owner == Win32.GetCurrentProcessId() && Win32.ReadWindowText(window) == state.Wanted)
             {
                 state.Found = window;
                 return 0;
             }
         }
+
         catch
         {
             // Nothing may escape into the enumeration.
@@ -1093,9 +1136,11 @@ internal sealed class CodePaneTracker : IDisposable
             Win32.EnumChildWindows(
                 root,
                 (nint)(delegate* unmanaged<nint, nint, int>)&OnClassCandidate,
-                GCHandle.ToIntPtr(gc));
+                GCHandle.ToIntPtr(gc)
+            );
             return state.Found;
         }
+
         finally
         {
             gc.Free();
@@ -1107,13 +1152,16 @@ internal sealed class CodePaneTracker : IDisposable
     {
         try
         {
-            if (parameter != 0
+            if (
+                parameter != 0
                 && GCHandle.FromIntPtr(parameter).Target is ClassSearch state
-                && Win32.ReadClassName(window) == state.Wanted)
+                && Win32.ReadClassName(window) == state.Wanted
+            )
             {
                 state.Found.Add(window);
             }
         }
+
         catch
         {
             // Nothing may escape into the enumeration.
@@ -1132,13 +1180,16 @@ internal sealed class CodePaneTracker : IDisposable
                 return 0;
             }
 
-            if ((!state.PaneClassOnly || Win32.ReadClassName(window) == PaneClass)
-                && Win32.ReadWindowText(window) == state.Wanted)
+            if (
+                (!state.PaneClassOnly || Win32.ReadClassName(window) == PaneClass)
+                && Win32.ReadWindowText(window) == state.Wanted
+            )
             {
                 state.Found = window;
                 return 0;
             }
         }
+
         catch
         {
             // Nothing may escape into the enumeration.
@@ -1152,14 +1203,17 @@ internal sealed class CodePaneTracker : IDisposable
     {
         try
         {
-            if (parameter != 0
+            if (
+                parameter != 0
                 && GCHandle.FromIntPtr(parameter).Target is HashSet<nint> visible
                 && Win32.IsWindowVisible(window)
-                && Win32.ReadClassName(window) == PaneClass)
+                && Win32.ReadClassName(window) == PaneClass
+            )
             {
                 visible.Add(window);
             }
         }
+
         catch
         {
             // Nothing may escape into the enumeration.
@@ -1173,6 +1227,7 @@ internal sealed class CodePaneTracker : IDisposable
         _candidates.Clear();
 
         var frame = FindEditorFrame();
+
         if (frame == 0)
         {
             return _candidates;
@@ -1185,8 +1240,10 @@ internal sealed class CodePaneTracker : IDisposable
             Win32.EnumChildWindows(
                 frame,
                 (nint)(delegate* unmanaged<nint, nint, int>)&OnChildWindow,
-                GCHandle.ToIntPtr(gc));
+                GCHandle.ToIntPtr(gc)
+            );
         }
+
         finally
         {
             gc.Free();
@@ -1200,13 +1257,16 @@ internal sealed class CodePaneTracker : IDisposable
     {
         try
         {
-            if (parameter != 0
+            if (
+                parameter != 0
                 && GCHandle.FromIntPtr(parameter).Target is List<nint> candidates
-                && Win32.ReadClassName(window) == PaneClass)
+                && Win32.ReadClassName(window) == PaneClass
+            )
             {
                 candidates.Add(window);
             }
         }
+
         catch
         {
             // Nothing may escape into the enumeration.
@@ -1224,6 +1284,7 @@ internal sealed class CodePaneTracker : IDisposable
             if (Win32.IsWindow(pane.Window))
             {
                 var root = Win32.GetAncestor(pane.Window, Win32.GaRoot);
+
                 if (root != 0 && Win32.ReadClassName(root) == FrameClass)
                 {
                     return root;
@@ -1236,7 +1297,6 @@ internal sealed class CodePaneTracker : IDisposable
 
     /// <summary>The editor's frame window, found without needing any pane to exist.</summary>
     internal static nint FindFrame() => MainWindow();
-
 
     /// <summary>
     /// The pane's client area in screen coordinates: the part that shows text, without the pane's
@@ -1251,17 +1311,27 @@ internal sealed class CodePaneTracker : IDisposable
     private static unsafe PixelRect ReadBounds(nint window)
     {
         Rect client;
+
         if (!Win32.GetClientRect(window, &client))
         {
             return default;
         }
 
         var corners = stackalloc Point[2];
-        corners[0] = new Point { X = client.Left, Y = client.Top };
-        corners[1] = new Point { X = client.Right, Y = client.Bottom };
+        corners[0] = new Point
+        {
+            X = client.Left,
+            Y = client.Top
+        };
+        corners[1] = new Point
+        {
+            X = client.Right,
+            Y = client.Bottom
+        };
 
         // A destination of zero means the screen.
         Marshal.SetLastSystemError(0);
+
         if (Win32.MapWindowPoints(window, 0, corners, 2) == 0 && Marshal.GetLastSystemError() != 0)
         {
             return default;
@@ -1271,7 +1341,8 @@ internal sealed class CodePaneTracker : IDisposable
             Math.Min(corners[0].X, corners[1].X),
             Math.Min(corners[0].Y, corners[1].Y),
             Math.Max(corners[0].X, corners[1].X),
-            Math.Max(corners[0].Y, corners[1].Y));
+            Math.Max(corners[0].Y, corners[1].Y)
+        );
     }
 
     public void Dispose()

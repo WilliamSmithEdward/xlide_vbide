@@ -62,6 +62,7 @@ public static class Breakpoints
         // module is thousands of lines at most and this runs on a margin click, not per keystroke.
         var insideBlock = false;
         var continued = false;
+
         for (var at = 0; at < line; at++)
         {
             var raw = lines[at];
@@ -75,6 +76,7 @@ public static class Breakpoints
                 if (!isContinued && StartsWithWord(code, "End"))
                 {
                     var rest = code[3..].TrimStart();
+
                     if (StartsWithWord(rest, "Type", "Enum"))
                     {
                         insideBlock = false;
@@ -103,6 +105,7 @@ public static class Breakpoints
             if (OpensDeclarationBlock(code))
             {
                 insideBlock = true;
+
                 if (at == line - 1)
                 {
                     return false;
@@ -124,6 +127,7 @@ public static class Breakpoints
     private static bool OpensDeclarationBlock(string code)
     {
         var rest = code;
+
         foreach (var modifier in (string[])["Public", "Private", "Friend", "Global"])
         {
             if (StartsWithWord(rest, modifier))
@@ -155,17 +159,41 @@ public static class Breakpoints
         while (TryStripLabel(code, out var afterLabel))
         {
             code = afterLabel;
+
             if (code.Length == 0 || DeclarationSyntax.IsCommentLine(code))
             {
                 return false;
             }
         }
 
-        if (StartsWithWord(
-            code,
-            "Option", "Attribute", "Declare", "Dim", "Const", "Type", "Enum", "Implements", "Event",
-            "DefBool", "DefByte", "DefInt", "DefLng", "DefCur", "DefSng", "DefDbl",
-            "DefDec", "DefDate", "DefStr", "DefObj", "DefVar", "DefLngLng", "DefLngPtr"))
+        if (
+            StartsWithWord(
+                code,
+                "Option",
+                "Attribute",
+                "Declare",
+                "Dim",
+                "Const",
+                "Type",
+                "Enum",
+                "Implements",
+                "Event",
+                "DefBool",
+                "DefByte",
+                "DefInt",
+                "DefLng",
+                "DefCur",
+                "DefSng",
+                "DefDbl",
+                "DefDec",
+                "DefDate",
+                "DefStr",
+                "DefObj",
+                "DefVar",
+                "DefLngLng",
+                "DefLngPtr"
+            )
+        )
         {
             return false;
         }
@@ -178,6 +206,7 @@ public static class Breakpoints
         if (StartsWithWord(code, "End"))
         {
             var afterEnd = code[3..].TrimStart();
+
             if (StartsWithWord(afterEnd, "Type", "Enum"))
             {
                 return false;
@@ -195,12 +224,14 @@ public static class Breakpoints
     private static bool TryStripLabel(string code, out string rest)
     {
         rest = string.Empty;
+
         if (code.Length < 2)
         {
             return false;
         }
 
         var i = 0;
+
         if (char.IsDigit(code[0]))
         {
             while (i < code.Length && char.IsDigit(code[i]))
@@ -208,6 +239,7 @@ public static class Breakpoints
                 i++;
             }
         }
+
         else if (char.IsLetter(code[0]) || code[0] == '_')
         {
             while (i < code.Length && (char.IsLetterOrDigit(code[i]) || code[i] == '_'))
@@ -215,6 +247,7 @@ public static class Breakpoints
                 i++;
             }
         }
+
         else
         {
             return false;
@@ -226,7 +259,9 @@ public static class Breakpoints
         }
 
         var label = code[..i];
-        if (label.Equals("Else", StringComparison.OrdinalIgnoreCase)
+
+        if (
+            label.Equals("Else", StringComparison.OrdinalIgnoreCase)
             || label.Equals("Do", StringComparison.OrdinalIgnoreCase)
             || label.Equals("Loop", StringComparison.OrdinalIgnoreCase)
             || label.Equals("Next", StringComparison.OrdinalIgnoreCase)
@@ -235,7 +270,8 @@ public static class Breakpoints
             || label.Equals("Stop", StringComparison.OrdinalIgnoreCase)
             || label.Equals("Beep", StringComparison.OrdinalIgnoreCase)
             || label.Equals("Resume", StringComparison.OrdinalIgnoreCase)
-            || label.Equals("Return", StringComparison.OrdinalIgnoreCase))
+            || label.Equals("Return", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return false;
         }
@@ -247,9 +283,11 @@ public static class Breakpoints
     private static bool HasStatementAfterColon(string text, int from)
     {
         var inString = false;
+
         for (var i = from; i < text.Length; i++)
         {
             var ch = text[i];
+
             if (inString)
             {
                 if (ch == '"')
@@ -258,11 +296,13 @@ public static class Breakpoints
                     {
                         i++;
                     }
+
                     else
                     {
                         inString = false;
                     }
                 }
+
                 continue;
             }
 
@@ -270,10 +310,12 @@ public static class Breakpoints
             {
                 inString = true;
             }
+
             else if (ch == '\'')
             {
                 return false;
             }
+
             else if (ch == ':')
             {
                 if (i + 1 < text.Length && text[i + 1] == '=')
@@ -337,13 +379,17 @@ public static class Breakpoints
     /// is the module's lines once written, for the statement test.
     /// </summary>
     public static SortedSet<int> AfterWrite(
-        IEnumerable<int> lines, IReadOnlyList<WrittenWindow> windows, IReadOnlyList<string> textAfter)
+        IEnumerable<int> lines,
+        IReadOnlyList<WrittenWindow> windows,
+        IReadOnlyList<string> textAfter
+    )
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(windows);
         ArgumentNullException.ThrowIfNull(textAfter);
 
         var after = new SortedSet<int>();
+
         foreach (var line in lines)
         {
             if (Landing(line, windows, keepInPlace: true) is { } landed && CanCarry(textAfter, landed))
@@ -366,6 +412,7 @@ public static class Breakpoints
         ArgumentNullException.ThrowIfNull(windows);
 
         var left = new SortedSet<int>();
+
         foreach (var line in lines)
         {
             if (Landing(line, windows, keepInPlace: false) is { } landed)
@@ -381,6 +428,7 @@ public static class Breakpoints
     private static int? Landing(int line, IReadOnlyList<WrittenWindow> windows, bool keepInPlace)
     {
         var shift = 0;
+
         foreach (var window in windows)
         {
             if (line < window.At)

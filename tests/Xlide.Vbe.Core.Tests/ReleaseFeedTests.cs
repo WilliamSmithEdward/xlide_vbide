@@ -22,7 +22,8 @@ public class ReleaseFeedTests
         long size = 33608192,
         bool prerelease = false,
         bool draft = false,
-        string body = "Patch release for the Rename Symbol box (#128).\r\n\r\n- A name typed into Rename Symbol is readable.") =>
+        string body = "Patch release for the Rename Symbol box (#128).\r\n\r\n- A name typed into Rename Symbol is readable."
+    ) =>
         $$"""
         {
           "url": "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/270112",
@@ -53,21 +54,36 @@ public class ReleaseFeedTests
         Assert.NotNull(release);
         Assert.Equal("0.20.21", release.Version);
         Assert.Equal("v0.20.21", release.Tag);
-        Assert.Equal("https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v0.20.21", release.PageUrl.ToString());
+        Assert.Equal(
+            "https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v0.20.21",
+            release.PageUrl.ToString()
+        );
         Assert.Equal("2026-10-28T17:19:39Z", release.PublishedAt);
-        Assert.Equal("Patch release for the Rename Symbol box (#128).\n\n- A name typed into Rename Symbol is readable.", release.Notes);
+        Assert.Equal(
+            "Patch release for the Rename Symbol box (#128).\n\n- A name typed into Rename Symbol is readable.",
+            release.Notes
+        );
         Assert.Equal("xlide-setup.exe", release.Installer.Name);
         Assert.Equal(33608192, release.Installer.Size);
         Assert.Equal("9817edc6bc781c8ac66c4653879a0e44ee3d37e3aa97d9c855741f21bcc97e1e", release.Installer.Sha256);
         Assert.Equal(
             "https://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v0.20.21/xlide-setup.exe",
-            release.Installer.DownloadUrl.ToString());
+            release.Installer.DownloadUrl.ToString()
+        );
     }
 
     [Fact]
     public void TheDigestIsLowerCasedHoweverItArrives()
     {
-        var release = ReleaseFeed.Parse(Latest(digest: Digest.ToUpperInvariant().Replace("SHA256", "sha256", StringComparison.Ordinal)), UpdateSource.GitHub, out _);
+        var release = ReleaseFeed.Parse(
+            Latest(
+                digest: Digest
+                    .ToUpperInvariant()
+                    .Replace("SHA256", "sha256", StringComparison.Ordinal)
+            ),
+            UpdateSource.GitHub,
+            out _
+        );
         Assert.Equal("9817edc6bc781c8ac66c4653879a0e44ee3d37e3aa97d9c855741f21bcc97e1e", release!.Installer.Sha256);
     }
 
@@ -143,14 +159,20 @@ public class ReleaseFeedTests
     [Fact]
     public void RefusesAReleasePageOffTheRepository()
     {
-        Assert.Null(ReleaseFeed.Parse(Latest(page: "https://example.com/releases"), UpdateSource.GitHub, out var refusal));
+        Assert.Null(
+            ReleaseFeed.Parse(Latest(page: "https://example.com/releases"), UpdateSource.GitHub, out var refusal)
+        );
         Assert.Contains("release page", refusal, StringComparison.Ordinal);
     }
 
     [Fact]
     public void CutsLongNotesForTheDialog()
     {
-        var release = ReleaseFeed.Parse(Latest(body: new string('x', ReleaseFeed.NotesLimit + 500)), UpdateSource.GitHub, out _);
+        var release = ReleaseFeed.Parse(
+            Latest(body: new string('x', ReleaseFeed.NotesLimit + 500)),
+            UpdateSource.GitHub,
+            out _
+        );
         Assert.Equal(ReleaseFeed.NotesLimit + "\n...".Length, release!.Notes.Length);
         Assert.EndsWith("\n...", release.Notes, StringComparison.Ordinal);
     }
@@ -159,9 +181,7 @@ public class ReleaseFeedTests
     public void ALoopbackSourceAcceptsOnlyItsOwnOrigin()
     {
         var source = UpdateSource.Loopback(new Uri("http://127.0.0.1:43210/latest"));
-        var local = Latest(
-            download: "http://127.0.0.1:43210/xlide-setup.exe",
-            page: "http://127.0.0.1:43210/release");
+        var local = Latest(download: "http://127.0.0.1:43210/xlide-setup.exe", page: "http://127.0.0.1:43210/release");
 
         var release = ReleaseFeed.Parse(local, source, out var refusal);
         Assert.Null(refusal);
@@ -171,8 +191,13 @@ public class ReleaseFeedTests
         // neither can be turned toward the other's origin.
         Assert.Null(ReleaseFeed.Parse(Latest(page: "http://127.0.0.1:43210/release"), source, out _));
         Assert.Null(ReleaseFeed.Parse(local, UpdateSource.GitHub, out _));
-        Assert.Null(ReleaseFeed.Parse(
-            Latest(download: "http://127.0.0.1:9/xlide-setup.exe", page: "http://127.0.0.1:43210/release"), source, out _));
+        Assert.Null(
+            ReleaseFeed.Parse(
+                Latest(download: "http://127.0.0.1:9/xlide-setup.exe", page: "http://127.0.0.1:43210/release"),
+                source,
+                out _
+            )
+        );
     }
 
     [Theory]
@@ -180,17 +205,16 @@ public class ReleaseFeedTests
     [InlineData("http://localhost:43210/latest")]
     [InlineData("http://192.168.1.2:43210/latest")]
     [InlineData("http://api.github.com/latest")]
-    public void ALoopbackSourceIsPlainHttpOn127001AndNothingElse(string feed)
-    {
+    public void ALoopbackSourceIsPlainHttpOn127001AndNothingElse(string feed) =>
         Assert.Throws<ArgumentException>(() => UpdateSource.Loopback(new Uri(feed)));
-    }
 
     [Fact]
     public void TheGitHubSourceAsksTheRepositorysLatestRelease()
     {
         Assert.Equal(
             "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest",
-            UpdateSource.GitHub.FeedUrl.ToString());
+            UpdateSource.GitHub.FeedUrl.ToString()
+        );
         Assert.Equal("xlide-setup-0.20.22.exe", ReleaseFeed.DownloadFileName("0.20.22"));
     }
 
@@ -201,11 +225,21 @@ public class ReleaseFeedTests
     [InlineData("0.20.22", "0.20.22", null, UpdateVerdict.UpToDate)]
     [InlineData("0.21.0", "0.20.22", null, UpdateVerdict.UpToDate)]
     [InlineData("0.21.0", "0.20.22", "0.20.22", UpdateVerdict.UpToDate)]
-    public void JudgesTheReleaseAgainstTheRunningBuild(string installed, string offered, string? skipped, UpdateVerdict expected)
+    public void JudgesTheReleaseAgainstTheRunningBuild(
+        string installed,
+        string offered,
+        string? skipped,
+        UpdateVerdict expected
+    )
     {
         var release = ReleaseFeed.Parse(
-            Latest(tag: "v" + offered, download: $"https://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v{offered}/xlide-setup.exe"),
-            UpdateSource.GitHub, out _);
+            Latest(
+                tag: "v" + offered,
+                download: $"https://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v{offered}/xlide-setup.exe"
+            ),
+            UpdateSource.GitHub,
+            out _
+        );
 
         Assert.Equal(expected, ReleaseFeed.Judge(release!, installed, skipped));
     }

@@ -17,8 +17,7 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public class BreakpointLineTests
 {
-    private static readonly string[] Module =
-    [
+    private static readonly string[] Module = [
         /*  1 */ "Option Explicit",
         /*  2 */ "",
         /*  3 */ "' AN ENUM, whose members are not statements.",
@@ -36,8 +35,7 @@ public class BreakpointLineTests
         /* 15 */ "",
         /* 16 */ "Public Function Corners() As Long",
         /* 17 */ "    Corners = 4",
-        /* 18 */ "End Function",
-    ];
+        /* 18 */ "End Function"];
 
     [Theory]
     [InlineData(4, "the line that opens an Enum")]
@@ -48,31 +46,27 @@ public class BreakpointLineTests
     [InlineData(10, "a field INSIDE a Type")]
     [InlineData(11, "another field inside it")]
     [InlineData(12, "the End Type")]
-    public void ADeclarationBlockCarriesNothing(int line, string what)
-    {
-        Assert.False(Breakpoints.CanCarry(Module, line),
+    public void ADeclarationBlockCarriesNothing(int line, string what) =>
+        Assert.False(
+            Breakpoints.CanCarry(Module, line),
             $"{what} (line {line}: \"{Module[line - 1].Trim()}\") must not be offered - "
-            + "the editor answers a breakpoint there with a modal");
-    }
+                + "the editor answers a breakpoint there with a modal"
+        );
 
     [Theory]
     [InlineData(1, "Option Explicit")]
     [InlineData(2, "a blank line")]
     [InlineData(3, "a comment")]
     [InlineData(14, "a module-level Private declaration")]
-    public void NorDoesAnythingElseThatIsNotAStatement(int line, string what)
-    {
+    public void NorDoesAnythingElseThatIsNotAStatement(int line, string what) =>
         Assert.False(Breakpoints.CanCarry(Module, line), $"{what} (line {line})");
-    }
 
     [Theory]
     [InlineData(16, "a procedure's opening line, modifiers and all")]
     [InlineData(17, "a statement in its body")]
     [InlineData(18, "its End Function - which IS executable, unlike End Type")]
-    public void AndExecutableStatementsDo(int line, string what)
-    {
+    public void AndExecutableStatementsDo(int line, string what) =>
         Assert.True(Breakpoints.CanCarry(Module, line), $"{what} (line {line})");
-    }
 
     [Fact]
     public void ALineThatIsNotThereCarriesNothing()
@@ -89,8 +83,7 @@ public class BreakpointLineTests
         // `Enum` and `Type` are legal bare at module level, and the walk has to catch those too -
         // the modifier is optional, so keying on "Public Enum" alone would let a bare one through
         // and take its members with it.
-        string[] bare = ["Option Explicit", "", "Enum Bare", "    Only", "End Enum",
-            "", "Sub After()", "End Sub"];
+        string[] bare = ["Option Explicit", "", "Enum Bare", "    Only", "End Enum", "", "Sub After()", "End Sub"];
 
         Assert.False(Breakpoints.CanCarry(bare, 3), "the opener");
         Assert.False(Breakpoints.CanCarry(bare, 4), "the member inside it");
@@ -113,14 +106,9 @@ public class BreakpointLineTests
     [Fact]
     public void StaticProcedureHeadersWithVisibilityModifiersCanCarryBreakpoints()
     {
-        string[] lines =
-        [
-            "Public Static Sub First()",
-            "End Sub",
-            "Private Static Function Second() As Long",
-            "End Function",
-            "Friend Static Property Get Third() As Long",
-            "End Property",
+        string[] lines = [
+            "Public Static Sub First()", "End Sub", "Private Static Function Second() As Long", "End Function",
+            "Friend Static Property Get Third() As Long", "End Property"
         ];
 
         Assert.True(Breakpoints.CanCarry(lines, 1));
@@ -131,8 +119,7 @@ public class BreakpointLineTests
     [Fact]
     public void ContinuationsDirectivesDeclarationsElseCaseAndBareLabelsAreRejected()
     {
-        string[] lines =
-        [
+        string[] lines = [
             /*  1 */ "DefInt A-Z",
             /*  2 */ "Implements IComparable",
             /*  3 */ "Event Changed()",
@@ -169,28 +156,32 @@ public class BreakpointLineTests
             /* 34 */ "100:",
             /* 35 */ "Retry: x = 4",
             /* 36 */ "    Else: x = 5",
-            /* 37 */ "End Sub",
-        ];
+            /* 37 */ "End Sub"];
 
         int[] rejected = [1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 15, 17, 22, 26, 29, 32, 33, 34];
         int[] allowed = [5, 8, 13, 14, 16, 18, 19, 20, 21, 23, 24, 25, 27, 28, 30, 31, 35, 36, 37];
 
         foreach (var line in rejected)
         {
-            Assert.False(Breakpoints.CanCarry(lines, line), $"Line {line} (\"{lines[line - 1].Trim()}\") should not carry a breakpoint.");
+            Assert.False(
+                Breakpoints.CanCarry(lines, line),
+                $"Line {line} (\"{lines[line - 1].Trim()}\") should not carry a breakpoint."
+            );
         }
 
         foreach (var line in allowed)
         {
-            Assert.True(Breakpoints.CanCarry(lines, line), $"Line {line} (\"{lines[line - 1].Trim()}\") should carry a breakpoint.");
+            Assert.True(
+                Breakpoints.CanCarry(lines, line),
+                $"Line {line} (\"{lines[line - 1].Trim()}\") should carry a breakpoint."
+            );
         }
     }
 
     [Fact]
     public void CurrentExecutionLineAllowsCaseAndElseWhileRejectingDeclarations()
     {
-        string[] lines =
-        [
+        string[] lines = [
             /*  1 */ "Option Explicit",
             /*  2 */ "Public Sub Demo(ByVal x As Long)",
             /*  3 */ "    Dim y As Long",
@@ -207,8 +198,7 @@ public class BreakpointLineTests
             /* 14 */ "    Else",
             /* 15 */ "        y = 5",
             /* 16 */ "    End If",
-            /* 17 */ "End Sub",
-        ];
+            /* 17 */ "End Sub"];
 
         // Breakpoint placement still rejects standalone Case / Case Else / Else:
         Assert.False(Breakpoints.CanCarry(lines, 5));

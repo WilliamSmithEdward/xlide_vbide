@@ -10,7 +10,10 @@ public sealed class ReferenceMapBuilderTests
     {
         var modules = new List<ReferenceMapSourceModule>
         {
-            new("ModMain", 1, """
+            new(
+                "ModMain",
+                1,
+                """
                 Option Explicit
 
                 Public Sub RunAll()
@@ -28,23 +31,32 @@ public sealed class ReferenceMapBuilderTests
 
                 Public Sub UnusedEntry()
                 End Sub
-                """),
-            new("ModUtils", 1, """
+                """
+            ),
+            new(
+                "ModUtils",
+                1,
+                """
                 Public Sub HelperSub()
                 End Sub
 
                 Public Function FormatOutput(ByVal text As String) As String
                     FormatOutput = UCase(text)
                 End Function
-                """),
-            new("WorkerClass", 2, """
+                """
+            ),
+            new(
+                "WorkerClass",
+                2,
+                """
                 Private Sub Class_Initialize()
                 End Sub
 
                 Public Sub ExecuteTask()
                     ModUtils.HelperSub
                 End Sub
-                """),
+                """
+            )
         };
 
         var map = ReferenceMapBuilder.Build("DemoBook.xlsm", modules);
@@ -54,35 +66,56 @@ public sealed class ReferenceMapBuilderTests
         Assert.Equal(7, map.Procedures.Length);
 
         // Unqualified cross-module call: ModMain.RunAll -> ModUtils.HelperSub
-        Assert.Contains(map.Edges, e =>
-            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
-            && e.ToModule == "ModUtils" && e.ToProcedure == "HelperSub"
-            && e.CrossModule);
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "ModMain"
+                && e.FromProcedure == "RunAll"
+                && e.ToModule == "ModUtils"
+                && e.ToProcedure == "HelperSub"
+                && e.CrossModule
+        );
 
         // Qualified cross-module call: ModMain.RunAll -> ModUtils.FormatOutput
-        Assert.Contains(map.Edges, e =>
-            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
-            && e.ToModule == "ModUtils" && e.ToProcedure == "FormatOutput"
-            && e.CrossModule);
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "ModMain"
+                && e.FromProcedure == "RunAll"
+                && e.ToModule == "ModUtils"
+                && e.ToProcedure == "FormatOutput"
+                && e.CrossModule
+        );
 
         // Typed class method call: ModMain.RunAll -> WorkerClass.ExecuteTask
-        Assert.Contains(map.Edges, e =>
-            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
-            && e.ToModule == "WorkerClass" && e.ToProcedure == "ExecuteTask"
-            && e.CrossModule);
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "ModMain"
+                && e.FromProcedure == "RunAll"
+                && e.ToModule == "WorkerClass"
+                && e.ToProcedure == "ExecuteTask"
+                && e.CrossModule
+        );
 
         // Same-module call: ModMain.RunAll -> ModMain.InternalStep
-        Assert.Contains(map.Edges, e =>
-            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
-            && e.ToModule == "ModMain" && e.ToProcedure == "InternalStep"
-            && !e.CrossModule);
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "ModMain"
+                && e.FromProcedure == "RunAll"
+                && e.ToModule == "ModMain"
+                && e.ToProcedure == "InternalStep"
+                && !e.CrossModule
+        );
 
         // Function return assignment `FormatOutput = ...` must not be counted as a recursive call
-        Assert.DoesNotContain(map.Edges, e =>
-            e.FromModule == "ModUtils" && e.FromProcedure == "FormatOutput"
-            && e.ToModule == "ModUtils" && e.ToProcedure == "FormatOutput");
+        Assert.DoesNotContain(
+            map.Edges,
+            e => e.FromModule == "ModUtils"
+                && e.FromProcedure == "FormatOutput"
+                && e.ToModule == "ModUtils"
+                && e.ToProcedure == "FormatOutput"
+        );
 
-        // Markdown output includes Unreferenced Procedures (ModMain.UnusedEntry, ModMain.RunAll) but excludes Class_Initialize
+        // Markdown output includes Unreferenced Procedures (ModMain.UnusedEntry, ModMain.RunAll) but excludes
+        // Class_Initialize
         var md = ReferenceMapBuilder.FormatMarkdown(map, crossModuleOnly: true, includeUnreferenced: true);
         Assert.Contains("`ModMain.UnusedEntry`", md);
         Assert.DoesNotContain("Class_Initialize", md);

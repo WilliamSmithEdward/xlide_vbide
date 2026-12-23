@@ -1,7 +1,7 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Engine;
@@ -18,7 +18,6 @@ namespace Xlide.Vbe.Shim.AddIn;
 
 internal sealed partial class AddInSession
 {
-
     private sealed class ResumedDragState
     {
         public required string Module { get; init; }
@@ -50,7 +49,8 @@ internal sealed partial class AddInSession
             state.Kind,
             state.IsProjectMap,
             clientX,
-            clientY);
+            clientY
+        );
         _resumedDragTimer = new System.Threading.Timer(
             _ =>
             {
@@ -64,7 +64,8 @@ internal sealed partial class AddInSession
             },
             null,
             16,
-            16);
+            16
+        );
     }
 
     private void CancelResumedDrag(bool notifyPage)
@@ -74,6 +75,7 @@ internal sealed partial class AddInSession
         Interlocked.Exchange(ref _resumedDragPollQueued, 0);
         var active = _resumedDrag;
         _resumedDrag = null;
+
         if (notifyPage && active is not null)
         {
             _editorSurface?.ResumeDocumentDrag(
@@ -85,7 +87,8 @@ internal sealed partial class AddInSession
                 active.Kind,
                 active.IsProjectMap,
                 active.LastClientX,
-                active.LastClientY);
+                active.LastClientY
+            );
         }
     }
 
@@ -93,12 +96,14 @@ internal sealed partial class AddInSession
     {
         Interlocked.Exchange(ref _resumedDragPollQueued, 0);
         var state = _resumedDrag;
+
         if (state is null)
         {
             return;
         }
 
         var reentryHwnd = _editorSurface?.SurfaceWindow ?? 0;
+
         if (reentryHwnd == 0 || Interop.ShellFileDrag.IsEscapeDown())
         {
             CancelResumedDrag(notifyPage: true);
@@ -115,6 +120,7 @@ internal sealed partial class AddInSession
         if (!Interop.ShellFileDrag.IsMouseButtonDown())
         {
             CancelResumedDrag(notifyPage: false);
+
             if (inside && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, sx, sy, out var dropX, out var dropY))
             {
                 _editorSurface?.ResumeDocumentDrag(
@@ -126,8 +132,10 @@ internal sealed partial class AddInSession
                     state.Kind,
                     state.IsProjectMap,
                     dropX,
-                    dropY);
+                    dropY
+                );
             }
+
             else
             {
                 _editorSurface?.ResumeDocumentDrag(
@@ -139,7 +147,8 @@ internal sealed partial class AddInSession
                     state.Kind,
                     state.IsProjectMap,
                     state.LastClientX,
-                    state.LastClientY);
+                    state.LastClientY
+                );
             }
 
             return;
@@ -148,10 +157,12 @@ internal sealed partial class AddInSession
         if (!inside)
         {
             CancelResumedDrag(notifyPage: true);
+
             if (state.IsProjectMap)
             {
                 StartProjectReferenceMapDrag(state.ProjectName ?? string.Empty);
             }
+
             else
             {
                 StartComponentExternalDrag(
@@ -159,14 +170,17 @@ internal sealed partial class AddInSession
                     state.ProjectName,
                     Interop.ShellFileDrag.IsShiftDown(),
                     state.Line,
-                    state.Member);
+                    state.Member
+                );
             }
 
             return;
         }
 
-        if (Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, sx, sy, out var cx, out var cy)
-            && (Math.Abs(cx - state.LastClientX) >= 0.5 || Math.Abs(cy - state.LastClientY) >= 0.5))
+        if (
+            Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, sx, sy, out var cx, out var cy)
+            && (Math.Abs(cx - state.LastClientX) >= 0.5 || Math.Abs(cy - state.LastClientY) >= 0.5)
+        )
         {
             state.LastClientX = cx;
             state.LastClientY = cy;
@@ -179,38 +193,55 @@ internal sealed partial class AddInSession
                 state.Kind,
                 state.IsProjectMap,
                 cx,
-                cy);
+                cy
+            );
         }
     }
 
     private void StartProjectReferenceMapDrag(string projectName)
     {
         CancelResumedDrag(notifyPage: false);
+
         if (!Interop.ShellFileDrag.IsMouseButtonDown())
         {
             return;
         }
 
         var reentryHwnd = _editorSurface?.SurfaceWindow ?? 0;
-        string stagingFolder = string.Empty;
+        var stagingFolder = string.Empty;
+
         try
         {
             var map = BuildProjectReferenceMap(projectName, out var error);
+
             if (map is null)
             {
                 if (!string.IsNullOrWhiteSpace(error))
                 {
                     _editorSurface?.Notify(error);
                 }
+
                 return;
             }
 
             var content = ReferenceMapBuilder.FormatMarkdown(map, crossModuleOnly: false, includeUnreferenced: true);
             Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
-            stagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
+            stagingFolder = Path.Combine(
+                Path.GetTempPath(),
+                $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}"
+            );
             Directory.CreateDirectory(stagingFolder);
             var baseName = Path.GetFileNameWithoutExtension(map.Project);
-            var safeBase = string.Concat(baseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+            var safeBase = string.Concat(
+                baseName.Select(
+                    ch => Path
+                        .GetInvalidFileNameChars()
+                        .Contains(ch)
+                        ? '_'
+                        : ch
+                )
+            );
+
             if (string.IsNullOrWhiteSpace(safeBase))
             {
                 safeBase = "project";
@@ -226,30 +257,39 @@ internal sealed partial class AddInSession
                 out _,
                 out var reentered,
                 out var screenX,
-                out var screenY);
+                out var screenY
+            );
+
             if (dropped)
             {
                 _dragStagingFolders.Add(stagingFolder);
                 Log.Info($"referenceMap drag-export: dropped {Path.GetFileName(txtPath)} for {map.Project}");
             }
+
             else
             {
                 TryDeleteDirectory(stagingFolder);
-                if (reentered && Interop.ShellFileDrag.IsMouseButtonDown()
-                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, screenX, screenY, out var cx, out var cy))
+
+                if (
+                    reentered
+                    && Interop.ShellFileDrag.IsMouseButtonDown()
+                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, screenX, screenY, out var cx, out var cy)
+                )
                 {
                     BeginResumedDrag(
                         new ResumedDragState
                         {
                             Module = string.Empty,
                             ProjectName = map.Project,
-                            IsProjectMap = true,
+                            IsProjectMap = true
                         },
                         cx,
-                        cy);
+                        cy
+                    );
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Error($"referenceMap drag-export: failed for {projectName}", ex);
@@ -261,9 +301,11 @@ internal sealed partial class AddInSession
         string component,
         string? projectId,
         string destinationPath,
-        out string actualName)
+        out string actualName
+    )
     {
         actualName = component;
+
         if (string.IsNullOrWhiteSpace(component))
         {
             return "no module was named";
@@ -276,6 +318,7 @@ internal sealed partial class AddInSession
 
         _editorSurface?.FlushEdits();
         using var target = FindComponent(component, projectId, out _);
+
         if (target is null)
         {
             return $"'{component}' is not a component of this project";
@@ -293,8 +336,8 @@ internal sealed partial class AddInSession
         bool asText,
         out string stagingFolder,
         out List<string> stagedFiles,
-        out string actualName) =>
-        StageComponentForDrag(component, projectId, asText, out stagingFolder, out stagedFiles, out actualName, out _);
+        out string actualName
+    ) => StageComponentForDrag(component, projectId, asText, out stagingFolder, out stagedFiles, out actualName, out _);
 
     internal string? StageComponentForDrag(
         string component,
@@ -303,7 +346,8 @@ internal sealed partial class AddInSession
         out string stagingFolder,
         out List<string> stagedFiles,
         out string actualName,
-        out int componentKind)
+        out int componentKind
+    )
     {
         stagingFolder = string.Empty;
         stagedFiles = [];
@@ -317,6 +361,7 @@ internal sealed partial class AddInSession
 
         _editorSurface?.FlushEdits();
         using var target = FindComponent(component, projectId, out _);
+
         if (target is null)
         {
             return $"'{component}' is not a component of this project";
@@ -329,7 +374,10 @@ internal sealed partial class AddInSession
         var chosenExt = asText ? "txt" : ext;
 
         Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
-        stagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
+        stagingFolder = Path.Combine(
+            Path.GetTempPath(),
+            $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}"
+        );
         Directory.CreateDirectory(stagingFolder);
         var primaryPath = Path.Combine(stagingFolder, $"{actualName}.{chosenExt}");
         Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, primaryPath);
@@ -338,6 +386,7 @@ internal sealed partial class AddInSession
         if (!asText && kind == 3)
         {
             var sidecarPath = Path.Combine(stagingFolder, $"{actualName}.frx");
+
             if (File.Exists(sidecarPath))
             {
                 stagedFiles.Add(sidecarPath);
@@ -347,15 +396,23 @@ internal sealed partial class AddInSession
         return null;
     }
 
-    private void StartComponentExternalDrag(string component, string? projectName, bool asText, int? line, string? member)
+    private void StartComponentExternalDrag(
+        string component,
+        string? projectName,
+        bool asText,
+        int? line,
+        string? member
+    )
     {
         CancelResumedDrag(notifyPage: false);
+
         if (!Interop.ShellFileDrag.IsMouseButtonDown())
         {
             return;
         }
 
         var projectId = ProjectIdFromDisplay(projectName);
+
         if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
         {
             return;
@@ -365,11 +422,13 @@ internal sealed partial class AddInSession
 
         if (line.HasValue)
         {
-            string procStagingFolder = string.Empty;
+            var procStagingFolder = string.Empty;
+
             try
             {
                 _editorSurface?.FlushEdits();
                 using var target = FindComponent(component, projectId, out _);
+
                 if (target is null)
                 {
                     return;
@@ -377,8 +436,11 @@ internal sealed partial class AddInSession
 
                 using var codeModule = target.GetObject("CodeModule");
                 var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
-                var source = lineCount > 0 ? codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty : string.Empty;
+                var source = lineCount > 0
+                    ? codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty
+                    : string.Empty;
                 var procText = Xlide.Vbe.Core.Editor.ProcedureTextExtractor.Extract(source, line.Value, member);
+
                 if (string.IsNullOrEmpty(procText))
                 {
                     Log.Info($"drag-text: no procedure text found for {component}:{line.Value} ({member})");
@@ -390,17 +452,33 @@ internal sealed partial class AddInSession
                     // Default external drag on a Sub/Function/Property stages it as a .txt file;
                     // holding Shift drags raw CF_UNICODETEXT directly into text editors or chats.
                     Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
-                    procStagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
+                    procStagingFolder = Path.Combine(
+                        Path.GetTempPath(),
+                        $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}"
+                    );
                     Directory.CreateDirectory(procStagingFolder);
                     var rawBaseName = string.IsNullOrWhiteSpace(member) ? $"{component}_L{line.Value}" : member.Trim();
-                    var safeBaseName = string.Concat(rawBaseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+                    var safeBaseName = string.Concat(
+                        rawBaseName.Select(
+                            ch => Path
+                                .GetInvalidFileNameChars()
+                                .Contains(ch)
+                                ? '_'
+                                : ch
+                        )
+                    );
+
                     if (string.IsNullOrWhiteSpace(safeBaseName))
                     {
                         safeBaseName = "procedure";
                     }
 
                     var txtPath = Path.Combine(procStagingFolder, $"{safeBaseName}.txt");
-                    File.WriteAllText(txtPath, procText, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                    File.WriteAllText(
+                        txtPath,
+                        procText,
+                        new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                    );
 
                     var droppedFile = Interop.ShellFileDrag.TryDragFiles(
                         CodePaneTracker.MainWindow(),
@@ -409,17 +487,30 @@ internal sealed partial class AddInSession
                         out _,
                         out var reenteredFile,
                         out var fileScreenX,
-                        out var fileScreenY);
+                        out var fileScreenY
+                    );
+
                     if (droppedFile)
                     {
                         _dragStagingFolders.Add(procStagingFolder);
                         Log.Info($"drag-export: dropped {Path.GetFileName(txtPath)} ({procText.Length} chars)");
                     }
+
                     else
                     {
                         TryDeleteDirectory(procStagingFolder);
-                        if (reenteredFile && Interop.ShellFileDrag.IsMouseButtonDown()
-                            && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, fileScreenX, fileScreenY, out var fcx, out var fcy))
+
+                        if (
+                            reenteredFile
+                            && Interop.ShellFileDrag.IsMouseButtonDown()
+                            && Interop.ShellFileDrag.TryScreenToClientCss(
+                                reentryHwnd,
+                                fileScreenX,
+                                fileScreenY,
+                                out var fcx,
+                                out var fcy
+                            )
+                        )
                         {
                             BeginResumedDrag(
                                 new ResumedDragState
@@ -427,10 +518,11 @@ internal sealed partial class AddInSession
                                     Module = component,
                                     ProjectName = projectName,
                                     Line = line,
-                                    Member = member,
+                                    Member = member
                                 },
                                 fcx,
-                                fcy);
+                                fcy
+                            );
                         }
                     }
 
@@ -443,13 +535,25 @@ internal sealed partial class AddInSession
                     out _,
                     out var reenteredText,
                     out var textScreenX,
-                    out var textScreenY);
+                    out var textScreenY
+                );
+
                 if (droppedText)
                 {
                     Log.Info($"drag-text: dropped {component}.{member ?? $"L{line.Value}"} ({procText.Length} chars)");
                 }
-                else if (reenteredText && Interop.ShellFileDrag.IsMouseButtonDown()
-                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, textScreenX, textScreenY, out var cx, out var cy))
+
+                else if (
+                    reenteredText
+                    && Interop.ShellFileDrag.IsMouseButtonDown()
+                    && Interop.ShellFileDrag.TryScreenToClientCss(
+                        reentryHwnd,
+                        textScreenX,
+                        textScreenY,
+                        out var cx,
+                        out var cy
+                    )
+                )
                 {
                     BeginResumedDrag(
                         new ResumedDragState
@@ -457,12 +561,14 @@ internal sealed partial class AddInSession
                             Module = component,
                             ProjectName = projectName,
                             Line = line,
-                            Member = member,
+                            Member = member
                         },
                         cx,
-                        cy);
+                        cy
+                    );
                 }
             }
+
             catch (Exception ex)
             {
                 Log.Warn($"drag-text: failed for {component} ({ex.Message.Trim()})");
@@ -472,10 +578,21 @@ internal sealed partial class AddInSession
             return;
         }
 
-        string stagingFolder = string.Empty;
+        var stagingFolder = string.Empty;
+
         try
         {
-            if (StageComponentForDrag(component, projectId, asText, out stagingFolder, out var stagedFiles, out var actualName, out var componentKind) is { } refused)
+            if (
+                StageComponentForDrag(
+                    component,
+                    projectId,
+                    asText,
+                    out stagingFolder,
+                    out var stagedFiles,
+                    out var actualName,
+                    out var componentKind
+                ) is { } refused
+            )
             {
                 Log.Info($"drag-export: refused for {component} ({refused})");
                 TryDeleteDirectory(stagingFolder);
@@ -489,30 +606,41 @@ internal sealed partial class AddInSession
                 out _,
                 out var reentered,
                 out var screenX,
-                out var screenY);
+                out var screenY
+            );
+
             if (dropped)
             {
                 _dragStagingFolders.Add(stagingFolder);
-                Log.Info($"drag-export: dropped {actualName} ({string.Join(", ", stagedFiles.Select(Path.GetFileName))})");
+                Log.Info(
+                    $"drag-export: dropped {actualName} ({string.Join(", ", stagedFiles.Select(Path.GetFileName))})"
+                );
             }
+
             else
             {
                 TryDeleteDirectory(stagingFolder);
-                if (reentered && Interop.ShellFileDrag.IsMouseButtonDown()
-                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, screenX, screenY, out var cx, out var cy))
+
+                if (
+                    reentered
+                    && Interop.ShellFileDrag.IsMouseButtonDown()
+                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, screenX, screenY, out var cx, out var cy)
+                )
                 {
                     BeginResumedDrag(
                         new ResumedDragState
                         {
                             Module = component,
                             ProjectName = projectName,
-                            Kind = componentKind,
+                            Kind = componentKind
                         },
                         cx,
-                        cy);
+                        cy
+                    );
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"drag-export: failed for {component} ({ex.Message.Trim()})");
@@ -534,6 +662,7 @@ internal sealed partial class AddInSession
                 Directory.Delete(path, recursive: true);
             }
         }
+
         catch
         {
             // Best-effort cleanup.

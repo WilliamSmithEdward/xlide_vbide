@@ -12,24 +12,18 @@ public class InstallLayoutTests
     private const string Install = @"C:\Users\someone\AppData\Local\Programs\xlide";
 
     [Fact]
-    public void TheSixtyFourBitShimSharesTheFolderItIsIn()
-    {
+    public void TheSixtyFourBitShimSharesTheFolderItIsIn() =>
         Assert.Equal(Install, InstallLayout.SharedDirectory(Install));
-    }
 
     [Fact]
-    public void TheThirtyTwoBitShimLooksOneFolderUp()
-    {
+    public void TheThirtyTwoBitShimLooksOneFolderUp() =>
         Assert.Equal(Install, InstallLayout.SharedDirectory(Install + @"\x86"));
-    }
 
     [Theory]
     [InlineData(@"\x86\")]
     [InlineData(@"\X86")]
-    public void HoweverItsFolderIsSpelled(string tail)
-    {
+    public void HoweverItsFolderIsSpelled(string tail) =>
         Assert.Equal(Install, InstallLayout.SharedDirectory(Install + tail));
-    }
 
     [Theory]
     [InlineData(@"F:\repo\artifacts\publish\Xlide.Vbe.Shim\debug_win-x86")]
@@ -50,8 +44,5 @@ public class InstallLayoutTests
     }
 
     [Fact]
-    public void AFolderWithNoParentIsItsOwn()
-    {
-        Assert.Equal("x86", InstallLayout.SharedDirectory("x86"));
-    }
+    public void AFolderWithNoParentIsItsOwn() => Assert.Equal("x86", InstallLayout.SharedDirectory("x86"));
 }

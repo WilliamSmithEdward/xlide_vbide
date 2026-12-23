@@ -22,13 +22,13 @@ internal sealed record Finding(
     int EndLine,
     int EndColumn,
     string? Project = null,
-
     /// <summary>
     /// `unnecessary` for code the module does not need, which the surface fades rather than
     /// underlines. The analyzer decides it per rule and the engine attaches it per finding, so
     /// nothing between here and the page has to know which rules those are.
     /// </summary>
-    string? Tag = null);
+    string? Tag = null
+);
 
 /// <summary>
 /// Keeps the engine supplied with the editor's current sources and hands back findings.
@@ -42,7 +42,6 @@ internal sealed class AnalysisService : IAsyncDisposable
     private readonly DispatchObject _editor;
     private readonly CancellationTokenSource _stopping = new();
     private readonly CancellationToken _stoppingToken;
-
     private EngineClient? _engine;
     private int _generation;
 
@@ -72,6 +71,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         var normalized = ProductSettings.NormalizeLanguage(locale);
         var adopted = normalized is { Length: > 0 } ? normalized : "en";
         Task? switching = null;
+
         lock (_localeGate)
         {
             if (string.Equals(_locale, adopted, StringComparison.Ordinal))
@@ -80,12 +80,14 @@ internal sealed class AnalysisService : IAsyncDisposable
             }
 
             _locale = adopted;
+
             if (_engine is { IsRunning: true } engine)
             {
                 // Reserved synchronously under _localeGate so both engine lanes enter their
                 // CallKind.Barrier queues in strict FIFO call order before UseLocale returns.
                 switching = engine.SetLocaleAsync(adopted, _stoppingToken);
             }
+
             else
             {
                 Interlocked.Increment(ref _policyEdition);
@@ -104,19 +106,23 @@ internal sealed class AnalysisService : IAsyncDisposable
         {
             await switching.ConfigureAwait(false);
             Interlocked.Increment(ref _policyEdition);
+
             if (reanalyse && !_stoppingToken.IsCancellationRequested)
             {
                 Reanalyse();
             }
         }
+
         catch (OperationCanceledException)
         {
             // Session shutting down.
         }
+
         catch (Exception ex)
         {
             Interlocked.Increment(ref _policyEdition);
             Log.Warn($"engine: locale switch to '{adopted}' failed ({ex.GetType().Name})");
+
             if (reanalyse && !_stoppingToken.IsCancellationRequested && _engine is { IsRunning: false })
             {
                 Reanalyse();
@@ -128,6 +134,7 @@ internal sealed class AnalysisService : IAsyncDisposable
     public void UseIgnoredProjects(IReadOnlyList<string>? ignoredProjects)
     {
         var adopted = ignoredProjects is { Count: > 0 } ? ignoredProjects.ToArray() : null;
+
         if (!ProductSettings.SameIgnoredProjects(_ignoredProjects, adopted))
         {
             _ignoredProjects = adopted;
@@ -166,13 +173,16 @@ internal sealed class AnalysisService : IAsyncDisposable
         var stood = _severityOverrides;
 
         var same = adopted is null && stood is null
-            || adopted is not null && stood is not null
+            || adopted is not null
+                && stood is not null
                 && adopted.Count == stood.Count
-                && adopted.All(entry =>
-                    stood.TryGetValue(entry.Key, out var held)
-                    && string.Equals(held, entry.Value, StringComparison.Ordinal));
+                && adopted.All(
+                    entry => stood.TryGetValue(entry.Key, out var held)
+                        && string.Equals(held, entry.Value, StringComparison.Ordinal)
+                );
 
         _severityOverrides = adopted;
+
         if (!same)
         {
             Interlocked.Increment(ref _policyEdition);
@@ -206,21 +216,25 @@ internal sealed class AnalysisService : IAsyncDisposable
         /// unchanged the text is. Adding the reference is the fix for that error, and until this
         /// was in the gate the error stayed on screen until something else was typed.
         /// </summary>
-        string References);
+        string References
+    );
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SeededProject> _seeded =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SeededProject> _seeded = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// Generation most recently accepted by the engine via <c>project/open</c>, updated as soon as
     /// the open succeeds (before the pass finishes diagnosing every module). Live diagnostics and
     /// semantic tokens read this so they never send a stale generation mid-pass.
     /// </summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _seededGenerations =
-        new(StringComparer.OrdinalIgnoreCase);
-
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string? DisplayName, string? ProjectName)> _projectMeta =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _seededGenerations = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (
+        string? DisplayName,
+        string? ProjectName
+    )> _projectMeta = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Which seeding each project's record came from, numbered across the session and never
@@ -228,9 +242,9 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// a Public function added to a library clears `Variable not defined` in the workbook that
     /// calls it, and nothing in the workbook's own text or references moved.
     /// </summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _seedEditions =
-        new(StringComparer.OrdinalIgnoreCase);
-
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _seedEditions = new(
+        StringComparer.OrdinalIgnoreCase
+    );
     private long _seedEdition;
 
     /// <summary>Monotonically increases whenever any project is re-seeded after its text or references change.</summary>
@@ -316,8 +330,9 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// during a pass while feature calls read it, and the session's host thread now asks it
     /// whether a shown project is known at all.
     /// </summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _openProjects =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _openProjects = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// Which projects each module name belonged to at the last pass, and what kind of module
@@ -327,7 +342,9 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// Swapped wholesale per pass - readers snapshot the reference.
     /// </summary>
     private Dictionary<string, List<(string ProjectId, string ModuleType)>> _moduleHomes =
-        new(StringComparer.OrdinalIgnoreCase);
+    [
+        with(StringComparer.OrdinalIgnoreCase)
+    ];
 
     /// <summary>
     /// Identity of the project whose module the surface is showing, kept by the session. The
@@ -404,6 +421,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         // A module no pass has seen, with nothing shown: a single open project is still a safe
         // address for it. Enumerate directly rather than Count + First() to avoid a TOCTOU race.
         string? sole = null;
+
         foreach (var entry in _openProjects)
         {
             if (IsKnownProjectIgnored(entry.Key))
@@ -453,6 +471,7 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<EngineAnalysisRules?> RulesAsync(CancellationToken cancellation)
     {
         var engine = _engine;
+
         if (engine is not { IsRunning: true })
         {
             return null;
@@ -460,15 +479,17 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         try
         {
-            return await engine.RulesAsync(cancellation).ConfigureAwait(false);
+            return await engine
+                .RulesAsync(cancellation)
+                .ConfigureAwait(false);
         }
+
         catch (Exception ex)
         {
             Log.Info($"engine: the rule catalog could not be read ({ex.GetType().Name})");
             return null;
         }
     }
-
 
     /// <summary>
     /// The running engine, for callers that need to ask it something this service does not itself
@@ -496,134 +517,160 @@ internal sealed class AnalysisService : IAsyncDisposable
             {
                 Volatile.Write(ref _engineRestarting, 0);
             }
+
             return;
         }
 
         var enginePath = EnginePath();
         Log.Info($"engine: looking for {enginePath}");
 
-        _ = Task.Run(async () =>
-        {
-            try
+        _ = Task.Run(
+            async () =>
             {
-                EngineClient? started;
-                Task? catchupLocale = null;
-                string catchupTarget = "en";
                 try
                 {
-                    started = await EngineClient.StartAsync(enginePath, _stoppingToken).ConfigureAwait(false);
-                    if (started is not null)
+                    EngineClient? started;
+                    Task? catchupLocale = null;
+                    var catchupTarget = "en";
+
+                    try
                     {
-                        // Apply the configured locale BEFORE publishing `started` to `_engine`, so no
-                        // concurrent caller on either lane can observe a newly started engine in English
-                        // ahead of `workspace/setLocale`.
-                        var prePublishLocale = _locale;
-                        if (!string.Equals(prePublishLocale, "en", StringComparison.Ordinal))
-                        {
-                            try
-                            {
-                                await started.SetLocaleAsync(prePublishLocale, _stoppingToken).ConfigureAwait(false);
-                            }
-                            catch (Exception ex) when (ex is not OperationCanceledException)
-                            {
-                                Log.Warn($"engine: initial locale '{prePublishLocale}' could not be applied ({ex.GetType().Name})");
-                            }
-                        }
+                        started = await EngineClient
+                            .StartAsync(enginePath, _stoppingToken)
+                            .ConfigureAwait(false);
 
-                        EngineClient? previous;
-                        lock (_localeGate)
+                        if (started is not null)
                         {
-                            previous = Interlocked.Exchange(ref _engine, started);
-                            if (!string.Equals(_locale, prePublishLocale, StringComparison.Ordinal))
-                            {
-                                catchupTarget = _locale;
-                                catchupLocale = started.SetLocaleAsync(catchupTarget, _stoppingToken);
-                            }
-                        }
+                            // Apply the configured locale BEFORE publishing `started` to `_engine`, so no
+                            // concurrent caller on either lane can observe a newly started engine in English
+                            // ahead of `workspace/setLocale`.
+                            var prePublishLocale = _locale;
 
-                        if (previous is not null && !ReferenceEquals(previous, started))
-                        {
-                            await previous.DisposeAsync().ConfigureAwait(false);
-                        }
-
-                        // Re-check after publishing _engine so a concurrent DisposeAsync that ran
-                        // before the exchange cannot miss this instance and leak the child process.
-                        if (_stoppingToken.IsCancellationRequested)
-                        {
-                            if (ReferenceEquals(Interlocked.CompareExchange(ref _engine, null, started), started))
+                            if (!string.Equals(prePublishLocale, "en", StringComparison.Ordinal))
                             {
-                                await started.DisposeAsync().ConfigureAwait(false);
+                                try
+                                {
+                                    await started
+                                        .SetLocaleAsync(prePublishLocale, _stoppingToken)
+                                        .ConfigureAwait(false);
+                                }
+
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    Log.Warn(
+                                        $"engine: initial locale '{prePublishLocale}' could not be applied ({ex.GetType().Name})"
+                                    );
+                                }
                             }
 
-                            return;
+                            EngineClient? previous;
+
+                            lock (_localeGate)
+                            {
+                                previous = Interlocked.Exchange(ref _engine, started);
+
+                                if (!string.Equals(_locale, prePublishLocale, StringComparison.Ordinal))
+                                {
+                                    catchupTarget = _locale;
+                                    catchupLocale = started.SetLocaleAsync(catchupTarget, _stoppingToken);
+                                }
+                            }
+
+                            if (previous is not null && !ReferenceEquals(previous, started))
+                            {
+                                await previous
+                                    .DisposeAsync()
+                                    .ConfigureAwait(false);
+                            }
+
+                            // Re-check after publishing _engine so a concurrent DisposeAsync that ran
+                            // before the exchange cannot miss this instance and leak the child process.
+                            if (_stoppingToken.IsCancellationRequested)
+                            {
+                                if (ReferenceEquals(Interlocked.CompareExchange(ref _engine, null, started), started))
+                                {
+                                    await started
+                                        .DisposeAsync()
+                                        .ConfigureAwait(false);
+                                }
+
+                                return;
+                            }
                         }
                     }
-                }
-                finally
-                {
-                    // Open for the next death only once this start has settled, whichever way,
-                    // so a pass asked for while it was coming up cannot start a second engine,
-                    // and a start that threw does not leave every later pass waiting on it.
-                    if (restarting)
+
+                    finally
                     {
-                        Volatile.Write(ref _engineRestarting, 0);
+                        // Open for the next death only once this start has settled, whichever way,
+                        // so a pass asked for while it was coming up cannot start a second engine,
+                        // and a start that threw does not leave every later pass waiting on it.
+                        if (restarting)
+                        {
+                            Volatile.Write(ref _engineRestarting, 0);
+                        }
                     }
+
+                    if (started is null)
+                    {
+                        if (restarting)
+                        {
+                            NotifyEngineStopped();
+                        }
+
+                        return;
+                    }
+
+                    if (catchupLocale is not null)
+                    {
+                        try
+                        {
+                            await catchupLocale.ConfigureAwait(false);
+                            Interlocked.Increment(ref _policyEdition);
+                        }
+
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            Log.Warn(
+                                $"engine: catch-up locale '{catchupTarget}' could not be applied ({ex.GetType().Name})"
+                            );
+                        }
+                    }
+
+                    // Remembered so that "analysis has stopped" is only ever said about analysis that
+                    // was running. The engine starts asynchronously, and a pass asked for in the
+                    // second before it connects takes the same early return as a pass asked for after
+                    // it has died - which would greet a developer with "analysis has stopped" as the
+                    // editor opened.
+                    _engineHasBeenUp = true;
+                    Volatile.Write(ref _reportedEngineDown, 0);
+                    Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
+
+                    EngineReady?.Invoke();
+
+                    // Through the gate, but NOT through Reanalyse: that returns early unless the
+                    // client already reports itself running, and the first pass is the one pass
+                    // nothing else will provoke if it is skipped. The editor would sit unsquiggled
+                    // until the developer happened to write a module.
+                    Interlocked.Exchange(ref _passWanted, 1);
+                    await RunPassesAsync().ConfigureAwait(false);
                 }
 
-                if (started is null)
+                catch (OperationCanceledException)
                 {
+                    // The session ended while the engine was starting.
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Error("engine: start-up failed", ex);
+
                     if (restarting)
                     {
                         NotifyEngineStopped();
                     }
-
-                    return;
-                }
-
-                if (catchupLocale is not null)
-                {
-                    try
-                    {
-                        await catchupLocale.ConfigureAwait(false);
-                        Interlocked.Increment(ref _policyEdition);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        Log.Warn($"engine: catch-up locale '{catchupTarget}' could not be applied ({ex.GetType().Name})");
-                    }
-                }
-
-                // Remembered so that "analysis has stopped" is only ever said about analysis that
-                // was running. The engine starts asynchronously, and a pass asked for in the
-                // second before it connects takes the same early return as a pass asked for after
-                // it has died - which would greet a developer with "analysis has stopped" as the
-                // editor opened.
-                _engineHasBeenUp = true;
-                Volatile.Write(ref _reportedEngineDown, 0);
-                Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
-
-                EngineReady?.Invoke();
-
-                // Through the gate, but NOT through Reanalyse: that returns early unless the
-                // client already reports itself running, and the first pass is the one pass
-                // nothing else will provoke if it is skipped. The editor would sit unsquiggled
-                // until the developer happened to write a module.
-                Interlocked.Exchange(ref _passWanted, 1);
-                await RunPassesAsync().ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // The session ended while the engine was starting.
-            }
-            catch (Exception ex)
-            {
-                Log.Error("engine: start-up failed", ex);
-                if (restarting)
-                {
-                    NotifyEngineStopped();
                 }
             }
-        });
+        );
     }
 
     /// <summary>
@@ -684,7 +731,6 @@ internal sealed class AnalysisService : IAsyncDisposable
 
     /// <summary>How long an engine runs before its death stops counting against the limit.</summary>
     private const long HealthyEngineLifeMs = 10 * 60 * 1000;
-
     private int _engineRestarts;
     private int _engineRestarting;
     private long _engineStartedAt;
@@ -724,8 +770,11 @@ internal sealed class AnalysisService : IAsyncDisposable
         // with, so its death does not count against the ones before it: a long session over a
         // large project may lose one every few hours and should get it back each time.
         var healthyRun = Environment.TickCount64 - Volatile.Read(ref _engineStartedAt) > HealthyEngineLifeMs;
-        if ((!healthyRun && Volatile.Read(ref _engineRestarts) >= MostEngineRestarts)
-            || Interlocked.CompareExchange(ref _engineRestarting, 1, 0) != 0)
+
+        if (
+            (!healthyRun && Volatile.Read(ref _engineRestarts) >= MostEngineRestarts)
+            || Interlocked.CompareExchange(ref _engineRestarting, 1, 0) != 0
+        )
         {
             return Volatile.Read(ref _engineRestarting) == 1;
         }
@@ -753,9 +802,12 @@ internal sealed class AnalysisService : IAsyncDisposable
             {
                 if (dead is not null)
                 {
-                    await dead.DisposeAsync().ConfigureAwait(false);
+                    await dead
+                        .DisposeAsync()
+                        .ConfigureAwait(false);
                 }
             }
+
             catch (Exception ex)
             {
                 Log.Info($"engine: the dead engine did not dispose cleanly ({ex.GetType().Name})");
@@ -787,10 +839,14 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         bool entered;
+
         try
         {
-            entered = await _onePass.WaitAsync(0, CancellationToken.None).ConfigureAwait(false);
+            entered = await _onePass
+                .WaitAsync(0, CancellationToken.None)
+                .ConfigureAwait(false);
         }
+
         catch (ObjectDisposedException)
         {
             return;
@@ -809,20 +865,25 @@ internal sealed class AnalysisService : IAsyncDisposable
                 {
                     await AnalyseEverythingAsync().ConfigureAwait(false);
                 }
+
                 catch (OperationCanceledException)
                 {
                     // Shutting down or a pipe call timed out. Say which, and when we are NOT
                     // shutting down fall through so a wedged engine whose IsRunning flipped false
                     // gets restarted right here instead of staying silent until the next edit.
-                    Log.Warn("engine: a pass was abandoned before it published; "
-                             + (_stoppingToken.IsCancellationRequested
+                    Log.Warn(
+                        "engine: a pass was abandoned before it published; "
+                            + (_stoppingToken.IsCancellationRequested
                                 ? "the session is shutting down"
-                                : "a call it was waiting on gave up"));
+                                : "a call it was waiting on gave up")
+                    );
+
                     if (_stoppingToken.IsCancellationRequested)
                     {
                         return;
                     }
                 }
+
                 catch (Exception ex)
                 {
                     // Per pass, so one failure does not swallow the pass queued behind it.
@@ -844,9 +905,15 @@ internal sealed class AnalysisService : IAsyncDisposable
                 }
             }
         }
+
         finally
         {
-            try { _onePass.Release(); } catch (ObjectDisposedException) { }
+            try
+            {
+                _onePass.Release();
+            }
+
+            catch (ObjectDisposedException) { }
         }
 
         // The gap between the last read of the flag and the release above is the one place a
@@ -872,7 +939,13 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// later is always about text the engine already holds. A caller who knows the module's
     /// project says so; the rest resolve by name, shown project first.
     /// </summary>
-    public void NotifyLiveText(string moduleName, string? source, EngineTextEdit[]? edits, string? projectId = null, int? length = null)
+    public void NotifyLiveText(
+        string moduleName,
+        string? source,
+        EngineTextEdit[]? edits,
+        string? projectId = null,
+        int? length = null
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -887,6 +960,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         var home = projectId is { Length: > 0 }
             ? projectId
             : ResolveHome(moduleName) is { } found ? found.ProjectId : null;
+
         if (home is null || IsKnownProjectIgnored(home))
         {
             return;
@@ -900,15 +974,21 @@ internal sealed class AnalysisService : IAsyncDisposable
     }
 
     /// <summary>How many times a module's live text has been streamed to the engine.</summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Project, string Module), long> _liveVersions = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(
+        string Project,
+        string Module
+    ), long> _liveVersions = new();
 
     /// <summary>
     /// The colouring last handed out for a module, with the two numbers that make it still true:
     /// the generation its project was seeded at, and how many live edits the engine has been
     /// told about since. Either one moving is a different answer; neither moving cannot be.
     /// </summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<
-        (string Project, string Module), (int Generation, long LiveVersion, EngineSemanticToken[] Tokens)> _colouring = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Project, string Module), (
+        int Generation,
+        long LiveVersion,
+        EngineSemanticToken[] Tokens
+    )> _colouring = new();
 
     /// <summary>A module, addressed by its project and its name, both folded: VBA does not
     /// tell two spellings of one name apart, and neither may this.</summary>
@@ -918,10 +998,13 @@ internal sealed class AnalysisService : IAsyncDisposable
     private void PruneModuleCaches(string projectId, HashSet<string>? keepModulesLower = null)
     {
         var projectKey = projectId.ToLowerInvariant();
+
         foreach (var key in _colouring.Keys)
         {
-            if (string.Equals(key.Project, projectKey, StringComparison.Ordinal)
-                && (keepModulesLower is null || !keepModulesLower.Contains(key.Module)))
+            if (
+                string.Equals(key.Project, projectKey, StringComparison.Ordinal)
+                && (keepModulesLower is null || !keepModulesLower.Contains(key.Module))
+            )
             {
                 _colouring.TryRemove(key, out _);
             }
@@ -929,8 +1012,10 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         foreach (var key in _liveVersions.Keys)
         {
-            if (string.Equals(key.Project, projectKey, StringComparison.Ordinal)
-                && (keepModulesLower is null || !keepModulesLower.Contains(key.Module)))
+            if (
+                string.Equals(key.Project, projectKey, StringComparison.Ordinal)
+                && (keepModulesLower is null || !keepModulesLower.Contains(key.Module))
+            )
             {
                 _liveVersions.TryRemove(key, out _);
             }
@@ -944,7 +1029,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<System.Text.Json.JsonElement?> LiveSourceAsync(
         string moduleName,
         bool includeText,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -956,7 +1042,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        return await engine.LiveSourceAsync(home.ProjectId, moduleName, includeText, cancellation)
+        return await engine
+            .LiveSourceAsync(home.ProjectId, moduleName, includeText, cancellation)
             .ConfigureAwait(false);
     }
 
@@ -969,7 +1056,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     public async Task<System.Text.Json.JsonElement?> QuickLaneLiveSourceAsync(
         string moduleName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -981,7 +1069,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        return await engine.QuickLaneLiveSourceAsync(home.ProjectId, moduleName, includeText: true, cancellation)
+        return await engine
+            .QuickLaneLiveSourceAsync(home.ProjectId, moduleName, includeText: true, cancellation)
             .ConfigureAwait(false);
     }
 
@@ -1001,7 +1090,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         CancellationToken cancellation,
         bool sendSource = false,
         string? triggerCharacter = null,
-        string? projectId = null)
+        string? projectId = null
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1013,7 +1103,16 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.CompleteAsync(home.ProjectId, moduleName, home.ModuleType, sendSource ? source : null, offset, cancellation, triggerCharacter)
+        var result = await engine
+            .CompleteAsync(
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                sendSource ? source : null,
+                offset,
+                cancellation,
+                triggerCharacter
+            )
             .ConfigureAwait(false);
 
         return result?.Items;
@@ -1029,7 +1128,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         int offset,
         CancellationToken cancellation,
         bool sendSource = false,
-        string? projectId = null)
+        string? projectId = null
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1041,7 +1141,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.HoverAsync(home.ProjectId, moduleName, home.ModuleType, sendSource ? source : null, offset, cancellation)
+        var result = await engine
+            .HoverAsync(home.ProjectId, moduleName, home.ModuleType, sendSource ? source : null, offset, cancellation)
             .ConfigureAwait(false);
 
         return result?.Hover;
@@ -1056,22 +1157,23 @@ internal sealed class AnalysisService : IAsyncDisposable
         int start,
         int end,
         CancellationToken cancellation,
-        string? projectId = null)
+        string? projectId = null
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
             return [];
         }
 
-        var resolved = projectId is not null
-            ? ResolveNamedHome(moduleName, projectId)
-            : ResolveHome(moduleName);
+        var resolved = projectId is not null ? ResolveNamedHome(moduleName, projectId) : ResolveHome(moduleName);
+
         if (resolved is not { } home)
         {
             return [];
         }
 
-        var result = await engine.CodeActionsAsync(home.ProjectId, moduleName, home.ModuleType, null, start, end, cancellation)
+        var result = await engine
+            .CodeActionsAsync(home.ProjectId, moduleName, home.ModuleType, null, start, end, cancellation)
             .ConfigureAwait(false);
 
         return result?.Actions ?? [];
@@ -1086,7 +1188,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<EngineRefactorVerdict[]?> RefactoringsAsync(
         string moduleName,
         EngineRefactorCandidate[] candidates,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1116,7 +1219,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         int offset,
         bool references,
         bool includeDeclaration,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1128,14 +1232,17 @@ internal sealed class AnalysisService : IAsyncDisposable
             return [];
         }
 
-        var result = await engine.NavigateAsync(
-            references ? "textDocument/references" : "textDocument/definition",
-            home.ProjectId,
-            moduleName,
-            home.ModuleType,
-            offset,
-            includeDeclaration,
-            cancellation).ConfigureAwait(false);
+        var result = await engine
+            .NavigateAsync(
+                references ? "textDocument/references" : "textDocument/definition",
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                offset,
+                includeDeclaration,
+                cancellation
+            )
+            .ConfigureAwait(false);
 
         return result?.Locations ?? [];
     }
@@ -1150,7 +1257,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         int offset,
         bool references,
         bool includeDeclaration,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1162,14 +1270,17 @@ internal sealed class AnalysisService : IAsyncDisposable
             return [];
         }
 
-        var result = await engine.NavigateAsync(
-            references ? "textDocument/references" : "textDocument/definition",
-            home.ProjectId,
-            moduleName,
-            home.ModuleType,
-            offset,
-            includeDeclaration,
-            cancellation).ConfigureAwait(false);
+        var result = await engine
+            .NavigateAsync(
+                references ? "textDocument/references" : "textDocument/definition",
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                offset,
+                includeDeclaration,
+                cancellation
+            )
+            .ConfigureAwait(false);
 
         return result?.Locations ?? [];
     }
@@ -1183,7 +1294,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         string? projectId,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1195,15 +1307,18 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.NavigateAsync(
-            "textDocument/references",
-            home.ProjectId,
-            moduleName,
-            home.ModuleType,
-            offset,
-            false,
-            cancellation,
-            waiting: false).ConfigureAwait(false);
+        var result = await engine
+            .NavigateAsync(
+                "textDocument/references",
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                offset,
+                false,
+                cancellation,
+                waiting: false
+            )
+            .ConfigureAwait(false);
 
         return result?.Locations?.Length;
     }
@@ -1217,7 +1332,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         int offset,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1246,7 +1362,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         int startLine,
         int endLine,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1272,7 +1389,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<(EngineIntroduceParameter Answer, string ProjectId)?> IntroduceParameterAsync(
         string moduleName,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1299,7 +1417,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         int offset,
         string targetModule,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1325,7 +1444,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<(EngineInlineVariable Answer, string ProjectId)?> InlineVariableAsync(
         string moduleName,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1353,7 +1473,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         int startOffset,
         int endOffset,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1366,7 +1487,15 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         var result = await engine
-            .ExtractVariableAsync(home.ProjectId, moduleName, home.ModuleType, startOffset, endOffset, newName, cancellation)
+            .ExtractVariableAsync(
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                startOffset,
+                endOffset,
+                newName,
+                cancellation
+            )
             .ConfigureAwait(false);
 
         return result is null ? null : (result, home.ProjectId);
@@ -1379,7 +1508,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<(EngineEncapsulateField Answer, string ProjectId)?> EncapsulateFieldAsync(
         string moduleName,
         string fieldName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1406,7 +1536,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<(EngineImplementInterface Answer, string ProjectId)?> ImplementInterfaceAsync(
         string moduleName,
         string? interfaceName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1433,7 +1564,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         string? projectId,
         string newName,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1462,7 +1594,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         int offset,
         CancellationToken cancellation,
         bool sendSource = false,
-        string? projectId = null)
+        string? projectId = null
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1474,7 +1607,15 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.SignatureHelpAsync(home.ProjectId, moduleName, home.ModuleType, sendSource ? source : null, offset, cancellation)
+        var result = await engine
+            .SignatureHelpAsync(
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                sendSource ? source : null,
+                offset,
+                cancellation
+            )
             .ConfigureAwait(false);
 
         return result?.Signature;
@@ -1489,7 +1630,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string source,
         int offset,
         ProductSettings settings,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1501,8 +1643,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        return await engine.SmartEnterAsync(
-                home.ProjectId, moduleName, home.ModuleType, null, offset, settings, cancellation)
+        return await engine
+            .SmartEnterAsync(home.ProjectId, moduleName, home.ModuleType, null, offset, settings, cancellation)
             .ConfigureAwait(false);
     }
 
@@ -1517,7 +1659,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         int end,
         bool single,
         bool completeHeader,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1529,8 +1672,18 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.CanonicalCaseAsync(
-                home.ProjectId, moduleName, home.ModuleType, null, start, end, single, completeHeader, cancellation)
+        var result = await engine
+            .CanonicalCaseAsync(
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                null,
+                start,
+                end,
+                single,
+                completeHeader,
+                cancellation
+            )
             .ConfigureAwait(false);
 
         return result?.Edits;
@@ -1544,7 +1697,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         string source,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1556,7 +1710,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.LoopSyncAsync(home.ProjectId, moduleName, home.ModuleType, null, offset, cancellation)
+        var result = await engine
+            .LoopSyncAsync(home.ProjectId, moduleName, home.ModuleType, null, offset, cancellation)
             .ConfigureAwait(false);
 
         return result?.Edits;
@@ -1580,7 +1735,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         string? projectId,
         string? source,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1592,7 +1748,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.CodeObjectsAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
+        var result = await engine
+            .CodeObjectsAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
             .ConfigureAwait(false);
 
         return result?.Objects;
@@ -1602,7 +1759,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         string? projectId,
         string? source,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1616,13 +1774,15 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         if (ResolveNamedHome(moduleName, projectId) is { } resolved)
         {
-            return await engine.OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
+            return await engine
+                .OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
                 .ConfigureAwait(false);
         }
 
         if (source is not null && !IsKnownProjectIgnored(PreferredProject))
         {
-            return await engine.OutlineAsync(projectId ?? "__unseeded__", moduleName, "standard", source, cancellation)
+            return await engine
+                .OutlineAsync(projectId ?? "__unseeded__", moduleName, "standard", source, cancellation)
                 .ConfigureAwait(false);
         }
 
@@ -1633,10 +1793,10 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         string? projectId,
         string? source,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
-        var result = await OutlineFullAsync(moduleName, projectId, source, cancellation)
-            .ConfigureAwait(false);
+        var result = await OutlineFullAsync(moduleName, projectId, source, cancellation).ConfigureAwait(false);
 
         return result?.Procedures;
     }
@@ -1649,7 +1809,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     public async Task<EngineSemanticToken[]?> SemanticTokensAsync(
         string moduleName,
         string? projectId,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1684,13 +1845,13 @@ internal sealed class AnalysisService : IAsyncDisposable
             : (_seeded.TryGetValue(resolved.ProjectId, out var seeded) ? seeded.Generation : 0);
         var liveVersion = _liveVersions.TryGetValue(key, out var version) ? version : 0;
 
-        if (_colouring.TryGetValue(key, out var had)
-            && had.Generation == generation && had.LiveVersion == liveVersion)
+        if (_colouring.TryGetValue(key, out var had) && had.Generation == generation && had.LiveVersion == liveVersion)
         {
             return had.Tokens;
         }
 
-        var result = await engine.SemanticTokensAsync(resolved.ProjectId, moduleName, resolved.ModuleType, null, cancellation)
+        var result = await engine
+            .SemanticTokensAsync(resolved.ProjectId, moduleName, resolved.ModuleType, null, cancellation)
             .ConfigureAwait(false);
 
         // A refusal is not an answer: returning null tells the caller to keep what is already
@@ -1707,7 +1868,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             (_, existing) => (generation > existing.Generation
                 || (generation == existing.Generation && liveVersion >= existing.LiveVersion))
                 ? (generation, liveVersion, tokens)
-                : existing);
+                : existing
+        );
         return tokens;
     }
 
@@ -1745,13 +1907,15 @@ internal sealed class AnalysisService : IAsyncDisposable
     {
         var rehomed = new Dictionary<string, List<(string ProjectId, string ModuleType)>>(
             _moduleHomes.Count,
-            StringComparer.OrdinalIgnoreCase);
+            StringComparer.OrdinalIgnoreCase
+        );
 
         foreach (var (name, homes) in _moduleHomes)
         {
             var kept = homes
                 .Where(h => !string.Equals(h.ProjectId, projectId, StringComparison.OrdinalIgnoreCase))
                 .ToList();
+
             if (kept.Count > 0)
             {
                 rehomed[name] = kept;
@@ -1775,13 +1939,15 @@ internal sealed class AnalysisService : IAsyncDisposable
     {
         var pruned = new Dictionary<string, List<(string ProjectId, string ModuleType)>>(
             _moduleHomes.Count,
-            StringComparer.OrdinalIgnoreCase);
+            StringComparer.OrdinalIgnoreCase
+        );
 
         foreach (var (name, homes) in _moduleHomes)
         {
             var kept = homes
                 .Where(h => !string.Equals(h.ProjectId, projectId, StringComparison.OrdinalIgnoreCase))
                 .ToList();
+
             if (kept.Count > 0)
             {
                 pruned[name] = kept;
@@ -1806,7 +1972,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         bool codeOnly,
         bool preserveCase,
         string? replacement,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -1818,7 +1985,20 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        return await engine.SearchAsync(scope, projectId, module, query, matchCase, wholeWord, regex, codeOnly, preserveCase, replacement, cancellation)
+        return await engine
+            .SearchAsync(
+                scope,
+                projectId,
+                module,
+                query,
+                matchCase,
+                wholeWord,
+                regex,
+                codeOnly,
+                preserveCase,
+                replacement,
+                cancellation
+            )
             .ConfigureAwait(false);
     }
 
@@ -1830,8 +2010,7 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     private async Task<List<ProjectSnapshot>?> ReadProjectsAsync(int generation)
     {
-        var read = new TaskCompletionSource<List<ProjectSnapshot>>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = new TaskCompletionSource<List<ProjectSnapshot>>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         void ReadOnHost()
         {
@@ -1842,14 +2021,21 @@ internal sealed class AnalysisService : IAsyncDisposable
                 clock.Stop();
                 long chars = 0;
                 var components = 0;
+
                 foreach (var snapshot in snapshots)
                 {
                     components += snapshot.Modules.Length;
-                    foreach (var module in snapshot.Modules) { chars += module.Source.Length; }
+
+                    foreach (var module in snapshot.Modules)
+                    {
+                        chars += module.Source.Length;
+                    }
                 }
+
                 PerfCounters.HostRead(clock.ElapsedMilliseconds, chars, components, 0);
                 read.TrySetResult(snapshots);
             }
+
             catch (Exception ex)
             {
                 read.TrySetException(ex);
@@ -1859,7 +2045,11 @@ internal sealed class AnalysisService : IAsyncDisposable
         // At start-up the engine can finish connecting a beat before the surface - and its
         // host-thread door - exists, so a declined marshal is retried rather than answered by
         // reading from the wrong thread, which is exactly the call this method exists to end.
-        for (var attempt = 0; ; attempt++)
+        for (
+            var attempt = 0;
+            ;
+            attempt++
+        )
         {
             if (HostMarshal is { } marshal && marshal(ReadOnHost))
             {
@@ -1871,16 +2061,20 @@ internal sealed class AnalysisService : IAsyncDisposable
                 return null;
             }
 
-            await Task.Delay(250, _stoppingToken).ConfigureAwait(false);
+            await Task
+                .Delay(250, _stoppingToken)
+                .ConfigureAwait(false);
         }
 
         // Bounded, because the door can also drop its action silently when the surface dies
         // between accept and tick, and a pass that waits forever would sit on nothing.
         try
         {
-            return await read.Task.WaitAsync(TimeSpan.FromSeconds(10), _stoppingToken)
+            return await read.Task
+                .WaitAsync(TimeSpan.FromSeconds(10), _stoppingToken)
                 .ConfigureAwait(false);
         }
+
         catch (TimeoutException)
         {
             return null;
@@ -1890,6 +2084,7 @@ internal sealed class AnalysisService : IAsyncDisposable
     private async Task AnalyseEverythingAsync()
     {
         var engine = _engine;
+
         if (engine is null)
         {
             return;
@@ -1897,6 +2092,7 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         var generation = Interlocked.Increment(ref _generation);
         var snapshots = await ReadProjectsAsync(generation).ConfigureAwait(false);
+
         if (snapshots is null)
         {
             Log.Info($"engine: generation {generation} could not read the projects, pass abandoned");
@@ -1933,10 +2129,12 @@ internal sealed class AnalysisService : IAsyncDisposable
         var ordered = InReferenceOrder(snapshots);
         var byId = new Dictionary<string, ProjectSnapshot>(ordered.Count, StringComparer.OrdinalIgnoreCase);
         var byProjectName = new Dictionary<string, List<ProjectSnapshot>>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var s in ordered)
         {
             _projectMeta[s.ProjectId] = (s.DisplayName, s.ProjectName);
             byId[s.ProjectId] = s;
+
             if (s.ProjectName is { Length: > 0 } pName)
             {
                 if (!byProjectName.TryGetValue(pName, out var list))
@@ -1949,6 +2147,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         var referencedByActive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         void MarkReferencedDependencies(ProjectSnapshot source)
         {
             if (source.ReferenceProjects is not { Length: > 0 } refs)
@@ -1959,13 +2158,17 @@ internal sealed class AnalysisService : IAsyncDisposable
             foreach (var reference in refs)
             {
                 ProjectSnapshot? target = null;
+
                 if (reference.ProjectId is { Length: > 0 } refId)
                 {
                     byId.TryGetValue(refId, out target);
                 }
-                else if (reference.Name is { Length: > 0 } refName
+
+                else if (
+                    reference.Name is { Length: > 0 } refName
                     && byProjectName.TryGetValue(refName, out var matches)
-                    && matches.Count == 1)
+                    && matches.Count == 1
+                )
                 {
                     target = matches[0];
                 }
@@ -1988,6 +2191,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         foreach (var snapshot in ordered)
         {
             var ignored = IsProjectIgnored(snapshot.ProjectId, snapshot.DisplayName, snapshot.ProjectName);
+
             if (ignored && !referencedByActive.Contains(snapshot.ProjectId))
             {
                 SetModuleHomes(snapshot.ProjectId, snapshot.Modules);
@@ -2030,27 +2234,36 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // so a concurrent settings change cannot stamp old-policy findings with a new edition.
                 var policyEdition = Volatile.Read(ref _policyEdition);
                 var severityOverrides = _severityOverrides;
-                if (held is not null && held.PolicyEdition == policyEdition
-                    && string.Equals(held.References, ReferenceSeedOf(snapshot), StringComparison.Ordinal)
-                    && SameSeed(held.Seeds, snapshot.Modules))
+
+                if (
+                    held is not null
+                        && held.PolicyEdition == policyEdition
+                        && string.Equals(held.References, ReferenceSeedOf(snapshot), StringComparison.Ordinal)
+                        && SameSeed(held.Seeds, snapshot.Modules)
+                )
                 {
                     // The homes map is not rebuilt either: it is derived from the module set, and
                     // the comparison above has just established that the module set is the same.
                     factTypes.UnionWith(held.Types ?? []);
                     factProcedures.UnionWith(held.Procedures ?? []);
+
                     if (!ignored)
                     {
                         everything.AddRange(held.Findings);
                     }
 
                     _openProjects.TryAdd(snapshot.ProjectId, 0);
+
                     if (ignored)
                     {
                         Log.Verbose($"engine: {snapshot.ProjectId} is ignored (referenced dependency) and unchanged");
                     }
+
                     else
                     {
-                        Log.Verbose($"engine: {snapshot.ProjectId} is unchanged, so its {held.Findings.Count} finding(s) stand");
+                        Log.Verbose(
+                            $"engine: {snapshot.ProjectId} is unchanged, so its {held.Findings.Count} finding(s) stand"
+                        );
                     }
 
                     continue;
@@ -2064,6 +2277,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                     {
                         SnapshotObserved?.Invoke(snapshot.ProjectId, snapshot.Modules);
                     }
+
                     catch (Exception ex)
                     {
                         Log.Warn($"engine: a snapshot observer failed, {ex.Message}");
@@ -2076,11 +2290,20 @@ internal sealed class AnalysisService : IAsyncDisposable
                     ? ReferenceTypeLibraryModels.For(refs)
                     : null;
 
-                var opened = await engine.OpenProjectAsync(
-                    snapshot.ProjectId, snapshot.Generation, snapshot.Modules,
-                    snapshot.ConditionalConstants, snapshot.ReferenceGuids,
-                    referenceLibraries, snapshot.ReferenceNames, snapshot.ProjectName,
-                    snapshot.ReferenceProjects, snapshot.Designs?.Path, _stoppingToken)
+                var opened = await engine
+                    .OpenProjectAsync(
+                        snapshot.ProjectId,
+                        snapshot.Generation,
+                        snapshot.Modules,
+                        snapshot.ConditionalConstants,
+                        snapshot.ReferenceGuids,
+                        referenceLibraries,
+                        snapshot.ReferenceNames,
+                        snapshot.ProjectName,
+                        snapshot.ReferenceProjects,
+                        snapshot.Designs?.Path,
+                        _stoppingToken
+                    )
                     .ConfigureAwait(false);
 
                 if (opened is null)
@@ -2088,6 +2311,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                     // The engine refused or dropped project/open; do not waste N DiagnoseAsync calls
                     // or wipe previously published findings for this project.
                     _seeded.TryRemove(snapshot.ProjectId, out _);
+
                     if (held is not null)
                     {
                         if (!ignored)
@@ -2121,11 +2345,16 @@ internal sealed class AnalysisService : IAsyncDisposable
                 SetModuleHomes(snapshot.ProjectId, snapshot.Modules);
                 PruneModuleCaches(
                     snapshot.ProjectId,
-                    snapshot.Modules.Select(m => m.ModuleName.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal));
+                    snapshot.Modules
+                        .Select(m => m.ModuleName.ToLowerInvariant())
+                        .ToHashSet(StringComparer.Ordinal)
+                );
 
                 if (ignored)
                 {
-                    Log.Info($"engine: {snapshot.ProjectId} opened for cross-project symbols (ignored; diagnostics skipped)");
+                    Log.Info(
+                        $"engine: {snapshot.ProjectId} opened for cross-project symbols (ignored; diagnostics skipped)"
+                    );
                     _seeded[snapshot.ProjectId] = new SeededProject(
                         snapshot.Generation,
                         snapshot.Modules.ToDictionary(m => m.ModuleName, SeedOf, StringComparer.Ordinal),
@@ -2133,7 +2362,8 @@ internal sealed class AnalysisService : IAsyncDisposable
                         opened.Types ?? [],
                         opened.Procedures ?? [],
                         policyEdition,
-                        ReferenceSeedOf(snapshot));
+                        ReferenceSeedOf(snapshot)
+                    );
                     _seedEditions[snapshot.ProjectId] = Interlocked.Increment(ref _seedEdition);
                     continue;
                 }
@@ -2157,19 +2387,24 @@ internal sealed class AnalysisService : IAsyncDisposable
                     // per-method counter - it took a round of guessing to find that one module
                     // was costing most of a pass while the rest were free (2026-08-21).
                     var asking = System.Diagnostics.Stopwatch.StartNew();
-                    var result = await engine.DiagnoseAsync(
-                        snapshot.ProjectId,
-                        snapshot.Generation,
-                        module.ModuleName,
-                        module.Type,
-                        null,
-                        _stoppingToken,
-                        severityOverrides: severityOverrides).ConfigureAwait(false);
+                    var result = await engine
+                        .DiagnoseAsync(
+                            snapshot.ProjectId,
+                            snapshot.Generation,
+                            module.ModuleName,
+                            module.Type,
+                            null,
+                            _stoppingToken,
+                            severityOverrides: severityOverrides
+                        )
+                        .ConfigureAwait(false);
                     asking.Stop();
 
                     if (asking.ElapsedMilliseconds >= 50)
                     {
-                        Log.Verbose($"engine: {module.ModuleName} took {asking.ElapsedMilliseconds}ms to diagnose ({module.Source.Length} character(s))");
+                        Log.Verbose(
+                            $"engine: {module.ModuleName} took {asking.ElapsedMilliseconds}ms to diagnose ({module.Source.Length} character(s))"
+                        );
                     }
 
                     if (result is null)
@@ -2183,7 +2418,9 @@ internal sealed class AnalysisService : IAsyncDisposable
                         continue;
                     }
 
-                    findings.AddRange(Convert(snapshot.ProjectId, module.ModuleName, module.Source, result.Diagnostics));
+                    findings.AddRange(
+                        Convert(snapshot.ProjectId, module.ModuleName, module.Source, result.Diagnostics)
+                    );
                 }
 
                 Log.Info($"engine: {snapshot.ProjectId} produced {findings.Count} finding(s)");
@@ -2204,28 +2441,35 @@ internal sealed class AnalysisService : IAsyncDisposable
                         opened.Types ?? [],
                         opened.Procedures ?? [],
                         policyEdition,
-                        ReferenceSeedOf(snapshot));
+                        ReferenceSeedOf(snapshot)
+                    );
                     _seedEditions[snapshot.ProjectId] = Interlocked.Increment(ref _seedEdition);
                 }
+
                 else
                 {
                     // Nothing recorded, so the next pass re-seeds rather than trusting this one.
                     // Preserve the last complete findings so a partial failure does not clear Problems.
                     _seeded.TryRemove(snapshot.ProjectId, out _);
+
                     if (held is not null)
                     {
                         everything.AddRange(held.Findings);
                     }
 
-                    Log.Warn($"engine: {snapshot.ProjectId} did not analyse cleanly, so the next pass will do it again");
+                    Log.Warn(
+                        $"engine: {snapshot.ProjectId} did not analyse cleanly, so the next pass will do it again"
+                    );
                 }
             }
+
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.Error($"engine: {snapshot.ProjectId} could not be analysed; the pass carries on without it", ex);
 
                 // Not recorded as seeded, so the next pass reads it again from scratch.
                 _seeded.TryRemove(snapshot.ProjectId, out _);
+
                 if (!ignored && held is not null)
                 {
                     everything.AddRange(held.Findings);
@@ -2254,6 +2498,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         {
             ProjectsObserved?.Invoke(present);
         }
+
         catch (Exception ex)
         {
             Log.Warn($"analysis: the open-project signal was not taken, {ex.Message}");
@@ -2272,9 +2517,12 @@ internal sealed class AnalysisService : IAsyncDisposable
 
                 try
                 {
-                    await engine.CloseProjectAsync(known, _stoppingToken).ConfigureAwait(false);
+                    await engine
+                        .CloseProjectAsync(known, _stoppingToken)
+                        .ConfigureAwait(false);
                     Log.Info($"engine: {known} is no longer open, closed");
                 }
+
                 catch (Exception ex)
                 {
                     Log.Info($"engine: {known} could not be closed ({ex.GetType().Name})");
@@ -2322,7 +2570,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string projectId,
         string moduleName,
         string source,
-        EngineDiagnostic[] diagnostics)
+        EngineDiagnostic[] diagnostics
+    )
     {
         int[]? lineStarts = null;
 
@@ -2335,6 +2584,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                 (startLine, startColumn) = (at.StartLine, at.StartColumn);
                 (endLine, endColumn) = (at.EndLine, at.EndColumn);
             }
+
             else
             {
                 lineStarts ??= TextPositions.LineStarts(source);
@@ -2352,7 +2602,8 @@ internal sealed class AnalysisService : IAsyncDisposable
                 endLine,
                 endColumn,
                 projectId,
-                diagnostic.Tag);
+                diagnostic.Tag
+            );
         }
     }
 
@@ -2363,26 +2614,37 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     private string ReferenceSeedOf(ProjectSnapshot snapshot) =>
         (snapshot.ReferenceGuids is null ? string.Empty : string.Join('\u0000', snapshot.ReferenceGuids))
-        // The names too: a broken reference changes them and not the GUIDs, and a project whose
-        // references could not all be read (null) is a different seed from one that read none.
-        + '\u0001' + (snapshot.ReferenceNames is null ? "?" : string.Join('\u0000', snapshot.ReferenceNames))
-        + '\u0001' + (snapshot.ProjectName ?? "?")
-        // And which of them are projects, and which file each one is: re-pointing a reference
-        // at another copy of the library changes neither its name nor any GUID.
-        //
-        // AND WHICH SEEDING OF EACH ONE. What a referenced project offers is read from its own
-        // modules, so its text moving is this project's findings moving. "-" is a project that
-        // is not open here, which is a different answer from any seeding of it.
-        + '\u0001' + (snapshot.ReferenceProjects is null
-            ? string.Empty
-            : string.Join('\u0000', snapshot.ReferenceProjects.Select(one =>
-                $"{one.Name}={one.ProjectId}@"
-                + (one.ProjectId is { } id && _seedEditions.TryGetValue(id, out var edition) ? edition.ToString() : "-"))))
-        // And, in Access, the database the forms are read from, as it stood: a form's design
-        // saved with one more control is a new answer to `Me.` with no module's text moved (#240).
-        + '\u0001' + (snapshot.Designs is { } designs ? $"{designs.Path}@{designs.Stamp}" : string.Empty)
-        // Project conditional compilation arguments (#277) change which `#If` branches are live.
-        + '\u0001' + (snapshot.ConditionalConstants ?? string.Empty);
+            // The names too: a broken reference changes them and not the GUIDs, and a project whose
+            // references could not all be read (null) is a different seed from one that read none.
+            + '\u0001'
+            + (snapshot.ReferenceNames is null ? "?" : string.Join('\u0000', snapshot.ReferenceNames))
+            + '\u0001'
+            + (snapshot.ProjectName ?? "?")
+            // And which of them are projects, and which file each one is: re-pointing a reference
+            // at another copy of the library changes neither its name nor any GUID.
+            //
+            // AND WHICH SEEDING OF EACH ONE. What a referenced project offers is read from its own
+            // modules, so its text moving is this project's findings moving. "-" is a project that
+            // is not open here, which is a different answer from any seeding of it.
+            + '\u0001'
+            + (snapshot.ReferenceProjects is null
+                ? string.Empty
+                : string.Join(
+                    '\u0000',
+                    snapshot.ReferenceProjects.Select(
+                        one => $"{one.Name}={one.ProjectId}@"
+                            + (one.ProjectId is { } id && _seedEditions.TryGetValue(id, out var edition)
+                                ? edition.ToString()
+                                : "-")
+                    )
+                ))
+            // And, in Access, the database the forms are read from, as it stood: a form's design
+            // saved with one more control is a new answer to `Me.` with no module's text moved (#240).
+            + '\u0001'
+            + (snapshot.Designs is { } designs ? $"{designs.Path}@{designs.Stamp}" : string.Empty)
+            // Project conditional compilation arguments (#277) change which `#If` branches are live.
+            + '\u0001'
+            + (snapshot.ConditionalConstants ?? string.Empty);
 
     /// <summary>
     /// The pass's projects with every referenced project ahead of the ones that reference it,
@@ -2393,6 +2655,7 @@ internal sealed class AnalysisService : IAsyncDisposable
     private static List<ProjectSnapshot> InReferenceOrder(List<ProjectSnapshot> snapshots)
     {
         var ordered = new List<ProjectSnapshot>(snapshots.Count);
+
         if (snapshots.All(one => one.ReferenceProjects is null))
         {
             ordered.AddRange(snapshots);
@@ -2400,6 +2663,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         var byId = new Dictionary<string, ProjectSnapshot>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var snapshot in snapshots)
         {
             byId[snapshot.ProjectId] = snapshot;
@@ -2459,7 +2723,10 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         foreach (var module in now)
         {
-            if (!seeded.TryGetValue(module.ModuleName, out var was) || !string.Equals(was, SeedOf(module), StringComparison.Ordinal))
+            if (
+                !seeded.TryGetValue(module.ModuleName, out var was)
+                || !string.Equals(was, SeedOf(module), StringComparison.Ordinal)
+            )
             {
                 return false;
             }
@@ -2476,26 +2743,36 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     private static string SeedOf(EngineModule module)
     {
-        if (module.ImplicitMembers is null
+        if (
+            module.ImplicitMembers is null
             && module.PredeclaredId is null
             && module.DocumentType is null
             && module.Exposed is null
             && module.UserMemIds is null
-            && string.Equals(module.Type, "standard", StringComparison.Ordinal))
+            && string.Equals(module.Type, "standard", StringComparison.Ordinal)
+        )
         {
             return module.Source;
         }
 
-        var seed = new System.Text.StringBuilder(module.Source.Length + 48).Append(module.Source).Append('\0');
+        var seed = new System.Text.StringBuilder(module.Source.Length + 48)
+            .Append(module.Source)
+            .Append('\0');
 
         if (module.ImplicitMembers is { } members)
         {
             seed.Append('!');
+
             foreach (var member in members)
             {
-                seed.Append(member.Name).Append(':').Append(member.Type).Append(';');
+                seed
+                    .Append(member.Name)
+                    .Append(':')
+                    .Append(member.Type)
+                    .Append(';');
             }
         }
+
         else
         {
             seed.Append('?');
@@ -2505,22 +2782,45 @@ internal sealed class AnalysisService : IAsyncDisposable
         // flag is read from the saved file - has changed what the analyzer will say about every
         // bare use of its name, without a character of its source moving. Folded in so the pass
         // that notices is this one rather than whichever unrelated edit reseeds next.
-        seed.Append('\0').Append(module.PredeclaredId switch { true => '1', false => '0', null => '?' });
+        seed
+            .Append('\0')
+            .Append(module.PredeclaredId switch
+            {
+                true => '1',
+                false => '0',
+                null => '?'
+            });
 
         // And what a document module derives from, which decides which declarations clash with
         // its host class: a sheet classified on a later pass than it was first seeded is a reseed.
-        seed.Append('\0').Append(module.DocumentType ?? "?");
+        seed
+            .Append('\0')
+            .Append(module.DocumentType ?? "?");
 
         // Module kind and VB_Exposed visibility (#207) also affect analysis without text changes.
-        seed.Append('\0').Append(module.Type ?? string.Empty);
-        seed.Append('\0').Append(module.Exposed switch { true => '1', false => '0', null => '?' });
+        seed
+            .Append('\0')
+            .Append(module.Type ?? string.Empty);
+        seed
+            .Append('\0')
+            .Append(module.Exposed switch
+            {
+                true => '1',
+                false => '0',
+                null => '?'
+            });
 
         if (module.UserMemIds is { Length: > 0 } userMemIds)
         {
             seed.Append('\0');
+
             foreach (var entry in userMemIds)
             {
-                seed.Append(entry.Member).Append('=').Append(entry.Id).Append(';');
+                seed
+                    .Append(entry.Member)
+                    .Append('=')
+                    .Append(entry.Id)
+                    .Append(';');
             }
         }
 
@@ -2541,7 +2841,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string source,
         int caretOffset,
         CancellationToken cancellation,
-        string? projectId = null)
+        string? projectId = null
+    )
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -2568,14 +2869,17 @@ internal sealed class AnalysisService : IAsyncDisposable
         // wrong the moment two passes overlapped: the engine answered "send project/open first"
         // and the module went unsquiggled until the next pause. Seen 20 times in one session.
         int generation;
+
         if (_seededGenerations.TryGetValue(home.ProjectId, out var liveGen))
         {
             generation = liveGen;
         }
+
         else if (_seeded.TryGetValue(home.ProjectId, out var seeded))
         {
             generation = seeded.Generation;
         }
+
         else
         {
             return null;
@@ -2583,7 +2887,8 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         try
         {
-            var result = await engine.DiagnoseAsync(
+            var result = await engine
+                .DiagnoseAsync(
                     home.ProjectId,
                     generation,
                     moduleName,
@@ -2591,7 +2896,8 @@ internal sealed class AnalysisService : IAsyncDisposable
                     null,
                     cancellation,
                     caretOffset,
-                    _severityOverrides)
+                    _severityOverrides
+                )
                 .ConfigureAwait(false);
 
             // An engine that holds no mirror of the module answered from the workbook's text as
@@ -2603,6 +2909,7 @@ internal sealed class AnalysisService : IAsyncDisposable
 
             return result is null ? null : [.. Convert(home.ProjectId, moduleName, source, result.Diagnostics)];
         }
+
         catch (Exception ex)
         {
             // A reseed can race this and change the generation; the next pause asks again.
@@ -2625,6 +2932,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         var installed = Path.Combine(directory, ProductIdentity.EngineFileName);
+
         if (File.Exists(installed))
         {
             return installed;
@@ -2638,6 +2946,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         for (var depth = 0; depth < 8 && probe is not null; depth++)
         {
             var candidate = Path.Combine(probe.FullName, "engine", "dist", ProductIdentity.EngineFileName);
+
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -2651,11 +2960,15 @@ internal sealed class AnalysisService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _stopping.CancelAsync().ConfigureAwait(false);
+        await _stopping
+            .CancelAsync()
+            .ConfigureAwait(false);
 
         if (Interlocked.Exchange(ref _engine, null) is { } engine)
         {
-            await engine.DisposeAsync().ConfigureAwait(false);
+            await engine
+                .DisposeAsync()
+                .ConfigureAwait(false);
         }
 
         _openProjects.Clear();

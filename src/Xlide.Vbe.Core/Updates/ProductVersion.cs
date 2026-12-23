@@ -12,8 +12,7 @@ namespace Xlide.Vbe.Core.Updates;
 /// </summary>
 public static class ProductVersion
 {
-    private static readonly Version Built =
-        typeof(ProductVersion).Assembly.GetName().Version ?? new Version(0, 0, 0);
+    private static readonly Version Built = typeof(ProductVersion).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
     /// <summary>The three-part version of this build, as a release tag names it: "0.20.21".</summary>
     public static string Current { get; } = Format(Built);
@@ -22,8 +21,10 @@ public static class ProductVersion
     public static string Format(Version version)
     {
         ArgumentNullException.ThrowIfNull(version);
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}");
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}"
+        );
     }
 
     /// <summary>
@@ -34,12 +35,16 @@ public static class ProductVersion
     public static bool TryParse(string? text, out Version version)
     {
         version = new Version(0, 0, 0);
+
         if (string.IsNullOrWhiteSpace(text))
         {
             return false;
         }
 
-        var span = text.AsSpan().Trim();
+        var span = text
+            .AsSpan()
+            .Trim();
+
         if (span.Length > 1 && (span[0] == 'v' || span[0] == 'V'))
         {
             span = span[1..];
@@ -47,6 +52,7 @@ public static class ProductVersion
 
         var parts = new int[3];
         var index = 0;
+
         foreach (var piece in span.Split('.'))
         {
             if (index == 3)
@@ -55,8 +61,11 @@ public static class ProductVersion
             }
 
             var digits = span[piece];
-            if (digits.Length is 0 or > 9
-                || !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out parts[index]))
+
+            if (
+                digits.Length is 0
+                    or > 9 || !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out parts[index])
+            )
             {
                 return false;
             }

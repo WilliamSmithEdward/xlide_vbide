@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Xlide.Vbe.Core.Hosting;
 using Xlide.Vbe.Core.Editor;
+using Xlide.Vbe.Core.Hosting;
 using Xlide.Vbe.Shim.Diagnostics;
 using Xlide.Vbe.Shim.Interop;
 using Xlide.Vbe.Shim.WebView;
@@ -24,10 +24,8 @@ internal sealed unsafe class BrowserPalette : IDisposable
     private const nint SizeMinimized = 1;
     private const uint DarkGround = 0x001E1E1E;
     private const uint LightGround = 0x00F3F3F3;
-
     private static readonly object ClassGate = new();
     private static bool _classRegistered;
-
     private GCHandle _self;
     private nint _handle;
     private WebView2Surface? _browser;
@@ -48,9 +46,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
     /// <summary>The developer picked a project member; the editor goes to it.</summary>
     public Action<string, int, string?>? NavigateRequested { get; set; }
 
-    private BrowserPalette()
-    {
-    }
+    private BrowserPalette() { }
 
     public nint Handle => _handle;
 
@@ -62,15 +58,16 @@ internal sealed unsafe class BrowserPalette : IDisposable
     /// </summary>
     public bool HasIcon =>
         _handle != 0
-        && (Win32.SendMessage(_handle, Win32.WmGetIcon, Win32.IconSmall, 0) != 0
-            || Win32.SendMessage(_handle, Win32.WmGetIcon, Win32.IconBig, 0) != 0);
+            && (Win32.SendMessage(_handle, Win32.WmGetIcon, Win32.IconSmall, 0) != 0
+                || Win32.SendMessage(_handle, Win32.WmGetIcon, Win32.IconBig, 0) != 0);
 
     /// <summary>Creates the palette over <paramref name="owner"/> and starts its page.</summary>
     public static BrowserPalette? Open(
         nint owner,
         WebView2Surface? editorBrowser,
         UserStateStore preferences,
-        string initialLanguage = "en")
+        string initialLanguage = "en"
+    )
     {
         if (owner == 0 || editorBrowser is null || !EnsureClassRegistered())
         {
@@ -99,7 +96,8 @@ internal sealed unsafe class BrowserPalette : IDisposable
             owner,
             0,
             ShimModule.Handle,
-            GCHandle.ToIntPtr(palette._self));
+            GCHandle.ToIntPtr(palette._self)
+        );
 
         if (handle == 0)
         {
@@ -107,6 +105,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
             {
                 palette._self.Free();
             }
+
             return null;
         }
 
@@ -114,12 +113,15 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
         Rect client;
         Win32.GetClientRect(handle, &client);
-        var langParam = string.IsNullOrWhiteSpace(initialLanguage) ? "en" : Uri.EscapeDataString(initialLanguage.Trim());
+        var langParam = string.IsNullOrWhiteSpace(initialLanguage)
+            ? "en"
+            : Uri.EscapeDataString(initialLanguage.Trim());
         palette._browser = WebView2Surface.Start(
             handle,
             new PixelRect(0, 0, client.Right - client.Left, client.Bottom - client.Top),
             $"?view=objbrowser&uiLang={langParam}",
-            editorBrowser);
+            editorBrowser
+        );
 
         if (palette._browser is null)
         {
@@ -150,6 +152,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
     private static void AdoptOwnerIcon(nint window, nint owner)
     {
         var small = Win32.SendMessage(owner, Win32.WmGetIcon, Win32.IconSmall2, 0);
+
         if (small == 0)
         {
             small = Win32.SendMessage(owner, Win32.WmGetIcon, Win32.IconSmall, 0);
@@ -161,6 +164,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
         }
 
         var big = Win32.SendMessage(owner, Win32.WmGetIcon, Win32.IconBig, 0);
+
         if (big == 0)
         {
             big = Win32.GetClassLongPtr(owner, Win32.GclpHIcon);
@@ -221,8 +225,11 @@ internal sealed unsafe class BrowserPalette : IDisposable
         try
         {
             using var document = JsonDocument.Parse(json);
-            if (!document.RootElement.TryGetProperty("type", out var typeElement)
-                || typeElement.GetString() is not { Length: > 0 } type)
+
+            if (
+                !document.RootElement.TryGetProperty("type", out var typeElement)
+                || typeElement.GetString() is not { Length: > 0 } type
+            )
             {
                 return;
             }
@@ -233,49 +240,67 @@ internal sealed unsafe class BrowserPalette : IDisposable
                     if (TryId(document, out var librariesId))
                     {
                         var rows = LibrariesRequested?.Invoke() ?? [];
-                        Post(JsonSerializer.Serialize(
-                            new ObLibrariesResultMessage("obLibrariesResult", librariesId, rows),
-                            EditorMessageContext.Default.ObLibrariesResultMessage));
+                        Post(
+                            JsonSerializer.Serialize(
+                                new ObLibrariesResultMessage("obLibrariesResult", librariesId, rows),
+                                EditorMessageContext.Default.ObLibrariesResultMessage
+                            )
+                        );
                     }
 
                     break;
 
                 case "obTypes":
-                    if (TryId(document, out var typesId)
+                    if (
+                        TryId(document, out var typesId)
                         && document.RootElement.TryGetProperty("library", out var typesLibrary)
-                        && typesLibrary.GetString() is { Length: > 0 } typesLibraryName)
+                        && typesLibrary.GetString() is { Length: > 0 } typesLibraryName
+                    )
                     {
                         var rows = TypesRequested?.Invoke(typesLibraryName) ?? [];
-                        Post(JsonSerializer.Serialize(
-                            new ObTypesResultMessage("obTypesResult", typesId, rows),
-                            EditorMessageContext.Default.ObTypesResultMessage));
+                        Post(
+                            JsonSerializer.Serialize(
+                                new ObTypesResultMessage("obTypesResult", typesId, rows),
+                                EditorMessageContext.Default.ObTypesResultMessage
+                            )
+                        );
                     }
 
                     break;
 
                 case "obMembers":
-                    if (TryId(document, out var membersId)
+                    if (
+                        TryId(document, out var membersId)
                         && document.RootElement.TryGetProperty("library", out var membersLibrary)
                         && membersLibrary.GetString() is { Length: > 0 } membersLibraryName
                         && document.RootElement.TryGetProperty("typeName", out var membersType)
-                        && membersType.GetString() is { Length: > 0 } membersTypeName)
+                        && membersType.GetString() is { Length: > 0 } membersTypeName
+                    )
                     {
                         if (MembersRequested is { } ask)
                         {
-                            ask(membersLibraryName, membersTypeName, rows =>
-                                Post(JsonSerializer.Serialize(
-                                    new ObMembersResultMessage("obMembersResult", membersId, rows),
-                                    EditorMessageContext.Default.ObMembersResultMessage)));
+                            ask(
+                                membersLibraryName,
+                                membersTypeName,
+                                rows => Post(
+                                    JsonSerializer.Serialize(
+                                        new ObMembersResultMessage("obMembersResult", membersId, rows),
+                                        EditorMessageContext.Default.ObMembersResultMessage
+                                    )
+                                )
+                            );
                         }
                     }
 
                     break;
 
                 case "navigate":
-                    if (document.RootElement.TryGetProperty("module", out var moduleElement)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var moduleElement)
                         && moduleElement.GetString() is { Length: > 0 } module
                         && document.RootElement.TryGetProperty("line", out var lineElement)
-                        && lineElement.TryGetInt32(out var line))
+                        && lineElement.TryGetInt32(out var line)
+                    )
                     {
                         var project = document.RootElement.TryGetProperty("project", out var projectElement)
                             ? projectElement.GetString()
@@ -286,9 +311,11 @@ internal sealed unsafe class BrowserPalette : IDisposable
                     break;
 
                 case "setTitle":
-                    if (_handle != 0
+                    if (
+                        _handle != 0
                         && document.RootElement.TryGetProperty("title", out var titleElement)
-                        && titleElement.GetString() is { Length: > 0 } windowTitle)
+                        && titleElement.GetString() is { Length: > 0 } windowTitle
+                    )
                     {
                         Win32.SetWindowText(_handle, windowTitle);
                     }
@@ -305,6 +332,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
                     break;
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("palette: a page message could not be handled", ex);
@@ -333,19 +361,25 @@ internal sealed unsafe class BrowserPalette : IDisposable
     {
         _light = light;
         _theme = theme;
+
         if (!string.IsNullOrWhiteSpace(language))
         {
             _language = language;
         }
+
         if (_pageSpoke)
         {
             PostTheme();
         }
     }
 
-    private void PostTheme() => Post(JsonSerializer.Serialize(
-        new SetThemeMessage("setTheme", _light, _theme, _language),
-        EditorMessageContext.Default.SetThemeMessage));
+    private void PostTheme() =>
+        Post(
+            JsonSerializer.Serialize(
+                new SetThemeMessage("setTheme", _light, _theme, _language),
+                EditorMessageContext.Default.SetThemeMessage
+            )
+        );
 
     private void FitBrowser()
     {
@@ -355,6 +389,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
         }
 
         Rect client;
+
         if (Win32.GetClientRect(_handle, &client))
         {
             _browser.SetBounds(new PixelRect(0, 0, client.Right - client.Left, client.Bottom - client.Top));
@@ -364,6 +399,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
     private static BrowserPalette? FromHandle(nint window)
     {
         var data = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
+
         if (data == 0)
         {
             return null;
@@ -377,6 +413,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
     {
         PaintStruct paint;
         var dc = Win32.BeginPaint(window, &paint);
+
         if (dc == 0)
         {
             return;
@@ -385,12 +422,14 @@ internal sealed unsafe class BrowserPalette : IDisposable
         try
         {
             var background = Win32.CreateSolidBrush(colorRef);
+
             if (background != 0)
             {
                 _ = Win32.FillRect(dc, &paint.Paint, background);
                 Win32.DeleteObject(background);
             }
         }
+
         finally
         {
             Win32.EndPaint(window, &paint);
@@ -416,11 +455,13 @@ internal sealed unsafe class BrowserPalette : IDisposable
                     Instance = ShimModule.Handle,
                     Cursor = Win32.LoadCursor(0, Win32.IdcArrow),
                     Background = 0,
-                    ClassName = className,
+                    ClassName = className
                 };
 
-                if (Win32.RegisterClassEx(&windowClass) != 0
-                    || Marshal.GetLastWin32Error() == Win32.ErrorClassAlreadyExists)
+                if (
+                    Win32.RegisterClassEx(&windowClass) != 0
+                    || Marshal.GetLastWin32Error() == Win32.ErrorClassAlreadyExists
+                )
                 {
                     _classRegistered = true;
                     return true;
@@ -440,11 +481,11 @@ internal sealed unsafe class BrowserPalette : IDisposable
             switch (message)
             {
                 case Win32.WmNcCreate:
-                {
-                    var create = (CreateStructW*)lParam;
-                    Win32.SetWindowLongPtr(window, Win32.GwlpUserData, create->CreateParams);
-                    break;
-                }
+                    {
+                        var create = (CreateStructW*)lParam;
+                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, create->CreateParams);
+                        break;
+                    }
 
                 case Win32.WmSize:
                     if (wParam != SizeMinimized)
@@ -475,28 +516,31 @@ internal sealed unsafe class BrowserPalette : IDisposable
                     return 0;
 
                 case Win32.WmNcDestroy:
-                {
-                    var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
-                    if (stored != 0)
                     {
-                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
-                        var handle = GCHandle.FromIntPtr(stored);
-                        if (handle.IsAllocated)
+                        var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
+
+                        if (stored != 0)
                         {
-                            if (handle.Target is BrowserPalette palette)
+                            Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
+                            var handle = GCHandle.FromIntPtr(stored);
+
+                            if (handle.IsAllocated)
                             {
-                                System.Threading.Interlocked.Exchange(ref palette._handle, 0);
-                                palette._self = default;
+                                if (handle.Target is BrowserPalette palette)
+                                {
+                                    System.Threading.Interlocked.Exchange(ref palette._handle, 0);
+                                    palette._self = default;
+                                }
+
+                                handle.Free();
                             }
-
-                            handle.Free();
                         }
-                    }
 
-                    break;
-                }
+                        break;
+                    }
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("palette: the window procedure failed", ex);
@@ -508,6 +552,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
     public void Dispose()
     {
         var handle = System.Threading.Interlocked.Exchange(ref _handle, 0);
+
         if (handle != 0)
         {
             _preferences?.Capture(handle);
@@ -526,6 +571,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
         var self = _self;
         _self = default;
+
         if (self.IsAllocated)
         {
             self.Free();

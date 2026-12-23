@@ -35,7 +35,11 @@ internal static unsafe partial class FilePicker
     /// </param>
     /// <param name="startAt">A file or folder to open on, when there is a sensible one.</param>
     public static string? Choose(
-        nint owner, string title, IReadOnlyList<(string What, string Pattern)> filter, string? startAt)
+        nint owner,
+        string title,
+        IReadOnlyList<(string What, string Pattern)> filter,
+        string? startAt
+    )
     {
         var patterns = string.Concat(filter.Select(one => $"{one.What} ({one.Pattern})\0{one.Pattern}\0")) + "\0";
 
@@ -64,7 +68,7 @@ internal static unsafe partial class FilePicker
                     MaxFile = (uint)chosen.Length,
                     InitialDirectory = directory is null ? 0 : (nint)directoryAt,
                     Title = (nint)titleAt,
-                    Flags = MustExist | HideReadOnly | NoChangeDir | ExplorerStyle,
+                    Flags = MustExist | HideReadOnly | NoChangeDir | ExplorerStyle
                 };
 
                 if (!GetOpenFileNameW(ref request))
@@ -77,6 +81,7 @@ internal static unsafe partial class FilePicker
             var path = nul >= 0 ? new string(chosen, 0, nul) : new string(chosen);
             return path.Length == 0 ? null : path;
         }
+
         catch (Exception ex)
         {
             Log.Error("file: the chooser could not be shown", ex);
@@ -93,14 +98,18 @@ internal static unsafe partial class FilePicker
         IReadOnlyList<(string What, string Pattern)> filter,
         string defaultFileName,
         string defaultExtension,
-        string? startAt)
+        string? startAt
+    )
     {
         var patterns = string.Concat(filter.Select(one => $"{one.What} ({one.Pattern})\0{one.Pattern}\0")) + "\0";
         var chosen = new char[1024];
+
         if (defaultFileName.Length > 0)
         {
             var copyLen = Math.Min(defaultFileName.Length, chosen.Length - 1);
-            defaultFileName.AsSpan(0, copyLen).CopyTo(chosen);
+            defaultFileName
+                .AsSpan(0, copyLen)
+                .CopyTo(chosen);
         }
 
         var directory = startAt is { Length: > 0 }
@@ -110,6 +119,7 @@ internal static unsafe partial class FilePicker
         try
         {
             int selectedFilterIndex;
+
             fixed (char* patternsAt = patterns)
             fixed (char* chosenAt = chosen)
             fixed (char* titleAt = title)
@@ -127,7 +137,7 @@ internal static unsafe partial class FilePicker
                     InitialDirectory = directory is null ? 0 : (nint)directoryAt,
                     Title = (nint)titleAt,
                     DefaultExtension = defaultExtension.Length == 0 ? 0 : (nint)extAt,
-                    Flags = OverwritePrompt | PathMustExist | HideReadOnly | NoChangeDir | ExplorerStyle,
+                    Flags = OverwritePrompt | PathMustExist | HideReadOnly | NoChangeDir | ExplorerStyle
                 };
 
                 if (!GetSaveFileNameW(ref request))
@@ -140,19 +150,24 @@ internal static unsafe partial class FilePicker
 
             var nul = Array.IndexOf(chosen, '\0');
             var path = nul >= 0 ? new string(chosen, 0, nul) : new string(chosen);
+
             if (path.Length == 0)
             {
                 return null;
             }
 
-            if (Path.GetExtension(path).Length == 0
-                && selectedFilterIndex >= 1
-                && selectedFilterIndex <= filter.Count)
+            if (Path.GetExtension(path).Length == 0 && selectedFilterIndex >= 1 && selectedFilterIndex <= filter.Count)
             {
                 var pattern = filter[selectedFilterIndex - 1].Pattern.Trim();
-                if (pattern.StartsWith("*.", StringComparison.Ordinal)
+
+                if (
+                    pattern.StartsWith("*.", StringComparison.Ordinal)
                     && pattern.Length > 2
-                    && pattern.AsSpan(2).IndexOfAny('*', '?', ';') < 0)
+                    && pattern
+                        .AsSpan(2)
+                        .IndexOfAny('*', '?', ';')
+                        < 0
+                )
                 {
                     path = path.TrimEnd('.') + pattern[1..];
                 }
@@ -160,6 +175,7 @@ internal static unsafe partial class FilePicker
 
             return path;
         }
+
         catch (Exception ex)
         {
             Log.Error("file: the save dialog could not be shown", ex);

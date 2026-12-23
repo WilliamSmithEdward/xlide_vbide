@@ -49,7 +49,8 @@ public sealed class DataMashupMetadataTests
             """;
 
         var binary = BuildMashupPayload(metadataXml);
-        var customXml = $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(binary)}</DataMashup>";
+        var customXml =
+            $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(binary)}</DataMashup>";
 
         var snapshot = DataMashupMetadata.ParseCustomXml(customXml);
 
@@ -134,7 +135,8 @@ public sealed class DataMashupMetadataTests
             """;
 
         var binary = BuildMashupPayload(metadataXml);
-        var customXml = $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(binary)}</DataMashup>";
+        var customXml =
+            $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(binary)}</DataMashup>";
         var snapshot = DataMashupMetadata.ParseCustomXml(customXml);
 
         // Duplicate g3 collapsed (3 unique groups, not 4) and pure g1<->g2 cycle broken cleanly
@@ -159,11 +161,16 @@ public sealed class DataMashupMetadataTests
             <LocalPackageMetadataFile><Items /></LocalPackageMetadataFile>
             """;
         var dtdBinary = BuildMashupPayload(dtdXml);
-        var dtdOuter = $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(dtdBinary)}</DataMashup>";
+        var dtdOuter =
+            $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(dtdBinary)}</DataMashup>";
         Assert.Empty(DataMashupMetadata.ParseCustomXml(dtdOuter).Entries);
 
-        var badMetaVer = BuildMashupPayload("<LocalPackageMetadataFile><Items /></LocalPackageMetadataFile>", metaVersion: 2);
-        var badMetaOuter = $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(badMetaVer)}</DataMashup>";
+        var badMetaVer = BuildMashupPayload(
+            "<LocalPackageMetadataFile><Items /></LocalPackageMetadataFile>",
+            metaVersion: 2
+        );
+        var badMetaOuter =
+            $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(badMetaVer)}</DataMashup>";
         Assert.Empty(DataMashupMetadata.ParseCustomXml(badMetaOuter).Entries);
     }
 
@@ -206,7 +213,8 @@ public sealed class DataMashupMetadataTests
             """;
 
         var binary = BuildMashupPayload(metadataXml);
-        var customXml = $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(binary)}</DataMashup>";
+        var customXml =
+            $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(binary)}</DataMashup>";
         var snapshot = DataMashupMetadata.ParseCustomXml(customXml);
 
         Assert.Equal(2, snapshot.Groups.Count);

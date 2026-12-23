@@ -1,7 +1,7 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Engine;
@@ -38,7 +38,6 @@ internal sealed partial class AddInSession : IDisposable
     /// live in the editing surface, which owns its own layout completely.
     /// </summary>
     private readonly DispatchObject? _addIn;
-
     private CodePaneTracker? _codePanes;
 
     /// <summary>
@@ -53,7 +52,8 @@ internal sealed partial class AddInSession : IDisposable
         SyncPlan plan,
         IReadOnlySet<string> selected,
         ModuleSyncService.WriteModuleText write,
-        bool adjustFolderAnnotations = false)
+        bool adjustFolderAnnotations = false
+    )
     {
         using (HoldCodePanes())
         {
@@ -65,10 +65,9 @@ internal sealed partial class AddInSession : IDisposable
     {
         public static readonly NoHold Instance = new();
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() { }
     }
+
     private AnalysisService? _analysis;
     private CancellationTokenSource? _hoverCts;
     private ImmediateEvaluator? _immediate;
@@ -107,7 +106,7 @@ internal sealed partial class AddInSession : IDisposable
     /// workbooks' Module1 both live (decision 12), a name-keyed baseline would diff one module
     /// against the other's text and write the resulting merge over real code.
     /// </summary>
-    private readonly Dictionary<string, string> _writtenModules = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _writtenModules = [with(StringComparer.Ordinal)];
 
     /// <summary>The written-baseline key: a module of one workbook, by lowercased display name.</summary>
     private static string WrittenKey(string component, string? projectDisplay) =>
@@ -121,7 +120,7 @@ internal sealed partial class AddInSession : IDisposable
     /// the second is the same sentence and the tenth is in the way of the work. Cleared when the
     /// module writes, so the next real problem is announced.
     /// </summary>
-    private readonly Dictionary<string, string> _saidAboutWrite = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _saidAboutWrite = [with(StringComparer.Ordinal)];
 
     /// <summary>
     /// The last thing said about a module losing a character to the host's code page.
@@ -131,7 +130,7 @@ internal sealed partial class AddInSession : IDisposable
     /// holding the original, so every later write-back finds the same loss. Saying it again each
     /// time would be exactly the repetition the other record exists to prevent.
     /// </summary>
-    private readonly Dictionary<string, string> _saidAboutConversion = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _saidAboutConversion = [with(StringComparer.Ordinal)];
 
     /// <summary>
     /// Identity of the project whose module the surface is showing, or null when it could not
@@ -149,8 +148,7 @@ internal sealed partial class AddInSession : IDisposable
     private bool _hotkeyRecording;
     private string _savedSettingsJson = ProductSettings.Default.ToJson();
     private string _savedSyncJson = SyncSettings.Empty.ToJson();
-    private static readonly UserStateStore UserPreferences = new(
-        PreferencesDataRoot());
+    private static readonly UserStateStore UserPreferences = new(PreferencesDataRoot());
 
     /// <summary>Where the settings live: beside the logs, hand-editable, growable.</summary>
     private static string SettingsPath => UserPreferences.PathFor(UserStateStore.SettingsFile);
@@ -163,6 +161,7 @@ internal sealed partial class AddInSession : IDisposable
             _savedSettingsJson = settings.ToJson();
             return settings;
         }
+
         catch (Exception ex)
         {
             Log.Info($"settings: could not be read, using defaults ({ex.GetType().Name})");
@@ -177,10 +176,9 @@ internal sealed partial class AddInSession : IDisposable
     private void OnResetAllSettings()
     {
         ResetUiLayout();
-        OnSettingsChanged(ProductSettings.Default with
-        {
-            LanguageWelcomeDismissed = _settings.LanguageWelcomeDismissed,
-        });
+        OnSettingsChanged(
+            ProductSettings.Default with { LanguageWelcomeDismissed = _settings.LanguageWelcomeDismissed }
+        );
     }
 
     private void OnSettingsChanged(ProductSettings updated)
@@ -196,10 +194,12 @@ internal sealed partial class AddInSession : IDisposable
         _analysis?.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
         _analysis?.UseIgnoredProjects(_settings.IgnoredProjects);
         _analysis?.UseLocale(_settings.EffectiveLanguage);
-        Log.Info($"settings: saved (blockLayout {_settings.BlockLayout}"
-            + $", continueComment {_settings.ContinueCommentOnNewline}"
-            + $", mirrorSpacing {_settings.MirrorCommentSpacing}"
-            + $", language {(_settings.Language.Length > 0 ? _settings.Language : "unset->en")})");
+        Log.Info(
+            $"settings: saved (blockLayout {_settings.BlockLayout}"
+                + $", continueComment {_settings.ContinueCommentOnNewline}"
+                + $", mirrorSpacing {_settings.MirrorCommentSpacing}"
+                + $", language {(_settings.Language.Length > 0 ? _settings.Language : "unset->en")})"
+        );
 
         ScaleInterface();
         _editorSurface?.ShowSettings(_settings, DetectHostUiLanguage(), SuppressLanguageWelcome());
@@ -220,11 +220,13 @@ internal sealed partial class AddInSession : IDisposable
         _settings.IsProjectIgnored(
             projectId,
             displayName ?? (projectId is not null ? DisplayFromProjectId(projectId) : null),
-            projectName ?? (projectId is not null ? _projectVbaNames.GetValueOrDefault(projectId) : null));
+            projectName ?? (projectId is not null ? _projectVbaNames.GetValueOrDefault(projectId) : null)
+        );
 
     private void SetProjectIgnored(string? display, bool ignore)
     {
         using var project = FindProjectByDisplayName(display);
+
         if (project is null)
         {
             _editorSurface?.Notify("That VBA project is no longer open.");
@@ -237,9 +239,7 @@ internal sealed partial class AddInSession : IDisposable
         var savedPath = ProjectReader.SavedPathOf(project);
         var entry = savedPath is { Length: > 0 } ? savedPath : effectiveDisplay;
 
-        var current = _settings.IgnoredProjects is { Count: > 0 } list
-            ? new List<string>(list)
-            : [];
+        var current = _settings.IgnoredProjects is { Count: > 0 } list ? new List<string>(list) : [];
 
         if (ignore)
         {
@@ -248,9 +248,12 @@ internal sealed partial class AddInSession : IDisposable
                 current.Add(entry);
             }
         }
+
         else
         {
-            current.RemoveAll(item => ProductSettings.IsProjectIgnored([item], identity, effectiveDisplay, projectName));
+            current.RemoveAll(
+                item => ProductSettings.IsProjectIgnored([item], identity, effectiveDisplay, projectName)
+            );
         }
 
         OnSettingsChanged(_settings with { IgnoredProjects = current });
@@ -293,8 +296,7 @@ internal sealed partial class AddInSession : IDisposable
     /// `XlideRun*`) that should stay invisible to the editor surface, tab strip, Explorer tree,
     /// and component watches (#482).
     /// </summary>
-    private static bool IsEphemeralComponent(string? name) =>
-        TestRunService.IsEphemeralGeneratedModule(name);
+    private static bool IsEphemeralComponent(string? name) => TestRunService.IsEphemeralGeneratedModule(name);
 
     private static bool IsScratchComponent(string? name) =>
         string.Equals(name, ImmediateEvaluator.ScratchModule, StringComparison.OrdinalIgnoreCase);
@@ -320,11 +322,13 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var component = components!.GetItem(i);
+
                 if (component?.GetString("Name") is { Length: > 0 } name && !IsEphemeralComponent(name))
                 {
                     take(component, name);
                 }
             }
+
             catch (Exception ex)
             {
                 Log.Verbose($"components: entry {i} could not be read ({ex.GetType().Name})");
@@ -345,6 +349,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var project = _editor.GetObject("ActiveVBProject");
+
             if ((project?.GetInt32("Mode") ?? DesignMode) == DesignMode)
             {
                 return false;
@@ -356,6 +361,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return IsScratchComponent(component?.GetString("Name"));
         }
+
         catch (Exception ex)
         {
             // Unreadable answers no. A reset that cannot be justified is worse than one skipped.
@@ -387,17 +393,19 @@ internal sealed partial class AddInSession : IDisposable
         var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         if (!surface.RunOnHostThread(() =>
-        {
-            var standing = false;
-            try
             {
-                standing = StoppedInScratchModule();
-            }
-            finally
-            {
-                answered.TrySetResult(standing);
-            }
-        }))
+                var standing = false;
+
+                try
+                {
+                    standing = StoppedInScratchModule();
+                }
+
+                finally
+                {
+                    answered.TrySetResult(standing);
+                }
+            }))
         {
             return false;
         }
@@ -414,6 +422,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             using var project = _editor.GetObject("ActiveVBProject");
             using var components = project?.GetObject("VBComponents");
+
             if (components is null)
             {
                 return;
@@ -422,9 +431,11 @@ internal sealed partial class AddInSession : IDisposable
             // By index, the way the evaluator's own clean-up does it: `Item` by name throws when
             // the module is absent, which is the ordinary case and not worth an exception.
             var count = components.GetInt32("Count");
+
             for (var i = count; i >= 1; i--)
             {
                 using var candidate = components.GetItem(i);
+
                 if (IsScratchComponent(candidate?.GetString("Name")) && candidate is not null)
                 {
                     using (HoldCodePanes())
@@ -436,6 +447,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"immediate: the scratch module could not be taken away ({ex.GetType().Name})");
@@ -491,9 +503,11 @@ internal sealed partial class AddInSession : IDisposable
         // the taken phrase survives into the binary. So `verify.ps1` can read a published shim
         // and prove which way it leans, instead of trusting that the `#if` was written the right
         // way round - which is the one thing about this change worth proving mechanically.
-        Log.Info(ApiOpenUnlessTold
-            ? "xlide api: this build opens the door unless told otherwise"
-            : "xlide api: this build keeps the door shut unless told otherwise");
+        Log.Info(
+            ApiOpenUnlessTold
+                ? "xlide api: this build opens the door unless told otherwise"
+                : "xlide api: this build keeps the door shut unless told otherwise"
+        );
 
         OpenOrCloseApi(ApiWanted(_settings));
     }
@@ -514,7 +528,6 @@ internal sealed partial class AddInSession : IDisposable
 #else
         false;
 #endif
-
     /// <summary>
     /// Whether the api door should be listening, from the setting and this build's own lean.
     ///
@@ -534,6 +547,7 @@ internal sealed partial class AddInSession : IDisposable
     private void OpenOrCloseApi(bool open)
     {
         var isOpen = _apiServer is not null || _insideDoorRef is not null || _insideDoorRotTicket != 0;
+
         if (open == isOpen)
         {
             return;
@@ -542,10 +556,12 @@ internal sealed partial class AddInSession : IDisposable
         if (open)
         {
             _apiServer = ApiServer.Start(AnswerApiRequest);
+
             if (_apiServer is not null)
             {
                 OfferInsideDoor();
             }
+
             return;
         }
 
@@ -581,6 +597,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         _editorSurface = EditorSurface.Create(host, default);
+
         if (_editorSurface is null)
         {
             return false;
@@ -640,10 +657,13 @@ internal sealed partial class AddInSession : IDisposable
              * The page still gets its text; the native editor is left exactly as it was closed.
              */
             var windowClosed = _frame != 0 && !Win32.IsWindowVisible(_frame);
+
             if (windowClosed)
             {
-                Log.Info($"modules: {component} was asked for with the editor's window closed; "
-                    + "the surface takes it and the native pane is left alone");
+                Log.Info(
+                    $"modules: {component} was asked for with the editor's window closed; "
+                        + "the surface takes it and the native pane is left alone"
+                );
             }
 
             if (ShowModule(component, project, native: !windowClosed) is { } missing)
@@ -653,8 +673,7 @@ internal sealed partial class AddInSession : IDisposable
         };
         // The page's own navigation shows its failure on screen, so it discards the complaint the
         // door reads. (A method group cannot bind here now that GoTo answers one.)
-        _editorSurface.NavigateRequested = (component, line, column, project) =>
-            GoTo(component, line, column, project);
+        _editorSurface.NavigateRequested = (component, line, column, project) => GoTo(component, line, column, project);
         _editorSurface.CommandRequested = RunCommand;
         // The document names its workbook by display name; the write path resolves that to the
         // project identity so a same-named module in another workbook is never the one written.
@@ -730,20 +749,21 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.FormMarkupApplyRequested = ApplyFormMarkup;
         _editorSurface.DesignerEventStubRequested = OnDesignerEventStub;
         _editorSurface.DesignerZOrderRequested = OnDesignerZOrder;
-        _editorSurface.TestsActionRequested = (action, target, file, tags, outcomes) =>
-            _editorSurface?.RunOnHostThread(() => OnTestsAction(action, target, file, tags, outcomes));
-        _editorSurface.TagsRequested = refresh =>
-            _editorSurface?.RunOnHostThread(() => PublishTags(refresh));
+        _editorSurface.TestsActionRequested = (action, target, file, tags, outcomes) => _editorSurface?.RunOnHostThread(
+            () => OnTestsAction(action, target, file, tags, outcomes)
+        );
+        _editorSurface.TagsRequested = refresh => _editorSurface?.RunOnHostThread(() => PublishTags(refresh));
 
         // "Size to Fit" on the canvas. The measurement is the host's because MSForms' AutoSize is
         // the only thing that knows what a control's natural size is - see MeasureAutoSize - and
         // the ANSWER goes back to the page, which writes it into the document. So the form is
         // touched to measure and never to change: the size reaches it at Ctrl+S like every other
         // gesture, and a Ctrl+Z before that leaves nothing behind.
-        _editorSurface.DesignerAutoSizeRequested = (id, module, project, control) =>
-            _editorSurface?.RunOnHostThread(() =>
+        _editorSurface.DesignerAutoSizeRequested = (id, module, project, control) => _editorSurface?.RunOnHostThread(
+            () =>
             {
                 using var component = FindComponent(module, ProjectIdFromDisplay(project), out _);
+
                 if (component is null)
                 {
                     _editorSurface?.ShowDesignerAutoSize(id, null, null);
@@ -751,16 +771,18 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 var (width, height, refused) = FormDesignService.MeasureAutoSize(component, module, control);
+
                 if (refused is not null)
                 {
                     Log.Info($"designer: autosize for {module}.{control} answered nothing ({refused})");
                 }
 
                 _editorSurface?.ShowDesignerAutoSize(id, width, height);
-            });
+            }
+        );
         _editorSurface.DesignerSetPropertyRequested = OnDesignerSetProperty;
-        _editorSurface.DesignerSelectionRequested = (module, project, control) =>
-            _editorSurface?.RunOnHostThread(() =>
+        _editorSurface.DesignerSelectionRequested = (module, project, control) => _editorSurface?.RunOnHostThread(
+            () =>
             {
                 // The canvas said what it selected; the panel follows. An empty control is
                 // the form's ground - the component itself, the row set that always existed.
@@ -768,7 +790,8 @@ internal sealed partial class AddInSession : IDisposable
                 _propertiesProject = ProjectIdFromDisplay(project);
                 _propertiesControl = string.IsNullOrEmpty(control) ? null : control;
                 PublishProperties();
-            });
+            }
+        );
         // Pure text both ways: the lint is Core's tolerant parse, no designer is touched,
         // and the answer goes straight back - the one language, saying early what the
         // apply would say late.
@@ -779,10 +802,12 @@ internal sealed partial class AddInSession : IDisposable
             // A text the apply would refuse has no draft, and the canvas holds its last
             // picture rather than blanking under a half-typed line.
             Core.Forms.FormSpec? draft = null;
+
             try
             {
                 draft = Core.Forms.FormMarkup.Parse(markup);
             }
+
             catch (Core.Forms.FormMarkupException)
             {
                 // The findings already carry the refusal, line and all.
@@ -790,8 +815,9 @@ internal sealed partial class AddInSession : IDisposable
 
             _editorSurface?.PublishFormMarkupLint(module, project, Core.Forms.FormMarkup.Lint(markup), draft);
         };
-        _editorSurface.FormMarkupVocabularyRequested = (module, project) =>
-            _editorSurface?.RunOnHostThread(() => PublishFormMarkupVocabulary(module, project));
+        _editorSurface.FormMarkupVocabularyRequested = (module, project) => _editorSurface?.RunOnHostThread(
+            () => PublishFormMarkupVocabulary(module, project)
+        );
         _editorSurface.PanelChanged = OnPanelChanged;
         _editorSurface.MenuRequested = OnMenuRequested;
         _editorSurface.MenuExecuteRequested = OnMenuExecuteRequested;
@@ -845,18 +871,32 @@ internal sealed partial class AddInSession : IDisposable
                 _editorSurface?.Notify(refused);
             }
         };
-        _editorSurface.ComponentExportRequested = (component, project) =>
-            _editorSurface?.RunOnHostThread(() => ExportComponent(component, project));
-        _editorSurface.ComponentDragExportRequested = (component, project, asText, line, member) =>
-            _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText, line, member));
-        _editorSurface.ComponentCopyToProjectRequested = (component, sourceProject, targetProject) =>
-            _editorSurface?.RunOnHostThread(() => CopyComponentToProject(component, sourceProject, targetProject));
-        _editorSurface.ReferenceMapRequested = (requestId, project) =>
-            _editorSurface?.RunOnHostThread(() => OnReferenceMapRequested(requestId, project));
-        _editorSurface.SaveReferenceMapRequested = (project, ext, content) =>
-            _editorSurface?.RunOnHostThread(() => OnSaveReferenceMapRequested(project, ext, content));
-        _editorSurface.ProjectDragReferenceMapRequested = (project) =>
-            _editorSurface?.RunOnHostThread(() => StartProjectReferenceMapDrag(project));
+        _editorSurface.ComponentExportRequested = (component, project) => _editorSurface?.RunOnHostThread(
+            () => ExportComponent(component, project)
+        );
+        _editorSurface.ComponentDragExportRequested = (
+            component,
+            project,
+            asText,
+            line,
+            member
+        ) => _editorSurface?.RunOnHostThread(
+            () => StartComponentExternalDrag(component, project, asText, line, member)
+        );
+        _editorSurface.ComponentCopyToProjectRequested = (
+            component,
+            sourceProject,
+            targetProject
+        ) => _editorSurface?.RunOnHostThread(() => CopyComponentToProject(component, sourceProject, targetProject));
+        _editorSurface.ReferenceMapRequested = (requestId, project) => _editorSurface?.RunOnHostThread(
+            () => OnReferenceMapRequested(requestId, project)
+        );
+        _editorSurface.SaveReferenceMapRequested = (project, ext, content) => _editorSurface?.RunOnHostThread(
+            () => OnSaveReferenceMapRequested(project, ext, content)
+        );
+        _editorSurface.ProjectDragReferenceMapRequested = (project) => _editorSurface?.RunOnHostThread(
+            () => StartProjectReferenceMapDrag(project)
+        );
         _editorSurface.CompletionRequested = OnCompletionRequested;
         _editorSurface.ImmediateQuestionAsked = OnImmediateQuestion;
         _editorSurface.SurfaceFocused = OnSurfaceFocused;
@@ -872,18 +912,20 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.AnalysisRulesRequested = OnAnalysisRulesRequested;
         _editorSurface.SuppressFindingRequested = OnSuppressFindingRequested;
         _editorSurface.RuleSeverityChangeRequested = (code, severity) =>
-            _ = Task.Run(async () =>
-            {
-                // Fetch the catalog off the host thread, then hop onto the host thread to apply
-                // the setting (which calls WebView2 zoom and message APIs) and display the notice.
-                var catalog = await AnalysisRuleCatalogAsync().ConfigureAwait(false);
-                var surface = _editorSurface;
-                surface?.RunOnHostThread(() =>
+            _ = Task.Run(
+                async () =>
                 {
-                    var said = ApplyRuleSeverity(catalog, code, severity);
-                    surface.Notify(said);
-                });
-            });
+                    // Fetch the catalog off the host thread, then hop onto the host thread to apply
+                    // the setting (which calls WebView2 zoom and message APIs) and display the notice.
+                    var catalog = await AnalysisRuleCatalogAsync().ConfigureAwait(false);
+                    var surface = _editorSurface;
+                    surface?.RunOnHostThread(() =>
+                    {
+                        var said = ApplyRuleSeverity(catalog, code, severity);
+                        surface.Notify(said);
+                    });
+                }
+            );
         _editorSurface.NavigationRequested = OnNavigationRequested;
         _editorSurface.ReferenceCountRequested = OnReferenceCountRequested;
         _editorSurface.RenameRequested = OnRenameRequested;
@@ -905,8 +947,13 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.ApiRequested = OnApiRequested;
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
-        _editorSurface.LiveTextPushed = (module, project, full, edits, length) =>
-            _analysis?.NotifyLiveText(module, full, edits, projectId: ProjectIdFromDisplay(project), length: length);
+        _editorSurface.LiveTextPushed = (module, project, full, edits, length) => _analysis?.NotifyLiveText(
+            module,
+            full,
+            edits,
+            projectId: ProjectIdFromDisplay(project),
+            length: length
+        );
 
         // The active-line hold: typing on a line hides the verdicts about it, and the caret
         // settling anywhere else brings them back. Both handlers run on the host thread, and
@@ -918,7 +965,11 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.LineTyped = line =>
         {
             var previouslyHeld = _activeLineHold.Module;
-            if (_editorSurface?.Module is { } typedModule && _activeLineHold.Begin(typedModule, line, _editorSurface.Project))
+
+            if (
+                _editorSurface?.Module is { } typedModule
+                && _activeLineHold.Begin(typedModule, line, _editorSurface.Project)
+            )
             {
                 PublishMarkersToSurface(previouslyHeld, typedModule);
                 PublishFindingsToSurface();
@@ -927,6 +978,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.CaretLineSettled = line =>
         {
             var previouslyHeld = _activeLineHold.Module;
+
             if (_activeLineHold.Release(_editorSurface?.Module, line, _editorSurface?.Project))
             {
                 PublishMarkersToSurface(previouslyHeld);
@@ -972,10 +1024,12 @@ internal sealed partial class AddInSession : IDisposable
             _lastModulesKey = null;
             _lastLanguageFactsKey = null;
             _lastPublishedSeedEdition = _analysis?.SeedEdition ?? 0;
+
             lock (_tagsSeen)
             {
                 _lastTagsFingerprint = null;
             }
+
             _editorSurface?.ShowInstallPath(Interop.ShimModule.SharedDirectory);
             _editorSurface?.ShowSystemColours();
 
@@ -999,8 +1053,9 @@ internal sealed partial class AddInSession : IDisposable
             // a reload of the page mid-session finds the engine already running and says nothing.
             if (_analysis is { EngineIsUp: false })
             {
-                _editorSurface?.Hold("Starting analysis. Problems, completions and hover will "
-                    + "arrive in a moment.");
+                _editorSurface?.Hold(
+                    "Starting analysis. Problems, completions and hover will " + "arrive in a moment."
+                );
             }
 
             InstallConsoleRing();
@@ -1110,8 +1165,9 @@ internal sealed partial class AddInSession : IDisposable
         // everything downstream of here addresses projects by ID. Handing the display name
         // straight on found no component and returned in silence, leaving the very empty view
         // this method exists to clear (2026-08-06).
-        var display = open.FirstOrDefault(entry =>
-            string.Equals(entry.Name, component, StringComparison.OrdinalIgnoreCase)).Project;
+        var display = open.FirstOrDefault(
+            entry => string.Equals(entry.Name, component, StringComparison.OrdinalIgnoreCase)
+        ).Project;
         var project = ProjectIdFromDisplay(display) ?? ActivePaneOwner(component);
 
         Log.Info($"editor surface: {open.Count} module(s) are open after all, showing {component}");
@@ -1132,6 +1188,7 @@ internal sealed partial class AddInSession : IDisposable
             using var component = module?.GetObject("Parent");
             return component?.GetString("Name");
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"editor surface: no active pane to adopt ({ex.GetType().Name})");
@@ -1147,12 +1204,14 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var frame = CodePaneTracker.FindFrame();
+
         if (frame == 0)
         {
             return;
         }
 
         var documentArea = Win32.FindWindowEx(frame, 0, "MDIClient", null);
+
         if (documentArea == 0)
         {
             return;
@@ -1200,6 +1259,7 @@ internal sealed partial class AddInSession : IDisposable
             // aimed at a misspelt workbook would land in another one that happens to have a module
             // of the same name, which is the case this argument exists to prevent.
             var projectId = ProjectIdFromDisplay(projectDisplay);
+
             if (projectId is null && projectDisplay is { Length: > 0 })
             {
                 Log.Info($"navigate: no workbook answers to '{projectDisplay}'");
@@ -1207,14 +1267,18 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var switchingModule = !string.Equals(_editorSurface?.Module, component, StringComparison.OrdinalIgnoreCase)
-                || (projectId is not null && !string.Equals(_shownProject, projectId, StringComparison.OrdinalIgnoreCase));
+                || (projectId is not null
+                    && !string.Equals(_shownProject, projectId, StringComparison.OrdinalIgnoreCase));
+
             if (switchingModule && _editorSurface is not null)
             {
                 _deferBreakpointRestoresDuringFlush = true;
+
                 try
                 {
                     _editorSurface.FlushEdits();
                 }
+
                 finally
                 {
                     _deferBreakpointRestoresDuringFlush = false;
@@ -1222,6 +1286,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             using var pane = FindCodePane(component, projectId);
+
             if (pane is null)
             {
                 Log.Info($"navigate: no pane for {component}");
@@ -1230,14 +1295,17 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             pane.Invoke("Show");
+
             try
             {
                 _editor.SetObject("ActiveCodePane", pane);
             }
+
             catch (Exception ex)
             {
                 Log.Verbose($"navigate: could not set ActiveCodePane for {component} ({ex.GetType().Name})");
             }
+
             pane.Invoke("SetSelection", line, column, line, column);
 
             // The surface shows one (module, WORKBOOK) pair, and a module name is not unique
@@ -1252,18 +1320,19 @@ internal sealed partial class AddInSession : IDisposable
             // nobody was looking at, and clicking a Sub under a form in the tree did nothing
             // visible at all (the owner, 2026-08-18). The code face has to take the slot first,
             // which is exactly what a click on the code tab does.
-            var designerHoldsTheSlot = _activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null;
+            var designerHoldsTheSlot = _activeDesignerTab is not null
+                || _activeHistoryTab is not null
+                || _activePqTab is not null;
 
-            var alreadyShowing =
-                !designerHoldsTheSlot
+            var alreadyShowing = !designerHoldsTheSlot
                 && string.Equals(_editorSurface?.Module, component, StringComparison.OrdinalIgnoreCase)
-                && (projectId is null
-                    || string.Equals(_shownProject, projectId, StringComparison.OrdinalIgnoreCase));
+                && (projectId is null || string.Equals(_shownProject, projectId, StringComparison.OrdinalIgnoreCase));
 
             if (alreadyShowing)
             {
                 _editorSurface!.Reveal(line);
             }
+
             else if (_editorSurface is not null)
             {
                 // TAKING THE SLOT BACK FROM WHICHEVER DESIGNER TAB HELD IT, not only this form's.
@@ -1296,6 +1365,7 @@ internal sealed partial class AddInSession : IDisposable
             Log.Info($"navigate: {component}({line},{column})");
             return null;
         }
+
         catch (Exception ex)
         {
             Log.Error($"navigate: could not go to {component}({line},{column})", ex);
@@ -1330,21 +1400,25 @@ internal sealed partial class AddInSession : IDisposable
             // An engine that has dropped its mirror of the module being analysed is sent the
             // surface's text again, on the host thread so it goes in order with the typing (#105).
             _analysis.LiveMirrorMissing = (projectId, module) => _editorSurface?.RunOnHostThread(
-                () => _editorSurface?.RepushLiveText(module, DisplayFromProjectId(projectId)));
+                () => _editorSurface?.RepushLiveText(module, DisplayFromProjectId(projectId))
+            );
 
             // The engine dying is not a crash: it is a separate process, and the service starts
             // it again a few times (#257). Said either way, because everything else keeps
             // working - the Problems panel reads "0 Errors" whether analysis is running or not.
-            _analysis.EngineRestarting = () => _editorSurface?.RunOnHostThread(() =>
-                _editorSurface?.Notify(
-                    "Analysis stopped and is starting again. The problems listed will catch up "
-                    + "in a moment."));
+            _analysis.EngineRestarting = () => _editorSurface?.RunOnHostThread(
+                () => _editorSurface?.Notify(
+                    "Analysis stopped and is starting again. The problems listed will catch up " + "in a moment."
+                )
+            );
 
             // And when the restarts are spent, which is the end of analysis for this session.
-            _analysis.EngineStopped = () => _editorSurface?.RunOnHostThread(() =>
-                _editorSurface?.Notify(
+            _analysis.EngineStopped = () => _editorSurface?.RunOnHostThread(
+                () => _editorSurface?.Notify(
                     "Analysis has stopped. The problems listed are from the last pass and will not "
-                    + "change. Close and reopen the editor to start it again."));
+                        + "change. Close and reopen the editor to start it again."
+                )
+            );
 
             // AND THE WAIT BEFORE IT EVER STARTS, which is the one the developer actually meets.
             //
@@ -1357,8 +1431,7 @@ internal sealed partial class AddInSession : IDisposable
             //
             // Held rather than timed, because the length of the wait is not known in advance, and
             // taken away by the engine itself rather than by a clock.
-            _analysis.EngineReady = () => _editorSurface?.RunOnHostThread(() =>
-                _editorSurface?.Hold(string.Empty));
+            _analysis.EngineReady = () => _editorSurface?.RunOnHostThread(() => _editorSurface?.Hold(string.Empty));
 
             // The read of the projects belongs to the thread that owns them. The door is the
             // overlay's action timer, and it answers false while there is no surface to carry
@@ -1394,8 +1467,10 @@ internal sealed partial class AddInSession : IDisposable
                 // would otherwise write a novel on every pass.
                 foreach (var finding in findings.Take(20))
                 {
-                    Log.Info($"  {finding.Module}({finding.StartLine},{finding.StartColumn}) " +
-                             $"{finding.Severity} {finding.Code}: {finding.Message}");
+                    Log.Info(
+                        $"  {finding.Module}({finding.StartLine},{finding.StartColumn}) "
+                            + $"{finding.Severity} {finding.Code}: {finding.Message}"
+                    );
                 }
 
                 if (findings.Count > 20)
@@ -1411,6 +1486,7 @@ internal sealed partial class AddInSession : IDisposable
                     _findings = findings;
                     var sentMarkers = PublishMarkersToSurface();
                     PublishFindingsToSurface();
+
                     if (!sentMarkers && seedEdition != _lastPublishedSeedEdition)
                     {
                         _editorSurface?.NotifyAnalysisMoved();
@@ -1422,6 +1498,7 @@ internal sealed partial class AddInSession : IDisposable
 
             _analysis.Start();
         }
+
         catch (Exception ex)
         {
             Log.Error("analysis: could not be started", ex);
@@ -1470,6 +1547,7 @@ internal sealed partial class AddInSession : IDisposable
             // rectangle, so it still covers exactly that and nothing else.
             var documentArea = Win32.GetParent(pane.Window);
             var host = Win32.GetAncestor(pane.Window, Win32.GaRoot);
+
             if (documentArea == 0 || host == 0)
             {
                 return;
@@ -1502,10 +1580,19 @@ internal sealed partial class AddInSession : IDisposable
             // 2026-08-05. A geometry-only event takes the fast path and arms the settle,
             // whose full pass re-derives placement once the events pause. Debug freshness
             // rides the poll bursts the step commands arm, as it already does.
-            var substance = string.Join("|",
-                    panes.Where(p => !IsEphemeralComponent(p.Component))
-                        .Select(p => p.Component + (p.IsVisible ? string.Empty : "~")))
-                + "\0" + pane.Window + "\0" + pane.Component + "\0" + (pane.Project ?? string.Empty);
+            var substance = string.Join(
+                "|",
+                panes
+                    .Where(p => !IsEphemeralComponent(p.Component))
+                    .Select(p => p.Component + (p.IsVisible ? string.Empty : "~"))
+            )
+                + "\0"
+                + pane.Window
+                + "\0"
+                + pane.Component
+                + "\0"
+                + (pane.Project ?? string.Empty);
+
             if (substance == _lastFollowSubstance)
             {
                 PlaceSurfaceFast();
@@ -1523,10 +1610,18 @@ internal sealed partial class AddInSession : IDisposable
             // them. A tracker that cannot say (its project goes null when two open panes share
             // a caption) keeps the name-only behaviour.
             var followedDisplay = DisplayFromProjectId(pane.Project);
-            if (pane.Component is not null
-                && (pane.Component != _editorSurface.Module
-                    || (followedDisplay is not null && _editorSurface.Project is not null
-                        && !string.Equals(followedDisplay, _editorSurface.Project, StringComparison.OrdinalIgnoreCase))))
+
+            if (
+                pane.Component is not null
+                    && (pane.Component != _editorSurface.Module
+                        || (followedDisplay is not null
+                            && _editorSurface.Project is not null
+                            && !string.Equals(
+                                followedDisplay,
+                                _editorSurface.Project,
+                                StringComparison.OrdinalIgnoreCase
+                            )))
+            )
             {
                 // Before the active document changes: activating a pane is the moment the host
                 // may read the module - F5 is one keystroke away - so the text is made true.
@@ -1545,6 +1640,7 @@ internal sealed partial class AddInSession : IDisposable
             UpdateDebugState();
             ResyncFromModule();
         }
+
         catch (Exception ex)
         {
             Log.Error("editor surface: could not follow the active pane", ex);
@@ -1566,6 +1662,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         // AltGr arrives as Ctrl+Alt with KeyDown; never hijack AltGr or Ctrl+Alt chords as Ctrl-only commands.
         var alt = (Win32.GetKeyState(0x12 /* VK_MENU */) & Win32.KeyDownMask) != 0;
+
         if (alt)
         {
             return false;
@@ -1615,9 +1712,12 @@ internal sealed partial class AddInSession : IDisposable
         // was claimed and nothing closed at all (the developer, 2026-08-07).
 
         var command = VbeCommands.ForKey(virtualKey, shift, control);
+
         if (command == 0)
         {
-            Log.Verbose($"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)} -> not ours");
+            Log.Verbose(
+                $"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)} -> not ours"
+            );
             return false;
         }
 
@@ -1627,15 +1727,20 @@ internal sealed partial class AddInSession : IDisposable
             return false;
         }
 
-        Log.Info($"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)}"
-                 + $" -> {command.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        Log.Info(
+            $"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)}"
+                + $" -> {command.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+        );
 
         var outcome = ExecuteEditorCommand(command);
 
         // Compile's key says what its button says. The other claimed keys keep the native
         // editor's manners, where a key that does not apply is simply not answered.
-        if (!outcome.Ran && command == VbeCommands.Command.Compile
-            && RefusalWords("compile", command, outcome.Detail) is { } words)
+        if (
+            !outcome.Ran
+            && command == VbeCommands.Command.Compile
+            && RefusalWords("compile", command, outcome.Detail) is { } words
+        )
         {
             _editorSurface?.Notify(words);
         }
@@ -1645,7 +1750,8 @@ internal sealed partial class AddInSession : IDisposable
 
     internal static bool IsSurfaceCommandRemapped(
         string surfaceCommand,
-        IReadOnlyDictionary<string, string>? keybindings)
+        IReadOnlyDictionary<string, string>? keybindings
+    )
     {
         var (hotkeyId, defaultKeys) = surfaceCommand switch
         {
@@ -1653,7 +1759,7 @@ internal sealed partial class AddInSession : IDisposable
             "xlide.panel.immediate" => ("xlide.pane.immediate", "Ctrl+G"),
             "xlide.panel.explorer" => ("xlide.pane.explorer", "Ctrl+R"),
             "xlide.panel.properties" => ("xlide.pane.properties", "F4"),
-            _ => (null, null),
+            _ => (null, null)
         };
 
         return hotkeyId is not null
@@ -1661,9 +1767,7 @@ internal sealed partial class AddInSession : IDisposable
             && IsKeybindingRemapped(hotkeyId, defaultKeys, keybindings);
     }
 
-    internal static bool IsHostCommandRemapped(
-        int command,
-        IReadOnlyDictionary<string, string>? keybindings)
+    internal static bool IsHostCommandRemapped(int command, IReadOnlyDictionary<string, string>? keybindings)
     {
         var (hotkeyId, defaultKeys) = command switch
         {
@@ -1681,7 +1785,7 @@ internal sealed partial class AddInSession : IDisposable
             VbeCommands.Command.Save => ("save", "Ctrl+S"),
             VbeCommands.Command.CallStack => ("callStack", "Ctrl+L"),
             VbeCommands.Command.Compile => ("compile", "Ctrl+Shift+C"),
-            _ => (null, null),
+            _ => (null, null)
         };
 
         return hotkeyId is not null
@@ -1692,23 +1796,28 @@ internal sealed partial class AddInSession : IDisposable
     private static bool IsKeybindingRemapped(
         string hotkeyId,
         string defaultKeys,
-        IReadOnlyDictionary<string, string>? keybindings)
+        IReadOnlyDictionary<string, string>? keybindings
+    )
     {
         if (keybindings is null || keybindings.Count == 0)
         {
             return false;
         }
 
-        if (keybindings.TryGetValue(hotkeyId, out var custom)
-            && !string.Equals(custom.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase))
+        if (
+            keybindings.TryGetValue(hotkeyId, out var custom)
+            && !string.Equals(custom.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase)
+        )
         {
             return true;
         }
 
         foreach (var pair in keybindings)
         {
-            if (!string.Equals(pair.Key, hotkeyId, StringComparison.Ordinal)
-                && string.Equals(pair.Value.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase))
+            if (
+                !string.Equals(pair.Key, hotkeyId, StringComparison.Ordinal)
+                && string.Equals(pair.Value.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return true;
             }
@@ -1747,6 +1856,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var open = ReadOpenModules();
+
         if (open is not { Count: 0 })
         {
             // A window gap mid-churn, or a pane list that is refusing: either way, not an empty
@@ -1792,23 +1902,35 @@ internal sealed partial class AddInSession : IDisposable
         // typing is worse than a short pause before it starts. A toolbar button also takes focus
         // off the surface, which is when the two carets are furthest apart.
         _editorSurface?.FlushEdits();
-        if (_editorSurface?.HasRefusedEdits == true && command is
-            VbeCommands.Command.Run or VbeCommands.Command.StepInto or VbeCommands.Command.StepOver
-            or VbeCommands.Command.StepOut or VbeCommands.Command.RunToCursor
-            or VbeCommands.Command.Compile or VbeCommands.Command.Save)
+
+        if (
+            _editorSurface?.HasRefusedEdits == true
+            && command is VbeCommands.Command.Run
+                or VbeCommands.Command.StepInto
+                or VbeCommands.Command.StepOver
+                or VbeCommands.Command.StepOut
+                or VbeCommands.Command.RunToCursor
+                or VbeCommands.Command.Compile
+                or VbeCommands.Command.Save
+        )
         {
-            const string pending = "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving.";
+            const string pending =
+                "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving.";
             _editorSurface.Notify(pending);
             return VbeCommands.CommandRun.No(pending);
         }
 
-        if (command is VbeCommands.Command.Run or VbeCommands.Command.StepInto or VbeCommands.Command.StepOver
-            or VbeCommands.Command.StepOut or VbeCommands.Command.RunToCursor
-            && (_pendingBreakpointRestores.Count > 0
-                || _pendingUserBreakpointToggles.Count > 0
-                || _deferredBreakpointRestores.Count > 0
-                || _selectionToPutBack is not null
-                || _breakpointTogglePostedThisTick))
+        if (
+            command is VbeCommands.Command.Run
+                or VbeCommands.Command.StepInto
+                or VbeCommands.Command.StepOver
+                or VbeCommands.Command.StepOut
+                or VbeCommands.Command.RunToCursor
+                && (_pendingBreakpointRestores.Count > 0
+                    || _pendingUserBreakpointToggles.Count > 0
+                    || _deferredBreakpointRestores.Count > 0
+                    || _selectionToPutBack is not null || _breakpointTogglePostedThisTick)
+        )
         {
             // FlushEdits(), an earlier write, or a deferred background module still has
             // breakpoint restores to arm before SyncCaretToPane() and execution.
@@ -1825,8 +1947,13 @@ internal sealed partial class AddInSession : IDisposable
 
         var needsSelection = command is VbeCommands.Command.QuickWatch or VbeCommands.Command.AddWatch;
         var needsCaret = needsSelection
-            || command is VbeCommands.Command.RunToCursor or VbeCommands.Command.SetNextStatement
-            || (command is VbeCommands.Command.Run or VbeCommands.Command.StepInto or VbeCommands.Command.StepOver && !_inBreak);
+            || command is VbeCommands.Command.RunToCursor
+                or VbeCommands.Command.SetNextStatement
+                || (command is VbeCommands.Command.Run
+                    or VbeCommands.Command.StepInto
+                    or VbeCommands.Command.StepOver
+                    && !_inBreak);
+
         if (needsCaret)
         {
             SyncCaretToPane(useSelection: needsSelection, preserveBreakSelection: needsSelection);
@@ -1855,19 +1982,23 @@ internal sealed partial class AddInSession : IDisposable
             // instead. BREAK mode falls through past this fork on purpose: F5 stopped at a
             // breakpoint is CONTINUE, which is exactly the plain command below.
             var mode = ProjectModeNow();
+
             if (mode == RunMode)
             {
                 var standing = FindStandingFormWindow();
+
                 if (standing != 0)
                 {
                     Win32.SetForegroundWindow(standing);
                     Log.Info("run form: a form is already standing; brought forward instead of launched again");
                     return VbeCommands.CommandRun.Ok(
-                        "a form is already running - its window was brought forward; close it before launching again");
+                        "a form is already running - its window was brought forward; close it before launching again"
+                    );
                 }
 
                 return VbeCommands.CommandRun.No(
-                    "the project is already running - close the running form, or Reset, before launching another");
+                    "the project is already running - close the running form, or Reset, before launching another"
+                );
             }
 
             if (mode == DesignMode)
@@ -1875,7 +2006,10 @@ internal sealed partial class AddInSession : IDisposable
                 if (!skipDesignerApply)
                 {
                     _editorSurface?.RequestDesignerApplySave(
-                        designTab.Module, DisplayFromProjectId(designTab.ProjectId), run: true);
+                        designTab.Module,
+                        DisplayFromProjectId(designTab.ProjectId),
+                        run: true
+                    );
                     return VbeCommands.CommandRun.Ok("the designer tab applies, then runs");
                 }
 
@@ -1888,48 +2022,71 @@ internal sealed partial class AddInSession : IDisposable
         // calls back for the raw save ("saveOnly"). Ctrl+S is a HOST accelerator - the
         // page never sees the key at all, which is why a page-side binding alone read as
         // "CTRL+S still not working" from both halves (the owner, 2026-08-15).
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen
-            && _editorSurface?.RequestPowerQueryApplySave(
+        if (
+            command == VbeCommands.Command.Save
+                && !skipDesignerApply
+                && _pqModalOpen
+                && _editorSurface?.RequestPowerQueryApplySave(
                 _activePqTab?.QueryName ?? string.Empty,
-                _activePqTab is { } modalPq ? DisplayFromProjectId(modalPq.ProjectId) : null) == true)
+                _activePqTab is { } modalPq ? DisplayFromProjectId(modalPq.ProjectId) : null
+            )
+            == true
+        )
         {
             Log.Info("save: requesting Power Query modal apply before workbook save");
             return VbeCommands.CommandRun.Ok("the Power Query modal applies its draft, then saves");
         }
 
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && _activeDesignerTab is { } saveTab
-            && _editorSurface?.RequestDesignerApplySave(saveTab.Module, DisplayFromProjectId(saveTab.ProjectId)) == true)
+        if (
+            command == VbeCommands.Command.Save
+                && !skipDesignerApply
+                && _activeDesignerTab is { } saveTab
+                && _editorSurface?.RequestDesignerApplySave(saveTab.Module, DisplayFromProjectId(saveTab.ProjectId))
+            == true
+        )
         {
             return VbeCommands.CommandRun.Ok("the designer tab applies, then saves");
         }
 
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqHasDirtyDrafts
-            && _editorSurface?.RequestPowerQueryApplySave(
+        if (
+            command == VbeCommands.Command.Save
+                && !skipDesignerApply
+                && _pqHasDirtyDrafts
+                && _editorSurface?.RequestPowerQueryApplySave(
                 _activePqTab?.QueryName ?? string.Empty,
-                _activePqTab is { } savePqTab ? DisplayFromProjectId(savePqTab.ProjectId) : null) == true)
+                _activePqTab is { } savePqTab ? DisplayFromProjectId(savePqTab.ProjectId) : null
+            )
+            == true
+        )
         {
-            Log.Info($"save: requesting Power Query draft apply before workbook save (active='{_activePqTab?.QueryName ?? string.Empty}', tabs={_pqTabs.Count}, dirty={_pqHasDirtyDrafts})");
+            Log.Info(
+                $"save: requesting Power Query draft apply before workbook save (active='{_activePqTab?.QueryName ?? string.Empty}', tabs={_pqTabs.Count}, dirty={_pqHasDirtyDrafts})"
+            );
             return VbeCommands.CommandRun.Ok("the Power Query tab applies, then saves");
         }
 
         // When saving from an active Power Query or Designer tab across multiple open workbooks,
         // activate that tab's project first so VBE's File -> Save persists the right workbook.
         var saveProjectId = _shownProject;
+
         if (command == VbeCommands.Command.Save)
         {
             if (_activePqTab is { } activePq)
             {
                 saveProjectId = activePq.ProjectId;
                 var pqDisp = DisplayFromProjectId(activePq.ProjectId);
+
                 if (!string.IsNullOrWhiteSpace(pqDisp))
                 {
                     ActivateProject(pqDisp);
                 }
             }
+
             else if (_activeDesignerTab is { } activeDesign)
             {
                 saveProjectId = activeDesign.ProjectId;
                 var designDisp = DisplayFromProjectId(activeDesign.ProjectId);
+
                 if (!string.IsNullOrWhiteSpace(designDisp))
                 {
                     ActivateProject(designDisp);
@@ -1975,20 +2132,21 @@ internal sealed partial class AddInSession : IDisposable
          * DESIGN MODE ONLY. In break, Run is CONTINUE - it resumes the stopped procedure and has
          * nothing to do with where the caret is sitting.
          */
-        if (command == VbeCommands.Command.Run && ProjectModeNow() == DesignMode
-            && ProcedureAtCaret() is null)
+        if (command == VbeCommands.Command.Run && ProjectModeNow() == DesignMode && ProcedureAtCaret() is null)
         {
             Log.Info("run: the caret is not inside a procedure, so there is nothing to run");
-            _editorSurface?.Notify("Run runs the procedure the cursor is in. "
-                + "Put the cursor inside one, or pick a test or a form to run.");
+            _editorSurface?.Notify(
+                "Run runs the procedure the cursor is in. "
+                    + "Put the cursor inside one, or pick a test or a form to run."
+            );
             return VbeCommands.CommandRun.No(
                 "the cursor is not inside a procedure, so Run has nothing to run - "
-                + "put it inside the Sub or Function you mean");
+                    + "put it inside the Sub or Function you mean"
+            );
         }
 
         // PRESSING DESIGN MODE THROWS THE DEVELOPER'S RUN AWAY. Read before, said after.
-        var stoppedBeforeThis = command == VbeCommands.Command.DesignMode
-            && ProjectModeNow() == BreakMode;
+        var stoppedBeforeThis = command == VbeCommands.Command.DesignMode && ProjectModeNow() == BreakMode;
 
         // And the toggle as it stands, so the poll can tell a press that MOVED it from one that
         // did nothing. Excel holds design mode down while a workbook's macros are disabled, and
@@ -2047,7 +2205,8 @@ internal sealed partial class AddInSession : IDisposable
             {
                 outcome = VbeCommands.CommandRun.No(
                     "Excel will not leave design mode, which usually means this workbook's macros "
-                    + "are disabled; close it and reopen it with macros enabled");
+                        + "are disabled; close it and reopen it with macros enabled"
+                );
                 ran = false;
             }
         }
@@ -2055,28 +2214,36 @@ internal sealed partial class AddInSession : IDisposable
         // AND A COMMAND GREYED BY IT SAYS WHICH STATE GREYED IT. A refusal that names only the
         // control is a dead end; this one names the way out. Asked only when a command was
         // actually turned away as greyed, so the extra read costs nothing on the usual path.
-        if (!ran
+        if (
+            !ran
             && outcome.Detail.StartsWith("currently disabled", StringComparison.Ordinal)
             && command != VbeCommands.Command.DesignMode
-            && VbeCommands.HostIsInDesignMode(_editor))
+            && VbeCommands.HostIsInDesignMode(_editor)
+        )
         {
             // TWO DESIGN MODES, AND THE ADVICE IS DIFFERENT. One the developer pressed, which the
             // toggle undoes; one EXCEL is holding down because the workbook's macros are disabled,
             // which it will not. Telling the second to press Design Mode is advice that cannot
             // work - measured: the toggle stays -1 and Reset stays 0 of 6 however many times it
             // is pressed, while the button answers "executed" every time.
-            Log.Info($"command: {command} is greyed because Excel is in design mode"
-                + (_designModeStuck ? ", which it will not leave" : string.Empty));
-            outcome = VbeCommands.CommandRun.No($"{outcome.Detail} - Excel is in DESIGN MODE, so "
-                + (_designModeStuck
-                    ? "nothing will run, and it will not leave it - which usually means this "
-                        + "workbook's macros are disabled; close it and reopen with macros enabled"
-                    : "nothing will run; press Design Mode to leave it"));
-            _editorSurface?.Notify(_designModeStuck
-                ? "Excel is in design mode and will not leave it, so that command is greyed. That "
-                    + "usually means this workbook's macros are disabled - close it and reopen it "
-                    + "with macros enabled."
-                : "Excel is in design mode, so that command is greyed. Press Design Mode to leave it.");
+            Log.Info(
+                $"command: {command} is greyed because Excel is in design mode"
+                    + (_designModeStuck ? ", which it will not leave" : string.Empty)
+            );
+            outcome = VbeCommands.CommandRun.No(
+                $"{outcome.Detail} - Excel is in DESIGN MODE, so "
+                    + (_designModeStuck
+                        ? "nothing will run, and it will not leave it - which usually means this "
+                            + "workbook's macros are disabled; close it and reopen with macros enabled"
+                        : "nothing will run; press Design Mode to leave it")
+            );
+            _editorSurface?.Notify(
+                _designModeStuck
+                    ? "Excel is in design mode and will not leave it, so that command is greyed. That "
+                        + "usually means this workbook's macros are disabled - close it and reopen it "
+                        + "with macros enabled."
+                    : "Excel is in design mode, so that command is greyed. Press Design Mode to leave it."
+            );
         }
 
         // A RESET THE EDITOR GREYS WHILE SOMETHING IS STOPPED HAS ONE MORE THING TO TRY.
@@ -2095,12 +2262,13 @@ internal sealed partial class AddInSession : IDisposable
         {
             outcome = VbeCommands.Execute(_editor, command);
             ran = outcome.Ran;
-            Log.Info($"reset: refused, so {woken} was brought forward and it was asked again - "
-                + (ran ? "it ran" : $"still refused ({outcome.Detail})"));
+            Log.Info(
+                $"reset: refused, so {woken} was brought forward and it was asked again - "
+                    + (ran ? "it ran" : $"still refused ({outcome.Detail})")
+            );
             outcome = ran
                 ? VbeCommands.CommandRun.Ok($"executed after bringing {woken} forward")
-                : VbeCommands.CommandRun.No(
-                    $"{outcome.Detail}; {woken} is stopped and was brought forward first");
+                : VbeCommands.CommandRun.No($"{outcome.Detail}; {woken} is stopped and was brought forward first");
         }
 
         // A refused Call Stack looked broken rather than declined ("won't appear again",
@@ -2176,7 +2344,13 @@ internal sealed partial class AddInSession : IDisposable
 
     /// <summary>The editor's own caret: the active code pane's module, project and selection.</summary>
     private sealed record PaneSelection(
-        string Module, string? ProjectId, int StartLine, int StartColumn, int EndLine, int EndColumn);
+        string Module,
+        string? ProjectId,
+        int StartLine,
+        int StartColumn,
+        int EndLine,
+        int EndColumn
+    );
 
     /// <summary>Where the editor's own caret is right now, or null when no code pane is active.</summary>
     private PaneSelection? ActivePaneSelection()
@@ -2184,6 +2358,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var pane = _editor.GetObject("ActiveCodePane");
+
             if (pane is null)
             {
                 return null;
@@ -2195,6 +2370,7 @@ internal sealed partial class AddInSession : IDisposable
             using var module = pane.GetObject("CodeModule");
             using var component = module?.GetObject("Parent");
             var name = component?.GetString("Name");
+
             if (name is null || selection[0] < 1)
             {
                 return null;
@@ -2203,12 +2379,14 @@ internal sealed partial class AddInSession : IDisposable
             // Named with its workbook, for the same reason the debugger's stop is: two open
             // workbooks can each hold the module's name.
             string? projectId = null;
+
             try
             {
                 using var collection = component?.GetObject("Collection");
                 using var owner = collection?.GetObject("Parent");
                 projectId = owner is null ? null : ProjectReader.Identity(owner).Id;
             }
+
             catch (Exception)
             {
                 // The workbook stays unnamed, and the module resolves shown-project-first.
@@ -2216,6 +2394,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return new PaneSelection(name, projectId, selection[0], selection[1], selection[2], selection[3]);
         }
+
         catch (Exception ex)
         {
             Log.Info($"pane: the active code pane would not say where it is ({ex.GetType().Name})");
@@ -2236,63 +2415,76 @@ internal sealed partial class AddInSession : IDisposable
     private void WatchCompileOutcome()
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
         }
 
-        _ = Task.Run(async () =>
-        {
-            string? error = null;
-            var started = Environment.TickCount64;
-            var deadline = started + 15000;
-            while (Environment.TickCount64 < deadline)
+        _ = Task.Run(
+            async () =>
             {
-                await Task.Delay(50).ConfigureAwait(false);
+                string? error = null;
+                var started = Environment.TickCount64;
+                var deadline = started + 15000;
 
-                // A box the api's compile route or the dialog guard answered between two reads
-                // here still counts: the watch keeps what it answered and when.
-                var (answered, answeredAt) = Diagnostics.DialogWatch.LastAnswered;
-                if (answeredAt > started && answered.Contains("Compile error", StringComparison.OrdinalIgnoreCase))
+                while (Environment.TickCount64 < deadline)
                 {
-                    error = Regex.Replace(answered, @"\s+", " ").Trim();
-                    break;
-                }
+                    await Task
+                        .Delay(50)
+                        .ConfigureAwait(false);
 
-                var standing = false;
-                try
-                {
-                    foreach (var dialog in Diagnostics.DialogWatch.Dialogs())
+                    // A box the api's compile route or the dialog guard answered between two reads
+                    // here still counts: the watch keeps what it answered and when.
+                    var (answered, answeredAt) = Diagnostics.DialogWatch.LastAnswered;
+
+                    if (answeredAt > started && answered.Contains("Compile error", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (dialog.Text.Contains("Compile error", StringComparison.OrdinalIgnoreCase))
-                        {
-                            error = Regex.Replace(dialog.Text, @"\s+", " ").Trim();
-                            standing = true;
+                        error = Regex
+                            .Replace(answered, @"\s+", " ")
+                            .Trim();
+                        break;
+                    }
 
-                            // Seen: from here the wait is for the developer, not for the editor.
-                            deadline = Environment.TickCount64 + 600000;
+                    var standing = false;
+
+                    try
+                    {
+                        foreach (var dialog in Diagnostics.DialogWatch.Dialogs())
+                        {
+                            if (dialog.Text.Contains("Compile error", StringComparison.OrdinalIgnoreCase))
+                            {
+                                error = Regex
+                                    .Replace(dialog.Text, @"\s+", " ")
+                                    .Trim();
+                                standing = true;
+
+                                // Seen: from here the wait is for the developer, not for the editor.
+                                deadline = Environment.TickCount64 + 600000;
+                            }
                         }
                     }
+
+                    catch (Exception)
+                    {
+                        // A window that vanished mid-read; the next pass reads again.
+                    }
+
+                    if (error is not null && !standing)
+                    {
+                        break;
+                    }
                 }
-                catch (Exception)
+
+                if (error is null)
                 {
-                    // A window that vanished mid-read; the next pass reads again.
+                    return;
                 }
 
-                if (error is not null && !standing)
-                {
-                    break;
-                }
+                var said = error;
+                surface.RunOnHostThread(() => FollowCompileError(said));
             }
-
-            if (error is null)
-            {
-                return;
-            }
-
-            var said = error;
-            surface.RunOnHostThread(() => FollowCompileError(said));
-        });
+        );
     }
 
     /// <summary>
@@ -2303,6 +2495,7 @@ internal sealed partial class AddInSession : IDisposable
     private void FollowCompileError(string error)
     {
         var at = ActivePaneSelection();
+
         if (at is null)
         {
             Log.Info($"compile: {error} - the editor has no code pane to follow");
@@ -2312,6 +2505,7 @@ internal sealed partial class AddInSession : IDisposable
         var leavingNonCodeTab = _activeDesignerTab is not null
             || _activeHistoryTab is not null
             || _activePqTab is not null;
+
         if (leavingNonCodeTab)
         {
             _activeDesignerTab = null;
@@ -2319,11 +2513,14 @@ internal sealed partial class AddInSession : IDisposable
             _activePqTab = null;
         }
 
-        if (leavingNonCodeTab
+        if (
+            leavingNonCodeTab
             || !string.Equals(at.Module, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(at.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(at.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+        )
         {
             ShowModuleInSurface(at.Module, at.ProjectId);
+
             if (leavingNonCodeTab)
             {
                 PublishModules();
@@ -2333,8 +2530,14 @@ internal sealed partial class AddInSession : IDisposable
         // Named with its module, so the page places it once that module is showing: the switch
         // above lands on the page's own time, and an unnamed caret went into the editor that was
         // still active (the first live run of this, 2026-10-08: the right module, caret at 1:1).
-        _editorSurface?.Select(at.Module, DisplayFromProjectId(at.ProjectId),
-            at.StartLine, at.StartColumn, at.EndLine, at.EndColumn);
+        _editorSurface?.Select(
+            at.Module,
+            DisplayFromProjectId(at.ProjectId),
+            at.StartLine,
+            at.StartColumn,
+            at.EndLine,
+            at.EndColumn
+        );
 
         Log.Info($"compile: {error} - {at.Module}({at.StartLine},{at.StartColumn})");
         _editorSurface?.Notify($"{error} - {at.Module}, line {at.StartLine}.");
@@ -2365,12 +2568,14 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var component = FindComponent(moduleName, projectId, out _);
+
             if (component is null)
             {
                 return VbeCommands.CommandRun.No($"no component named {moduleName}");
             }
 
             using var window = component.CallObject("DesignerWindow");
+
             if (window is null)
             {
                 return VbeCommands.CommandRun.No($"{moduleName}'s designer window would not open");
@@ -2394,6 +2599,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return outcome.Ran ? VbeCommands.CommandRun.Ok($"ran {moduleName}") : outcome;
         }
+
         catch (Exception ex)
         {
             // The exception is over if the run never started, and leaving it armed would keep a
@@ -2456,7 +2662,8 @@ internal sealed partial class AddInSession : IDisposable
         string? ProjectId,
         string? ProjectDisplay,
         int? Round,
-        bool SyncedBuffer);
+        bool SyncedBuffer
+    );
 
     private string? WriteModule(
         string component,
@@ -2465,7 +2672,8 @@ internal sealed partial class AddInSession : IDisposable
         bool hostRewrite = false,
         bool keepEveryCharacter = false,
         bool clearUnwritten = false,
-        bool deferBatchRefresh = false) =>
+        bool deferBatchRefresh = false
+    ) =>
         WriteModule(
             component,
             text,
@@ -2474,7 +2682,8 @@ internal sealed partial class AddInSession : IDisposable
             hostRewrite,
             keepEveryCharacter,
             clearUnwritten,
-            deferBatchRefresh);
+            deferBatchRefresh
+        );
 
     private string? WriteModule(
         string component,
@@ -2484,15 +2693,18 @@ internal sealed partial class AddInSession : IDisposable
         bool hostRewrite = false,
         bool keepEveryCharacter = false,
         bool clearUnwritten = false,
-        bool deferBatchRefresh = false)
+        bool deferBatchRefresh = false
+    )
     {
         outcome = default;
+
         try
         {
             // Read fresh rather than trusting _inBreak, which is as old as the last poll. Running
             // code still cannot be edited. A stopped project can accept some edits without losing
             // its stack; the narrow, proven case is checked against the actual stop below.
             var mode = ProjectModeNow();
+
             if (mode != DesignMode && mode != BreakMode)
             {
                 return $"{component} was not written while the project is running. "
@@ -2511,6 +2723,7 @@ internal sealed partial class AddInSession : IDisposable
 
             using var found = FindComponent(component, owner, out var foundOwner);
             using var module = found?.GetObject("CodeModule");
+
             if (found is null || module is null)
             {
                 Log.Warn($"write: {component} has no code module");
@@ -2544,9 +2757,12 @@ internal sealed partial class AddInSession : IDisposable
             // (2026-09-09, PerfFixture). Nothing this product could do with the text would make
             // it fit, so the count is said and the module is left as it is.
             var lineCount = Core.Editor.LineDiff.CountLines(text);
+
             if (lineCount > Core.Editor.ModuleText.MostLines)
             {
-                Log.Warn($"write: {component} would be {lineCount} lines, past the editor's {Core.Editor.ModuleText.MostLines}; nothing written");
+                Log.Warn(
+                    $"write: {component} would be {lineCount} lines, past the editor's {Core.Editor.ModuleText.MostLines}; nothing written"
+                );
                 return $"{component} was not written: {lineCount:N0} lines is past the "
                     + $"{Core.Editor.ModuleText.MostLines:N0} the editor holds in one module, and it faults rather "
                     + "than refuses. Split the module and it will write.";
@@ -2580,9 +2796,7 @@ internal sealed partial class AddInSession : IDisposable
             var remembered = mode != BreakMode && _writtenModules.TryGetValue(writtenKey, out known);
             var baseline = mode == BreakMode
                 ? ProjectReader.ReadSource(found)
-                : remembered
-                    ? known
-                    : wasHoldingBefore ?? ProjectReader.ReadSource(found);
+                : remembered ? known : wasHoldingBefore ?? ProjectReader.ReadSource(found);
 
             // THE REMEMBERED BASELINE IS A BELIEF, and a line diff writes into the module by line
             // number on the strength of it. Something else that adds or removes lines - a macro or
@@ -2590,11 +2804,17 @@ internal sealed partial class AddInSession : IDisposable
             // every number below it, and the diff then overwrote the wrong lines: the module kept
             // a stale copy of a line beside the new one and lost its last line (found 2026-10-13
             // hunting #105). A line count that disagrees costs one read to get the truth.
-            if (remembered && baseline is not null && known is not null
+            if (
+                remembered
+                && baseline is not null
+                && known is not null
                 && module.GetInt32("CountOfLines") is var holding
-                && holding != LineCount(baseline))
+                && holding != LineCount(baseline)
+            )
             {
-                Log.Warn($"write: {component} holds {holding} line(s) where {LineCount(baseline)} were last written; reading it before the diff");
+                Log.Warn(
+                    $"write: {component} holds {holding} line(s) where {LineCount(baseline)} were last written; reading it before the diff"
+                );
                 baseline = ProjectReader.ReadSource(found);
             }
 
@@ -2612,8 +2832,12 @@ internal sealed partial class AddInSession : IDisposable
             // that is slow in the first is a bug here; one slow in the second is what the editor
             // charges for the module's size.
             IReadOnlyList<Core.Editor.LineDiff>? breakChanges = null;
-            if (mode == BreakMode && (baseline is null
-                || !BreakModeLineEdits(baseline, text, component, foundOwner ?? owner, out breakChanges)))
+
+            if (
+                mode == BreakMode
+                && (baseline is null
+                    || !BreakModeLineEdits(baseline, text, component, foundOwner ?? owner, out breakChanges))
+            )
             {
                 Log.Warn($"write: {component} not written - this break-mode change may reset the debugger");
                 return $"{component} was not written while stopped: this edit may reset the debugger. "
@@ -2646,6 +2870,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 var existing = module.GetInt32("CountOfLines");
                 replacedWhole = existing;
+
                 if (existing > 0)
                 {
                     module.Invoke("DeleteLines", 1, existing);
@@ -2659,10 +2884,14 @@ internal sealed partial class AddInSession : IDisposable
                     {
                         FillEmptyModule(module, text);
                     }
+
                     catch (Exception refusal)
                     {
                         var restored = PutModuleBack(module, wasHolding);
-                        Log.Error($"write: {component} was refused{(restored ? " and its previous text was put back" : string.Empty)}", refusal);
+                        Log.Error(
+                            $"write: {component} was refused{(restored ? " and its previous text was put back" : string.Empty)}",
+                            refusal
+                        );
 
                         // The words the editor used, which name the real limit. "Out of memory" is
                         // what it says about a module past its identifier budget, and that is far
@@ -2691,7 +2920,8 @@ internal sealed partial class AddInSession : IDisposable
             // outside the window, the count moves and the whole module is read as before. Any
             // mismatch at all falls back to the full read, so the checks below see the same text
             // they always did.
-            var checkedWindow = wroteDiff && (windows is null || windows.Count == 0 || WindowsCameBackIntact(module, windows));
+            var checkedWindow = wroteDiff
+                && (windows is null || windows.Count == 0 || WindowsCameBackIntact(module, windows));
 
             // Read straight back and remembered, but not pushed into the surface.
             //
@@ -2712,8 +2942,10 @@ internal sealed partial class AddInSession : IDisposable
             // Skipped when the read-back above already proved the module holds exactly this text:
             // a comparison of a string with itself can only answer "nothing was lost", and on a
             // 1.49MB module it walks both copies to say so.
-            if (!ReferenceEquals(text, stored)
-                && Core.Editor.ModuleText.FirstCharacterLost(text, stored ?? string.Empty) is { } lost)
+            if (
+                !ReferenceEquals(text, stored)
+                && Core.Editor.ModuleText.FirstCharacterLost(text, stored ?? string.Empty) is { } lost
+            )
             {
                 var said = $"{component}: this machine's VBA cannot store {lost.Describe()}, on line "
                     + $"{lost.Line}. Excel converts it on the way in, so the module would not hold "
@@ -2722,8 +2954,10 @@ internal sealed partial class AddInSession : IDisposable
                 if (keepEveryCharacter)
                 {
                     var restored = PutModuleBack(module, wasHoldingBefore);
-                    Log.Warn($"write: {said} Nothing was written"
-                        + (restored ? " and the module is as it was." : "; the module could NOT be put back."));
+                    Log.Warn(
+                        $"write: {said} Nothing was written"
+                            + (restored ? " and the module is as it was." : "; the module could NOT be put back.")
+                    );
 
                     return restored
                         ? $"{said} Nothing was written and the file on disk is untouched."
@@ -2744,11 +2978,15 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             // Reconcile breakpoints only after the write is committed (after any keepEveryCharacter rollback).
-            ReconcileBreakpointsAfterWrite(component, DisplayFromProjectId(reconciledOwner), reconciledOwner,
+            ReconcileBreakpointsAfterWrite(
+                component,
+                DisplayFromProjectId(reconciledOwner),
+                reconciledOwner,
                 replacedWhole is { } held
                     ? [new Core.Editor.Breakpoints.WrittenWindow(1, held, 0, InPlace: false)]
                     : windows is null ? [] : [.. windows.Select(window => window.Written)],
-                text);
+                text
+            );
 
             // WHAT THIS WRITE DID, for the change log. The texts are both already in hand - the
             // baseline is what the diff was computed against and `stored` is what the module holds
@@ -2756,9 +2994,13 @@ internal sealed partial class AddInSession : IDisposable
             // copy. Nothing is read, nothing is written to the workbook, and a log that cannot
             // keep up never fails the write: see RecordChange.
             RecordChange(
-                component, foundOwner ?? owner, Core.Changes.ChangeKind.Written,
-                baseline, stored ?? text,
-                componentKind: ComponentKind(found.GetInt32("Type")));
+                component,
+                foundOwner ?? owner,
+                Core.Changes.ChangeKind.Written,
+                baseline,
+                stored ?? text,
+                componentKind: ComponentKind(found.GetInt32("Type"))
+            );
 
             _writtenModules[writtenKey] = stored ?? text;
             InvalidateWorkbookSavedCache(DisplayFromProjectId(foundOwner ?? owner));
@@ -2808,17 +3050,18 @@ internal sealed partial class AddInSession : IDisposable
                     component,
                     DisplayFromProjectId(foundOwner ?? owner),
                     stored ?? text,
-                    clearUnwritten: clearUnwritten) == true;
+                    clearUnwritten: clearUnwritten
+                )
+                    == true;
 
                 var resolvedProjectId = foundOwner ?? owner;
-                var roundNumber = ChangeLogFor(resolvedProjectId)?.RoundCount is > 0 and var count
-                    ? (int?)count
-                    : null;
+                var roundNumber = ChangeLogFor(resolvedProjectId)?.RoundCount is > 0 and var count ? (int?)count : null;
                 outcome = new ModuleWriteOutcome(
                     resolvedProjectId,
                     DisplayFromProjectId(resolvedProjectId),
                     roundNumber,
-                    synced);
+                    synced
+                );
 
                 // AND THE FOLDER, from the same text (#23). Typing moves a module on the typing
                 // pause, from text that may not have reached the host yet; a rewrite that puts
@@ -2827,32 +3070,36 @@ internal sealed partial class AddInSession : IDisposable
                 // over a document that no longer carried it (2026-09-05).
                 NoteTypedFolder(foundOwner ?? owner, component, stored ?? text);
             }
+
             else
             {
                 var resolvedProjectId = foundOwner ?? owner;
-                var roundNumber = ChangeLogFor(resolvedProjectId)?.RoundCount is > 0 and var count
-                    ? (int?)count
-                    : null;
+                var roundNumber = ChangeLogFor(resolvedProjectId)?.RoundCount is > 0 and var count ? (int?)count : null;
                 outcome = new ModuleWriteOutcome(
                     resolvedProjectId,
                     DisplayFromProjectId(resolvedProjectId),
                     roundNumber,
-                    false);
+                    false
+                );
             }
 
             NoteTypedTags(foundOwner ?? owner, component, stored ?? text);
 
-            Log.Verbose($"write: {component} took {diffing.ElapsedMilliseconds}ms to compare"
-                        + (windows is { Count: 1 } touched
-                            ? $" and wrote {touched[0].Count} line(s) at {touched[0].At} of {touched[0].TotalLines}"
-                            : windows is { Count: > 1 } several
-                                ? $" and wrote {several.Sum(one => one.Count)} line(s) in {several.Count} windows at "
-                                    + $"{string.Join(", ", several.Select(one => one.At))} of {several[0].TotalLines}"
-                                : wroteDiff ? " and had nothing to write" : " and is replacing the module"));
+            Log.Verbose(
+                $"write: {component} took {diffing.ElapsedMilliseconds}ms to compare"
+                    + (windows is { Count: 1 } touched
+                        ? $" and wrote {touched[0].Count} line(s) at {touched[0].At} of {touched[0].TotalLines}"
+                        : windows is { Count: > 1 } several
+                            ? $" and wrote {several.Sum(one => one.Count)} line(s) in {several.Count} windows at "
+                                + $"{string.Join(", ", several.Select(one => one.At))} of {several[0].TotalLines}"
+                            : wroteDiff ? " and had nothing to write" : " and is replacing the module")
+            );
 
-            Log.Info($"write: {component}, {text.Length} character(s){(wroteDiff ? " as a line diff" : string.Empty)}"
-                     + (stored is not null && stored != text ? " (the editor reformatted it)" : string.Empty)
-                     + (hostRewrite ? " (host rewrite; the engine's live copy follows)" : string.Empty));
+            Log.Info(
+                $"write: {component}, {text.Length} character(s){(wroteDiff ? " as a line diff" : string.Empty)}"
+                    + (stored is not null && stored != text ? " (the editor reformatted it)" : string.Empty)
+                    + (hostRewrite ? " (host rewrite; the engine's live copy follows)" : string.Empty)
+            );
 
             if (!deferBatchRefresh)
             {
@@ -2867,17 +3114,20 @@ internal sealed partial class AddInSession : IDisposable
                 // A host rewrite never waits its turn: the developer just watched the text change,
                 // and the Problems pane must follow it now, not a quiet-period later.
                 var now = Environment.TickCount64;
+
                 if (hostRewrite || !wroteDiff || now - _lastFullAnalysis > FullAnalysisQuietMilliseconds)
                 {
                     _lastFullAnalysis = now;
                     _fullAnalysisDeferred = false;
                     _analysis?.Reanalyse();
                 }
+
                 else
                 {
                     _fullAnalysisDeferred = true;
                 }
             }
+
             else
             {
                 _fullAnalysisDeferred = true;
@@ -2885,6 +3135,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return null;
         }
+
         catch (Exception ex)
         {
             Log.Error($"write: {component} could not be updated", ex);
@@ -2927,6 +3178,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             var extra = present - wanted;
             var trailing = module.GetStringIndexed("Lines", wanted + 1, extra);
+
             if (trailing is not null && string.IsNullOrWhiteSpace(trailing))
             {
                 module.Invoke("DeleteLines", wanted + 1, extra);
@@ -2948,6 +3200,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             var present = module.GetInt32("CountOfLines");
+
             if (present > 0)
             {
                 module.Invoke("DeleteLines", 1, present);
@@ -2960,6 +3213,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return true;
         }
+
         catch (Exception ex)
         {
             Log.Error("write: the module's previous text could not be put back", ex);
@@ -2986,7 +3240,14 @@ internal sealed partial class AddInSession : IDisposable
     /// <paramref name="InPlace"/> - which is what the breakpoint record follows afterwards.
     /// </summary>
     private sealed record LineWindow(
-        int At, int Count, int TotalLines, string Text, int BaselineAt, int Removing, bool InPlace)
+        int At,
+        int Count,
+        int TotalLines,
+        string Text,
+        int BaselineAt,
+        int Removing,
+        bool InPlace
+    )
     {
         public Core.Editor.Breakpoints.WrittenWindow Written => new(BaselineAt, Removing, Count, InPlace);
     }
@@ -3008,12 +3269,14 @@ internal sealed partial class AddInSession : IDisposable
     {
         var lines = text.Split("\r\n", StringSplitOptions.None);
         var before = removed.Split("\r\n", StringSplitOptions.None);
+
         for (var i = 0; i < lines.Length; i++)
         {
             try
             {
                 module.Invoke("ReplaceLine", at + i, lines[i]);
             }
+
             catch
             {
                 for (var back = i - 1; back >= 0 && back < before.Length; back--)
@@ -3022,6 +3285,7 @@ internal sealed partial class AddInSession : IDisposable
                     {
                         module.Invoke("ReplaceLine", at + back, before[back]);
                     }
+
                     catch (Exception putBack)
                     {
                         Log.Error("write: a replaced line could not be put back", putBack);
@@ -3038,47 +3302,86 @@ internal sealed partial class AddInSession : IDisposable
     /// before the stop. Lines may be added or removed below it. Never hand a structural edit to
     /// COM here: the VBE can open a modal reset prompt that this caller cannot answer safely.
     /// </summary>
-    private bool BreakModeLineEdits(string baseline, string text, string component, string? owner,
-        out IReadOnlyList<Core.Editor.LineDiff>? changes)
+    private bool BreakModeLineEdits(
+        string baseline,
+        string text,
+        string component,
+        string? owner,
+        out IReadOnlyList<Core.Editor.LineDiff>? changes
+    )
     {
         changes = null;
+
         if (!string.Equals(owner, _shownProject, StringComparison.OrdinalIgnoreCase)) return false;
 
-        if (_lastStopFollowed is not { } stop
+        if (
+            _lastStopFollowed is not { } stop
             || !string.Equals(owner, stop.ProjectId, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(component, stop.Module, StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(component, stop.Module, StringComparison.OrdinalIgnoreCase)
+        )
         {
             return false;
         }
 
         var stopLine = stop.Line;
 
-        var oldLines = baseline.Replace("\r\n", "\n").Split('\n');
-        var newLines = text.Replace("\r\n", "\n").Split('\n');
+        var oldLines = baseline
+            .Replace("\r\n", "\n")
+            .Split('\n');
+        var newLines = text
+            .Replace("\r\n", "\n")
+            .Split('\n');
         var edits = new List<Core.Editor.LineDiff>();
+
         if (oldLines.Length == newLines.Length)
         {
             for (var i = 0; i < oldLines.Length; i++)
             {
                 if (oldLines[i] == newLines[i]) continue;
+
                 if (i + 1 == stopLine || !BreakStatement(oldLines[i]) || !BreakStatement(newLines[i])) return false;
-                edits.Add(new Core.Editor.LineDiff(Core.Editor.LineChange.Window, i + 1, 1, 1,
-                    newLines[i], oldLines[i], newLines.Length));
+
+                edits.Add(
+                    new Core.Editor.LineDiff(
+                        Core.Editor.LineChange.Window,
+                        i + 1,
+                        1,
+                        1,
+                        newLines[i],
+                        oldLines[i],
+                        newLines.Length
+                    )
+                );
             }
         }
+
         else
         {
             // Shifting the current instruction or its preceding lines would invalidate the
             // stopped frame. A small window below it is safe in the live VBE harness.
             var windows = Core.Editor.LineDiff.Windows(baseline, text, 32, 32);
+
             if (windows is null) return false;
+
             foreach (var window in windows)
             {
-                if (window.At <= stopLine || window.At + window.Removing > oldLines.Length
-                    || window.Removed.Split('\n').Any(line => !BreakStatement(line.TrimEnd('\r'))))
+                if (
+                    window.At <= stopLine
+                    || window.At + window.Removing > oldLines.Length
+                    || window.Removed
+                        .Split('\n')
+                        .Any(line => !BreakStatement(line.TrimEnd('\r')))
+                )
                     return false;
-                if (window.Inserting > 0 && window.Text.Split('\n').Any(line => !BreakStatement(line.TrimEnd('\r'))))
+
+                if (
+                    window.Inserting > 0
+                    && window.Text
+                        .Split('\n')
+                        .Any(line => !BreakStatement(line.TrimEnd('\r')))
+                )
                     return false;
+
                 edits.Add(window);
             }
         }
@@ -3091,19 +3394,33 @@ internal sealed partial class AddInSession : IDisposable
     {
         // A blank or comment is harmless, but declarations and control-flow boundaries can
         // invalidate compiled state even when the edit looks like one physical line.
-        const string structural = @"^(?:#|Attribute\b|Option\b|Public\b|Private\b|Friend\b|Static\b|Dim\b|Const\b|Declare\b|Event\b|ReDim\b|Sub\b|Function\b|Property\b|End\b|Else\b|ElseIf\b|Case\b|If\b|For\b|Do\b|While\b|With\b|Select\b|Next\b|Loop\b|Wend\b|Type\b|Enum\b|Implements\b|On\s+Error\b|Exit\b|GoTo\b|Stop\b|Resume\b)";
+        const string structural =
+            @"^(?:#|Attribute\b|Option\b|Public\b|Private\b|Friend\b|Static\b|Dim\b|Const\b|Declare\b|Event\b|ReDim\b|Sub\b|Function\b|Property\b|End\b|Else\b|ElseIf\b|Case\b|If\b|For\b|Do\b|While\b|With\b|Select\b|Next\b|Loop\b|Wend\b|Type\b|Enum\b|Implements\b|On\s+Error\b|Exit\b|GoTo\b|Stop\b|Resume\b)";
         return !Regex.IsMatch(line.TrimStart(), structural, RegexOptions.IgnoreCase);
     }
 
-    private static bool TryWriteBreakModeLines(DispatchObject module, IReadOnlyList<Core.Editor.LineDiff> changes,
-        out IReadOnlyList<LineWindow>? wrote)
+    private static bool TryWriteBreakModeLines(
+        DispatchObject module,
+        IReadOnlyList<Core.Editor.LineDiff> changes,
+        out IReadOnlyList<LineWindow>? wrote
+    )
     {
         var placed = new List<LineWindow>(changes.Count);
         var shift = 0;
+
         foreach (var change in changes)
         {
-            placed.Add(new LineWindow(change.At + shift, change.Inserting, change.TotalLines, change.Text,
-                change.At, change.Removing, InPlace: change.Removing == 1 && change.Inserting == 1));
+            placed.Add(
+                new LineWindow(
+                    change.At + shift,
+                    change.Inserting,
+                    change.TotalLines,
+                    change.Text,
+                    change.At,
+                    change.Removing,
+                    InPlace: change.Removing == 1 && change.Inserting == 1
+                )
+            );
             shift += change.Inserting - change.Removing;
         }
 
@@ -3111,10 +3428,12 @@ internal sealed partial class AddInSession : IDisposable
         {
             var change = changes[i];
             var deleted = false;
+
             try
             {
                 if (change.Removing == 1 && change.Inserting == 1)
                     module.Invoke("ReplaceLine", change.At, change.Text);
+
                 else
                 {
                     if (change.Removing > 0)
@@ -3126,6 +3445,7 @@ internal sealed partial class AddInSession : IDisposable
                     if (change.Inserting > 0) module.Invoke("InsertLines", change.At, change.Text);
                 }
             }
+
             catch
             {
                 // Roll back this partially applied window (only if DeleteLines succeeded) and any
@@ -3139,20 +3459,28 @@ internal sealed partial class AddInSession : IDisposable
                     for (var j = i + 1; j < changes.Count; j++)
                     {
                         var applied = changes[j];
+
                         if (applied.Removing == 1 && applied.Inserting == 1)
                         {
                             module.Invoke("ReplaceLine", applied.At, applied.Removed);
                         }
+
                         else
                         {
                             if (applied.Inserting > 0)
                                 module.Invoke("DeleteLines", applied.At, applied.Inserting);
+
                             if (applied.Removing > 0)
                                 module.Invoke("InsertLines", applied.At, applied.Removed);
                         }
                     }
                 }
-                catch (Exception restore) { Log.Error("write: break-mode lines could not be restored", restore); }
+
+                catch (Exception restore)
+                {
+                    Log.Error("write: break-mode lines could not be restored", restore);
+                }
+
                 throw;
             }
         }
@@ -3175,10 +3503,18 @@ internal sealed partial class AddInSession : IDisposable
             return 0;
         }
 
-        return text.AsSpan().Count('\n') + 1;
+        return text
+            .AsSpan()
+            .Count('\n')
+            + 1;
     }
 
-    private static bool TryWriteLineDiff(DispatchObject module, string baseline, string text, out IReadOnlyList<LineWindow>? wrote)
+    private static bool TryWriteLineDiff(
+        DispatchObject module,
+        string baseline,
+        string text,
+        out IReadOnlyList<LineWindow>? wrote
+    )
     {
         // The most lines one window may hold before the module is replaced instead. It was 400,
         // on the belief that a replacement is no slower than a large insert; measured on
@@ -3196,6 +3532,7 @@ internal sealed partial class AddInSession : IDisposable
         wrote = null;
 
         var windows = Core.Editor.LineDiff.Windows(baseline, text, LargestDiffLines, MostDiffWindows);
+
         if (windows is null)
         {
             return false;
@@ -3224,10 +3561,15 @@ internal sealed partial class AddInSession : IDisposable
         // every address true until it is used. A failure after another window has already gone
         // in leaves the module between two texts, and the one honest recovery is the baseline
         // put back whole.
-        for (var w = windows.Count - 1; w >= 0; w--)
+        for (
+            var w = windows.Count - 1;
+            w >= 0;
+            w--
+        )
         {
             var diff = windows[w];
             var removing = diff.Removing;
+
             if (diff.At - 1 + removing > present)
             {
                 removing = Math.Max(0, present - (diff.At - 1));
@@ -3237,8 +3579,10 @@ internal sealed partial class AddInSession : IDisposable
             // produces: those lines still exist afterwards, and the breakpoint record puts their
             // breakpoints back once the write is done, where a deleted line's are gone for good.
             // Clamped windows and large ones take the two calls below as before.
-            var inPlace = removing == diff.Removing && removing == diff.Inserting
-                && removing > 0 && removing <= InPlaceMostLines;
+            var inPlace = removing == diff.Removing
+                && removing == diff.Inserting
+                && removing > 0
+                && removing <= InPlaceMostLines;
             inPlaceWindows[w] = inPlace;
 
             try
@@ -3263,6 +3607,7 @@ internal sealed partial class AddInSession : IDisposable
                     {
                         module.Invoke("InsertLines", diff.At, diff.Text);
                     }
+
                     catch
                     {
                         // The lines just removed, back where they were. They are at most
@@ -3274,6 +3619,7 @@ internal sealed partial class AddInSession : IDisposable
                             {
                                 module.Invoke("InsertLines", diff.At, diff.Removed);
                             }
+
                             catch (Exception putBack)
                             {
                                 Log.Error("write: a removed window could not be put back", putBack);
@@ -3284,11 +3630,14 @@ internal sealed partial class AddInSession : IDisposable
                     }
                 }
             }
+
             catch when (w < windows.Count - 1)
             {
                 if (!PutModuleBack(module, baseline))
                 {
-                    Log.Error($"write: the module is left between two texts: {windows.Count - 1 - w} of {windows.Count} windows went in");
+                    Log.Error(
+                        $"write: the module is left between two texts: {windows.Count - 1 - w} of {windows.Count} windows went in"
+                    );
                 }
 
                 throw;
@@ -3303,10 +3652,12 @@ internal sealed partial class AddInSession : IDisposable
         // editor, and none of it was asked for.
         var expected = windows[0].TotalLines;
         var holding = module.GetInt32("CountOfLines");
+
         if (holding > expected)
         {
             var extra = holding - expected;
             var trailing = module.GetStringIndexed("Lines", expected + 1, extra);
+
             if (trailing is not null && string.IsNullOrWhiteSpace(trailing))
             {
                 module.Invoke("DeleteLines", expected + 1, extra);
@@ -3317,11 +3668,21 @@ internal sealed partial class AddInSession : IDisposable
         // they inserted less what they removed.
         var placed = new List<LineWindow>(windows.Count);
         var shift = 0;
+
         for (var w = 0; w < windows.Count; w++)
         {
             var diff = windows[w];
-            placed.Add(new LineWindow(diff.At + shift, diff.Inserting, diff.TotalLines, diff.Text,
-                diff.At, diff.Removing, inPlaceWindows[w]));
+            placed.Add(
+                new LineWindow(
+                    diff.At + shift,
+                    diff.Inserting,
+                    diff.TotalLines,
+                    diff.Text,
+                    diff.At,
+                    diff.Removing,
+                    inPlaceWindows[w]
+                )
+            );
             shift += diff.Inserting - diff.Removing;
         }
 
@@ -3353,10 +3714,13 @@ internal sealed partial class AddInSession : IDisposable
                     continue;
                 }
 
-                if (!string.Equals(
-                    module.GetStringIndexed("Lines", window.At, window.Count),
-                    window.Text,
-                    StringComparison.Ordinal))
+                if (
+                    !string.Equals(
+                        module.GetStringIndexed("Lines", window.At, window.Count),
+                        window.Text,
+                        StringComparison.Ordinal
+                    )
+                )
                 {
                     return false;
                 }
@@ -3364,6 +3728,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return true;
         }
+
         catch (Exception ex)
         {
             // A module that will not answer about its own lines is one to read whole.
@@ -3388,7 +3753,7 @@ internal sealed partial class AddInSession : IDisposable
     /// against the other: the dot drew on the wrong module and a run that should have stopped did
     /// not. Fifth defect of that shape in this codebase (2026-08-07), and the last of the ones
     /// that were known.
-    private readonly Dictionary<string, BreakpointRecord> _breakpoints = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, BreakpointRecord> _breakpoints = [with(StringComparer.Ordinal)];
 
     /// <summary>
     /// One module's breakpoints, with the names AS SPELLED beside them.
@@ -3449,11 +3814,13 @@ internal sealed partial class AddInSession : IDisposable
 
     private static bool SameStop(
         (string? ProjectId, string Module, int Line)? a,
-        (string? ProjectId, string Module, int Line)? b) =>
-        a is { } left && b is { } right
-        && left.Line == right.Line
-        && string.Equals(left.ProjectId, right.ProjectId, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(left.Module, right.Module, StringComparison.OrdinalIgnoreCase);
+        (string? ProjectId, string Module, int Line)? b
+    ) =>
+        a is { } left
+            && b is { } right
+            && left.Line == right.Line
+            && string.Equals(left.ProjectId, right.ProjectId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(left.Module, right.Module, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Project modes, as the editor numbers them.</summary>
     private const int RunMode = 0;
@@ -3482,16 +3849,19 @@ internal sealed partial class AddInSession : IDisposable
             for (var i = 1; i <= count; i++)
             {
                 using var project = projects!.GetItem(i);
+
                 if (project is null)
                 {
                     continue;
                 }
 
                 int mode;
+
                 try
                 {
                     mode = project.GetInt32("Mode");
                 }
+
                 catch (Exception)
                 {
                     // A project that will not say is not one to reach into.
@@ -3515,20 +3885,22 @@ internal sealed partial class AddInSession : IDisposable
                     // Reading CodePane opens one where none was open, which is what makes this
                     // work at all on a project whose windows the developer never touched.
                     using var pane = module?.GetObject("CodePane");
+
                     if (pane is null)
                     {
                         continue;
                     }
 
                     pane.Invoke("Show");
+
                     try
                     {
                         _editor.SetObject("ActiveCodePane", pane);
                     }
+
                     catch (Exception ex)
                     {
-                        Log.Info($"stopped project: {name} would not take the active pane "
-                            + $"({ex.GetType().Name})");
+                        Log.Info($"stopped project: {name} would not take the active pane " + $"({ex.GetType().Name})");
                     }
 
                     return name;
@@ -3538,6 +3910,7 @@ internal sealed partial class AddInSession : IDisposable
                 return null;
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"stopped project: the projects would not be walked ({ex.GetType().Name})");
@@ -3559,6 +3932,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var pane = _editor.GetObject("ActiveCodePane");
+
             if (pane is null)
             {
                 return null;
@@ -3567,6 +3941,7 @@ internal sealed partial class AddInSession : IDisposable
             Span<int> selection = stackalloc int[4];
             pane.InvokeInt32s("GetSelection", selection);
             var line = selection[0];
+
             if (line < 1)
             {
                 return null;
@@ -3580,6 +3955,7 @@ internal sealed partial class AddInSession : IDisposable
             var found = module?.CallToString("ProcOfLine", line, 0);
             return string.IsNullOrWhiteSpace(found) ? null : found;
         }
+
         catch (Exception)
         {
             // The declarations section answers by raising. So does a pane mid-teardown, and both
@@ -3596,6 +3972,7 @@ internal sealed partial class AddInSession : IDisposable
             using var project = _editor.GetObject("ActiveVBProject");
             return project?.GetInt32("Mode") ?? DesignMode;
         }
+
         catch
         {
             return DesignMode;
@@ -3611,9 +3988,11 @@ internal sealed partial class AddInSession : IDisposable
     {
         var pid = (uint)Environment.ProcessId;
         nint frame = 0;
+
         while ((frame = Win32.FindWindowEx(0, frame, "ThunderDFrame", null)) != 0)
         {
             Win32.GetWindowThreadProcessId(frame, out var owner);
+
             if (owner == pid)
             {
                 return frame;
@@ -3649,17 +4028,39 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private string[] SurfaceLines() =>
         _editorSurface?.Text is { } text
-            ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+            ? text
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Split('\n')
             : [];
 
-    private void OnSearchRequested(int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, string scope)
+    private void OnSearchRequested(
+        int id,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly,
+        string scope
+    )
     {
         _editorSurface?.FlushEdits();
 
         var projectId = ResolveSearchProjectId(scope);
         var module = scope is "module" ? _editorSurface?.Module : null;
 
-        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase: false, scope, projectId, module, replacement: null);
+        _ = RunSearchAsync(
+            id,
+            query,
+            matchCase,
+            wholeWord,
+            regex,
+            codeOnly,
+            preserveCase: false,
+            scope,
+            projectId,
+            module,
+            replacement: null
+        );
     }
 
     /// <summary>
@@ -3671,67 +4072,137 @@ internal sealed partial class AddInSession : IDisposable
     /// surface.
     /// </summary>
     private void OnReplaceAllRequested(
-        int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, bool preserveCase, string scope, string replacement)
+        int id,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly,
+        bool preserveCase,
+        string scope,
+        string replacement
+    )
     {
         _editorSurface?.FlushEdits();
 
         var projectId = ResolveSearchProjectId(scope);
         var module = scope is "module" ? _editorSurface?.Module : null;
 
-        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, projectId, module, replacement);
+        _ = RunSearchAsync(
+            id,
+            query,
+            matchCase,
+            wholeWord,
+            regex,
+            codeOnly,
+            preserveCase,
+            scope,
+            projectId,
+            module,
+            replacement
+        );
     }
 
     private async Task RunSearchAsync(
-        int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, bool preserveCase, string scope,
-        string? projectId, string? module, string? replacement)
+        int id,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly,
+        bool preserveCase,
+        string scope,
+        string? projectId,
+        string? module,
+        string? replacement
+    )
     {
         try
         {
             var result = _analysis is null
                 ? null
-                : await _analysis.SearchAsync(
-                        scope, projectId, module, query, matchCase, wholeWord, regex, codeOnly, preserveCase, replacement, CancellationToken.None)
+                : await _analysis
+                    .SearchAsync(
+                        scope,
+                        projectId,
+                        module,
+                        query,
+                        matchCase,
+                        wholeWord,
+                        regex,
+                        codeOnly,
+                        preserveCase,
+                        replacement,
+                        CancellationToken.None
+                    )
                     .ConfigureAwait(false);
 
             // Back to the host thread: replacement drives the object model, and even a plain
             // answer touches the surface. If the engine was unavailable, unseeded, or skipped an
             // ignored project, fall back to searching live VBE modules directly (#495).
-            _editorSurface?.RunOnHostThread(() =>
-            {
-                if (result is null && replacement is null)
+            _editorSurface?.RunOnHostThread(
+                () =>
                 {
-                    result = SearchVbeFallback(scope, projectId, module, query, matchCase, wholeWord, regex, codeOnly);
-                }
-
-                var matches = result?.Matches ?? [];
-                var replaced = 0;
-
-                if (replacement is not null && matches.Length > 0)
-                {
-                    replaced = ReplaceMatches(matches);
-                    if (replaced > 0)
+                    if (result is null && replacement is null)
                     {
-                        _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
+                        result = SearchVbeFallback(
+                            scope,
+                            projectId,
+                            module,
+                            query,
+                            matchCase,
+                            wholeWord,
+                            regex,
+                            codeOnly
+                        );
                     }
+
+                    var matches = result?.Matches ?? [];
+                    var replaced = 0;
+
+                    if (replacement is not null && matches.Length > 0)
+                    {
+                        replaced = ReplaceMatches(matches);
+
+                        if (replaced > 0)
+                        {
+                            _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
+                        }
+                    }
+
+                    // A replace answers with its count and an empty list rather than the matches
+                    // it just destroyed: re-listing the old previews read as "still matching".
+                    _editorSurface?.ShowSearchResults(
+                        id,
+                        replacement is not null
+                            ? []
+                            :
+                            [
+                                .. matches.Select(
+                                    m => new SurfaceSearchMatch(
+                                        DisplayFromProjectId(m.ProjectId),
+                                        m.Module,
+                                        m.Line,
+                                        m.Column,
+                                        m.Length,
+                                        m.Preview
+                                    )
+                                )
+                            ],
+                        result?.Truncated ?? false,
+                        replaced,
+                        result?.Invalid ?? false
+                    );
+
+                    Log.Info(
+                        $"search: '{query}'{(regex ? " (pattern)" : string.Empty)} in {scope} -> "
+                            + (result?.Invalid == true ? "not a pattern" : $"{matches.Length} match(es)")
+                            + (replacement is null ? string.Empty : $", {replaced} replaced")
+                    );
                 }
-
-                // A replace answers with its count and an empty list rather than the matches
-                // it just destroyed: re-listing the old previews read as "still matching".
-                _editorSurface?.ShowSearchResults(
-                    id,
-                    replacement is not null
-                        ? []
-                        : [.. matches.Select(m => new SurfaceSearchMatch(
-                            DisplayFromProjectId(m.ProjectId), m.Module, m.Line, m.Column, m.Length, m.Preview))],
-                    result?.Truncated ?? false,
-                    replaced,
-                    result?.Invalid ?? false);
-
-                Log.Info($"search: '{query}'{(regex ? " (pattern)" : string.Empty)} in {scope} -> "
-                         + (result?.Invalid == true ? "not a pattern" : $"{matches.Length} match(es)")
-                         + (replacement is null ? string.Empty : $", {replaced} replaced"));
-            });
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error($"search: '{query}' failed", ex);
@@ -3751,7 +4222,8 @@ internal sealed partial class AddInSession : IDisposable
         bool matchCase,
         bool wholeWord,
         bool regex,
-        bool codeOnly)
+        bool codeOnly
+    )
     {
         if (string.IsNullOrEmpty(query))
         {
@@ -3772,22 +4244,29 @@ internal sealed partial class AddInSession : IDisposable
         const int MaxFallbackMs = 1500;
         var budget = System.Diagnostics.Stopwatch.StartNew();
         System.Text.RegularExpressions.Regex? pattern = null;
+
         if (regex || wholeWord)
         {
             var rawPattern = regex ? query : System.Text.RegularExpressions.Regex.Escape(query);
+
             if (wholeWord)
             {
                 var startBoundary = regex || (query.Length > 0 && (char.IsLetterOrDigit(query[0]) || query[0] == '_'));
                 var endBoundary = regex || (query.Length > 0 && (char.IsLetterOrDigit(query[^1]) || query[^1] == '_'));
-                rawPattern = $"{(startBoundary ? @"\b" : string.Empty)}(?:{rawPattern}){(endBoundary ? @"\b" : string.Empty)}";
+                rawPattern =
+                    $"{(startBoundary ? @"\b" : string.Empty)}(?:{rawPattern}){(endBoundary ? @"\b" : string.Empty)}";
             }
 
             var options = System.Text.RegularExpressions.RegexOptions.CultureInvariant
-                | (matchCase ? System.Text.RegularExpressions.RegexOptions.None : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                | (matchCase
+                    ? System.Text.RegularExpressions.RegexOptions.None
+                    : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
             try
             {
                 pattern = new System.Text.RegularExpressions.Regex(rawPattern, options, TimeSpan.FromMilliseconds(50));
             }
+
             catch (ArgumentException)
             {
                 return new([], Truncated: false, Invalid: true);
@@ -3802,18 +4281,24 @@ internal sealed partial class AddInSession : IDisposable
         {
             using var projects = _editor.GetObject("VBProjects");
             var projectCount = projects?.GetInt32("Count") ?? 0;
+
             for (var p = 1; p <= projectCount && !truncated; p++)
             {
                 using var proj = projects!.GetItem(p);
+
                 if (proj is null || proj.GetInt32("Protection") == 1)
                 {
                     continue;
                 }
 
                 var currentProjectId = ProjectReader.Identity(proj).Id;
-                if (scope is "project" or "module"
-                    && !string.IsNullOrEmpty(projectId)
-                    && !string.Equals(currentProjectId, projectId, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    scope is "project"
+                        or "module"
+                        && !string.IsNullOrEmpty(projectId)
+                        && !string.Equals(currentProjectId, projectId, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     continue;
                 }
@@ -3825,15 +4310,14 @@ internal sealed partial class AddInSession : IDisposable
                         return;
                     }
 
-                    if (scope == "module"
-                        && !string.IsNullOrEmpty(moduleFilter)
-                        && !string.Equals(compName, moduleFilter, StringComparison.OrdinalIgnoreCase))
+                    if (scope == "module" && !string.IsNullOrEmpty(moduleFilter) && !string.Equals(compName, moduleFilter, StringComparison.OrdinalIgnoreCase))
                     {
                         return;
                     }
 
                     using var codeModule = comp.GetObject("CodeModule");
                     var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+
                     if (lineCount <= 0)
                     {
                         return;
@@ -3841,6 +4325,7 @@ internal sealed partial class AddInSession : IDisposable
 
                     var source = codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty;
                     var lines = source.Split('\n');
+
                     for (var lineIdx = 0; lineIdx < lines.Length && !truncated; lineIdx++)
                     {
                         if (budget.ElapsedMilliseconds >= MaxFallbackMs)
@@ -3851,6 +4336,7 @@ internal sealed partial class AddInSession : IDisposable
 
                         var rawLine = lines[lineIdx].TrimEnd('\r');
                         var searchable = codeOnly ? StripStringsAndCommentsForSearch(rawLine) : rawLine;
+
                         if (pattern is not null)
                         {
                             try
@@ -3868,30 +4354,25 @@ internal sealed partial class AddInSession : IDisposable
                                         break;
                                     }
 
-                                    matches.Add(new EngineSearchMatch(
-                                        currentProjectId,
-                                        compName,
-                                        lineIdx + 1,
-                                        m.Index + 1,
-                                        m.Length,
-                                        rawLine,
-                                        0,
-                                        0,
-                                        null));
+                                    matches.Add(new EngineSearchMatch(currentProjectId, compName, lineIdx + 1, m.Index + 1, m.Length, rawLine, 0, 0, null));
                                 }
                             }
+
                             catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
                             {
                                 truncated = true;
                                 break;
                             }
                         }
+
                         else
                         {
                             var start = 0;
+
                             while (start < searchable.Length)
                             {
                                 var found = searchable.IndexOf(query, start, comparison);
+
                                 if (found < 0)
                                 {
                                     break;
@@ -3903,16 +4384,7 @@ internal sealed partial class AddInSession : IDisposable
                                     break;
                                 }
 
-                                matches.Add(new EngineSearchMatch(
-                                    currentProjectId,
-                                    compName,
-                                    lineIdx + 1,
-                                    found + 1,
-                                    query.Length,
-                                    rawLine,
-                                    0,
-                                    0,
-                                    null));
+                                matches.Add(new EngineSearchMatch(currentProjectId, compName, lineIdx + 1, found + 1, query.Length, rawLine, 0, 0, null));
                                 start = found + Math.Max(1, query.Length);
                             }
                         }
@@ -3920,6 +4392,7 @@ internal sealed partial class AddInSession : IDisposable
                 });
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"search: VBE fallback failed ({ex.GetType().Name}: {ex.Message})");
@@ -3933,55 +4406,68 @@ internal sealed partial class AddInSession : IDisposable
         var chars = line.ToCharArray();
         var inString = false;
         var atStatementStart = true;
+
         for (var i = 0; i < chars.Length; i++)
         {
             var ch = chars[i];
+
             if (inString)
             {
                 chars[i] = '\0';
+
                 if (ch == '"')
                 {
                     if (i + 1 < chars.Length && chars[i + 1] == '"')
                     {
                         chars[++i] = '\0';
                     }
+
                     else
                     {
                         inString = false;
                     }
                 }
             }
+
             else if (ch == '"')
             {
                 inString = true;
                 atStatementStart = false;
                 chars[i] = '\0';
             }
+
             else if (ch == '\'')
             {
                 for (var j = i; j < chars.Length; j++)
                 {
                     chars[j] = '\0';
                 }
+
                 break;
             }
-            else if (atStatementStart
+
+            else if (
+                atStatementStart
                 && i + 3 <= chars.Length
                 && (chars[i] == 'R' || chars[i] == 'r')
                 && (chars[i + 1] == 'E' || chars[i + 1] == 'e')
                 && (chars[i + 2] == 'M' || chars[i + 2] == 'm')
-                && (i + 3 == chars.Length || char.IsWhiteSpace(chars[i + 3])))
+                && (i + 3 == chars.Length || char.IsWhiteSpace(chars[i + 3]))
+            )
             {
                 for (var j = i; j < chars.Length; j++)
                 {
                     chars[j] = '\0';
                 }
+
                 break;
             }
+
             else if (ch == ':')
             {
                 atStatementStart = true;
             }
+
             else if (!char.IsWhiteSpace(ch))
             {
                 atStatementStart = false;
@@ -4006,43 +4492,62 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface?.FlushEdits();
 
         var mode = ProjectModeNow();
+
         if (mode != DesignMode && mode != BreakMode)
         {
             Log.Warn("search: replace refused while code is running");
-            _editorSurface?.Notify("Replace cannot write while code is running. Break or Reset the run, then try again.");
+            _editorSurface?.Notify(
+                "Replace cannot write while code is running. Break or Reset the run, then try again."
+            );
             return 0;
         }
 
-        var planned = new List<(string? ProjectId, string? ResolvedOwner, string Module, string Before, string After, int Count)>();
+        var planned =
+            new List<(
+                string? ProjectId,
+                string? ResolvedOwner,
+                string Module,
+                string Before,
+                string After,
+                int Count
+            )>();
+
         foreach (var group in matches.GroupBy(m => (m.ProjectId, m.Module)))
         {
             try
             {
                 using var component = FindComponent(group.Key.Module, group.Key.ProjectId, out var foundOwner);
+
                 if (component is null || ProjectReader.ReadSource(component) is not { } beforeSource)
                 {
                     continue;
                 }
 
                 var inModule = ApplySearchMatchesInMemory(beforeSource, group, out var adopted);
+
                 if (inModule == 0)
                 {
                     continue;
                 }
 
                 var resolvedOwner = foundOwner ?? group.Key.ProjectId;
-                if (mode == BreakMode
-                    && !BreakModeLineEdits(beforeSource, adopted, group.Key.Module, resolvedOwner, out _))
+
+                if (
+                    mode == BreakMode
+                    && !BreakModeLineEdits(beforeSource, adopted, group.Key.Module, resolvedOwner, out _)
+                )
                 {
                     Log.Warn($"search: replace refused in break mode ({group.Key.Module} edit may reset the debugger)");
                     _editorSurface?.Notify(
                         $"Replace was not applied while stopped: editing '{group.Key.Module}' would reset the debugger. "
-                        + "Reset the run and replace again.");
+                            + "Reset the run and replace again."
+                    );
                     return 0;
                 }
 
                 planned.Add((group.Key.ProjectId, resolvedOwner, group.Key.Module, beforeSource, adopted, inModule));
             }
+
             catch (Exception ex)
             {
                 Log.Info($"search: could not prepare replacement in {group.Key.Module} ({ex.GetType().Name})");
@@ -4050,17 +4555,21 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var replaced = 0;
+
         foreach (var (projectId, resolvedOwner, moduleName, _, adopted, inModule) in planned)
         {
             try
             {
-                if (WriteModule(
+                if (
+                    WriteModule(
                         moduleName,
                         adopted,
                         resolvedOwner ?? projectId,
                         hostRewrite: true,
                         clearUnwritten: true,
-                        deferBatchRefresh: true) is { } refused)
+                        deferBatchRefresh: true
+                    ) is { } refused
+                )
                 {
                     Log.Warn($"search: replace in {moduleName} refused ({refused})");
                     _editorSurface?.Notify(refused);
@@ -4069,6 +4578,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 replaced += inModule;
             }
+
             catch (Exception ex)
             {
                 Log.Info($"search: could not replace in {moduleName} ({ex.GetType().Name})");
@@ -4086,9 +4596,11 @@ internal sealed partial class AddInSession : IDisposable
     private static int ApplySearchMatchesInMemory(
         string beforeSource,
         IEnumerable<EngineSearchMatch> matches,
-        out string rewrittenSource)
+        out string rewrittenSource
+    )
     {
         rewrittenSource = beforeSource;
+
         if (beforeSource.Length == 0)
         {
             return 0;
@@ -4098,21 +4610,27 @@ internal sealed partial class AddInSession : IDisposable
             beforeSource
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Replace('\r', '\n')
-                .Split('\n'));
+                .Split('\n')
+        );
 
         var replaced = 0;
-        foreach (var match in matches.OrderByDescending(m => m.Line).ThenByDescending(m => m.Column))
+
+        foreach (var match in matches
+            .OrderByDescending(m => m.Line)
+            .ThenByDescending(m => m.Column))
         {
             var endLine = match.EndLine > 0 ? match.EndLine : match.Line;
             var endColumn = match.EndLine > 0 ? match.EndColumn : match.Column + match.Length;
             var matched = match.Matched;
             var replacement = match.Replacement;
 
-            if (matched is null
+            if (
+                matched is null
                 || replacement is null
                 || match.Line < 1
                 || endLine < match.Line
-                || endLine > lines.Count)
+                || endLine > lines.Count
+            )
             {
                 continue;
             }
@@ -4120,32 +4638,33 @@ internal sealed partial class AddInSession : IDisposable
             var count = endLine - match.Line + 1;
             var first = lines[match.Line - 1];
             var last = lines[endLine - 1];
-            if (match.Column < 1
-                || match.Column - 1 > first.Length
-                || endColumn < 1
-                || endColumn - 1 > last.Length)
+
+            if (match.Column < 1 || match.Column - 1 > first.Length || endColumn < 1 || endColumn - 1 > last.Length)
             {
                 continue;
             }
 
             var head = first[..(match.Column - 1)];
             var tail = last[(endColumn - 1)..];
-            var whole = count == 1
-                ? first
-                : string.Join('\n', lines.GetRange(match.Line - 1, count));
+            var whole = count == 1 ? first : string.Join('\n', lines.GetRange(match.Line - 1, count));
             var standing = whole[head.Length..(whole.Length - tail.Length)];
+
             if (!string.Equals(standing, matched, StringComparison.Ordinal))
             {
                 continue;
             }
 
             var rewritten = head
-                + replacement.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
+                + replacement
+                    .Replace("\r\n", "\n", StringComparison.Ordinal)
+                    .Replace('\r', '\n')
                 + tail;
+
             if (count == 1 && !rewritten.Contains('\n', StringComparison.Ordinal))
             {
                 lines[match.Line - 1] = rewritten;
             }
+
             else
             {
                 lines.RemoveRange(match.Line - 1, count);
@@ -4176,8 +4695,12 @@ internal sealed partial class AddInSession : IDisposable
     /// breakpoint it did not have, which SET one that nothing drew.
     /// </summary>
     private void ReconcileBreakpointsAfterWrite(
-        string component, string? projectDisplay, string? projectId,
-        List<Core.Editor.Breakpoints.WrittenWindow> windows, string text)
+        string component,
+        string? projectDisplay,
+        string? projectId,
+        List<Core.Editor.Breakpoints.WrittenWindow> windows,
+        string text
+    )
     {
         if (windows.Count == 0)
         {
@@ -4185,12 +4708,15 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var key = WrittenKey(component, projectDisplay);
+
         if (!_breakpoints.TryGetValue(key, out var record) || record.Lines.Count == 0)
         {
             return;
         }
 
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var lines = text
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
         var ownerProject = projectId ?? ProjectIdFromDisplay(projectDisplay) ?? _shownProject;
         var shown = !_deferBreakpointRestoresDuringFlush
             && string.Equals(component, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
@@ -4199,18 +4725,24 @@ internal sealed partial class AddInSession : IDisposable
         // Lines still waiting in the pending or deferred restore queues have NOT been armed in the
         // VBE yet, so LeftByEditor must not treat them as held by the editor.
         var unarmed = new HashSet<int>();
+
         foreach (var entry in _pendingBreakpointRestores)
         {
-            if (string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 unarmed.Add(entry.Line);
             }
         }
+
         foreach (var entry in _deferredBreakpointRestores)
         {
-            if (string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 unarmed.Add(entry.Line);
             }
@@ -4229,25 +4761,35 @@ internal sealed partial class AddInSession : IDisposable
         // Drop stale queued restores for this module before scheduling the fresh set.
         if (_pendingBreakpointRestores.Count > 0)
         {
-            var keep = _pendingBreakpointRestores.Where(entry =>
-                !(string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase))).ToList();
+            var keep = _pendingBreakpointRestores
+                .Where(
+                    entry =>
+                        !(string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase))
+                )
+                .ToList();
             _pendingBreakpointRestores.Clear();
+
             foreach (var entry in keep)
             {
                 _pendingBreakpointRestores.Enqueue(entry);
             }
         }
 
-        _deferredBreakpointRestores.RemoveAll(entry =>
-            string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase));
+        _deferredBreakpointRestores.RemoveAll(
+            entry => string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase)
+        );
 
         // ToggleBreakpoint is posted asynchronously by the VBE, so restoring multiple breakpoints
         // synchronously in one loop overwrites the pane selection before the first toggle lands.
         // Restore the first immediately when no toggle is already in flight on this tick, and queue
         // any remaining lines one per poll tick, restoring the saved selection only once the queue drains.
-        var missing = wanted.Where(line => !held.Contains(line)).OrderBy(line => line).ToList();
+        var missing = wanted
+            .Where(line => !held.Contains(line))
+            .OrderBy(line => line)
+            .ToList();
+
         if (!shown)
         {
             foreach (var line in missing)
@@ -4255,9 +4797,11 @@ internal sealed partial class AddInSession : IDisposable
                 _deferredBreakpointRestores.Add((component, ownerProject, line));
             }
         }
+
         else if (missing.Count > 0)
         {
             var startIndex = 0;
+
             if (!_breakpointTogglePostedThisTick && _pendingBreakpointRestores.Count == 0)
             {
                 if (!RestoreBreakpoint(component, missing[0]))
@@ -4273,7 +4817,10 @@ internal sealed partial class AddInSession : IDisposable
                 _pendingBreakpointRestores.Enqueue((component, _shownProject, missing[index]));
             }
 
-            if (_pendingBreakpointRestores.Count > 0 || _selectionToPutBack is not null || _breakpointTogglePostedThisTick)
+            if (
+                _pendingBreakpointRestores.Count > 0
+                || _selectionToPutBack is not null || _breakpointTogglePostedThisTick
+            )
             {
                 UpdatePolling();
             }
@@ -4284,7 +4831,9 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        Log.Info($"breakpoint: {component} written, [{string.Join(",", record.Lines)}] -> [{string.Join(",", wanted)}]");
+        Log.Info(
+            $"breakpoint: {component} written, [{string.Join(",", record.Lines)}] -> [{string.Join(",", wanted)}]"
+        );
         _breakpoints[key] = record with { Lines = wanted };
 
         if (shown)
@@ -4310,7 +4859,6 @@ internal sealed partial class AddInSession : IDisposable
     /// breakpoint restore on the same tick, preventing two async toggles from landing on one line.
     /// </summary>
     private readonly Queue<(string Component, string? ProjectId, int Line)> _pendingUserBreakpointToggles = new();
-
     private bool _deferBreakpointRestoresDuringFlush;
     private bool _breakpointTogglePostedThisTick;
     private (int Command, bool SkipDesignerApply)? _deferredDebugCommand;
@@ -4331,10 +4879,13 @@ internal sealed partial class AddInSession : IDisposable
 
             if (!stillShown)
             {
-                if (!_deferredBreakpointRestores.Any(entry =>
-                    string.Equals(entry.Component, next.Component, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.ProjectId, next.ProjectId, StringComparison.OrdinalIgnoreCase)
-                    && entry.Line == next.Line))
+                if (
+                    !_deferredBreakpointRestores.Any(
+                        entry => string.Equals(entry.Component, next.Component, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(entry.ProjectId, next.ProjectId, StringComparison.OrdinalIgnoreCase)
+                            && entry.Line == next.Line
+                    )
+                )
                 {
                     _deferredBreakpointRestores.Add(next);
                 }
@@ -4346,6 +4897,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 var display = DisplayFromProjectId(next.ProjectId);
                 var key = WrittenKey(next.Component, display);
+
                 if (_breakpoints.TryGetValue(key, out var rec) && rec.Lines.Contains(next.Line))
                 {
                     var updated = new SortedSet<int>(rec.Lines);
@@ -4357,10 +4909,11 @@ internal sealed partial class AddInSession : IDisposable
                 continue;
             }
 
-            if (_pendingBreakpointRestores.Count == 0
+            if (
+                _pendingBreakpointRestores.Count == 0
                 && _pendingUserBreakpointToggles.Count == 0
-                && _selectionToPutBack is null
-                && !_breakpointTogglePostedThisTick)
+                && _selectionToPutBack is null && !_breakpointTogglePostedThisTick
+            )
             {
                 UpdatePolling();
             }
@@ -4373,6 +4926,7 @@ internal sealed partial class AddInSession : IDisposable
             var toggle = _pendingUserBreakpointToggles.Dequeue();
             var stillShown = string.Equals(_editorSurface?.Module, toggle.Component, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(_shownProject, toggle.ProjectId, StringComparison.OrdinalIgnoreCase);
+
             if (!stillShown)
             {
                 continue;
@@ -4392,13 +4946,15 @@ internal sealed partial class AddInSession : IDisposable
                     activeModule,
                     _shownProject,
                     _editorSurface.CaretLine,
-                    _editorSurface.CaretColumn);
+                    _editorSurface.CaretColumn
+                );
             }
 
             while (_deferredBreakpointRestores.Count > 0)
             {
                 var next = _deferredBreakpointRestores[0];
                 var display = DisplayFromProjectId(next.ProjectId);
+
                 if (ShowModule(next.Component, display) is null && _pendingBreakpointRestores.Count > 0)
                 {
                     UpdatePolling();
@@ -4406,9 +4962,10 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 // Module is no longer open or had no pane to restore into; drop its stale deferred entries.
-                _deferredBreakpointRestores.RemoveAll(entry =>
-                    string.Equals(entry.Component, next.Component, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.ProjectId, next.ProjectId, StringComparison.OrdinalIgnoreCase));
+                _deferredBreakpointRestores.RemoveAll(
+                    entry => string.Equals(entry.Component, next.Component, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.ProjectId, next.ProjectId, StringComparison.OrdinalIgnoreCase)
+                );
             }
         }
 
@@ -4432,6 +4989,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var pane = FindCodePane(component, _shownProject);
+
             if (pane is null)
             {
                 return false;
@@ -4441,6 +4999,7 @@ internal sealed partial class AddInSession : IDisposable
             // before every command, so where the toggle leaves it does not matter.
             Span<int> was = stackalloc int[4];
             pane.InvokeInt32s("GetSelection", was);
+
             if (_inBreak && was[0] >= 1 && _selectionToPutBack is null)
             {
                 _selectionToPutBack = (component, was[0], was[1], was[2], was[3]);
@@ -4448,14 +5007,18 @@ internal sealed partial class AddInSession : IDisposable
 
             pane.Invoke("SetSelection", line, 1, line, 1);
             var ran = VbeCommands.Execute(_editor, VbeCommands.Command.ToggleBreakpoint).Ran;
+
             if (ran)
             {
                 _breakpointTogglePostedThisTick = true;
             }
 
-            Log.Info($"breakpoint: {component}({line}) put back after the write{(ran ? string.Empty : " - the editor refused")}");
+            Log.Info(
+                $"breakpoint: {component}({line}) put back after the write{(ran ? string.Empty : " - the editor refused")}"
+            );
             return ran;
         }
+
         catch (Exception ex)
         {
             Log.Error($"breakpoint: {component}({line}) could not be put back after the write", ex);
@@ -4473,11 +5036,13 @@ internal sealed partial class AddInSession : IDisposable
 
         _selectionToPutBack = null;
         UpdatePolling();
+
         try
         {
             using var pane = FindCodePane(moved.Component, _shownProject);
             pane?.Invoke("SetSelection", moved.StartLine, moved.StartColumn, moved.EndLine, moved.EndColumn);
         }
+
         catch (Exception)
         {
             // The selection was on a line the write took away; the toggle's line stands.
@@ -4488,7 +5053,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         Applied,
         Queued,
-        Rejected,
+        Rejected
     }
 
     /// <summary>Toggles a breakpoint on a line of the module currently shown.</summary>
@@ -4497,6 +5062,7 @@ internal sealed partial class AddInSession : IDisposable
     private BreakpointToggleOutcome ToggleBreakpointOutcome(int line)
     {
         var module = _editorSurface?.Module;
+
         if (module is null || line < 1)
         {
             return BreakpointToggleOutcome.Rejected;
@@ -4541,30 +5107,41 @@ internal sealed partial class AddInSession : IDisposable
             return BreakpointToggleOutcome.Rejected;
         }
 
-        if (clearing && (_pendingBreakpointRestores.Any(entry =>
-            string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
-            && entry.Line == line)
-            || _deferredBreakpointRestores.Any(entry =>
-            string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
-            && entry.Line == line)))
+        if (
+            clearing
+            && (_pendingBreakpointRestores.Any(
+                entry => string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                    && entry.Line == line
+            )
+                || _deferredBreakpointRestores.Any(
+                    entry => string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                        && entry.Line == line
+                ))
+        )
         {
             // The native breakpoint was not re-armed yet; cancelling the queued restore clears it cleanly.
-            var remaining = _pendingBreakpointRestores.Where(entry =>
-                !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
-                    && entry.Line == line)).ToList();
+            var remaining = _pendingBreakpointRestores
+                .Where(
+                    entry =>
+                        !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                            && entry.Line == line)
+                )
+                .ToList();
             _pendingBreakpointRestores.Clear();
+
             foreach (var entry in remaining)
             {
                 _pendingBreakpointRestores.Enqueue(entry);
             }
 
-            _deferredBreakpointRestores.RemoveAll(entry =>
-                string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
-                && entry.Line == line);
+            _deferredBreakpointRestores.RemoveAll(
+                entry => string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                    && entry.Line == line
+            );
 
             recorded!.Lines.Remove(line);
             _editorSurface?.ShowBreakpoints([.. recorded.Lines]);
@@ -4572,9 +5149,11 @@ internal sealed partial class AddInSession : IDisposable
             return BreakpointToggleOutcome.Applied;
         }
 
-        if (_breakpointTogglePostedThisTick
+        if (
+            _breakpointTogglePostedThisTick
             || _pendingBreakpointRestores.Count > 0
-            || _pendingUserBreakpointToggles.Count > 0)
+            || _pendingUserBreakpointToggles.Count > 0
+        )
         {
             // FlushEdits() just posted a ToggleBreakpoint on this tick; queue the user's toggle
             // for the next tick so SetSelection does not redirect the earlier posted toggle.
@@ -4591,6 +5170,7 @@ internal sealed partial class AddInSession : IDisposable
     private bool ApplyUserToggleBreakpointNow(string module, int line)
     {
         var key = BreakpointKey(module);
+
         try
         {
             // The command acts on the caret, so the caret is put on the line first. Everything the
@@ -4601,6 +5181,7 @@ internal sealed partial class AddInSession : IDisposable
             // command lands in whichever workbook answered first, which is how a breakpoint got
             // set on the twin.
             using var pane = FindCodePane(module, _shownProject);
+
             if (pane is null)
             {
                 return false;
@@ -4613,6 +5194,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 Span<int> was = stackalloc int[4];
                 pane.InvokeInt32s("GetSelection", was);
+
                 if (was[0] >= 1)
                 {
                     _selectionToPutBack = (module, was[0], was[1], was[2], was[3]);
@@ -4636,6 +5218,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var lines = held.Lines;
+
             if (!lines.Remove(line))
             {
                 lines.Add(line);
@@ -4645,6 +5228,7 @@ internal sealed partial class AddInSession : IDisposable
             Log.Info($"breakpoint: {module}({line}) {(lines.Contains(line) ? "set" : "cleared")}");
             return true;
         }
+
         catch (Exception ex)
         {
             Log.Error($"breakpoint: {module}({line}) could not be toggled", ex);
@@ -4656,6 +5240,7 @@ internal sealed partial class AddInSession : IDisposable
     private void PublishBreakpoints()
     {
         var module = _editorSurface?.Module;
+
         if (module is null)
         {
             return;
@@ -4670,9 +5255,9 @@ internal sealed partial class AddInSession : IDisposable
         var effectiveProject = projectId ?? _shownProject;
         bool MatchesProject(string? candidate) =>
             effectiveProject is null
-            || (candidate is null
-                ? string.Equals(effectiveProject, _shownProject, StringComparison.OrdinalIgnoreCase)
-                : string.Equals(candidate, effectiveProject, StringComparison.OrdinalIgnoreCase));
+                || (candidate is null
+                    ? string.Equals(effectiveProject, _shownProject, StringComparison.OrdinalIgnoreCase)
+                    : string.Equals(candidate, effectiveProject, StringComparison.OrdinalIgnoreCase));
 
         ModuleSyncService.InvalidateExportedHeaders(effectiveProject, oldName);
         ModuleSyncService.InvalidateExportedHeaders(effectiveProject, newName);
@@ -4681,24 +5266,25 @@ internal sealed partial class AddInSession : IDisposable
         // component route and the undo - which is why the change log is told here and nowhere
         // else. A rename moves the module's entry rather than starting another, so a module
         // renamed and then written reads as one module that changed its name.
-        RecordChange(
-            newName, effectiveProject, Core.Changes.ChangeKind.Renamed, null, null, from: oldName);
+        RecordChange(newName, effectiveProject, Core.Changes.ChangeKind.Renamed, null, null, from: oldName);
 
         var display = DisplayFromProjectId(effectiveProject);
+
         if (_writtenModules.Remove(WrittenKey(oldName, display), out var baseline))
         {
             _writtenModules[WrittenKey(newName, display)] = baseline;
         }
 
-        if (display is not null
-            && MatchesProject(_shownProject)
-            && _writtenModules.Remove(WrittenKey(oldName, null), out var bareBaseline))
+        if (
+            display is not null
+                && MatchesProject(_shownProject)
+                && _writtenModules.Remove(WrittenKey(oldName, null), out var bareBaseline)
+        )
         {
             _writtenModules[WrittenKey(newName, null)] = bareBaseline;
         }
 
-        if (display is not null
-            && _savedBaselines.Remove(BaselineKey(display, oldName), out var savedBaseline))
+        if (display is not null && _savedBaselines.Remove(BaselineKey(display, oldName), out var savedBaseline))
         {
             _savedBaselines[BaselineKey(display, newName)] = savedBaseline;
         }
@@ -4708,21 +5294,27 @@ internal sealed partial class AddInSession : IDisposable
             _breakpoints[WrittenKey(newName, display)] = moving with { Module = newName };
         }
 
-        if (display is not null
-            && MatchesProject(_shownProject)
-            && _breakpoints.Remove(WrittenKey(oldName, null), out var bareBreakpoints))
+        if (
+            display is not null
+                && MatchesProject(_shownProject)
+                && _breakpoints.Remove(WrittenKey(oldName, null), out var bareBreakpoints)
+        )
         {
             _breakpoints[WrittenKey(newName, null)] = bareBreakpoints with { Module = newName };
         }
 
         if (_pendingBreakpointRestores.Count > 0)
         {
-            var rekeyed = _pendingBreakpointRestores.Select(entry =>
-                string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
-                && MatchesProject(entry.ProjectId)
-                    ? (newName, entry.ProjectId, entry.Line)
-                    : entry).ToList();
+            var rekeyed = _pendingBreakpointRestores
+                .Select(
+                    entry => string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
+                        && MatchesProject(entry.ProjectId)
+                        ? (newName, entry.ProjectId, entry.Line)
+                        : entry
+                )
+                .ToList();
             _pendingBreakpointRestores.Clear();
+
             foreach (var entry in rekeyed)
             {
                 _pendingBreakpointRestores.Enqueue(entry);
@@ -4732,8 +5324,11 @@ internal sealed partial class AddInSession : IDisposable
         for (var index = 0; index < _deferredBreakpointRestores.Count; index++)
         {
             var entry = _deferredBreakpointRestores[index];
-            if (string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
-                && MatchesProject(entry.ProjectId))
+
+            if (
+                string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
+                && MatchesProject(entry.ProjectId)
+            )
             {
                 _deferredBreakpointRestores[index] = (newName, entry.ProjectId, entry.Line);
             }
@@ -4741,21 +5336,27 @@ internal sealed partial class AddInSession : IDisposable
 
         if (_pendingUserBreakpointToggles.Count > 0)
         {
-            var rekeyedToggles = _pendingUserBreakpointToggles.Select(entry =>
-                string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
-                && MatchesProject(entry.ProjectId)
-                    ? (newName, entry.ProjectId, entry.Line)
-                    : entry).ToList();
+            var rekeyedToggles = _pendingUserBreakpointToggles
+                .Select(
+                    entry => string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
+                        && MatchesProject(entry.ProjectId)
+                        ? (newName, entry.ProjectId, entry.Line)
+                        : entry
+                )
+                .ToList();
             _pendingUserBreakpointToggles.Clear();
+
             foreach (var entry in rekeyedToggles)
             {
                 _pendingUserBreakpointToggles.Enqueue(entry);
             }
         }
 
-        if (_returnAfterDeferredRestore is { } ret
+        if (
+            _returnAfterDeferredRestore is { } ret
             && string.Equals(ret.Component, oldName, StringComparison.OrdinalIgnoreCase)
-            && MatchesProject(ret.ProjectId))
+            && MatchesProject(ret.ProjectId)
+        )
         {
             _returnAfterDeferredRestore = (newName, ret.ProjectId, ret.Line, ret.Column);
         }
@@ -4770,26 +5371,33 @@ internal sealed partial class AddInSession : IDisposable
             _saidAboutConversion[WrittenKey(newName, display)] = saidConv;
         }
 
-        if (_selectionToPutBack is { } sel
+        if (
+            _selectionToPutBack is { } sel
             && string.Equals(sel.Component, oldName, StringComparison.OrdinalIgnoreCase)
-            && MatchesProject(_shownProject))
+            && MatchesProject(_shownProject)
+        )
         {
             _selectionToPutBack = sel with { Component = newName };
         }
 
-        if (string.Equals(_propertiesTarget, oldName, StringComparison.OrdinalIgnoreCase)
-            && MatchesProject(_propertiesProject))
+        if (
+            string.Equals(_propertiesTarget, oldName, StringComparison.OrdinalIgnoreCase)
+            && MatchesProject(_propertiesProject)
+        )
         {
             _propertiesTarget = newName;
         }
 
         for (var index = 0; index < _designerTabs.Count; index++)
         {
-            if (string.Equals(_designerTabs[index].Module, oldName, StringComparison.OrdinalIgnoreCase)
-                && MatchesProject(_designerTabs[index].ProjectId))
+            if (
+                string.Equals(_designerTabs[index].Module, oldName, StringComparison.OrdinalIgnoreCase)
+                && MatchesProject(_designerTabs[index].ProjectId)
+            )
             {
                 var tabProject = _designerTabs[index].ProjectId;
                 _designerTabs[index] = (newName, tabProject);
+
                 if (_designerFingerprints.Remove(DesignerFingerprintKey(tabProject, oldName), out var shape))
                 {
                     _designerFingerprints[DesignerFingerprintKey(tabProject, newName)] = shape;
@@ -4797,9 +5405,11 @@ internal sealed partial class AddInSession : IDisposable
             }
         }
 
-        if (_activeDesignerTab is { } shownTab
+        if (
+            _activeDesignerTab is { } shownTab
             && string.Equals(shownTab.Module, oldName, StringComparison.OrdinalIgnoreCase)
-            && MatchesProject(shownTab.ProjectId))
+            && MatchesProject(shownTab.ProjectId)
+        )
         {
             _activeDesignerTab = (newName, shownTab.ProjectId);
         }
@@ -4810,22 +5420,28 @@ internal sealed partial class AddInSession : IDisposable
 
         for (var index = 0; index < _historyTabs.Count; index++)
         {
-            if (string.Equals(_historyTabs[index].Module, oldName, StringComparison.OrdinalIgnoreCase)
-                && MatchesProject(_historyTabs[index].ProjectId))
+            if (
+                string.Equals(_historyTabs[index].Module, oldName, StringComparison.OrdinalIgnoreCase)
+                && MatchesProject(_historyTabs[index].ProjectId)
+            )
             {
                 _historyTabs[index] = _historyTabs[index] with { Module = newName };
             }
         }
 
-        if (_activeHistoryTab is { } shownHistory
+        if (
+            _activeHistoryTab is { } shownHistory
             && string.Equals(shownHistory.Module, oldName, StringComparison.OrdinalIgnoreCase)
-            && MatchesProject(shownHistory.ProjectId))
+            && MatchesProject(shownHistory.ProjectId)
+        )
         {
             _activeHistoryTab = shownHistory with { Module = newName };
         }
 
-        if (string.Equals(_lastNativeActive.Module, oldName, StringComparison.OrdinalIgnoreCase)
-            && MatchesProject(_lastNativeActive.Project))
+        if (
+            string.Equals(_lastNativeActive.Module, oldName, StringComparison.OrdinalIgnoreCase)
+            && MatchesProject(_lastNativeActive.Project)
+        )
         {
             _lastNativeActive = (newName, _lastNativeActive.Project);
         }
@@ -4836,6 +5452,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             ShowModuleInSurface(newName, effectiveProject);
         }
+
         else
         {
             PublishProperties();
@@ -4908,10 +5525,13 @@ internal sealed partial class AddInSession : IDisposable
         {
             _ghostReaders?.RequestRead();
         }
+
         var snapshot = _ghostReaders?.Locals ?? new LocalsReader.LocalsSnapshot(null, []);
 
         var rows = SurfaceLocals(snapshot);
-        var key = $"{snapshot.Context}\u0001{string.Join('\u0001', rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}:{r.Expandable}:{r.Expanded}"))}";
+        var key =
+            $"{snapshot.Context}\u0001{string.Join('\u0001', rows.Select(r => $"{r.Depth}:{r.Expression}={r.Value}:{r.Kind}:{r.Expandable}:{r.Expanded}"))}";
+
         if (key == _lastLocalsKey)
         {
             return;
@@ -4933,6 +5553,7 @@ internal sealed partial class AddInSession : IDisposable
     private void PublishDebugMode(int mode)
     {
         var name = mode == BreakMode ? "break" : mode == DesignMode ? "design" : "run";
+
         if (name == _lastPublishedMode)
         {
             return;
@@ -4973,9 +5594,11 @@ internal sealed partial class AddInSession : IDisposable
         {
             _ghostReaders?.RequestRead();
         }
+
         var reading = _ghostReaders?.Watches ?? [];
 
         var rows = new SurfaceWatchRow[reading.Count];
+
         for (var i = 0; i < rows.Length; i++)
         {
             var row = reading[i];
@@ -4983,6 +5606,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var key = string.Join("|", rows.Select(r => $"{r.Expression}={r.Value}:{r.Kind}@{r.Context}"));
+
         if (key == _lastWatchesKey)
         {
             return;
@@ -5001,7 +5625,9 @@ internal sealed partial class AddInSession : IDisposable
             var mode = project?.GetInt32("Mode") ?? DesignMode;
 
             // Collapses to one line per state in the development log.
-            Log.Verbose($"debug: mode {mode} ({(mode == BreakMode ? "break" : mode == DesignMode ? "design" : "run")})");
+            Log.Verbose(
+                $"debug: mode {mode} ({(mode == BreakMode ? "break" : mode == DesignMode ? "design" : "run")})"
+            );
 
             PublishDebugMode(mode);
 
@@ -5019,13 +5645,16 @@ internal sealed partial class AddInSession : IDisposable
                         _designerRunStanding = (standing.Module, standing.ProjectId, standing.Deadline, true);
                     }
                 }
+
                 else if (standing.SawRun || Environment.TickCount64 > standing.Deadline)
                 {
                     _designerRunStanding = null;
                     FormDesignService.StandingForRun = null;
+
                     try
                     {
                         using var ranForm = FindComponent(standing.Module, standing.ProjectId, out _);
+
                         if (ranForm is not null)
                         {
                             // The service directly, not the guarded put-down: this IS the end of
@@ -5034,6 +5663,7 @@ internal sealed partial class AddInSession : IDisposable
                             Log.Info($"run form: {standing.Module}'s designer put back down");
                         }
                     }
+
                     catch
                     {
                         // A component gone mid-run has no window left to put down.
@@ -5078,24 +5708,28 @@ internal sealed partial class AddInSession : IDisposable
                  */
                 _designModeStuck = nowInDesignMode && _designModeBefore == nowInDesignMode;
 
-                Log.Info($"design mode: the host is now {(nowInDesignMode ? "IN" : "out of")} it"
-                    + (_designModeStuck ? " and would not leave when asked" : string.Empty)
-                    + (nowInDesignMode && !_designModeStuck && _designModePressedWhileStopped
-                        ? ", and the break it was in has gone with it"
-                        : string.Empty));
+                Log.Info(
+                    $"design mode: the host is now {(nowInDesignMode ? "IN" : "out of")} it"
+                        + (_designModeStuck ? " and would not leave when asked" : string.Empty)
+                        + (nowInDesignMode && !_designModeStuck && _designModePressedWhileStopped
+                            ? ", and the break it was in has gone with it"
+                            : string.Empty)
+                );
 
-                _editorSurface?.Notify(_designModeStuck
-                    ? "Excel would not leave design mode. That usually means this workbook's "
-                        + "macros are disabled - nothing will run and Reset stays greyed until it "
-                        + "is closed and reopened with macros enabled."
-                    : nowInDesignMode
-                        ? (_designModePressedWhileStopped
-                            ? "Excel is now in design mode, which ended the run you had stopped. "
-                                + "Nothing will run, and Reset stays greyed, until you press "
-                                + "Design Mode again."
-                            : "Excel is now in design mode. Nothing will run, and Reset, Break "
-                                + "and Step Out stay greyed, until you press Design Mode again.")
-                        : "Excel has left design mode. Code will run again.");
+                _editorSurface?.Notify(
+                    _designModeStuck
+                        ? "Excel would not leave design mode. That usually means this workbook's "
+                            + "macros are disabled - nothing will run and Reset stays greyed until it "
+                            + "is closed and reopened with macros enabled."
+                        : nowInDesignMode
+                            ? (_designModePressedWhileStopped
+                                ? "Excel is now in design mode, which ended the run you had stopped. "
+                                    + "Nothing will run, and Reset stays greyed, until you press "
+                                    + "Design Mode again."
+                                : "Excel is now in design mode. Nothing will run, and Reset, Break "
+                                    + "and Step Out stay greyed, until you press Design Mode again.")
+                            : "Excel has left design mode. Code will run again."
+                );
             }
 
             if (mode != BreakMode)
@@ -5137,6 +5771,7 @@ internal sealed partial class AddInSession : IDisposable
             PublishWatches(stopped: true, requestRead: false);
 
             using var pane = _editor.GetObject("ActiveCodePane");
+
             if (pane is null)
             {
                 return;
@@ -5146,6 +5781,7 @@ internal sealed partial class AddInSession : IDisposable
             pane.InvokeInt32s("GetSelection", selection);
 
             var line = selection[0];
+
             if (line < 1)
             {
                 return;
@@ -5175,12 +5811,14 @@ internal sealed partial class AddInSession : IDisposable
             // launched. A marker on the wrong line is worse than none, because it is the one
             // thing on screen that says where execution is.
             string? stoppedIn = null;
+
             try
             {
                 using var collection = component?.GetObject("Collection");
                 using var owner = collection?.GetObject("Parent");
                 stoppedIn = owner is null ? null : ProjectReader.Identity(owner).Id;
             }
+
             catch (Exception)
             {
                 // The workbook simply stays unnamed, and the checks below take the safer branch.
@@ -5188,6 +5826,7 @@ internal sealed partial class AddInSession : IDisposable
 
             var leavingNonCodeTab = name is not null
                 && (_activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null);
+
             if (leavingNonCodeTab)
             {
                 _activeDesignerTab = null;
@@ -5195,9 +5834,11 @@ internal sealed partial class AddInSession : IDisposable
                 _activePqTab = null;
             }
 
-            if (name is not null
-                && (!string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase)))
+            if (
+                name is not null
+                    && (!string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase))
+            )
             {
                 ShowModuleInSurface(name, stoppedIn);
             }
@@ -5230,9 +5871,8 @@ internal sealed partial class AddInSession : IDisposable
              * Judged once per stop. The rule needs the WHOLE module - whether a line sits inside
              * a Type or an Enum is not something the line can say - and this runs on every poll.
              */
-            var stopKey = name is null
-                ? ((string? ProjectId, string Module, int Line)?)null
-                : (stoppedIn, name, line);
+            var stopKey = name is null ? ((string? ProjectId, string Module, int Line)?)null : (stoppedIn, name, line);
+
             if (placed && !SameStop(stopKey, _markerJudgedFor))
             {
                 _markerJudgedFor = stopKey;
@@ -5244,17 +5884,20 @@ internal sealed partial class AddInSession : IDisposable
                 if (!_debugStopUnplaced)
                 {
                     _debugStopUnplaced = true;
-                    Log.Info($"debug: stopped at line {line} of "
-                        + $"{name ?? "a module that would not name itself"}, "
-                        + (placed
-                            ? "which is not an executable statement - the editor stops on the line "
-                                + "a compile error names, and nothing is running there"
-                            : "which is not what the surface is showing")
-                        + " - no current-line marker was drawn");
+                    Log.Info(
+                        $"debug: stopped at line {line} of "
+                            + $"{name ?? "a module that would not name itself"}, "
+                            + (placed
+                                ? "which is not an executable statement - the editor stops on the line "
+                                    + "a compile error names, and nothing is running there"
+                                : "which is not what the surface is showing")
+                            + " - no current-line marker was drawn"
+                    );
                 }
 
                 _editorSurface?.ShowCurrentLine(null);
             }
+
             else
             {
                 _debugStopUnplaced = false;
@@ -5314,7 +5957,6 @@ internal sealed partial class AddInSession : IDisposable
                     Log.Info("debug: this stop was our own compile error, clearing it");
                     ClearOurOwnBreak();
                 }
-
             }
 
             _inBreak = true;
@@ -5345,11 +5987,14 @@ internal sealed partial class AddInSession : IDisposable
             if (_testsRunning && !_testsBreakCleared && GuardClearedACompileError())
             {
                 _testsBreakCleared = true;
-                Log.Warn("tests: the run is stopped behind a compile error, which it cannot "
-                    + "return from - clearing it so the run can finish and say why");
+                Log.Warn(
+                    "tests: the run is stopped behind a compile error, which it cannot "
+                        + "return from - clearing it so the run can finish and say why"
+                );
                 ClearOurOwnBreak();
             }
         }
+
         catch (Exception ex)
         {
             // Refused while the editor runs the developer's code, and this polls at 150ms, so it
@@ -5428,6 +6073,7 @@ internal sealed partial class AddInSession : IDisposable
         if (name == "immediate")
         {
             _watchingImmediate = open;
+
             if (open)
             {
                 EnsureImmediateReaderAttached(resetBaseline: false);
@@ -5500,16 +6146,21 @@ internal sealed partial class AddInSession : IDisposable
         // frame VISIBLE, so an editor window that has gone away is not polled about a tree
         // nobody can see. The comparison is with what the tree last showed, not with the last
         // tick, so whatever changed while it was away is still a difference once it is back.
-        var interval = _resyncPanePolls > 0 || _pendingBreakpointRestores.Count > 0
-            || _pendingUserBreakpointToggles.Count > 0 || _selectionToPutBack is not null
-            || _breakpointTogglePostedThisTick || _deferredDebugCommand is not null
+        var interval = _resyncPanePolls > 0
+            || _pendingBreakpointRestores.Count > 0
+            || _pendingUserBreakpointToggles.Count > 0
+            || _selectionToPutBack is not null
+            || _breakpointTogglePostedThisTick
+            || _deferredDebugCommand is not null
             || _returnAfterDeferredRestore is not null
             ? ClosingPollMilliseconds
-            : _pollsRemaining > 0 ? DebugPollMilliseconds
-            : _watchingImmediate && _frameVisible ? ImmediatePollMilliseconds
-            : _watchingEmpty && _frameVisible ? EmptyWorkspacePollMilliseconds
-            : _frameVisible ? WorkspaceWatchPollMilliseconds
-            : 0;
+            : _pollsRemaining > 0
+                ? DebugPollMilliseconds
+                : _watchingImmediate && _frameVisible
+                    ? ImmediatePollMilliseconds
+                    : _watchingEmpty && _frameVisible
+                        ? EmptyWorkspacePollMilliseconds
+                        : _frameVisible ? WorkspaceWatchPollMilliseconds : 0;
 
         _editorSurface?.Poll(interval);
         PerfCounters.Poll(interval);
@@ -5568,12 +6219,14 @@ internal sealed partial class AddInSession : IDisposable
     private void ResyncFromModule(bool followHostCaret)
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
         }
 
         var left = _hostCaretOnLeaving;
+
         if (followHostCaret)
         {
             _hostCaretOnLeaving = null;
@@ -5598,7 +6251,8 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 var displayKey = (project ?? string.Empty).ToLowerInvariant();
-                identities ??= new Dictionary<string, string?>(StringComparer.Ordinal);
+                identities ??= [with(StringComparer.Ordinal)];
+
                 if (!identities.TryGetValue(displayKey, out var projectId))
                 {
                     projectId = project is null ? _shownProject : ProjectIdFromDisplay(project);
@@ -5607,6 +6261,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 using var found = FindComponent(module, projectId, out _);
                 var stored = found is null ? null : ProjectReader.ReadSource(found);
+
                 if (stored is null)
                 {
                     continue;
@@ -5616,6 +6271,7 @@ internal sealed partial class AddInSession : IDisposable
                 // differ by the editor's own reformatting from the moment anything is written,
                 // and that difference is not a change anybody made.
                 var key = WrittenKey(module, project);
+
                 if (_writtenModules.TryGetValue(key, out var baseline) && baseline == stored)
                 {
                     continue;
@@ -5626,6 +6282,7 @@ internal sealed partial class AddInSession : IDisposable
                 surface.Sync(module, project, stored);
                 adopted = true;
             }
+
             catch (Exception ex)
             {
                 Log.Error($"resync: {module} could not be compared with the module", ex);
@@ -5635,15 +6292,24 @@ internal sealed partial class AddInSession : IDisposable
         // After the text, so the caret lands in the text it was put in. Whether or not anything
         // was adopted: the host also points at a handler that already exists, and writes
         // nothing to do it.
-        if (followHostCaret && left is not null
-            && surface.Module is { } shown
-            && !surface.HasUnwritten(shown, surface.Project)
-            && ActivePaneSelection() is { } now
-            && string.Equals(now.Module, shown, StringComparison.OrdinalIgnoreCase)
-            && (now.ProjectId is null || surface.Project is null
-                || string.Equals(DisplayFromProjectId(now.ProjectId), surface.Project, StringComparison.OrdinalIgnoreCase))
-            && (!string.Equals(left.Module, now.Module, StringComparison.OrdinalIgnoreCase)
-                || left.StartLine != now.StartLine || left.StartColumn != now.StartColumn))
+        if (
+            followHostCaret
+            && left is not null
+                && surface.Module is { } shown
+                && !surface.HasUnwritten(shown, surface.Project)
+                && ActivePaneSelection() is { } now
+                && string.Equals(now.Module, shown, StringComparison.OrdinalIgnoreCase)
+                && (now.ProjectId is null
+                    || surface.Project is null
+                    || string.Equals(
+                        DisplayFromProjectId(now.ProjectId),
+                        surface.Project,
+                        StringComparison.OrdinalIgnoreCase
+                    ))
+                && (!string.Equals(left.Module, now.Module, StringComparison.OrdinalIgnoreCase)
+                    || left.StartLine != now.StartLine
+                    || left.StartColumn != now.StartColumn)
+        )
         {
             Log.Info($"resync: the host moved its caret to {now.StartLine},{now.StartColumn} in {shown}; following it");
             surface.SetCaret(now.StartLine, now.StartColumn);
@@ -5704,6 +6370,7 @@ internal sealed partial class AddInSession : IDisposable
                 using var components = project.GetObject("VBComponents");
                 var count = components?.GetInt32("Count") ?? 0;
                 string? last = null;
+
                 if (count > 0)
                 {
                     using var component = components!.GetItem(count);
@@ -5715,11 +6382,16 @@ internal sealed partial class AddInSession : IDisposable
                     return null;
                 }
 
-                shape.Append('|').Append(count).Append(':').Append(last);
+                shape
+                    .Append('|')
+                    .Append(count)
+                    .Append(':')
+                    .Append(last);
             }
 
             return shape.ToString();
         }
+
         catch (Exception)
         {
             // The editor refuses while it is busy. The next tick asks again.
@@ -5745,10 +6417,12 @@ internal sealed partial class AddInSession : IDisposable
 
         WatchNativeUnlockPrompt();
         SyncNativeImmediateState();
+
         if (!PumpPendingBreakpointRestore())
         {
             PutBackMovedSelection();
             _breakpointTogglePostedThisTick = false;
+
             if (_returnAfterDeferredRestore is { } back)
             {
                 _returnAfterDeferredRestore = null;
@@ -5786,6 +6460,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     EnsureImmediateReaderAttached(resetBaseline: false, throttled: true);
                 }
+
                 _immediateReader?.Poll();
             }
 
@@ -5861,6 +6536,7 @@ internal sealed partial class AddInSession : IDisposable
                 UpdatePolling();
             }
         }
+
         else if (_codePanes is { Stale: true })
         {
             _codePanes.Refresh();
@@ -5934,6 +6610,7 @@ internal sealed partial class AddInSession : IDisposable
     private bool FollowComponentChanges()
     {
         var shape = ComponentShape();
+
         if (shape is null || shape == _publishedShape)
         {
             return false;
@@ -6005,6 +6682,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var now = Environment.TickCount64;
+
         if (throttled && now - _lastImmediateAttachAttemptTicks < 2000)
         {
             return;
@@ -6015,9 +6693,11 @@ internal sealed partial class AddInSession : IDisposable
         if (_immediateCaption is { Length: > 0 } caption)
         {
             var handle = CodePaneTracker.FindPaneByCaption(caption);
+
             if (handle != 0)
             {
                 AttachImmediateReader(handle, resetBaseline);
+
                 if (_immediateReader is not null)
                 {
                     Log.Info("immediate: reader attached on retry");
@@ -6031,12 +6711,15 @@ internal sealed partial class AddInSession : IDisposable
             const int immediateWindow = 5;
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is not null && window.GetInt32("Type") == immediateWindow)
                 {
                     HideImmediateWindow(window, resetBaseline);
+
                     if (_immediateReader is not null)
                     {
                         Log.Info("immediate: reader attached after realising native Immediate window");
@@ -6046,6 +6729,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"immediate: retry attach failed ({ex.GetType().Name}: {ex.Message})");
@@ -6070,11 +6754,13 @@ internal sealed partial class AddInSession : IDisposable
         foreach (var line in text.Split('\n'))
         {
             var trimmed = line.TrimEnd('\r');
+
             if (trimmed.Length > 0)
             {
                 // Logged as well as shown, because whether capture is working at all is the
                 // question a support log has to be able to answer.
                 Log.Info($"immediate: captured '{(trimmed.Length > 80 ? trimmed[..80] : trimmed)}'");
+
                 if (Volatile.Read(ref _silentImmediateReads) == 0)
                     _editorSurface?.ShowImmediateResult(trimmed, failed: false);
             }
@@ -6090,13 +6776,12 @@ internal sealed partial class AddInSession : IDisposable
     /// is written on this line, so the worst a page that has been talked into asking can do is ask
     /// for one of the developer's own sponsorship pages.
     /// </summary>
-    private static readonly string[] OpenableAddresses =
-    [
+    private static readonly string[] OpenableAddresses = [
         "https://github.com/sponsors/WilliamSmithEdward",
         "https://www.paypal.com/donate/?business=ML855BRLNR838&no_recurring=0&item_name=VBA+has+always+treated+me+well.+It+was+how+I+first+grew+professional+as+a+programmer%2C+I%27m+happy+to+show+it+some+love+%E2%9D%A4%EF%B8%8F&currency_code=USD",
         "https://cash.app/$williamesmithjcil",
         "https://github.com/WilliamSmithEdward/xlide_vbide/blob/main/locales/README.md",
-        "https://github.com/WilliamSmithEdward/xlide_vbide/issues",
+        "https://github.com/WilliamSmithEdward/xlide_vbide/issues"
     ];
 
     /// <summary>
@@ -6115,10 +6800,13 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var result = Win32.ShellExecute(0, "open", url, null, null, Win32.ShowNormal);
+
         if ((long)result <= Win32.ShellExecuteFailure)
         {
             Log.Error($"external: the shell would not open the address (result {(long)result})");
-            _editorSurface?.Notify("That address could not be opened. You can copy the repository address from the About dialog.");
+            _editorSurface?.Notify(
+                "That address could not be opened. You can copy the repository address from the About dialog."
+            );
             return;
         }
 
@@ -6166,6 +6854,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var component = FindComponent(moduleName, projectId, out var owner);
+
             if (component is null)
             {
                 _editorSurface?.Notify($"no component named {moduleName}");
@@ -6183,8 +6872,12 @@ internal sealed partial class AddInSession : IDisposable
             var cased = component.GetString("Name") ?? moduleName;
             var ownerId = owner ?? projectId ?? string.Empty;
 
-            if (!_designerTabs.Any(tab => string.Equals(tab.Module, cased, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(tab.ProjectId, ownerId, StringComparison.OrdinalIgnoreCase)))
+            if (
+                !_designerTabs.Any(
+                    tab => string.Equals(tab.Module, cased, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(tab.ProjectId, ownerId, StringComparison.OrdinalIgnoreCase)
+                )
+            )
             {
                 _designerTabs.Add((cased, ownerId));
                 Log.Info($"designer tab: opened {cased}");
@@ -6205,6 +6898,7 @@ internal sealed partial class AddInSession : IDisposable
             PublishModules();
             PublishProperties();
         }
+
         catch (Exception ex)
         {
             Log.Info($"designer tab: {moduleName} would not open ({ex.GetType().Name})");
@@ -6233,8 +6927,10 @@ internal sealed partial class AddInSession : IDisposable
         _analysis?.Reanalyse();
 
         var tabs = _designerTabs
-            .Where(t => string.Equals(t.Module, moduleName, StringComparison.OrdinalIgnoreCase)
-                && (projectId is null || string.Equals(t.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)))
+            .Where(
+                t => string.Equals(t.Module, moduleName, StringComparison.OrdinalIgnoreCase)
+                    && (projectId is null || string.Equals(t.ProjectId, projectId, StringComparison.OrdinalIgnoreCase))
+            )
             .ToArray();
 
         foreach (var tab in tabs)
@@ -6250,10 +6946,12 @@ internal sealed partial class AddInSession : IDisposable
             // TAB was re-projected (found in the 2026-08-16 hunt). The panel's own publish
             // already falls back to the form when the control it is aimed at is gone, so this
             // needs to ask it rather than to duplicate the check.
-            if (_propertiesControl is { Length: > 0 }
+            if (
+                _propertiesControl is { Length: > 0 }
                 && string.Equals(_propertiesTarget, tab.Module, StringComparison.OrdinalIgnoreCase)
                 && (_propertiesProject is null
-                    || string.Equals(_propertiesProject, tab.ProjectId, StringComparison.OrdinalIgnoreCase)))
+                    || string.Equals(_propertiesProject, tab.ProjectId, StringComparison.OrdinalIgnoreCase))
+            )
             {
                 PublishProperties();
             }
@@ -6265,11 +6963,10 @@ internal sealed partial class AddInSession : IDisposable
     /// product's funnel can be noticed. Keyed by project id and module name so two open
     /// workbooks carrying a form of the same name do not overwrite each other's fingerprint.
     /// </summary>
-    private readonly Dictionary<string, string> _designerFingerprints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _designerFingerprints = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>When the liveness check last ran, and the shortest gap between two of them.</summary>
     private long _lastDesignerCheck;
-
     private const int DesignerCheckFloorMilliseconds = 500;
 
     /// <summary>
@@ -6301,6 +6998,7 @@ internal sealed partial class AddInSession : IDisposable
     internal List<string> CheckDesignerTabsForOutsideEdits(bool now)
     {
         var stale = new List<string>();
+
         if (_designerTabs.Count == 0 || _stopped)
         {
             return stale;
@@ -6311,6 +7009,7 @@ internal sealed partial class AddInSession : IDisposable
         // one check, and it costs nothing that matters to the thing being watched - a native
         // designer session lasts seconds at least, and its closing bracket is what catches it.
         var at = Environment.TickCount64;
+
         if (!now && at - _lastDesignerCheck < DesignerCheckFloorMilliseconds)
         {
             return stale;
@@ -6326,7 +7025,9 @@ internal sealed partial class AddInSession : IDisposable
                     tab.Module,
                     tab.ProjectId,
                     (_, designer, _) => FormDesignService.FingerprintOf(designer),
-                    _ => null);
+                    _ => null
+                );
+
                 if (shape is null)
                 {
                     // A form that would not answer is not a form that changed. Treating a failed
@@ -6335,12 +7036,14 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 var fpKey = DesignerFingerprintKey(tab.ProjectId, tab.Module);
+
                 if (_designerFingerprints.TryGetValue(fpKey, out var before) && before == shape)
                 {
                     continue;
                 }
 
                 _designerFingerprints[fpKey] = shape;
+
                 if (before is not null)
                 {
                     Log.Info($"designer: {tab.Module} changed outside xlide, re-projecting its tab");
@@ -6352,6 +7055,7 @@ internal sealed partial class AddInSession : IDisposable
                     _designerFingerprints[fpKey] = shape;
                 }
             }
+
             catch (Exception why)
             {
                 Log.Verbose($"designer: {tab.Module} would not answer a liveness check ({why.Message.Trim()})");
@@ -6402,8 +7106,10 @@ internal sealed partial class AddInSession : IDisposable
                     {
                         surface.Notify($"{moduleName} has no designer.");
                         return false;
-                    });
+                    }
+                );
             }
+
             catch (Exception why)
             {
                 surface.Notify($"{controlName} could not be moved: {why.Message.Trim()}");
@@ -6418,7 +7124,12 @@ internal sealed partial class AddInSession : IDisposable
     /// third way of writing a control's property, and the open tab re-projects afterwards.
     /// </summary>
     private void OnDesignerSetProperty(
-        string moduleName, string? projectDisplay, string controlName, string property, string value)
+        string moduleName,
+        string? projectDisplay,
+        string controlName,
+        string property,
+        string value
+    )
     {
         if (_editorSurface is not { } surface)
         {
@@ -6430,16 +7141,11 @@ internal sealed partial class AddInSession : IDisposable
         {
             try
             {
-                var updated = WithFormDesigner<string?>(
-                    moduleName,
-                    projectId,
-                    (component, designer, _) =>
-                        FormDesignService.SetControlProperty(component, designer, controlName, property, value, null),
-                    _ =>
-                    {
-                        surface.Notify($"{moduleName} has no designer.");
-                        return null;
-                    });
+                var updated = WithFormDesigner<string?>(moduleName, projectId, (component, designer, _) => FormDesignService.SetControlProperty(component, designer, controlName, property, value, null), _ =>
+                {
+                    surface.Notify($"{moduleName} has no designer.");
+                    return null;
+                });
 
                 if (updated is not null)
                 {
@@ -6447,6 +7153,7 @@ internal sealed partial class AddInSession : IDisposable
                     RefreshDesignerTabFor(moduleName, projectId);
                 }
             }
+
             catch (Exception why)
             {
                 surface.Notify($"{controlName}.{property} could not be set: {why.Message.Trim()}");
@@ -6469,83 +7176,102 @@ internal sealed partial class AddInSession : IDisposable
 
         var projectId = ProjectIdFromDisplay(projectDisplay) ?? _shownProject;
 
-        surface.RunOnHostThread(() =>
-        {
-            // The form's code edits first: the stub is written onto the module as the workbook
-            // holds it, and the sync that follows replaces the page's copy - typing in the code
-            // tab that had not reached the workbook yet would have gone with it (#105's hunt).
-            surface.FlushEdits();
-
-            try
+        surface.RunOnHostThread(
+            () =>
             {
-                using var component = FindComponent(moduleName, projectId, out _);
-                if (component is null)
-                {
-                    surface.Notify($"no component named {moduleName}");
-                    return;
-                }
+                // The form's code edits first: the stub is written onto the module as the workbook
+                // holds it, and the sync that follows replaces the page's copy - typing in the code
+                // tab that had not reached the workbook yet would have gone with it (#105's hunt).
+                surface.FlushEdits();
 
-                var owner = "UserForm";
-                var defaultEvent = "Click";
-                if (controlName is { Length: > 0 })
+                try
                 {
-                    using var designer = component.GetObject("Designer");
-                    try
+                    using var component = FindComponent(moduleName, projectId, out _);
+
+                    if (component is null)
                     {
-                        using var control = designer is null
-                            ? null
-                            : FormDesignService.FindControlNamed(designer, controlName, 0);
-                        if (control is null)
+                        surface.Notify($"no component named {moduleName}");
+                        return;
+                    }
+
+                    var owner = "UserForm";
+                    var defaultEvent = "Click";
+
+                    if (controlName is { Length: > 0 })
+                    {
+                        using var designer = component.GetObject("Designer");
+
+                        try
                         {
-                            surface.Notify($"no control named {controlName} on {moduleName}");
-                            return;
+                            using var control = designer is null
+                                ? null
+                                : FormDesignService.FindControlNamed(designer, controlName, 0);
+
+                            if (control is null)
+                            {
+                                surface.Notify($"no control named {controlName} on {moduleName}");
+                                return;
+                            }
+
+                            owner = controlName;
+                            defaultEvent = FormDesignService.DefaultEventFor(FormDesignService.FriendlyTypeOf(control));
                         }
 
-                        owner = controlName;
-                        defaultEvent = FormDesignService.DefaultEventFor(FormDesignService.FriendlyTypeOf(control));
-                    }
-                    finally
-                    {
-                        if (designer is not null)
+                        finally
                         {
-                            FormDesignService.KeepDesignerDown(component);
+                            if (designer is not null)
+                            {
+                                FormDesignService.KeepDesignerDown(component);
+                            }
                         }
                     }
-                }
 
-                var source = ProjectReader.ReadSource(component) ?? string.Empty;
-                var header = $"Private Sub {owner}_{defaultEvent}(";
-                var lines = source.Replace("\r\n", "\n").Split('\n');
-                var at = Array.FindIndex(lines, line =>
-                    line.TrimStart().StartsWith(header, StringComparison.OrdinalIgnoreCase));
+                    var source = ProjectReader.ReadSource(component) ?? string.Empty;
+                    var header = $"Private Sub {owner}_{defaultEvent}(";
+                    var lines = source
+                        .Replace("\r\n", "\n")
+                        .Split('\n');
+                    var at = Array.FindIndex(lines, line => line
+                        .TrimStart()
+                        .StartsWith(header, StringComparison.OrdinalIgnoreCase));
 
-                if (at >= 0)
-                {
-                    // Standing already: the gesture navigates, never duplicates.
+                    if (at >= 0)
+                    {
+                        // Standing already: the gesture navigates, never duplicates.
+                        ShowModuleInSurface(moduleName, projectId);
+                        surface.SetCaret(at + 2, 1);
+                        return;
+                    }
+
+                    var bare = source.TrimEnd('\r', '\n');
+                    var stub = $"Private Sub {owner}_{defaultEvent}()\r\n\r\nEnd Sub";
+                    var text = bare.Length == 0 ? $"{stub}\r\n" : $"{bare}\r\n\r\n{stub}\r\n";
+
+                    if (WriteModule(moduleName, text, projectId, hostRewrite: true) is { } refused)
+                    {
+                        surface.Notify($"The event handler could not be written: {refused}");
+                        return;
+                    }
+
+                    Log.Info($"designer: event stub {owner}_{defaultEvent} on {moduleName}");
                     ShowModuleInSurface(moduleName, projectId);
-                    surface.SetCaret(at + 2, 1);
-                    return;
+                    surface.SetCaret(
+                        text
+                            .Replace("\r\n", "\n")
+                            .TrimEnd('\n')
+                            .Split('\n').Length
+                            - 1,
+                        1
+                    );
                 }
 
-                var bare = source.TrimEnd('\r', '\n');
-                var stub = $"Private Sub {owner}_{defaultEvent}()\r\n\r\nEnd Sub";
-                var text = bare.Length == 0 ? $"{stub}\r\n" : $"{bare}\r\n\r\n{stub}\r\n";
-                if (WriteModule(moduleName, text, projectId, hostRewrite: true) is { } refused)
+                catch (Exception ex)
                 {
-                    surface.Notify($"The event handler could not be written: {refused}");
-                    return;
+                    Log.Error($"designer: the event stub on {moduleName} failed", ex);
+                    surface.Notify("The event handler could not be written.");
                 }
-
-                Log.Info($"designer: event stub {owner}_{defaultEvent} on {moduleName}");
-                ShowModuleInSurface(moduleName, projectId);
-                surface.SetCaret(text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n').Length - 1, 1);
             }
-            catch (Exception ex)
-            {
-                Log.Error($"designer: the event stub on {moduleName} failed", ex);
-                surface.Notify("The event handler could not be written.");
-            }
-        });
+        );
     }
 
     /// <summary>
@@ -6555,6 +7281,7 @@ internal sealed partial class AddInSession : IDisposable
     private void OnCodeObjectsRequested(int requestId, string moduleName, string? projectDisplay, string? text)
     {
         var surface = _editorSurface;
+
         if (surface is null || _analysis is not { } analysis)
         {
             _editorSurface?.ShowCodeObjects(requestId, [], failed: true);
@@ -6566,24 +7293,27 @@ internal sealed partial class AddInSession : IDisposable
         {
             SurfaceCodeObject[] objects = [];
             var failed = false;
+
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await analysis.CodeObjectsAsync(moduleName, projectId, text, deadline.Token).ConfigureAwait(false);
+                var answered = await analysis
+                    .CodeObjectsAsync(moduleName, projectId, text, deadline.Token)
+                    .ConfigureAwait(false);
+
                 if (answered is null)
                 {
                     failed = true;
                 }
+
                 else
                 {
-                    objects = [.. answered.Select(one => new SurfaceCodeObject(
-                        one.Name, [.. one.Events.Select(e => new SurfaceCodeObjectEvent(e.Name, e.Params))], one.DefaultEvent))];
+                    objects = [.. answered.Select(one => new SurfaceCodeObject(one.Name, [.. one.Events.Select(e => new SurfaceCodeObjectEvent(e.Name, e.Params))], one.DefaultEvent))];
                 }
 
-                Log.Info(failed
-                    ? $"codeObjects: {moduleName} -> no answer (no engine, or no such module)"
-                    : $"codeObjects: {moduleName} -> {objects.Length} object(s): {string.Join(", ", objects.Select(one => one.Name))}");
+                Log.Info(failed ? $"codeObjects: {moduleName} -> no answer (no engine, or no such module)" : $"codeObjects: {moduleName} -> {objects.Length} object(s): {string.Join(", ", objects.Select(one => one.Name))}");
             }
+
             catch (Exception ex)
             {
                 failed = true;
@@ -6615,46 +7345,67 @@ internal sealed partial class AddInSession : IDisposable
         // Looked up in the module's text as the host holds it now, not the engine's seeded copy,
         // which lags a change made outside the page until the next pass.
         string? source;
+
         using (var component = FindComponent(moduleName, projectId, out _))
         {
             source = component is null ? null : ProjectReader.ReadSource(component);
         }
 
-        _ = Task.Run(async () =>
-        {
-            EngineCodeObjectEvent? found = null;
-            IReadOnlySet<string> handlers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try
+        _ = Task.Run(
+            async () =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var objects = await analysis.CodeObjectsAsync(moduleName, projectId, source, deadline.Token).ConfigureAwait(false);
-                found = objects?
-                    .FirstOrDefault(one => string.Equals(one.Name, objectName, StringComparison.OrdinalIgnoreCase))?
-                    .Events.FirstOrDefault(one => string.Equals(one.Name, eventName, StringComparison.OrdinalIgnoreCase));
-                // Every handler the module's objects can have: the placement orders a new one among
-                // the handlers, and an ordinary procedure is not one.
-                handlers = (objects ?? [])
-                    .SelectMany(one => one.Events.Select(e => $"{one.Name}_{e.Name}"))
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                if (found is null)
-                {
-                    Log.Info(objects is null
-                        ? $"eventHandler: {moduleName} {objectName}_{eventName} not looked up (no engine answer)"
-                        : $"eventHandler: {moduleName} lists no {objectName}_{eventName} (objects: {string.Join(", ", objects.Select(one => one.Name))})");
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Info($"eventHandler: {moduleName} {objectName}_{eventName} could not be looked up ({ex.GetType().Name})");
-            }
+                EngineCodeObjectEvent? found = null;
+                IReadOnlySet<string> handlers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            surface.RunOnHostThread(() => WriteOrGoToEventHandler(surface, moduleName, projectId, objectName, found, handlers));
-        });
+                try
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    var objects = await analysis
+                        .CodeObjectsAsync(moduleName, projectId, source, deadline.Token)
+                        .ConfigureAwait(false);
+                    found = objects
+                        ?.FirstOrDefault(one => string.Equals(one.Name, objectName, StringComparison.OrdinalIgnoreCase))
+                        ?.Events.FirstOrDefault(
+                            one => string.Equals(one.Name, eventName, StringComparison.OrdinalIgnoreCase)
+                        );
+                    // Every handler the module's objects can have: the placement orders a new one among
+                    // the handlers, and an ordinary procedure is not one.
+                    handlers = (objects ?? [])
+                        .SelectMany(one => one.Events.Select(e => $"{one.Name}_{e.Name}"))
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                    if (found is null)
+                    {
+                        Log.Info(
+                            objects is null
+                                ? $"eventHandler: {moduleName} {objectName}_{eventName} not looked up (no engine answer)"
+                                : $"eventHandler: {moduleName} lists no {objectName}_{eventName} (objects: {string.Join(", ", objects.Select(one => one.Name))})"
+                        );
+                    }
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Info(
+                        $"eventHandler: {moduleName} {objectName}_{eventName} could not be looked up ({ex.GetType().Name})"
+                    );
+                }
+
+                surface.RunOnHostThread(
+                    () => WriteOrGoToEventHandler(surface, moduleName, projectId, objectName, found, handlers)
+                );
+            }
+        );
     }
 
     private void WriteOrGoToEventHandler(
-        EditorSurface surface, string moduleName, string? projectId, string objectName, EngineCodeObjectEvent? found,
-        IReadOnlySet<string> handlers)
+        EditorSurface surface,
+        string moduleName,
+        string? projectId,
+        string objectName,
+        EngineCodeObjectEvent? found,
+        IReadOnlySet<string> handlers
+    )
     {
         if (found is null)
         {
@@ -6665,6 +7416,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var component = FindComponent(moduleName, projectId, out _);
+
             if (component is null)
             {
                 surface.Notify($"no component named {moduleName}");
@@ -6676,6 +7428,7 @@ internal sealed partial class AddInSession : IDisposable
 
             // Standing already, in any spelling of its declaration: the pick goes there.
             var at = EventHandlers.Find(source, objectName, found.Name);
+
             if (at >= 0)
             {
                 Log.Info($"eventHandler: {handler} stands at line {at + 1} of {moduleName}; going there");
@@ -6685,6 +7438,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var (text, header) = EventHandlers.Place(source, objectName, found.Name, found.Params, handlers);
+
             if (WriteModule(moduleName, text, projectId, hostRewrite: true) is { } refused)
             {
                 surface.Notify($"The event handler could not be written: {refused}");
@@ -6695,6 +7449,7 @@ internal sealed partial class AddInSession : IDisposable
             ShowModuleInSurface(moduleName, projectId);
             surface.SetCaret(header + 1, 1);
         }
+
         catch (Exception ex)
         {
             Log.Error($"eventHandler: {objectName}_{found.Name} in {moduleName} failed", ex);
@@ -6707,13 +7462,16 @@ internal sealed partial class AddInSession : IDisposable
     {
         var projectId = ProjectIdFromDisplay(projectDisplay) ?? _shownProject ?? string.Empty;
 
-        var removed = _designerTabs.RemoveAll(tab =>
-            string.Equals(tab.Module, moduleName, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(tab.ProjectId, projectId, StringComparison.OrdinalIgnoreCase));
+        var removed = _designerTabs.RemoveAll(
+            tab => string.Equals(tab.Module, moduleName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(tab.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)
+        );
 
-        if (_activeDesignerTab is { } shown
+        if (
+            _activeDesignerTab is { } shown
             && string.Equals(shown.Module, moduleName, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(shown.ProjectId, projectId, StringComparison.OrdinalIgnoreCase))
+            && string.Equals(shown.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)
+        )
         {
             _activeDesignerTab = null;
         }
@@ -6741,56 +7499,90 @@ internal sealed partial class AddInSession : IDisposable
 
         var projectId = ProjectIdFromDisplay(projectDisplay) ?? _shownProject;
 
-        surface.RunOnHostThread(() =>
-        {
-            try
+        surface.RunOnHostThread(
+            () =>
             {
-                using var component = FindComponent(moduleName, projectId, out var owner);
-                if (component is null)
+                try
                 {
-                    surface.PublishFormMarkupApplied(moduleName, projectDisplay, false, [], [], 0,
-                        $"no component named {moduleName}");
-                    CloseDesignerTab(moduleName, projectDisplay);
-                    return;
+                    using var component = FindComponent(moduleName, projectId, out var owner);
+
+                    if (component is null)
+                    {
+                        surface.PublishFormMarkupApplied(
+                            moduleName,
+                            projectDisplay,
+                            false,
+                            [],
+                            [],
+                            0,
+                            $"no component named {moduleName}"
+                        );
+                        CloseDesignerTab(moduleName, projectDisplay);
+                        return;
+                    }
+
+                    if (component.GetInt32("Type") != 3)
+                    {
+                        surface.PublishFormMarkupApplied(
+                            moduleName,
+                            projectDisplay,
+                            false,
+                            [],
+                            [],
+                            0,
+                            $"{moduleName} is not a UserForm"
+                        );
+                        return;
+                    }
+
+                    var display = DisplayFromProjectId(owner ?? projectId);
+                    var outcome = FormDesignService.ApplyMarkup(component, moduleName, markup);
+                    Log.Info(
+                        $"form markup: apply to {moduleName} "
+                            + $"{(outcome.Ok ? "ok" : "stopped")}: +{outcome.Added.Count} -{outcome.Removed.Count} set {outcome.Set}"
+                            + (outcome.Refused is null ? string.Empty : $" ({outcome.Refused})")
+                    );
+
+                    surface.PublishFormMarkupApplied(
+                        moduleName,
+                        display,
+                        outcome.Ok,
+                        outcome.Added,
+                        outcome.Removed,
+                        outcome.Set,
+                        outcome.Refused
+                    );
+
+                    // The fresh projection, unless nothing was touched: a parse refusal changes
+                    // no state, and the republish would clobber the developer's document with
+                    // the pre-edit text while they are looking at the refusal it earned.
+                    if (!outcome.ParseFailed)
+                    {
+                        _designerFingerprints.Remove(DesignerFingerprintKey(owner ?? projectId, moduleName));
+                        PublishFormMarkup(moduleName, display);
+
+                        // The funnel's other mouth: this path publishes directly rather than
+                        // through RefreshDesignerTabFor, so it pokes the analysis itself - the
+                        // seed carries the control list, and an apply may have changed it.
+                        _analysis?.Reanalyse();
+                    }
                 }
 
-                if (component.GetInt32("Type") != 3)
+                catch (Exception ex)
                 {
-                    surface.PublishFormMarkupApplied(moduleName, projectDisplay, false, [], [], 0,
-                        $"{moduleName} is not a UserForm");
-                    return;
-                }
-
-                var display = DisplayFromProjectId(owner ?? projectId);
-                var outcome = FormDesignService.ApplyMarkup(component, moduleName, markup);
-                Log.Info($"form markup: apply to {moduleName} "
-                    + $"{(outcome.Ok ? "ok" : "stopped")}: +{outcome.Added.Count} -{outcome.Removed.Count} set {outcome.Set}"
-                    + (outcome.Refused is null ? string.Empty : $" ({outcome.Refused})"));
-
-                surface.PublishFormMarkupApplied(moduleName, display, outcome.Ok,
-                    outcome.Added, outcome.Removed, outcome.Set, outcome.Refused);
-
-                // The fresh projection, unless nothing was touched: a parse refusal changes
-                // no state, and the republish would clobber the developer's document with
-                // the pre-edit text while they are looking at the refusal it earned.
-                if (!outcome.ParseFailed)
-                {
-                    _designerFingerprints.Remove(DesignerFingerprintKey(owner ?? projectId, moduleName));
-                    PublishFormMarkup(moduleName, display);
-
-                    // The funnel's other mouth: this path publishes directly rather than
-                    // through RefreshDesignerTabFor, so it pokes the analysis itself - the
-                    // seed carries the control list, and an apply may have changed it.
-                    _analysis?.Reanalyse();
+                    Log.Warn($"form markup: apply to {moduleName} failed ({ex.GetType().Name})");
+                    surface.PublishFormMarkupApplied(
+                        moduleName,
+                        projectDisplay,
+                        false,
+                        [],
+                        [],
+                        0,
+                        "the apply failed before it could start"
+                    );
                 }
             }
-            catch (Exception ex)
-            {
-                Log.Warn($"form markup: apply to {moduleName} failed ({ex.GetType().Name})");
-                surface.PublishFormMarkupApplied(moduleName, projectDisplay, false, [], [], 0,
-                    "the apply failed before it could start");
-            }
-        });
+        );
     }
 
     /// <summary>
@@ -6806,106 +7598,123 @@ internal sealed partial class AddInSession : IDisposable
 
         var projectId = ProjectIdFromDisplay(projectDisplay) ?? _shownProject;
 
-        surface.RunOnHostThread(() =>
-        {
-            try
+        surface.RunOnHostThread(
+            () =>
             {
-                using var component = FindComponent(moduleName, projectId, out var owner);
-                if (component is null)
+                try
                 {
-                    surface.PublishFormMarkup(moduleName, projectDisplay, null, $"no component named {moduleName}");
-                    // A designer tab whose form is gone is a corpse; the request that found
-                    // out is the moment it is collected.
-                    CloseDesignerTab(moduleName, projectDisplay);
-                    return;
-                }
+                    using var component = FindComponent(moduleName, projectId, out var owner);
 
-                // ONE walk feeds both halves of the designer tab: the text is Print of the
-                // spec the visual renders, so they cannot describe two moments of the form.
-                var spec = FormDesignService.SpecOf(component, moduleName, out var reason, _controlDefaults);
-
-                /*
-                 * A FORM MID-TEARDOWN ANSWERS "HAS NO DESIGNER", and the reason used to go
-                 * straight onto the canvas and stay there (the owner, 2026-08-16: "sometimes I
-                 * see an overlay that says entryform2 has no designer" - EntryForm2 being a
-                 * suite's form, removed while its tab was open).
-                 *
-                 * The component is still in the collection for a moment after a Remove, so the
-                 * corpse check above does not catch it; what the walk finds is a component whose
-                 * Designer will not answer. That is indistinguishable HERE from the first-touch
-                 * flake the suite has a row for, so it is asked once more before being believed:
-                 * a form that is going answers the same way twice and its tab is collected, and
-                 * a form that was merely slow answers properly the second time and nothing is
-                 * said at all.
-                 */
-                if (spec is null)
-                {
-                    using var again = FindComponent(moduleName, projectId, out var stillOwned);
-                    spec = again is null
-                        ? null
-                        : FormDesignService.SpecOf(again, moduleName, out reason, _controlDefaults);
-
-                    if (spec is null)
+                    if (component is null)
                     {
-                        /*
-                         * STILL IN THE COLLECTION MEANS STILL ALIVE, and that is the difference
-                         * the two asks above cannot see.
-                         *
-                         * Asking twice separates a slow answer from a settled one by COUNT, not by
-                         * TIME: both calls land in the same instant, so a form mid-teardown - its
-                         * designer torn down and about to come back, right after a Run closes -
-                         * answers "no designer" both times and had its tab collected for good.
-                         * That is #62, and it cost about half the suite runs on 2026-08-17.
-                         *
-                         * A REMOVED component leaves the collection shortly; a torn-down one does
-                         * not. So the collection is what is asked, and a component that is still
-                         * there keeps its tab: the next projection finds the designer back and
-                         * publishes normally. A tab is only collected once the component itself
-                         * has gone, which is the case the row "a removed form leaves no tab
-                         * standing" is about.
-                         */
-                        if (again is not null)
-                        {
-                            Log.Info($"form markup: {moduleName} has no designer just now ({reason}), "
-                                + "but the component is still there - keeping its tab");
-                            surface.PublishFormMarkup(moduleName, projectDisplay, null, reason);
-                            return;
-                        }
-
-                        Log.Info($"form markup: {moduleName} is gone ({reason}); collecting its tab");
-                        surface.PublishFormMarkup(moduleName, projectDisplay, null, reason);
+                        surface.PublishFormMarkup(moduleName, projectDisplay, null, $"no component named {moduleName}");
+                        // A designer tab whose form is gone is a corpse; the request that found
+                        // out is the moment it is collected.
                         CloseDesignerTab(moduleName, projectDisplay);
                         return;
                     }
 
-                    owner = stillOwned ?? owner;
-                }
+                    // ONE walk feeds both halves of the designer tab: the text is Print of the
+                    // spec the visual renders, so they cannot describe two moments of the form.
+                    var spec = FormDesignService.SpecOf(component, moduleName, out var reason, _controlDefaults);
 
-                var shape = FormDesignService.lastWalkFingerprint;
-                var markup = Core.Forms.FormMarkup.Print(spec);
-                Log.Info($"form markup: publishing {moduleName}, {(markup?.Length ?? 0)} char(s), "
-                    + $"{spec?.Controls.Count ?? 0} control(s){(reason is null ? "" : $" ({reason})")}");
-                surface.PublishFormMarkup(moduleName, DisplayFromProjectId(owner ?? projectId), markup, reason, spec);
-
-                if (shape is not null)
-                {
-                    var resolvedProjectId = owner ?? projectId ?? string.Empty;
-                    foreach (var tab in _designerTabs)
+                    /*
+                     * A FORM MID-TEARDOWN ANSWERS "HAS NO DESIGNER", and the reason used to go
+                     * straight onto the canvas and stay there (the owner, 2026-08-16: "sometimes I
+                     * see an overlay that says entryform2 has no designer" - EntryForm2 being a
+                     * suite's form, removed while its tab was open).
+                     *
+                     * The component is still in the collection for a moment after a Remove, so the
+                     * corpse check above does not catch it; what the walk finds is a component whose
+                     * Designer will not answer. That is indistinguishable HERE from the first-touch
+                     * flake the suite has a row for, so it is asked once more before being believed:
+                     * a form that is going answers the same way twice and its tab is collected, and
+                     * a form that was merely slow answers properly the second time and nothing is
+                     * said at all.
+                     */
+                    if (spec is null)
                     {
-                        if (string.Equals(tab.Module, moduleName, StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(tab.ProjectId, resolvedProjectId, StringComparison.OrdinalIgnoreCase))
+                        using var again = FindComponent(moduleName, projectId, out var stillOwned);
+                        spec = again is null
+                            ? null
+                            : FormDesignService.SpecOf(again, moduleName, out reason, _controlDefaults);
+
+                        if (spec is null)
                         {
-                            _designerFingerprints[DesignerFingerprintKey(tab.ProjectId, tab.Module)] = shape;
+                            /*
+                             * STILL IN THE COLLECTION MEANS STILL ALIVE, and that is the difference
+                             * the two asks above cannot see.
+                             *
+                             * Asking twice separates a slow answer from a settled one by COUNT, not by
+                             * TIME: both calls land in the same instant, so a form mid-teardown - its
+                             * designer torn down and about to come back, right after a Run closes -
+                             * answers "no designer" both times and had its tab collected for good.
+                             * That is #62, and it cost about half the suite runs on 2026-08-17.
+                             *
+                             * A REMOVED component leaves the collection shortly; a torn-down one does
+                             * not. So the collection is what is asked, and a component that is still
+                             * there keeps its tab: the next projection finds the designer back and
+                             * publishes normally. A tab is only collected once the component itself
+                             * has gone, which is the case the row "a removed form leaves no tab
+                             * standing" is about.
+                             */
+                            if (again is not null)
+                            {
+                                Log.Info(
+                                    $"form markup: {moduleName} has no designer just now ({reason}), "
+                                        + "but the component is still there - keeping its tab"
+                                );
+                                surface.PublishFormMarkup(moduleName, projectDisplay, null, reason);
+                                return;
+                            }
+
+                            Log.Info($"form markup: {moduleName} is gone ({reason}); collecting its tab");
+                            surface.PublishFormMarkup(moduleName, projectDisplay, null, reason);
+                            CloseDesignerTab(moduleName, projectDisplay);
+                            return;
+                        }
+
+                        owner = stillOwned ?? owner;
+                    }
+
+                    var shape = FormDesignService.lastWalkFingerprint;
+                    var markup = Core.Forms.FormMarkup.Print(spec);
+                    Log.Info(
+                        $"form markup: publishing {moduleName}, {(markup?.Length ?? 0)} char(s), "
+                            + $"{spec?.Controls.Count ?? 0} control(s){(reason is null ? "" : $" ({reason})")}"
+                    );
+                    surface.PublishFormMarkup(
+                        moduleName,
+                        DisplayFromProjectId(owner ?? projectId),
+                        markup,
+                        reason,
+                        spec
+                    );
+
+                    if (shape is not null)
+                    {
+                        var resolvedProjectId = owner ?? projectId ?? string.Empty;
+
+                        foreach (var tab in _designerTabs)
+                        {
+                            if (
+                                string.Equals(tab.Module, moduleName, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(tab.ProjectId, resolvedProjectId, StringComparison.OrdinalIgnoreCase)
+                            )
+                            {
+                                _designerFingerprints[DesignerFingerprintKey(tab.ProjectId, tab.Module)] = shape;
+                            }
                         }
                     }
                 }
+
+                catch (Exception ex)
+                {
+                    Log.Verbose($"form markup: {moduleName} could not be published ({ex.GetType().Name})");
+                    surface.PublishFormMarkup(moduleName, projectDisplay, null, "the form could not be read");
+                }
             }
-            catch (Exception ex)
-            {
-                Log.Verbose($"form markup: {moduleName} could not be published ({ex.GetType().Name})");
-                surface.PublishFormMarkup(moduleName, projectDisplay, null, "the form could not be read");
-            }
-        });
+        );
     }
 
     /// <summary>
@@ -6934,6 +7743,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 using var component = FindComponent(moduleName, projectId, out var owner);
                 var text = component is null ? null : ProjectReader.ReadSource(component);
+
                 if (text is null)
                 {
                     Log.Info($"document: {moduleName} could not be found to publish");
@@ -6943,6 +7753,7 @@ internal sealed partial class AddInSession : IDisposable
                 Log.Info($"document: publishing {moduleName}, {text.Length} char(s), without activating it");
                 surface.Publish(moduleName, DisplayFromProjectId(owner ?? projectId), text);
             }
+
             catch (Exception ex)
             {
                 Log.Verbose($"document: {moduleName} could not be published ({ex.GetType().Name})");
@@ -6977,10 +7788,12 @@ internal sealed partial class AddInSession : IDisposable
          * explorer watch stands down on it for as long as that line's scratch module stands.
          */
         var nested = _immediateEvaluationBusy;
+
         if (nested)
         {
             Log.Info("immediate: a line is still running beneath this one; only the stopped scope is open");
         }
+
         else
         {
             _immediateEvaluationBusy = true;
@@ -6989,7 +7802,12 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             ImmediateEvaluator.Result result;
-            try { result = EvaluateImmediateCore(line, stoppedScopeOnly: nested, autoDismissNotices: autoDismissNotices); }
+
+            try
+            {
+                result = EvaluateImmediateCore(line, stoppedScopeOnly: nested, autoDismissNotices: autoDismissNotices);
+            }
+
             catch (Exception ex)
             {
                 Log.Error("immediate: evaluation failed", ex);
@@ -7005,8 +7823,10 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             if (!silent) _editorSurface?.Focus();
+
             return result;
         }
+
         finally
         {
             if (!nested)
@@ -7046,11 +7866,13 @@ internal sealed partial class AddInSession : IDisposable
         // Read the live mode. Cached debugger state can miss a break; inserting a scratch
         // procedure in that interval would reset the user's session.
         int mode;
+
         try
         {
             using var project = _editor.GetObject("ActiveVBProject");
             mode = project?.GetInt32("Mode") ?? -1;
         }
+
         catch (Exception ex)
         {
             return new("The debugger state could not be read: " + ex.Message, true);
@@ -7061,18 +7883,28 @@ internal sealed partial class AddInSession : IDisposable
             // Native Immediate selection also changes the VBE command target. Restore the code
             // pane before returning keyboard focus to our prompt, or the next Run opens Macros.
             using var pane = _editor.GetObject("ActiveCodePane");
+
             try
             {
                 return _immediateReader?.Evaluate(
-                        line,
-                        () => ProjectModeNow() == BreakMode,
-                        autoDismissNotices: autoDismissNotices)
+                    line,
+                    () => ProjectModeNow() == BreakMode,
+                    autoDismissNotices: autoDismissNotices
+                )
                     ?? new("The native Immediate window is unavailable. The debugger was not reset.", true);
             }
+
             finally
             {
-                try { pane?.Invoke("Show"); }
-                catch (Exception ex) { Log.Info("immediate: could not restore the code pane: " + ex.Message); }
+                try
+                {
+                    pane?.Invoke("Show");
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Info("immediate: could not restore the code pane: " + ex.Message);
+                }
             }
         }
 
@@ -7093,6 +7925,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface?.FlushEdits();
 
         var evaluator = _immediate;
+
         if (evaluator is null)
         {
             evaluator = _immediate = new ImmediateEvaluator(_editor);
@@ -7133,9 +7966,11 @@ internal sealed partial class AddInSession : IDisposable
                     if (!_immediateResetRefused)
                     {
                         _immediateResetRefused = true;
-                        Log.Warn("immediate: the reset did not take - the project is still "
-                            + "stopped an evaluation later. Something declined its confirmation, "
-                            + "or the editor will not leave break mode. Press Reset in the editor.");
+                        Log.Warn(
+                            "immediate: the reset did not take - the project is still "
+                                + "stopped an evaluation later. Something declined its confirmation, "
+                                + "or the editor will not leave break mode. Press Reset in the editor."
+                        );
                     }
 
                     return;
@@ -7143,6 +7978,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 Log.Info("immediate: the line left the project stopped, resetting");
                 _immediateResetAsked = true;
+
                 try
                 {
                     // Reset asks "This action will reset your project, proceed anyway?", and
@@ -7153,6 +7989,7 @@ internal sealed partial class AddInSession : IDisposable
                         ExecuteEditorCommand(VbeCommands.Command.Reset);
                     }
                 }
+
                 catch (Exception ex)
                 {
                     Log.Info($"immediate: reset FAILED ({ex.GetType().Name}: {ex.Message})");
@@ -7164,11 +8001,13 @@ internal sealed partial class AddInSession : IDisposable
         // last poll, and evaluating during an unnoticed break added a module to a stopped
         // project, which fails in ways that have nothing to do with what the developer typed.
         var stopped = _inBreak;
+
         try
         {
             using var project = _editor.GetObject("ActiveVBProject");
             stopped = (project?.GetInt32("Mode") ?? DesignMode) != DesignMode;
         }
+
         catch (Exception)
         {
             // The cached answer stands.
@@ -7176,33 +8015,49 @@ internal sealed partial class AddInSession : IDisposable
 
         SyncNativeImmediateState();
         var result = evaluator.Evaluate(line, stopped);
+
         if (result.HostRunUnavailable && !stopped)
         {
             // When the host cannot be reached via window accessibility or VBE document components,
             // or when the host does not expose Application.Run (such as Visio or Outlook), evaluate
             // directly through VBE's own native Immediate window (#452).
             EnsureImmediateReaderAttached(resetBaseline: false);
+
             if (_immediateReader is not null)
             {
                 using var pane = _editor.GetObject("ActiveCodePane");
+
                 try
                 {
                     result = _immediateReader.Evaluate(
                         line,
                         () => ProjectModeNow() == DesignMode,
                         "The project is no longer in design mode; the line was not executed.",
-                        autoDismissNotices: autoDismissNotices);
+                        autoDismissNotices: autoDismissNotices
+                    );
                 }
+
                 finally
                 {
-                    try { pane?.Invoke("Show"); }
-                    catch (Exception ex) { Log.Info("immediate: could not restore the code pane: " + ex.Message); }
+                    try
+                    {
+                        pane?.Invoke("Show");
+                    }
+
+                    catch (Exception ex)
+                    {
+                        Log.Info("immediate: could not restore the code pane: " + ex.Message);
+                    }
                 }
             }
         }
 
-        Log.Info($"immediate: {(result.Failed ? "failed" : "ok")}"
-                 + (result.Text.Length > 0 ? $" '{(result.Text.Length > 80 ? result.Text[..80] : result.Text)}'" : string.Empty));
+        Log.Info(
+            $"immediate: {(result.Failed ? "failed" : "ok")}"
+                + (result.Text.Length > 0
+                    ? $" '{(result.Text.Length > 80 ? result.Text[..80] : result.Text)}'"
+                    : string.Empty)
+        );
 
         // Evaluating adds and removes a module, which the analyzer would otherwise report on.
         // The line itself may have added or removed one - `ThisWorkbook.Sheets.Add` - so the
@@ -7226,6 +8081,7 @@ internal sealed partial class AddInSession : IDisposable
             _editorSurface?.ShowMenu(path, items);
             Log.Info($"menu: [{string.Join(",", path)}] read, {items.Length} item(s)");
         }
+
         catch (Exception ex)
         {
             Log.Error($"menu: [{string.Join(",", path)}] could not be read", ex);
@@ -7249,6 +8105,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var control = VbeMenus.ControlAt(_editor, path);
+
             if (control is null)
             {
                 Log.Info($"menu: [{string.Join(",", path)}] no longer exists");
@@ -7256,6 +8113,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var id = control.GetInt32("Id");
+
             if (RouteMenuCommand(id))
             {
                 Log.Info($"menu: [{string.Join(",", path)}] routed as command {id}");
@@ -7273,6 +8131,7 @@ internal sealed partial class AddInSession : IDisposable
             // The item acts on the module and on the editor's own caret, so both are brought
             // current first: compiling, saving and exporting must see what was just typed.
             _editorSurface?.FlushEdits();
+
             if (!_inBreak)
             {
                 SyncCaretToPane();
@@ -7291,6 +8150,7 @@ internal sealed partial class AddInSession : IDisposable
             WatchDebugState();
             RefreshSurfacePlacement();
         }
+
         catch (Exception ex)
         {
             Log.Error($"menu: [{string.Join(",", path)}] could not be executed", ex);
@@ -7407,7 +8267,8 @@ internal sealed partial class AddInSession : IDisposable
         Func<T, string> describe,
         string? forModule = null,
         string? forSource = null,
-        CancellationTokenSource? ownedOuter = null)
+        CancellationTokenSource? ownedOuter = null
+    )
     {
         // The shown module unless a caller names another, with that module's text in hand.
         var surface = _editorSurface;
@@ -7417,6 +8278,7 @@ internal sealed partial class AddInSession : IDisposable
         if (surface is null || module is null || source is null || _analysis is not { } analysis)
         {
             ownedOuter?.Dispose();
+
             if (_editorSurface is { } idle)
             {
                 reply(idle, empty);
@@ -7425,37 +8287,43 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        _ = Task.Run(async () =>
-        {
-            var value = empty;
-
-            try
+        _ = Task.Run(
+            async () =>
             {
-                if (ownedOuter is not { IsCancellationRequested: true })
+                var value = empty;
+
+                try
                 {
-                    using var deadline = ownedOuter is not null
-                        ? CancellationTokenSource.CreateLinkedTokenSource(ownedOuter.Token)
-                        : new CancellationTokenSource();
-                    deadline.CancelAfter(TimeSpan.FromSeconds(3));
-                    value = await ask(analysis, module, source, deadline.Token).ConfigureAwait(false);
-                    Log.Info($"{verb}: {module}{locus} -> {describe(value)}");
+                    if (ownedOuter is not { IsCancellationRequested: true })
+                    {
+                        using var deadline = ownedOuter is not null
+                            ? CancellationTokenSource.CreateLinkedTokenSource(ownedOuter.Token)
+                            : new CancellationTokenSource();
+                        deadline.CancelAfter(TimeSpan.FromSeconds(3));
+                        value = await ask(analysis, module, source, deadline.Token).ConfigureAwait(false);
+                        Log.Info($"{verb}: {module}{locus} -> {describe(value)}");
+                    }
                 }
-            }
-            catch (OperationCanceledException) when (ownedOuter is { IsCancellationRequested: true })
-            {
-                // Superseded by a newer request; settle quietly with empty.
-            }
-            catch (Exception ex)
-            {
-                Log.Info($"{verb}: {module}{locus} failed ({ex.GetType().Name})");
-            }
-            finally
-            {
-                ownedOuter?.Dispose();
-            }
 
-            surface.RunOnHostThread(() => reply(surface, value));
-        }, CancellationToken.None);
+                catch (OperationCanceledException) when (ownedOuter is { IsCancellationRequested: true })
+                {
+                    // Superseded by a newer request; settle quietly with empty.
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Info($"{verb}: {module}{locus} failed ({ex.GetType().Name})");
+                }
+
+                finally
+                {
+                    ownedOuter?.Dispose();
+                }
+
+                surface.RunOnHostThread(() => reply(surface, value));
+            },
+            CancellationToken.None
+        );
     }
 
     /// <summary>Answers a completion request from the surface.</summary>
@@ -7468,20 +8336,36 @@ internal sealed partial class AddInSession : IDisposable
             [],
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.CompleteAsync(
-                        module, source, offset, token, triggerCharacter: triggerCharacter, projectId: projectId)
+                var answered = await analysis
+                    .CompleteAsync(
+                        module,
+                        source,
+                        offset,
+                        token,
+                        triggerCharacter: triggerCharacter,
+                        projectId: projectId
+                    )
                     .ConfigureAwait(false);
-                return answered is null ? [] : [.. answered.Select(item => new SurfaceCompletionItem(
-                    item.Label,
-                    item.Kind,
-                    item.Detail,
-                    item.Documentation,
-                    item.InsertText,
-                    item.FilterText,
-                    item.SortText))];
+                return answered is null
+                    ? []
+                    :
+                    [
+                        .. answered.Select(
+                            item => new SurfaceCompletionItem(
+                                item.Label,
+                                item.Kind,
+                                item.Detail,
+                                item.Documentation,
+                                item.InsertText,
+                                item.FilterText,
+                                item.SortText
+                            )
+                        )
+                    ];
             },
             (surface, items) => surface.ShowCompletions(requestId, items),
-            items => $"{items.Length} item(s)");
+            items => $"{items.Length} item(s)"
+        );
     }
 
     /// <summary>
@@ -7489,7 +8373,14 @@ internal sealed partial class AddInSession : IDisposable
     /// the text with the line in it, where the line starts in that text, and how the line's
     /// leading `?` was spelled out, so offsets map both ways.
     /// </summary>
-    private sealed record ImmediateScope(string Module, string? ProjectId, string Source, int LineStart, int QuestionAt, int Shift);
+    private sealed record ImmediateScope(
+        string Module,
+        string? ProjectId,
+        string Source,
+        int LineStart,
+        int QuestionAt,
+        int Shift
+    );
 
     /// <summary>The name of the procedure an Immediate line is set into outside break mode.</summary>
     private const string ImmediateProbeName = "XlideImmediateLine";
@@ -7511,14 +8402,17 @@ internal sealed partial class AddInSession : IDisposable
         var shift = questionAt >= 0 ? spelled.Length - 1 : 0;
 
         var surface = _editorSurface;
+
         if (_inBreak && _lastStopFollowed is { } stop && stop.Line >= 1)
         {
             var module = stop.Module;
             var stopLine = stop.Line;
+
             if (surface?.TextOf(module, DisplayFromProjectId(stop.ProjectId ?? _shownProject)) is { } stopped)
             {
                 // The start of the stopped line, counted the way the engine counts offsets.
                 var at = 0;
+
                 for (var seen = 1; seen < stopLine && at >= 0; seen++)
                 {
                     at = stopped.IndexOf('\n', at);
@@ -7527,7 +8421,14 @@ internal sealed partial class AddInSession : IDisposable
 
                 if (at >= 0)
                 {
-                    return new ImmediateScope(module, stop.ProjectId ?? _shownProject, stopped[..at] + statement + "\r\n" + stopped[at..], at, questionAt, shift);
+                    return new ImmediateScope(
+                        module,
+                        stop.ProjectId ?? _shownProject,
+                        stopped[..at] + statement + "\r\n" + stopped[at..],
+                        at,
+                        questionAt,
+                        shift
+                    );
                 }
             }
         }
@@ -7535,7 +8436,14 @@ internal sealed partial class AddInSession : IDisposable
         if (surface is { Module: { } shown, Text: { } text })
         {
             var head = text + "\r\n\r\nPublic Sub " + ImmediateProbeName + "()\r\n";
-            return new ImmediateScope(shown, _shownProject, head + statement + "\r\nEnd Sub\r\n", head.Length, questionAt, shift);
+            return new ImmediateScope(
+                shown,
+                _shownProject,
+                head + statement + "\r\nEnd Sub\r\n",
+                head.Length,
+                questionAt,
+                shift
+            );
         }
 
         return null;
@@ -7549,6 +8457,7 @@ internal sealed partial class AddInSession : IDisposable
     private static int OutOfScope(ImmediateScope scope, int offset, int lineLength)
     {
         var at = offset - scope.LineStart;
+
         if (scope.QuestionAt >= 0 && at > scope.QuestionAt)
         {
             at = Math.Max(scope.QuestionAt + 1, at - scope.Shift);
@@ -7564,13 +8473,22 @@ internal sealed partial class AddInSession : IDisposable
     private void OnImmediateQuestion(string kind, int requestId, string line, int offset, string? triggerCharacter)
     {
         var scope = ImmediateScopeFor(line);
+
         if (scope is null)
         {
             switch (kind)
             {
-                case "completion": _editorSurface?.ShowCompletions(requestId, []); break;
-                case "hover": _editorSurface?.ShowHover(requestId, null); break;
-                default: _editorSurface?.ShowSignatureHelp(requestId, null); break;
+                case "completion":
+                    _editorSurface?.ShowCompletions(requestId, []);
+                    break;
+
+                case "hover":
+                    _editorSurface?.ShowHover(requestId, null);
+                    break;
+
+                default:
+                    _editorSurface?.ShowSignatureHelp(requestId, null);
+                    break;
             }
 
             return;
@@ -7578,6 +8496,7 @@ internal sealed partial class AddInSession : IDisposable
 
         var at = IntoScope(scope, offset);
         var locus = $"@immediate {offset} in {scope.Module}";
+
         switch (kind)
         {
             case "completion":
@@ -7587,17 +8506,48 @@ internal sealed partial class AddInSession : IDisposable
                     [],
                     async (analysis, module, source, token) =>
                     {
-                        var answered = await analysis.CompleteAsync(module, source, at, token, sendSource: true, triggerCharacter: triggerCharacter, projectId: scope.ProjectId)
+                        var answered = await analysis
+                            .CompleteAsync(
+                                module,
+                                source,
+                                at,
+                                token,
+                                sendSource: true,
+                                triggerCharacter: triggerCharacter,
+                                projectId: scope.ProjectId
+                            )
                             .ConfigureAwait(false);
-                        return answered is null ? [] : [.. answered
-                            .Where(item => !string.Equals(item.Label, ImmediateProbeName, StringComparison.OrdinalIgnoreCase))
-                            .Select(item => new SurfaceCompletionItem(
-                                item.Label, item.Kind, item.Detail, item.Documentation, item.InsertText, item.FilterText, item.SortText))];
+                        return answered is null
+                            ? []
+                            :
+                            [
+                                .. answered
+                                    .Where(
+                                        item =>
+                                            !string.Equals(
+                                                item.Label,
+                                                ImmediateProbeName,
+                                                StringComparison.OrdinalIgnoreCase
+                                            )
+                                    )
+                                    .Select(
+                                        item => new SurfaceCompletionItem(
+                                            item.Label,
+                                            item.Kind,
+                                            item.Detail,
+                                            item.Documentation,
+                                            item.InsertText,
+                                            item.FilterText,
+                                            item.SortText
+                                        )
+                                    )
+                            ];
                     },
                     (surface, items) => surface.ShowCompletions(requestId, items),
                     items => $"{items.Length} item(s)",
                     scope.Module,
-                    scope.Source);
+                    scope.Source
+                );
                 break;
 
             case "hover":
@@ -7607,19 +8557,24 @@ internal sealed partial class AddInSession : IDisposable
                     null,
                     async (analysis, module, source, token) =>
                     {
-                        var answered = await analysis.HoverAsync(module, source, at, token, sendSource: true, projectId: scope.ProjectId)
+                        var answered = await analysis
+                            .HoverAsync(module, source, at, token, sendSource: true, projectId: scope.ProjectId)
                             .ConfigureAwait(false);
-                        return answered is null ? null : new SurfaceHoverPayload(
-                            answered.Signature,
-                            answered.Details,
-                            answered.Documentation,
-                            OutOfScope(scope, answered.Span.Start, line.Length),
-                            OutOfScope(scope, answered.Span.End, line.Length));
+                        return answered is null
+                            ? null
+                            : new SurfaceHoverPayload(
+                                answered.Signature,
+                                answered.Details,
+                                answered.Documentation,
+                                OutOfScope(scope, answered.Span.Start, line.Length),
+                                OutOfScope(scope, answered.Span.End, line.Length)
+                            );
                     },
                     (surface, payload) => surface.ShowHover(requestId, payload),
                     payload => payload is null ? "nothing" : payload.Signature,
                     scope.Module,
-                    scope.Source);
+                    scope.Source
+                );
                 break;
 
             default:
@@ -7629,20 +8584,31 @@ internal sealed partial class AddInSession : IDisposable
                     null,
                     async (analysis, module, source, token) =>
                     {
-                        var answered = await analysis.SignatureHelpAsync(module, source, at, token, sendSource: true, projectId: scope.ProjectId)
+                        var answered = await analysis
+                            .SignatureHelpAsync(module, source, at, token, sendSource: true, projectId: scope.ProjectId)
                             .ConfigureAwait(false);
-                        return answered is null ? null : new SurfaceSignatureInfo(
-                            answered.Label,
-                            [.. answered.Parameters.Select(parameter =>
-                                new SurfaceSignatureParameter(parameter.Label, parameter.Documentation))],
-                            answered.ActiveParameter,
-                            answered.Documentation,
-                            answered.Details);
+                        return answered is null
+                            ? null
+                            : new SurfaceSignatureInfo(
+                                answered.Label,
+                                [
+                                    .. answered.Parameters.Select(
+                                        parameter => new SurfaceSignatureParameter(
+                                            parameter.Label,
+                                            parameter.Documentation
+                                        )
+                                    )
+                                ],
+                                answered.ActiveParameter,
+                                answered.Documentation,
+                                answered.Details
+                            );
                     },
                     (surface, payload) => surface.ShowSignatureHelp(requestId, payload),
                     payload => payload is null ? "nothing" : payload.Label,
                     scope.Module,
-                    scope.Source);
+                    scope.Source
+                );
                 break;
         }
     }
@@ -7653,21 +8619,23 @@ internal sealed partial class AddInSession : IDisposable
         // Supersede any in-flight hover without disposing it here; the worker owns disposal so
         // CreateLinkedTokenSource never races with Dispose().
         var previous = Interlocked.Exchange(ref _hoverCts, null);
+
         if (previous is not null)
         {
             try
             {
                 previous.Cancel();
             }
-            catch (ObjectDisposedException)
-            {
-            }
+
+            catch (ObjectDisposedException) { }
         }
 
         // An attribute annotation under the caret is this session's to explain, not the engine's:
         // what it writes, and what the module has now.
-        if (_editorSurface is { Module: { } hoveredModule, Text: { } hoveredText } surface
-            && AttributeHover(hoveredModule, _shownProject, hoveredText, offset) is { } ours)
+        if (
+            _editorSurface is { Module: { } hoveredModule, Text: { } hoveredText } surface
+            && AttributeHover(hoveredModule, _shownProject, hoveredText, offset) is { } ours
+        )
         {
             surface.ShowHover(requestId, ours);
             return;
@@ -7683,18 +8651,23 @@ internal sealed partial class AddInSession : IDisposable
             null,
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.HoverAsync(module, source, offset, token, projectId: hoverProjectId)
+                var answered = await analysis
+                    .HoverAsync(module, source, offset, token, projectId: hoverProjectId)
                     .ConfigureAwait(false);
-                return answered is null ? null : new SurfaceHoverPayload(
-                    answered.Signature,
-                    answered.Details,
-                    answered.Documentation,
-                    answered.Span.Start,
-                    answered.Span.End);
+                return answered is null
+                    ? null
+                    : new SurfaceHoverPayload(
+                        answered.Signature,
+                        answered.Details,
+                        answered.Documentation,
+                        answered.Span.Start,
+                        answered.Span.End
+                    );
             },
             (surface, payload) => surface.ShowHover(requestId, payload),
             payload => payload is null ? "nothing" : payload.Signature,
-            ownedOuter: hoverCts);
+            ownedOuter: hoverCts
+        );
     }
 
     /// <summary>Answers a call-tip request from the surface, the same way a hover is answered.</summary>
@@ -7707,18 +8680,26 @@ internal sealed partial class AddInSession : IDisposable
             null,
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.SignatureHelpAsync(module, source, offset, token, projectId: projectId)
+                var answered = await analysis
+                    .SignatureHelpAsync(module, source, offset, token, projectId: projectId)
                     .ConfigureAwait(false);
-                return answered is null ? null : new SurfaceSignatureInfo(
-                    answered.Label,
-                    [.. answered.Parameters.Select(parameter =>
-                        new SurfaceSignatureParameter(parameter.Label, parameter.Documentation))],
-                    answered.ActiveParameter,
-                    answered.Documentation,
-                    answered.Details);
+                return answered is null
+                    ? null
+                    : new SurfaceSignatureInfo(
+                        answered.Label,
+                        [
+                            .. answered.Parameters.Select(
+                                parameter => new SurfaceSignatureParameter(parameter.Label, parameter.Documentation)
+                            )
+                        ],
+                        answered.ActiveParameter,
+                        answered.Documentation,
+                        answered.Details
+                    );
             },
             (surface, payload) => surface.ShowSignatureHelp(requestId, payload),
-            payload => payload is null ? "nothing" : payload.Label);
+            payload => payload is null ? "nothing" : payload.Label
+        );
     }
 
     /// <summary>
@@ -7739,15 +8720,19 @@ internal sealed partial class AddInSession : IDisposable
             ([], null),
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.SmartEnterAsync(module, source, offset, typing, token)
+                var answered = await analysis
+                    .SmartEnterAsync(module, source, offset, typing, token)
                     .ConfigureAwait(false);
                 return answered is null
                     ? ([], null)
-                    : ([.. answered.Edits.Select(edit => new SurfaceTextEdit(edit.Start, edit.End, edit.Text))],
-                        answered.Caret);
+                    : (
+                        [.. answered.Edits.Select(edit => new SurfaceTextEdit(edit.Start, edit.End, edit.Text))],
+                        answered.Caret
+                    );
             },
             (surface, value) => surface.ShowSmartEnter(requestId, value.Edits, value.Caret),
-            value => $"{value.Edits.Length} edit(s)");
+            value => $"{value.Edits.Length} edit(s)"
+        );
     }
 
     /// <summary>
@@ -7769,7 +8754,8 @@ internal sealed partial class AddInSession : IDisposable
                     : [.. answered.Select(edit => new SurfaceTextEdit(edit.Start, edit.End, edit.Text))];
             },
             (surface, edits) => surface.ShowCanonicalCase(requestId, edits),
-            edits => $"{edits.Length} edit(s)");
+            edits => $"{edits.Length} edit(s)"
+        );
 
     /// <summary>
     /// Answers a loop-sync request from the surface: the paired iterator rename, when the edit
@@ -7782,14 +8768,16 @@ internal sealed partial class AddInSession : IDisposable
             [],
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.LoopSyncAsync(module, source, offset, token)
+                var answered = await analysis
+                    .LoopSyncAsync(module, source, offset, token)
                     .ConfigureAwait(false);
                 return answered is null
                     ? []
                     : [.. answered.Select(edit => new SurfaceTextEdit(edit.Start, edit.End, edit.Text))];
             },
             (surface, edits) => surface.ShowLoopSync(requestId, edits),
-            edits => $"{edits.Length} edit(s)");
+            edits => $"{edits.Length} edit(s)"
+        );
 
     /// <summary>
     /// Answers a quick-fix request from the surface: what can be fixed over a span, and the edits
@@ -7809,9 +8797,11 @@ internal sealed partial class AddInSession : IDisposable
         var shownProject = _shownProject;
         var projectId = forModule is null ? shownProject : ProjectIdFromDisplay(forProject) ?? shownProject;
         string? forSource = null;
+
         if (forModule is not null)
         {
             forSource = _editorSurface?.TextOf(forModule, forProject);
+
             if (forSource is null)
             {
                 using var component = FindComponent(forModule, projectId, out _);
@@ -7825,39 +8815,46 @@ internal sealed partial class AddInSession : IDisposable
             [],
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.CodeActionsAsync(
-                        module, start, end, token, projectId: forModule is null ? null : projectId)
+                var answered = await analysis
+                    .CodeActionsAsync(module, start, end, token, projectId: forModule is null ? null : projectId)
                     .ConfigureAwait(false);
-                return [.. answered.Select(action => new SurfaceCodeAction(
-                    action.Title,
-                    action.IsPreferred ?? false,
-                    action.Code,
-                    action.Span.Start,
-                    action.Span.End,
-                    [.. action.Edits.Select(edit => new SurfaceTextEdit(edit.Start, edit.End, edit.Text))],
-                    // Carried through, not dropped: a fix the engine names for the HOST to
-                    // perform - adding a library reference - has no edits at all, and without
-                    // these two it arrived as an entry that did nothing when chosen.
-                    action.Command,
-                    // WITH THE PROJECT THIS REQUEST WAS ABOUT ON THE END. The engine names a
-                    // project by the id it was seeded under; the host addresses one by the name
-                    // it shows, and translating between the two is this side's job. Without it
-                    // the fix would land on whichever project happened to be active, which with
-                    // two workbooks open is a reference added to the wrong one - the class of
-                    // defect the project identity exists to prevent (2026-08-07).
-                    action.Command is null
-                        ? action.Arguments
-                        : WithProject(action.Arguments, DisplayFromProjectId(projectId)),
-                    // The engine's dry run said this one would leave a new error. It still
-                    // travels, so the page can say what it did not offer and why.
-                    action.Refused)),
+                return
+                [
+                    .. answered.Select(
+                        action => new SurfaceCodeAction(
+                            action.Title,
+                            action.IsPreferred ?? false,
+                            action.Code,
+                            action.Span.Start,
+                            action.Span.End,
+                            [.. action.Edits.Select(edit => new SurfaceTextEdit(edit.Start, edit.End, edit.Text))],
+                            // Carried through, not dropped: a fix the engine names for the HOST to
+                            // perform - adding a library reference - has no edits at all, and without
+                            // these two it arrived as an entry that did nothing when chosen.
+                            action.Command,
+                            // WITH THE PROJECT THIS REQUEST WAS ABOUT ON THE END. The engine names a
+                            // project by the id it was seeded under; the host addresses one by the name
+                            // it shows, and translating between the two is this side's job. Without it
+                            // the fix would land on whichever project happened to be active, which with
+                            // two workbooks open is a reference added to the wrong one - the class of
+                            // defect the project identity exists to prevent (2026-08-07).
+                            action.Command is null
+                                ? action.Arguments
+                                : WithProject(action.Arguments, DisplayFromProjectId(projectId)),
+                            // The engine's dry run said this one would leave a new error. It still
+                            // travels, so the page can say what it did not offer and why.
+                            action.Refused
+                        )
+                    ),
                     .. AttributeCodeActions(module, projectId, source, start, end),
-                    .. PredeclareCodeActions(module, projectId, source, start, end)];
+                    .. PredeclareCodeActions(module, projectId, source, start, end)
+                ];
             },
             (surface, actions) => surface.ShowCodeActions(requestId, actions),
             DescribeFixes,
             forModule,
-            forSource);
+            forSource
+        );
     }
 
     /// <summary>
@@ -7890,14 +8887,21 @@ internal sealed partial class AddInSession : IDisposable
             [],
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.RefactoringsAsync(module, candidates, token)
+                var answered = await analysis
+                    .RefactoringsAsync(module, candidates, token)
                     .ConfigureAwait(false);
                 return answered is null
                     ? []
-                    : [.. answered.Select(one => new SurfaceRefactorVerdict(one.Kind, one.Refused is null, one.Refused))];
+                    :
+                    [
+                        .. answered.Select(
+                            one => new SurfaceRefactorVerdict(one.Kind, one.Refused is null, one.Refused)
+                        )
+                    ];
             },
             (surface, verdicts) => surface.ShowRefactorings(requestId, verdicts),
-            DescribeVerdicts);
+            DescribeVerdicts
+        );
 
     /// <summary>
     /// The log's line for a lightbulb's verdicts: how many apply, and each one withheld with the
@@ -7938,8 +8942,8 @@ internal sealed partial class AddInSession : IDisposable
     private async Task<EngineAnalysisRules?> AnalysisRuleCatalogAsync()
     {
         var wantedLocale = _settings.EffectiveLanguage;
-        if (_analysisRuleCatalog is { } held
-            && string.Equals(held.Locale, wantedLocale, StringComparison.Ordinal))
+
+        if (_analysisRuleCatalog is { } held && string.Equals(held.Locale, wantedLocale, StringComparison.Ordinal))
         {
             return held.Rules;
         }
@@ -7949,9 +8953,11 @@ internal sealed partial class AddInSession : IDisposable
             return null;
         }
 
-        var fetched = await analysis.RulesAsync(CancellationToken.None).ConfigureAwait(false);
-        if (fetched is not null
-            && string.Equals(_settings.EffectiveLanguage, wantedLocale, StringComparison.Ordinal))
+        var fetched = await analysis
+            .RulesAsync(CancellationToken.None)
+            .ConfigureAwait(false);
+
+        if (fetched is not null && string.Equals(_settings.EffectiveLanguage, wantedLocale, StringComparison.Ordinal))
         {
             _analysisRuleCatalog = new LocalizedRuleCatalog(wantedLocale, fetched);
         }
@@ -7975,8 +8981,12 @@ internal sealed partial class AddInSession : IDisposable
     /// <returns>What happened, in words, for the route's reply and the page's notice.</returns>
     private string ApplyRuleSeverity(EngineAnalysisRules? catalog, string code, string severity)
     {
-        var ruleCode = (code ?? string.Empty).Trim().ToLowerInvariant();
-        var wanted = (severity ?? string.Empty).Trim().ToLowerInvariant();
+        var ruleCode = (code ?? string.Empty)
+            .Trim()
+            .ToLowerInvariant();
+        var wanted = (severity ?? string.Empty)
+            .Trim()
+            .ToLowerInvariant();
 
         if (catalog is null)
         {
@@ -7986,22 +8996,22 @@ internal sealed partial class AddInSession : IDisposable
         if (string.Equals(ruleCode, "*", StringComparison.Ordinal) && wanted == "default")
         {
             var existingCount = _settings.AnalysisRuleSeverityOverrides?.Count ?? 0;
+
             if (existingCount == 0)
             {
                 return "All analyzer rules already stand at their defaults on this machine";
             }
 
-            OnSettingsChanged(_settings with
-            {
-                AnalysisRuleSeverityOverrides = null,
-            });
+            OnSettingsChanged(_settings with { AnalysisRuleSeverityOverrides = null });
             _analysis?.Reanalyse();
             Log.Info($"analysis: cleared {existingCount} rule override(s) for this machine");
             return $"Reset {existingCount} rule override{(existingCount == 1 ? "" : "s")} to defaults on this machine";
         }
 
-        var rule = catalog.Rules.FirstOrDefault(one =>
-            string.Equals(one.Code, ruleCode, StringComparison.OrdinalIgnoreCase));
+        var rule = catalog.Rules.FirstOrDefault(
+            one => string.Equals(one.Code, ruleCode, StringComparison.OrdinalIgnoreCase)
+        );
+
         if (rule is null)
         {
             return $"'{ruleCode}' is not an analyzer rule; GET analysis lists them";
@@ -8018,12 +9028,13 @@ internal sealed partial class AddInSession : IDisposable
             return rule.Allowed.Length == 0
                 ? $"{rule.Code} cannot be changed: its default is {rule.DefaultSeverity} and the "
                     + "analyzer allows no override - most error rules mirror a VBE compile failure"
-                : $"{rule.Code} cannot be '{wanted}'; the analyzer allows: "
-                    + string.Join(", ", rule.Allowed);
+                : $"{rule.Code} cannot be '{wanted}'; the analyzer allows: " + string.Join(", ", rule.Allowed);
         }
 
         var overrides = new Dictionary<string, string>(
-            _settings.AnalysisRuleSeverityOverrides ?? [], StringComparer.Ordinal);
+            _settings.AnalysisRuleSeverityOverrides ?? [],
+            StringComparer.Ordinal
+        );
         var stood = overrides.TryGetValue(rule.Code, out var previous) ? previous : null;
 
         if (wanted == "default")
@@ -8035,6 +9046,7 @@ internal sealed partial class AddInSession : IDisposable
 
             overrides.Remove(rule.Code);
         }
+
         else
         {
             if (string.Equals(stood, wanted, StringComparison.Ordinal))
@@ -8045,16 +9057,15 @@ internal sealed partial class AddInSession : IDisposable
             overrides[rule.Code] = wanted;
         }
 
-        OnSettingsChanged(_settings with
-        {
-            AnalysisRuleSeverityOverrides = overrides.Count > 0 ? overrides : null,
-        });
+        OnSettingsChanged(_settings with { AnalysisRuleSeverityOverrides = overrides.Count > 0 ? overrides : null });
 
         // The findings on screen are about the OLD policy until a pass runs under the new one.
         _analysis?.Reanalyse();
 
-        Log.Info($"analysis: {rule.Code} -> "
-            + $"{(wanted == "default" ? $"default ({rule.DefaultSeverity})" : wanted)} for this machine");
+        Log.Info(
+            $"analysis: {rule.Code} -> "
+                + $"{(wanted == "default" ? $"default ({rule.DefaultSeverity})" : wanted)} for this machine"
+        );
         return wanted == "default"
             ? $"{rule.Code} is back to its default ({rule.DefaultSeverity}) on this machine"
             : $"{rule.Code} is {wanted} everywhere on this machine";
@@ -8084,19 +9095,21 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await analysis.SemanticTokensAsync(moduleName, projectId, deadline.Token)
+                var answered = await analysis
+                    .SemanticTokensAsync(moduleName, projectId, deadline.Token)
                     .ConfigureAwait(false);
 
                 if (answered is null)
                 {
                     failed = true;
                 }
+
                 else
                 {
-                    tokens = [.. answered.Select(token =>
-                        new SurfaceSemanticToken(token.Start, token.End, token.Type, token.Modifiers))];
+                    tokens = [.. answered.Select(token => new SurfaceSemanticToken(token.Start, token.End, token.Type, token.Modifiers))];
                 }
             }
+
             catch (Exception ex)
             {
                 failed = true;
@@ -8138,6 +9151,7 @@ internal sealed partial class AddInSession : IDisposable
 
         // A full pass skipped during the typing runs once things go quiet.
         var now = Environment.TickCount64;
+
         if (_fullAnalysisDeferred && now - _lastFullAnalysis > FullAnalysisQuietMilliseconds)
         {
             _lastFullAnalysis = now;
@@ -8152,52 +9166,66 @@ internal sealed partial class AddInSession : IDisposable
         var shownProject = _shownProject;
         bool SameHome(Finding finding) =>
             string.Equals(finding.Module, module, StringComparison.OrdinalIgnoreCase)
-            && (finding.Project is null || shownProject is null
-                || string.Equals(finding.Project, shownProject, StringComparison.OrdinalIgnoreCase));
+                && (finding.Project is null
+                    || shownProject is null
+                    || string.Equals(finding.Project, shownProject, StringComparison.OrdinalIgnoreCase));
 
-        _ = Task.Run(async () =>
-        {
-            try
+        _ = Task.Run(
+            async () =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                var findings = await analysis.DiagnoseLiveAsync(module, source, caretOffset, deadline.Token, shownProject)
-                    .ConfigureAwait(false);
-
-                if (findings is null)
+                try
                 {
-                    return;
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    var findings = await analysis
+                        .DiagnoseLiveAsync(module, source, caretOffset, deadline.Token, shownProject)
+                        .ConfigureAwait(false);
+
+                    if (findings is null)
+                    {
+                        return;
+                    }
+
+                    Log.Info($"live: {module} -> {findings.Count} finding(s)");
+
+                    surface.RunOnHostThread(
+                        () =>
+                        {
+                            if (
+                                surface.Module != module
+                                || !string.Equals(_shownProject, shownProject, StringComparison.OrdinalIgnoreCase)
+                                || (!ReferenceEquals(surface.Text, source) && surface.Text != source)
+                            )
+                            {
+                                Log.Info($"live: {module} answer was for older text, dropped");
+                                return;
+                            }
+
+                            // Unchanged findings are not republished: every publish redraws the panel
+                            // and the tree, and most pauses change nothing.
+                            var existing = _findings.Where(SameHome);
+
+                            if (existing.SequenceEqual(findings))
+                            {
+                                return;
+                            }
+
+                            _findings =
+                            [
+                                .. _findings.Where(finding => !SameHome(finding)),
+                                .. findings
+                            ];
+                            PublishMarkersToSurface();
+                            PublishFindingsToSurface();
+                        }
+                    );
                 }
 
-                Log.Info($"live: {module} -> {findings.Count} finding(s)");
-
-                surface.RunOnHostThread(() =>
+                catch (Exception ex)
                 {
-                    if (surface.Module != module
-                        || !string.Equals(_shownProject, shownProject, StringComparison.OrdinalIgnoreCase)
-                        || (!ReferenceEquals(surface.Text, source) && surface.Text != source))
-                    {
-                        Log.Info($"live: {module} answer was for older text, dropped");
-                        return;
-                    }
-
-                    // Unchanged findings are not republished: every publish redraws the panel
-                    // and the tree, and most pauses change nothing.
-                    var existing = _findings.Where(SameHome);
-                    if (existing.SequenceEqual(findings))
-                    {
-                        return;
-                    }
-
-                    _findings = [.. _findings.Where(finding => !SameHome(finding)), .. findings];
-                    PublishMarkersToSurface();
-                    PublishFindingsToSurface();
-                });
+                    Log.Info($"live: {module} failed ({ex.GetType().Name})");
+                }
             }
-            catch (Exception ex)
-            {
-                Log.Info($"live: {module} failed ({ex.GetType().Name})");
-            }
-        });
+        );
     }
 
     /// <summary>Runs a command the developer chose from the toolbar.</summary>
@@ -8279,6 +9307,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var command = VbeCommands.ForName(name);
+
         if (command == 0)
         {
             Log.Info($"command: '{name}' is not one of ours");
@@ -8298,9 +9327,11 @@ internal sealed partial class AddInSession : IDisposable
         // Noticing costs one line and is the difference between a product that will not do
         // something and a product that appears broken.
         var outcome = ExecuteEditorCommand(command);
+
         if (!outcome.Ran)
         {
             Log.Info($"command: the strip's '{name}' was refused ({outcome.Detail})");
+
             if (RefusalWords(name, command, outcome.Detail) is { } words)
             {
                 _editorSurface?.Notify(words);
@@ -8325,14 +9356,17 @@ internal sealed partial class AddInSession : IDisposable
     {
         // Paths that explain themselves put their own sentence up before returning, and a
         // second notice here would replace it with a worse one.
-        if (detail.Contains("DESIGN MODE", StringComparison.Ordinal)
+        if (
+            detail.Contains("DESIGN MODE", StringComparison.Ordinal)
             || detail.StartsWith("Code changes have not reached VBA", StringComparison.Ordinal)
-            || detail.StartsWith("the cursor is not inside a procedure", StringComparison.Ordinal))
+            || detail.StartsWith("the cursor is not inside a procedure", StringComparison.Ordinal)
+        )
         {
             return null;
         }
 
         var label = CommandLabel(name);
+
         if (!detail.StartsWith("currently disabled", StringComparison.Ordinal))
         {
             return $"{label} did not run: {detail}.";
@@ -8348,21 +9382,23 @@ internal sealed partial class AddInSession : IDisposable
             return "Nothing to compile. The project is already compiled.";
         }
 
-        return _inBreak
-            ? $"{label} is not available while code is stopped."
-            : $"{label} is not available right now.";
+        return _inBreak ? $"{label} is not available while code is stopped." : $"{label} is not available right now.";
     }
 
     /// <summary>A command's name as a person reads it: `stepInto` is "Step into".</summary>
     private static string CommandLabel(string name)
     {
         var words = new System.Text.StringBuilder(name.Length + 4);
+
         foreach (var letter in name)
         {
             if (char.IsUpper(letter) && words.Length > 0)
             {
-                words.Append(' ').Append(char.ToLowerInvariant(letter));
+                words
+                    .Append(' ')
+                    .Append(char.ToLowerInvariant(letter));
             }
+
             else
             {
                 words.Append(words.Length == 0 ? char.ToUpperInvariant(letter) : letter);
@@ -8388,53 +9424,62 @@ internal sealed partial class AddInSession : IDisposable
     private void ClearOurOwnBreak()
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
         }
 
-        _ = System.Threading.Tasks.Task.Run(() =>
-        {
-            try
+        _ = System.Threading.Tasks.Task.Run(
+            () =>
             {
-                using (Diagnostics.DialogWatch.ExpectingConfirmation(6000))
+                try
                 {
-                    surface.RunOnHostThread(() => ExecuteEditorCommand(VbeCommands.Command.Reset));
-
-                    // WAITED ON THE POLLED FLAG, not on ProjectModeNow. That reads the project
-                    // over COM, and this is a pool thread: an apartment-bound object touched from
-                    // the wrong thread is how this product has killed Excel before, and it does
-                    // not fail politely. The poll owns the host thread and publishes what it saw;
-                    // reading its bool from here is free and safe.
-                    var backBy = Environment.TickCount64 + 5000;
-                    while (Environment.TickCount64 < backBy && _inBreak)
+                    using (Diagnostics.DialogWatch.ExpectingConfirmation(6000))
                     {
-                        System.Threading.Thread.Sleep(100);
+                        surface.RunOnHostThread(() => ExecuteEditorCommand(VbeCommands.Command.Reset));
+
+                        // WAITED ON THE POLLED FLAG, not on ProjectModeNow. That reads the project
+                        // over COM, and this is a pool thread: an apartment-bound object touched from
+                        // the wrong thread is how this product has killed Excel before, and it does
+                        // not fail politely. The poll owns the host thread and publishes what it saw;
+                        // reading its bool from here is free and safe.
+                        var backBy = Environment.TickCount64 + 5000;
+
+                        while (Environment.TickCount64 < backBy && _inBreak)
+                        {
+                            System.Threading.Thread.Sleep(100);
+                        }
+                    }
+
+                    // SAID ON SCREEN, not only in the log. This clears a stop without being asked,
+                    // which is right when the stop is ours and nothing of the developer's is on the
+                    // stack - but a state that changes by itself and says nothing is the shape of
+                    // every silent thing found today. If the discrimination is ever wrong, the person
+                    // it is wrong for should be able to see what happened rather than wonder.
+                    if (!_inBreak)
+                    {
+                        Log.Info("debug: the compile-error break is cleared; the project is back in design mode");
+                        surface.RunOnHostThread(
+                            () => surface.Notify(
+                                "The compile error stopped the project, so it was reset. "
+                                    + "Nothing had run, so nothing was lost."
+                            )
+                        );
+                    }
+
+                    else
+                    {
+                        Log.Info("debug: the compile-error break would NOT clear; press Reset in the editor");
                     }
                 }
 
-                // SAID ON SCREEN, not only in the log. This clears a stop without being asked,
-                // which is right when the stop is ours and nothing of the developer's is on the
-                // stack - but a state that changes by itself and says nothing is the shape of
-                // every silent thing found today. If the discrimination is ever wrong, the person
-                // it is wrong for should be able to see what happened rather than wonder.
-                if (!_inBreak)
+                catch (Exception ex)
                 {
-                    Log.Info("debug: the compile-error break is cleared; the project is back in design mode");
-                    surface.RunOnHostThread(() => surface.Notify(
-                        "The compile error stopped the project, so it was reset. "
-                        + "Nothing had run, so nothing was lost."));
-                }
-                else
-                {
-                    Log.Info("debug: the compile-error break would NOT clear; press Reset in the editor");
+                    Log.Info($"debug: clearing our own break failed ({ex.GetType().Name}: {ex.Message})");
                 }
             }
-            catch (Exception ex)
-            {
-                Log.Info($"debug: clearing our own break failed ({ex.GetType().Name}: {ex.Message})");
-            }
-        });
+        );
     }
 
     /// <summary>
@@ -8448,6 +9493,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var wanted = FindProjectByDisplayName(display);
+
             if (wanted is null)
             {
                 Log.Info($"command: no open file called {display}; the active project stands");
@@ -8457,6 +9503,7 @@ internal sealed partial class AddInSession : IDisposable
             _editor.SetObject("ActiveVBProject", wanted);
             return true;
         }
+
         catch (Exception ex)
         {
             Log.Warn($"command: {display} could not be made active, {ex.Message}");
@@ -8468,6 +9515,7 @@ internal sealed partial class AddInSession : IDisposable
     private void SyncCaretToPane(bool useSelection = false, bool preserveBreakSelection = false)
     {
         var surface = _editorSurface;
+
         if (surface?.Module is not { } module)
         {
             return;
@@ -8476,6 +9524,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var pane = FindCodePane(module, _shownProject);
+
             if (pane is null)
             {
                 return;
@@ -8485,6 +9534,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 var matchesActive = false;
                 using var activePane = _editor.GetObject("ActiveCodePane");
+
                 if (activePane is not null)
                 {
                     using var activeMod = activePane.GetObject("CodeModule");
@@ -8494,7 +9544,8 @@ internal sealed partial class AddInSession : IDisposable
                     using var activeProj = activeColl?.GetObject("Parent");
                     var activeProjId = activeProj is null ? null : ProjectReader.Identity(activeProj).Id;
                     matchesActive = string.Equals(activeName, module, StringComparison.OrdinalIgnoreCase)
-                        && (_shownProject is null || string.Equals(activeProjId, _shownProject, StringComparison.OrdinalIgnoreCase));
+                        && (_shownProject is null
+                            || string.Equals(activeProjId, _shownProject, StringComparison.OrdinalIgnoreCase));
                 }
 
                 if (!matchesActive)
@@ -8508,6 +9559,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 Span<int> was = stackalloc int[4];
                 pane.InvokeInt32s("GetSelection", was);
+
                 if (was[0] >= 1)
                 {
                     _selectionToPutBack = (module, was[0], was[1], was[2], was[3]);
@@ -8519,6 +9571,7 @@ internal sealed partial class AddInSession : IDisposable
             var endColumn = useSelection ? surface.CaretEndColumn : surface.CaretColumn;
             pane.Invoke("SetSelection", surface.CaretLine, surface.CaretColumn, endLine, endColumn);
         }
+
         catch (Exception ex)
         {
             Log.Error($"caret: could not be moved to {module}({surface.CaretLine},{surface.CaretColumn})", ex);
@@ -8529,12 +9582,14 @@ internal sealed partial class AddInSession : IDisposable
     private void ShowModuleInSurface(string component, string? projectId = null)
     {
         using var found = FindComponent(component, projectId, out var owner);
+
         if (found is null)
         {
             return;
         }
 
         var source = ProjectReader.ReadSource(found);
+
         if (source is null)
         {
             return;
@@ -8546,6 +9601,7 @@ internal sealed partial class AddInSession : IDisposable
         // name address the workbook actually on screen.
         var movedFile = !string.Equals(_shownProject, owner, StringComparison.OrdinalIgnoreCase);
         _shownProject = owner;
+
         if (_analysis is not null)
         {
             _analysis.PreferredProject = owner;
@@ -8569,6 +9625,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _editorSurface?.ShowTests(TestsSnapshotCached());
             }
+
             else
             {
                 PublishTests();
@@ -8580,8 +9637,12 @@ internal sealed partial class AddInSession : IDisposable
         // which is how an externally added workbook stayed unanalysed forever. Gated, because
         // a new workbook shows two panes in quick succession and the first pass has not had
         // time to make the project known before the second show asks.
-        if (owner is not null && _analysis is { } analysisService && !analysisService.KnowsProject(owner)
-            && Environment.TickCount64 - _lastUnknownProjectPass > 2000)
+        if (
+            owner is not null
+                && _analysis is { } analysisService
+                && !analysisService.KnowsProject(owner)
+                && Environment.TickCount64 - _lastUnknownProjectPass > 2000
+        )
         {
             _lastUnknownProjectPass = Environment.TickCount64;
             Log.Info($"analysis: {component}'s project is new, analysing everything");
@@ -8602,11 +9663,15 @@ internal sealed partial class AddInSession : IDisposable
         if (_deferredBreakpointRestores.Count > 0)
         {
             var toResume = new List<(string Component, string? ProjectId, int Line)>();
+
             for (var i = 0; i < _deferredBreakpointRestores.Count; i++)
             {
                 var entry = _deferredBreakpointRestores[i];
-                if (string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     toResume.Add(entry);
                 }
@@ -8614,9 +9679,11 @@ internal sealed partial class AddInSession : IDisposable
 
             if (toResume.Count > 0)
             {
-                _deferredBreakpointRestores.RemoveAll(entry =>
-                    string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+                _deferredBreakpointRestores.RemoveAll(
+                    entry => string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase)
+                );
+
                 foreach (var entry in toResume.OrderBy(e => e.Line))
                 {
                     _pendingBreakpointRestores.Enqueue(entry);
@@ -8639,11 +9706,14 @@ internal sealed partial class AddInSession : IDisposable
         //
         // And not when the surface mirrors it: Show above has told the engine whatever the
         // surface took, and the surface's copy, unwritten edits included, is the one it mirrors.
-        if (!string.Equals(toldBefore, source, StringComparison.Ordinal)
-            && _editorSurface?.Mirrors(component, display) != true)
+        if (
+            !string.Equals(toldBefore, source, StringComparison.Ordinal) && _editorSurface?.Mirrors(component, display)
+            != true
+        )
         {
             _analysis?.NotifyLiveText(component, source, null);
         }
+
         Log.Info($"editor surface: showing {component}, {source.Length} character(s)");
 
         // A hold belongs to the module it began in; the switch is the caret leaving the line.
@@ -8669,11 +9739,12 @@ internal sealed partial class AddInSession : IDisposable
     /// name (2026-08-07). Deriving it from the id instead spells it "debugfixture.xlsm", because
     /// the id is a lowercased path.
     /// </summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _projectNames =
-        new(StringComparer.OrdinalIgnoreCase);
-
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _projectVbaNames =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _projectNames = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _projectVbaNames = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>
     /// Puts the current workbook, module and mode on the title bar.
@@ -8713,21 +9784,25 @@ internal sealed partial class AddInSession : IDisposable
 
         string? shown;
         string? projectId;
+
         if (_activeDesignerTab is { } activeDesign)
         {
             shown = $"{activeDesign.Module} [Design]";
             projectId = activeDesign.ProjectId;
         }
+
         else if (_activeHistoryTab is { } activeHist)
         {
             shown = $"{activeHist.Module} @ {activeHist.Short}";
             projectId = activeHist.ProjectId;
         }
+
         else if (_activePqTab is { } activePq)
         {
             shown = $"{activePq.QueryName} [PQ]";
             projectId = activePq.ProjectId;
         }
+
         else
         {
             shown = _editorSurface?.Module;
@@ -8737,10 +9812,9 @@ internal sealed partial class AddInSession : IDisposable
         // The workbook comes from the SHOWN project, read now, for the same reason the module
         // does: a tab switch can cross workbooks, and a cached one labels the new tab with the old
         // workbook's name. Cased from the map when it is known, since the id is a lowercased path.
-        var workbook = projectId is { Length: > 0 } id
-            && _projectNames.TryGetValue(id, out var cased)
-                ? cased
-                : DisplayFromProjectId(projectId);
+        var workbook = projectId is { Length: > 0 } id && _projectNames.TryGetValue(id, out var cased)
+            ? cased
+            : DisplayFromProjectId(projectId);
 
         chrome.Mode = _titleMode;
         chrome.Workbook = workbook;
@@ -8754,10 +9828,12 @@ internal sealed partial class AddInSession : IDisposable
         // measured (the audit's B23). Microseconds, because the unchanged pass sits under a
         // millisecond and the sample ring drops zeros; perf().publishUs serves the figures.
         var publishTimer = System.Diagnostics.Stopwatch.StartNew();
+
         try
         {
             PublishModulesCore();
         }
+
         finally
         {
             PerfCounters.Publish(publishTimer.Elapsed.Ticks / 10);
@@ -8767,6 +9843,7 @@ internal sealed partial class AddInSession : IDisposable
     private void PublishModulesCore()
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
@@ -8790,12 +9867,16 @@ internal sealed partial class AddInSession : IDisposable
             // project id is no longer in _projectNames); a form removed while its tab stands is
             // collected lazily, when the tab's next markup request answers "no component".
             _designerTabs.RemoveAll(tab => !_projectNames.ContainsKey(tab.ProjectId));
+
             if (_designerFingerprints.Count > 0)
             {
                 var liveFpKeys = _designerTabs
                     .Select(tab => DesignerFingerprintKey(tab.ProjectId, tab.Module))
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var fpKey in _designerFingerprints.Keys.Where(k => !liveFpKeys.Contains(k)).ToArray())
+
+                foreach (var fpKey in _designerFingerprints.Keys
+                    .Where(k => !liveFpKeys.Contains(k))
+                    .ToArray())
                 {
                     _designerFingerprints.Remove(fpKey);
                 }
@@ -8808,6 +9889,7 @@ internal sealed partial class AddInSession : IDisposable
 
             // Past-version tabs go with their workbook the same way.
             _historyTabs.RemoveAll(tab => !_projectNames.ContainsKey(tab.ProjectId));
+
             if (_activeHistoryTab is { } heldHistory && !_historyTabs.Contains(heldHistory))
             {
                 _activeHistoryTab = null;
@@ -8815,6 +9897,7 @@ internal sealed partial class AddInSession : IDisposable
 
             // Power Query code tabs go with their workbook the same way.
             _pqTabs.RemoveAll(tab => !_projectNames.ContainsKey(tab.ProjectId));
+
             if (_activePqTab is { } heldPq && !_pqTabs.Contains(heldPq))
             {
                 _activePqTab = null;
@@ -8827,9 +9910,11 @@ internal sealed partial class AddInSession : IDisposable
             // is how a designer tab opened over an empty workspace stood inactive and unshown
             // (2026-08-13, the second face of "clicking back does not activate").
             var nativeActive = (surface.Module, _shownProject);
+
             if (nativeActive != _lastNativeActive)
             {
                 _lastNativeActive = nativeActive;
+
                 if (nativeActive.Item1 is not null)
                 {
                     _activeDesignerTab = null;
@@ -8848,7 +9933,13 @@ internal sealed partial class AddInSession : IDisposable
             // authority both ways: an empty open list with a module still shown IS the
             // empty workspace, and every close route passes through this publish. A standing
             // designer tab keeps the workspace: it is a tab, just not the host's.
-            if (modules.Count == 0 && _designerTabs.Count == 0 && _historyTabs.Count == 0 && _pqTabs.Count == 0 && hadDocuments)
+            if (
+                modules.Count == 0
+                && _designerTabs.Count == 0
+                && _historyTabs.Count == 0
+                && _pqTabs.Count == 0
+                && hadDocuments
+            )
             {
                 Log.Info("editor surface: the last module closed, showing the empty workspace");
                 _watchingEmpty = true;
@@ -8897,6 +9988,7 @@ internal sealed partial class AddInSession : IDisposable
             bool DirtyOf(string module, string? project)
             {
                 var display = DisplayFromProjectId(project);
+
                 if (display is not { Length: > 0 })
                 {
                     return false;
@@ -8921,6 +10013,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 var text = CurrentTextOf(module, display);
+
                 if (text is null)
                 {
                     // Something in this workbook is unsaved, but nothing here says it was this
@@ -8956,41 +10049,71 @@ internal sealed partial class AddInSession : IDisposable
             // Past-version tabs follow the designer rows, wearing the commit they show as their
             // face. Read-only, so never dirty: nothing typed into one reaches a module.
             var historyRows = _historyTabs
-                .Select(tab => (tab.Module, Project: DisplayFromProjectId(tab.ProjectId), Face: HistoryFaceOf(tab.Short)))
+                .Select(
+                    tab => (tab.Module, Project: DisplayFromProjectId(tab.ProjectId), Face: HistoryFaceOf(tab.Short))
+                )
                 .ToList();
 
             var pqRows = _pqTabs
                 .Select(tab => (Module: tab.QueryName, Project: DisplayFromProjectId(tab.ProjectId)))
                 .ToList();
 
-            string[] names = [.. modules.Select(m => m.Name), .. designerRows.Select(d => d.Module), .. historyRows.Select(h => h.Module), .. pqRows.Select(p => p.Module)];
-            string?[] projects = [.. modules.Select(m => m.Project), .. designerRows.Select(d => d.Project), .. historyRows.Select(h => h.Project), .. pqRows.Select(p => p.Project)];
-            bool[] dirty = [.. modules.Select(m => DirtyOf(m.Name, m.Project)), .. designerRows.Select(_ => false), .. historyRows.Select(_ => false), .. pqRows.Select(_ => false)];
+            string[] names =
+            [
+                .. modules.Select(m => m.Name),
+                .. designerRows.Select(d => d.Module),
+                .. historyRows.Select(h => h.Module),
+                .. pqRows.Select(p => p.Module)
+            ];
+            string?[] projects =
+            [
+                .. modules.Select(m => m.Project),
+                .. designerRows.Select(d => d.Project),
+                .. historyRows.Select(h => h.Project),
+                .. pqRows.Select(p => p.Project)
+            ];
+            bool[] dirty =
+            [
+                .. modules.Select(m => DirtyOf(m.Name, m.Project)),
+                .. designerRows.Select(_ => false),
+                .. historyRows.Select(_ => false),
+                .. pqRows.Select(_ => false)
+            ];
             string?[]? faces = designerRows.Count == 0 && historyRows.Count == 0 && pqRows.Count == 0
                 ? null
-                : [.. modules.Select(_ => (string?)null), .. designerRows.Select(_ => (string?)"design"), .. historyRows.Select(h => (string?)h.Face), .. pqRows.Select(_ => (string?)PowerQueryFace)];
+                :
+                [
+                    .. modules.Select(_ => (string?)null),
+                    .. designerRows.Select(_ => (string?)"design"),
+                    .. historyRows.Select(h => (string?)h.Face),
+                    .. pqRows.Select(_ => (string?)PowerQueryFace)
+                ];
 
             string? active;
             string? activeProject;
             string? activeFace;
+
             if (_activeDesignerTab is { } designer)
             {
                 active = designer.Module;
                 activeProject = DisplayFromProjectId(designer.ProjectId);
                 activeFace = "design";
             }
+
             else if (_activeHistoryTab is { } history)
             {
                 active = history.Module;
                 activeProject = DisplayFromProjectId(history.ProjectId);
                 activeFace = HistoryFaceOf(history.Short);
             }
+
             else if (_activePqTab is { } pq)
             {
                 active = pq.QueryName;
                 activeProject = DisplayFromProjectId(pq.ProjectId);
                 activeFace = PowerQueryFace;
             }
+
             else
             {
                 active = surface.Module;
@@ -9000,17 +10123,32 @@ internal sealed partial class AddInSession : IDisposable
 
             // Sent on change only: the polls re-derive this several times a second during an
             // episode, and an identical strip is not news to the page or the log.
-            var key = string.Join("\0", names) + "\n" + string.Join("\0", projects)
-                + "\n" + string.Join("\0", dirty) + "\n" + active + "\n" + activeProject
-                + "\n" + string.Join("\0", faces ?? []) + "\n" + activeFace;
+            var key = string.Join("\0", names)
+                + "\n"
+                + string.Join("\0", projects)
+                + "\n"
+                + string.Join("\0", dirty)
+                + "\n"
+                + active
+                + "\n"
+                + activeProject
+                + "\n"
+                + string.Join("\0", faces ?? [])
+                + "\n"
+                + activeFace;
+
             if (key == _lastModulesKey)
             {
                 return;
             }
 
             _lastModulesKey = key;
-            Log.Verbose($"modules: publish [{string.Join(",", names)}] dirty [{string.Join(",", dirty)}]"
-                + (designerRows.Count == 0 ? string.Empty : $" designer [{string.Join(",", designerRows.Select(d => d.Module))}]"));
+            Log.Verbose(
+                $"modules: publish [{string.Join(",", names)}] dirty [{string.Join(",", dirty)}]"
+                    + (designerRows.Count == 0
+                        ? string.Empty
+                        : $" designer [{string.Join(",", designerRows.Select(d => d.Module))}]")
+            );
             surface.ShowModules(names, projects, active, activeProject, dirty, faces, activeFace);
         }
     }
@@ -9026,10 +10164,9 @@ internal sealed partial class AddInSession : IDisposable
     /// module. This is what lets an edit undone back to the saved text drop its dot: the host
     /// flag never un-dirties, but the text can be compared.
     /// </summary>
-    private readonly Dictionary<string, string> _savedBaselines = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _savedBaselines = [with(StringComparer.Ordinal)];
 
-    private static string BaselineKey(string display, string module) =>
-        (display + "\0" + module).ToLowerInvariant();
+    private static string BaselineKey(string display, string module) => (display + "\0" + module).ToLowerInvariant();
 
     /// <summary>
     /// The host's collection of open documents, by the name the host gives it: Excel's Workbooks
@@ -9043,7 +10180,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         "excel" => "Workbooks",
         "word" => "Documents",
-        _ => null,
+        _ => null
     };
 
     /// <summary>
@@ -9062,12 +10199,14 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         _hostApp ??= HostApplication.Find();
+
         if (_hostApp is null)
         {
             return null;
         }
 
         var found = FindInHostCollection(_hostApp, documents, display);
+
         if (found is null && Engine.HostApp.Name == "word")
         {
             found = FindInHostCollection(_hostApp, "Templates", display);
@@ -9077,9 +10216,13 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     private static DispatchObject? FindInHostCollection(
-        DispatchObject hostApp, string collectionProperty, string display)
+        DispatchObject hostApp,
+        string collectionProperty,
+        string display
+    )
     {
         using var items = hostApp.GetObject(collectionProperty);
+
         if (items is null)
         {
             return null;
@@ -9088,9 +10231,11 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             var direct = items.CallObject("Item", display);
+
             if (direct is not null)
             {
                 var transferred = false;
+
                 try
                 {
                     if (string.Equals(direct.GetString("Name"), display, StringComparison.OrdinalIgnoreCase))
@@ -9099,6 +10244,7 @@ internal sealed partial class AddInSession : IDisposable
                         return direct;
                     }
                 }
+
                 finally
                 {
                     if (!transferred)
@@ -9108,17 +10254,19 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
         }
+
         catch (Exception)
         {
             // Collection does not index by this display spelling or refused direct lookup; scan instead.
         }
 
         return items.FirstItemMatching(
-            item => string.Equals(item.GetString("Name"), display, StringComparison.OrdinalIgnoreCase));
+            item => string.Equals(item.GetString("Name"), display, StringComparison.OrdinalIgnoreCase)
+        );
     }
 
     /// <summary>AutoSave answers per document display name, with when each was read.</summary>
-    private readonly Dictionary<string, (bool On, long At)> _autoSaveRead = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (bool On, long At)> _autoSaveRead = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// Whether a document has AutoSave on, read through the trust-free application route and
@@ -9134,23 +10282,25 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var now = Environment.TickCount64;
+
         if (_autoSaveRead.TryGetValue(display, out var held) && now - held.At < 5000)
         {
             return held.On;
         }
 
         var on = false;
+
         try
         {
             using var book = FindWorkbookByDisplay(display);
             on = book?.GetBool("AutoSaveOn") ?? false;
-
 #if DEBUG
             // AutoSave needs a document in OneDrive or SharePoint, which no fixture is, so dev
             // builds can claim it for every document to drive the held write-back by hand.
             on |= Environment.GetEnvironmentVariable("XLIDE_DEV_AUTOSAVE") == "1";
 #endif
         }
+
         catch (Exception)
         {
             // No such property on this host or this Office; the ordinary write-back stands.
@@ -9160,6 +10310,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             Log.Info($"autosave: {display} is now {(on ? "on - typing is written as each line is left" : "off")}");
         }
+
         else if (held.Equals(default((bool, long))) && on)
         {
             Log.Info($"autosave: {display} has AutoSave on - typing is written as each line is left");
@@ -9171,7 +10322,9 @@ internal sealed partial class AddInSession : IDisposable
 
     private const long WorkbookSavedCacheTtlMilliseconds = 500;
     private readonly Dictionary<string, (bool? Saved, long At)> _workbookSavedCache =
-        new(StringComparer.OrdinalIgnoreCase);
+    [
+        with(StringComparer.OrdinalIgnoreCase)
+    ];
 
     private void InvalidateWorkbookSavedCache(string? display = null)
     {
@@ -9186,7 +10339,9 @@ internal sealed partial class AddInSession : IDisposable
 
     private void ForgetWorkbookSavedCache(HashSet<string> liveDisplays)
     {
-        foreach (var name in _workbookSavedCache.Keys.Where(name => !liveDisplays.Contains(name)).ToList())
+        foreach (var name in _workbookSavedCache.Keys
+            .Where(name => !liveDisplays.Contains(name))
+            .ToList())
         {
             _workbookSavedCache.Remove(name);
         }
@@ -9200,8 +10355,11 @@ internal sealed partial class AddInSession : IDisposable
     private bool? WorkbookSaved(string display)
     {
         var now = Environment.TickCount64;
-        if (_workbookSavedCache.TryGetValue(display, out var cached)
-            && now - cached.At < WorkbookSavedCacheTtlMilliseconds)
+
+        if (
+            _workbookSavedCache.TryGetValue(display, out var cached)
+            && now - cached.At < WorkbookSavedCacheTtlMilliseconds
+        )
         {
             return cached.Saved;
         }
@@ -9210,10 +10368,12 @@ internal sealed partial class AddInSession : IDisposable
         {
             bool? saved = null;
             using var book = FindWorkbookByDisplay(display);
+
             if (book is not null)
             {
                 saved = book.GetBool("Saved");
             }
+
             else if (HostDocumentsProperty is null)
             {
                 // A host with no document to ask - Access - is asked about the PROJECT instead: the
@@ -9226,6 +10386,7 @@ internal sealed partial class AddInSession : IDisposable
             _workbookSavedCache[display] = (saved, now);
             return saved;
         }
+
         catch (Exception)
         {
             // The application answer went stale - a workbook closed mid-read, or the host is
@@ -9256,7 +10417,10 @@ internal sealed partial class AddInSession : IDisposable
             return null;
         }
 
-        var normalised = text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n');
+        var normalised = text
+            .Replace("\r\n", "\n")
+            .Replace('\r', '\n')
+            .TrimEnd('\n');
         return $"{normalised.Length}:{normalised.GetHashCode(StringComparison.Ordinal)}";
     }
 
@@ -9282,9 +10446,7 @@ internal sealed partial class AddInSession : IDisposable
 
         return projectId.Contains('\\') || projectId.Contains('/')
             ? Path.GetFileName(projectId)
-            : projectId.Contains('#')
-                ? projectId[..projectId.IndexOf('#')]
-                : projectId;
+            : projectId.Contains('#') ? projectId[..projectId.IndexOf('#')] : projectId;
     }
 
     /// <summary>
@@ -9303,7 +10465,9 @@ internal sealed partial class AddInSession : IDisposable
             using var panes = _editor.GetObject("CodePanes");
             var count = panes?.GetInt32("Count") ?? 0;
 
+            // prettycsharp-ignore
             var modules = new List<(string Name, string? Project)>(count);
+
             for (var i = 1; i <= count; i++)
             {
                 try
@@ -9312,8 +10476,7 @@ internal sealed partial class AddInSession : IDisposable
                     using var module = pane?.GetObject("CodeModule");
                     using var component = module?.GetObject("Parent");
 
-                    if (component?.GetString("Name") is not { Length: > 0 } name
-                        || IsEphemeralComponent(name))
+                    if (component?.GetString("Name") is not { Length: > 0 } name || IsEphemeralComponent(name))
                     {
                         continue;
                     }
@@ -9321,10 +10484,12 @@ internal sealed partial class AddInSession : IDisposable
                     // The workbook the tab belongs to, by the name the tree uses, so the strip
                     // can say WHICH Module1 when two workbooks hold one.
                     string? owner = null;
+
                     try
                     {
                         using var collection = component.GetObject("Collection");
                         using var project = collection?.GetObject("Parent");
+
                         if (project is not null)
                         {
                             // THE SAME NAME THE TREE USES, which is not always the project's own.
@@ -9340,17 +10505,23 @@ internal sealed partial class AddInSession : IDisposable
                             owner = DisplayFromProjectId(ProjectReader.Identity(project).Id);
                         }
                     }
+
                     catch (Exception)
                     {
                         // A tab without a workbook is still a tab.
                     }
 
-                    if (!modules.Any(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(m.Project, owner, StringComparison.OrdinalIgnoreCase)))
+                    if (
+                        !modules.Any(
+                            m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(m.Project, owner, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
                     {
                         modules.Add((name, owner));
                     }
                 }
+
                 catch (Exception)
                 {
                     // The pane that would not answer is the one that is going away.
@@ -9359,6 +10530,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return modules;
         }
+
         catch (Exception ex)
         {
             Log.Info($"modules: the pane list would not answer ({ex.GetType().Name})");
@@ -9374,10 +10546,11 @@ internal sealed partial class AddInSession : IDisposable
     /// is the file - and every other host's documents answer null.
     /// </summary>
     private static string? SheetCaptionOf(DispatchObject component, int type) =>
-        type == DocumentComponent && HostApp.Name == "excel"
+        type == DocumentComponent
+            && HostApp.Name == "excel"
             && Xlide.Vbe.Shim.Editor.FormDesignService.PropertyInt(component, "Index") is not null
-                ? Xlide.Vbe.Shim.Editor.FormDesignService.PropertyText(component, "Name")
-                : null;
+            ? Xlide.Vbe.Shim.Editor.FormDesignService.PropertyText(component, "Name")
+            : null;
 
     /// <summary>The sheet captions the tree was last published with, to notice a renamed tab.</summary>
     private string? _publishedCaptions;
@@ -9412,9 +10585,11 @@ internal sealed partial class AddInSession : IDisposable
             var signature = new System.Text.StringBuilder();
             using var projects = _editor.GetObject("VBProjects");
             var count = projects?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var project = projects!.GetItem(i);
+
                 if (project is null || ProjectReader.IsLocked(project))
                 {
                     continue;
@@ -9425,13 +10600,18 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     if (SheetCaptionOf(component, component.GetInt32("Type")) is { } caption)
                     {
-                        signature.Append(name).Append('=').Append(caption).Append(';');
+                        signature
+                            .Append(name)
+                            .Append('=')
+                            .Append(caption)
+                            .Append(';');
                     }
                 });
             }
 
             return signature.ToString();
         }
+
         catch (Exception)
         {
             return null;
@@ -9448,6 +10628,7 @@ internal sealed partial class AddInSession : IDisposable
     private void PublishProjects()
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
@@ -9478,6 +10659,7 @@ internal sealed partial class AddInSession : IDisposable
              * again, so the tree, the title bar and every id-to-name lookup agree on one spelling.
              */
             var displays = new List<string>(projectCount);
+
             for (var i = 1; i <= projectCount; i++)
             {
                 using var project = projects!.GetItem(i);
@@ -9492,6 +10674,7 @@ internal sealed partial class AddInSession : IDisposable
 
             var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var numbered = new List<string>(displays.Count);
+
             foreach (var name in displays)
             {
                 if (!shared.Contains(name))
@@ -9511,9 +10694,11 @@ internal sealed partial class AddInSession : IDisposable
             var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var readable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             for (var i = 1; i <= projectCount; i++)
             {
                 using var project = projects!.GetItem(i);
+
                 if (project is null)
                 {
                     shape.Append("|-");
@@ -9525,10 +10710,12 @@ internal sealed partial class AddInSession : IDisposable
                 var projectName = project.GetString("Name");
                 var ignored = IsProjectIgnored(identity, display, projectName);
                 _projectNames[identity] = display;
+
                 if (!string.IsNullOrWhiteSpace(projectName))
                 {
                     _projectVbaNames[identity] = projectName;
                 }
+
                 live.Add(identity);
 
                 // The protected project's components cannot be read, but its name and Protection
@@ -9549,6 +10736,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 using var components = project.GetObject("VBComponents");
+
                 if (components is null)
                 {
                     shapeValid = false;
@@ -9562,12 +10750,14 @@ internal sealed partial class AddInSession : IDisposable
                 var componentCount = components.GetInt32("Count");
                 var members = new List<SurfaceComponent>(componentCount);
                 string? lastRawName = null;
+
                 for (var j = 1; j <= componentCount; j++)
                 {
                     try
                     {
                         using var component = components.GetItem(j);
                         var name = component?.GetString("Name");
+
                         if (j == componentCount)
                         {
                             lastRawName = name;
@@ -9576,10 +10766,17 @@ internal sealed partial class AddInSession : IDisposable
                         if (component is not null && name is { Length: > 0 } && !IsEphemeralComponent(name))
                         {
                             var type = component.GetInt32("Type");
-                            members.Add(new SurfaceComponent(
-                                name, type, FolderOf(identity, component, name), SheetCaptionOf(component, type)));
+                            members.Add(
+                                new SurfaceComponent(
+                                    name,
+                                    type,
+                                    FolderOf(identity, component, name),
+                                    SheetCaptionOf(component, type)
+                                )
+                            );
                         }
                     }
+
                     catch (Exception ex)
                     {
                         if (j == componentCount)
@@ -9597,9 +10794,14 @@ internal sealed partial class AddInSession : IDisposable
                     {
                         shapeValid = false;
                     }
+
                     else
                     {
-                        shape.Append('|').Append(componentCount).Append(':').Append(lastRawName);
+                        shape
+                            .Append('|')
+                            .Append(componentCount)
+                            .Append(':')
+                            .Append(lastRawName);
                     }
                 }
 
@@ -9609,9 +10811,14 @@ internal sealed partial class AddInSession : IDisposable
                 // The same spelling SheetCaptionSignature builds, so a return to the editor
                 // republishes only when a tab name has really changed.
                 captions.Append('|');
+
                 foreach (var member in members.Where(member => member.Caption is not null))
                 {
-                    captions.Append(member.Name).Append('=').Append(member.Caption).Append(';');
+                    captions
+                        .Append(member.Name)
+                        .Append('=')
+                        .Append(member.Caption)
+                        .Append(';');
                 }
 
                 // The cased name against the id, so the title bar can name the workbook on a tab
@@ -9646,13 +10853,16 @@ internal sealed partial class AddInSession : IDisposable
             // the rest of the session - and anything that trusted "the tree knows this one"
             // went on trusting it, which is how a ghost file called VBAProject kept appearing
             // in the Tests pane after a close (measured 2026-08-20).
-            foreach (var stale in _projectNames.Keys.Where(id => !live.Contains(id)).ToList())
+            foreach (var stale in _projectNames.Keys
+                .Where(id => !live.Contains(id))
+                .ToList())
             {
                 _projectNames.TryRemove(stale, out _);
                 _projectVbaNames.TryRemove(stale, out _);
             }
 
             var readableKey = string.Join("\0", readable.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+
             if (!string.Equals(_lastReadableProjectsKey, readableKey, StringComparison.Ordinal))
             {
                 _lastReadableProjectsKey = readableKey;
@@ -9664,6 +10874,7 @@ internal sealed partial class AddInSession : IDisposable
             // neither event produces one.
             ReconcileTestFiles(readable);
         }
+
         catch (Exception ex)
         {
             Log.Error("explorer: the project tree could not be read", ex);
@@ -9684,6 +10895,7 @@ internal sealed partial class AddInSession : IDisposable
     private void OpenNativeExplorerForUnlock(string? display)
     {
         using var project = FindProjectByDisplayName(display);
+
         if (project is null)
         {
             _editorSurface?.Notify("That VBA project is no longer open.");
@@ -9706,9 +10918,11 @@ internal sealed partial class AddInSession : IDisposable
         {
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is null || window.GetInt32("Type") != 6)
                 {
                     continue;
@@ -9720,18 +10934,20 @@ internal sealed partial class AddInSession : IDisposable
                 window.SetBool("Visible", true);
                 var caption = window.GetString("Caption") ?? string.Empty;
                 _nativeExplorerUnlockPalette = CodePaneTracker.FindTopLevelByCaption(caption);
-                if (!NativeProjectUnlock.Expand(_frame, caption,
-                        WorkbookDisplayName(project)))
+
+                if (!NativeProjectUnlock.Expand(_frame, caption, WorkbookDisplayName(project)))
                 {
                     CloseNativeExplorerAfterUnlock();
                     _editorSurface?.Notify("The locked project could not be opened in the VBE Project Explorer.");
                 }
+
                 return;
             }
 
             _nativeExplorerUnlockProject = null;
             _editorSurface?.Notify("The VBE Project Explorer is unavailable in this host.");
         }
+
         catch (Exception ex)
         {
             Log.Error("unlock: native Project Explorer could not be opened", ex);
@@ -9746,19 +10962,23 @@ internal sealed partial class AddInSession : IDisposable
         _nativeUnlockPromptCaption = null;
         _nativeExplorerUnlockPalette = 0;
         _nativeUnlockPromptSeen = false;
+
         try
         {
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is not null && window.GetInt32("Type") == 6 && window.GetBool("Visible"))
                 {
                     window.SetBool("Visible", false);
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"unlock: native Project Explorer could not be hidden ({ex.GetType().Name})");
@@ -9776,11 +10996,13 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var prompt = CodePaneTracker.FindTopLevelByCaption(_nativeUnlockPromptCaption ?? string.Empty);
+
         if (prompt != 0)
         {
             if (!_nativeUnlockPromptSeen)
             {
                 _nativeUnlockPromptSeen = true;
+
                 if (_nativeExplorerUnlockPalette != 0)
                 {
                     Win32.ShowWindow(_nativeExplorerUnlockPalette, Win32.SwHide);
@@ -9790,11 +11012,13 @@ internal sealed partial class AddInSession : IDisposable
                 // password dialog and its edit control, so the next keystroke goes there.
                 Win32.SetForegroundWindow(prompt);
                 var password = Win32.FindWindowEx(prompt, 0, "Edit", null);
+
                 if (password != 0)
                 {
                     Win32.SendMessage(prompt, 0x0028, password, 1); // WM_NEXTDLGCTL
                 }
             }
+
             return;
         }
 
@@ -9803,6 +11027,7 @@ internal sealed partial class AddInSession : IDisposable
             // Accept changes Protection; Cancel does not. Both dismiss the prompt, and in both
             // cases the developer should return to XLIDE rather than be stranded in native VBE.
             PublishProjects();
+
             if (_nativeExplorerUnlockProject is not null)
             {
                 CloseNativeExplorerAfterUnlock();
@@ -9850,9 +11075,11 @@ internal sealed partial class AddInSession : IDisposable
         {
             using var components = project.GetObject("VBComponents");
             var count = components?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var component = components!.GetItem(i);
+
                 if (component?.GetInt32("Type") != 100)
                 {
                     continue;
@@ -9860,7 +11087,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 if (DocumentPropertyValue(component, "FullName") is not { Length: > 0 })
                 {
-                    continue;   // document-shaped, but a sheet: no FullName row
+                    continue; // document-shaped, but a sheet: no FullName row
                 }
 
                 if (DocumentPropertyValue(component, "Name") is { Length: > 0 } answer)
@@ -9869,6 +11096,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
         }
+
         catch (Exception)
         {
             // A project mid-teardown answers nothing; so does a host with no document modules.
@@ -9887,6 +11115,7 @@ internal sealed partial class AddInSession : IDisposable
             using var row = properties?.CallObject("Item", property);
             return row?.GetString("Value");
         }
+
         catch (Exception)
         {
             return null;
@@ -9915,6 +11144,7 @@ internal sealed partial class AddInSession : IDisposable
         // What the tree meant, when the tree is what asked. `_projectNames` is id to the name it
         // was shown under, so reversing it turns a numbered name back into an identity.
         string? wantedId = null;
+
         foreach (var (id, shown) in _projectNames)
         {
             if (string.Equals(shown, displayName, StringComparison.OrdinalIgnoreCase))
@@ -9954,8 +11184,8 @@ internal sealed partial class AddInSession : IDisposable
         var byFileName = wantedId is null
             && (displayName.Contains('\\', StringComparison.Ordinal)
                 || displayName.Contains('/', StringComparison.Ordinal))
-                ? Path.GetFileName(displayName)
-                : null;
+            ? Path.GetFileName(displayName)
+            : null;
 
         try
         {
@@ -9968,11 +11198,10 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 var workbookDisplay = WorkbookDisplayName(project);
-                return string.Equals(workbookDisplay, displayName, StringComparison.OrdinalIgnoreCase)
-                    || (byFileName is not null
-                        && string.Equals(workbookDisplay, byFileName, StringComparison.OrdinalIgnoreCase));
+                return string.Equals(workbookDisplay, displayName, StringComparison.OrdinalIgnoreCase) || (byFileName is not null && string.Equals(workbookDisplay, byFileName, StringComparison.OrdinalIgnoreCase));
             });
         }
+
         catch (Exception ex)
         {
             Log.Info($"project: '{displayName}' could not be looked up ({ex.GetType().Name})");
@@ -10021,6 +11250,7 @@ internal sealed partial class AddInSession : IDisposable
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is null || !replaced.Contains(window.GetInt32("Type")))
                 {
                     continue;
@@ -10043,6 +11273,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("window: the replaced windows could not be closed", ex);
@@ -10101,6 +11332,7 @@ internal sealed partial class AddInSession : IDisposable
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is null || window.GetInt32("Type") != windowType)
                 {
                     continue;
@@ -10115,9 +11347,12 @@ internal sealed partial class AddInSession : IDisposable
                     using var linked = frame?.GetObject("LinkedWindows");
                     linked?.InvokeWithObject("Remove", window);
                 }
+
                 catch (Exception ex)
                 {
-                    Log.Verbose($"{name}: the palette would not undock ({ex.GetType().Name}); it may already be floating");
+                    Log.Verbose(
+                        $"{name}: the palette would not undock ({ex.GetType().Name}); it may already be floating"
+                    );
                 }
 
                 // Give expanded Locals a useful invisible viewport. The native palette may
@@ -10129,15 +11364,14 @@ internal sealed partial class AddInSession : IDisposable
                     window.SetInt32("Width", 450);
                     window.SetInt32("Height", 900);
                 }
+
                 catch (Exception ex)
                 {
                     Log.Verbose($"{name}: the palette would not be placed ({ex.GetType().Name})");
                 }
 
                 var caption = window.GetString("Caption");
-                var found = caption is { Length: > 0 }
-                    ? CodePaneTracker.FindTopLevelByCaption(caption)
-                    : 0;
+                var found = caption is { Length: > 0 } ? CodePaneTracker.FindTopLevelByCaption(caption) : 0;
 
                 if (found == 0)
                 {
@@ -10147,16 +11381,27 @@ internal sealed partial class AddInSession : IDisposable
 
                 palette = found;
                 exStyle = Win32.GetWindowLongPtr(found, Win32.GwlExStyle);
-                Win32.SetWindowLongPtr(found, Win32.GwlExStyle,
-                    (nint)(exStyle | Win32.WsExLayered | Win32.WsExTransparent | Win32.WsExNoActivate));
+                Win32.SetWindowLongPtr(
+                    found,
+                    Win32.GwlExStyle,
+                    (nint)(exStyle | Win32.WsExLayered | Win32.WsExTransparent | Win32.WsExNoActivate)
+                );
                 Win32.SetLayeredWindowAttributes(found, 0, 0, Win32.LwaAlpha);
-                Win32.SetWindowPos(found, 0, -20000, -20000, 0, 0,
-                    Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate);
+                Win32.SetWindowPos(
+                    found,
+                    0,
+                    -20000,
+                    -20000,
+                    0,
+                    0,
+                    Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate
+                );
 
                 Log.Verbose($"{name}: palette {found:X} floated and ghosted");
                 return true;
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"{name}: the ghost could not be prepared ({ex.GetType().Name}: {ex.Message})");
@@ -10178,22 +11423,24 @@ internal sealed partial class AddInSession : IDisposable
 
         try
         {
-            Win32.SetWindowPos(palette, 0, 300, 300, 0, 0,
-                Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate);
+            Win32.SetWindowPos(palette, 0, 300, 300, 0, 0, Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate);
             Win32.SetLayeredWindowAttributes(palette, 0, 255, Win32.LwaAlpha);
             Win32.SetWindowLongPtr(palette, Win32.GwlExStyle, (nint)exStyle);
 
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
+
                 if (window is not null && window.GetInt32("Type") == windowType)
                 {
                     window.SetBool("Visible", false);
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"{name}: the palette could not be restored ({ex.GetType().Name})");
@@ -10244,12 +11491,14 @@ internal sealed partial class AddInSession : IDisposable
             for (var i = 1; i <= count; i++)
             {
                 using var bar = bars!.GetItem(i);
+
                 if (bar is null || !bar.GetBool("Visible") || bar.GetInt32("Type") == menuBarType)
                 {
                     continue;
                 }
 
                 var position = bar.GetInt32("Position");
+
                 if (position == popup)
                 {
                     continue;
@@ -10259,6 +11508,7 @@ internal sealed partial class AddInSession : IDisposable
                 Log.Info($"window: hid the editor's '{bar.GetString("Name")}' toolbar (position {position})");
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"window: the editor's toolbars could not be hidden ({ex.GetType().Name})");
@@ -10297,9 +11547,16 @@ internal sealed partial class AddInSession : IDisposable
     /// <summary>"#rrggbb" as blue, green, red; null for anything else.</summary>
     private static int? CompositorColour(string? hex)
     {
-        if (hex is not { Length: 7 } || hex[0] != '#'
-            || !int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture, out var rgb))
+        if (
+            hex is not { Length: 7 }
+            || hex[0] != '#'
+            || !int.TryParse(
+                hex.AsSpan(1),
+                System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var rgb
+            )
+        )
         {
             return null;
         }
@@ -10311,23 +11568,26 @@ internal sealed partial class AddInSession : IDisposable
     /// Whether the frames should be light: what the page last reported, or before it has, what the
     /// setting says - with "system" read from Windows' app mode, as the page reads it.
     /// </summary>
-    private bool FramesLight() => _pageShowsLight ?? _settings.Theme switch
-    {
-        "light" or ProductSettings.LightColorTheme => true,
-        "system" or ProductSettings.ContrastFollowsWindows => WindowsAppsUseLightTheme(),
-
-        // Dark, and every other color theme: they are dark (#265).
-        _ => false,
-    };
+    private bool FramesLight() =>
+        _pageShowsLight
+            ?? _settings.Theme switch
+            {
+                "light" or ProductSettings.LightColorTheme => true,
+                "system" or ProductSettings.ContrastFollowsWindows => WindowsAppsUseLightTheme(),
+                // Dark, and every other color theme: they are dark (#265).
+                _ => false
+            };
 
     private static bool WindowsAppsUseLightTheme()
     {
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            );
             return key?.GetValue("AppsUseLightTheme") is int value && value != 0;
         }
+
         catch (Exception ex)
         {
             Log.Info($"window: Windows' app mode could not be read ({ex.GetType().Name}); dark");
@@ -10349,6 +11609,7 @@ internal sealed partial class AddInSession : IDisposable
         _pageShowsLight = light;
         _pageShowsTheme = theme;
         _pageGround = light ? null : CompositorColour(ground);
+
         if (_frame != 0)
         {
             DressTitleBar(_frame, light, _pageGround);
@@ -10405,7 +11666,8 @@ internal sealed partial class AddInSession : IDisposable
             0,
             0,
             0,
-            Win32.SwpNoMove | Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged);
+            Win32.SwpNoMove | Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged
+        );
 
         Log.Info("window: asked for a dark title bar");
     }
@@ -10435,7 +11697,8 @@ internal sealed partial class AddInSession : IDisposable
             0,
             0,
             0,
-            Win32.SwpNoMove | Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged);
+            Win32.SwpNoMove | Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged
+        );
 
         Log.Info("window: asked for a light title bar");
     }
@@ -10462,9 +11725,7 @@ internal sealed partial class AddInSession : IDisposable
         // a hidden Immediate whose Debug.Print output nothing can mirror. The caption is kept
         // so a failed attachment can be retried when the first evaluation actually needs it.
         _immediateCaption = window.GetString("Caption");
-        var handle = _immediateCaption is { Length: > 0 } caption
-            ? CodePaneTracker.FindPaneByCaption(caption)
-            : 0;
+        var handle = _immediateCaption is { Length: > 0 } caption ? CodePaneTracker.FindPaneByCaption(caption) : 0;
 
         var before = handle == 0 ? CodePaneTracker.VisiblePanes() : null;
 
@@ -10475,10 +11736,12 @@ internal sealed partial class AddInSession : IDisposable
         {
             // The old diff as the fallback for a host where the caption read nothing.
             before.ExceptWith(CodePaneTracker.VisiblePanes());
+
             if (before.Count == 1)
             {
                 handle = before.First();
             }
+
             else
             {
                 Log.Info($"immediate: {before.Count} windows changed when it closed, cannot tell which it is");
@@ -10499,10 +11762,16 @@ internal sealed partial class AddInSession : IDisposable
     private void DropFindingsFor(string component, string? projectDisplay)
     {
         var remaining = _findings
-            .Where(finding => !(
-                string.Equals(finding.Module, component, StringComparison.OrdinalIgnoreCase)
-                && (projectDisplay is null
-                    || string.Equals(DisplayFromProjectId(finding.Project), projectDisplay, StringComparison.OrdinalIgnoreCase))))
+            .Where(
+                finding =>
+                    !(string.Equals(finding.Module, component, StringComparison.OrdinalIgnoreCase)
+                        && (projectDisplay is null
+                            || string.Equals(
+                                DisplayFromProjectId(finding.Project),
+                                projectDisplay,
+                                StringComparison.OrdinalIgnoreCase
+                            )))
+            )
             .ToList();
 
         if (remaining.Count == _findings.Count)
@@ -10525,16 +11794,26 @@ internal sealed partial class AddInSession : IDisposable
     {
         // The engine's findings and this session's own - the attribute annotations' drift -
         // in one list, held to the same active-line rule.
-        _editorSurface?.ShowFindings([.. _findings.Concat(AttributeFindings())
-            .Where(f => !_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine, DisplayFromProjectId(f.Project)))
-            .Select(f => new SurfaceFinding(
-                f.Module,
-                f.Code,
-                f.Message,
-                f.Severity,
-                f.StartLine,
-                f.StartColumn,
-                DisplayFromProjectId(f.Project)))]);
+        _editorSurface?.ShowFindings(
+            [
+                .. _findings
+                    .Concat(AttributeFindings())
+                    .Where(
+                        f => !_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine, DisplayFromProjectId(f.Project))
+                    )
+                    .Select(
+                        f => new SurfaceFinding(
+                            f.Module,
+                            f.Code,
+                            f.Message,
+                            f.Severity,
+                            f.StartLine,
+                            f.StartColumn,
+                            DisplayFromProjectId(f.Project)
+                        )
+                    )
+            ]
+        );
     }
 
     /// <summary>
@@ -10569,95 +11848,98 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private CloseOutcome OnModuleCloseRequested(string component, string? projectDisplay, string? action)
     {
-        var display = projectDisplay is { Length: > 0 }
-            ? projectDisplay
-            : DisplayFromProjectId(_shownProject);
+        var display = projectDisplay is { Length: > 0 } ? projectDisplay : DisplayFromProjectId(_shownProject);
 
         switch (action)
         {
             case "save":
-            {
-                // Whatever is mid-debounce belongs to the save.
-                _editorSurface?.FlushEdits();
-
-                if (display is null || !SaveWorkbookOf(display))
                 {
-                    // Closing on a failed save would lose the very thing the developer asked
-                    // to keep. The tab stays; the log says why.
-                    Log.Warn($"close: {display ?? "the workbook"} would not save; {component}'s tab stays");
-                    return CloseOutcome.Stayed($"{display ?? "the workbook"} would not save");
-                }
+                    // Whatever is mid-debounce belongs to the save.
+                    _editorSurface?.FlushEdits();
 
-                CloseModule(component, projectDisplay);
-                return CloseOutcome.Went("saved and closed");
-            }
-
-            case "discard":
-            {
-                // A refused revert still closes the tab, so this is not a failure to report as
-                // one - but it is the difference between "the edits are gone" and "the edits are
-                // still in the module", which a caller cannot see from a closed tab.
-                string? revertRefused = null;
-
-                if (display is not null
-                    && _savedBaselines.TryGetValue(BaselineKey(display, component), out var baseline))
-                {
-                    // The debounced write of the abandoned text must not chase the revert -
-                    // this document's write only; a sibling tab's typing keeps its debounce.
-                    _editorSurface?.DiscardEdits(component, display);
-
-                    // Discarding means putting the SAVED text back, so a refusal here leaves the
-                    // module holding the edits the developer just asked to throw away. Said out
-                    // loud, because the tab is about to close over it.
-                    if (WriteModule(component, baseline, ProjectIdFromDisplay(display), hostRewrite: true)
-                        is { } refused)
+                    if (display is null || !SaveWorkbookOf(display))
                     {
-                        _editorSurface?.Notify($"The saved text could not be put back: {refused}");
-                        revertRefused = refused;
+                        // Closing on a failed save would lose the very thing the developer asked
+                        // to keep. The tab stays; the log says why.
+                        Log.Warn($"close: {display ?? "the workbook"} would not save; {component}'s tab stays");
+                        return CloseOutcome.Stayed($"{display ?? "the workbook"} would not save");
                     }
 
-                    // The surface may still show the abandoned text. The close below replaces
-                    // the document anyway; this covers the close that cannot find a pane, so
-                    // whatever stays on screen is the module's truth.
-                    ResyncFromModule();
-
-                    // The findings still describe the text that was just thrown away, and nothing
-                    // else will replace them: a live answer is dropped unless its module is still
-                    // the one on screen, and this one is about to close. So the panel kept
-                    // reporting errors from code that no longer existed (developer, 2026-08-06).
-                    //
-                    // Dropped rather than recomputed here. Whatever the reverted text really
-                    // contains comes back from the next analysis pass, which is the same path that
-                    // would have reported it had the module never been opened.
-                    DropFindingsFor(component, display);
-
-                    Log.Info($"close: {component} reverted to {display}'s saved text");
+                    CloseModule(component, projectDisplay);
+                    return CloseOutcome.Went("saved and closed");
                 }
-                else
+
+            case "discard":
                 {
-                    // No snapshot to go back to. Closing with the text kept is the only honest
-                    // remainder - inventing a revert target would destroy real work.
-                    Log.Info($"close: {component} has no saved text to revert to; closing as it is");
-                }
+                    // A refused revert still closes the tab, so this is not a failure to report as
+                    // one - but it is the difference between "the edits are gone" and "the edits are
+                    // still in the module", which a caller cannot see from a closed tab.
+                    string? revertRefused = null;
 
-                CloseModule(component, projectDisplay);
-                return revertRefused is null
-                    ? CloseOutcome.Went("discarded and closed")
-                    : CloseOutcome.Went($"closed, but the saved text could not be put back: {revertRefused}");
-            }
+                    if (
+                        display is not null
+                            && _savedBaselines.TryGetValue(BaselineKey(display, component), out var baseline)
+                    )
+                    {
+                        // The debounced write of the abandoned text must not chase the revert -
+                        // this document's write only; a sibling tab's typing keeps its debounce.
+                        _editorSurface?.DiscardEdits(component, display);
+
+                        // Discarding means putting the SAVED text back, so a refusal here leaves the
+                        // module holding the edits the developer just asked to throw away. Said out
+                        // loud, because the tab is about to close over it.
+                        if (
+                            WriteModule(component, baseline, ProjectIdFromDisplay(display), hostRewrite: true) is {
+                            } refused
+                        )
+                        {
+                            _editorSurface?.Notify($"The saved text could not be put back: {refused}");
+                            revertRefused = refused;
+                        }
+
+                        // The surface may still show the abandoned text. The close below replaces
+                        // the document anyway; this covers the close that cannot find a pane, so
+                        // whatever stays on screen is the module's truth.
+                        ResyncFromModule();
+
+                        // The findings still describe the text that was just thrown away, and nothing
+                        // else will replace them: a live answer is dropped unless its module is still
+                        // the one on screen, and this one is about to close. So the panel kept
+                        // reporting errors from code that no longer existed (developer, 2026-08-06).
+                        //
+                        // Dropped rather than recomputed here. Whatever the reverted text really
+                        // contains comes back from the next analysis pass, which is the same path that
+                        // would have reported it had the module never been opened.
+                        DropFindingsFor(component, display);
+
+                        Log.Info($"close: {component} reverted to {display}'s saved text");
+                    }
+
+                    else
+                    {
+                        // No snapshot to go back to. Closing with the text kept is the only honest
+                        // remainder - inventing a revert target would destroy real work.
+                        Log.Info($"close: {component} has no saved text to revert to; closing as it is");
+                    }
+
+                    CloseModule(component, projectDisplay);
+                    return revertRefused is null
+                        ? CloseOutcome.Went("discarded and closed")
+                        : CloseOutcome.Went($"closed, but the saved text could not be put back: {revertRefused}");
+                }
 
             default:
-            {
-                if (display is not null && ModuleDiffersFromSaved(component, display))
                 {
-                    Log.Verbose($"close: {component} differs from {display}'s saved text; asking");
-                    _editorSurface?.ConfirmClose(component, projectDisplay);
-                    return CloseOutcome.Asking("confirm");
-                }
+                    if (display is not null && ModuleDiffersFromSaved(component, display))
+                    {
+                        Log.Verbose($"close: {component} differs from {display}'s saved text; asking");
+                        _editorSurface?.ConfirmClose(component, projectDisplay);
+                        return CloseOutcome.Asking("confirm");
+                    }
 
-                CloseModule(component, projectDisplay);
-                return CloseOutcome.Went();
-            }
+                    CloseModule(component, projectDisplay);
+                    return CloseOutcome.Went();
+                }
         }
     }
 
@@ -10687,12 +11969,15 @@ internal sealed partial class AddInSession : IDisposable
     private bool SaveWorkbookOf(
         string display,
         out List<Xlide.Vbe.Core.Scm.ScmLiveModule>? exportedLive,
-        bool applyAnnotations = true)
+        bool applyAnnotations = true
+    )
     {
         exportedLive = null;
+
         try
         {
             using var book = FindWorkbookByDisplay(display);
+
             if (book is null && HostDocumentsProperty is not null)
             {
                 Log.Warn($"close: {display} is not among the application's documents");
@@ -10700,6 +11985,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var projectId = ProjectIdFromDisplay(display);
+
             if (applyAnnotations && _settings.ApplyAttributesOnSave)
             {
                 ApplyAnnotationsBeforeSave(projectId);
@@ -10709,11 +11995,13 @@ internal sealed partial class AddInSession : IDisposable
             {
                 book.Invoke("Save");
             }
+
             else
             {
                 // No document to save - Access - so the editor's own Save, which writes the
                 // project's modules into the database, the way Ctrl+S in the editor does.
                 var ran = VbeCommands.Execute(_editor, VbeCommands.Command.Save);
+
                 if (!ran.Ran)
                 {
                     Log.Warn($"close: the editor's Save would not run for {display} ({ran.Detail})");
@@ -10734,6 +12022,7 @@ internal sealed partial class AddInSession : IDisposable
             ExportForSourceControl(projectId, out exportedLive);
             return true;
         }
+
         catch (Exception ex)
         {
             InvalidateWorkbookSavedCache(display);
@@ -10773,10 +12062,13 @@ internal sealed partial class AddInSession : IDisposable
             {
                 foreach (var pane in _codePanes.Panes)
                 {
-                    if (string.Equals(pane.Component, component, StringComparison.OrdinalIgnoreCase)
-                        && (projectId is null || pane.Project is null
+                    if (
+                        string.Equals(pane.Component, component, StringComparison.OrdinalIgnoreCase)
+                        && (projectId is null
+                            || pane.Project is null
                             || string.Equals(pane.Project, projectId, StringComparison.OrdinalIgnoreCase))
-                        && Win32.IsWindow(pane.Window))
+                        && Win32.IsWindow(pane.Window)
+                    )
                     {
                         Win32.PostMessage(pane.Window, Win32.WmClose, 0, 0);
                         Log.Info($"module: asked {component}'s window to close");
@@ -10787,6 +12079,7 @@ internal sealed partial class AddInSession : IDisposable
 
             Log.Info($"module: {component} has no open pane to close");
         }
+
         finally
         {
             // The teardown a close starts finishes AFTER this returns, and its window events
@@ -10823,6 +12116,7 @@ internal sealed partial class AddInSession : IDisposable
                     using var pane = panes!.GetItem(i);
                     using var module = pane?.GetObject("CodeModule");
                     using var owner = module?.GetObject("Parent");
+
                     if (!string.Equals(owner?.GetString("Name"), component, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
@@ -10834,8 +12128,15 @@ internal sealed partial class AddInSession : IDisposable
                     {
                         using var collection = owner.GetObject("Collection");
                         using var project = collection?.GetObject("Parent");
-                        if (project is not null
-                            && !string.Equals(ProjectReader.Identity(project).Id, projectId, StringComparison.OrdinalIgnoreCase))
+
+                        if (
+                            project is not null
+                                && !string.Equals(
+                                    ProjectReader.Identity(project).Id,
+                                    projectId,
+                                    StringComparison.OrdinalIgnoreCase
+                                )
+                        )
                         {
                             continue;
                         }
@@ -10846,12 +12147,14 @@ internal sealed partial class AddInSession : IDisposable
                     Log.Info($"module: closed {component}");
                     return true;
                 }
+
                 catch (Exception)
                 {
                     // A pane that will not answer is already going away.
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"module: the pane list would not answer for {component} ({ex.GetType().Name})");
@@ -10887,11 +12190,14 @@ internal sealed partial class AddInSession : IDisposable
             using var project = !string.IsNullOrWhiteSpace(projectName)
                 ? FindProjectByDisplayName(projectName)
                 : _editor.GetObject("ActiveVBProject");
+
             if (project is null)
             {
-                _editorSurface?.Notify(!string.IsNullOrWhiteSpace(projectName)
-                    ? $"No open project named '{projectName}'."
-                    : "No active project is available.");
+                _editorSurface?.Notify(
+                    !string.IsNullOrWhiteSpace(projectName)
+                        ? $"No open project named '{projectName}'."
+                        : "No active project is available."
+                );
                 return;
             }
 
@@ -10899,6 +12205,7 @@ internal sealed partial class AddInSession : IDisposable
             using var components = project.GetObject("VBComponents");
             using var added = components?.CallObject("Add", kind);
             var name = added?.GetString("Name");
+
             if (added is not null)
             {
                 // Before the change log records the add, so the module is recorded as it was born.
@@ -10913,12 +12220,17 @@ internal sealed partial class AddInSession : IDisposable
             if (name is not null && added is not null)
             {
                 RecordChange(
-                    name, actualProjectId,
-                    Core.Changes.ChangeKind.Added, null, ProjectReader.ReadSource(added) ?? string.Empty,
-                    componentKind: ComponentKind(kind));
+                    name,
+                    actualProjectId,
+                    Core.Changes.ChangeKind.Added,
+                    null,
+                    ProjectReader.ReadSource(added) ?? string.Empty,
+                    componentKind: ComponentKind(kind)
+                );
             }
 
             InvalidateWorkbookSavedCache(DisplayFromProjectId(actualProjectId) ?? projectName);
+
             if (name is not null)
             {
                 var createdDisplay = DisplayFromProjectId(actualProjectId) ?? projectName;
@@ -10930,6 +12242,7 @@ internal sealed partial class AddInSession : IDisposable
             // in neither list until something else happened to republish them.
             ComponentsChanged();
         }
+
         catch (Exception ex)
         {
             Log.Error($"project: a component of kind {kind} could not be inserted", ex);
@@ -10958,21 +12271,26 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             var projectId = ProjectIdFromDisplay(projectName);
+
             if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
             {
                 _editorSurface?.Notify($"There is no open project named {projectName}.");
                 return;
             }
+
             using var doomed = FindComponent(component, projectId, out var foundIn);
+
             if (doomed is null)
             {
-                _editorSurface?.Notify($"There is no module named {component}"
-                    + (projectName is null ? "." : $" in {projectName}."));
+                _editorSurface?.Notify(
+                    $"There is no module named {component}" + (projectName is null ? "." : $" in {projectName}.")
+                );
                 return;
             }
 
             actualName = doomed.GetString("Name") ?? component;
             kind = doomed.GetInt32("Type");
+
             if (kind == DocumentComponent)
             {
                 _editorSurface?.Notify($"{actualName} belongs to the workbook and cannot be removed.");
@@ -10985,10 +12303,15 @@ internal sealed partial class AddInSession : IDisposable
             chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
                 $"Export {actualName} before removing",
-                [(label, $"*.{ext}"), ("Text File", "*.txt"), ("All Files", "*.*")],
+                [
+                    (label, $"*.{ext}"),
+                    ("Text File", "*.txt"),
+                    ("All Files", "*.*")
+                ],
                 $"{actualName}.{ext}",
                 ext,
-                startAt);
+                startAt
+            );
 
             if (chosen is null)
             {
@@ -11000,6 +12323,7 @@ internal sealed partial class AddInSession : IDisposable
             Sync.ModuleSyncService.ExportComponentToFile(doomed, actualName, kind, chosen);
             Log.Info($"project: exported {actualName} to {chosen} before removing");
         }
+
         catch (Exception ex)
         {
             Log.Error($"project: could not export {component} before removing", ex);
@@ -11009,7 +12333,9 @@ internal sealed partial class AddInSession : IDisposable
 
         if (RemoveComponent(actualName, projectName) is { } refused)
         {
-            _editorSurface?.Notify($"Exported {actualName} to {Path.GetFileName(chosen)}, but could not remove it: {refused}");
+            _editorSurface?.Notify(
+                $"Exported {actualName} to {Path.GetFileName(chosen)}, but could not remove it: {refused}"
+            );
             return;
         }
 
@@ -11023,13 +12349,14 @@ internal sealed partial class AddInSession : IDisposable
         2 => ("cls", "VBA Class Module"),
         3 => ("frm", "VBA UserForm"),
         DocumentComponent => ("cls", "VBA Document Module"),
-        _ => ("bas", "VBA Standard Module"),
+        _ => ("bas", "VBA Standard Module")
     };
 
     private string? ResolveDefaultExportFolder(string? foundIn, string? projectId)
     {
         var ownerProjectId = foundIn ?? projectId ?? _shownProject ?? string.Empty;
         var remembered = LoadSyncSettings().For(ownerProjectId).Folder;
+
         if (remembered is { Length: > 0 } && Directory.Exists(remembered))
         {
             return remembered;
@@ -11038,6 +12365,7 @@ internal sealed partial class AddInSession : IDisposable
         if (foundIn is { Length: > 0 } && Path.IsPathRooted(foundIn))
         {
             var bookDir = Path.GetDirectoryName(foundIn);
+
             if (!string.IsNullOrEmpty(bookDir) && Directory.Exists(bookDir))
             {
                 return bookDir;
@@ -11059,6 +12387,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             var projectId = ProjectIdFromDisplay(projectName);
+
             if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
             {
                 _editorSurface?.Notify($"There is no open project named {projectName}.");
@@ -11066,10 +12395,12 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             using var target = FindComponent(component, projectId, out var foundIn);
+
             if (target is null)
             {
-                _editorSurface?.Notify($"There is no module named {component}"
-                    + (projectName is null ? "." : $" in {projectName}."));
+                _editorSurface?.Notify(
+                    $"There is no module named {component}" + (projectName is null ? "." : $" in {projectName}.")
+                );
                 return;
             }
 
@@ -11080,10 +12411,15 @@ internal sealed partial class AddInSession : IDisposable
             var chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
                 $"Export {actualName}",
-                [(label, $"*.{ext}"), ("Text File", "*.txt"), ("All Files", "*.*")],
+                [
+                    (label, $"*.{ext}"),
+                    ("Text File", "*.txt"),
+                    ("All Files", "*.*")
+                ],
                 $"{actualName}.{ext}",
                 ext,
-                startAt);
+                startAt
+            );
 
             if (chosen is null)
             {
@@ -11095,6 +12431,7 @@ internal sealed partial class AddInSession : IDisposable
             Log.Info($"project: exported {actualName} to {chosen}");
             _editorSurface?.Notify($"Exported {actualName} to {Path.GetFileName(chosen)}.");
         }
+
         catch (Exception ex)
         {
             Log.Error($"project: could not export {component}", ex);
@@ -11116,10 +12453,12 @@ internal sealed partial class AddInSession : IDisposable
 
         _editorSurface?.FlushEdits();
 
-        string stagingFolder = string.Empty;
+        var stagingFolder = string.Empty;
+
         try
         {
             var sourceProjectId = ProjectIdFromDisplay(sourceProject);
+
             if (!string.IsNullOrWhiteSpace(sourceProject) && sourceProjectId is null)
             {
                 _editorSurface?.Notify($"There is no open project named {sourceProject}.");
@@ -11127,17 +12466,22 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             using var sourceComp = FindComponent(component, sourceProjectId, out var resolvedSourceProjectId);
+
             if (sourceComp is null)
             {
-                _editorSurface?.Notify($"There is no module named {component}"
-                    + (sourceProject is null ? "." : $" in {sourceProject}."));
+                _editorSurface?.Notify(
+                    $"There is no module named {component}" + (sourceProject is null ? "." : $" in {sourceProject}.")
+                );
                 return;
             }
 
             var kind = sourceComp.GetInt32("Type");
+
             if (kind is not (1 or 2 or 3))
             {
-                _editorSurface?.Notify("Only standard modules, class modules, and UserForms can be copied between projects.");
+                _editorSurface?.Notify(
+                    "Only standard modules, class modules, and UserForms can be copied between projects."
+                );
                 return;
             }
 
@@ -11148,6 +12492,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             using var destProj = FindProjectByDisplayName(targetProject);
+
             if (destProj is null)
             {
                 _editorSurface?.Notify($"There is no open project named {targetProject}.");
@@ -11162,12 +12507,20 @@ internal sealed partial class AddInSession : IDisposable
 
             var actualName = sourceComp.GetString("Name") ?? component;
             var destProjectId = ProjectReader.Identity(destProj).Id;
-            if (string.Equals(resolvedSourceProjectId ?? sourceProjectId, destProjectId, StringComparison.OrdinalIgnoreCase))
+
+            if (
+                string.Equals(
+                    resolvedSourceProjectId ?? sourceProjectId,
+                    destProjectId,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
             {
                 return;
             }
 
             using var destComponents = destProj.GetObject("VBComponents");
+
             if (destComponents is null)
             {
                 _editorSurface?.Notify($"Could not access components in {targetProject}.");
@@ -11177,10 +12530,12 @@ internal sealed partial class AddInSession : IDisposable
             // Snapshot existing names so we can identify the exact imported name (including VBE auto-rename).
             var beforeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var beforeCount = destComponents.GetInt32("Count");
+
             for (var i = 1; i <= beforeCount; i++)
             {
                 using var existing = destComponents.GetItem(i);
                 var existingName = existing?.GetString("Name");
+
                 if (!string.IsNullOrEmpty(existingName))
                 {
                     beforeNames.Add(existingName);
@@ -11198,11 +12553,17 @@ internal sealed partial class AddInSession : IDisposable
             string? importedName = null;
             string? importedSource = null;
             var afterCount = destComponents.GetInt32("Count");
+
             for (var i = 1; i <= afterCount; i++)
             {
                 using var candidate = destComponents.GetItem(i);
                 var candidateName = candidate?.GetString("Name");
-                if (candidate is not null && !string.IsNullOrEmpty(candidateName) && !beforeNames.Contains(candidateName))
+
+                if (
+                    candidate is not null
+                        && !string.IsNullOrEmpty(candidateName)
+                        && !beforeNames.Contains(candidateName)
+                )
                 {
                     importedName = candidateName;
                     importedSource = ProjectReader.ReadSource(candidate) ?? string.Empty;
@@ -11213,26 +12574,33 @@ internal sealed partial class AddInSession : IDisposable
             if (importedName is not null)
             {
                 RecordChange(
-                    importedName, destProjectId,
-                    Core.Changes.ChangeKind.Added, null, importedSource ?? string.Empty,
-                    componentKind: ComponentKind(kind));
+                    importedName,
+                    destProjectId,
+                    Core.Changes.ChangeKind.Added,
+                    null,
+                    importedSource ?? string.Empty,
+                    componentKind: ComponentKind(kind)
+                );
             }
 
             var destDisplay = DisplayFromProjectId(destProjectId) ?? targetProject;
             InvalidateWorkbookSavedCache(destDisplay);
             ComponentsChanged();
 
-            var label = importedName is not null && !string.Equals(importedName, actualName, StringComparison.OrdinalIgnoreCase)
+            var label = importedName is not null
+                && !string.Equals(importedName, actualName, StringComparison.OrdinalIgnoreCase)
                 ? $"Copied {actualName} to {destDisplay} as {importedName}."
                 : $"Copied {actualName} to {destDisplay}.";
             Log.Info($"project: {label}");
             _editorSurface?.Notify(label);
         }
+
         catch (Exception ex)
         {
             Log.Error($"project: could not copy {component} to {targetProject}", ex);
             _editorSurface?.Notify($"Could not copy {component} to {targetProject} ({ex.Message.Trim()}).");
         }
+
         finally
         {
             if (stagingFolder.Length > 0)
@@ -11244,6 +12612,7 @@ internal sealed partial class AddInSession : IDisposable
                         Directory.Delete(stagingFolder, recursive: true);
                     }
                 }
+
                 catch (Exception)
                 {
                     // Best-effort temp cleanup.
@@ -11260,6 +12629,7 @@ internal sealed partial class AddInSession : IDisposable
         using var project = !string.IsNullOrWhiteSpace(projectName)
             ? FindProjectByDisplayName(projectName)
             : _editor.GetObject("ActiveVBProject");
+
         if (project is null)
         {
             error = !string.IsNullOrWhiteSpace(projectName)
@@ -11279,15 +12649,18 @@ internal sealed partial class AddInSession : IDisposable
         var sources = new List<ReferenceMapSourceModule>();
         using var components = project.GetObject("VBComponents");
         var count = components?.GetInt32("Count") ?? 0;
+
         for (var i = 1; i <= count; i++)
         {
             using var comp = components!.GetItem(i);
+
             if (comp is null)
             {
                 continue;
             }
 
             var name = comp.GetString("Name");
+
             if (string.IsNullOrWhiteSpace(name))
             {
                 continue;
@@ -11308,6 +12681,7 @@ internal sealed partial class AddInSession : IDisposable
             var map = BuildProjectReferenceMap(projectName, out var error);
             _editorSurface?.SendReferenceMap(requestId, map, error);
         }
+
         catch (Exception ex)
         {
             Log.Error("referenceMap: build failed", ex);
@@ -11319,13 +12693,15 @@ internal sealed partial class AddInSession : IDisposable
     {
         try
         {
-            var cleanExt = ext.TrimStart('.').ToLowerInvariant() switch
+            var cleanExt = ext
+                .TrimStart('.')
+                .ToLowerInvariant() switch
             {
                 "md" => "md",
                 "mmd" => "mmd",
                 "json" => "json",
                 "csv" => "csv",
-                _ => "txt",
+                _ => "txt"
             };
             var filterLabel = cleanExt switch
             {
@@ -11333,10 +12709,19 @@ internal sealed partial class AddInSession : IDisposable
                 "mmd" => "Mermaid Diagram",
                 "json" => "JSON File",
                 "csv" => "CSV File",
-                _ => "Text File",
+                _ => "Text File"
             };
             var baseName = Path.GetFileNameWithoutExtension(projectName);
-            var safeBase = string.Concat(baseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+            var safeBase = string.Concat(
+                baseName.Select(
+                    ch => Path
+                        .GetInvalidFileNameChars()
+                        .Contains(ch)
+                        ? '_'
+                        : ch
+                )
+            );
+
             if (string.IsNullOrWhiteSpace(safeBase))
             {
                 safeBase = "project";
@@ -11345,10 +12730,15 @@ internal sealed partial class AddInSession : IDisposable
             var chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
                 $"Save Reference Map ({projectName})",
-                [(filterLabel, $"*.{cleanExt}"), ("Text File", "*.txt"), ("All Files", "*.*")],
+                [
+                    (filterLabel, $"*.{cleanExt}"),
+                    ("Text File", "*.txt"),
+                    ("All Files", "*.*")
+                ],
                 $"{safeBase}_reference_map.{cleanExt}",
                 cleanExt,
-                ResolveDefaultExportFolder(null, ProjectIdFromDisplay(projectName)));
+                ResolveDefaultExportFolder(null, ProjectIdFromDisplay(projectName))
+            );
 
             if (chosen is null)
             {
@@ -11359,6 +12749,7 @@ internal sealed partial class AddInSession : IDisposable
             Log.Info($"referenceMap: saved to {chosen}");
             _editorSurface?.Notify($"Saved reference map to {Path.GetFileName(chosen)}.");
         }
+
         catch (Exception ex)
         {
             Log.Error("referenceMap: save failed", ex);
@@ -11397,16 +12788,21 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             var projectId = ProjectIdFromDisplay(projectName);
+
             if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
             {
                 Log.Warn($"project: open project {projectName} was not found for removal of {component}");
                 return $"There is no open project named {projectName}.";
             }
+
             using var doomed = FindComponent(component, projectId, out var foundIn);
+
             if (doomed is null)
             {
-                Log.Warn($"project: nothing named {component} to remove"
-                    + (projectName is null ? string.Empty : $" in {projectName}"));
+                Log.Warn(
+                    $"project: nothing named {component} to remove"
+                        + (projectName is null ? string.Empty : $" in {projectName}")
+                );
                 return $"There is no module named {component} to remove"
                     + (projectName is null ? "." : $" in {projectName}.");
             }
@@ -11430,6 +12826,7 @@ internal sealed partial class AddInSession : IDisposable
             var removedProjectId = foundIn ?? projectId;
             using var project = FindProjectByDisplayName(removedProjectId ?? owner);
             using var components = project?.GetObject("VBComponents");
+
             if (components is null)
             {
                 Log.Warn($"project: {removed} could not be removed, the project would not open its components");
@@ -11450,8 +12847,13 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             RecordChange(
-                removed, foundIn ?? projectId, Core.Changes.ChangeKind.Removed, lastWords, null,
-                componentKind: lastKind);
+                removed,
+                foundIn ?? projectId,
+                Core.Changes.ChangeKind.Removed,
+                lastWords,
+                null,
+                componentKind: lastKind
+            );
 
             // The bare-name key as well as the workbook-qualified one: a baseline recorded before
             // the workbook could be told is keyed without it, and the same fallback AdoptRename
@@ -11460,8 +12862,13 @@ internal sealed partial class AddInSession : IDisposable
             var removeBareKey = removedProject is null
                 || string.Equals(removedProject, _shownProject, StringComparison.OrdinalIgnoreCase);
             var keysToRemove = removeBareKey
-                ? new[] { WrittenKey(removed, owner), WrittenKey(removed, null) }
-                : new[] { WrittenKey(removed, owner) };
+                ? new[]
+                {
+                    WrittenKey(removed, owner),
+                    WrittenKey(removed, null)
+                }
+                : [WrittenKey(removed, owner)];
+
             foreach (var key in keysToRemove)
             {
                 _writtenModules.Remove(key);
@@ -11474,48 +12881,77 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _savedBaselines.Remove(BaselineKey(owner, removed));
             }
+
             DropFindingsFor(removed, owner);
 
             // Purge any queued/deferred breakpoint restores or toggles for the removed module so
             // a later module added with the same name never inherits stale restores.
             if (_pendingBreakpointRestores.Count > 0)
             {
-                var keepPending = _pendingBreakpointRestores.Where(entry =>
-                    !(string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
-                        && (removedProject is null || string.Equals(entry.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)))).ToList();
+                var keepPending = _pendingBreakpointRestores
+                    .Where(
+                        entry =>
+                            !(string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
+                                && (removedProject is null
+                                    || string.Equals(
+                                        entry.ProjectId,
+                                        removedProject,
+                                        StringComparison.OrdinalIgnoreCase
+                                    )))
+                    )
+                    .ToList();
                 _pendingBreakpointRestores.Clear();
+
                 foreach (var entry in keepPending)
                 {
                     _pendingBreakpointRestores.Enqueue(entry);
                 }
             }
 
-            _deferredBreakpointRestores.RemoveAll(entry =>
-                string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
-                && (removedProject is null || string.Equals(entry.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)));
+            _deferredBreakpointRestores.RemoveAll(
+                entry => string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
+                    && (removedProject is null
+                        || string.Equals(entry.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase))
+            );
 
             if (_pendingUserBreakpointToggles.Count > 0)
             {
-                var keepToggles = _pendingUserBreakpointToggles.Where(entry =>
-                    !(string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
-                        && (removedProject is null || string.Equals(entry.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)))).ToList();
+                var keepToggles = _pendingUserBreakpointToggles
+                    .Where(
+                        entry =>
+                            !(string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
+                                && (removedProject is null
+                                    || string.Equals(
+                                        entry.ProjectId,
+                                        removedProject,
+                                        StringComparison.OrdinalIgnoreCase
+                                    )))
+                    )
+                    .ToList();
                 _pendingUserBreakpointToggles.Clear();
+
                 foreach (var entry in keepToggles)
                 {
                     _pendingUserBreakpointToggles.Enqueue(entry);
                 }
             }
 
-            if (_returnAfterDeferredRestore is { } savedReturn
+            if (
+                _returnAfterDeferredRestore is { } savedReturn
                 && string.Equals(savedReturn.Component, removed, StringComparison.OrdinalIgnoreCase)
-                && (removedProject is null || string.Equals(savedReturn.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)))
+                && (removedProject is null
+                    || string.Equals(savedReturn.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase))
+            )
             {
                 _returnAfterDeferredRestore = null;
             }
 
-            if (_selectionToPutBack is { } savedSel
+            if (
+                _selectionToPutBack is { } savedSel
                 && string.Equals(savedSel.Component, removed, StringComparison.OrdinalIgnoreCase)
-                && (removedProject is null || string.Equals(_shownProject, removedProject, StringComparison.OrdinalIgnoreCase)))
+                && (removedProject is null
+                    || string.Equals(_shownProject, removedProject, StringComparison.OrdinalIgnoreCase))
+            )
             {
                 _selectionToPutBack = null;
             }
@@ -11540,6 +12976,7 @@ internal sealed partial class AddInSession : IDisposable
             ComponentsChanged();
             return null;
         }
+
         catch (Exception ex)
         {
             Log.Error($"project: {component} could not be removed", ex);
@@ -11569,7 +13006,8 @@ internal sealed partial class AddInSession : IDisposable
             // The tree says which workbook it means; a bare name resolves shown-project-first.
             var projectId = ProjectIdFromDisplay(projectDisplay);
             var switching = !string.Equals(_editorSurface?.Module, component, StringComparison.OrdinalIgnoreCase)
-                || (projectId is not null && !string.Equals(_shownProject, projectId, StringComparison.OrdinalIgnoreCase));
+                || (projectId is not null
+                    && !string.Equals(_shownProject, projectId, StringComparison.OrdinalIgnoreCase));
 
             // Before the document changes underneath them. Defer any breakpoint restores on the
             // outgoing module when switching panes so a posted ToggleBreakpoint does not land in
@@ -11583,22 +13021,28 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _editorSurface?.FlushEdits();
             }
+
             finally
             {
                 _deferBreakpointRestoresDuringFlush = false;
             }
 
             using var pane = FindCodePane(component, projectId);
+
             if (pane is null)
             {
                 if (switching && _editorSurface?.Module is { } stillModule && _deferredBreakpointRestores.Count > 0)
                 {
                     var resumed = false;
+
                     for (var index = _deferredBreakpointRestores.Count - 1; index >= 0; index--)
                     {
                         var entry = _deferredBreakpointRestores[index];
-                        if (string.Equals(entry.Component, stillModule, StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase))
+
+                        if (
+                            string.Equals(entry.Component, stillModule, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                        )
                         {
                             _pendingBreakpointRestores.Enqueue(entry);
                             _deferredBreakpointRestores.RemoveAt(index);
@@ -11612,8 +13056,10 @@ internal sealed partial class AddInSession : IDisposable
                     }
                 }
 
-                Log.Warn($"modules: nothing named {component} to show"
-                    + (projectDisplay is null ? string.Empty : $" in {projectDisplay}"));
+                Log.Warn(
+                    $"modules: nothing named {component} to show"
+                        + (projectDisplay is null ? string.Empty : $" in {projectDisplay}")
+                );
                 return $"no module named {component}"
                     + (projectDisplay is null ? string.Empty : $" in {projectDisplay}");
             }
@@ -11628,6 +13074,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     _editor.SetObject("ActiveCodePane", pane);
                 }
+
                 catch (Exception ex)
                 {
                     Log.Info($"modules: {component} could not be made the active pane ({ex.GetType().Name})");
@@ -11679,6 +13126,7 @@ internal sealed partial class AddInSession : IDisposable
 
             return null;
         }
+
         catch (Exception ex)
         {
             Log.Error($"modules: {component} could not be shown", ex);
@@ -11698,8 +13146,11 @@ internal sealed partial class AddInSession : IDisposable
             using var active = _editor.GetObject("ActiveCodePane");
             using var module = active?.GetObject("CodeModule");
             using var found = module?.GetObject("Parent");
-            if (found?.GetString("Name") is not { } name
-                || !string.Equals(name, component, StringComparison.OrdinalIgnoreCase))
+
+            if (
+                found?.GetString("Name") is not { } name
+                || !string.Equals(name, component, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return null;
             }
@@ -11708,6 +13159,7 @@ internal sealed partial class AddInSession : IDisposable
             using var project = collection?.GetObject("Parent");
             return project is null ? null : ProjectReader.Identity(project).Id;
         }
+
         catch (Exception)
         {
             // No active pane, or an editor mid-teardown: the ambiguity simply stands.
@@ -11734,12 +13186,14 @@ internal sealed partial class AddInSession : IDisposable
         for (var i = 1; i <= count; i++)
         {
             using var project = projects!.GetItem(i);
+
             if (project is null)
             {
                 continue;
             }
 
             var identity = ProjectReader.Identity(project).Id;
+
             if (projectId is not null && !string.Equals(identity, projectId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -11751,8 +13205,10 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             using var components = project.GetObject("VBComponents");
-            var matched = components?.FirstItemMatching(candidate =>
-                string.Equals(candidate.GetString("Name"), component, StringComparison.OrdinalIgnoreCase));
+            var matched = components?.FirstItemMatching(
+                candidate => string.Equals(candidate.GetString("Name"), component, StringComparison.OrdinalIgnoreCase)
+            );
+
             if (matched is not null)
             {
                 foundProject = identity;
@@ -11769,12 +13225,10 @@ internal sealed partial class AddInSession : IDisposable
     /// otherwise returns the unique unlocked project holding that component, or sets
     /// <paramref name="ambiguityError"/> when multiple non-shown projects match.
     /// </summary>
-    private string? ResolveModuleTargetProject(
-        string component,
-        string? explicitProjectId,
-        out string? ambiguityError)
+    private string? ResolveModuleTargetProject(string component, string? explicitProjectId, out string? ambiguityError)
     {
         ambiguityError = null;
+
         if (explicitProjectId is not null)
         {
             return explicitProjectId;
@@ -11783,6 +13237,7 @@ internal sealed partial class AddInSession : IDisposable
         if (_shownProject is not null)
         {
             using var inShown = FindComponent(component, _shownProject, out var shownMatch);
+
             if (inShown is not null)
             {
                 return shownMatch ?? _shownProject;
@@ -11796,6 +13251,7 @@ internal sealed partial class AddInSession : IDisposable
         for (var i = 1; i <= count; i++)
         {
             using var project = projects!.GetItem(i);
+
             if (project is null || ProjectReader.IsLocked(project))
             {
                 continue;
@@ -11808,11 +13264,13 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     return string.Equals(candidate.GetString("Name"), component, StringComparison.OrdinalIgnoreCase);
                 }
+
                 catch
                 {
                     return false;
                 }
             });
+
             if (match is not null)
             {
                 matches.Add(ProjectReader.Identity(project).Id);
@@ -11826,12 +13284,16 @@ internal sealed partial class AddInSession : IDisposable
 
         if (matches.Count > 1)
         {
-            var names = matches.Select(id => DisplayFromProjectId(id) ?? id).Distinct(StringComparer.OrdinalIgnoreCase);
-            ambiguityError = $"'{component}' exists in multiple open projects ({string.Join(", ", names)}); pass project= to choose one.";
+            var names = matches
+                .Select(id => DisplayFromProjectId(id) ?? id)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            ambiguityError =
+                $"'{component}' exists in multiple open projects ({string.Join(", ", names)}); pass project= to choose one.";
         }
 
         return null;
     }
+
     private DispatchObject? FindCodePane(string component, string? projectId = null)
     {
         // An explicit project wins; the shown project stands in when the name is the module on
@@ -11933,17 +13395,22 @@ internal sealed partial class AddInSession : IDisposable
     private bool PublishMarkersToSurface(params string?[] touchedModules)
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return false;
         }
 
         var targets = new List<(string Module, string? Project)>();
+
         foreach (var (module, project) in surface.OpenDocuments)
         {
-            if (touchedModules.Length > 0
-                && !touchedModules.Any(touched => touched is not null
-                    && string.Equals(touched, module, StringComparison.OrdinalIgnoreCase)))
+            if (
+                touchedModules.Length > 0
+                && !touchedModules.Any(
+                    touched => touched is not null && string.Equals(touched, module, StringComparison.OrdinalIgnoreCase)
+                )
+            )
             {
                 continue;
             }
@@ -11959,6 +13426,7 @@ internal sealed partial class AddInSession : IDisposable
         // Snapshot findings and attribute drift findings once per publish and index by module
         // so N open documents do not scan the entire findings set N times.
         var wantedModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var (module, _) in targets)
         {
             wantedModules.Add(module);
@@ -11966,9 +13434,11 @@ internal sealed partial class AddInSession : IDisposable
 
         var byModule = new Dictionary<string, List<Finding>>(wantedModules.Count, StringComparer.OrdinalIgnoreCase);
         var findings = _findings;
+
         for (var i = 0; i < findings.Count; i++)
         {
             var finding = findings[i];
+
             if (!wantedModules.Contains(finding.Module))
             {
                 continue;
@@ -12001,6 +13471,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var anySent = false;
+
         foreach (var (module, project) in targets)
         {
             if (!byModule.TryGetValue(module, out var bucket))
@@ -12010,11 +13481,16 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var markers = new List<EditorMarker>(bucket.Count);
+
             for (var i = 0; i < bucket.Count; i++)
             {
                 var f = bucket[i];
-                if (f.Project is not null && project is not null
-                    && !string.Equals(DisplayFromProjectId(f.Project), project, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    f.Project is not null
+                    && project is not null
+                    && !string.Equals(DisplayFromProjectId(f.Project), project, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     continue;
                 }
@@ -12024,15 +13500,18 @@ internal sealed partial class AddInSession : IDisposable
                     continue;
                 }
 
-                markers.Add(new EditorMarker(
-                    f.StartLine,
-                    f.StartColumn,
-                    f.EndLine,
-                    f.EndColumn,
-                    f.Severity,
-                    f.Message,
-                    f.Code,
-                    f.Tag));
+                markers.Add(
+                    new EditorMarker(
+                        f.StartLine,
+                        f.StartColumn,
+                        f.EndLine,
+                        f.EndColumn,
+                        f.Severity,
+                        f.Message,
+                        f.Code,
+                        f.Tag
+                    )
+                );
             }
 
             anySent |= surface.ShowDiagnostics(module, project, [.. markers]);
@@ -12082,9 +13561,7 @@ internal sealed partial class AddInSession : IDisposable
 
         if (_editorSurface is { IsReady: false } surface)
         {
-            return surface.IsLoaderStalled
-                ? BelowMenuBounds(frame, document)
-                : FullClientBounds(frame, document);
+            return surface.IsLoaderStalled ? BelowMenuBounds(frame, document) : FullClientBounds(frame, document);
         }
 
         return document;
@@ -12093,6 +13570,7 @@ internal sealed partial class AddInSession : IDisposable
     private static unsafe PixelRect FullClientBounds(nint frame, PixelRect fallback)
     {
         Rect client;
+
         if (!Win32.GetClientRect(frame, &client))
         {
             return fallback;
@@ -12109,6 +13587,7 @@ internal sealed partial class AddInSession : IDisposable
     private unsafe PixelRect BelowMenuBounds(nint frame, PixelRect fallback)
     {
         Rect client;
+
         if (!Win32.GetClientRect(frame, &client))
         {
             return fallback;
@@ -12116,6 +13595,7 @@ internal sealed partial class AddInSession : IDisposable
 
         var menuBottom = MenuBarHeight();
         var height = client.Bottom - client.Top;
+
         if (menuBottom <= 0 || menuBottom >= height)
         {
             return fallback;
@@ -12135,6 +13615,7 @@ internal sealed partial class AddInSession : IDisposable
             using var menuBar = VbeMenus.FindMenuBar(_editor);
             return menuBar?.GetInt32("Height") ?? 0;
         }
+
         catch (Exception ex)
         {
             Log.Info($"surface: the menu bar's height could not be read ({ex.GetType().Name})");
@@ -12167,8 +13648,13 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        if (_editorSurface is null || !_surfaceShown || _frame == 0 || _documentArea == 0
-            || !Win32.IsWindowVisible(_frame))
+        if (
+            _editorSurface is null
+                || !_surfaceShown
+                || _frame == 0
+                || _documentArea == 0
+                || !Win32.IsWindowVisible(_frame)
+        )
         {
             return;
         }
@@ -12226,10 +13712,13 @@ internal sealed partial class AddInSession : IDisposable
     private void RefreshSurfacePlacement()
     {
         var placementStarted = Environment.TickCount64;
+
         if (_editorSurface is null || !_surfaceShown || _frame == 0 || _documentArea == 0)
         {
-            Log.Verbose($"placement: skipped (surface {(_editorSurface is null ? "none" : "up")}, " +
-                        $"shown {_surfaceShown}, frame {_frame:X}, documents {_documentArea:X})");
+            Log.Verbose(
+                $"placement: skipped (surface {(_editorSurface is null ? "none" : "up")}, "
+                    + $"shown {_surfaceShown}, frame {_frame:X}, documents {_documentArea:X})"
+            );
             return;
         }
 
@@ -12247,6 +13736,7 @@ internal sealed partial class AddInSession : IDisposable
         // it each time would reset a 1,000ms timer far more often than once a second and the tick
         // would never arrive at all.
         var frameVisible = Win32.IsWindowVisible(_frame);
+
         if (frameVisible != _frameVisible)
         {
             _frameVisible = frameVisible;
@@ -12343,15 +13833,18 @@ internal sealed partial class AddInSession : IDisposable
                     changed++;
                 }
             }
+
             else if (kind != 1)
             {
                 var emptyRgn = Win32.CreateRectRgn(0, 0, 0, 0);
+
                 if (emptyRgn != 0)
                 {
                     if (Win32.SetWindowRgn(dock, emptyRgn, false) == 0)
                     {
                         Win32.DeleteObject(emptyRgn);
                     }
+
                     else
                     {
                         changed++;
@@ -12362,7 +13855,9 @@ internal sealed partial class AddInSession : IDisposable
 
         if (changed > 0)
         {
-            Log.Info($"chrome bands: {(visible ? "restored" : "silenced")} {changed} of {docks.Count} native band window(s)");
+            Log.Info(
+                $"chrome bands: {(visible ? "restored" : "silenced")} {changed} of {docks.Count} native band window(s)"
+            );
         }
     }
 
@@ -12390,6 +13885,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 using var window = windows!.GetItem(i);
                 var type = window?.GetInt32("Type") ?? -1;
+
                 if (window is null || type is not (2 or 3 or 4 or 6 or 7))
                 {
                     continue;
@@ -12401,6 +13897,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 var caption = window.GetString("Caption");
+
                 if (!window.GetBool("Visible"))
                 {
                     continue;
@@ -12425,6 +13922,7 @@ internal sealed partial class AddInSession : IDisposable
                 story?.Append($"; hid '{caption}'");
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"police: the editor's windows could not be read ({ex.GetType().Name})");
@@ -12450,18 +13948,28 @@ internal sealed partial class AddInSession : IDisposable
     private static unsafe PixelRect ClientAreaIn(nint window, nint target)
     {
         Rect client;
+
         if (!Win32.GetClientRect(window, &client))
         {
             return default;
         }
 
         var corners = stackalloc Point[2];
-        corners[0] = new Point { X = client.Left, Y = client.Top };
-        corners[1] = new Point { X = client.Right, Y = client.Bottom };
+        corners[0] = new Point
+        {
+            X = client.Left,
+            Y = client.Top
+        };
+        corners[1] = new Point
+        {
+            X = client.Right,
+            Y = client.Bottom
+        };
 
         // The call reports a failure and a legitimate zero shift identically, so the last error is
         // cleared first and consulted only when it returns zero.
         Marshal.SetLastSystemError(0);
+
         if (Win32.MapWindowPoints(window, target, corners, 2) == 0 && Marshal.GetLastSystemError() != 0)
         {
             return default;
@@ -12472,7 +13980,8 @@ internal sealed partial class AddInSession : IDisposable
             Math.Min(corners[0].X, corners[1].X),
             Math.Min(corners[0].Y, corners[1].Y),
             Math.Max(corners[0].X, corners[1].X),
-            Math.Max(corners[0].Y, corners[1].Y));
+            Math.Max(corners[0].Y, corners[1].Y)
+        );
     }
 
     /// <summary>
@@ -12490,17 +13999,23 @@ internal sealed partial class AddInSession : IDisposable
                 // A drag reports a new rectangle per mouse move, and following it is routine, not
                 // an event: logging each wrote hundreds of identical lines in a second. Which
                 // panes exist and whether they show is what changes rarely and reads as a story.
-                var composition = string.Join("|",
-                    panes.Select(pane => pane.Component + (pane.IsVisible ? string.Empty : "~")));
+                var composition = string.Join(
+                    "|",
+                    panes.Select(pane => pane.Component + (pane.IsVisible ? string.Empty : "~"))
+                );
 
                 if (composition != _lastPaneComposition)
                 {
                     _lastPaneComposition = composition;
                     Log.Info($"code panes: {panes.Count} open");
+
                     foreach (var pane in panes)
                     {
-                        Log.Info($"  {pane.Component} at {pane.Bounds.Left},{pane.Bounds.Top} " +
-                                 $"{pane.Bounds.Width}x{pane.Bounds.Height}" + (pane.IsVisible ? string.Empty : " (hidden)"));
+                        Log.Info(
+                            $"  {pane.Component} at {pane.Bounds.Left},{pane.Bounds.Top} "
+                                + $"{pane.Bounds.Width}x{pane.Bounds.Height}"
+                                + (pane.IsVisible ? string.Empty : " (hidden)")
+                        );
                     }
                 }
 
@@ -12532,6 +14047,7 @@ internal sealed partial class AddInSession : IDisposable
                     _followHostCaretAtSettle = true;
                     _editorSurface?.ArmPlacementSettle(PlacementSettleMilliseconds);
                 }
+
                 else
                 {
                     // The developer went to the host. Where the editor's own caret stood as
@@ -12581,12 +14097,13 @@ internal sealed partial class AddInSession : IDisposable
             _codePanes.SurfaceStirred = () =>
             {
                 WatchNativeUnlockPrompt();
-        SyncNativeImmediateState();
+                SyncNativeImmediateState();
                 CheckDesignerTabsForOutsideEdits();
             };
 
             _codePanes.Start();
         }
+
         catch (Exception ex)
         {
             Log.Error("code panes: tracking could not be started", ex);
@@ -12613,6 +14130,7 @@ internal sealed partial class AddInSession : IDisposable
             {
                 action();
             }
+
             catch (Exception ex)
             {
                 Log.Warn($"session stop: {step} failed ({ex.GetType().Name}: {ex.Message})");
@@ -12649,7 +14167,10 @@ internal sealed partial class AddInSession : IDisposable
         {
             var analysis = _analysis;
             _analysis = null;
-            RunCleanup("dispose analysis", () => analysis.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3)));
+            RunCleanup("dispose analysis", () => analysis
+                .DisposeAsync()
+                .AsTask()
+                .Wait(TimeSpan.FromSeconds(3)));
         }
 
         RunCleanup("dispose frame subclass", () =>
@@ -12708,15 +14229,15 @@ internal sealed partial class AddInSession : IDisposable
 
         // Cancel any in-flight hover; its worker owns disposal.
         var pendingHover = Interlocked.Exchange(ref _hoverCts, null);
+
         if (pendingHover is not null)
         {
             try
             {
                 pendingHover.Cancel();
             }
-            catch (ObjectDisposedException)
-            {
-            }
+
+            catch (ObjectDisposedException) { }
         }
 
         // The repository watchers tap the surface, so they go before it does.
@@ -12771,6 +14292,7 @@ internal sealed partial class AddInSession : IDisposable
             var version = _editor.GetString("Version");
             Log.Info($"editor version {version ?? "unknown"}");
         }
+
         catch (Exception ex)
         {
             Log.Error("could not read the editor version", ex);
@@ -12782,6 +14304,7 @@ internal sealed partial class AddInSession : IDisposable
             var caption = host?.GetString("Caption");
             Log.Info($"main window caption '{caption ?? "unknown"}'");
         }
+
         catch (Exception ex)
         {
             Log.Error("could not read the main window", ex);
@@ -12793,6 +14316,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var projects = _editor.GetObject("VBProjects");
+
             if (projects is null)
             {
                 Log.Warn("the editor exposed no project collection");
@@ -12807,12 +14331,14 @@ internal sealed partial class AddInSession : IDisposable
                 try
                 {
                     using var project = projects.GetItem(i);
+
                     if (project is null)
                     {
                         continue;
                     }
 
                     var name = project.GetString("Name");
+
                     if (ProjectReader.IsLocked(project))
                     {
                         Log.Info($"  project '{name}' (locked)");
@@ -12823,12 +14349,14 @@ internal sealed partial class AddInSession : IDisposable
                     var componentCount = components?.GetInt32("Count") ?? 0;
                     Log.Info($"  project '{name}' with {componentCount} component(s)");
                 }
+
                 catch (Exception ex)
                 {
                     Log.Warn($"  project {i} could not be inspected ({ex.GetType().Name}: {ex.Message})");
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("could not enumerate projects", ex);
@@ -12841,6 +14369,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             Stop();
         }
+
         catch (Exception ex)
         {
             Log.Warn($"session dispose: Stop failed ({ex.GetType().Name}: {ex.Message})");
@@ -12851,6 +14380,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             _addIn?.Dispose();
         }
+
         catch (Exception ex)
         {
             Log.Warn($"session dispose: _addIn.Dispose failed ({ex.GetType().Name}: {ex.Message})");
@@ -12861,16 +14391,19 @@ internal sealed partial class AddInSession : IDisposable
             Interop.HostApplication.RememberEditor(null);
             _editor.Dispose();
         }
+
         catch (Exception ex)
         {
             Log.Warn($"session dispose: _editor.Dispose failed ({ex.GetType().Name}: {ex.Message})");
         }
 
         FormDesignService.ClearLastWalk();
+
         try
         {
             _immediateAwayGate.Dispose();
         }
+
         catch (Exception ex)
         {
             Log.Warn($"session dispose: _immediateAwayGate.Dispose failed ({ex.GetType().Name}: {ex.Message})");

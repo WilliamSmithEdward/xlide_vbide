@@ -1,7 +1,7 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Engine;
@@ -28,7 +28,8 @@ internal sealed partial class AddInSession
     private bool TryGatherSyncInputs(
         IReadOnlyDictionary<string, string> query,
         out SyncInputs? inputs,
-        out string? refusal)
+        out string? refusal
+    )
     {
         inputs = null;
         refusal = null;
@@ -42,6 +43,7 @@ internal sealed partial class AddInSession
             query.TryGetValue("folderLayout", out var folderLayoutText);
 
             var projectId = ProjectIdFromDisplay(project) ?? _shownProject;
+
             if (string.IsNullOrEmpty(projectId))
             {
                 refusal = Refuse("No project is open.");
@@ -50,6 +52,7 @@ internal sealed partial class AddInSession
 
             var remembered = LoadSyncSettings().For(projectId);
             var folder = string.IsNullOrEmpty(asked) ? remembered.Folder : asked;
+
             if (string.IsNullOrEmpty(folder))
             {
                 refusal = Refuse("Choose a folder first. This project has no saved folder.");
@@ -70,6 +73,7 @@ internal sealed partial class AddInSession
             // cannot be found is refused rather than swapped for a different one. It is the same
             // defect this helper's own comment records being closed at nine other call sites.
             using var target = FindProjectByDisplayName(projectId);
+
             if (target is null)
             {
                 refusal = Refuse($"{projectId} is no longer open.");
@@ -85,7 +89,8 @@ internal sealed partial class AddInSession
             Log.Verbose($"sync: read {live.Count} module(s) from the editor in {readingAt.ElapsedMilliseconds}ms");
 
             var folderLayout = ModuleSync.FolderLayoutFrom(
-                string.IsNullOrEmpty(folderLayoutText) ? remembered.FolderLayout : folderLayoutText);
+                string.IsNullOrEmpty(folderLayoutText) ? remembered.FolderLayout : folderLayoutText
+            );
 
             inputs = new SyncInputs(
                 projectId,
@@ -94,9 +99,11 @@ internal sealed partial class AddInSession
                 live,
                 mode ?? (importing ? remembered.ImportMode : remembered.ExportMode),
                 importing,
-                folderLayout);
+                folderLayout
+            );
             return true;
         }
+
         catch (Exception ex)
         {
             Log.Error("sync: the project could not be read for a plan", ex);
@@ -105,8 +112,8 @@ internal sealed partial class AddInSession
         }
     }
 
-    private static string Refuse(string why) => System.Text.Json.JsonSerializer.Serialize(
-        new SyncErrorReply(why), SyncJsonContext.Default.SyncErrorReply);
+    private static string Refuse(string why) =>
+        System.Text.Json.JsonSerializer.Serialize(new SyncErrorReply(why), SyncJsonContext.Default.SyncErrorReply);
 
     /// <summary>Everything a plan needs that had to be read from the editor.</summary>
     private sealed record SyncInputs(
@@ -116,7 +123,8 @@ internal sealed partial class AddInSession
         List<LiveModule> Live,
         string? Mode,
         bool Importing,
-        FolderLayout FolderLayout = FolderLayout.Folders);
+        FolderLayout FolderLayout = FolderLayout.Folders
+    );
 
     /// <summary>
     /// Works out the plan, and says which planner did.
@@ -137,22 +145,46 @@ internal sealed partial class AddInSession
     private (SyncPlan Plan, string Planner) BuildPlan(SyncInputs inputs)
     {
         var folderAt = System.Diagnostics.Stopwatch.StartNew();
-        var onDisk = ModuleSyncService.ReadFolder(inputs.Folder, recursive: inputs.FolderLayout == FolderLayout.Folders);
+        var onDisk = ModuleSyncService.ReadFolder(
+            inputs.Folder,
+            recursive: inputs.FolderLayout == FolderLayout.Folders
+        );
         Log.Verbose($"sync: read {onDisk.Count} file(s) from the folder in {folderAt.ElapsedMilliseconds}ms");
 
         var planningAt = System.Diagnostics.Stopwatch.StartNew();
         var wantsShared = !string.Equals(_settings.SyncEngine, "builtIn", StringComparison.OrdinalIgnoreCase);
         var shared = wantsShared
-            ? SharedPlan(inputs.ProjectId, inputs.DisplayName, inputs.Folder, inputs.Live, inputs.Mode, inputs.Importing, inputs.FolderLayout)
+            ? SharedPlan(
+                inputs.ProjectId,
+                inputs.DisplayName,
+                inputs.Folder,
+                inputs.Live,
+                inputs.Mode,
+                inputs.Importing,
+                inputs.FolderLayout
+            )
             : null;
 
-        var plan = shared ?? (inputs.Importing
-            ? ModuleSync.PlanImport(
-                inputs.ProjectId, inputs.DisplayName, inputs.Folder, inputs.Live, onDisk,
-                ModuleSync.ImportModeFrom(inputs.Mode), folderLayout: inputs.FolderLayout)
-            : ModuleSync.PlanExport(
-                inputs.ProjectId, inputs.DisplayName, inputs.Folder, inputs.Live, onDisk,
-                ModuleSync.ExportModeFrom(inputs.Mode), folderLayout: inputs.FolderLayout));
+        var plan = shared
+            ?? (inputs.Importing
+                ? ModuleSync.PlanImport(
+                    inputs.ProjectId,
+                    inputs.DisplayName,
+                    inputs.Folder,
+                    inputs.Live,
+                    onDisk,
+                    ModuleSync.ImportModeFrom(inputs.Mode),
+                    folderLayout: inputs.FolderLayout
+                )
+                : ModuleSync.PlanExport(
+                    inputs.ProjectId,
+                    inputs.DisplayName,
+                    inputs.Folder,
+                    inputs.Live,
+                    onDisk,
+                    ModuleSync.ExportModeFrom(inputs.Mode),
+                    folderLayout: inputs.FolderLayout
+                ));
 
         // A FORM'S DESIGN is this product's own row, and the SHARED planner cannot know about it:
         // the markup belongs to xlide_vbide and the companion editor has never heard of it. So the
@@ -163,8 +195,12 @@ internal sealed partial class AddInSession
                 ? ModuleSync.DesignRowsForImport(inputs.Live, onDisk)
                 : ModuleSync.DesignRowsForExport(
                     inputs.Live,
-                    onDisk.ToDictionary(one => ModuleSync.NormalizeRelativePath(one.FileName), StringComparer.OrdinalIgnoreCase),
-                    folderLayout: inputs.FolderLayout);
+                    onDisk.ToDictionary(
+                        one => ModuleSync.NormalizeRelativePath(one.FileName),
+                        StringComparer.OrdinalIgnoreCase
+                    ),
+                    folderLayout: inputs.FolderLayout
+                );
 
             if (designs.Count > 0)
             {
@@ -178,13 +214,15 @@ internal sealed partial class AddInSession
                     ImportMode = plan.ImportMode,
                     FolderLayout = plan.FolderLayout,
                     Items = [.. plan.Items, .. designs],
-                    Warnings = plan.Warnings,
+                    Warnings = plan.Warnings
                 };
             }
         }
 
-        Log.Verbose($"sync: worked out {plan.Items.Count} row(s) in {planningAt.ElapsedMilliseconds}ms"
-            + $" ({(shared is null ? "built in" : "shared")})");
+        Log.Verbose(
+            $"sync: worked out {plan.Items.Count} row(s) in {planningAt.ElapsedMilliseconds}ms"
+                + $" ({(shared is null ? "built in" : "shared")})"
+        );
 
         return (plan, shared is null ? "builtIn" : "xlide");
     }
@@ -199,20 +237,25 @@ internal sealed partial class AddInSession
         query.TryGetValue("folder", out var syncFolder);
 
         var syncProjectId = ProjectIdFromDisplay(syncProject) ?? _shownProject;
+
         if (string.IsNullOrEmpty(syncProjectId))
         {
             return System.Text.Json.JsonSerializer.Serialize(
                 new SyncErrorReply("No project is open."),
-                SyncJsonContext.Default.SyncErrorReply);
+                SyncJsonContext.Default.SyncErrorReply
+            );
         }
 
         try
         {
             var stored = LoadSyncSettings();
-            if (syncFolder is not null
-                || query.ContainsKey("exportMode")
-                || query.ContainsKey("importMode")
-                || query.ContainsKey("folderLayout"))
+
+            if (
+                syncFolder is not null
+                    || query.ContainsKey("exportMode")
+                    || query.ContainsKey("importMode")
+                    || query.ContainsKey("folderLayout")
+            )
             {
                 // FROM WHAT WAS REMEMBERED, not a fresh record: a fresh one names three
                 // fields and drops the fourth, the repository the Source Control pane
@@ -225,7 +268,7 @@ internal sealed partial class AddInSession
                     ImportMode = query.TryGetValue("importMode", out var im) ? im : was.ImportMode,
                     FolderLayout = query.TryGetValue("folderLayout", out var fl)
                         ? ModuleSync.NameOf(ModuleSync.FolderLayoutFrom(fl))
-                        : was.FolderLayout,
+                        : was.FolderLayout
                 };
                 stored = stored.With(syncProjectId, choice);
                 SaveSyncSettings(stored);
@@ -234,14 +277,17 @@ internal sealed partial class AddInSession
             var now = stored.For(syncProjectId);
             return System.Text.Json.JsonSerializer.Serialize(
                 new SyncSettingsReply(syncProjectId, now.Folder, now.ExportMode, now.ImportMode, now.FolderLayout),
-                SyncJsonContext.Default.SyncSettingsReply);
+                SyncJsonContext.Default.SyncSettingsReply
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error("sync: settings request failed", ex);
             return System.Text.Json.JsonSerializer.Serialize(
                 new SyncErrorReply($"sync failed: {ex.Message.Trim()}"),
-                SyncJsonContext.Default.SyncErrorReply);
+                SyncJsonContext.Default.SyncErrorReply
+            );
         }
     }
 
@@ -255,7 +301,8 @@ internal sealed partial class AddInSession
         SyncInputs inputs,
         SyncPlan plan,
         HashSet<string> unwrittenBefore,
-        DispatchObject? openedTarget = null)
+        DispatchObject? openedTarget = null
+    )
     {
         try
         {
@@ -266,35 +313,50 @@ internal sealed partial class AddInSession
                 || string.Equals(syncAdjustFolder, "true", StringComparison.OrdinalIgnoreCase);
 
             var ownedTarget = openedTarget is null ? FindProjectByDisplayName(inputs.ProjectId) : null;
+
             try
             {
                 var syncTarget = openedTarget ?? ownedTarget;
+
                 if (syncTarget is null)
                 {
                     return System.Text.Json.JsonSerializer.Serialize(
                         new SyncErrorReply($"{inputs.ProjectId} is no longer open."),
-                        SyncJsonContext.Default.SyncErrorReply);
+                        SyncJsonContext.Default.SyncErrorReply
+                    );
                 }
 
                 var remembered = LoadSyncSettings().For(inputs.ProjectId);
                 var chosen = !string.IsNullOrWhiteSpace(body)
                     ? new HashSet<string>(
                         body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                        StringComparer.Ordinal)
+                        StringComparer.Ordinal
+                    )
                     : syncSelect == "all"
                         ? [.. plan.Items.Select(item => item.Id)]
                         : new HashSet<string>(
-                            plan.Items.Where(item => item.Checked).Select(item => item.Id),
-                            StringComparer.Ordinal);
+                            plan.Items
+                                .Where(item => item.Checked)
+                                .Select(item => item.Id),
+                            StringComparer.Ordinal
+                        );
 
                 var applied = ApplySyncHeld(
-                    syncTarget, plan, chosen,
+                    syncTarget,
+                    plan,
+                    chosen,
                     (component, text, owner) =>
                     {
                         var guardKey = $"{(DisplayFromProjectId(owner) ?? string.Empty).ToLowerInvariant()}"
                             + $"\0{component.ToLowerInvariant()}";
-                        if (unwrittenBefore.Contains(guardKey)
-                            || _editorSurface?.HasUnwritten(component, DisplayFromProjectId(owner)) == true)
+
+                        if (
+                            unwrittenBefore.Contains(guardKey) || _editorSurface?.HasUnwritten(
+                                component,
+                                DisplayFromProjectId(owner)
+                            )
+                            == true
+                        )
                         {
                             return $"{component} was not imported: it held edits you had not written "
                                 + "yet, and importing would have replaced them. They are written to "
@@ -303,19 +365,29 @@ internal sealed partial class AddInSession
 
                         return WriteModule(component, text, owner, hostRewrite: true, keepEveryCharacter: true);
                     },
-                    adjustFolderAnnotations);
+                    adjustFolderAnnotations
+                );
 
-                SaveSyncSettings(LoadSyncSettings().With(inputs.ProjectId, remembered with
-                {
-                    Folder = inputs.Folder,
-                    ExportMode = inputs.Importing
-                        ? remembered.ExportMode
-                        : ModuleSync.ExportModeFrom(syncMode ?? remembered.ExportMode).ToString(),
-                    ImportMode = inputs.Importing
-                        ? ModuleSync.ImportModeFrom(syncMode ?? remembered.ImportMode).ToString()
-                        : remembered.ImportMode,
-                    FolderLayout = ModuleSync.NameOf(inputs.FolderLayout),
-                }));
+                SaveSyncSettings(
+                    LoadSyncSettings().With(
+                        inputs.ProjectId,
+                        remembered with
+                        {
+                            Folder = inputs.Folder,
+                            ExportMode = inputs.Importing
+                                ? remembered.ExportMode
+                                : ModuleSync
+                                    .ExportModeFrom(syncMode ?? remembered.ExportMode)
+                                    .ToString(),
+                            ImportMode = inputs.Importing
+                                ? ModuleSync
+                                    .ImportModeFrom(syncMode ?? remembered.ImportMode)
+                                    .ToString()
+                                : remembered.ImportMode,
+                            FolderLayout = ModuleSync.NameOf(inputs.FolderLayout)
+                        }
+                    )
+                );
 
                 if (inputs.Importing && (applied.Changed.Count > 0 || applied.Removed.Count > 0))
                 {
@@ -324,9 +396,11 @@ internal sealed partial class AddInSession
                     ApplyAnnotationsAfterImport(inputs.ProjectId, applied.Changed);
                 }
 
-                Log.Info($"sync: {(inputs.Importing ? "import" : "export")} applied: "
-                    + $"{applied.Changed.Count} changed, {applied.Skipped.Count} skipped, "
-                    + $"{applied.Removed.Count} removed, {applied.Failed.Count} failed");
+                Log.Info(
+                    $"sync: {(inputs.Importing ? "import" : "export")} applied: "
+                        + $"{applied.Changed.Count} changed, {applied.Skipped.Count} skipped, "
+                        + $"{applied.Removed.Count} removed, {applied.Failed.Count} failed"
+                );
 
                 return System.Text.Json.JsonSerializer.Serialize(
                     new SyncApplyReply(
@@ -335,20 +409,25 @@ internal sealed partial class AddInSession
                         [.. applied.Changed],
                         [.. applied.Skipped],
                         [.. applied.Removed],
-                        [.. applied.Failed]),
-                    SyncJsonContext.Default.SyncApplyReply);
+                        [.. applied.Failed]
+                    ),
+                    SyncJsonContext.Default.SyncApplyReply
+                );
             }
+
             finally
             {
                 ownedTarget?.Dispose();
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("sync: the request failed", ex);
             return System.Text.Json.JsonSerializer.Serialize(
                 new SyncErrorReply($"sync failed: {ex.Message.Trim()}"),
-                SyncJsonContext.Default.SyncErrorReply);
+                SyncJsonContext.Default.SyncErrorReply
+            );
         }
     }
 
@@ -357,9 +436,9 @@ internal sealed partial class AddInSession
         var unwrittenBefore = new HashSet<string>(
             (_editorSurface?.DocumentTable ?? [])
                 .Where(doc => doc.Unwritten)
-                .Select(doc =>
-                    $"{(doc.Project ?? string.Empty).ToLowerInvariant()}\0{doc.Module.ToLowerInvariant()}"),
-            StringComparer.Ordinal);
+                .Select(doc => $"{(doc.Project ?? string.Empty).ToLowerInvariant()}\0{doc.Module.ToLowerInvariant()}"),
+            StringComparer.Ordinal
+        );
         _editorSurface?.FlushEdits();
         return unwrittenBefore;
     }
@@ -384,13 +463,15 @@ internal sealed partial class AddInSession
         HashSet<string>? unwrittenBefore = null;
 
         var handedOff = false;
+
         if (isApply)
         {
             if (Interlocked.CompareExchange(ref _syncApplyInFlight, 1, 0) != 0)
             {
                 var busyJson = System.Text.Json.JsonSerializer.Serialize(
                     new SyncErrorReply("An import/export apply is already in progress."),
-                    SyncJsonContext.Default.SyncErrorReply);
+                    SyncJsonContext.Default.SyncErrorReply
+                );
                 _editorSurface?.ShowSyncResult(requestId, busyJson);
                 return;
             }
@@ -402,6 +483,7 @@ internal sealed partial class AddInSession
             {
                 unwrittenBefore = CaptureUnwrittenAndFlushForSync();
             }
+
             else if (isPlan)
             {
                 _editorSurface?.FlushEdits();
@@ -419,6 +501,7 @@ internal sealed partial class AddInSession
                     try
                     {
                         var (plan, planner) = BuildPlan(inputs!);
+
                         if (isApply)
                         {
                             var queued = surface?.RunOnHostThread(() =>
@@ -428,11 +511,13 @@ internal sealed partial class AddInSession
                                     var appliedJson = ApplySyncWithPlan(argsCopy, body, inputs!, plan, unwrittenBefore!);
                                     surface.ShowSyncResult(requestId, appliedJson);
                                 }
+
                                 finally
                                 {
                                     Volatile.Write(ref _syncApplyInFlight, 0);
                                 }
                             }) == true;
+
                             if (!queued)
                             {
                                 Volatile.Write(ref _syncApplyInFlight, 0);
@@ -441,11 +526,10 @@ internal sealed partial class AddInSession
                             return;
                         }
 
-                        var answer = System.Text.Json.JsonSerializer.Serialize(
-                            SyncPlanReplyFor(plan, planner),
-                            SyncJsonContext.Default.SyncPlanReply);
+                        var answer = System.Text.Json.JsonSerializer.Serialize(SyncPlanReplyFor(plan, planner), SyncJsonContext.Default.SyncPlanReply);
                         surface?.RunOnHostThread(() => surface.ShowSyncResult(requestId, answer));
                     }
+
                     catch (Exception ex)
                     {
                         if (isApply)
@@ -454,9 +538,7 @@ internal sealed partial class AddInSession
                         }
 
                         Log.Error("sync: the plan could not be worked out", ex);
-                        var answer = System.Text.Json.JsonSerializer.Serialize(
-                            new SyncErrorReply(ex.Message.Trim()),
-                            SyncJsonContext.Default.SyncErrorReply);
+                        var answer = System.Text.Json.JsonSerializer.Serialize(new SyncErrorReply(ex.Message.Trim()), SyncJsonContext.Default.SyncErrorReply);
                         surface?.RunOnHostThread(() => surface.ShowSyncResult(requestId, answer));
                     }
                 });
@@ -464,6 +546,7 @@ internal sealed partial class AddInSession
                 return;
             }
         }
+
         finally
         {
             if (isApply && !handedOff)
@@ -475,6 +558,7 @@ internal sealed partial class AddInSession
         if (refusal is null && action == "browse")
         {
             var surface = _editorSurface;
+
             if (surface is null)
             {
                 return;
@@ -486,16 +570,16 @@ internal sealed partial class AddInSession
             surface.RunOnHostThread(() =>
             {
                 string browseJson;
+
                 try
                 {
                     browseJson = ChooseSyncFolder(capturedArgs);
                 }
+
                 catch (Exception ex)
                 {
                     Log.Error("sync: the dialog's request failed", ex);
-                    browseJson = System.Text.Json.JsonSerializer.Serialize(
-                        new SyncErrorReply(ex.Message.Trim()),
-                        SyncJsonContext.Default.SyncErrorReply);
+                    browseJson = System.Text.Json.JsonSerializer.Serialize(new SyncErrorReply(ex.Message.Trim()), SyncJsonContext.Default.SyncErrorReply);
                 }
 
                 _editorSurface?.ShowSyncResult(requestId, browseJson);
@@ -504,16 +588,19 @@ internal sealed partial class AddInSession
         }
 
         string json;
+
         try
         {
             json = refusal ?? HandleSyncSettings(arguments);
         }
+
         catch (Exception ex)
         {
             Log.Error("sync: the dialog's request failed", ex);
             json = System.Text.Json.JsonSerializer.Serialize(
                 new SyncErrorReply(ex.Message.Trim()),
-                SyncJsonContext.Default.SyncErrorReply);
+                SyncJsonContext.Default.SyncErrorReply
+            );
         }
 
         _editorSurface?.ShowSyncResult(requestId, json);
@@ -539,13 +626,21 @@ internal sealed partial class AddInSession
             // affordance for cropping screenshots, and this ships.
             CodePaneTracker.MainWindow(),
             direction == "import" ? "Import modules from this folder" : "Export modules to this folder",
-            arguments.TryGetValue("folder", out var startAt) && startAt.Length > 0 ? startAt : remembered.Folder);
+            arguments.TryGetValue("folder", out var startAt) && startAt.Length > 0 ? startAt : remembered.Folder
+        );
 
         if (chosen is null)
         {
             return System.Text.Json.JsonSerializer.Serialize(
-                new SyncSettingsReply(projectId, remembered.Folder, remembered.ExportMode, remembered.ImportMode, remembered.FolderLayout),
-                SyncJsonContext.Default.SyncSettingsReply);
+                new SyncSettingsReply(
+                    projectId,
+                    remembered.Folder,
+                    remembered.ExportMode,
+                    remembered.ImportMode,
+                    remembered.FolderLayout
+                ),
+                SyncJsonContext.Default.SyncSettingsReply
+            );
         }
 
         var settings = LoadSyncSettings().With(projectId, remembered with { Folder = chosen });
@@ -553,7 +648,8 @@ internal sealed partial class AddInSession
         var now = settings.For(projectId);
         return System.Text.Json.JsonSerializer.Serialize(
             new SyncSettingsReply(projectId, now.Folder, now.ExportMode, now.ImportMode, now.FolderLayout),
-            SyncJsonContext.Default.SyncSettingsReply);
+            SyncJsonContext.Default.SyncSettingsReply
+        );
     }
 
     /// <summary>
@@ -572,7 +668,8 @@ internal sealed partial class AddInSession
         IReadOnlyList<LiveModule> live,
         string? mode,
         bool importing,
-        FolderLayout folderLayout)
+        FolderLayout folderLayout
+    )
     {
         if (_analysis?.Engine is not { } engine)
         {
@@ -587,7 +684,7 @@ internal sealed partial class AddInSession
                 {
                     ["name"] = module.Name,
                     ["type"] = module.Kind,
-                    ["source"] = module.Source,
+                    ["source"] = module.Source
                 })
                 .ToList();
 
@@ -600,7 +697,8 @@ internal sealed partial class AddInSession
                     mode,
                     modules,
                     cancellation.Token,
-                    ModuleSync.NameOf(folderLayout))
+                    ModuleSync.NameOf(folderLayout)
+                )
                 .GetAwaiter()
                 .GetResult();
 
@@ -611,17 +709,21 @@ internal sealed partial class AddInSession
             }
 
             var read = SharedPlanFrom(json, projectId, displayName, folder, mode, importing, folderLayout);
+
             if (read is null)
             {
                 // The one null path that used to say nothing, which is how a green suite ran on
                 // the built-in planner while asking for the shared one.
-                Log.Warn("sync: the engine's plan could not be read"
-                    + $" (it answered {json.ValueKind}, {json.GetRawText().Length} chars);"
-                    + " the built-in planner is answering");
+                Log.Warn(
+                    "sync: the engine's plan could not be read"
+                        + $" (it answered {json.ValueKind}, {json.GetRawText().Length} chars);"
+                        + " the built-in planner is answering"
+                );
             }
 
             return read;
         }
+
         catch (Exception ex)
         {
             Log.Warn($"sync: the engine could not plan this ({ex.Message}); the built-in planner is answering");
@@ -645,7 +747,8 @@ internal sealed partial class AddInSession
         string folder,
         string? mode,
         bool importing,
-        FolderLayout folderLayout)
+        FolderLayout folderLayout
+    )
     {
         if (!json.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
         {
@@ -660,6 +763,7 @@ internal sealed partial class AddInSession
         }
 
         var rows = new List<SyncItem>();
+
         foreach (var item in items.EnumerateArray())
         {
             var status = StatusFrom(Text(item, "status"));
@@ -686,10 +790,9 @@ internal sealed partial class AddInSession
                 Status = status,
                 Checked = Flag(item, "checked"),
                 Detail = Text(item, "detail", ModuleSync.DetailFor(status)),
-                Warning = item.TryGetProperty("warning", out var warning)
-                    && warning.ValueKind == JsonValueKind.String
-                        ? warning.GetString()
-                        : null,
+                Warning = item.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.String
+                    ? warning.GetString()
+                    : null,
                 ExistsInProject = Flag(item, "existsInWorkbook"),
                 ExistsInFolder = Flag(item, "existsInRepo"),
                 CannotBeCreated = Flag(item, "unsupportedDirectCreation"),
@@ -698,21 +801,21 @@ internal sealed partial class AddInSession
                 Diff = unchanged
                     ? [.. ModuleSync.Identical(ModuleSync.CodeWithoutHeader(payload))]
                     : DiffFrom(item, "diff"),
-                DiffWithHeaders = unchanged
-                    ? [.. ModuleSync.Identical(payload)]
-                    : DiffFrom(item, "diffWithHeaders"),
+                DiffWithHeaders = unchanged ? [.. ModuleSync.Identical(payload)] : DiffFrom(item, "diffWithHeaders"),
                 PayloadSource = payload,
                 DiskFolder = item.TryGetProperty("diskFolder", out var df) && df.ValueKind == JsonValueKind.String
                     ? df.GetString()
                     : null,
-                AnnotatedFolder = item.TryGetProperty("annotatedFolder", out var af) && af.ValueKind == JsonValueKind.String
+                AnnotatedFolder = item.TryGetProperty("annotatedFolder", out var af)
+                    && af.ValueKind == JsonValueKind.String
                     ? af.GetString()
                     : null,
-                FolderAnnotationMismatch = Flag(item, "folderAnnotationMismatch"),
+                FolderAnnotationMismatch = Flag(item, "folderAnnotationMismatch")
             });
         }
 
         var warnings = new List<string>();
+
         if (json.TryGetProperty("warnings", out var said) && said.ValueKind == JsonValueKind.Array)
         {
             foreach (var line in said.EnumerateArray())
@@ -734,7 +837,7 @@ internal sealed partial class AddInSession
             ImportMode = ModuleSync.ImportModeFrom(mode),
             FolderLayout = folderLayout,
             Items = rows,
-            Warnings = warnings,
+            Warnings = warnings
         };
     }
 
@@ -746,20 +849,24 @@ internal sealed partial class AddInSession
         }
 
         var read = new List<SyncDiffLine>();
+
         foreach (var line in lines.EnumerateArray())
         {
-            read.Add(new SyncDiffLine(
-                Number(line, "leftNumber"),
-                Number(line, "rightNumber"),
-                Text(line, "left"),
-                Text(line, "right"),
-                Text(line, "kind") switch
-                {
-                    "changed" => DiffKind.Changed,
-                    "added" => DiffKind.Added,
-                    "removed" => DiffKind.Removed,
-                    _ => DiffKind.Equal,
-                }));
+            read.Add(
+                new SyncDiffLine(
+                    Number(line, "leftNumber"),
+                    Number(line, "rightNumber"),
+                    Text(line, "left"),
+                    Text(line, "right"),
+                    Text(line, "kind") switch
+                    {
+                        "changed" => DiffKind.Changed,
+                        "added" => DiffKind.Added,
+                        "removed" => DiffKind.Removed,
+                        _ => DiffKind.Equal
+                    }
+                )
+            );
         }
 
         return read;
@@ -783,13 +890,15 @@ internal sealed partial class AddInSession
         "skipping-import" => SyncStatus.SkippingImport,
         "read-error" => SyncStatus.ReadError,
         "unchanged" => SyncStatus.Unchanged,
-        _ => UnknownStatus(status),
+        _ => UnknownStatus(status)
     };
 
     private static SyncStatus UnknownStatus(string status)
     {
-        Log.Warn($"sync: the shared planner said '{status}', which this does not know."
-            + " The row is being read as unchanged, which may not be what it means.");
+        Log.Warn(
+            $"sync: the shared planner said '{status}', which this does not know."
+                + " The row is being read as unchanged, which may not be what it means."
+        );
         return SyncStatus.Unchanged;
     }
 
@@ -812,6 +921,7 @@ internal sealed partial class AddInSession
             _savedSyncJson = settings.ToJson();
             return settings;
         }
+
         catch (Exception ex)
         {
             Log.Info($"sync: the remembered folders could not be read ({ex.GetType().Name})");
@@ -824,8 +934,11 @@ internal sealed partial class AddInSession
         try
         {
             var merged = UserPreferences.ApplyChanges(UserStateStore.SyncFile, _savedSyncJson, settings.ToJson());
-            _savedSyncJson = SyncSettings.Parse(merged).ToJson();
+            _savedSyncJson = SyncSettings
+                .Parse(merged)
+                .ToJson();
         }
+
         catch (Exception ex)
         {
             Log.Error("sync: the folder could not be remembered; it holds for this session only", ex);
@@ -836,40 +949,55 @@ internal sealed partial class AddInSession
     /// The plan as it goes over the wire. One mapping, so the dialog and the api are looking at the
     /// same rows in the same order with the same words on them.
     /// </summary>
-    private static SyncPlanReply SyncPlanReplyFor(SyncPlan plan, string planner) => new(
-        plan.Direction == SyncDirection.Import ? "import" : "export",
-        plan.ProjectName,
-        plan.ProjectId,
-        plan.Folder,
-        plan.Direction == SyncDirection.Import
-            ? plan.ImportMode == ImportMode.TrueUpStandardClass ? "trueUpStandardClass" : "updateOnly"
-            : plan.ExportMode == ExportMode.TrueUp ? "trueUp" : "exportAll",
-        planner,
-        [.. plan.Items.Select(item => new SyncItemRow(
-            item.Id,
-            item.ModuleName,
-            item.ModuleKind,
-            item.FileName,
-            ModuleSync.NameOf(item.Status),
-            item.Checked,
-            item.Detail,
-            item.Warning,
-            item.ExistsInProject,
-            item.ExistsInFolder,
-            item.CannotBeCreated,
-            item.LeftTitle,
-            item.RightTitle,
-            // CONDENSED ON THE WAY OUT, not in the plan itself: what a row DOES is decided from
-            // the whole comparison, and only what is SHOWN is shortened. Whole, a project of
-            // 81,795 lines answered 15MB of which every byte was comparison lines, for a dialog
-            // that shows one row at a time (2026-08-09).
-            [.. ModuleSync.Condense(item.Diff).Select(SyncDiffRowFor)],
-            [.. ModuleSync.Condense(item.DiffWithHeaders).Select(SyncDiffRowFor)],
-            item.DiskFolder,
-            item.AnnotatedFolder,
-            item.FolderAnnotationMismatch))],
-        [.. plan.Warnings],
-        ModuleSync.NameOf(plan.FolderLayout));
+    private static SyncPlanReply SyncPlanReplyFor(SyncPlan plan, string planner) =>
+        new(
+            plan.Direction == SyncDirection.Import ? "import" : "export",
+            plan.ProjectName,
+            plan.ProjectId,
+            plan.Folder,
+            plan.Direction == SyncDirection.Import
+                ? plan.ImportMode == ImportMode.TrueUpStandardClass ? "trueUpStandardClass" : "updateOnly"
+                : plan.ExportMode == ExportMode.TrueUp ? "trueUp" : "exportAll",
+            planner,
+            [
+                .. plan.Items.Select(
+                    item => new SyncItemRow(
+                        item.Id,
+                        item.ModuleName,
+                        item.ModuleKind,
+                        item.FileName,
+                        ModuleSync.NameOf(item.Status),
+                        item.Checked,
+                        item.Detail,
+                        item.Warning,
+                        item.ExistsInProject,
+                        item.ExistsInFolder,
+                        item.CannotBeCreated,
+                        item.LeftTitle,
+                        item.RightTitle,
+                        // CONDENSED ON THE WAY OUT, not in the plan itself: what a row DOES is decided from
+                        // the whole comparison, and only what is SHOWN is shortened. Whole, a project of
+                        // 81,795 lines answered 15MB of which every byte was comparison lines, for a dialog
+                        // that shows one row at a time (2026-08-09).
+                        [
+                            .. ModuleSync
+                                .Condense(item.Diff)
+                                .Select(SyncDiffRowFor)
+                        ],
+                        [
+                            .. ModuleSync
+                                .Condense(item.DiffWithHeaders)
+                                .Select(SyncDiffRowFor)
+                        ],
+                        item.DiskFolder,
+                        item.AnnotatedFolder,
+                        item.FolderAnnotationMismatch
+                    )
+                )
+            ],
+            [.. plan.Warnings],
+            ModuleSync.NameOf(plan.FolderLayout)
+        );
 
     private static SyncDiffRow SyncDiffRowFor(SyncDiffLine line) =>
         new(line.LeftNumber, line.RightNumber, line.Left, line.Right, ModuleSync.NameOf(line.Kind));

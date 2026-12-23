@@ -43,8 +43,12 @@ public sealed record NativeLayout(int[] Windows, int[] Docked, string[] Toolbars
     /// for a designer, and the Standard toolbar. What is assumed of an editor whose own arrangement an earlier version of this
     /// add-in hid without recording.
     /// </summary>
-    public static NativeLayout Factory { get; } =
-        new([ProjectExplorer, Properties, Toolbox], [ProjectExplorer, Properties], [StandardToolbar], Restored: false);
+    public static NativeLayout Factory { get; } = new(
+        [ProjectExplorer, Properties, Toolbox],
+        [ProjectExplorer, Properties],
+        [StandardToolbar],
+        Restored: false
+    );
 
     /// <summary>
     /// What a starting session must remember, given what was remembered and what the editor is
@@ -74,15 +78,34 @@ public sealed record NativeLayout(int[] Windows, int[] Docked, string[] Toolbars
         }
 
         return new NativeLayout(
-            [.. remembered.Windows.Union(observed.Windows).Order()],
-            [.. remembered.Docked.Union(observed.Docked).Order()],
+            [
+                .. remembered.Windows
+                    .Union(observed.Windows)
+                    .Order()
+            ],
+            [
+                .. remembered.Docked
+                    .Union(observed.Docked)
+                    .Order()
+            ],
             [.. remembered.Toolbars.Union(observed.Toolbars, StringComparer.OrdinalIgnoreCase)],
-            Restored: false);
+            Restored: false
+        );
     }
 
     /// <summary>This record with one more window to put back, or itself when it already has it.</summary>
     public NativeLayout WithWindow(int type) =>
-        Windows.Contains(type) ? this : this with { Windows = [.. Windows.Append(type).Order()] };
+        Windows.Contains(type)
+            ? this
+            : this with
+            {
+                Windows =
+                [
+                    .. Windows
+                        .Append(type)
+                        .Order()
+                ]
+            };
 
     public string ToJson() => JsonSerializer.Serialize(this, NativeLayoutContext.Default.NativeLayout);
 
@@ -104,6 +127,7 @@ public sealed record NativeLayout(int[] Windows, int[] Docked, string[] Toolbars
                 ? null
                 : new NativeLayout(read.Windows ?? [], read.Docked ?? [], read.Toolbars ?? [], read.Restored);
         }
+
         catch (JsonException)
         {
             return null;

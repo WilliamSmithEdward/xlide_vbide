@@ -14,8 +14,7 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public sealed class ChangeLogTests
 {
-    private static readonly DateTimeOffset Noon =
-        new(2026, 8, 21, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Noon = new(2026, 8, 21, 12, 0, 0, TimeSpan.Zero);
 
     private static ChangeLog Open() => new();
 
@@ -64,7 +63,12 @@ public sealed class ChangeLogTests
 
         var rounds = log.Rounds();
         Assert.Equal(3, rounds.Count);
-        Assert.Equal(["claude", "developer", "claude"], rounds.Select(one => one.Author).Reverse());
+        Assert.Equal(
+            ["claude", "developer", "claude"],
+            rounds
+                .Select(one => one.Author)
+                .Reverse()
+        );
     }
 
     [Fact]
@@ -72,7 +76,14 @@ public sealed class ChangeLogTests
     {
         var log = Open();
         log.Record("Parser", ChangeKind.Written, "a", "b", "claude", Noon);
-        log.Record("Parser", ChangeKind.Written, "b", "c", "claude", Noon + ChangeLog.Silence.Add(TimeSpan.FromMinutes(1)));
+        log.Record(
+            "Parser",
+            ChangeKind.Written,
+            "b",
+            "c",
+            "claude",
+            Noon + ChangeLog.Silence.Add(TimeSpan.FromMinutes(1))
+        );
 
         Assert.Equal(2, log.Rounds().Count);
     }
@@ -169,13 +180,26 @@ public sealed class ChangeLogTests
 
         for (var round = 0; round < 12; round++)
         {
-            log.Record("Big", ChangeKind.Written, $"{big}{round}", $"{big}{round + 1}", "claude", Noon.AddMinutes(round));
-            log.Close(null, Noon.AddMinutes(round).AddSeconds(1));
+            log.Record(
+                "Big",
+                ChangeKind.Written,
+                $"{big}{round}",
+                $"{big}{round + 1}",
+                "claude",
+                Noon.AddMinutes(round)
+            );
+            log.Close(
+                null,
+                Noon
+                    .AddMinutes(round)
+                    .AddSeconds(1)
+            );
         }
 
         Assert.True(
             log.HeldBytes <= ChangeLog.LargestHeldBytes,
-            $"the log is holding {log.HeldBytes} bytes, past its own budget");
+            $"the log is holding {log.HeldBytes} bytes, past its own budget"
+        );
 
         // Every round is still there, and the newest can still show what it did.
         Assert.Equal(12, log.Rounds().Count);
@@ -284,7 +308,12 @@ public sealed class ChangeLogTests
         pure.Record("Accounts", ChangeKind.Renamed, null, null, "claude", Noon, from: "Ledger");
         pure.Close(null, Noon.AddSeconds(1));
         pure.Record("Ledger", ChangeKind.Renamed, null, null, "claude", Noon.AddMinutes(1), from: "Accounts");
-        pure.Close(null, Noon.AddMinutes(1).AddSeconds(1));
+        pure.Close(
+            null,
+            Noon
+                .AddMinutes(1)
+                .AddSeconds(1)
+        );
 
         Assert.Empty(pure.RestoreTargets(0));
 
@@ -292,9 +321,19 @@ public sealed class ChangeLogTests
         edited.Record("Accounts", ChangeKind.Renamed, null, null, "claude", Noon, from: "Ledger");
         edited.Close(null, Noon.AddSeconds(1));
         edited.Record("Accounts", ChangeKind.Written, "v1", "v2", "claude", Noon.AddMinutes(1));
-        edited.Close(null, Noon.AddMinutes(1).AddSeconds(1));
+        edited.Close(
+            null,
+            Noon
+                .AddMinutes(1)
+                .AddSeconds(1)
+        );
         edited.Record("Ledger", ChangeKind.Renamed, null, null, "claude", Noon.AddMinutes(2), from: "Accounts");
-        edited.Close(null, Noon.AddMinutes(2).AddSeconds(1));
+        edited.Close(
+            null,
+            Noon
+                .AddMinutes(2)
+                .AddSeconds(1)
+        );
 
         var target = Assert.Single(edited.RestoreTargets(0));
         Assert.Equal("Ledger", target.Module);

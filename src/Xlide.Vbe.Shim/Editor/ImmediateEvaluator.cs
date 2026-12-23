@@ -45,7 +45,6 @@ internal sealed partial class ImmediateEvaluator
 
     /// <summary>The editor's own numbering again: design, run, break.</summary>
     private const int DesignMode = 2;
-
     private readonly DispatchObject _editor;
 
     /// <summary>
@@ -76,6 +75,7 @@ internal sealed partial class ImmediateEvaluator
             Log.Info($"immediate: project mode is {mode} ({(mode == DesignMode ? "design" : "NOT design")})");
             return mode != DesignMode;
         }
+
         catch (Exception ex)
         {
             Log.Info($"immediate: the project mode could not be read ({ex.GetType().Name}: {ex.Message})");
@@ -94,7 +94,12 @@ internal sealed partial class ImmediateEvaluator
     public Action? StoppedUnexpectedly { get; set; }
 
     /// <summary>The outcome of one line: what to show, and whether it went wrong.</summary>
-    public readonly record struct Result(string Text, bool Failed, bool HasOutput = false, bool HostRunUnavailable = false);
+    public readonly record struct Result(
+        string Text,
+        bool Failed,
+        bool HasOutput = false,
+        bool HostRunUnavailable = false
+    );
 
     /// <summary>
     /// Runs one line.
@@ -107,11 +112,17 @@ internal sealed partial class ImmediateEvaluator
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(line);
 
-        if (line.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        if (
+            line
+                .AsSpan()
+                .IndexOfAny('\r', '\n')
+            >= 0
+        )
         {
             return new Result(
                 "Immediate evaluation accepts one line at a time; separate multiple statements with ':'.",
-                Failed: true);
+                Failed: true
+            );
         }
 
         /*
@@ -146,7 +157,8 @@ internal sealed partial class ImmediateEvaluator
         {
             return new Result(
                 "Scratch evaluation is unavailable while execution is stopped. Use the native Immediate evaluator.",
-                Failed: true);
+                Failed: true
+            );
         }
 
         var text = line.Trim();
@@ -171,11 +183,13 @@ internal sealed partial class ImmediateEvaluator
         {
             return new Result(
                 "Closing a workbook or document or quitting the host from here would tear down the very "
-                + "project this line runs in, and the editor does not survive that. Close a "
-                + "workbook through the door instead: "
-                + "file?action=close&project=<name>&saveChanges=0|1.",
-                Failed: true);
+                    + "project this line runs in, and the editor does not survive that. Close a "
+                    + "workbook through the door instead: "
+                    + "file?action=close&project=<name>&saveChanges=0|1.",
+                Failed: true
+            );
         }
+
         var wantsValue = text.StartsWith('?');
         var body = wantsValue ? text[1..].Trim() : text;
 
@@ -188,6 +202,7 @@ internal sealed partial class ImmediateEvaluator
         {
             return Run(body, wantsValue);
         }
+
         catch (Exception ex)
         {
             // The message is the developer's answer, not a diagnostic: a mistyped expression is an
@@ -201,12 +216,14 @@ internal sealed partial class ImmediateEvaluator
     {
         using var project = _editor.GetObject("ActiveVBProject");
         using var components = project?.GetObject("VBComponents");
+
         if (components is null)
         {
             return new Result("No project is open.", Failed: true);
         }
 
         using var application = HostApplication.Find(_editor);
+
         if (application is null)
         {
             return new Result("The host application could not be reached.", Failed: true, HostRunUnavailable: true);
@@ -214,15 +231,21 @@ internal sealed partial class ImmediateEvaluator
 
         if (Engine.HostApp.Name is "project" || application.GetDispId("Run") == DispId.Unknown)
         {
-            return new Result("The host application does not expose Application.Run.", Failed: true, HostRunUnavailable: true);
+            return new Result(
+                "The host application does not expose Application.Run.",
+                Failed: true,
+                HostRunUnavailable: true
+            );
         }
 
         Remove(components);
 
         DispatchObject? component;
+
         using (HoldPanes?.Invoke())
         {
             component = components.CallObject("Add", StandardModule);
+
             if (component is null)
             {
                 return new Result("The project would not accept a scratch module.", Failed: true);
@@ -233,9 +256,11 @@ internal sealed partial class ImmediateEvaluator
                 component.SetString("Name", ScratchModule);
 
                 using var module = component.GetObject("CodeModule");
+
                 if (module is not null)
                 {
                     var preCount = module.GetInt32("CountOfLines");
+
                     if (preCount > 0)
                     {
                         module.Invoke("DeleteLines", 1, preCount);
@@ -244,9 +269,17 @@ internal sealed partial class ImmediateEvaluator
                     module.Invoke("AddFromString", Compose(body, wantsValue));
                 }
             }
+
             catch
             {
-                try { components.InvokeWithObject("Remove", component); } catch { /* best-effort cleanup */ }
+                try
+                {
+                    components.InvokeWithObject("Remove", component);
+                }
+
+                catch
+                { /* best-effort cleanup */ }
+
                 component.Dispose();
                 throw;
             }
@@ -254,9 +287,9 @@ internal sealed partial class ImmediateEvaluator
 
         using var ownedComponent = component;
         var notifiedStopped = false;
+
         try
         {
-
             /*
              * NAMED THE WAY THIS HOST NAMES A PROCEDURE, and the hosts do not agree - see
              * HostApp.RunTarget for the three spellings and what each was measured against.
@@ -308,6 +341,7 @@ internal sealed partial class ImmediateEvaluator
             // window does: output belongs to the code (Debug.Print), not to the ceremony.
             return wantsValue ? new Result(value, Failed: false) : new Result(string.Empty, Failed: false);
         }
+
         finally
         {
             /*
@@ -336,6 +370,7 @@ internal sealed partial class ImmediateEvaluator
             {
                 Remove(components);
             }
+
             catch (Exception ex)
             {
                 Log.Info($"immediate: the scratch module could not be removed ({ex.GetType().Name})");
@@ -394,9 +429,11 @@ internal sealed partial class ImmediateEvaluator
         try
         {
             var count = components.GetInt32("Count");
+
             for (var i = count; i >= 1; i--)
             {
                 using var candidate = components.GetItem(i);
+
                 if (candidate?.GetString("Name") == ScratchModule)
                 {
                     using (HoldPanes?.Invoke())
@@ -406,6 +443,7 @@ internal sealed partial class ImmediateEvaluator
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"immediate: the scratch module could not be removed, {ex.Message}");
@@ -432,9 +470,10 @@ internal sealed partial class ImmediateEvaluator
     /// </summary>
     [System.Text.RegularExpressions.GeneratedRegex(
         @"\bworkbooks?\s*[(.][^']*?\bclose\b|\bactiveworkbook\s*\.\s*close\b|\bthisworkbook\s*\.\s*close\b"
-        + @"|\bdocuments?\s*[(.][^']*?\bclose\b|\bactivedocument\s*\.\s*close\b|\bthisdocument\s*\.\s*close\b"
-        + @"|\bpresentations?\s*[(.][^']*?\bclose\b|\bactivepresentation\s*\.\s*close\b"
-        + @"|\bclosecurrentdatabase\b|\bdocmd\s*\.\s*quit\b|\bapplication\s*\.\s*quit\b",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+            + @"|\bdocuments?\s*[(.][^']*?\bclose\b|\bactivedocument\s*\.\s*close\b|\bthisdocument\s*\.\s*close\b"
+            + @"|\bpresentations?\s*[(.][^']*?\bclose\b|\bactivepresentation\s*\.\s*close\b"
+            + @"|\bclosecurrentdatabase\b|\bdocmd\s*\.\s*quit\b|\bapplication\s*\.\s*quit\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+    )]
     private static partial System.Text.RegularExpressions.Regex SelfDestructive();
 }

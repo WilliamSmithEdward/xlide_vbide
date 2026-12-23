@@ -40,12 +40,14 @@ internal sealed partial class ClassFactory : IClassFactory
                 Log.Info($"CreateInstance for {riid:B} returned 0x{hr:X8}");
                 return hr;
             }
+
             finally
             {
                 // QueryInterface took its own reference on success, so release ours either way.
                 Marshal.Release(unknown);
             }
         }
+
         catch (Exception ex)
         {
             Log.Error("class activation failed", ex);

@@ -45,7 +45,7 @@ internal static class VbeMenus
         [VbeCommands.Command.ClearAllBreakpoints] = "Ctrl+Shift+F9",
         [VbeCommands.Command.CallStack] = "Ctrl+L",
         [VbeCommands.Command.Save] = "Ctrl+S",
-        [VbeCommands.Command.Compile] = "Ctrl+Shift+C",
+        [VbeCommands.Command.Compile] = "Ctrl+Shift+C"
     };
 
     /// <summary>
@@ -138,11 +138,18 @@ internal static class VbeMenus
     /// TOOLS (30007) and ADD-INS (30038) are suppressed as MENUS but not as items: the surface
     /// composes them into the one `xlide` menu below, which is the only thing left on the bar.
     /// </remarks>
-    private static readonly HashSet<int> Replaced =
-    [
-        30003, 30004, 30006, 30165, 30009,
-        30002, 30005, 30012, 30010,
-        30007, 30038,
+    private static readonly HashSet<int> Replaced = [
+        30003,
+        30004,
+        30006,
+        30165,
+        30009,
+        30002,
+        30005,
+        30012,
+        30010,
+        30007,
+        30038,
         // Additional Controls 642, off the xlide menu (the developer, 2026-08-09). It registers
         // ActiveX controls onto a UserForm's toolbox and is disabled anywhere else, which is
         // everywhere until the designer lands: an item that is grey every time it is seen teaches
@@ -162,9 +169,33 @@ internal static class VbeMenus
         // module and has no equivalent in xlide's settings. That one is a real gap, not a
         // rehoming, and it belongs in the settings dialog before anybody misses it.
         522,
-        761, 830, 2554, 2555, 2557, 222, 30045,
-        128, 129, 21, 19, 22, 478, 756, 141, 570, 313, 15, 14, 2529, 2530, 2531, 2532, 2533,
-        1820, 940, 229,
+        761,
+        830,
+        2554,
+        2555,
+        2557,
+        222,
+        30045,
+        128,
+        129,
+        21,
+        19,
+        22,
+        478,
+        756,
+        141,
+        570,
+        313,
+        15,
+        14,
+        2529,
+        2530,
+        2531,
+        2532,
+        2533,
+        1820,
+        940,
+        229
     ];
 
     /// <summary>
@@ -192,7 +223,6 @@ internal static class VbeMenus
 
     /// <summary>Which menus the xlide menu is made of, in the order it shows them.</summary>
     private static readonly int[] XlideSources = [ToolsMenu, AddInsMenu];
-
     private const int ToolsMenu = 30007;
     private const int AddInsMenu = 30038;
 
@@ -211,6 +241,7 @@ internal static class VbeMenus
         }
 
         using var controls = ControlsAt(editor, Resolve(editor, path));
+
         if (controls is null)
         {
             return [];
@@ -222,6 +253,7 @@ internal static class VbeMenus
         for (var i = 1; i <= count; i++)
         {
             using var control = controls.GetItem(i);
+
             if (control is not null && ReadMenuItem(control, i) is { } item)
             {
                 items.Add(item);
@@ -238,9 +270,18 @@ internal static class VbeMenus
             // is the accessible name and the tooltip, and what the page falls back to if the icon
             // ever goes missing. VBA rather than xlide, because it says what is BEHIND the button
             // - the editor's own dialogs - and the whole surface is xlide already.
-            items.Add(new SurfaceMenuItem(
-                XlideMenuPosition, "VBA", Enabled: true, Separator: false, Popup: true,
-                Checked: false, Shortcut: null, Icon: "wrench"));
+            items.Add(
+                new SurfaceMenuItem(
+                    XlideMenuPosition,
+                    "VBA",
+                    Enabled: true,
+                    Separator: false,
+                    Popup: true,
+                    Checked: false,
+                    Shortcut: null,
+                    Icon: "wrench"
+                )
+            );
         }
 
         return [.. items];
@@ -254,6 +295,7 @@ internal static class VbeMenus
     {
         using var bar = FindMenuBar(editor);
         using var topControls = bar?.GetObject("Controls");
+
         if (topControls is null)
         {
             return [];
@@ -265,7 +307,8 @@ internal static class VbeMenus
         {
             var sourceId = XlideSources[rank];
             using var sourceMenu = topControls.FirstItemMatching(
-                control => TryInt(control, "Id", fallback: 0) == sourceId);
+                control => TryInt(control, "Id", fallback: 0) == sourceId
+            );
             using var controls = sourceMenu?.GetObject("Controls");
             var count = controls?.GetInt32("Count") ?? 0;
             var firstOfSource = true;
@@ -273,6 +316,7 @@ internal static class VbeMenus
             for (var i = 1; i <= count; i++)
             {
                 using var control = controls!.GetItem(i);
+
                 if (control is null)
                 {
                     continue;
@@ -280,7 +324,13 @@ internal static class VbeMenus
 
                 // The editor's own grouping within a source, and a divider between sources:
                 // the menu is a join, and a reader should be able to see the seam.
-                if (ReadMenuItem(control, (rank * SourceStride) + i, forceSeparator: firstOfSource && items.Count > 0) is { } item)
+                if (
+                    ReadMenuItem(
+                        control,
+                        (rank * SourceStride) + i,
+                        forceSeparator: firstOfSource && items.Count > 0
+                    ) is { } item
+                )
                 {
                     items.Add(item);
                     firstOfSource = false;
@@ -299,12 +349,14 @@ internal static class VbeMenus
         }
 
         var caption = TryString(control, "Caption");
+
         if (string.IsNullOrEmpty(caption))
         {
             return null;
         }
 
         var id = TryInt(control, "Id", fallback: 0);
+
         if (Replaced.Contains(id))
         {
             return null;
@@ -321,8 +373,10 @@ internal static class VbeMenus
             popup,
             // Checked is a button state; a popup has no state and the read is refused, which
             // the fallback turns into the right answer.
-            !popup && TryInt(control, "State", fallback: 0) != 0,
-            shortcut);
+            !popup
+                && TryInt(control, "State", fallback: 0) != 0,
+            shortcut
+        );
     }
 
     /// <summary>
@@ -338,12 +392,14 @@ internal static class VbeMenus
 
         var rank = path[1] / SourceStride;
         var position = path[1] % SourceStride;
+
         if (rank < 0 || rank >= XlideSources.Length || position <= 0)
         {
             return path.ToArray();
         }
 
         var at = PositionOf(editor, XlideSources[rank]);
+
         if (at == 0)
         {
             return path.ToArray();
@@ -354,6 +410,7 @@ internal static class VbeMenus
         var real = new int[path.Length];
         real[0] = at;
         real[1] = position;
+
         for (var i = 2; i < path.Length; i++)
         {
             real[i] = path[i];
@@ -376,6 +433,7 @@ internal static class VbeMenus
         for (var i = 1; i <= count; i++)
         {
             using var control = controls!.GetItem(i);
+
             if (control is not null && TryInt(control, "Id", fallback: 0) == id)
             {
                 return i;
@@ -395,8 +453,10 @@ internal static class VbeMenus
     ///
     /// Debug only, through the api. Nothing in the product reads it.
     /// </summary>
-    public static (int Index, int Id, string Caption, bool Popup, bool Enabled, bool Suppressed)[]
-        Describe(DispatchObject editor, ReadOnlySpan<int> path)
+    public static (int Index, int Id, string Caption, bool Popup, bool Enabled, bool Suppressed)[] Describe(
+        DispatchObject editor,
+        ReadOnlySpan<int> path
+    )
     {
         ArgumentNullException.ThrowIfNull(editor);
 
@@ -407,22 +467,27 @@ internal static class VbeMenus
         if (path.Length == 1 && path[0] == XlideMenuPosition)
         {
             var composed = new List<(int, int, string, bool, bool, bool)>();
+
             foreach (var item in ReadXlideMenu(editor))
             {
                 using var control = ControlAt(editor, [XlideMenuPosition, item.Index]);
-                composed.Add((
-                    item.Index,
-                    control is null ? 0 : TryInt(control, "Id", fallback: 0),
-                    item.Caption,
-                    item.Popup,
-                    item.Enabled,
-                    false));
+                composed.Add(
+                    (
+                        item.Index,
+                        control is null ? 0 : TryInt(control, "Id", fallback: 0),
+                        item.Caption,
+                        item.Popup,
+                        item.Enabled,
+                        false
+                    )
+                );
             }
 
             return [.. composed];
         }
 
         using var controls = ControlsAt(editor, Resolve(editor, path));
+
         if (controls is null)
         {
             return [];
@@ -434,19 +499,23 @@ internal static class VbeMenus
         for (var i = 1; i <= count; i++)
         {
             using var control = controls.GetItem(i);
+
             if (control is null)
             {
                 continue;
             }
 
             var id = TryInt(control, "Id", fallback: 0);
-            rows.Add((
-                i,
-                id,
-                TryString(control, "Caption") ?? string.Empty,
-                TryInt(control, "Type", fallback: 0) == PopupControlType,
-                TryBool(control, "Enabled", fallback: true),
-                Replaced.Contains(id)));
+            rows.Add(
+                (
+                    i,
+                    id,
+                    TryString(control, "Caption") ?? string.Empty,
+                    TryInt(control, "Type", fallback: 0) == PopupControlType,
+                    TryBool(control, "Enabled", fallback: true),
+                    Replaced.Contains(id)
+                )
+            );
         }
 
         return [.. rows];
@@ -515,6 +584,7 @@ internal static class VbeMenus
     private static string? ExtractShortcut(ref string caption, DispatchObject control, int id, bool popup)
     {
         var tab = caption.IndexOf('\t');
+
         if (tab >= 0)
         {
             var embedded = caption[(tab + 1)..];
@@ -547,6 +617,7 @@ internal static class VbeMenus
         {
             return control.TryGetBool(name, out var value) ? value : fallback;
         }
+
         catch (Exception)
         {
             return fallback;
@@ -559,6 +630,7 @@ internal static class VbeMenus
         {
             return control.TryGetInt32(name, out var value) ? value : fallback;
         }
+
         catch (Exception)
         {
             return fallback;
@@ -571,6 +643,7 @@ internal static class VbeMenus
         {
             return control.TryGetString(name, out var value) ? value : null;
         }
+
         catch (Exception)
         {
             return null;

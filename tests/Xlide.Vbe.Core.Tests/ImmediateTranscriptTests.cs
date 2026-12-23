@@ -13,16 +13,20 @@ public class ImmediateTranscriptTests
     [InlineData("same", "same", "")]
     [InlineData("old output", "rewritten output", null)]
     [InlineData("prefixvalue", "value\r\nnew", null)]
-    public void FindsNewOutputAcrossWholeLineHistoryRollover(string previous, string current, string? added)
-    {
+    public void FindsNewOutputAcrossWholeLineHistoryRollover(string previous, string current, string? added) =>
         Assert.Equal(added, ImmediateTranscript.Added(previous, current));
-    }
 
     [Fact]
     public void EmitsSurvivingLinesWhenFullBufferRollsOverWithNoOverlap()
     {
         var previous = "short-1\r\nshort-2\r\nshort-3\r\n";
-        var current = string.Join("\r\n", Enumerable.Range(107, 144).Select(i => $"trace-{i}")) + "\r\n";
+        var current = string.Join(
+            "\r\n",
+            Enumerable
+                .Range(107, 144)
+                .Select(i => $"trace-{i}")
+        )
+            + "\r\n";
 
         Assert.Equal(current, ImmediateTranscript.Added(previous, current));
     }
@@ -34,18 +38,16 @@ public class ImmediateTranscriptTests
     [InlineData("", "")]
     [InlineData("first\r\n\r\nlast\r\n", "first\r\n\r\nlast")]
     [InlineData("tail without newline", "tail without newline")]
-    public void PreservesOutputAndRemovesOnlyNativeFurniture(string output, string expected)
-    {
-        Assert.Equal(expected, ImmediateTranscript.Output("old output\r\n? expression 'tag\r\n"
-            + output + "\r\n\0", "'tag"));
-    }
+    public void PreservesOutputAndRemovesOnlyNativeFurniture(string output, string expected) =>
+        Assert.Equal(
+            expected,
+            ImmediateTranscript.Output("old output\r\n? expression 'tag\r\n" + output + "\r\n\0", "'tag")
+        );
 
     [Theory]
     [InlineData(null)]
     [InlineData("result without the command\r\n\0")]
     [InlineData("? expression 'tag\r\npartial")]
-    public void MissingOrIncompleteOutputIsNotReportedAsSuccess(string? text)
-    {
+    public void MissingOrIncompleteOutputIsNotReportedAsSuccess(string? text) =>
         Assert.Null(ImmediateTranscript.Output(text, "'tag"));
-    }
 }

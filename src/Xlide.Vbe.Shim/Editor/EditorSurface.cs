@@ -22,7 +22,6 @@ namespace Xlide.Vbe.Shim.Editor;
 internal sealed partial class EditorSurface : IDisposable
 {
     private readonly nint _host;
-
     private OverlayWindow? _overlay;
     private WebView2Surface? _browser;
 
@@ -75,7 +74,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// the page, one mirror per key here - two workbooks' Module1 are two documents (decision
     /// 12), where a name-keyed table would have merged them.
     /// </summary>
-    private readonly Dictionary<string, OpenDoc> _docs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, OpenDoc> _docs = [with(StringComparer.Ordinal)];
 
     /// <summary>The active document's key - the module the native active pane shows.</summary>
     private string? _activeKey;
@@ -135,7 +134,6 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>True when the text changed since the last live pass, the line-leave trigger's gate.</summary>
     private bool _changedSinceLiveAnalysis;
-
     private bool _loaded;
 
     private EditorSurface(nint host) => _host = host;
@@ -499,9 +497,12 @@ internal sealed partial class EditorSurface : IDisposable
         // back across the thread marshal and onto the wire to the page.
         Log.Info($"completion: delivering {requestId}");
 
-        Post(JsonSerializer.Serialize(
-            new CompletionResultMessage("completionResult", requestId, items),
-            EditorMessageContext.Default.CompletionResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new CompletionResultMessage("completionResult", requestId, items),
+                EditorMessageContext.Default.CompletionResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one hover request. Never held: a hover outlives no cursor move.</summary>
@@ -512,9 +513,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new HoverResultMessage("hoverResult", requestId, hover),
-            EditorMessageContext.Default.HoverResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new HoverResultMessage("hoverResult", requestId, hover),
+                EditorMessageContext.Default.HoverResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one call-tip request. Never held: a tip outlives no keystroke.</summary>
@@ -525,9 +529,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SignatureHelpResultMessage("signatureHelpResult", requestId, signature),
-            EditorMessageContext.Default.SignatureHelpResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SignatureHelpResultMessage("signatureHelpResult", requestId, signature),
+                EditorMessageContext.Default.SignatureHelpResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Smart Enter request. Never held: an answer outlives no keystroke.</summary>
@@ -540,9 +547,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SmartEnterResultMessage("smartEnterResult", requestId, edits, caret),
-            EditorMessageContext.Default.SmartEnterResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SmartEnterResultMessage("smartEnterResult", requestId, edits, caret),
+                EditorMessageContext.Default.SmartEnterResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one canonical-case request. Never held.</summary>
@@ -555,9 +565,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new CanonicalCaseResultMessage("canonicalCaseResult", requestId, edits),
-            EditorMessageContext.Default.CanonicalCaseResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new CanonicalCaseResultMessage("canonicalCaseResult", requestId, edits),
+                EditorMessageContext.Default.CanonicalCaseResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one loop-sync request. Never held.</summary>
@@ -570,9 +583,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new LoopSyncResultMessage("loopSyncResult", requestId, edits),
-            EditorMessageContext.Default.LoopSyncResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new LoopSyncResultMessage("loopSyncResult", requestId, edits),
+                EditorMessageContext.Default.LoopSyncResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one quick-fix request. Never held: the caret moves and the offer lapses.</summary>
@@ -581,7 +597,8 @@ internal sealed partial class EditorSurface : IDisposable
         int requestId,
         SurfaceAnalysisRule[] rules,
         IReadOnlyDictionary<string, string> overrides,
-        bool failed)
+        bool failed
+    )
     {
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(overrides);
@@ -591,9 +608,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new AnalysisRulesResultMessage("analysisRulesResult", requestId, rules, overrides, failed),
-            EditorMessageContext.Default.AnalysisRulesResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new AnalysisRulesResultMessage("analysisRulesResult", requestId, rules, overrides, failed),
+                EditorMessageContext.Default.AnalysisRulesResultMessage
+            )
+        );
     }
 
     public void ShowCodeActions(int requestId, SurfaceCodeAction[] actions)
@@ -605,9 +625,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new CodeActionResultMessage("codeActionResult", requestId, actions),
-            EditorMessageContext.Default.CodeActionResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new CodeActionResultMessage("codeActionResult", requestId, actions),
+                EditorMessageContext.Default.CodeActionResultMessage
+            )
+        );
     }
 
     /// <summary>
@@ -623,13 +646,23 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new RefactoringsResultMessage("refactoringsResult", requestId, verdicts),
-            EditorMessageContext.Default.RefactoringsResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new RefactoringsResultMessage("refactoringsResult", requestId, verdicts),
+                EditorMessageContext.Default.RefactoringsResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one rename request: what changed, or why nothing did.</summary>
-    public void ShowRenamed(int requestId, string? oldName, string? newName, string[] modules, int replaced, string? refused)
+    public void ShowRenamed(
+        int requestId,
+        string? oldName,
+        string? newName,
+        string[] modules,
+        int replaced,
+        string? refused
+    )
     {
         ArgumentNullException.ThrowIfNull(modules);
 
@@ -638,9 +671,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new RenameResultMessage("renameResult", requestId, oldName, newName, modules, replaced, refused),
-            EditorMessageContext.Default.RenameResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new RenameResultMessage("renameResult", requestId, oldName, newName, modules, replaced, refused),
+                EditorMessageContext.Default.RenameResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Introduce Parameter: what became one, or why nothing did.</summary>
@@ -652,7 +688,8 @@ internal sealed partial class EditorSurface : IDisposable
         string? procedure,
         string[] modules,
         int callSites,
-        string? refused)
+        string? refused
+    )
     {
         ArgumentNullException.ThrowIfNull(modules);
 
@@ -661,11 +698,22 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new IntroduceParameterResultMessage(
-                "introduceParameterResult", requestId, parameter, declaredType, value, procedure,
-                modules, callSites, refused),
-            EditorMessageContext.Default.IntroduceParameterResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new IntroduceParameterResultMessage(
+                    "introduceParameterResult",
+                    requestId,
+                    parameter,
+                    declaredType,
+                    value,
+                    procedure,
+                    modules,
+                    callSites,
+                    refused
+                ),
+                EditorMessageContext.Default.IntroduceParameterResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Move to Module: what moved, or why nothing did.</summary>
@@ -676,7 +724,8 @@ internal sealed partial class EditorSurface : IDisposable
         string? to,
         string[] modules,
         int requalified,
-        string? refused)
+        string? refused
+    )
     {
         ArgumentNullException.ThrowIfNull(modules);
 
@@ -685,10 +734,21 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new MoveToModuleResultMessage(
-                "moveToModuleResult", requestId, moved, from, to, modules, requalified, refused),
-            EditorMessageContext.Default.MoveToModuleResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new MoveToModuleResultMessage(
+                    "moveToModuleResult",
+                    requestId,
+                    moved,
+                    from,
+                    to,
+                    modules,
+                    requalified,
+                    refused
+                ),
+                EditorMessageContext.Default.MoveToModuleResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Inline Variable: what went, or why nothing did.</summary>
@@ -698,17 +758,28 @@ internal sealed partial class EditorSurface : IDisposable
         string? value,
         int replaced,
         string? module,
-        string? refused)
+        string? refused
+    )
     {
         if (!_loaded)
         {
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new InlineVariableResultMessage(
-                "inlineVariableResult", requestId, variable, value, replaced, module, refused),
-            EditorMessageContext.Default.InlineVariableResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new InlineVariableResultMessage(
+                    "inlineVariableResult",
+                    requestId,
+                    variable,
+                    value,
+                    replaced,
+                    module,
+                    refused
+                ),
+                EditorMessageContext.Default.InlineVariableResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Extract Variable: what was named, or why nothing was.</summary>
@@ -719,17 +790,29 @@ internal sealed partial class EditorSurface : IDisposable
         bool isObject,
         string? expression,
         string? module,
-        string? refused)
+        string? refused
+    )
     {
         if (!_loaded)
         {
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ExtractVariableResultMessage(
-                "extractVariableResult", requestId, variable, declaredType, isObject, expression, module, refused),
-            EditorMessageContext.Default.ExtractVariableResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ExtractVariableResultMessage(
+                    "extractVariableResult",
+                    requestId,
+                    variable,
+                    declaredType,
+                    isObject,
+                    expression,
+                    module,
+                    refused
+                ),
+                EditorMessageContext.Default.ExtractVariableResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Encapsulate Field: what became a property, or why nothing did.</summary>
@@ -739,7 +822,8 @@ internal sealed partial class EditorSurface : IDisposable
         string? backingField,
         string[] accessors,
         string? module,
-        string? refused)
+        string? refused
+    )
     {
         ArgumentNullException.ThrowIfNull(accessors);
 
@@ -748,19 +832,24 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new EncapsulateResultMessage(
-                "encapsulateResult", requestId, field, backingField, accessors, module, refused),
-            EditorMessageContext.Default.EncapsulateResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new EncapsulateResultMessage(
+                    "encapsulateResult",
+                    requestId,
+                    field,
+                    backingField,
+                    accessors,
+                    module,
+                    refused
+                ),
+                EditorMessageContext.Default.EncapsulateResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Implement Interface: what was written, or why nothing was.</summary>
-    public void ShowImplemented(
-        int requestId,
-        string[] interfaces,
-        string[] added,
-        string? module,
-        string? refused)
+    public void ShowImplemented(int requestId, string[] interfaces, string[] added, string? module, string? refused)
     {
         ArgumentNullException.ThrowIfNull(interfaces);
         ArgumentNullException.ThrowIfNull(added);
@@ -770,9 +859,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ImplementResultMessage("implementResult", requestId, interfaces, added, module, refused),
-            EditorMessageContext.Default.ImplementResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ImplementResultMessage("implementResult", requestId, interfaces, added, module, refused),
+                EditorMessageContext.Default.ImplementResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one Extract Method: what was made, or why nothing was.</summary>
@@ -782,16 +874,20 @@ internal sealed partial class EditorSurface : IDisposable
         string? from,
         string? signature,
         string? module,
-        string? refused)
+        string? refused
+    )
     {
         if (!_loaded)
         {
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ExtractResultMessage("extractResult", requestId, procedure, from, signature, module, refused),
-            EditorMessageContext.Default.ExtractResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ExtractResultMessage("extractResult", requestId, procedure, from, signature, module, refused),
+                EditorMessageContext.Default.ExtractResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one navigation request. Never held: the caret moves and the answer lapses.</summary>
@@ -804,9 +900,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new NavigationResultMessage("navigationResult", requestId, locations),
-            EditorMessageContext.Default.NavigationResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new NavigationResultMessage("navigationResult", requestId, locations),
+                EditorMessageContext.Default.NavigationResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one lens's count. Below zero is a count nobody could give.</summary>
@@ -817,9 +916,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ReferenceCountResultMessage("referenceCountResult", requestId, count),
-            EditorMessageContext.Default.ReferenceCountResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ReferenceCountResultMessage("referenceCountResult", requestId, count),
+                EditorMessageContext.Default.ReferenceCountResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one colouring request. Failed keeps what the page already shows.</summary>
@@ -832,9 +934,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SemanticTokensResultMessage("semanticTokensResult", requestId, tokens, failed),
-            EditorMessageContext.Default.SemanticTokensResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SemanticTokensResultMessage("semanticTokensResult", requestId, tokens, failed),
+                EditorMessageContext.Default.SemanticTokensResultMessage
+            )
+        );
     }
 
     /// <summary>
@@ -846,13 +951,22 @@ internal sealed partial class EditorSurface : IDisposable
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(procedures);
 
-        Send("setLanguageFacts", JsonSerializer.Serialize(
-            new SetLanguageFactsMessage("setLanguageFacts", types, procedures),
-            EditorMessageContext.Default.SetLanguageFactsMessage));
+        Send(
+            "setLanguageFacts",
+            JsonSerializer.Serialize(
+                new SetLanguageFactsMessage("setLanguageFacts", types, procedures),
+                EditorMessageContext.Default.SetLanguageFactsMessage
+            )
+        );
     }
 
     /// <summary>Answers one outline request. Never held. Failed means "no answer", not "empty".</summary>
-    public void ShowOutline(int requestId, SurfaceOutlineProcedure[] procedures, bool failed = false, SurfaceOutlineProcedure[]? symbols = null)
+    public void ShowOutline(
+        int requestId,
+        SurfaceOutlineProcedure[] procedures,
+        bool failed = false,
+        SurfaceOutlineProcedure[]? symbols = null
+    )
     {
         ArgumentNullException.ThrowIfNull(procedures);
 
@@ -861,9 +975,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new OutlineResultMessage("outlineResult", requestId, procedures, failed, symbols),
-            EditorMessageContext.Default.OutlineResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new OutlineResultMessage("outlineResult", requestId, procedures, failed, symbols),
+                EditorMessageContext.Default.OutlineResultMessage
+            )
+        );
     }
 
     /// <summary>Answers one code-objects request (#101). Never held. Failed means "no answer".</summary>
@@ -876,9 +993,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new CodeObjectsResultMessage("codeObjectsResult", requestId, objects, failed),
-            EditorMessageContext.Default.CodeObjectsResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new CodeObjectsResultMessage("codeObjectsResult", requestId, objects, failed),
+                EditorMessageContext.Default.CodeObjectsResultMessage
+            )
+        );
     }
 
     /// <summary>The measured AutoSize back to whoever asked, nulls included: a control with no
@@ -890,9 +1010,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new DesignerAutoSizeResultMessage("designerAutoSizeResult", requestId, width, height),
-            EditorMessageContext.Default.DesignerAutoSizeResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new DesignerAutoSizeResultMessage("designerAutoSizeResult", requestId, width, height),
+                EditorMessageContext.Default.DesignerAutoSizeResultMessage
+            )
+        );
     }
 
     /// <summary>Answers an import/export request with the service's own JSON, verbatim.</summary>
@@ -906,9 +1029,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ChangesResultMessage("changesResult", requestId, json),
-            EditorMessageContext.Default.ChangesResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ChangesResultMessage("changesResult", requestId, json),
+                EditorMessageContext.Default.ChangesResultMessage
+            )
+        );
     }
 
     /// <summary>Tells the pane the log has moved on. One integer; see ChangesStampMessage.</summary>
@@ -919,9 +1045,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ChangesStampMessage("changesStamp", stamp),
-            EditorMessageContext.Default.ChangesStampMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ChangesStampMessage("changesStamp", stamp),
+                EditorMessageContext.Default.ChangesStampMessage
+            )
+        );
     }
 
     /// <summary>Answers what the Source Control pane asked, with the scm route's own JSON.</summary>
@@ -934,9 +1063,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ScmResultMessage("scmResult", requestId, json),
-            EditorMessageContext.Default.ScmResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ScmResultMessage("scmResult", requestId, json),
+                EditorMessageContext.Default.ScmResultMessage
+            )
+        );
     }
 
     /// <summary>Tells the pane the folder or the repository has moved on. See ScmStampMessage.</summary>
@@ -947,9 +1079,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ScmStampMessage("scmStamp", stamp),
-            EditorMessageContext.Default.ScmStampMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ScmStampMessage("scmStamp", stamp),
+                EditorMessageContext.Default.ScmStampMessage
+            )
+        );
     }
 
     /// <summary>Answers a Power Query UI request with JSON from HandlePowerQueryOnHost.</summary>
@@ -962,9 +1097,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new PowerQueryResultMessage("powerQueryResult", requestId, json),
-            EditorMessageContext.Default.PowerQueryResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new PowerQueryResultMessage("powerQueryResult", requestId, json),
+                EditorMessageContext.Default.PowerQueryResultMessage
+            )
+        );
     }
 
     /// <summary>Notifies the page that workbook Power Queries changed.</summary>
@@ -975,9 +1113,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new PowerQueryStampMessage("powerQueryStamp", stamp),
-            EditorMessageContext.Default.PowerQueryStampMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new PowerQueryStampMessage("powerQueryStamp", stamp),
+                EditorMessageContext.Default.PowerQueryStampMessage
+            )
+        );
     }
 
     /// <summary>Asks an active Power Query code tab to flush its buffered formula to Excel before workbook save.</summary>
@@ -988,9 +1129,12 @@ internal sealed partial class EditorSurface : IDisposable
             return false;
         }
 
-        Post(JsonSerializer.Serialize(
-            new PowerQueryApplySaveMessage("powerQueryApplySave", queryName, project),
-            EditorMessageContext.Default.PowerQueryApplySaveMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new PowerQueryApplySaveMessage("powerQueryApplySave", queryName, project),
+                EditorMessageContext.Default.PowerQueryApplySaveMessage
+            )
+        );
         return true;
     }
 
@@ -1004,9 +1148,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ApiResultMessage("apiResult", requestId, json),
-            EditorMessageContext.Default.ApiResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ApiResultMessage("apiResult", requestId, json),
+                EditorMessageContext.Default.ApiResultMessage
+            )
+        );
     }
 
     public void ShowSyncResult(int requestId, string json)
@@ -1018,9 +1165,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SyncResultMessage("syncResult", requestId, json),
-            EditorMessageContext.Default.SyncResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SyncResultMessage("syncResult", requestId, json),
+                EditorMessageContext.Default.SyncResultMessage
+            )
+        );
     }
 
     /// <summary>
@@ -1068,21 +1218,22 @@ internal sealed partial class EditorSurface : IDisposable
     public static EditorSurface? Create(nint host, PixelRect bounds)
     {
         var directory = ShimModule.SharedDirectory;
+
         if (directory is null)
         {
             return null;
         }
 
         var root = WebViewPaths.EditorContentRoot(directory);
+
         if (!File.Exists(WebViewPaths.EditorEntryDocument(directory)))
         {
             Log.Info($"editor surface: no bundle at {root}, the native pane stays visible");
             return null;
         }
 
-        var surface = new EditorSurface(host);
+        var surface = new EditorSurface(host) { _overlay = OverlayWindow.Create(host, bounds) };
 
-        surface._overlay = OverlayWindow.Create(host, bounds);
         if (surface._overlay is null)
         {
             return null;
@@ -1096,9 +1247,7 @@ internal sealed partial class EditorSurface : IDisposable
         // Asked for the editing document, then left alone. Creating a browser is asynchronous in two
         // stages, so mapping the content root and navigating from here would run before the browser
         // exists and quietly do nothing. The surface performs both once it is ready.
-        surface._browser = WebView2Surface.Start(
-            surface._overlay.Handle,
-            surface._overlay.ClientBounds());
+        surface._browser = WebView2Surface.Start(surface._overlay.Handle, surface._overlay.ClientBounds());
 
         if (surface._browser is null)
         {
@@ -1156,6 +1305,7 @@ internal sealed partial class EditorSurface : IDisposable
     private void Replace(OpenDoc doc, string text)
     {
         doc.Text = text;
+
         if (doc.Mirrored)
         {
             LiveTextPushed?.Invoke(doc.Module, doc.Project, text, null, null);
@@ -1170,7 +1320,9 @@ internal sealed partial class EditorSurface : IDisposable
     {
         if (_docs.TryGetValue(DocKey(moduleName, project), out var doc))
         {
-            Log.Info($"surface: {moduleName}'s mirror is missing in the engine; resending its {doc.Text.Length} character(s)");
+            Log.Info(
+                $"surface: {moduleName}'s mirror is missing in the engine; resending its {doc.Text.Length} character(s)"
+            );
             doc.Mirrored = true;
             LiveTextPushed?.Invoke(doc.Module, doc.Project, doc.Text, null, null);
         }
@@ -1197,7 +1349,13 @@ internal sealed partial class EditorSurface : IDisposable
     /// Answers a search, echoing its id; replaced counts a replace-all's edits, and invalid
     /// says the query was a pattern that does not parse.
     /// </summary>
-    public void ShowSearchResults(int id, SurfaceSearchMatch[] matches, bool truncated, int replaced = 0, bool invalid = false)
+    public void ShowSearchResults(
+        int id,
+        SurfaceSearchMatch[] matches,
+        bool truncated,
+        int replaced = 0,
+        bool invalid = false
+    )
     {
         ArgumentNullException.ThrowIfNull(matches);
 
@@ -1206,15 +1364,19 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SearchResultMessage("searchResult", id, matches, truncated, replaced, invalid),
-            EditorMessageContext.Default.SearchResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SearchResultMessage("searchResult", id, matches, truncated, replaced, invalid),
+                EditorMessageContext.Default.SearchResultMessage
+            )
+        );
     }
 
     /// <summary>Moves the surface over a pane, or hides it when there is nothing to cover.</summary>
     public void Follow(PixelRect bounds, bool visible)
     {
         var startedAt = Environment.TickCount64;
+
         // Growing gives the browser its new size BEFORE the window reaches it.
         //
         // The overlay grows in one call and the browser catches up in its own time, so for a
@@ -1231,6 +1393,7 @@ internal sealed partial class EditorSurface : IDisposable
         if (visible && _overlay is { } growing)
         {
             var current = growing.ClientBounds();
+
             if (bounds.Width > current.Width || bounds.Height > current.Height)
             {
                 _browser?.SetBounds(new PixelRect(0, 0, bounds.Width, bounds.Height));
@@ -1289,7 +1452,12 @@ internal sealed partial class EditorSurface : IDisposable
 
         if (!_docs.TryGetValue(key, out var doc))
         {
-            doc = new OpenDoc { Module = moduleName, Project = project, Text = text };
+            doc = new OpenDoc
+            {
+                Module = moduleName,
+                Project = project,
+                Text = text
+            };
             _docs[key] = doc;
             PostOpenDocument(doc);
             return;
@@ -1321,12 +1489,18 @@ internal sealed partial class EditorSurface : IDisposable
     public void Publish(string moduleName, string? project, string text)
     {
         var key = DocKey(moduleName, project);
+
         if (_docs.ContainsKey(key))
         {
             return;
         }
 
-        var doc = new OpenDoc { Module = moduleName, Project = project, Text = text };
+        var doc = new OpenDoc
+        {
+            Module = moduleName,
+            Project = project,
+            Text = text
+        };
         _docs[key] = doc;
         PostOpenDocument(doc);
     }
@@ -1336,6 +1510,7 @@ internal sealed partial class EditorSurface : IDisposable
         // Numbered even when it is not sent: the ready handler re-opens every document from this
         // table, and the page's edits are stamped with the number of the text it was given.
         doc.Seq++;
+
         if (!_loaded)
         {
             // Not queued: the ready handler re-opens every live document, which also covers a
@@ -1343,13 +1518,22 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new OpenDocumentMessage("openDocument", doc.Module, doc.Project, doc.Text, doc.Seq),
-            EditorMessageContext.Default.OpenDocumentMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new OpenDocumentMessage("openDocument", doc.Module, doc.Project, doc.Text, doc.Seq),
+                EditorMessageContext.Default.OpenDocumentMessage
+            )
+        );
     }
 
     /// <summary>The markup answer, straight through: the page holds the document, not this side.</summary>
-    public void PublishFormMarkup(string moduleName, string? project, string? markup, string? reason, Core.Forms.FormSpec? spec = null)
+    public void PublishFormMarkup(
+        string moduleName,
+        string? project,
+        string? markup,
+        string? reason,
+        Core.Forms.FormSpec? spec = null
+    )
     {
         if (!_loaded)
         {
@@ -1364,49 +1548,48 @@ internal sealed partial class EditorSurface : IDisposable
         // parity truths and the document describe one moment of the form.
         FormMarkupBox? form;
         FormMarkupControl[]? controls;
+
         try
         {
             var rows = FormDesignService.lastWalkRows;
-            form = spec is null ? null : new FormMarkupBox(
-                spec.Caption, spec.Width, spec.Height,
-                FormDesignService.lastWalkFormBack is { } fb ? FormDesignService.OleColorToCss(fb) : null,
-                FormDesignService.lastWalkFormFore is { } ff ? FormDesignService.OleColorToCss(ff) : null,
-                FormDesignService.lastWalkFormInsideWidth,
-                FormDesignService.lastWalkFormInsideHeight,
-                Painted(FormDesignService.lastWalkFormPicture));
-            controls = spec is null ? null : spec.Controls
-                .Select(control =>
-                {
-                    var row = rows?.FirstOrDefault(r => ReferenceEquals(r.Spec, control));
-                    return new FormMarkupControl(
-                        control.Type, control.Name, control.Caption,
-                        control.Left, control.Top, control.Width, control.Height, control.Parent,
-                        row?.FontName, row?.FontSize, row?.FontBold, row?.FontItalic,
-                        row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null,
-                        row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null,
-                        row?.InsideWidth, row?.InsideHeight,
-                        row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null,
-                        row?.TabIndex,
-                        Painted(row?.Picture),
-                        row?.TabStop);
-                })
-                .ToArray();
+            form = spec is null
+                ? null
+                : new FormMarkupBox(
+                    spec.Caption,
+                    spec.Width,
+                    spec.Height,
+                    FormDesignService.lastWalkFormBack is { } fb ? FormDesignService.OleColorToCss(fb) : null,
+                    FormDesignService.lastWalkFormFore is { } ff ? FormDesignService.OleColorToCss(ff) : null,
+                    FormDesignService.lastWalkFormInsideWidth,
+                    FormDesignService.lastWalkFormInsideHeight,
+                    Painted(FormDesignService.lastWalkFormPicture)
+                );
+            controls = spec is null ? null : [.. spec.Controls.Select(control =>
+                    {
+                        var row = rows?.FirstOrDefault(r => ReferenceEquals(r.Spec, control));
+                        return new FormMarkupControl(control.Type, control.Name, control.Caption, control.Left, control.Top, control.Width, control.Height, control.Parent, row?.FontName, row?.FontSize, row?.FontBold, row?.FontItalic, row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null, row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null, row?.InsideWidth, row?.InsideHeight, row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null, row?.TabIndex, Painted(row?.Picture), row?.TabStop);
+                    })];
         }
+
         finally
         {
             FormDesignService.ClearLastWalk();
         }
 
-        Post(JsonSerializer.Serialize(
-            new FormMarkupMessage("formMarkup", moduleName, project, markup, reason, form, controls),
-            EditorMessageContext.Default.FormMarkupMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new FormMarkupMessage("formMarkup", moduleName, project, markup, reason, form, controls),
+                EditorMessageContext.Default.FormMarkupMessage
+            )
+        );
     }
 
     /// <summary>The walk's picture as the wire's, which is the same record one layer out: the
     /// DTOs restate the walk rather than serialising it, for the reason above.</summary>
     private static FormMarkupPicture? Painted(FormDesignService.PictureFace? face) =>
-        face is null ? null : new FormMarkupPicture(
-            face.DataUri, face.SizeMode, face.Alignment, face.Tiling, face.Position);
+        face is null
+            ? null
+            : new FormMarkupPicture(face.DataUri, face.SizeMode, face.Alignment, face.Tiling, face.Position);
 
     /// <summary>Asks the designer tab's view to apply its document and call back for the raw
     /// save - the designer's half of the host's Ctrl+S. With <paramref name="run"/> the callback
@@ -1419,16 +1602,23 @@ internal sealed partial class EditorSurface : IDisposable
             return false;
         }
 
-        Post(JsonSerializer.Serialize(
-            new DesignerApplySaveMessage("designerApplySave", moduleName, project, run),
-            EditorMessageContext.Default.DesignerApplySaveMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new DesignerApplySaveMessage("designerApplySave", moduleName, project, run),
+                EditorMessageContext.Default.DesignerApplySaveMessage
+            )
+        );
         return true;
     }
 
     /// <summary>The squiggles for the markup tab's document as it stands - and the DRAFT the
     /// document describes when it parses, so the canvas can follow the typing.</summary>
-    public void PublishFormMarkupLint(string moduleName, string? project,
-        IReadOnlyList<Core.Forms.FormMarkupFinding> findings, Core.Forms.FormSpec? draft = null)
+    public void PublishFormMarkupLint(
+        string moduleName,
+        string? project,
+        IReadOnlyList<Core.Forms.FormMarkupFinding> findings,
+        Core.Forms.FormSpec? draft = null
+    )
     {
         if (!_loaded)
         {
@@ -1445,24 +1635,53 @@ internal sealed partial class EditorSurface : IDisposable
         // the canvas while the document was dirty - the page had nothing to prefer over the last
         // applied projection, and dressed the draft in the old colour. Typing one showed nothing,
         // and so did the Properties panel once its edits became document edits.
-        var draftForm = draft is null ? null : new FormMarkupBox(
-            draft.Caption, draft.Width, draft.Height,
-            DraftColour(draft.Properties, "BackColor"), DraftColour(draft.Properties, "ForeColor"));
+        var draftForm = draft is null
+            ? null
+            : new FormMarkupBox(
+                draft.Caption,
+                draft.Width,
+                draft.Height,
+                DraftColour(draft.Properties, "BackColor"),
+                DraftColour(draft.Properties, "ForeColor")
+            );
         var draftControls = draft?.Controls
-            .Select(control => new FormMarkupControl(
-                control.Type, control.Name, control.Caption,
-                control.Left, control.Top, control.Width, control.Height, control.Parent,
-                BackColor: DraftColour(control.Properties, "BackColor"),
-                ForeColor: DraftColour(control.Properties, "ForeColor")))
+            .Select(
+                control => new FormMarkupControl(
+                    control.Type,
+                    control.Name,
+                    control.Caption,
+                    control.Left,
+                    control.Top,
+                    control.Width,
+                    control.Height,
+                    control.Parent,
+                    BackColor: DraftColour(control.Properties, "BackColor"),
+                    ForeColor: DraftColour(control.Properties, "ForeColor")
+                )
+            )
             .ToArray();
 
-        Post(JsonSerializer.Serialize(
-            new FormMarkupLintMessage("formMarkupLint", moduleName, project,
-                [.. findings.Select(finding => new FormMarkupLintFinding(
-                    finding.Line, finding.Message,
-                    finding.Severity == Core.Forms.FormMarkupSeverity.Error ? "error" : "warning"))],
-                draftForm, draftControls),
-            EditorMessageContext.Default.FormMarkupLintMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new FormMarkupLintMessage(
+                    "formMarkupLint",
+                    moduleName,
+                    project,
+                    [
+                        .. findings.Select(
+                            finding => new FormMarkupLintFinding(
+                                finding.Line,
+                                finding.Message,
+                                finding.Severity == Core.Forms.FormMarkupSeverity.Error ? "error" : "warning"
+                            )
+                        )
+                    ],
+                    draftForm,
+                    draftControls
+                ),
+                EditorMessageContext.Default.FormMarkupLintMessage
+            )
+        );
     }
 
     /// <summary>The markup language's vocabulary: what the tab's completions and hovers answer
@@ -1475,51 +1694,79 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new FormMarkupVocabularyMessage("formMarkupVocabulary", kinds),
-            EditorMessageContext.Default.FormMarkupVocabularyMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new FormMarkupVocabularyMessage("formMarkupVocabulary", kinds),
+                EditorMessageContext.Default.FormMarkupVocabularyMessage
+            )
+        );
     }
 
     /// <summary>A colour property's value as CSS, when the draft speaks it - for a control's own
     /// property list as readily as for the form's, which is the point of taking the list.</summary>
     private static string? DraftColour(IReadOnlyList<Core.Forms.PropertySpec> properties, string name)
     {
-        var line = properties.FirstOrDefault(p =>
-            string.Equals(p.Path, name, StringComparison.OrdinalIgnoreCase));
+        var line = properties.FirstOrDefault(p => string.Equals(p.Path, name, StringComparison.OrdinalIgnoreCase));
         return line is not null
-            && int.TryParse(line.Value, System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out var ole)
+            && int.TryParse(
+                line.Value,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var ole
+            )
             ? FormDesignService.OleColorToCss(ole)
             : null;
     }
 
     /// <summary>How an apply ended; the fresh formMarkup that follows carries the truth.</summary>
     public void PublishFormMarkupApplied(
-        string moduleName, string? project, bool ok,
-        IReadOnlyList<string> added, IReadOnlyList<string> removed, int set, string? refused)
+        string moduleName,
+        string? project,
+        bool ok,
+        IReadOnlyList<string> added,
+        IReadOnlyList<string> removed,
+        int set,
+        string? refused
+    )
     {
         if (!_loaded)
         {
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new FormMarkupAppliedMessage("formMarkupApplied", moduleName, project, ok, [.. added], [.. removed], set, refused),
-            EditorMessageContext.Default.FormMarkupAppliedMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new FormMarkupAppliedMessage(
+                    "formMarkupApplied",
+                    moduleName,
+                    project,
+                    ok,
+                    [.. added],
+                    [.. removed],
+                    set,
+                    refused
+                ),
+                EditorMessageContext.Default.FormMarkupAppliedMessage
+            )
+        );
     }
 
     private void PostSyncDocument(OpenDoc doc)
     {
         // Numbered whether or not it is sent, for the same reason an open is.
         doc.Seq++;
+
         if (!_loaded)
         {
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SyncDocumentMessage("syncDocument", doc.Module, doc.Project, doc.Text, doc.Seq),
-            EditorMessageContext.Default.SyncDocumentMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SyncDocumentMessage("syncDocument", doc.Module, doc.Project, doc.Text, doc.Seq),
+                EditorMessageContext.Default.SyncDocumentMessage
+            )
+        );
     }
 
     /// <summary>
@@ -1559,19 +1806,31 @@ internal sealed partial class EditorSurface : IDisposable
     {
         // By reference: the shadow is a new string after any edit, so the same object is proof
         // that nothing has been typed since the write - without comparing a large module.
-        if (!_loaded
+        if (
+            !_loaded
             || doc.StoredLines is not { Length: > 0 } lines
             || doc.Unwritten
-            || !ReferenceEquals(doc.Text, doc.LastWritten))
+            || !ReferenceEquals(doc.Text, doc.LastWritten)
+        )
         {
             return;
         }
 
-        Log.Info($"surface: {doc.Module}: showing the VBE's rewrite of {lines.Length} line(s): "
-            + string.Join("; ", lines.Take(4).Select(one => $"{one.Line}: '{one.Expected}' -> '{one.Text}'")));
-        Post(JsonSerializer.Serialize(
-            new AdoptLinesMessage("adoptLines", doc.Module, doc.Project, doc.Seq, lines),
-            EditorMessageContext.Default.AdoptLinesMessage));
+        Log.Info(
+            $"surface: {doc.Module}: showing the VBE's rewrite of {lines.Length} line(s): "
+                + string.Join(
+                    "; ",
+                    lines
+                        .Take(4)
+                        .Select(one => $"{one.Line}: '{one.Expected}' -> '{one.Text}'")
+                )
+        );
+        Post(
+            JsonSerializer.Serialize(
+                new AdoptLinesMessage("adoptLines", doc.Module, doc.Project, doc.Seq, lines),
+                EditorMessageContext.Default.AdoptLinesMessage
+            )
+        );
     }
 
     /// <summary>The lines the VBE rewrote one for one, or none when its rewrite moved lines.</summary>
@@ -1582,19 +1841,29 @@ internal sealed partial class EditorSurface : IDisposable
             return null;
         }
 
-        var before = written.Replace("\r\n", "\n").Split('\n');
-        var after = stored.Replace("\r\n", "\n").Split('\n');
+        var before = written
+            .Replace("\r\n", "\n")
+            .Split('\n');
+        var after = stored
+            .Replace("\r\n", "\n")
+            .Split('\n');
 
         // The VBE keeps an empty line after a final break that the page's text may not have.
         var count = Math.Min(before.Length, after.Length);
-        if (Math.Abs(before.Length - after.Length) > 1
-            || (before.Length != after.Length && (before.Length > count ? before[count] : after[count]).Length > 0))
+
+        if (
+            Math.Abs(before.Length - after.Length) > 1
+            || (before.Length != after.Length && (before.Length > count ? before[count] : after[count]).Length > 0)
+        )
         {
-            Log.Info($"surface: {moduleName}: the VBE's rewrite moved lines ({before.Length} to {after.Length}); not shown");
+            Log.Info(
+                $"surface: {moduleName}: the VBE's rewrite moved lines ({before.Length} to {after.Length}); not shown"
+            );
             return null;
         }
 
         var lines = new List<AdoptedLine>();
+
         for (var at = 0; at < count; at++)
         {
             if (string.Equals(before[at], after[at], StringComparison.Ordinal))
@@ -1602,8 +1871,10 @@ internal sealed partial class EditorSurface : IDisposable
                 continue;
             }
 
-            if (WithOurCasing(before[at], after[at]) is { } shown
-                && !string.Equals(before[at], shown, StringComparison.Ordinal))
+            if (
+                WithOurCasing(before[at], after[at]) is { } shown
+                && !string.Equals(before[at], shown, StringComparison.Ordinal)
+            )
             {
                 lines.Add(new AdoptedLine(at + 1, before[at], shown));
             }
@@ -1612,7 +1883,10 @@ internal sealed partial class EditorSurface : IDisposable
         return lines.Count is > 0 and <= 200 ? [.. lines] : null;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![&\w])[A-Za-z_]\w*", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"(?<![&\w])[A-Za-z_]\w*",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant
+    )]
     private static partial System.Text.RegularExpressions.Regex WordPattern();
 
     /// <summary>
@@ -1630,6 +1904,7 @@ internal sealed partial class EditorSurface : IDisposable
         var word = WordPattern();
         var ours = word.Matches(written);
         var theirs = word.Matches(stored);
+
         if (ours.Count != theirs.Count)
         {
             return stored;
@@ -1644,9 +1919,12 @@ internal sealed partial class EditorSurface : IDisposable
         }
 
         var shown = new System.Text.StringBuilder(stored);
+
         for (var at = theirs.Count - 1; at >= 0; at--)
         {
-            shown.Remove(theirs[at].Index, theirs[at].Length).Insert(theirs[at].Index, ours[at].Value);
+            shown
+                .Remove(theirs[at].Index, theirs[at].Length)
+                .Insert(theirs[at].Index, ours[at].Value);
         }
 
         return shown.ToString();
@@ -1656,14 +1934,18 @@ internal sealed partial class EditorSurface : IDisposable
     private void RequestPageText(OpenDoc doc, string why)
     {
         Log.Warn($"surface: {doc.Module}: {why}; asking the page for its text");
+
         if (!_loaded)
         {
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ResendDocumentMessage("resendDocument", doc.Module, doc.Project),
-            EditorMessageContext.Default.ResendDocumentMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ResendDocumentMessage("resendDocument", doc.Module, doc.Project),
+                EditorMessageContext.Default.ResendDocumentMessage
+            )
+        );
     }
 
     /// <summary>
@@ -1678,11 +1960,17 @@ internal sealed partial class EditorSurface : IDisposable
 
         // Squiggles held for a page that never arrived describe models that no longer exist.
         _lastMarkers.Clear();
-        foreach (var kind in _sentByKind.Keys.Where(k => k.StartsWith("setDiagnostics:", StringComparison.Ordinal)).ToArray())
+
+        foreach (var kind in _sentByKind.Keys
+            .Where(k => k.StartsWith("setDiagnostics:", StringComparison.Ordinal))
+            .ToArray())
         {
             _sentByKind.Remove(kind);
         }
-        foreach (var kind in _pendingOrder.Where(k => k.StartsWith("setDiagnostics:", StringComparison.Ordinal)).ToArray())
+
+        foreach (var kind in _pendingOrder
+            .Where(k => k.StartsWith("setDiagnostics:", StringComparison.Ordinal))
+            .ToArray())
         {
             Drop(kind);
         }
@@ -1693,9 +1981,12 @@ internal sealed partial class EditorSurface : IDisposable
         // in is not the order a session said things in).
         if (_loaded)
         {
-            Post(JsonSerializer.Serialize(
-                new ClearDocumentMessage("clearDocuments"),
-                EditorMessageContext.Default.ClearDocumentMessage));
+            Post(
+                JsonSerializer.Serialize(
+                    new ClearDocumentMessage("clearDocuments"),
+                    EditorMessageContext.Default.ClearDocumentMessage
+                )
+            );
         }
     }
 
@@ -1714,6 +2005,7 @@ internal sealed partial class EditorSurface : IDisposable
         // which republishes, which prunes again - and the re-entrant pass must see a table
         // without the closing documents, not a half-walked one.
         List<OpenDoc>? closing = null;
+
         foreach (var (key, doc) in _docs.ToArray())
         {
             if (keep.Contains(key))
@@ -1726,6 +2018,7 @@ internal sealed partial class EditorSurface : IDisposable
             _lastMarkers.Remove(diagKind);
             _sentByKind.Remove(diagKind);
             Drop(diagKind);
+
             if (_activeKey == key)
             {
                 _activeKey = null;
@@ -1763,6 +2056,7 @@ internal sealed partial class EditorSurface : IDisposable
         ArgumentNullException.ThrowIfNull(text);
 
         var key = DocKey(moduleName, project);
+
         if (!_docs.TryGetValue(key, out var doc))
         {
             return false;
@@ -1777,21 +2071,25 @@ internal sealed partial class EditorSurface : IDisposable
         {
             doc.Unwritten = false;
             doc.WriteRefused = false;
+
             if (_heldForLineLeave is { } heldSync && heldSync.DocKey == key)
             {
                 _heldForLineLeave = null;
             }
+
             if (!_docs.Values.Any(other => other.Unwritten))
             {
                 _overlay?.StopWriteTimer();
             }
         }
+
         else if (doc.WriteRefused)
         {
             if (doc.Mirrored)
             {
                 LiveTextPushed?.Invoke(doc.Module, doc.Project, doc.Text, null, null);
             }
+
             return false;
         }
 
@@ -1816,9 +2114,7 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new NoticeMessage("notice", text),
-            EditorMessageContext.Default.NoticeMessage));
+        Post(JsonSerializer.Serialize(new NoticeMessage("notice", text), EditorMessageContext.Default.NoticeMessage));
     }
 
     /// <summary>
@@ -1839,9 +2135,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new NoticeMessage("notice", text, Sticky: true),
-            EditorMessageContext.Default.NoticeMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new NoticeMessage("notice", text, Sticky: true),
+                EditorMessageContext.Default.NoticeMessage
+            )
+        );
     }
 
     /// <summary>
@@ -1861,9 +2160,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new EditorCommandMessage("editorCommand", id),
-            EditorMessageContext.Default.EditorCommandMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new EditorCommandMessage("editorCommand", id),
+                EditorMessageContext.Default.EditorCommandMessage
+            )
+        );
     }
 
     /// <summary>
@@ -1883,9 +2185,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SetMenuMessage("setMenu", path, items),
-            EditorMessageContext.Default.SetMenuMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SetMenuMessage("setMenu", path, items),
+                EditorMessageContext.Default.SetMenuMessage
+            )
+        );
     }
 
     /// <summary>The chrome state last sent, so a placement pass repeating it costs nothing.</summary>
@@ -1903,18 +2208,24 @@ internal sealed partial class EditorSurface : IDisposable
 
         _chromeSent = menuBar;
 
-        Send("setChrome", JsonSerializer.Serialize(
-            new SetChromeMessage("setChrome", menuBar),
-            EditorMessageContext.Default.SetChromeMessage));
+        Send(
+            "setChrome",
+            JsonSerializer.Serialize(
+                new SetChromeMessage("setChrome", menuBar),
+                EditorMessageContext.Default.SetChromeMessage
+            )
+        );
     }
 
     /// <summary>Tells the Immediate panel whether the floating native Immediate window is open (#464).</summary>
-    public void SetNativeImmediateOpen(bool open)
-    {
-        Send("setNativeImmediate", JsonSerializer.Serialize(
-            new SetNativeImmediateMessage("setNativeImmediate", open),
-            EditorMessageContext.Default.SetNativeImmediateMessage));
-    }
+    public void SetNativeImmediateOpen(bool open) =>
+        Send(
+            "setNativeImmediate",
+            JsonSerializer.Serialize(
+                new SetNativeImmediateMessage("setNativeImmediate", open),
+                EditorMessageContext.Default.SetNativeImmediateMessage
+            )
+        );
 
     /// <summary>Drives internal XLIDE drag-and-drop after an external OLE drag re-enters the editor window.</summary>
     public void ResumeDocumentDrag(
@@ -1926,33 +2237,39 @@ internal sealed partial class EditorSurface : IDisposable
         int? kind,
         bool isProjectMap,
         double clientX,
-        double clientY)
-    {
-        Send("resumeDocumentDrag", JsonSerializer.Serialize(
-            new ResumeDocumentDragMessage(
-                "resumeDocumentDrag",
-                phase,
-                module,
-                project,
-                line,
-                member,
-                kind,
-                isProjectMap,
-                clientX,
-                clientY),
-            EditorMessageContext.Default.ResumeDocumentDragMessage));
-    }
+        double clientY
+    ) =>
+        Send(
+            "resumeDocumentDrag",
+            JsonSerializer.Serialize(
+                new ResumeDocumentDragMessage(
+                    "resumeDocumentDrag",
+                    phase,
+                    module,
+                    project,
+                    line,
+                    member,
+                    kind,
+                    isProjectMap,
+                    clientX,
+                    clientY
+                ),
+                EditorMessageContext.Default.ResumeDocumentDragMessage
+            )
+        );
 
     /// <summary>
     /// Tells the surface where this library is loaded from, so its About dialog can say whether it
     /// is the installed build or one published straight out of the repository.
     /// </summary>
-    public void ShowInstallPath(string? path)
-    {
-        Send("setInstallPath", JsonSerializer.Serialize(
-            new SetInstallPathMessage("setInstallPath", path),
-            EditorMessageContext.Default.SetInstallPathMessage));
-    }
+    public void ShowInstallPath(string? path) =>
+        Send(
+            "setInstallPath",
+            JsonSerializer.Serialize(
+                new SetInstallPathMessage("setInstallPath", path),
+                EditorMessageContext.Default.SetInstallPathMessage
+            )
+        );
 
     /// <summary>
     /// Tells the surface where the self-updater stands. `open` asks the page to put its dialog
@@ -1964,22 +2281,29 @@ internal sealed partial class EditorSurface : IDisposable
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        Send("setUpdate", JsonSerializer.Serialize(
-            new Updates.SetUpdateMessage("setUpdate", open, state),
-            EditorMessageContext.Default.SetUpdateMessage));
+        Send(
+            "setUpdate",
+            JsonSerializer.Serialize(
+                new Updates.SetUpdateMessage("setUpdate", open, state),
+                EditorMessageContext.Default.SetUpdateMessage
+            )
+        );
     }
 
     /// <summary>Tells the surface what this machine's system colours are, for the colour
     /// picker's System half. Sent with the install path, at load, for the same reason: it is a
     /// fact about the machine that the page cannot ask for itself.</summary>
-    public void ShowSystemColours()
-    {
-        Send("setSystemColours", JsonSerializer.Serialize(
-            new SetSystemColoursMessage(
-                "setSystemColours",
-                [.. SystemColours.All.Select(one => new SystemColourEntry(one.Name, one.Value, one.Css))]),
-            EditorMessageContext.Default.SetSystemColoursMessage));
-    }
+    public void ShowSystemColours() =>
+        Send(
+            "setSystemColours",
+            JsonSerializer.Serialize(
+                new SetSystemColoursMessage(
+                    "setSystemColours",
+                    [.. SystemColours.All.Select(one => new SystemColourEntry(one.Name, one.Value, one.Css))]
+                ),
+                EditorMessageContext.Default.SetSystemColoursMessage
+            )
+        );
 
     /// <summary>Replaces the properties panel's contents with the selected component's properties.</summary>
     public void ShowProperties(string component, string kind, SurfacePropertyEntry[] properties)
@@ -1988,9 +2312,13 @@ internal sealed partial class EditorSurface : IDisposable
         ArgumentNullException.ThrowIfNull(kind);
         ArgumentNullException.ThrowIfNull(properties);
 
-        Send("setProperties", JsonSerializer.Serialize(
-            new SetPropertiesMessage("setProperties", component, kind, properties),
-            EditorMessageContext.Default.SetPropertiesMessage));
+        Send(
+            "setProperties",
+            JsonSerializer.Serialize(
+                new SetPropertiesMessage("setProperties", component, kind, properties),
+                EditorMessageContext.Default.SetPropertiesMessage
+            )
+        );
     }
 
     /// <summary>Adds a line to the Immediate panel's output.</summary>
@@ -2003,9 +2331,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ImmediateResultMessage("immediateResult", text, failed),
-            EditorMessageContext.Default.ImmediateResultMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ImmediateResultMessage("immediateResult", text, failed),
+                EditorMessageContext.Default.ImmediateResultMessage
+            )
+        );
     }
 
     /// <summary>True when any open document holds typing that has not reached its module.</summary>
@@ -2015,8 +2346,7 @@ internal sealed partial class EditorSurface : IDisposable
     public string? Text => ActiveDoc?.Text;
 
     /// <summary>A document's text as the surface holds it, or null when it is not open.</summary>
-    public string? TextOf(string moduleName, string? project) =>
-        TextOf(moduleName, project, out _, out _);
+    public string? TextOf(string moduleName, string? project) => TextOf(moduleName, project, out _, out _);
 
     /// <summary>
     /// A document's text as the surface holds it, plus its owning project display name. When
@@ -2033,6 +2363,7 @@ internal sealed partial class EditorSurface : IDisposable
     public string? TextOf(string moduleName, string? project, out string? resolvedProject, out bool ambiguous)
     {
         ambiguous = false;
+
         if (project is not null)
         {
             if (_docs.TryGetValue(DocKey(moduleName, project), out var exact))
@@ -2045,14 +2376,14 @@ internal sealed partial class EditorSurface : IDisposable
             return null;
         }
 
-        if (ActiveDoc is { } active
-            && string.Equals(active.Module, moduleName, StringComparison.OrdinalIgnoreCase))
+        if (ActiveDoc is { } active && string.Equals(active.Module, moduleName, StringComparison.OrdinalIgnoreCase))
         {
             resolvedProject = active.Project;
             return active.Text;
         }
 
         OpenDoc? match = null;
+
         foreach (var doc in _docs.Values)
         {
             if (!string.Equals(doc.Module, moduleName, StringComparison.OrdinalIgnoreCase))
@@ -2086,16 +2417,28 @@ internal sealed partial class EditorSurface : IDisposable
     /// nothing ever showing the difference (2026-08-07).
     /// </summary>
     public IReadOnlyList<(string Module, string? Project, int Lines, bool Unwritten, bool Active)> DocumentTable =>
-        [.. _docs.Select(entry => (
-            entry.Value.Module,
-            entry.Value.Project,
-            entry.Value.Text.Length == 0 ? 0 : entry.Value.Text.AsSpan().Count('\n') + 1,
-            entry.Value.Unwritten,
-            entry.Key == _activeKey))];
+    [
+        .. _docs.Select(
+            entry => (
+                entry.Value.Module,
+                entry.Value.Project,
+                entry.Value.Text.Length == 0
+                    ? 0
+                    : entry.Value.Text
+                        .AsSpan()
+                        .Count('\n')
+                        + 1,
+                entry.Value.Unwritten,
+                entry.Key == _activeKey
+            )
+        )
+    ];
 
     /// <summary>Every open document, as (module, workbook display name) pairs.</summary>
     public IReadOnlyList<(string Module, string? Project)> OpenDocuments =>
-        [.. _docs.Values.Select(doc => (doc.Module, doc.Project))];
+    [
+        .. _docs.Values.Select(doc => (doc.Module, doc.Project))
+    ];
 
     private static string DiagnosticsKind(string moduleName, string? project) =>
         $"setDiagnostics:{(project ?? string.Empty).ToLowerInvariant()}/{moduleName.ToLowerInvariant()}";
@@ -2108,15 +2451,25 @@ internal sealed partial class EditorSurface : IDisposable
         // Keyed per document rather than one held slot: with several models live, the newest
         // set for one module must not evict the newest set for another.
         var docKind = DiagnosticsKind(moduleName, project);
-        if (_lastMarkers.TryGetValue(docKind, out var had) && had.AsSpan().SequenceEqual(markers.AsSpan()))
+
+        if (
+            _lastMarkers.TryGetValue(docKind, out var had)
+            && had
+                .AsSpan()
+                .SequenceEqual(markers.AsSpan())
+        )
         {
             return false;
         }
 
         _lastMarkers[docKind] = markers;
-        SendIfChanged(docKind, JsonSerializer.Serialize(
-            new SetDiagnosticsMessage("setDiagnostics", moduleName, project, markers),
-            EditorMessageContext.Default.SetDiagnosticsMessage));
+        SendIfChanged(
+            docKind,
+            JsonSerializer.Serialize(
+                new SetDiagnosticsMessage("setDiagnostics", moduleName, project, markers),
+                EditorMessageContext.Default.SetDiagnosticsMessage
+            )
+        );
         return true;
     }
 
@@ -2144,79 +2497,116 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>Answers a `referenceMap` request from the page (#494).</summary>
     public void SendReferenceMap(int requestId, ReferenceMapResult? map, string? error = null) =>
-        Send("referenceMapResult", JsonSerializer.Serialize(
-            new ReferenceMapResultMessage("referenceMapResult", requestId, map, error),
-            EditorMessageContext.Default.ReferenceMapResultMessage));
+        Send(
+            "referenceMapResult",
+            JsonSerializer.Serialize(
+                new ReferenceMapResultMessage("referenceMapResult", requestId, map, error),
+                EditorMessageContext.Default.ReferenceMapResultMessage
+            )
+        );
 
     /// <summary>Sends the developer's settings, for the page's dialog and typing behaviour.</summary>
     public void ShowSettings(
         ProductSettings settings,
         string detectedLanguage = "en-US",
-        bool suppressLanguageWelcome = false)
+        bool suppressLanguageWelcome = false
+    )
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         _settingsAsSent = settings;
 
-        Send("setSettings", JsonSerializer.Serialize(
-            new SetSettingsMessage(
-                "setSettings",
-                settings.BlockLayout,
-                settings.ContinueCommentOnNewline,
-                settings.MirrorCommentSpacing,
-                settings.InsertOptionExplicit,
-                settings.TreeFollowsEditor,
-                settings.FormatIndentSize,
-                settings.SyncEngine,
-                settings.DesignerSnap,
-                settings.DesignerGridSize,
-                settings.ExplorerView,
-                settings.ApplyAttributesOnSave,
-                settings.ExplorerSort,
-                settings.Theme,
-                settings.UpdateCheckOnStart,
-                settings.CodeLens,
-                settings.VimMode,
-                settings.EditorZoom,
-                settings.UiFontSize,
-                settings.Minimap,
-                settings.IgnoredProjects?.ToArray() ?? [],
-                settings.OutlineAutoExpand,
-                settings.Language,
-                settings.LanguageWelcomeDismissed,
-                detectedLanguage,
-                suppressLanguageWelcome,
-                settings.EditorFontFamily,
-                SystemFonts.InstalledMonospace(),
-                settings.ToolbarPinnedCommands?.ToArray() ?? [],
-                settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
-                settings.IndentGuideStyle,
-                settings.ExplorerHideProblemBadges,
-                settings.ExplorerPinPersonalToBottom,
-                settings.EditorHideTabProblemBadges,
-                settings.ImmediateFreeEditMode,
-                settings.SmartEnterOmitNextVariable,
-                settings.SmartEnterAutoOnErrorGoto0,
-                settings.AutoAlignAsKeywords,
-                settings.CustomThemes ?? new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal)),
-            EditorMessageContext.Default.SetSettingsMessage));
+        Send(
+            "setSettings",
+            JsonSerializer.Serialize(
+                new SetSettingsMessage(
+                    "setSettings",
+                    settings.BlockLayout,
+                    settings.ContinueCommentOnNewline,
+                    settings.MirrorCommentSpacing,
+                    settings.InsertOptionExplicit,
+                    settings.TreeFollowsEditor,
+                    settings.FormatIndentSize,
+                    settings.SyncEngine,
+                    settings.DesignerSnap,
+                    settings.DesignerGridSize,
+                    settings.ExplorerView,
+                    settings.ApplyAttributesOnSave,
+                    settings.ExplorerSort,
+                    settings.Theme,
+                    settings.UpdateCheckOnStart,
+                    settings.CodeLens,
+                    settings.VimMode,
+                    settings.EditorZoom,
+                    settings.UiFontSize,
+                    settings.Minimap,
+                    settings.IgnoredProjects?.ToArray() ?? [],
+                    settings.OutlineAutoExpand,
+                    settings.Language,
+                    settings.LanguageWelcomeDismissed,
+                    detectedLanguage,
+                    suppressLanguageWelcome,
+                    settings.EditorFontFamily,
+                    SystemFonts.InstalledMonospace(),
+                    settings.ToolbarPinnedCommands?.ToArray() ?? [],
+                    settings.EditorKeybindings ?? [with(StringComparer.Ordinal)],
+                    settings.IndentGuideStyle,
+                    settings.ExplorerHideProblemBadges,
+                    settings.ExplorerPinPersonalToBottom,
+                    settings.EditorHideTabProblemBadges,
+                    settings.ImmediateFreeEditMode,
+                    settings.SmartEnterOmitNextVariable,
+                    settings.SmartEnterAutoOnErrorGoto0,
+                    settings.AutoAlignAsKeywords,
+                    settings.CustomThemes ?? [with(StringComparer.Ordinal)]
+                ),
+                EditorMessageContext.Default.SetSettingsMessage
+            )
+        );
     }
 
-    public void ShowUiState(Dictionary<string, string> values, bool preferShared) => Send("setUiState",
-        JsonSerializer.Serialize(new SetUiStateMessage("setUiState", values, preferShared),
-            EditorMessageContext.Default.SetUiStateMessage));
+    public void ShowUiState(Dictionary<string, string> values, bool preferShared) =>
+        Send(
+            "setUiState",
+            JsonSerializer.Serialize(
+                new SetUiStateMessage("setUiState", values, preferShared),
+                EditorMessageContext.Default.SetUiStateMessage
+            )
+        );
 
     /// <summary>Replaces the tab strip: every module the editor has open, and which one is shown.
     /// Faces runs parallel to modules when any tab is not a code pane (a form's designer tab).</summary>
-    public void ShowModules(string[] modules, string?[] projects, string? active, string? activeProject, bool[]? dirty = null, string?[]? faces = null, string? activeFace = null)
+    public void ShowModules(
+        string[] modules,
+        string?[] projects,
+        string? active,
+        string? activeProject,
+        bool[]? dirty = null,
+        string?[]? faces = null,
+        string? activeFace = null
+    )
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(projects);
 
         _modulesRevision++;
-        Send("setModules", JsonSerializer.Serialize(
-            new SetModulesMessage("setModules", modules, projects, active, activeProject, dirty, faces, activeFace, _modulesRevision),
-            EditorMessageContext.Default.SetModulesMessage));
+        Send(
+            "setModules",
+            JsonSerializer.Serialize(
+                new SetModulesMessage(
+                    "setModules",
+                    modules,
+                    projects,
+                    active,
+                    activeProject,
+                    dirty,
+                    faces,
+                    activeFace,
+                    _modulesRevision
+                ),
+                EditorMessageContext.Default.SetModulesMessage
+            )
+        );
     }
 
     /// <summary>
@@ -2231,9 +2621,13 @@ internal sealed partial class EditorSurface : IDisposable
     {
         ArgumentNullException.ThrowIfNull(projects);
 
-        Send("setProjects", JsonSerializer.Serialize(
-            new SetProjectsMessage("setProjects", projects, Engine.HostApp.Name),
-            EditorMessageContext.Default.SetProjectsMessage));
+        Send(
+            "setProjects",
+            JsonSerializer.Serialize(
+                new SetProjectsMessage("setProjects", projects, Engine.HostApp.Name),
+                EditorMessageContext.Default.SetProjectsMessage
+            )
+        );
     }
 
     /// <summary>The Tests pane's whole picture, replacing whatever it held.</summary>
@@ -2265,9 +2659,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SetCurrentLineMessage("setCurrentLine", line),
-            EditorMessageContext.Default.SetCurrentLineMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SetCurrentLineMessage("setCurrentLine", line),
+                EditorMessageContext.Default.SetCurrentLineMessage
+            )
+        );
     }
 
     /// <summary>
@@ -2285,27 +2682,36 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SetLocalsMessage("setLocals", stopped, context, rows),
-            EditorMessageContext.Default.SetLocalsMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SetLocalsMessage("setLocals", stopped, context, rows),
+                EditorMessageContext.Default.SetLocalsMessage
+            )
+        );
     }
 
     /// <summary>Which debug mode the editor is in; held so a late page still learns it.</summary>
-    public void ShowDebugMode(string mode)
-    {
-        Send("setDebugState", JsonSerializer.Serialize(
-            new SetDebugStateMessage("setDebugState", mode),
-            EditorMessageContext.Default.SetDebugStateMessage));
-    }
+    public void ShowDebugMode(string mode) =>
+        Send(
+            "setDebugState",
+            JsonSerializer.Serialize(
+                new SetDebugStateMessage("setDebugState", mode),
+                EditorMessageContext.Default.SetDebugStateMessage
+            )
+        );
 
     /// <summary>Replaces the Watch panel's rows; not stopped clears it to its idle text.</summary>
     public void ShowWatches(bool stopped, SurfaceWatchRow[] rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
-        Send("setWatches", JsonSerializer.Serialize(
-            new SetWatchesMessage("setWatches", stopped, rows),
-            EditorMessageContext.Default.SetWatchesMessage));
+        Send(
+            "setWatches",
+            JsonSerializer.Serialize(
+                new SetWatchesMessage("setWatches", stopped, rows),
+                EditorMessageContext.Default.SetWatchesMessage
+            )
+        );
     }
 
     /// <summary>
@@ -2319,18 +2725,25 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new ConfirmCloseMessage("confirmClose", module, project),
-            EditorMessageContext.Default.ConfirmCloseMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new ConfirmCloseMessage("confirmClose", module, project),
+                EditorMessageContext.Default.ConfirmCloseMessage
+            )
+        );
     }
 
     /// <summary>Offers Reset when a structural edit cannot be applied to the paused frame.</summary>
     public void ConfirmBreakEdit(string module, string? project)
     {
         if (!_loaded) return;
-        Post(JsonSerializer.Serialize(
-            new ConfirmBreakEditMessage("confirmBreakEdit", module, project),
-            EditorMessageContext.Default.ConfirmBreakEditMessage));
+
+        Post(
+            JsonSerializer.Serialize(
+                new ConfirmBreakEditMessage("confirmBreakEdit", module, project),
+                EditorMessageContext.Default.ConfirmBreakEditMessage
+            )
+        );
     }
 
     /// <summary>Replaces the breakpoints shown on the module currently displayed.</summary>
@@ -2338,9 +2751,13 @@ internal sealed partial class EditorSurface : IDisposable
     {
         ArgumentNullException.ThrowIfNull(lines);
 
-        Send("setBreakpoints", JsonSerializer.Serialize(
-            new SetBreakpointsMessage("setBreakpoints", lines),
-            EditorMessageContext.Default.SetBreakpointsMessage));
+        Send(
+            "setBreakpoints",
+            JsonSerializer.Serialize(
+                new SetBreakpointsMessage("setBreakpoints", lines),
+                EditorMessageContext.Default.SetBreakpointsMessage
+            )
+        );
     }
 
     /// <summary>Raised on every tick of the poll timer, on the host thread.</summary>
@@ -2353,6 +2770,7 @@ internal sealed partial class EditorSurface : IDisposable
         {
             _overlay?.StopPollTimer();
         }
+
         else
         {
             _overlay?.StartPollTimer(milliseconds);
@@ -2375,22 +2793,31 @@ internal sealed partial class EditorSurface : IDisposable
         // - which is what Windows calls not responding (measured 2026-08-21).
         //
         // The records compare by value, so this is a walk of what is already in hand.
-        if (_lastFindings is { } was && was.AsSpan().SequenceEqual(findings.AsSpan()))
+        if (
+            _lastFindings is { } was
+            && was
+                .AsSpan()
+                .SequenceEqual(findings.AsSpan())
+        )
         {
             return;
         }
 
         _lastFindings = findings;
-        SendIfChanged("setFindings", JsonSerializer.Serialize(
-            new SetFindingsMessage("setFindings", findings),
-            EditorMessageContext.Default.SetFindingsMessage));
+        SendIfChanged(
+            "setFindings",
+            JsonSerializer.Serialize(
+                new SetFindingsMessage("setFindings", findings),
+                EditorMessageContext.Default.SetFindingsMessage
+            )
+        );
     }
 
     /// <summary>The findings the page was last given, so an unchanged set is never rebuilt.</summary>
     private SurfaceFinding[]? _lastFindings;
 
     /// <summary>The squiggles each document was last given, for the same reason.</summary>
-    private readonly Dictionary<string, EditorMarker[]> _lastMarkers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, EditorMarker[]> _lastMarkers = [with(StringComparer.Ordinal)];
 
     /// <summary>
     /// Scrolls a one-based line into view. Not held: where the developer wanted to be some seconds
@@ -2403,9 +2830,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new RevealLineMessage("revealLine", line),
-            EditorMessageContext.Default.RevealLineMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new RevealLineMessage("revealLine", line),
+                EditorMessageContext.Default.RevealLineMessage
+            )
+        );
     }
 
     /// <summary>Puts the caret on a line and reveals it. See SetCaretMessage for why both.</summary>
@@ -2416,9 +2846,12 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SetCaretMessage("setCaret", line, Math.Max(1, column)),
-            EditorMessageContext.Default.SetCaretMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SetCaretMessage("setCaret", line, Math.Max(1, column)),
+                EditorMessageContext.Default.SetCaretMessage
+            )
+        );
     }
 
     /// <summary>
@@ -2433,9 +2866,20 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
-        Post(JsonSerializer.Serialize(
-            new SetCaretMessage("setCaret", line, Math.Max(1, column), endLine, Math.Max(1, endColumn), module, project),
-            EditorMessageContext.Default.SetCaretMessage));
+        Post(
+            JsonSerializer.Serialize(
+                new SetCaretMessage(
+                    "setCaret",
+                    line,
+                    Math.Max(1, column),
+                    endLine,
+                    Math.Max(1, endColumn),
+                    module,
+                    project
+                ),
+                EditorMessageContext.Default.SetCaretMessage
+            )
+        );
     }
 
     /// <summary>
@@ -2453,6 +2897,7 @@ internal sealed partial class EditorSurface : IDisposable
         // Flags drop before the callbacks run: a flush reaches WriteModule and republishes,
         // and the re-entrant pass must find nothing left to flush.
         List<OpenDoc>? unwritten = null;
+
         foreach (var doc in _docs.Values)
         {
             if (doc.Unwritten)
@@ -2491,6 +2936,7 @@ internal sealed partial class EditorSurface : IDisposable
     public void DiscardEdits(string moduleName, string? project)
     {
         var key = DocKey(moduleName, project);
+
         if (_docs.TryGetValue(key, out var doc))
         {
             doc.Unwritten = false;
@@ -2517,6 +2963,7 @@ internal sealed partial class EditorSurface : IDisposable
     {
         var oldKey = DocKey(oldName, project);
         var newKey = DocKey(newName, project);
+
         if (string.Equals(oldKey, newKey, StringComparison.OrdinalIgnoreCase))
         {
             if (_docs.TryGetValue(oldKey, out var same))
@@ -2534,10 +2981,12 @@ internal sealed partial class EditorSurface : IDisposable
         }
 
         var wasActive = _activeKey == oldKey;
+
         if (_docs.Remove(oldKey, out var doc))
         {
             doc.Module = newName;
             _docs[newKey] = doc;
+
             if (wasActive)
             {
                 _activeKey = newKey;
@@ -2545,6 +2994,7 @@ internal sealed partial class EditorSurface : IDisposable
 
             PostOpenDocument(doc);
         }
+
         else if (wasActive)
         {
             _activeKey = newKey;
@@ -2552,6 +3002,7 @@ internal sealed partial class EditorSurface : IDisposable
 
         var oldDiag = DiagnosticsKind(oldName, project);
         var newDiag = DiagnosticsKind(newName, project);
+
         if (_lastMarkers.Remove(oldDiag, out var markers))
         {
             _lastMarkers[newDiag] = markers;
@@ -2569,7 +3020,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// 1,490 KB of identical findings across the bridge for the page to parse and rebuild
     /// 36,005 nodes from, at 182ms of layout a time (measured 2026-08-21).
     /// </summary>
-    private readonly Dictionary<string, string> _sentByKind = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sentByKind = [with(StringComparer.Ordinal)];
 
     /// <summary>
     /// Sends a state message unless the page already has exactly this one. Only for messages
@@ -2630,9 +3081,12 @@ internal sealed partial class EditorSurface : IDisposable
         try
         {
             using var document = JsonDocument.Parse(payload);
-            if (document.RootElement.ValueKind != JsonValueKind.Object
+
+            if (
+                document.RootElement.ValueKind != JsonValueKind.Object
                 || !document.RootElement.TryGetProperty("type", out var type)
-                || type.ValueKind != JsonValueKind.String)
+                || type.ValueKind != JsonValueKind.String
+            )
             {
                 return;
             }
@@ -2646,42 +3100,60 @@ internal sealed partial class EditorSurface : IDisposable
                 case "resetAllSettings":
                     ResetAllSettingsRequested?.Invoke();
                     break;
+
                 case "hotkeyRecording":
-                    if (document.RootElement.TryGetProperty("active", out var recordingValue)
-                        && recordingValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    if (
+                        document.RootElement.TryGetProperty("active", out var recordingValue)
+                        && recordingValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    )
                     {
                         HotkeyRecordingChanged?.Invoke(recordingValue.GetBoolean());
                     }
+
                     break;
+
                 case "uiStateChanged":
-                    if (document.RootElement.TryGetProperty("key", out var stateKey)
+                    if (
+                        document.RootElement.TryGetProperty("key", out var stateKey)
                         && stateKey.ValueKind == JsonValueKind.String
-                        && stateKey.GetString() is "paneLayout" or "sourceControl" or "editorGroups" or "snippets" or "referencesDialog"
-                        && document.RootElement.TryGetProperty("value", out var stateValue)
-                        && stateValue.ValueKind == JsonValueKind.String
-                        && stateValue.GetString() is { Length: <= 65536 } jsonState)
+                        && stateKey.GetString() is "paneLayout"
+                            or "sourceControl"
+                            or "editorGroups"
+                            or "snippets"
+                            or "referencesDialog"
+                            && document.RootElement.TryGetProperty("value", out var stateValue)
+                            && stateValue.ValueKind == JsonValueKind.String
+                            && stateValue.GetString() is { Length: <= 65536 } jsonState
+                    )
                     {
                         using var checkedState = JsonDocument.Parse(jsonState);
+
                         if (checkedState.RootElement.ValueKind == JsonValueKind.Object)
                             UiStateChangeRequested?.Invoke(stateKey.GetString()!, jsonState);
                     }
+
                     break;
+
                 case "themeShown":
-                    if (document.RootElement.TryGetProperty("light", out var lightValue)
-                        && lightValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    if (
+                        document.RootElement.TryGetProperty("light", out var lightValue)
+                        && lightValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    )
                     {
                         // The name too, since #265: "light", "dark" or a color theme's id.
                         var named = document.RootElement.TryGetProperty("theme", out var nameValue)
                             && nameValue.ValueKind == JsonValueKind.String
-                                ? nameValue.GetString()
-                                : null;
+                            ? nameValue.GetString()
+                            : null;
                         var ground = document.RootElement.TryGetProperty("ground", out var groundValue)
                             && groundValue.ValueKind == JsonValueKind.String
-                                ? groundValue.GetString()
-                                : null;
+                            ? groundValue.GetString()
+                            : null;
                         ThemeShown?.Invoke(lightValue.GetBoolean(), named, ground);
                     }
+
                     break;
+
                 case "ready":
                     _loaded = true;
                     HotkeyRecordingChanged?.Invoke(false);
@@ -2702,6 +3174,7 @@ internal sealed partial class EditorSurface : IDisposable
                         && readyBuild.ValueKind == JsonValueKind.String
                         ? readyBuild.GetString()
                         : null;
+
                     // Every live document is (re)opened before anything held is flushed: a page
                     // that reloaded mid-session lost its models, and the messages behind it -
                     // squiggles, tabs - land on models, so the models come first. An open the
@@ -2723,8 +3196,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "selectionChanged":
-                    if (document.RootElement.TryGetProperty("startLine", out var line)
-                        && line.TryGetInt32(out var caretLine))
+                    if (
+                        document.RootElement.TryGetProperty("startLine", out var line)
+                        && line.TryGetInt32(out var caretLine)
+                    )
                     {
                         // Leaving an edited line settles it: the deferred pass runs now, while
                         // staying on the line keeps the engine free for the completions and
@@ -2735,8 +3210,7 @@ internal sealed partial class EditorSurface : IDisposable
                         }
 
                         // And it commits a line held for a document under AutoSave (#94).
-                        if (_heldForLineLeave is { } held
-                            && (_activeKey != held.DocKey || caretLine != held.CaretLine))
+                        if (_heldForLineLeave is { } held && (_activeKey != held.DocKey || caretLine != held.CaretLine))
                         {
                             _heldForLineLeave = null;
                             _overlay?.StartWriteTimer(1);
@@ -2773,60 +3247,71 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "contentChanged":
-                {
-                    var editTimer = System.Diagnostics.Stopwatch.StartNew();
-                    try
                     {
-                        HandleContentChanged(document);
-                    }
-                    finally
-                    {
-                        Diagnostics.PerfCounters.Edit(editTimer.Elapsed.Ticks / 10);
-                    }
+                        var editTimer = System.Diagnostics.Stopwatch.StartNew();
 
-                    break;
-                }
-
-                case "documentText":
-                {
-                    // The page's whole text, asked for when the shadow lost track of it. Taken
-                    // only for the text this side last sent: an answer from before a later sync
-                    // describes a model the page has replaced since, and a fresh ask follows that.
-                    if (document.RootElement.TryGetProperty("moduleName", out var resentName)
-                        && resentName.GetString() is { Length: > 0 } resentModule
-                        && _docs.TryGetValue(
-                            DocKey(
-                                resentModule,
-                                document.RootElement.TryGetProperty("project", out var resentProject)
-                                    ? resentProject.GetString()
-                                    : null),
-                            out var resentDoc)
-                        && document.RootElement.TryGetProperty("text", out var resentText)
-                        && resentText.GetString() is { } pageText
-                        && document.RootElement.TryGetProperty("seq", out var resentSeq)
-                        && resentSeq.TryGetInt32(out var pageSeq)
-                        && pageSeq == resentDoc.Seq)
-                    {
-                        Log.Info($"surface: {resentModule}: took the page's {pageText.Length} character(s) over a copy of {resentDoc.Text.Length}");
-                        resentDoc.Text = pageText;
-                        resentDoc.Mirrored = true;
-                        LiveTextPushed?.Invoke(resentDoc.Module, resentDoc.Project, pageText, null, null);
-                        if (!resentDoc.WriteRefused)
+                        try
                         {
-                            resentDoc.Unwritten = true;
-                            _overlay?.StartWriteTimer(WriteDelayMilliseconds);
+                            HandleContentChanged(document);
                         }
 
-                        _changedSinceLiveAnalysis = true;
-                        _overlay?.StartAnalyseTimer(LiveAnalysisDelayMilliseconds);
+                        finally
+                        {
+                            Diagnostics.PerfCounters.Edit(editTimer.Elapsed.Ticks / 10);
+                        }
+
+                        break;
                     }
 
-                    break;
-                }
+                case "documentText":
+                    {
+                        // The page's whole text, asked for when the shadow lost track of it. Taken
+                        // only for the text this side last sent: an answer from before a later sync
+                        // describes a model the page has replaced since, and a fresh ask follows that.
+                        if (
+                            document.RootElement.TryGetProperty("moduleName", out var resentName)
+                            && resentName.GetString() is { Length: > 0 } resentModule
+                            && _docs.TryGetValue(
+                                DocKey(
+                                    resentModule,
+                                    document.RootElement.TryGetProperty("project", out var resentProject)
+                                        ? resentProject.GetString()
+                                        : null
+                                ),
+                                out var resentDoc
+                            )
+                            && document.RootElement.TryGetProperty("text", out var resentText)
+                            && resentText.GetString() is { } pageText
+                            && document.RootElement.TryGetProperty("seq", out var resentSeq)
+                            && resentSeq.TryGetInt32(out var pageSeq)
+                            && pageSeq == resentDoc.Seq
+                        )
+                        {
+                            Log.Info(
+                                $"surface: {resentModule}: took the page's {pageText.Length} character(s) over a copy of {resentDoc.Text.Length}"
+                            );
+                            resentDoc.Text = pageText;
+                            resentDoc.Mirrored = true;
+                            LiveTextPushed?.Invoke(resentDoc.Module, resentDoc.Project, pageText, null, null);
+
+                            if (!resentDoc.WriteRefused)
+                            {
+                                resentDoc.Unwritten = true;
+                                _overlay?.StartWriteTimer(WriteDelayMilliseconds);
+                            }
+
+                            _changedSinceLiveAnalysis = true;
+                            _overlay?.StartAnalyseTimer(LiveAnalysisDelayMilliseconds);
+                        }
+
+                        break;
+                    }
 
                 case "activateModule":
-                    if (document.RootElement.TryGetProperty("moduleName", out var requested)
-                        && requested.GetString() is { Length: > 0 } name)
+                    if (
+                        document.RootElement.TryGetProperty("moduleName", out var requested)
+                        && requested.GetString() is { Length: > 0 } name
+                    )
                     {
                         var requestedProject = document.RootElement.TryGetProperty("project", out var wanted)
                             ? wanted.GetString()
@@ -2856,18 +3341,24 @@ internal sealed partial class EditorSurface : IDisposable
                          * which names an active module or asks again for the one it shows. The
                          * developer's own clicks carry no answer and are always taken.
                          */
-                        if (document.RootElement.TryGetProperty("answering", out var answering)
+                        if (
+                            document.RootElement.TryGetProperty("answering", out var answering)
                             && answering.TryGetInt64(out var answered)
-                            && answered < _modulesRevision)
+                            && answered < _modulesRevision
+                        )
                         {
-                            Log.Info($"surface: activate {name} was the page's answer to tab list {answered}, "
-                                + $"and list {_modulesRevision} has gone out since; left alone");
+                            Log.Info(
+                                $"surface: activate {name} was the page's answer to tab list {answered}, "
+                                    + $"and list {_modulesRevision} has gone out since; left alone"
+                            );
                             break;
                         }
 
-                        Log.Info($"surface: activate {name} requested"
-                            + (requestedProject is null ? string.Empty : $" in {requestedProject}")
-                            + (requestedFace is null ? string.Empty : $" ({requestedFace})"));
+                        Log.Info(
+                            $"surface: activate {name} requested"
+                                + (requestedProject is null ? string.Empty : $" in {requestedProject}")
+                                + (requestedFace is null ? string.Empty : $" ({requestedFace})")
+                        );
                         ModuleRequested?.Invoke(name, requestedProject, requestedFace);
                     }
 
@@ -2878,8 +3369,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "breakpointToggleRequested":
-                    if (document.RootElement.TryGetProperty("line", out var breakpointLine)
-                        && breakpointLine.TryGetInt32(out var toggled))
+                    if (
+                        document.RootElement.TryGetProperty("line", out var breakpointLine)
+                        && breakpointLine.TryGetInt32(out var toggled)
+                    )
                     {
                         BreakpointToggleRequested?.Invoke(toggled);
                     }
@@ -2887,8 +3380,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "panel":
-                    if (document.RootElement.TryGetProperty("name", out var panel)
-                        && panel.GetString() is { Length: > 0 } panelName)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var panel)
+                        && panel.GetString() is { Length: > 0 } panelName
+                    )
                     {
                         var open = !document.RootElement.TryGetProperty("open", out var isOpen)
                             || isOpen.ValueKind != JsonValueKind.False;
@@ -2899,8 +3394,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "evaluate":
-                    if (document.RootElement.TryGetProperty("text", out var expression)
-                        && expression.GetString() is { Length: > 0 } entered)
+                    if (
+                        document.RootElement.TryGetProperty("text", out var expression)
+                        && expression.GetString() is { Length: > 0 } entered
+                    )
                     {
                         EvaluateRequested?.Invoke(entered);
                     }
@@ -2908,8 +3405,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "openExternal":
-                    if (document.RootElement.TryGetProperty("url", out var address)
-                        && address.GetString() is { Length: > 0 } addressAsked)
+                    if (
+                        document.RootElement.TryGetProperty("url", out var address)
+                        && address.GetString() is { Length: > 0 } addressAsked
+                    )
                     {
                         ExternalOpenRequested?.Invoke(addressAsked);
                     }
@@ -2917,8 +3416,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "update":
-                    if (document.RootElement.TryGetProperty("action", out var updateAction)
-                        && updateAction.GetString() is { Length: > 0 } updateAsked)
+                    if (
+                        document.RootElement.TryGetProperty("action", out var updateAction)
+                        && updateAction.GetString() is { Length: > 0 } updateAsked
+                    )
                     {
                         UpdateActionRequested?.Invoke(updateAsked);
                     }
@@ -2926,79 +3427,96 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "requestDocument":
-                    if (document.RootElement.TryGetProperty("module", out var documentName)
-                        && documentName.GetString() is { Length: > 0 } documentAsked)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var documentName)
+                        && documentName.GetString() is { Length: > 0 } documentAsked
+                    )
                     {
                         DocumentRequested?.Invoke(
                             documentAsked,
                             document.RootElement.TryGetProperty("project", out var documentOwner)
                                 ? documentOwner.GetString()
-                                : null);
+                                : null
+                        );
                     }
 
                     break;
 
                 case "requestFormMarkup":
-                    if (document.RootElement.TryGetProperty("module", out var markupModule)
-                        && markupModule.GetString() is { Length: > 0 } markupAsked)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var markupModule)
+                        && markupModule.GetString() is { Length: > 0 } markupAsked
+                    )
                     {
                         FormMarkupRequested?.Invoke(
                             markupAsked,
                             document.RootElement.TryGetProperty("project", out var markupOwner)
                                 ? markupOwner.GetString()
-                                : null);
+                                : null
+                        );
                     }
 
                     break;
 
                 case "requestFormMarkupVocabulary":
-                    if (document.RootElement.TryGetProperty("module", out var vocabularyModule)
-                        && vocabularyModule.GetString() is { Length: > 0 } vocabularyAsked)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var vocabularyModule)
+                        && vocabularyModule.GetString() is { Length: > 0 } vocabularyAsked
+                    )
                     {
                         FormMarkupVocabularyRequested?.Invoke(
                             vocabularyAsked,
                             document.RootElement.TryGetProperty("project", out var vocabularyOwner)
                                 ? vocabularyOwner.GetString()
-                                : null);
+                                : null
+                        );
                     }
 
                     break;
 
                 case "lintFormMarkup":
-                    if (document.RootElement.TryGetProperty("module", out var lintModule)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var lintModule)
                         && lintModule.GetString() is { Length: > 0 } lintAsked
                         && document.RootElement.TryGetProperty("markup", out var lintBody)
-                        && lintBody.GetString() is { } lintText)
+                        && lintBody.GetString() is { } lintText
+                    )
                     {
                         FormMarkupLintRequested?.Invoke(
                             lintAsked,
                             document.RootElement.TryGetProperty("project", out var lintOwner)
                                 ? lintOwner.GetString()
                                 : null,
-                            lintText);
+                            lintText
+                        );
                     }
 
                     break;
 
                 case "applyFormMarkup":
-                    if (document.RootElement.TryGetProperty("module", out var applyModule)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var applyModule)
                         && applyModule.GetString() is { Length: > 0 } applyAsked
                         && document.RootElement.TryGetProperty("markup", out var applyBody)
-                        && applyBody.GetString() is { } applyText)
+                        && applyBody.GetString() is { } applyText
+                    )
                     {
                         FormMarkupApplyRequested?.Invoke(
                             applyAsked,
                             document.RootElement.TryGetProperty("project", out var applyOwner)
                                 ? applyOwner.GetString()
                                 : null,
-                            applyText);
+                            applyText
+                        );
                     }
 
                     break;
 
                 case "testsAction":
-                    if (document.RootElement.TryGetProperty("action", out var testsVerb)
-                        && testsVerb.GetString() is { Length: > 0 } testsAsked)
+                    if (
+                        document.RootElement.TryGetProperty("action", out var testsVerb)
+                        && testsVerb.GetString() is { Length: > 0 } testsAsked
+                    )
                     {
                         TestsActionRequested?.Invoke(
                             testsAsked,
@@ -3013,7 +3531,8 @@ internal sealed partial class EditorSurface : IDisposable
                                 : null,
                             document.RootElement.TryGetProperty("outcomes", out var testsOutcomes)
                                 ? testsOutcomes.GetString()
-                                : null);
+                                : null
+                        );
                     }
 
                     break;
@@ -3021,12 +3540,15 @@ internal sealed partial class EditorSurface : IDisposable
                 case "requestTags":
                     TagsRequested?.Invoke(
                         document.RootElement.TryGetProperty("refresh", out var tagsRefresh)
-                        && tagsRefresh.ValueKind == JsonValueKind.True);
+                            && tagsRefresh.ValueKind == JsonValueKind.True
+                    );
                     break;
 
                 case "designerEventStub":
-                    if (document.RootElement.TryGetProperty("module", out var stubModule)
-                        && stubModule.GetString() is { Length: > 0 } stubAsked)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var stubModule)
+                        && stubModule.GetString() is { Length: > 0 } stubAsked
+                    )
                     {
                         DesignerEventStubRequested?.Invoke(
                             stubAsked,
@@ -3035,52 +3557,61 @@ internal sealed partial class EditorSurface : IDisposable
                                 : null,
                             document.RootElement.TryGetProperty("control", out var stubControl)
                                 ? stubControl.GetString()
-                                : null);
+                                : null
+                        );
                     }
 
                     break;
 
                 case "designerZOrder":
-                    if (document.RootElement.TryGetProperty("module", out var zModule)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var zModule)
                         && zModule.GetString() is { Length: > 0 } zAsked
                         && document.RootElement.TryGetProperty("control", out var zControl)
-                        && zControl.GetString() is { Length: > 0 } zNamed)
+                        && zControl.GetString() is { Length: > 0 } zNamed
+                    )
                     {
                         DesignerZOrderRequested?.Invoke(
                             zAsked,
-                            document.RootElement.TryGetProperty("project", out var zOwner)
-                                ? zOwner.GetString()
-                                : null,
+                            document.RootElement.TryGetProperty("project", out var zOwner) ? zOwner.GetString() : null,
                             zNamed,
                             document.RootElement.TryGetProperty("front", out var zFront)
-                                && zFront.ValueKind == JsonValueKind.True);
+                                && zFront.ValueKind == JsonValueKind.True
+                        );
                     }
 
                     break;
 
                 case "designerSetProperty":
-                    if (document.RootElement.TryGetProperty("module", out var setModule)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var setModule)
                         && setModule.GetString() is { Length: > 0 } setAsked
                         && document.RootElement.TryGetProperty("control", out var setControl)
                         && setControl.GetString() is { Length: > 0 } setNamed
                         && document.RootElement.TryGetProperty("property", out var setWhich)
                         && setWhich.GetString() is { Length: > 0 } setProperty
                         && document.RootElement.TryGetProperty("value", out var setTo)
-                        && setTo.GetString() is { } setValue)
+                        && setTo.GetString() is { } setValue
+                    )
                     {
                         DesignerSetPropertyRequested?.Invoke(
                             setAsked,
                             document.RootElement.TryGetProperty("project", out var setOwner)
                                 ? setOwner.GetString()
                                 : null,
-                            setNamed, setProperty, setValue);
+                            setNamed,
+                            setProperty,
+                            setValue
+                        );
                     }
 
                     break;
 
                 case "designerSelection":
-                    if (document.RootElement.TryGetProperty("module", out var selModule)
-                        && selModule.GetString() is { Length: > 0 } selAsked)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var selModule)
+                        && selModule.GetString() is { Length: > 0 } selAsked
+                    )
                     {
                         DesignerSelectionRequested?.Invoke(
                             selAsked,
@@ -3089,20 +3620,24 @@ internal sealed partial class EditorSurface : IDisposable
                                 : null,
                             document.RootElement.TryGetProperty("control", out var selControl)
                                 ? selControl.GetString()
-                                : null);
+                                : null
+                        );
                     }
 
                     break;
 
                 case "command":
-                    if (document.RootElement.TryGetProperty("name", out var command)
-                        && command.GetString() is { Length: > 0 } commandName)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var command)
+                        && command.GetString() is { Length: > 0 } commandName
+                    )
                     {
                         CommandRequested?.Invoke(
                             commandName,
                             document.RootElement.TryGetProperty("project", out var commandProject)
                                 ? commandProject.GetString()
-                                : null);
+                                : null
+                        );
                     }
 
                     break;
@@ -3125,8 +3660,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "selectComponent":
-                    if (document.RootElement.TryGetProperty("name", out var selected)
-                        && selected.GetString() is { Length: > 0 } selectedName)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var selected)
+                        && selected.GetString() is { Length: > 0 } selectedName
+                    )
                     {
                         // The project too: two workbooks each hold a Sheet1.
                         var selectedIn = document.RootElement.TryGetProperty("project", out var selectedProject)
@@ -3138,10 +3675,11 @@ internal sealed partial class EditorSurface : IDisposable
 
                     break;
 
-
                 case "closeModule":
-                    if (document.RootElement.TryGetProperty("name", out var closing)
-                        && closing.GetString() is { Length: > 0 } closingName)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var closing)
+                        && closing.GetString() is { Length: > 0 } closingName
+                    )
                     {
                         var closingProject = document.RootElement.TryGetProperty("project", out var closingOwner)
                             ? closingOwner.GetString()
@@ -3158,238 +3696,305 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "updateSettings":
-                {
-                    // AN ABSENT FIELD MEANS UNCHANGED, not default. Every one of these used to
-                    // fall back to the shipped value, so a page that posted five of the six
-                    // settings did not leave the sixth alone - it overwrote it. That is exactly
-                    // what happened to syncEngine, which the page's own updateSettings never
-                    // included: changing the indent size reset the developer's chosen planner.
-                    // The xlide api's settings route already worked this way.
-                    var held = _settingsAsSent;
+                    {
+                        // AN ABSENT FIELD MEANS UNCHANGED, not default. Every one of these used to
+                        // fall back to the shipped value, so a page that posted five of the six
+                        // settings did not leave the sixth alone - it overwrote it. That is exactly
+                        // what happened to syncEngine, which the page's own updateSettings never
+                        // included: changing the indent size reset the developer's chosen planner.
+                        // The xlide api's settings route already worked this way.
+                        var held = _settingsAsSent;
 
-                    var layout = document.RootElement.TryGetProperty("blockLayout", out var layoutValue)
-                        ? layoutValue.GetString() ?? held.BlockLayout
-                        : held.BlockLayout;
-                    var continueComment = document.RootElement.TryGetProperty("continueCommentOnNewline", out var continueValue)
-                        ? continueValue.ValueKind is not JsonValueKind.False
-                        : held.ContinueCommentOnNewline;
-                    var mirrorSpacing = document.RootElement.TryGetProperty("mirrorCommentSpacing", out var mirrorValue)
-                        ? mirrorValue.ValueKind is not JsonValueKind.False
-                        : held.MirrorCommentSpacing;
-                    var seedExplicit = document.RootElement.TryGetProperty("insertOptionExplicit", out var seedValue)
-                        ? seedValue.ValueKind is not JsonValueKind.False
-                        : held.InsertOptionExplicit;
-                    var treeFollows = document.RootElement.TryGetProperty("treeFollowsEditor", out var treeValue)
-                        ? treeValue.ValueKind is not JsonValueKind.False
-                        : held.TreeFollowsEditor;
-                    var indentSize = document.RootElement.TryGetProperty("formatIndentSize", out var indentValue)
-                        && indentValue.TryGetInt32(out var asked)
-                        ? asked
-                        : held.FormatIndentSize;
-                    var syncEngine = document.RootElement.TryGetProperty("syncEngine", out var engineValue)
-                        && engineValue.ValueKind == JsonValueKind.String
+                        var layout = document.RootElement.TryGetProperty("blockLayout", out var layoutValue)
+                            ? layoutValue.GetString() ?? held.BlockLayout
+                            : held.BlockLayout;
+                        var continueComment = document.RootElement.TryGetProperty(
+                            "continueCommentOnNewline",
+                            out var continueValue
+                        )
+                            ? continueValue.ValueKind is not JsonValueKind.False
+                            : held.ContinueCommentOnNewline;
+                        var mirrorSpacing = document.RootElement.TryGetProperty(
+                            "mirrorCommentSpacing",
+                            out var mirrorValue
+                        )
+                            ? mirrorValue.ValueKind is not JsonValueKind.False
+                            : held.MirrorCommentSpacing;
+                        var seedExplicit = document.RootElement.TryGetProperty(
+                            "insertOptionExplicit",
+                            out var seedValue
+                        )
+                            ? seedValue.ValueKind is not JsonValueKind.False
+                            : held.InsertOptionExplicit;
+                        var treeFollows = document.RootElement.TryGetProperty("treeFollowsEditor", out var treeValue)
+                            ? treeValue.ValueKind is not JsonValueKind.False
+                            : held.TreeFollowsEditor;
+                        var indentSize = document.RootElement.TryGetProperty("formatIndentSize", out var indentValue)
+                            && indentValue.TryGetInt32(out var asked)
+                            ? asked
+                            : held.FormatIndentSize;
+                        var syncEngine = document.RootElement.TryGetProperty("syncEngine", out var engineValue)
+                            && engineValue.ValueKind == JsonValueKind.String
                             ? engineValue.GetString() ?? held.SyncEngine
                             : held.SyncEngine;
-                    var snapMode = document.RootElement.TryGetProperty("designerSnap", out var snapValue)
-                        && snapValue.ValueKind == JsonValueKind.String
+                        var snapMode = document.RootElement.TryGetProperty("designerSnap", out var snapValue)
+                            && snapValue.ValueKind == JsonValueKind.String
                             ? snapValue.GetString() ?? held.DesignerSnap
                             : held.DesignerSnap;
-                    var gridSize = document.RootElement.TryGetProperty("designerGridSize", out var gridValue)
-                        && gridValue.TryGetInt32(out var gridAsked)
-                        ? gridAsked
-                        : held.DesignerGridSize;
-                    var explorerView = document.RootElement.TryGetProperty("explorerView", out var viewValue)
-                        && viewValue.ValueKind == JsonValueKind.String
+                        var gridSize = document.RootElement.TryGetProperty("designerGridSize", out var gridValue)
+                            && gridValue.TryGetInt32(out var gridAsked)
+                            ? gridAsked
+                            : held.DesignerGridSize;
+                        var explorerView = document.RootElement.TryGetProperty("explorerView", out var viewValue)
+                            && viewValue.ValueKind == JsonValueKind.String
                             ? viewValue.GetString() ?? held.ExplorerView
                             : held.ExplorerView;
-                    var explorerSort = document.RootElement.TryGetProperty("explorerSort", out var sortValue)
-                        && sortValue.ValueKind == JsonValueKind.String
+                        var explorerSort = document.RootElement.TryGetProperty("explorerSort", out var sortValue)
+                            && sortValue.ValueKind == JsonValueKind.String
                             ? sortValue.GetString() ?? held.ExplorerSort
                             : held.ExplorerSort;
-                    var applyOnSave = document.RootElement.TryGetProperty("applyAttributesOnSave", out var applyValue)
-                        ? applyValue.ValueKind is not JsonValueKind.False
-                        : held.ApplyAttributesOnSave;
-                    var theme = document.RootElement.TryGetProperty("theme", out var themeValue)
-                        && themeValue.ValueKind == JsonValueKind.String
+                        var applyOnSave = document.RootElement.TryGetProperty(
+                            "applyAttributesOnSave",
+                            out var applyValue
+                        )
+                            ? applyValue.ValueKind is not JsonValueKind.False
+                            : held.ApplyAttributesOnSave;
+                        var theme = document.RootElement.TryGetProperty("theme", out var themeValue)
+                            && themeValue.ValueKind == JsonValueKind.String
                             ? themeValue.GetString() ?? held.Theme
                             : held.Theme;
-                    var checkForUpdates = document.RootElement.TryGetProperty("updateCheckOnStart", out var checkValue)
-                        ? checkValue.ValueKind is not JsonValueKind.False
-                        : held.UpdateCheckOnStart;
-                    var codeLens = document.RootElement.TryGetProperty("codeLens", out var lensValue)
-                        ? lensValue.ValueKind is not JsonValueKind.False
-                        : held.CodeLens;
-                    // Only an outright true turns it on: the mode takes every plain key.
-                    var vimMode = document.RootElement.TryGetProperty("vimMode", out var vimValue)
-                        ? vimValue.ValueKind is JsonValueKind.True
-                        : held.VimMode;
-                    var editorFontFamily = document.RootElement.TryGetProperty("editorFontFamily", out var fontFamilyValue)
-                        && fontFamilyValue.ValueKind == JsonValueKind.String
+                        var checkForUpdates = document.RootElement.TryGetProperty(
+                            "updateCheckOnStart",
+                            out var checkValue
+                        )
+                            ? checkValue.ValueKind is not JsonValueKind.False
+                            : held.UpdateCheckOnStart;
+                        var codeLens = document.RootElement.TryGetProperty("codeLens", out var lensValue)
+                            ? lensValue.ValueKind is not JsonValueKind.False
+                            : held.CodeLens;
+                        // Only an outright true turns it on: the mode takes every plain key.
+                        var vimMode = document.RootElement.TryGetProperty("vimMode", out var vimValue)
+                            ? vimValue.ValueKind is JsonValueKind.True
+                            : held.VimMode;
+                        var editorFontFamily = document.RootElement.TryGetProperty(
+                            "editorFontFamily",
+                            out var fontFamilyValue
+                        )
+                            && fontFamilyValue.ValueKind == JsonValueKind.String
                             ? fontFamilyValue.GetString() ?? held.EditorFontFamily
                             : held.EditorFontFamily;
-                    var editorZoom = document.RootElement.TryGetProperty("editorZoom", out var zoomValue)
-                        && zoomValue.TryGetInt32(out var zoomAsked)
-                        ? zoomAsked
-                        : held.EditorZoom;
-                    var uiFontSize = document.RootElement.TryGetProperty("uiFontSize", out var uiSizeValue)
-                        && uiSizeValue.TryGetInt32(out var uiSizeAsked)
-                        ? uiSizeAsked
-                        : held.UiFontSize;
-                    var minimap = document.RootElement.TryGetProperty("minimap", out var minimapValue)
-                        ? minimapValue.ValueKind is not JsonValueKind.False
-                        : held.Minimap;
-                    var outlineAutoExpand = document.RootElement.TryGetProperty("outlineAutoExpand", out var outlineExpandValue)
-                        ? outlineExpandValue.ValueKind is not JsonValueKind.False
-                        : held.OutlineAutoExpand;
-                    var language = document.RootElement.TryGetProperty("language", out var languageValue)
-                        && languageValue.ValueKind == JsonValueKind.String
+                        var editorZoom = document.RootElement.TryGetProperty("editorZoom", out var zoomValue)
+                            && zoomValue.TryGetInt32(out var zoomAsked)
+                            ? zoomAsked
+                            : held.EditorZoom;
+                        var uiFontSize = document.RootElement.TryGetProperty("uiFontSize", out var uiSizeValue)
+                            && uiSizeValue.TryGetInt32(out var uiSizeAsked)
+                            ? uiSizeAsked
+                            : held.UiFontSize;
+                        var minimap = document.RootElement.TryGetProperty("minimap", out var minimapValue)
+                            ? minimapValue.ValueKind is not JsonValueKind.False
+                            : held.Minimap;
+                        var outlineAutoExpand = document.RootElement.TryGetProperty(
+                            "outlineAutoExpand",
+                            out var outlineExpandValue
+                        )
+                            ? outlineExpandValue.ValueKind is not JsonValueKind.False
+                            : held.OutlineAutoExpand;
+                        var language = document.RootElement.TryGetProperty("language", out var languageValue)
+                            && languageValue.ValueKind == JsonValueKind.String
                             ? languageValue.GetString() ?? held.Language
                             : held.Language;
-                    var languageWelcomeDismissed = document.RootElement.TryGetProperty("languageWelcomeDismissed", out var welcomeValue)
-                        ? welcomeValue.ValueKind is JsonValueKind.True
-                        : held.LanguageWelcomeDismissed;
-                    List<string>? ignoredProjects = held.IgnoredProjects;
-                    if (document.RootElement.TryGetProperty("ignoredProjects", out var ignoredValue)
-                        && ignoredValue.ValueKind == JsonValueKind.Array)
-                    {
-                        ignoredProjects = [];
-                        foreach (var item in ignoredValue.EnumerateArray())
+                        var languageWelcomeDismissed = document.RootElement.TryGetProperty(
+                            "languageWelcomeDismissed",
+                            out var welcomeValue
+                        )
+                            ? welcomeValue.ValueKind is JsonValueKind.True
+                            : held.LanguageWelcomeDismissed;
+                        var ignoredProjects = held.IgnoredProjects;
+
+                        if (
+                            document.RootElement.TryGetProperty("ignoredProjects", out var ignoredValue)
+                            && ignoredValue.ValueKind == JsonValueKind.Array
+                        )
                         {
-                            if (item.ValueKind == JsonValueKind.String
-                                && item.GetString() is { Length: > 0 } entry)
+                            ignoredProjects = [];
+
+                            foreach (var item in ignoredValue.EnumerateArray())
                             {
-                                ignoredProjects.Add(entry);
+                                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } entry)
+                                {
+                                    ignoredProjects.Add(entry);
+                                }
                             }
                         }
-                    }
 
-                    List<string>? toolbarPinnedCommands = held.ToolbarPinnedCommands;
-                    if (document.RootElement.TryGetProperty("toolbarPinnedCommands", out var pinnedValue)
-                        && pinnedValue.ValueKind == JsonValueKind.Array)
-                    {
-                        toolbarPinnedCommands = [];
-                        foreach (var item in pinnedValue.EnumerateArray())
+                        var toolbarPinnedCommands = held.ToolbarPinnedCommands;
+
+                        if (
+                            document.RootElement.TryGetProperty("toolbarPinnedCommands", out var pinnedValue)
+                            && pinnedValue.ValueKind == JsonValueKind.Array
+                        )
                         {
-                            if (item.ValueKind == JsonValueKind.String
-                                && item.GetString() is { Length: > 0 } entry)
+                            toolbarPinnedCommands = [];
+
+                            foreach (var item in pinnedValue.EnumerateArray())
                             {
-                                toolbarPinnedCommands.Add(entry);
+                                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } entry)
+                                {
+                                    toolbarPinnedCommands.Add(entry);
+                                }
                             }
                         }
-                    }
 
-                    Dictionary<string, string>? editorKeybindings = held.EditorKeybindings;
-                    if (document.RootElement.TryGetProperty("editorKeybindings", out var keybindingsValue)
-                        && keybindingsValue.ValueKind == JsonValueKind.Object)
-                    {
-                        editorKeybindings = new Dictionary<string, string>(StringComparer.Ordinal);
-                        foreach (var prop in keybindingsValue.EnumerateObject())
+                        var editorKeybindings = held.EditorKeybindings;
+
+                        if (
+                            document.RootElement.TryGetProperty("editorKeybindings", out var keybindingsValue)
+                            && keybindingsValue.ValueKind == JsonValueKind.Object
+                        )
                         {
-                            if (prop.Value.ValueKind == JsonValueKind.String)
+                            editorKeybindings = [with(StringComparer.Ordinal)];
+
+                            foreach (var prop in keybindingsValue.EnumerateObject())
                             {
-                                editorKeybindings[prop.Name] = prop.Value.GetString() ?? string.Empty;
+                                if (prop.Value.ValueKind == JsonValueKind.String)
+                                {
+                                    editorKeybindings[prop.Name] = prop.Value.GetString() ?? string.Empty;
+                                }
                             }
                         }
-                    }
 
-                    var indentGuideStyle = document.RootElement.TryGetProperty("indentGuideStyle", out var indentGuideValue)
-                        && indentGuideValue.ValueKind == JsonValueKind.String
+                        var indentGuideStyle = document.RootElement.TryGetProperty(
+                            "indentGuideStyle",
+                            out var indentGuideValue
+                        )
+                            && indentGuideValue.ValueKind == JsonValueKind.String
                             ? indentGuideValue.GetString() ?? held.IndentGuideStyle
                             : held.IndentGuideStyle;
-                    var explorerHideProblemBadges = document.RootElement.TryGetProperty("explorerHideProblemBadges", out var hideBadgesValue)
-                        && hideBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        var explorerHideProblemBadges = document.RootElement.TryGetProperty(
+                            "explorerHideProblemBadges",
+                            out var hideBadgesValue
+                        )
+                            && hideBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? hideBadgesValue.GetBoolean()
                             : held.ExplorerHideProblemBadges;
-                    var explorerPinPersonalToBottom = document.RootElement.TryGetProperty("explorerPinPersonalToBottom", out var pinPersonalValue)
-                        && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        var explorerPinPersonalToBottom = document.RootElement.TryGetProperty(
+                            "explorerPinPersonalToBottom",
+                            out var pinPersonalValue
+                        )
+                            && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? pinPersonalValue.GetBoolean()
                             : held.ExplorerPinPersonalToBottom;
-                    var editorHideTabProblemBadges = document.RootElement.TryGetProperty("editorHideTabProblemBadges", out var hideTabBadgesValue)
-                        && hideTabBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        var editorHideTabProblemBadges = document.RootElement.TryGetProperty(
+                            "editorHideTabProblemBadges",
+                            out var hideTabBadgesValue
+                        )
+                            && hideTabBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? hideTabBadgesValue.GetBoolean()
                             : held.EditorHideTabProblemBadges;
-                    var immediateFreeEditMode = document.RootElement.TryGetProperty("immediateFreeEditMode", out var freeEditValue)
-                        && freeEditValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        var immediateFreeEditMode = document.RootElement.TryGetProperty(
+                            "immediateFreeEditMode",
+                            out var freeEditValue
+                        )
+                            && freeEditValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? freeEditValue.GetBoolean()
                             : held.ImmediateFreeEditMode;
-                    var smartEnterOmitNextVariable = document.RootElement.TryGetProperty("smartEnterOmitNextVariable", out var omitNextValue)
-                        && omitNextValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        var smartEnterOmitNextVariable = document.RootElement.TryGetProperty(
+                            "smartEnterOmitNextVariable",
+                            out var omitNextValue
+                        )
+                            && omitNextValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? omitNextValue.GetBoolean()
                             : held.SmartEnterOmitNextVariable;
-                    var smartEnterAutoOnErrorGoto0 = document.RootElement.TryGetProperty("smartEnterAutoOnErrorGoto0", out var autoGoto0Value)
-                        && autoGoto0Value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        var smartEnterAutoOnErrorGoto0 = document.RootElement.TryGetProperty(
+                            "smartEnterAutoOnErrorGoto0",
+                            out var autoGoto0Value
+                        )
+                            && autoGoto0Value.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? autoGoto0Value.GetBoolean()
                             : held.SmartEnterAutoOnErrorGoto0;
-                    var autoAlignAsKeywords = document.RootElement.TryGetProperty("autoAlignAsKeywords", out var autoAlignAsValue)
-                        && autoAlignAsValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        var autoAlignAsKeywords = document.RootElement.TryGetProperty(
+                            "autoAlignAsKeywords",
+                            out var autoAlignAsValue
+                        )
+                            && autoAlignAsValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? autoAlignAsValue.GetBoolean()
                             : held.AutoAlignAsKeywords;
-                    Dictionary<string, CustomThemeDefinition>? customThemes = held.CustomThemes;
-                    if (document.RootElement.TryGetProperty("customThemes", out var customThemesValue)
-                        && customThemesValue.ValueKind == JsonValueKind.Object)
-                    {
-                        try
+                        var customThemes = held.CustomThemes;
+
+                        if (
+                            document.RootElement.TryGetProperty("customThemes", out var customThemesValue)
+                            && customThemesValue.ValueKind == JsonValueKind.Object
+                        )
                         {
-                            customThemes = JsonSerializer.Deserialize(
-                                customThemesValue.GetRawText(),
-                                ProductSettingsContext.Default.DictionaryStringCustomThemeDefinition);
+                            try
+                            {
+                                customThemes = JsonSerializer.Deserialize(
+                                    customThemesValue.GetRawText(),
+                                    ProductSettingsContext.Default.DictionaryStringCustomThemeDefinition
+                                );
+                            }
+
+                            catch (JsonException)
+                            {
+                                customThemes = held.CustomThemes;
+                            }
                         }
-                        catch (JsonException)
-                        {
-                            customThemes = held.CustomThemes;
-                        }
+
+                        // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
+                        // names eight fields and zeroes the rest, so a page settings change silently
+                        // wiped everything the dialog does not carry - the developer's api.enabled
+                        // answer, and the analyzer rule overrides the moment they existed. The same
+                        // absent-means-unchanged rule as the fields above, applied to the fields the
+                        // page has never heard of.
+                        SettingsChangeRequested?.Invoke(
+                            (held with
+                            {
+                                BlockLayout = layout,
+                                ContinueCommentOnNewline = continueComment,
+                                MirrorCommentSpacing = mirrorSpacing,
+                                InsertOptionExplicit = seedExplicit,
+                                TreeFollowsEditor = treeFollows,
+                                FormatIndentSize = indentSize,
+                                SyncEngine = syncEngine,
+                                DesignerSnap = snapMode,
+                                DesignerGridSize = gridSize,
+                                ExplorerView = explorerView,
+                                ExplorerSort = explorerSort,
+                                ApplyAttributesOnSave = applyOnSave,
+                                Theme = theme,
+                                UpdateCheckOnStart = checkForUpdates,
+                                CodeLens = codeLens,
+                                VimMode = vimMode,
+                                EditorFontFamily = editorFontFamily,
+                                EditorZoom = editorZoom,
+                                UiFontSize = uiFontSize,
+                                Minimap = minimap,
+                                IgnoredProjects = ignoredProjects,
+                                OutlineAutoExpand = outlineAutoExpand,
+                                Language = language,
+                                LanguageWelcomeDismissed = languageWelcomeDismissed,
+                                ToolbarPinnedCommands = toolbarPinnedCommands,
+                                EditorKeybindings = editorKeybindings,
+                                IndentGuideStyle = indentGuideStyle,
+                                ExplorerHideProblemBadges = explorerHideProblemBadges,
+                                ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
+                                EditorHideTabProblemBadges = editorHideTabProblemBadges,
+                                ImmediateFreeEditMode = immediateFreeEditMode,
+                                SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
+                                SmartEnterAutoOnErrorGoto0 = smartEnterAutoOnErrorGoto0,
+                                AutoAlignAsKeywords = autoAlignAsKeywords,
+                                CustomThemes = customThemes
+                            }).Normalized()
+                        );
+                        break;
                     }
 
-                    // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
-                    // names eight fields and zeroes the rest, so a page settings change silently
-                    // wiped everything the dialog does not carry - the developer's api.enabled
-                    // answer, and the analyzer rule overrides the moment they existed. The same
-                    // absent-means-unchanged rule as the fields above, applied to the fields the
-                    // page has never heard of.
-                    SettingsChangeRequested?.Invoke((held with
-                    {
-                        BlockLayout = layout,
-                        ContinueCommentOnNewline = continueComment,
-                        MirrorCommentSpacing = mirrorSpacing,
-                        InsertOptionExplicit = seedExplicit,
-                        TreeFollowsEditor = treeFollows,
-                        FormatIndentSize = indentSize,
-                        SyncEngine = syncEngine,
-                        DesignerSnap = snapMode,
-                        DesignerGridSize = gridSize,
-                        ExplorerView = explorerView,
-                        ExplorerSort = explorerSort,
-                        ApplyAttributesOnSave = applyOnSave,
-                        Theme = theme,
-                        UpdateCheckOnStart = checkForUpdates,
-                        CodeLens = codeLens,
-                        VimMode = vimMode,
-                        EditorFontFamily = editorFontFamily,
-                        EditorZoom = editorZoom,
-                        UiFontSize = uiFontSize,
-                        Minimap = minimap,
-                        IgnoredProjects = ignoredProjects,
-                        OutlineAutoExpand = outlineAutoExpand,
-                        Language = language,
-                        LanguageWelcomeDismissed = languageWelcomeDismissed,
-                        ToolbarPinnedCommands = toolbarPinnedCommands,
-                        EditorKeybindings = editorKeybindings,
-                        IndentGuideStyle = indentGuideStyle,
-                        ExplorerHideProblemBadges = explorerHideProblemBadges,
-                        ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
-                        EditorHideTabProblemBadges = editorHideTabProblemBadges,
-                        ImmediateFreeEditMode = immediateFreeEditMode,
-                        SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
-                        SmartEnterAutoOnErrorGoto0 = smartEnterAutoOnErrorGoto0,
-                        AutoAlignAsKeywords = autoAlignAsKeywords,
-                        CustomThemes = customThemes,
-                    }).Normalized());
-                    break;
-                }
-
                 case "insertComponent":
-                    if (document.RootElement.TryGetProperty("kind", out var componentKind)
-                        && componentKind.TryGetInt32(out var insertKind))
+                    if (
+                        document.RootElement.TryGetProperty("kind", out var componentKind)
+                        && componentKind.TryGetInt32(out var insertKind)
+                    )
                     {
                         var targetProject = document.RootElement.TryGetProperty("project", out var projectElement)
                             ? projectElement.GetString()
@@ -3410,8 +4015,10 @@ internal sealed partial class EditorSurface : IDisposable
                      * to find. Recorded on the surface rather than raised as an event because the
                      * one caller is a diagnostic that has to be able to read it long afterwards.
                      */
-                    if (document.RootElement.TryGetProperty("text", out var errorText)
-                        && errorText.GetString() is { Length: > 0 } said)
+                    if (
+                        document.RootElement.TryGetProperty("text", out var errorText)
+                        && errorText.GetString() is { Length: > 0 } said
+                    )
                     {
                         // Logged in every configuration. A page that threw is worth a line in a
                         // Release log too, where there is no door to ask afterwards.
@@ -3424,12 +4031,17 @@ internal sealed partial class EditorSurface : IDisposable
                 case "hostAction":
                     // A quick fix or a menu item the host performs: `command` names it and
                     // `arguments` carry what it acts on, as strings (a null is a missing one).
-                    if (document.RootElement.TryGetProperty("command", out var hostCommand)
-                        && hostCommand.GetString() is { Length: > 0 } hostCommandName)
+                    if (
+                        document.RootElement.TryGetProperty("command", out var hostCommand)
+                        && hostCommand.GetString() is { Length: > 0 } hostCommandName
+                    )
                     {
                         var hostArguments = document.RootElement.TryGetProperty("arguments", out var argumentList)
                             && argumentList.ValueKind == JsonValueKind.Array
-                            ? argumentList.EnumerateArray().Select(one => one.ValueKind == JsonValueKind.String ? one.GetString() : null).ToArray()
+                            ? argumentList
+                                .EnumerateArray()
+                                .Select(one => one.ValueKind == JsonValueKind.String ? one.GetString() : null)
+                                .ToArray()
                             : [];
                         HostActionRequested?.Invoke(hostCommandName, hostArguments);
                     }
@@ -3437,8 +4049,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "removeComponent":
-                    if (document.RootElement.TryGetProperty("name", out var doomedName)
-                        && doomedName.GetString() is { Length: > 0 } removing)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var doomedName)
+                        && doomedName.GetString() is { Length: > 0 } removing
+                    )
                     {
                         var owningProject = document.RootElement.TryGetProperty("project", out var removeFrom)
                             ? removeFrom.GetString()
@@ -3452,8 +4066,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "exportComponent":
-                    if (document.RootElement.TryGetProperty("name", out var exportNameProp)
-                        && exportNameProp.GetString() is { Length: > 0 } exportingName)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var exportNameProp)
+                        && exportNameProp.GetString() is { Length: > 0 } exportingName
+                    )
                     {
                         var exportProject = document.RootElement.TryGetProperty("project", out var exportProjProp)
                             ? exportProjProp.GetString()
@@ -3464,8 +4080,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "referenceMap":
-                    if (document.RootElement.TryGetProperty("id", out var refMapIdProp)
-                        && refMapIdProp.TryGetInt32(out var refMapId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var refMapIdProp)
+                        && refMapIdProp.TryGetInt32(out var refMapId)
+                    )
                     {
                         var refMapProj = document.RootElement.TryGetProperty("project", out var refMapProjProp)
                             ? refMapProjProp.GetString()
@@ -3476,12 +4094,14 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "saveReferenceMap":
-                    if (document.RootElement.TryGetProperty("project", out var saveMapProjProp)
+                    if (
+                        document.RootElement.TryGetProperty("project", out var saveMapProjProp)
                         && saveMapProjProp.GetString() is { Length: > 0 } saveMapProj
                         && document.RootElement.TryGetProperty("ext", out var saveMapExtProp)
                         && saveMapExtProp.GetString() is { Length: > 0 } saveMapExt
                         && document.RootElement.TryGetProperty("content", out var saveMapContentProp)
-                        && saveMapContentProp.GetString() is { } saveMapContent)
+                        && saveMapContentProp.GetString() is { } saveMapContent
+                    )
                     {
                         SaveReferenceMapRequested?.Invoke(saveMapProj, saveMapExt, saveMapContent);
                     }
@@ -3489,8 +4109,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "dragProjectReferenceMap":
-                    if (document.RootElement.TryGetProperty("project", out var dragMapProjProp)
-                        && dragMapProjProp.GetString() is { Length: > 0 } dragMapProj)
+                    if (
+                        document.RootElement.TryGetProperty("project", out var dragMapProjProp)
+                        && dragMapProjProp.GetString() is { Length: > 0 } dragMapProj
+                    )
                     {
                         ProjectDragReferenceMapRequested?.Invoke(dragMapProj);
                     }
@@ -3498,12 +4120,17 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "copyComponentToProject":
-                    if (document.RootElement.TryGetProperty("name", out var copyCompProp)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var copyCompProp)
                         && copyCompProp.GetString() is { Length: > 0 } copyCompName
                         && document.RootElement.TryGetProperty("targetProject", out var copyTargetProp)
-                        && copyTargetProp.GetString() is { Length: > 0 } copyTargetProject)
+                        && copyTargetProp.GetString() is { Length: > 0 } copyTargetProject
+                    )
                     {
-                        var copySourceProject = document.RootElement.TryGetProperty("sourceProject", out var copySourceProp)
+                        var copySourceProject = document.RootElement.TryGetProperty(
+                            "sourceProject",
+                            out var copySourceProp
+                        )
                             ? copySourceProp.GetString()
                             : null;
                         ComponentCopyToProjectRequested?.Invoke(copyCompName, copySourceProject, copyTargetProject);
@@ -3512,8 +4139,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "dragExportComponent":
-                    if (document.RootElement.TryGetProperty("name", out var dragExportProp)
-                        && dragExportProp.GetString() is { Length: > 0 } dragExportName)
+                    if (
+                        document.RootElement.TryGetProperty("name", out var dragExportProp)
+                        && dragExportProp.GetString() is { Length: > 0 } dragExportName
+                    )
                     {
                         var dragProject = document.RootElement.TryGetProperty("project", out var dragProjProp)
                             ? dragProjProp.GetString()
@@ -3528,19 +4157,30 @@ internal sealed partial class EditorSurface : IDisposable
                             && dragMemberProp.ValueKind == JsonValueKind.String
                             ? dragMemberProp.GetString()
                             : null;
-                        ComponentDragExportRequested?.Invoke(dragExportName, dragProject, dragAsText, dragLine, dragMember);
+                        ComponentDragExportRequested?.Invoke(
+                            dragExportName,
+                            dragProject,
+                            dragAsText,
+                            dragLine,
+                            dragMember
+                        );
                     }
 
                     break;
 
                 case "completion":
-                    if (document.RootElement.TryGetProperty("id", out var completionId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var completionId)
                         && completionId.TryGetInt32(out var requestId)
                         && document.RootElement.TryGetProperty("offset", out var caretOffset)
                         && caretOffset.TryGetInt32(out var offset)
-                        && offset >= 0)
+                        && offset >= 0
+                    )
                     {
-                        var triggerCharacter = document.RootElement.TryGetProperty("triggerCharacter", out var triggerProp)
+                        var triggerCharacter = document.RootElement.TryGetProperty(
+                            "triggerCharacter",
+                            out var triggerProp
+                        )
                             && triggerProp.ValueKind == JsonValueKind.String
                             ? triggerProp.GetString()
                             : null;
@@ -3556,16 +4196,21 @@ internal sealed partial class EditorSurface : IDisposable
                 case "immediateCompletion":
                 case "immediateHover":
                 case "immediateSignatureHelp":
-                    if (document.RootElement.TryGetProperty("id", out var immediateId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var immediateId)
                         && immediateId.TryGetInt32(out var immediateRequestId)
                         && document.RootElement.TryGetProperty("text", out var immediateText)
                         && immediateText.GetString() is { } immediateLine
                         && document.RootElement.TryGetProperty("offset", out var immediateOffsetElement)
                         && immediateOffsetElement.TryGetInt32(out var immediateOffset)
                         && immediateOffset >= 0
-                        && immediateOffset <= immediateLine.Length)
+                        && immediateOffset <= immediateLine.Length
+                    )
                     {
-                        var immediateTrigger = document.RootElement.TryGetProperty("triggerCharacter", out var immediateTriggerProp)
+                        var immediateTrigger = document.RootElement.TryGetProperty(
+                            "triggerCharacter",
+                            out var immediateTriggerProp
+                        )
                             && immediateTriggerProp.ValueKind == JsonValueKind.String
                             ? immediateTriggerProp.GetString()
                             : null;
@@ -3574,22 +4219,25 @@ internal sealed partial class EditorSurface : IDisposable
                             {
                                 "immediateCompletion" => "completion",
                                 "immediateHover" => "hover",
-                                _ => "signatureHelp",
+                                _ => "signatureHelp"
                             },
                             immediateRequestId,
                             immediateLine,
                             immediateOffset,
-                            immediateTrigger);
+                            immediateTrigger
+                        );
                     }
 
                     break;
 
                 case "hover":
-                    if (document.RootElement.TryGetProperty("id", out var hoverId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var hoverId)
                         && hoverId.TryGetInt32(out var hoverRequestId)
                         && document.RootElement.TryGetProperty("offset", out var hoverOffsetElement)
                         && hoverOffsetElement.TryGetInt32(out var hoverOffset)
-                        && hoverOffset >= 0)
+                        && hoverOffset >= 0
+                    )
                     {
                         HoverRequested?.Invoke(hoverRequestId, hoverOffset);
                     }
@@ -3597,11 +4245,13 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "signatureHelp":
-                    if (document.RootElement.TryGetProperty("id", out var signatureId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var signatureId)
                         && signatureId.TryGetInt32(out var signatureRequestId)
                         && document.RootElement.TryGetProperty("offset", out var signatureOffsetElement)
                         && signatureOffsetElement.TryGetInt32(out var signatureOffset)
-                        && signatureOffset >= 0)
+                        && signatureOffset >= 0
+                    )
                     {
                         SignatureHelpRequested?.Invoke(signatureRequestId, signatureOffset);
                     }
@@ -3609,11 +4259,13 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "smartEnter":
-                    if (document.RootElement.TryGetProperty("id", out var smartEnterId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var smartEnterId)
                         && smartEnterId.TryGetInt32(out var smartEnterRequestId)
                         && document.RootElement.TryGetProperty("offset", out var smartEnterOffsetElement)
                         && smartEnterOffsetElement.TryGetInt32(out var smartEnterOffset)
-                        && smartEnterOffset >= 0)
+                        && smartEnterOffset >= 0
+                    )
                     {
                         SmartEnterRequested?.Invoke(smartEnterRequestId, smartEnterOffset);
                     }
@@ -3621,18 +4273,23 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "canonicalCase":
-                    if (document.RootElement.TryGetProperty("id", out var caseId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var caseId)
                         && caseId.TryGetInt32(out var caseRequestId)
                         && document.RootElement.TryGetProperty("start", out var caseStartElement)
                         && caseStartElement.TryGetInt32(out var caseStart)
                         && document.RootElement.TryGetProperty("end", out var caseEndElement)
                         && caseEndElement.TryGetInt32(out var caseEnd)
                         && caseStart >= 0
-                        && caseEnd >= caseStart)
+                        && caseEnd >= caseStart
+                    )
                     {
                         var single = document.RootElement.TryGetProperty("single", out var singleElement)
                             && singleElement.ValueKind == JsonValueKind.True;
-                        var completeHeader = document.RootElement.TryGetProperty("completeHeader", out var headerElement)
+                        var completeHeader = document.RootElement.TryGetProperty(
+                            "completeHeader",
+                            out var headerElement
+                        )
                             && headerElement.ValueKind == JsonValueKind.True;
 
                         // THE TEXT THE OFFSETS NAME, not whatever this shadow holds now. The
@@ -3645,11 +4302,16 @@ internal sealed partial class EditorSurface : IDisposable
                         // (xlide_vbide#25 and #27, lessons.md 83). The page is ordered to post
                         // the change first; this refuses the answer if it ever does not.
                         var shadowLength = ActiveDoc?.Text?.Length ?? -1;
-                        if (document.RootElement.TryGetProperty("fullLength", out var caseLengthElement)
+
+                        if (
+                            document.RootElement.TryGetProperty("fullLength", out var caseLengthElement)
                             && caseLengthElement.TryGetInt32(out var caseFullLength)
-                            && caseFullLength != shadowLength)
+                            && caseFullLength != shadowLength
+                        )
                         {
-                            Log.Info($"canonicalCase: refused, the page holds {caseFullLength} character(s) where this shadow holds {shadowLength}");
+                            Log.Info(
+                                $"canonicalCase: refused, the page holds {caseFullLength} character(s) where this shadow holds {shadowLength}"
+                            );
                             ShowCanonicalCase(caseRequestId, []);
                             break;
                         }
@@ -3660,8 +4322,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "analysisRules":
-                    if (document.RootElement.TryGetProperty("id", out var rulesId)
-                        && rulesId.TryGetInt32(out var rulesRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var rulesId)
+                        && rulesId.TryGetInt32(out var rulesRequestId)
+                    )
                     {
                         AnalysisRulesRequested?.Invoke(rulesRequestId);
                     }
@@ -3669,28 +4333,34 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "suppressFinding":
-                    if (document.RootElement.TryGetProperty("module", out var suppressModuleElement)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var suppressModuleElement)
                         && suppressModuleElement.GetString() is { Length: > 0 } suppressModule
                         && document.RootElement.TryGetProperty("line", out var suppressLineElement)
                         && suppressLineElement.TryGetInt32(out var suppressLine)
                         && suppressLine >= 1
                         && document.RootElement.TryGetProperty("code", out var suppressCodeElement)
-                        && suppressCodeElement.GetString() is { Length: > 0 } suppressCode)
+                        && suppressCodeElement.GetString() is { Length: > 0 } suppressCode
+                    )
                     {
-                        var suppressProject = document.RootElement.TryGetProperty("project", out var suppressProjectElement)
+                        var suppressProject = document.RootElement.TryGetProperty(
+                            "project",
+                            out var suppressProjectElement
+                        )
                             ? suppressProjectElement.GetString()
                             : null;
-                        SuppressFindingRequested?.Invoke(
-                            suppressModule, suppressProject, suppressLine, suppressCode);
+                        SuppressFindingRequested?.Invoke(suppressModule, suppressProject, suppressLine, suppressCode);
                     }
 
                     break;
 
                 case "setRuleSeverity":
-                    if (document.RootElement.TryGetProperty("code", out var ruleCodeElement)
+                    if (
+                        document.RootElement.TryGetProperty("code", out var ruleCodeElement)
                         && ruleCodeElement.GetString() is { Length: > 0 } ruleCode
                         && document.RootElement.TryGetProperty("severity", out var ruleSeverityElement)
-                        && ruleSeverityElement.GetString() is { Length: > 0 } ruleSeverity)
+                        && ruleSeverityElement.GetString() is { Length: > 0 } ruleSeverity
+                    )
                     {
                         RuleSeverityChangeRequested?.Invoke(ruleCode, ruleSeverity);
                     }
@@ -3698,14 +4368,16 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "codeAction":
-                    if (document.RootElement.TryGetProperty("id", out var fixId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var fixId)
                         && fixId.TryGetInt32(out var fixRequestId)
                         && document.RootElement.TryGetProperty("start", out var fixStartElement)
                         && fixStartElement.TryGetInt32(out var fixStart)
                         && document.RootElement.TryGetProperty("end", out var fixEndElement)
                         && fixEndElement.TryGetInt32(out var fixEnd)
                         && fixStart >= 0
-                        && fixEnd >= fixStart)
+                        && fixEnd >= fixStart
+                    )
                     {
                         var fixModule = document.RootElement.TryGetProperty("module", out var fixModuleElement)
                             && fixModuleElement.ValueKind == JsonValueKind.String
@@ -3721,18 +4393,25 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "refactorings":
-                    if (document.RootElement.TryGetProperty("id", out var refactoringsIdElement)
-                        && refactoringsIdElement.TryGetInt32(out var refactoringsRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var refactoringsIdElement)
+                        && refactoringsIdElement.TryGetInt32(out var refactoringsRequestId)
+                    )
                     {
                         // Checked here, at the boundary, before anything is relayed. A request the
                         // page built wrong is answered at once with no verdicts, which the page
                         // reads as nothing vouched for, rather than left to time out.
-                        if (document.RootElement.TryGetProperty("candidates", out var refactoringsCandidatesElement)
+                        if (
+                            document.RootElement.TryGetProperty("candidates", out var refactoringsCandidatesElement)
                             && Xlide.Vbe.Core.Engine.EngineRefactorCandidate.TryReadAll(
-                                refactoringsCandidatesElement, out var refactoringsCandidates))
+                                refactoringsCandidatesElement,
+                                out var refactoringsCandidates
+                            )
+                        )
                         {
                             RefactoringsRequested?.Invoke(refactoringsRequestId, refactoringsCandidates);
                         }
+
                         else
                         {
                             Log.Warn("refactorings: the page asked with candidates this boundary will not relay");
@@ -3743,8 +4422,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "undoRename":
-                    if (document.RootElement.TryGetProperty("id", out var undoId)
-                        && undoId.TryGetInt32(out var undoRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var undoId)
+                        && undoId.TryGetInt32(out var undoRequestId)
+                    )
                     {
                         RenameUndoRequested?.Invoke(undoRequestId);
                     }
@@ -3752,13 +4433,15 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "rename":
-                    if (document.RootElement.TryGetProperty("id", out var renameId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var renameId)
                         && renameId.TryGetInt32(out var renameRequestId)
                         && document.RootElement.TryGetProperty("offset", out var renameOffsetElement)
                         && renameOffsetElement.TryGetInt32(out var renameOffset)
                         && renameOffset >= 0
                         && document.RootElement.TryGetProperty("newName", out var newNameElement)
-                        && newNameElement.GetString() is { Length: > 0 } renameNewName)
+                        && newNameElement.GetString() is { Length: > 0 } renameNewName
+                    )
                     {
                         RenameRequested?.Invoke(renameRequestId, renameOffset, renameNewName);
                     }
@@ -3766,11 +4449,13 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "introduceParameter":
-                    if (document.RootElement.TryGetProperty("id", out var introduceId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var introduceId)
                         && introduceId.TryGetInt32(out var introduceRequestId)
                         && document.RootElement.TryGetProperty("offset", out var introduceOffsetElement)
                         && introduceOffsetElement.TryGetInt32(out var introduceOffset)
-                        && introduceOffset >= 0)
+                        && introduceOffset >= 0
+                    )
                     {
                         IntroduceParameterRequested?.Invoke(introduceRequestId, introduceOffset);
                     }
@@ -3778,13 +4463,15 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "moveToModule":
-                    if (document.RootElement.TryGetProperty("id", out var moveId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var moveId)
                         && moveId.TryGetInt32(out var moveRequestId)
                         && document.RootElement.TryGetProperty("offset", out var moveOffsetElement)
                         && moveOffsetElement.TryGetInt32(out var moveOffset)
                         && moveOffset >= 0
                         && document.RootElement.TryGetProperty("targetModule", out var moveTargetElement)
-                        && moveTargetElement.GetString() is { Length: > 0 } moveTarget)
+                        && moveTargetElement.GetString() is { Length: > 0 } moveTarget
+                    )
                     {
                         MoveToModuleRequested?.Invoke(moveRequestId, moveOffset, moveTarget);
                     }
@@ -3792,11 +4479,13 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "inlineVariable":
-                    if (document.RootElement.TryGetProperty("id", out var inlineId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var inlineId)
                         && inlineId.TryGetInt32(out var inlineRequestId)
                         && document.RootElement.TryGetProperty("offset", out var inlineOffsetElement)
                         && inlineOffsetElement.TryGetInt32(out var inlineOffset)
-                        && inlineOffset >= 0)
+                        && inlineOffset >= 0
+                    )
                     {
                         InlineVariableRequested?.Invoke(inlineRequestId, inlineOffset);
                     }
@@ -3804,7 +4493,8 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "extractVariable":
-                    if (document.RootElement.TryGetProperty("id", out var variableId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var variableId)
                         && variableId.TryGetInt32(out var variableRequestId)
                         && document.RootElement.TryGetProperty("startOffset", out var variableStartElement)
                         && variableStartElement.TryGetInt32(out var variableStart)
@@ -3813,7 +4503,8 @@ internal sealed partial class EditorSurface : IDisposable
                         && variableStart >= 0
                         && variableEnd > variableStart
                         && document.RootElement.TryGetProperty("newName", out var variableNameElement)
-                        && variableNameElement.GetString() is { Length: > 0 } variableName)
+                        && variableNameElement.GetString() is { Length: > 0 } variableName
+                    )
                     {
                         ExtractVariableRequested?.Invoke(variableRequestId, variableStart, variableEnd, variableName);
                     }
@@ -3821,10 +4512,12 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "encapsulateField":
-                    if (document.RootElement.TryGetProperty("id", out var encapsulateId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var encapsulateId)
                         && encapsulateId.TryGetInt32(out var encapsulateRequestId)
                         && document.RootElement.TryGetProperty("fieldName", out var encapsulateName)
-                        && encapsulateName.GetString() is { Length: > 0 } encapsulateField)
+                        && encapsulateName.GetString() is { Length: > 0 } encapsulateField
+                    )
                     {
                         EncapsulateFieldRequested?.Invoke(encapsulateRequestId, encapsulateField);
                     }
@@ -3832,10 +4525,15 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "implementInterface":
-                    if (document.RootElement.TryGetProperty("id", out var implementId)
-                        && implementId.TryGetInt32(out var implementRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var implementId)
+                        && implementId.TryGetInt32(out var implementRequestId)
+                    )
                     {
-                        var wantedInterface = document.RootElement.TryGetProperty("interfaceName", out var implementName)
+                        var wantedInterface = document.RootElement.TryGetProperty(
+                            "interfaceName",
+                            out var implementName
+                        )
                             ? implementName.GetString()
                             : null;
                         ImplementInterfaceRequested?.Invoke(implementRequestId, wantedInterface);
@@ -3844,7 +4542,8 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "extractMethod":
-                    if (document.RootElement.TryGetProperty("id", out var extractId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var extractId)
                         && extractId.TryGetInt32(out var extractRequestId)
                         && document.RootElement.TryGetProperty("startLine", out var extractStartElement)
                         && extractStartElement.TryGetInt32(out var extractStart)
@@ -3853,7 +4552,8 @@ internal sealed partial class EditorSurface : IDisposable
                         && extractStart >= 1
                         && extractEnd >= extractStart
                         && document.RootElement.TryGetProperty("newName", out var extractNameElement)
-                        && extractNameElement.GetString() is { Length: > 0 } extractName)
+                        && extractNameElement.GetString() is { Length: > 0 } extractName
+                    )
                     {
                         ExtractMethodRequested?.Invoke(extractRequestId, extractStart, extractEnd, extractName);
                     }
@@ -3861,12 +4561,14 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "renameModule":
-                    if (document.RootElement.TryGetProperty("id", out var modRenameId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var modRenameId)
                         && modRenameId.TryGetInt32(out var modRenameRequestId)
                         && document.RootElement.TryGetProperty("module", out var modRenameElement)
                         && modRenameElement.GetString() is { Length: > 0 } modRenameModule
                         && document.RootElement.TryGetProperty("newName", out var modNewNameElement)
-                        && modNewNameElement.GetString() is { Length: > 0 } modNewName)
+                        && modNewNameElement.GetString() is { Length: > 0 } modNewName
+                    )
                     {
                         var modProject = document.RootElement.TryGetProperty("project", out var modOwner)
                             ? modOwner.GetString()
@@ -3878,28 +4580,32 @@ internal sealed partial class EditorSurface : IDisposable
 
                 case "definition":
                 case "references":
-                    if (document.RootElement.TryGetProperty("id", out var navId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var navId)
                         && navId.TryGetInt32(out var navRequestId)
                         && document.RootElement.TryGetProperty("offset", out var navOffsetElement)
                         && navOffsetElement.TryGetInt32(out var navOffset)
-                        && navOffset >= 0)
+                        && navOffset >= 0
+                    )
                     {
                         // The declaration counts as a use unless the page says otherwise, which
                         // is what the editor's own "find all references" means by the word.
-                        var includeDeclaration =
-                            !document.RootElement.TryGetProperty("includeDeclaration", out var declElement)
+                        var includeDeclaration = !document.RootElement.TryGetProperty(
+                            "includeDeclaration",
+                            out var declElement
+                        )
                             || declElement.ValueKind != JsonValueKind.False;
 
                         // Named by the page when it knows which module it means: a lens in
                         // the other half of a split. Unnamed, the shown module is the one asked.
                         var navModule = document.RootElement.TryGetProperty("module", out var navModuleElement)
                             && navModuleElement.ValueKind == JsonValueKind.String
-                                ? navModuleElement.GetString()
-                                : null;
+                            ? navModuleElement.GetString()
+                            : null;
                         var navProject = document.RootElement.TryGetProperty("project", out var navProjectElement)
                             && navProjectElement.ValueKind == JsonValueKind.String
-                                ? navProjectElement.GetString()
-                                : null;
+                            ? navProjectElement.GetString()
+                            : null;
 
                         NavigationRequested?.Invoke(
                             navRequestId,
@@ -3907,36 +4613,41 @@ internal sealed partial class EditorSurface : IDisposable
                             type.GetString() == "references",
                             includeDeclaration,
                             string.IsNullOrEmpty(navModule) ? null : navModule,
-                            navProject);
+                            navProject
+                        );
                     }
 
                     break;
 
                 case "referenceCount":
-                    if (document.RootElement.TryGetProperty("id", out var countId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var countId)
                         && countId.TryGetInt32(out var countRequestId)
                         && document.RootElement.TryGetProperty("module", out var countModuleElement)
                         && countModuleElement.ValueKind == JsonValueKind.String
                         && countModuleElement.GetString() is { Length: > 0 } countModule
                         && document.RootElement.TryGetProperty("offset", out var countOffsetElement)
                         && countOffsetElement.TryGetInt32(out var countOffset)
-                        && countOffset >= 0)
+                        && countOffset >= 0
+                    )
                     {
                         var countProject = document.RootElement.TryGetProperty("project", out var countOwner)
                             && countOwner.ValueKind == JsonValueKind.String
-                                ? countOwner.GetString()
-                                : null;
+                            ? countOwner.GetString()
+                            : null;
                         ReferenceCountRequested?.Invoke(countRequestId, countModule, countProject, countOffset);
                     }
 
                     break;
 
                 case "loopSync":
-                    if (document.RootElement.TryGetProperty("id", out var loopId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var loopId)
                         && loopId.TryGetInt32(out var loopRequestId)
                         && document.RootElement.TryGetProperty("offset", out var loopOffsetElement)
                         && loopOffsetElement.TryGetInt32(out var loopOffset)
-                        && loopOffset >= 0)
+                        && loopOffset >= 0
+                    )
                     {
                         LoopSyncRequested?.Invoke(loopRequestId, loopOffset);
                     }
@@ -3944,8 +4655,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "changes":
-                    if (document.RootElement.TryGetProperty("id", out var changesId)
-                        && changesId.TryGetInt32(out var changesRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var changesId)
+                        && changesId.TryGetInt32(out var changesRequestId)
+                    )
                     {
                         // Everything but the id is the route's own arguments, so the pane and the
                         // xlide api ask the same question in the same words.
@@ -3955,8 +4668,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "api":
-                    if (document.RootElement.TryGetProperty("id", out var apiId)
-                        && apiId.TryGetInt32(out var apiRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var apiId)
+                        && apiId.TryGetInt32(out var apiRequestId)
+                    )
                     {
                         ApiRequested?.Invoke(apiRequestId, UnpackRouteArguments(document.RootElement));
                     }
@@ -3964,8 +4679,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "sync":
-                    if (document.RootElement.TryGetProperty("id", out var syncId)
-                        && syncId.TryGetInt32(out var syncRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var syncId)
+                        && syncId.TryGetInt32(out var syncRequestId)
+                    )
                     {
                         // Everything but the id is passed through as the service's own arguments,
                         // so the dialog and the xlide api hand it identical requests.
@@ -3979,8 +4696,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "scm":
-                    if (document.RootElement.TryGetProperty("id", out var scmId)
-                        && scmId.TryGetInt32(out var scmRequestId))
+                    if (
+                        document.RootElement.TryGetProperty("id", out var scmId)
+                        && scmId.TryGetInt32(out var scmRequestId)
+                    )
                     {
                         // The sync message's unpacking: every string field but the id and the
                         // body is the route's own argument, so the pane and the xlide api ask
@@ -3995,11 +4714,14 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "powerQuery":
-                    if (document.RootElement.TryGetProperty("id", out var pqId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var pqId)
                         && pqId.ValueKind == JsonValueKind.Number
-                        && pqId.TryGetInt32(out var pqRequestId))
+                        && pqId.TryGetInt32(out var pqRequestId)
+                    )
                     {
                         var pqArguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
                         foreach (var pqField in document.RootElement.EnumerateObject())
                         {
                             if (pqField.Name is "type" or "id" or "body")
@@ -4007,13 +4729,21 @@ internal sealed partial class EditorSurface : IDisposable
                                 continue;
                             }
 
-                            if (pqField.Value.ValueKind == JsonValueKind.String
+                            if (
+                                pqField.Value.ValueKind == JsonValueKind.String
                                 && pqField.Value.GetString() is { } argument
-                                && (argument.Length > 0 || string.Equals(pqField.Name, "description", StringComparison.OrdinalIgnoreCase)))
+                                && (argument.Length > 0
+                                    || string.Equals(pqField.Name, "description", StringComparison.OrdinalIgnoreCase))
+                            )
                             {
                                 pqArguments[pqField.Name] = argument;
                             }
-                            else if (pqField.Value.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+
+                            else if (
+                                pqField.Value.ValueKind is JsonValueKind.Number
+                                    or JsonValueKind.True
+                                    or JsonValueKind.False
+                            )
                             {
                                 pqArguments[pqField.Name] = pqField.Value.GetRawText();
                             }
@@ -4029,8 +4759,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "pqModalState":
-                    if (document.RootElement.TryGetProperty("open", out var pqModalOpenEl)
-                        && pqModalOpenEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    if (
+                        document.RootElement.TryGetProperty("open", out var pqModalOpenEl)
+                        && pqModalOpenEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    )
                     {
                         PowerQueryModalStateChanged?.Invoke(pqModalOpenEl.GetBoolean());
                     }
@@ -4038,8 +4770,10 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "pqDirtyState":
-                    if (document.RootElement.TryGetProperty("dirty", out var pqDirtyEl)
-                        && pqDirtyEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    if (
+                        document.RootElement.TryGetProperty("dirty", out var pqDirtyEl)
+                        && pqDirtyEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    )
                     {
                         PowerQueryDirtyStateChanged?.Invoke(pqDirtyEl.GetBoolean());
                     }
@@ -4047,10 +4781,12 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "outline":
-                    if (document.RootElement.TryGetProperty("id", out var outlineId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var outlineId)
                         && outlineId.TryGetInt32(out var outlineRequestId)
                         && document.RootElement.TryGetProperty("module", out var outlineModuleElement)
-                        && outlineModuleElement.GetString() is { Length: > 0 } outlineModule)
+                        && outlineModuleElement.GetString() is { Length: > 0 } outlineModule
+                    )
                     {
                         var outlineProject = document.RootElement.TryGetProperty("project", out var outlineOwner)
                             ? outlineOwner.GetString()
@@ -4061,44 +4797,58 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "codeObjects":
-                    if (document.RootElement.TryGetProperty("id", out var objectsId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var objectsId)
                         && objectsId.TryGetInt32(out var objectsRequestId)
                         && document.RootElement.TryGetProperty("module", out var objectsModuleElement)
-                        && objectsModuleElement.GetString() is { Length: > 0 } objectsModule)
+                        && objectsModuleElement.GetString() is { Length: > 0 } objectsModule
+                    )
                     {
                         CodeObjectsRequested?.Invoke(
                             objectsRequestId,
                             objectsModule,
-                            document.RootElement.TryGetProperty("project", out var objectsOwner) ? objectsOwner.GetString() : null,
-                            document.RootElement.TryGetProperty("text", out var objectsText) ? objectsText.GetString() : null);
+                            document.RootElement.TryGetProperty("project", out var objectsOwner)
+                                ? objectsOwner.GetString()
+                                : null,
+                            document.RootElement.TryGetProperty("text", out var objectsText)
+                                ? objectsText.GetString()
+                                : null
+                        );
                     }
 
                     break;
 
                 case "eventHandler":
-                    if (document.RootElement.TryGetProperty("module", out var handlerModuleElement)
+                    if (
+                        document.RootElement.TryGetProperty("module", out var handlerModuleElement)
                         && handlerModuleElement.GetString() is { Length: > 0 } handlerModule
                         && document.RootElement.TryGetProperty("object", out var handlerObjectElement)
                         && handlerObjectElement.GetString() is { Length: > 0 } handlerObject
                         && document.RootElement.TryGetProperty("event", out var handlerEventElement)
-                        && handlerEventElement.GetString() is { Length: > 0 } handlerEvent)
+                        && handlerEventElement.GetString() is { Length: > 0 } handlerEvent
+                    )
                     {
                         EventHandlerRequested?.Invoke(
                             handlerModule,
-                            document.RootElement.TryGetProperty("project", out var handlerOwner) ? handlerOwner.GetString() : null,
+                            document.RootElement.TryGetProperty("project", out var handlerOwner)
+                                ? handlerOwner.GetString()
+                                : null,
                             handlerObject,
-                            handlerEvent);
+                            handlerEvent
+                        );
                     }
 
                     break;
 
                 case "designerAutoSize":
-                    if (document.RootElement.TryGetProperty("id", out var fitId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var fitId)
                         && fitId.TryGetInt32(out var fitRequestId)
                         && document.RootElement.TryGetProperty("module", out var fitModuleElement)
                         && fitModuleElement.GetString() is { Length: > 0 } fitModule
                         && document.RootElement.TryGetProperty("control", out var fitControlElement)
-                        && fitControlElement.GetString() is { Length: > 0 } fitControl)
+                        && fitControlElement.GetString() is { Length: > 0 } fitControl
+                    )
                     {
                         var fitProject = document.RootElement.TryGetProperty("project", out var fitOwner)
                             ? fitOwner.GetString()
@@ -4109,10 +4859,12 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "semanticTokens":
-                    if (document.RootElement.TryGetProperty("id", out var colourId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var colourId)
                         && colourId.TryGetInt32(out var colourRequestId)
                         && document.RootElement.TryGetProperty("module", out var colourModuleElement)
-                        && colourModuleElement.GetString() is { Length: > 0 } colourModule)
+                        && colourModuleElement.GetString() is { Length: > 0 } colourModule
+                    )
                     {
                         var colourProject = document.RootElement.TryGetProperty("project", out var colourOwner)
                             ? colourOwner.GetString()
@@ -4124,10 +4876,12 @@ internal sealed partial class EditorSurface : IDisposable
 
                 case "search":
                 case "replaceAll":
-                    if (document.RootElement.TryGetProperty("id", out var searchId)
+                    if (
+                        document.RootElement.TryGetProperty("id", out var searchId)
                         && searchId.TryGetInt32(out var searchRequestId)
                         && document.RootElement.TryGetProperty("query", out var queryElement)
-                        && queryElement.GetString() is { Length: > 0 } query)
+                        && queryElement.GetString() is { Length: > 0 } query
+                    )
                     {
                         var matchCase = document.RootElement.TryGetProperty("matchCase", out var caseElement)
                             && caseElement.ValueKind is JsonValueKind.True;
@@ -4137,7 +4891,10 @@ internal sealed partial class EditorSurface : IDisposable
                             && patternElement.ValueKind is JsonValueKind.True;
                         var codeOnly = document.RootElement.TryGetProperty("codeOnly", out var codeOnlyElement)
                             && codeOnlyElement.ValueKind is JsonValueKind.True;
-                        var preserveCase = document.RootElement.TryGetProperty("preserveCase", out var preserveCaseElement)
+                        var preserveCase = document.RootElement.TryGetProperty(
+                            "preserveCase",
+                            out var preserveCaseElement
+                        )
                             && preserveCaseElement.ValueKind is JsonValueKind.True;
                         var scope = document.RootElement.TryGetProperty("scope", out var scopeElement)
                             ? scopeElement.GetString() ?? "module"
@@ -4145,14 +4902,36 @@ internal sealed partial class EditorSurface : IDisposable
 
                         if (type.GetString() == "search")
                         {
-                            SearchRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, codeOnly, scope);
+                            SearchRequested?.Invoke(
+                                searchRequestId,
+                                query,
+                                matchCase,
+                                wholeWord,
+                                asPattern,
+                                codeOnly,
+                                scope
+                            );
                         }
+
                         else
                         {
-                            var replacement = document.RootElement.TryGetProperty("replacement", out var replacementElement)
+                            var replacement = document.RootElement.TryGetProperty(
+                                "replacement",
+                                out var replacementElement
+                            )
                                 ? replacementElement.GetString() ?? string.Empty
                                 : string.Empty;
-                            ReplaceAllRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, codeOnly, preserveCase, scope, replacement);
+                            ReplaceAllRequested?.Invoke(
+                                searchRequestId,
+                                query,
+                                matchCase,
+                                wholeWord,
+                                asPattern,
+                                codeOnly,
+                                preserveCase,
+                                scope,
+                                replacement
+                            );
                         }
                     }
 
@@ -4160,8 +4939,10 @@ internal sealed partial class EditorSurface : IDisposable
 
                 case "trace":
                     // The page's own words, in the only log support can read.
-                    if (document.RootElement.TryGetProperty("text", out var trace)
-                        && trace.GetString() is { Length: > 0 } traced)
+                    if (
+                        document.RootElement.TryGetProperty("text", out var trace)
+                        && trace.GetString() is { Length: > 0 } traced
+                    )
                     {
                         Log.Info($"page: {traced}");
                     }
@@ -4169,12 +4950,14 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "editProperty":
-                    if (document.RootElement.TryGetProperty("component", out var owner)
+                    if (
+                        document.RootElement.TryGetProperty("component", out var owner)
                         && owner.GetString() is { Length: > 0 } ownerName
                         && document.RootElement.TryGetProperty("name", out var propertyName)
                         && propertyName.GetString() is { Length: > 0 } property
                         && document.RootElement.TryGetProperty("value", out var newValue)
-                        && newValue.GetString() is { } value)
+                        && newValue.GetString() is { } value
+                    )
                     {
                         PropertyEditRequested?.Invoke(ownerName, property, value);
                     }
@@ -4182,10 +4965,12 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
 
                 case "pickPicture":
-                    if (document.RootElement.TryGetProperty("component", out var pictureOwner)
+                    if (
+                        document.RootElement.TryGetProperty("component", out var pictureOwner)
                         && pictureOwner.GetString() is { Length: > 0 } pictureOwnerName
                         && document.RootElement.TryGetProperty("name", out var pictureProperty)
-                        && pictureProperty.GetString() is { Length: > 0 } pictureName)
+                        && pictureProperty.GetString() is { Length: > 0 } pictureName
+                    )
                     {
                         PicturePickRequested?.Invoke(pictureOwnerName, pictureName);
                     }
@@ -4193,6 +4978,7 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
             }
         }
+
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             Log.Warn("editor surface: a message from the page was not valid");
@@ -4212,8 +4998,10 @@ internal sealed partial class EditorSurface : IDisposable
                     editedModule,
                     document.RootElement.TryGetProperty("project", out var editedProject)
                         ? editedProject.GetString()
-                        : null),
-                out var addressed)
+                        : null
+                ),
+                out var addressed
+            )
                 ? addressed
                 : null)
             : ActiveDoc;
@@ -4236,18 +5024,25 @@ internal sealed partial class EditorSurface : IDisposable
             // and others shifted, in the shadow and in the engine's mirror (#105). The
             // page adopts the sync on arrival, which discards that typing on its side
             // too, so dropping the edit here keeps the two the same.
-            if (document.RootElement.TryGetProperty("seq", out var seqElement)
+            if (
+                document.RootElement.TryGetProperty("seq", out var seqElement)
                 && seqElement.TryGetInt32(out var editSeq)
-                && editSeq != editedDoc.Seq)
+                && editSeq != editedDoc.Seq
+            )
             {
-                Log.Warn($"surface: {editedDoc.Module}: an edit made against text {editSeq} arrived after text {editedDoc.Seq} was sent; dropped");
+                Log.Warn(
+                    $"surface: {editedDoc.Module}: an edit made against text {editSeq} arrived after text {editedDoc.Seq} was sent; dropped"
+                );
                 return;
             }
 
             EngineTextEdit[]? parsedEdits = null;
             string? updated = null;
-            if (document.RootElement.TryGetProperty("changes", out var changeSet)
-                && changeSet.ValueKind == JsonValueKind.Array)
+
+            if (
+                document.RootElement.TryGetProperty("changes", out var changeSet)
+                && changeSet.ValueKind == JsonValueKind.Array
+            )
             {
                 parsedEdits = ParseChanges(editedDoc.Text, changeSet);
                 updated = parsedEdits is null ? null : ApplyEdits(editedDoc.Text, parsedEdits);
@@ -4265,11 +5060,15 @@ internal sealed partial class EditorSurface : IDisposable
                 // it had just proved wrong, which every later edit, write and answer
                 // then built on until Excel was restarted (#105). The page's own text
                 // replaces it instead, and is what gets written and analysed.
-                if (document.RootElement.TryGetProperty("fullLength", out var lengthElement)
+                if (
+                    document.RootElement.TryGetProperty("fullLength", out var lengthElement)
                     && lengthElement.TryGetInt32(out var expectedLength)
-                    && updated.Length != expectedLength)
+                    && updated.Length != expectedLength
+                )
                 {
-                    Log.Error($"surface: reconstructed {updated.Length} character(s) where the page holds {expectedLength}");
+                    Log.Error(
+                        $"surface: reconstructed {updated.Length} character(s) where the page holds {expectedLength}"
+                    );
                     RequestPageText(editedDoc, "the rebuilt copy's length disagrees with the page's");
                     return;
                 }
@@ -4299,10 +5098,13 @@ internal sealed partial class EditorSurface : IDisposable
                 // to the cloud: a hitch of about a second per pause, and the
                 // completion asked for meanwhile waits behind it (#94). Only typing
                 // on one line waits; a paste, a format or a fix writes as before.
-                if (typedLine is { } heldLine && CommitsOnLineLeave?.Invoke(editedDoc.Module, editedDoc.Project) == true)
+                if (
+                    typedLine is { } heldLine && CommitsOnLineLeave?.Invoke(editedDoc.Module, editedDoc.Project) == true
+                )
                 {
                     _heldForLineLeave = (DocKey(editedDoc.Module, editedDoc.Project), heldLine);
                 }
+
                 else
                 {
                     _heldForLineLeave = null;
@@ -4322,9 +5124,11 @@ internal sealed partial class EditorSurface : IDisposable
                 // the last write: a deleted error must go, and it must go soon -
                 // where soon costs little, and on the line's own goodbye otherwise.
                 _changedSinceLiveAnalysis = true;
-                _overlay?.StartAnalyseTimer(updated.Length >= LargeModuleCharacters
-                    ? LiveAnalysisDelayLargeMilliseconds
-                    : LiveAnalysisDelayMilliseconds);
+                _overlay?.StartAnalyseTimer(
+                    updated.Length >= LargeModuleCharacters
+                        ? LiveAnalysisDelayLargeMilliseconds
+                        : LiveAnalysisDelayMilliseconds
+                );
 
                 // The engine mirrors this text and answers requests from its copy,
                 // so the change stream continues to it as the same edits the shadow
@@ -4335,6 +5139,7 @@ internal sealed partial class EditorSurface : IDisposable
                 {
                     LiveTextPushed?.Invoke(editedDoc.Module, editedDoc.Project, null, parsedEdits, updated.Length);
                 }
+
                 else
                 {
                     // The first edit sends the whole text: the engine applies ranges
@@ -4350,7 +5155,6 @@ internal sealed partial class EditorSurface : IDisposable
                 }
             }
         }
-
     }
 
     /// <summary>
@@ -4361,6 +5165,7 @@ internal sealed partial class EditorSurface : IDisposable
     private static EngineTextEdit[]? ParseChanges(string text, JsonElement changes)
     {
         var count = changes.GetArrayLength();
+
         if (count == 0)
         {
             return [];
@@ -4368,13 +5173,14 @@ internal sealed partial class EditorSurface : IDisposable
 
         // Almost every keystroke delivers a single change; compute its offsets in one forward scan
         // without allocating a full LineStarts int[] (which hits LOH on huge modules).
-        int[]? lineStarts = count > 1 ? TextPositions.LineStarts(text) : null;
+        var lineStarts = count > 1 ? TextPositions.LineStarts(text) : null;
         var edits = new EngineTextEdit[count];
         var index = 0;
 
         foreach (var change in changes.EnumerateArray())
         {
-            if (!change.TryGetProperty("startLine", out var startLineElement)
+            if (
+                !change.TryGetProperty("startLine", out var startLineElement)
                 || !startLineElement.TryGetInt32(out var startLine)
                 || !change.TryGetProperty("startColumn", out var startColumnElement)
                 || !startColumnElement.TryGetInt32(out var startColumn)
@@ -4383,7 +5189,8 @@ internal sealed partial class EditorSurface : IDisposable
                 || !change.TryGetProperty("endColumn", out var endColumnElement)
                 || !endColumnElement.TryGetInt32(out var endColumn)
                 || !change.TryGetProperty("text", out var replacement)
-                || replacement.GetString() is not { } inserted)
+                || replacement.GetString() is not { } inserted
+            )
             {
                 return null;
             }
@@ -4393,12 +5200,19 @@ internal sealed partial class EditorSurface : IDisposable
                 edits[index++] = new EngineTextEdit(
                     TextPositions.ToOffset(lineStarts, startLine, startColumn),
                     TextPositions.ToOffset(lineStarts, endLine, endColumn),
-                    inserted);
+                    inserted
+                );
             }
+
             else
             {
                 var (startOffset, endOffset) = TextPositions.ToRangeOffsets(
-                    text, startLine, startColumn, endLine, endColumn);
+                    text,
+                    startLine,
+                    startColumn,
+                    endLine,
+                    endColumn
+                );
                 edits[index++] = new EngineTextEdit(startOffset, endOffset, inserted);
             }
         }
@@ -4419,9 +5233,11 @@ internal sealed partial class EditorSurface : IDisposable
         }
 
         int? line = null;
+
         foreach (var change in changes.EnumerateArray())
         {
-            if (!change.TryGetProperty("startLine", out var startLineElement)
+            if (
+                !change.TryGetProperty("startLine", out var startLineElement)
                 || !startLineElement.TryGetInt32(out var startLine)
                 || !change.TryGetProperty("endLine", out var endLineElement)
                 || !endLineElement.TryGetInt32(out var endLine)
@@ -4430,7 +5246,8 @@ internal sealed partial class EditorSurface : IDisposable
                 || !change.TryGetProperty("text", out var replacement)
                 || replacement.GetString() is not { } inserted
                 || inserted.Contains('\n', StringComparison.Ordinal)
-                || inserted.Contains('\r', StringComparison.Ordinal))
+                || inserted.Contains('\r', StringComparison.Ordinal)
+            )
             {
                 return null;
             }
@@ -4446,8 +5263,8 @@ internal sealed partial class EditorSurface : IDisposable
     /// tests. It is pure string work with a real answer, which is exactly the kind of thing that
     /// should not be sitting in a file that needs a host to exercise it.
     /// </summary>
-    private static string? ApplyEdits(string text, EngineTextEdit[] edits) =>
-        Core.Editor.TextEdits.Apply(text, edits);
+    private static string? ApplyEdits(string text, EngineTextEdit[] edits) => Core.Editor.TextEdits.Apply(text, edits);
+
     /// <summary>
     /// The position chain in a menu message, or null when it is malformed. Positions are one-based
     /// because the editor's collections are.
@@ -4477,14 +5294,15 @@ internal sealed partial class EditorSurface : IDisposable
 
     private void OnNavigate(JsonElement message)
     {
-        if (!message.TryGetProperty("module", out var module)
-            || module.GetString() is not { Length: > 0 } component)
+        if (!message.TryGetProperty("module", out var module) || module.GetString() is not { Length: > 0 } component)
         {
             return;
         }
 
         var line = message.TryGetProperty("line", out var lineValue) && lineValue.TryGetInt32(out var l) ? l : 1;
-        var column = message.TryGetProperty("column", out var columnValue) && columnValue.TryGetInt32(out var c) ? c : 1;
+        var column = message.TryGetProperty("column", out var columnValue) && columnValue.TryGetInt32(out var c)
+            ? c
+            : 1;
         var project = message.TryGetProperty("project", out var projectValue) ? projectValue.GetString() : null;
 
         NavigateRequested?.Invoke(component, line, column, project);
@@ -4526,6 +5344,7 @@ internal sealed partial class EditorSurface : IDisposable
         // The split that decides where start-up work goes: fetch is the host serving bytes,
         // bundle-minus-fetch is the browser compiling them, and transfer 0 is the cache.
         var detail = string.Empty;
+
         if (timings.TryGetProperty("fetchMs", out var f) && f.TryGetInt32(out var fetchMs))
         {
             var transfer = timings.TryGetProperty("transferBytes", out var tr) && tr.TryGetInt32(out var bytes)
@@ -4557,6 +5376,7 @@ internal sealed partial class EditorSurface : IDisposable
 
             _browser?.PostMessage(json);
         }
+
         catch (Exception ex)
         {
             Log.Error("editor surface: a message could not be sent", ex);
@@ -4566,6 +5386,7 @@ internal sealed partial class EditorSurface : IDisposable
     private static Dictionary<string, string> UnpackRouteArguments(JsonElement root, bool excludeBody = false)
     {
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach (var field in root.EnumerateObject())
         {
             if (field.Name is "type" or "id" || (excludeBody && field.Name == "body"))
@@ -4573,8 +5394,7 @@ internal sealed partial class EditorSurface : IDisposable
                 continue;
             }
 
-            if (field.Value.ValueKind == JsonValueKind.String
-                && field.Value.GetString() is { Length: > 0 } argument)
+            if (field.Value.ValueKind == JsonValueKind.String && field.Value.GetString() is { Length: > 0 } argument)
             {
                 arguments[field.Name] = argument;
             }

@@ -10,14 +10,14 @@ public enum RegistryScope
 
     /// <summary>Machine-wide. Required when the host runs elevated, because an elevated process
     /// does not see HKCU class registrations.</summary>
-    LocalMachine,
+    LocalMachine
 }
 
 /// <summary>Office bitness, which selects both the add-in key and the COM registration layout.</summary>
 public enum HostBitness
 {
     X86,
-    X64,
+    X64
 }
 
 /// <summary>One registry value that must exist for the add-in to load.</summary>
@@ -65,14 +65,38 @@ public static class RegistrationPlan
         var entries = new List<RegistryEntry>();
         var classes = ClassesRoot(scope);
 
-        AddCoClass(entries, classes, ClassKeyPath(bitness, scope), ProductIdentity.AddInClsid,
-            ProductIdentity.AddInProgId, ProductIdentity.FriendlyName, shimPath);
+        AddCoClass(
+            entries,
+            classes,
+            ClassKeyPath(bitness, scope),
+            ProductIdentity.AddInClsid,
+            ProductIdentity.AddInProgId,
+            ProductIdentity.FriendlyName,
+            shimPath
+        );
 
         var addInsKey = AddInsKeyPath(bitness);
-        entries.Add(new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "Description", ProductIdentity.Description));
-        entries.Add(new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "FriendlyName", ProductIdentity.FriendlyName));
-        entries.Add(new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "LoadBehavior", LoadAtStartup.ToString(), IsDword: true));
-        entries.Add(new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "CommandLineSafe", "0", IsDword: true));
+        entries.Add(
+            new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "Description", ProductIdentity.Description)
+        );
+        entries.Add(
+            new RegistryEntry(
+                $@"{addInsKey}\{ProductIdentity.AddInProgId}",
+                "FriendlyName",
+                ProductIdentity.FriendlyName
+            )
+        );
+        entries.Add(
+            new RegistryEntry(
+                $@"{addInsKey}\{ProductIdentity.AddInProgId}",
+                "LoadBehavior",
+                LoadAtStartup.ToString(),
+                IsDword: true
+            )
+        );
+        entries.Add(
+            new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "CommandLineSafe", "0", IsDword: true)
+        );
 
         return entries;
     }
@@ -104,7 +128,7 @@ public static class RegistrationPlan
     {
         HostBitness.X64 => @"Software\Microsoft\VBA\VBE\6.0\Addins64",
         HostBitness.X86 => @"Software\Microsoft\VBA\VBE\6.0\Addins",
-        _ => throw new ArgumentOutOfRangeException(nameof(bitness)),
+        _ => throw new ArgumentOutOfRangeException(nameof(bitness))
     };
 
     /// <summary>
@@ -115,7 +139,7 @@ public static class RegistrationPlan
     {
         RegistryScope.CurrentUser => @"Software\Classes",
         RegistryScope.LocalMachine => @"Software\Classes",
-        _ => throw new ArgumentOutOfRangeException(nameof(scope)),
+        _ => throw new ArgumentOutOfRangeException(nameof(scope))
     };
 
     /// <summary>
@@ -135,7 +159,7 @@ public static class RegistrationPlan
     {
         HostBitness.X64 => $@"{ClassesRoot(scope)}\CLSID\{{{ProductIdentity.AddInClsid}}}",
         HostBitness.X86 => $@"{ClassesRoot(scope)}\WOW6432Node\CLSID\{{{ProductIdentity.AddInClsid}}}",
-        _ => throw new ArgumentOutOfRangeException(nameof(bitness)),
+        _ => throw new ArgumentOutOfRangeException(nameof(bitness))
     };
 
     private static void AddCoClass(
@@ -145,7 +169,8 @@ public static class RegistrationPlan
         string clsid,
         string progId,
         string friendlyName,
-        string serverPath)
+        string serverPath
+    )
     {
         entries.Add(new RegistryEntry(clsidKey, null, friendlyName));
         entries.Add(new RegistryEntry($@"{clsidKey}\InprocServer32", null, serverPath));

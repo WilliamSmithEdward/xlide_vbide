@@ -15,8 +15,7 @@ public static class GitCatFile
     /// from the result. Bytes, not text, because a size counts bytes and a decoded string cannot
     /// be walked by it.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> ParseBatch(
-        byte[] output, IReadOnlyList<string> requested)
+    public static IReadOnlyDictionary<string, string> ParseBatch(byte[] output, IReadOnlyList<string> requested)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(requested);
@@ -28,18 +27,24 @@ public static class GitCatFile
         while (at < output.Length && index < requested.Count)
         {
             var lineEnd = Array.IndexOf(output, (byte)'\n', at);
+
             if (lineEnd < 0)
             {
                 break;
             }
 
-            var header = Encoding.UTF8.GetString(output, at, lineEnd - at).TrimEnd('\r');
+            var header = Encoding.UTF8
+                .GetString(output, at, lineEnd - at)
+                .TrimEnd('\r');
             at = lineEnd + 1;
             var name = requested[index++];
 
             var parts = header.Split(' ');
-            if (parts.Length < 3 || !long.TryParse(
-                parts[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var declared))
+
+            if (
+                parts.Length < 3
+                || !long.TryParse(parts[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var declared)
+            )
             {
                 continue;
             }
@@ -48,8 +53,8 @@ public static class GitCatFile
             var size = (int)Math.Min(declared, output.Length - at);
             var start = at;
             var length = size;
-            var marked = length >= 3
-                && output[start] == 0xEF && output[start + 1] == 0xBB && output[start + 2] == 0xBF;
+            var marked = length >= 3 && output[start] == 0xEF && output[start + 1] == 0xBB && output[start + 2] == 0xBF;
+
             if (marked)
             {
                 start += 3;

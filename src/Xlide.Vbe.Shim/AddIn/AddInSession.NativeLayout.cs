@@ -45,13 +45,17 @@ internal sealed partial class AddInSession
             var observed = ObserveNativeLayout();
 
             NativeLayout? remembered = null;
+
             try
             {
                 remembered = NativeLayout.Parse(UserPreferences.ReadValue(UserStateStore.UiFile, NativeLayoutKey));
             }
+
             catch (Exception ex)
             {
-                Log.Info($"native layout: the record could not be read ({ex.GetType().Name}); starting from the editor");
+                Log.Info(
+                    $"native layout: the record could not be read ({ex.GetType().Name}); starting from the editor"
+                );
             }
 
             _nativeLayout = NativeLayout.Begin(remembered, observed, EarlierVersionRan());
@@ -66,11 +70,18 @@ internal sealed partial class AddInSession
             NativeToolbox.PutDown = NoteToolboxPutDown;
             UserPreferences.WriteValue(UserStateStore.UiFile, NativeLayoutKey, _nativeLayout.ToJson());
 
-            Log.Info("native layout: remembered windows ["
-                + string.Join(",", _nativeLayout.Windows) + "], toolbars ["
-                + string.Join(",", _nativeLayout.Toolbars) + "]"
-                + (remembered is null ? " (no record before)" : remembered.Restored ? "" : " (kept from a session that did not stop)"));
+            Log.Info(
+                "native layout: remembered windows ["
+                    + string.Join(",", _nativeLayout.Windows)
+                    + "], toolbars ["
+                    + string.Join(",", _nativeLayout.Toolbars)
+                    + "]"
+                    + (remembered is null
+                        ? " (no record before)"
+                        : remembered.Restored ? "" : " (kept from a session that did not stop)")
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error("native layout: the editor's arrangement could not be remembered", ex);
@@ -95,6 +106,7 @@ internal sealed partial class AddInSession
             UserPreferences.WriteValue(UserStateStore.UiFile, NativeLayoutKey, _nativeLayout.ToJson());
             Log.Info("native layout: the Toolbox was put down, and is remembered with the rest");
         }
+
         catch (Exception ex)
         {
             Log.Error("native layout: the Toolbox could not be added to the record", ex);
@@ -113,15 +125,20 @@ internal sealed partial class AddInSession
             using var process = Process.GetCurrentProcess();
             var began = process.StartTime.ToUniversalTime();
 
-            foreach (var document in new[] { UserStateStore.SettingsFile, UserStateStore.UiFile, UserStateStore.SyncFile })
+            foreach (var document in new[]
+            {
+                UserStateStore.SettingsFile, UserStateStore.UiFile, UserStateStore.SyncFile
+            })
             {
                 var path = UserPreferences.PathFor(document);
+
                 if (File.Exists(path) && File.GetLastWriteTimeUtc(path) < began)
                 {
                     return true;
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"native layout: could not tell whether an earlier version ran ({ex.GetType().Name})");
@@ -140,6 +157,7 @@ internal sealed partial class AddInSession
         using (var windows = _editor.GetObject("Windows"))
         {
             var count = windows?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var window = windows!.GetItem(i);
@@ -147,14 +165,23 @@ internal sealed partial class AddInSession
 
                 // The Object Browser (2) is left out on purpose: a remembered one came back
                 // blank at start-up, which is why it is put away in the first place.
-                if (window is null || type is not (WatchWindowType or LocalsWindowType or 5
-                    or NativeLayout.ProjectExplorer or NativeLayout.Properties or NativeLayout.Toolbox)
-                    || shown.Contains(type) || !window.GetBool("Visible"))
+                if (
+                    window is null
+                        || type is not (WatchWindowType
+                            or LocalsWindowType
+                            or 5
+                            or NativeLayout.ProjectExplorer
+                            or NativeLayout.Properties
+                            or NativeLayout.Toolbox)
+                        || shown.Contains(type)
+                        || !window.GetBool("Visible")
+                )
                 {
                     continue;
                 }
 
                 shown.Add(type);
+
                 if (IsDockedInMainWindow(window))
                 {
                     docked.Add(type);
@@ -168,11 +195,17 @@ internal sealed partial class AddInSession
             const int popup = 5;
 
             var count = bars?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var bar = bars!.GetItem(i);
-                if (bar is null || !bar.GetBool("Visible") || bar.GetInt32("Type") == menuBarType
-                    || bar.GetInt32("Position") == popup)
+
+                if (
+                    bar is null
+                        || !bar.GetBool("Visible")
+                        || bar.GetInt32("Type") == menuBarType
+                        || bar.GetInt32("Position") == popup
+                )
                 {
                     continue;
                 }
@@ -194,6 +227,7 @@ internal sealed partial class AddInSession
             using var frame = window.GetObject("LinkedWindowFrame");
             return frame is not null && frame.GetInt32("Type") == MainWindowType;
         }
+
         catch (Exception)
         {
             // A floating window has no frame to ask, and some hosts answer that with an error.
@@ -231,6 +265,7 @@ internal sealed partial class AddInSession
                 {
                     using var window = windows!.GetItem(i);
                     var type = window?.GetInt32("Type") ?? -1;
+
                     if (window is null || !layout.Windows.Contains(type) || !done.Add(type))
                     {
                         continue;
@@ -245,22 +280,29 @@ internal sealed partial class AddInSession
                             using var linked = mainWindow?.GetObject("LinkedWindows");
                             linked?.InvokeWithObject("Add", window);
                         }
+
                         catch (Exception ex)
                         {
-                            Log.Info($"native layout: window type {type} would not dock again ({ex.GetType().Name}); it stays floating");
+                            Log.Info(
+                                $"native layout: window type {type} would not dock again ({ex.GetType().Name}); it stays floating"
+                            );
                         }
                     }
 
                     window.SetBool("Visible", true);
                 }
+
                 catch (Exception ex)
                 {
                     Log.Info($"native layout: window {i} could not be shown again ({ex.GetType().Name}); continuing");
                 }
             }
 
-            Log.Info($"native layout: showed windows [{string.Join(",", done)}] of [{string.Join(",", layout.Windows)}]");
+            Log.Info(
+                $"native layout: showed windows [{string.Join(",", done)}] of [{string.Join(",", layout.Windows)}]"
+            );
         }
+
         catch (Exception ex)
         {
             restored = false;
@@ -270,6 +312,7 @@ internal sealed partial class AddInSession
         try
         {
             using var bars = _editor.GetObject("CommandBars");
+
             foreach (var name in layout.Toolbars)
             {
                 try
@@ -277,6 +320,7 @@ internal sealed partial class AddInSession
                     using var bar = bars?.GetItem(name);
                     bar?.SetBool("Visible", true);
                 }
+
                 catch (Exception ex)
                 {
                     // A bar that has gone since (a custom one, deleted) is not a failed restore.
@@ -286,6 +330,7 @@ internal sealed partial class AddInSession
 
             Log.Info($"native layout: showed toolbars [{string.Join(",", layout.Toolbars)}]");
         }
+
         catch (Exception ex)
         {
             restored = false;
@@ -294,9 +339,13 @@ internal sealed partial class AddInSession
 
         try
         {
-            UserPreferences.WriteValue(UserStateStore.UiFile, NativeLayoutKey,
-                (layout with { Restored = restored }).ToJson());
+            UserPreferences.WriteValue(
+                UserStateStore.UiFile,
+                NativeLayoutKey,
+                (layout with { Restored = restored }).ToJson()
+            );
         }
+
         catch (Exception ex)
         {
             Log.Error("native layout: the record could not be marked restored", ex);

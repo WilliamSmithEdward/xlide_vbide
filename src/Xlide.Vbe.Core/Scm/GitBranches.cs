@@ -33,9 +33,11 @@ public static class GitBranches
         ArgumentNullException.ThrowIfNull(output);
 
         var branches = new List<GitBranch>();
+
         foreach (var raw in output.Split('\n'))
         {
             var line = raw.TrimEnd('\r');
+
             if (line.Length == 0)
             {
                 continue;
@@ -50,15 +52,18 @@ public static class GitBranches
             if (refName.StartsWith(HeadsPrefix, StringComparison.Ordinal))
             {
                 var name = refName[HeadsPrefix.Length..];
+
                 if (name.Length > 0)
                 {
                     branches.Add(new GitBranch(name, current, upstream));
                 }
             }
+
             else if (refName.StartsWith(RemotesPrefix, StringComparison.Ordinal))
             {
                 var rest = refName[RemotesPrefix.Length..];
                 var slash = rest.IndexOf('/', StringComparison.Ordinal);
+
                 if (slash <= 0 || slash == rest.Length - 1)
                 {
                     continue;
@@ -66,6 +71,7 @@ public static class GitBranches
 
                 var remote = rest[..slash];
                 var name = rest[(slash + 1)..];
+
                 if (name != "HEAD")
                 {
                     branches.Add(new GitBranch(name, false, null, remote));
@@ -87,7 +93,11 @@ public static class GitBranches
         ArgumentNullException.ThrowIfNull(branches);
 
         var local = new HashSet<string>(
-            branches.Where(one => one.Remote is null).Select(one => one.Name), StringComparer.Ordinal);
+            branches
+                .Where(one => one.Remote is null)
+                .Select(one => one.Name),
+            StringComparer.Ordinal
+        );
         var choices = new List<GitBranch>(branches.Where(one => one.Remote is null));
         choices.AddRange(branches.Where(one => one.Remote is not null && !local.Contains(one.Name)));
         return choices;

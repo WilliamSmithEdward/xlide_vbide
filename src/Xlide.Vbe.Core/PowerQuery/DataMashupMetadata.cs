@@ -17,32 +17,29 @@ namespace Xlide.Vbe.Core.PowerQuery;
 public static class DataMashupMetadata
 {
     public const string MashupNamespace = "http://schemas.microsoft.com/DataMashup";
-
     private const int MaxCustomXmlChars = 16 * 1024 * 1024;
     private const int MaxBase64Chars = 12 * 1024 * 1024;
     private const int MaxMetadataXmlBytes = 4 * 1024 * 1024;
 
-    public sealed record QueryGroupInfo(
-        string Id,
-        string Name,
-        string Description,
-        string? ParentId,
-        int Order);
+    public sealed record QueryGroupInfo(string Id, string Name, string Description, string? ParentId, int Order);
 
     public sealed record QueryEntryInfo(
         string QueryName,
         string? GroupId,
         int? Order,
         bool IsParameterQuery,
-        string? ResultType);
+        string? ResultType
+    );
 
     public sealed record MashupSnapshot(
         IReadOnlyList<QueryGroupInfo> Groups,
-        IReadOnlyDictionary<string, QueryEntryInfo> Entries)
+        IReadOnlyDictionary<string, QueryEntryInfo> Entries
+    )
     {
         public static MashupSnapshot Empty { get; } = new(
             [],
-            new Dictionary<string, QueryEntryInfo>(StringComparer.OrdinalIgnoreCase));
+            new Dictionary<string, QueryEntryInfo>(StringComparer.OrdinalIgnoreCase)
+        );
     }
 
     /// <summary>
@@ -57,11 +54,13 @@ public static class DataMashupMetadata
         }
 
         string base64;
+
         try
         {
             var doc = LoadSafeXml(customXml, MaxCustomXmlChars);
             base64 = doc.Root?.Value?.Trim() ?? string.Empty;
         }
+
         catch
         {
             return MashupSnapshot.Empty;
@@ -73,10 +72,12 @@ public static class DataMashupMetadata
         }
 
         byte[] bytes;
+
         try
         {
             bytes = Convert.FromBase64String(base64);
         }
+
         catch
         {
             return MashupSnapshot.Empty;
@@ -97,6 +98,7 @@ public static class DataMashupMetadata
         }
 
         var version = BinaryPrimitives.ReadUInt32LittleEndian(payload[..4]);
+
         if (version != 0)
         {
             return MashupSnapshot.Empty;
@@ -104,6 +106,7 @@ public static class DataMashupMetadata
 
         var packageLength = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(4, 4));
         var offset = 8L + packageLength;
+
         if (offset + 4 > payload.Length)
         {
             return MashupSnapshot.Empty;
@@ -112,6 +115,7 @@ public static class DataMashupMetadata
         // Permissions section: uint32 PermissionsLength + bytes
         var permissionsLength = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice((int)offset, 4));
         offset += 4L + permissionsLength;
+
         if (offset + 4 > payload.Length)
         {
             return MashupSnapshot.Empty;
@@ -120,6 +124,7 @@ public static class DataMashupMetadata
         // Metadata section: uint32 MetadataLength + (uint32 MetaVersion + uint32 MetaXmlLength + UTF-8 XML + ...)
         var metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice((int)offset, 4));
         offset += 4L;
+
         if (metadataLength < 8 || offset + metadataLength > payload.Length)
         {
             return MashupSnapshot.Empty;
@@ -127,18 +132,21 @@ public static class DataMashupMetadata
 
         var metadataSlice = payload.Slice((int)offset, (int)metadataLength);
         var metaVersion = BinaryPrimitives.ReadUInt32LittleEndian(metadataSlice[..4]);
+
         if (metaVersion != 0)
         {
             return MashupSnapshot.Empty;
         }
 
         var metaXmlLength = BinaryPrimitives.ReadUInt32LittleEndian(metadataSlice.Slice(4, 4));
+
         if (metaXmlLength == 0 || metaXmlLength > MaxMetadataXmlBytes || 8L + metaXmlLength > metadataSlice.Length)
         {
             return MashupSnapshot.Empty;
         }
 
         var xmlBytes = metadataSlice.Slice(8, (int)metaXmlLength);
+
         // Strip optional UTF-8 BOM if present
         if (xmlBytes.Length >= 3 && xmlBytes[0] == 0xEF && xmlBytes[1] == 0xBB && xmlBytes[2] == 0xBF)
         {
@@ -146,10 +154,12 @@ public static class DataMashupMetadata
         }
 
         string xmlText;
+
         try
         {
             xmlText = Encoding.UTF8.GetString(xmlBytes);
         }
+
         catch
         {
             return MashupSnapshot.Empty;
@@ -169,10 +179,12 @@ public static class DataMashupMetadata
         }
 
         XDocument doc;
+
         try
         {
             doc = LoadSafeXml(metadataXml, MaxMetadataXmlBytes);
         }
+
         catch
         {
             return MashupSnapshot.Empty;
@@ -181,13 +193,26 @@ public static class DataMashupMetadata
         var groupsById = new Dictionary<string, QueryGroupInfo>(StringComparer.OrdinalIgnoreCase);
         var entries = new Dictionary<string, QueryEntryInfo>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var item in doc.Descendants().Where(e => e.Name.LocalName == "Item"))
+        foreach (var item in doc
+            .Descendants()
+            .Where(e => e.Name.LocalName == "Item"))
         {
-            var location = item.Elements().FirstOrDefault(e => e.Name.LocalName == "ItemLocation");
-            var itemType = location?.Elements().FirstOrDefault(e => e.Name.LocalName == "ItemType")?.Value ?? string.Empty;
-            var itemPath = location?.Elements().FirstOrDefault(e => e.Name.LocalName == "ItemPath")?.Value ?? string.Empty;
+            var location = item
+                .Elements()
+                .FirstOrDefault(e => e.Name.LocalName == "ItemLocation");
+            var itemType = location
+                ?.Elements()
+                .FirstOrDefault(e => e.Name.LocalName == "ItemType")?.Value
+                ?? string.Empty;
+            var itemPath = location
+                ?.Elements()
+                .FirstOrDefault(e => e.Name.LocalName == "ItemPath")?.Value
+                ?? string.Empty;
 
-            var stableEntries = item.Elements().FirstOrDefault(e => e.Name.LocalName == "StableEntries");
+            var stableEntries = item
+                .Elements()
+                .FirstOrDefault(e => e.Name.LocalName == "StableEntries");
+
             if (stableEntries is null)
             {
                 continue;
@@ -198,7 +223,9 @@ public static class DataMashupMetadata
             var isParameter = false;
             string? resultType = null;
 
-            foreach (var entry in stableEntries.Elements().Where(e => e.Name.LocalName == "Entry"))
+            foreach (var entry in stableEntries
+                .Elements()
+                .Where(e => e.Name.LocalName == "Entry"))
             {
                 var typeAttr = entry.Attribute("Type")?.Value ?? string.Empty;
                 var rawVal = entry.Attribute("Value")?.Value ?? string.Empty;
@@ -208,14 +235,17 @@ public static class DataMashupMetadata
                     var json = UnwrapStringEntry(rawVal);
                     ParseQueryGroupsJson(json, groupsById);
                 }
+
                 else if (string.Equals(typeAttr, "QueryGroupID", StringComparison.OrdinalIgnoreCase))
                 {
                     var decoded = UnwrapStringEntry(rawVal);
+
                     if (!string.IsNullOrWhiteSpace(decoded))
                     {
                         groupId = decoded;
                     }
                 }
+
                 else if (string.Equals(typeAttr, "Order", StringComparison.OrdinalIgnoreCase))
                 {
                     if (TryUnwrapIntEntry(rawVal, out var parsedOrder))
@@ -223,20 +253,24 @@ public static class DataMashupMetadata
                         order = parsedOrder;
                     }
                 }
+
                 else if (string.Equals(typeAttr, "IsParameterQuery", StringComparison.OrdinalIgnoreCase))
                 {
                     if (TryUnwrapIntEntry(rawVal, out var flag))
                     {
                         isParameter = flag != 0;
                     }
+
                     else if (string.Equals(UnwrapStringEntry(rawVal), "true", StringComparison.OrdinalIgnoreCase))
                     {
                         isParameter = true;
                     }
                 }
+
                 else if (string.Equals(typeAttr, "ResultType", StringComparison.OrdinalIgnoreCase))
                 {
                     var decoded = UnwrapStringEntry(rawVal);
+
                     if (!string.IsNullOrWhiteSpace(decoded))
                     {
                         resultType = decoded;
@@ -244,10 +278,13 @@ public static class DataMashupMetadata
                 }
             }
 
-            if (string.Equals(itemType, "Formula", StringComparison.OrdinalIgnoreCase)
-                && itemPath.StartsWith("Section1/", StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(itemType, "Formula", StringComparison.OrdinalIgnoreCase)
+                && itemPath.StartsWith("Section1/", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 var rawName = itemPath["Section1/".Length..];
+
                 // Step-level metadata uses unencoded '/' separators ("Section1/Sales/Step1"),
                 // whereas a query whose name contains '/' encodes it as "%2F" ("Section1/Sales%2FQ1").
                 if (rawName.Contains('/'))
@@ -256,10 +293,12 @@ public static class DataMashupMetadata
                 }
 
                 string queryName;
+
                 try
                 {
                     queryName = Uri.UnescapeDataString(rawName);
                 }
+
                 catch
                 {
                     queryName = rawName;
@@ -267,12 +306,7 @@ public static class DataMashupMetadata
 
                 if (!string.IsNullOrWhiteSpace(queryName))
                 {
-                    entries[queryName] = new QueryEntryInfo(
-                        queryName,
-                        groupId,
-                        order,
-                        isParameter,
-                        resultType);
+                    entries[queryName] = new QueryEntryInfo(queryName, groupId, order, isParameter, resultType);
                 }
             }
         }
@@ -295,7 +329,7 @@ public static class DataMashupMetadata
             XmlResolver = null,
             IgnoreComments = true,
             MaxCharactersInDocument = maxCharacters,
-            MaxCharactersFromEntities = 1024,
+            MaxCharactersFromEntities = 1024
         };
         using var stringReader = new StringReader(xml);
         using var reader = XmlReader.Create(stringReader, settings);
@@ -305,19 +339,23 @@ public static class DataMashupMetadata
     private static List<QueryGroupInfo> BreakGroupParentCycles(Dictionary<string, QueryGroupInfo> groupsById)
     {
         var result = new List<QueryGroupInfo>(groupsById.Count);
+
         foreach (var group in groupsById.Values)
         {
             var parentId = group.ParentId;
+
             if (!string.IsNullOrWhiteSpace(parentId))
             {
                 if (string.Equals(parentId, group.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     parentId = null;
                 }
+
                 else
                 {
                     var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { group.Id };
                     var cursor = parentId;
+
                     while (!string.IsNullOrWhiteSpace(cursor))
                     {
                         if (!visited.Add(cursor))
@@ -350,6 +388,7 @@ public static class DataMashupMetadata
     private static bool TryUnwrapIntEntry(string raw, out int value)
     {
         var span = raw.AsSpan();
+
         if (span.Length > 0 && (span[0] == 'l' || span[0] == 'd' || span[0] == 'r'))
         {
             span = span[1..];
@@ -360,10 +399,12 @@ public static class DataMashupMetadata
             return true;
         }
 
-        if (double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var dbl)
+        if (
+            double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var dbl)
             && double.IsFinite(dbl)
             && dbl >= int.MinValue
-            && dbl <= int.MaxValue)
+            && dbl <= int.MaxValue
+        )
         {
             value = (int)Math.Truncate(dbl);
             return true;
@@ -383,6 +424,7 @@ public static class DataMashupMetadata
         try
         {
             using var doc = JsonDocument.Parse(json);
+
             if (doc.RootElement.ValueKind != JsonValueKind.Array)
             {
                 return;
@@ -397,6 +439,7 @@ public static class DataMashupMetadata
 
                 var id = GetJsonString(elem, "id");
                 var name = GetJsonString(elem, "name");
+
                 if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
                 {
                     continue;
@@ -405,9 +448,12 @@ public static class DataMashupMetadata
                 var description = GetJsonString(elem, "description");
                 var parentId = GetJsonString(elem, "parentId");
                 var order = 0;
-                if (elem.TryGetProperty("order", out var orderEl)
+
+                if (
+                    elem.TryGetProperty("order", out var orderEl)
                     && orderEl.ValueKind == JsonValueKind.Number
-                    && orderEl.TryGetInt32(out var ord))
+                    && orderEl.TryGetInt32(out var ord)
+                )
                 {
                     order = ord;
                 }
@@ -417,9 +463,11 @@ public static class DataMashupMetadata
                     name,
                     description,
                     string.IsNullOrWhiteSpace(parentId) ? null : parentId,
-                    order);
+                    order
+                );
             }
         }
+
         catch
         {
             // Ignore malformed QueryGroups metadata; queries still load flat.

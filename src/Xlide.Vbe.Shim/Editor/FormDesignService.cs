@@ -1,5 +1,5 @@
-using Xlide.Vbe.Core.Forms;
 using System.Runtime.InteropServices;
+using Xlide.Vbe.Core.Forms;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
 
@@ -21,7 +21,11 @@ internal static partial class FormDesignService
 {
     /// <summary>The form's markup, or null with a reason when the component has no designer.</summary>
     public static string? MarkupOf(
-        DispatchObject component, string module, out string? reason, ControlDefaults? defaults = null)
+        DispatchObject component,
+        string module,
+        out string? reason,
+        ControlDefaults? defaults = null
+    )
     {
         var spec = SpecOf(component, module, out reason, defaults);
         return spec is null ? null : FormMarkup.Print(spec);
@@ -43,6 +47,7 @@ internal static partial class FormDesignService
             // its save-time temp, which is no baseline to read a form's design from.
             return project is null ? null : Engine.ProjectReader.FileNameOf(project);
         }
+
         catch
         {
             // A project with no file yet answers by throwing. That is a form with no saved
@@ -57,7 +62,11 @@ internal static partial class FormDesignService
     /// canvas cannot disagree about a form they were read from at different moments.
     /// </summary>
     public static FormSpec? SpecOf(
-        DispatchObject component, string module, out string? reason, ControlDefaults? defaults = null)
+        DispatchObject component,
+        string module,
+        out string? reason,
+        ControlDefaults? defaults = null
+    )
     {
         reason = null;
 
@@ -68,6 +77,7 @@ internal static partial class FormDesignService
         }
 
         using var designer = component.GetObject("Designer");
+
         if (designer is null)
         {
             reason = $"{module} has no designer";
@@ -88,9 +98,10 @@ internal static partial class FormDesignService
             var saved = defaults is null ? null : Core.Forms.SavedDesign.For(WorkbookOf(component));
 
             var baseline = FormBaselineOf(component, designer);
-            Walk(designer, null, string.Empty, rows, seen, 0,
-                new WalkContext(defaults, baseline, saved, module));
-            var controls = rows.Select(row => row.Spec).ToList();
+            Walk(designer, null, string.Empty, rows, seen, 0, new WalkContext(defaults, baseline, saved, module));
+            var controls = rows
+                .Select(row => row.Spec)
+                .ToList();
 
             // The form's own properties, from the component's Properties collection FIRST - the
             // native Properties window's slot, and the one the real surface paints; the designer
@@ -102,14 +113,27 @@ internal static partial class FormDesignService
             var formBack = baseline.BackColor;
             var formFore = baseline.ForeColor;
             var properties = new List<PropertySpec>();
+
             if (formBack is { } backColor && backColor != DefaultFormBackColor)
             {
-                properties.Add(new PropertySpec("BackColor", backColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
+                properties.Add(
+                    new PropertySpec(
+                        "BackColor",
+                        backColor.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        PropertyValueKind.Colour
+                    )
+                );
             }
 
             if (formFore is { } foreColor && foreColor != DefaultFormForeColor)
             {
-                properties.Add(new PropertySpec("ForeColor", foreColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
+                properties.Add(
+                    new PropertySpec(
+                        "ForeColor",
+                        foreColor.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        PropertyValueKind.Colour
+                    )
+                );
             }
 
             var spec = new FormSpec(
@@ -118,7 +142,8 @@ internal static partial class FormDesignService
                 PropertyNumber(component, "Width") ?? TryNumber(designer, "Width"),
                 PropertyNumber(component, "Height") ?? TryNumber(designer, "Height"),
                 properties,
-                controls);
+                controls
+            );
 
             lastWalkRows = rows;
             lastWalkFormBack = formBack;
@@ -129,9 +154,16 @@ internal static partial class FormDesignService
             lastWalkFingerprint = FingerprintOf(designer);
             return spec;
         }
+
         finally
         {
-            try { KeepDesignerDown(component); } catch { /* best-effort teardown */ }
+            try
+            {
+                KeepDesignerDown(component);
+            }
+
+            catch
+            { /* best-effort teardown */ }
         }
     }
 
@@ -141,13 +173,20 @@ internal static partial class FormDesignService
      * caller for the one that wants more would put the message's needs into the markup's
      * signature. Host-thread only, read immediately after the call, like the out reason.
      */
-    [ThreadStatic] internal static List<DesignRow>? lastWalkRows;
-    [ThreadStatic] internal static int? lastWalkFormBack;
-    [ThreadStatic] internal static int? lastWalkFormFore;
-    [ThreadStatic] internal static double? lastWalkFormInsideWidth;
-    [ThreadStatic] internal static double? lastWalkFormInsideHeight;
-    [ThreadStatic] internal static PictureFace? lastWalkFormPicture;
-    [ThreadStatic] internal static string? lastWalkFingerprint;
+    [ThreadStatic]
+    internal static List<DesignRow>? lastWalkRows;
+    [ThreadStatic]
+    internal static int? lastWalkFormBack;
+    [ThreadStatic]
+    internal static int? lastWalkFormFore;
+    [ThreadStatic]
+    internal static double? lastWalkFormInsideWidth;
+    [ThreadStatic]
+    internal static double? lastWalkFormInsideHeight;
+    [ThreadStatic]
+    internal static PictureFace? lastWalkFormPicture;
+    [ThreadStatic]
+    internal static string? lastWalkFingerprint;
 
     internal static void ClearLastWalk()
     {
@@ -170,8 +209,7 @@ internal static partial class FormDesignService
 
     /// <summary>An OLE colour as plain 0x00bbggrr, system indexes resolved through the live
     /// palette. The one place that asks "what colour IS this, on this machine, now".</summary>
-    internal static int ColorRefOf(int ole) =>
-        (ole & unchecked((int)0x80000000)) != 0 ? GetSysColor(ole & 0xFF) : ole;
+    internal static int ColorRefOf(int ole) => (ole & unchecked((int)0x80000000)) != 0 ? GetSysColor(ole & 0xFF) : ole;
 
     /// <summary>The same colour as 0x00rrggbb, which is the order everything outside GDI wants -
     /// GDI+'s background argument, and the RGB half of an ARGB.</summary>
@@ -215,6 +253,7 @@ internal static partial class FormDesignService
             AppendFingerprint(designer, key, 0);
             return key.ToString();
         }
+
         catch (Exception why)
         {
             Log.Verbose($"designer: a form would not fingerprint ({why.Message.Trim()})");
@@ -230,6 +269,7 @@ internal static partial class FormDesignService
         }
 
         using var controls = container.GetObject("Controls");
+
         if (controls is null)
         {
             return;
@@ -239,26 +279,36 @@ internal static partial class FormDesignService
         {
             using (control)
             {
-                key.Append(TryText(control, "Name")).Append(' ')
-                    .Append(TryNumber(control, "Left")).Append(',')
-                    .Append(TryNumber(control, "Top")).Append(' ')
-                    .Append(TryNumber(control, "Width")).Append('x')
-                    .Append(TryNumber(control, "Height")).Append(';');
+                key
+                    .Append(TryText(control, "Name"))
+                    .Append(' ')
+                    .Append(TryNumber(control, "Left"))
+                    .Append(',')
+                    .Append(TryNumber(control, "Top"))
+                    .Append(' ')
+                    .Append(TryNumber(control, "Width"))
+                    .Append('x')
+                    .Append(TryNumber(control, "Height"))
+                    .Append(';');
 
                 // A container's children are part of its form's shape. Pages are walked through
                 // their own collection, which is the only way to reach what sits on page two.
                 if (control.GetDispId("Pages") != DispId.Unknown)
                 {
                     using var pages = control.GetObject("Pages");
+
                     foreach (var page in pages is null ? [] : ItemsOf(pages))
                     {
                         using (page)
                         {
-                            key.Append(TryText(page, "Name")).Append(';');
+                            key
+                                .Append(TryText(page, "Name"))
+                                .Append(';');
                             AppendFingerprint(page, key, depth + 1);
                         }
                     }
                 }
+
                 else if (control.GetDispId("Controls") != DispId.Unknown)
                 {
                     AppendFingerprint(control, key, depth + 1);
@@ -303,6 +353,7 @@ internal static partial class FormDesignService
         try
         {
             using var designer = component.GetObject("Designer");
+
             if (designer is null)
             {
                 return null;
@@ -314,8 +365,15 @@ internal static partial class FormDesignService
             // Names and kinds only: the analyzer wants the members a form's code can reach, and
             // reading every control's whole property set to answer that would be a walk paid for
             // on every seed. TabStrip tabs are not UserForm members, so they are skipped too.
-            Walk(designer, null, string.Empty, rows, seen, 0,
-                new WalkContext(null, default, IdentityOnly: true, IncludeTabs: false));
+            Walk(
+                designer,
+                null,
+                string.Empty,
+                rows,
+                seen,
+                0,
+                new WalkContext(null, default, IdentityOnly: true, IncludeTabs: false)
+            );
 
             // Unconditionally: the walk touched the Designer, which materialises its window
             // whether or not any control was found, and an empty form's designer goes back down
@@ -324,14 +382,23 @@ internal static partial class FormDesignService
             // one stands restores it on open, per the note below.)
             KeepDesignerDown(component);
 
-            return [.. rows.Select(row => new Xlide.Vbe.Core.Engine.EngineImplicitMember(
-                row.Spec.Name,
-                IsToolboxType(row.Spec.Type) ? $"MSForms.{row.Spec.Type}" : row.Spec.Type))];
+            return
+            [
+                .. rows.Select(
+                    row => new Xlide.Vbe.Core.Engine.EngineImplicitMember(
+                        row.Spec.Name,
+                        IsToolboxType(row.Spec.Type) ? $"MSForms.{row.Spec.Type}" : row.Spec.Type
+                    )
+                )
+            ];
         }
+
         catch (Exception ex)
         {
-            Diagnostics.Log.Warn($"seed: {TryText(component, "Name")}'s designer would not answer, "
-                + $"so it vouches for no controls ({ex.Message.Trim()})");
+            Diagnostics.Log.Warn(
+                $"seed: {TryText(component, "Name")}'s designer would not answer, "
+                    + $"so it vouches for no controls ({ex.Message.Trim()})"
+            );
 
             // The walk may have stirred the window before it failed, and a workbook saved while
             // a designer stands restores it on open - so it goes back down on this path too.
@@ -339,6 +406,7 @@ internal static partial class FormDesignService
             {
                 KeepDesignerDown(component);
             }
+
             catch (Exception putting)
             {
                 Diagnostics.Log.Warn($"seed: and its designer could not be put back down ({putting.GetType().Name})");
@@ -381,8 +449,10 @@ internal static partial class FormDesignService
     {
         var putting = TryText(component, "Name") ?? "?";
 
-        if (StandingForRun is { Length: > 0 } standing
-            && string.Equals(putting, standing, StringComparison.OrdinalIgnoreCase))
+        if (
+            StandingForRun is { Length: > 0 } standing
+            && string.Equals(putting, standing, StringComparison.OrdinalIgnoreCase)
+        )
         {
             Log.Verbose($"designer: {putting} stays up, a run is aimed at it");
             return;
@@ -395,6 +465,7 @@ internal static partial class FormDesignService
         {
             Log.Verbose($"designer: putting {putting} down (holding {held} up)");
         }
+
         else
         {
             Log.Verbose($"designer: putting {putting} down");
@@ -403,11 +474,13 @@ internal static partial class FormDesignService
         try
         {
             using var window = component.CallObject("DesignerWindow");
+
             if (window is not null && window.GetBool("Visible"))
             {
                 window.SetBool("Visible", false);
             }
         }
+
         catch
         {
             // A designer without a window has nothing to put down.
@@ -418,6 +491,7 @@ internal static partial class FormDesignService
             // vbext_wt_Toolbox = 10 in the editor's window-type enumeration.
             using var vbe = component.GetObject("VBE");
             using var windows = vbe?.GetObject("Windows");
+
             if (windows is null)
             {
                 return;
@@ -435,16 +509,29 @@ internal static partial class FormDesignService
                 }
             }
         }
+
         catch
         {
             // A toolbox that will not answer is not one standing over the surface.
         }
     }
 
-    private static bool IsToolboxType(string type) => type is "Label" or "TextBox" or "ComboBox"
-        or "ListBox" or "CheckBox" or "OptionButton" or "ToggleButton" or "Frame"
-        or "CommandButton" or "TabStrip" or "MultiPage" or "Page" or "ScrollBar"
-        or "SpinButton" or "Image";
+    private static bool IsToolboxType(string type) =>
+        type is "Label"
+            or "TextBox"
+            or "ComboBox"
+            or "ListBox"
+            or "CheckBox"
+            or "OptionButton"
+            or "ToggleButton"
+            or "Frame"
+            or "CommandButton"
+            or "TabStrip"
+            or "MultiPage"
+            or "Page"
+            or "ScrollBar"
+            or "SpinButton"
+            or "Image";
 
     /// <summary>
     /// The walk knows each control's container because it is standing in it, so the narrow
@@ -484,7 +571,8 @@ internal static partial class FormDesignService
         /// purest kind: the dialect cannot speak a picture at all - it is binary in the form's
         /// .frx and MSForms does not remember where it came from - so it rides here or the
         /// canvas draws a box where the developer put an image.</summary>
-        PictureFace? Picture = null);
+        PictureFace? Picture = null
+    );
 
     /// <summary>
     /// A picture and its placement, as the canvas needs them. The two families of placement are
@@ -492,8 +580,7 @@ internal static partial class FormDesignService
     /// an Image, a Frame, a Page) has a size mode, an alignment and a tiling flag, and a CAPTION
     /// picture (a button, a Label, a check box) has a position relative to its caption.
     /// </summary>
-    internal sealed record PictureFace(
-        string DataUri, int? SizeMode, int? Alignment, bool? Tiling, int? Position);
+    internal sealed record PictureFace(string DataUri, int? SizeMode, int? Alignment, bool? Tiling, int? Position);
 
     /// <summary>
     /// What the walk needs beyond the controls themselves: the measured inventory it compares
@@ -508,11 +595,24 @@ internal static partial class FormDesignService
         Core.Forms.SavedDesign? Saved = null,
         string Module = "",
         bool IdentityOnly = false,
-        bool IncludeTabs = true);
+        bool IncludeTabs = true
+    );
 
     private static DesignRow IdentityRow(string type, string name, string? parentName) =>
-        new(new ControlSpec(type, name, null, null, null, null, null, parentName, []),
-            null, null, null, null, null, null, null, null, null, null, null);
+        new(
+            new ControlSpec(type, name, null, null, null, null, null, parentName, []),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+        );
 
     /// <summary>
     /// What a control INHERITS from the form, and therefore what its own values are compared
@@ -522,7 +622,13 @@ internal static partial class FormDesignService
     /// inherited value against a bare one prints a choice nobody made, on every control.
     /// </summary>
     private readonly record struct FormBaseline(
-        string? FontName, double? FontSize, bool? FontBold, bool? FontItalic, int? BackColor, int? ForeColor);
+        string? FontName,
+        double? FontSize,
+        bool? FontBold,
+        bool? FontItalic,
+        int? BackColor,
+        int? ForeColor
+    );
 
     private static FormBaseline FormBaselineOf(DispatchObject component, DispatchObject designer)
     {
@@ -530,9 +636,11 @@ internal static partial class FormDesignService
         double? size = null;
         bool? bold = null;
         bool? italic = null;
+
         try
         {
             using var font = designer.GetDispId("Font") != DispId.Unknown ? designer.GetObject("Font") : null;
+
             if (font is not null)
             {
                 name = TryText(font, "Name");
@@ -541,15 +649,20 @@ internal static partial class FormDesignService
                 italic = TryFlag(font, "Italic");
             }
         }
+
         catch
         {
             // A form whose font will not answer compares its controls against their own kinds.
         }
 
         return new FormBaseline(
-            name, size, bold, italic,
+            name,
+            size,
+            bold,
+            italic,
             PropertyInt(component, "BackColor") ?? TryInt(designer, "BackColor"),
-            PropertyInt(component, "ForeColor") ?? TryInt(designer, "ForeColor"));
+            PropertyInt(component, "ForeColor") ?? TryInt(designer, "ForeColor")
+        );
     }
 
     /// <summary>
@@ -559,8 +672,14 @@ internal static partial class FormDesignService
     /// `parentName` stays the immediate parent, which is what the dialect prints.
     /// </summary>
     private static void Walk(
-        DispatchObject container, string? parentName, string path, List<DesignRow> rows,
-        HashSet<string> seen, int depth, WalkContext context)
+        DispatchObject container,
+        string? parentName,
+        string path,
+        List<DesignRow> rows,
+        HashSet<string> seen,
+        int depth,
+        WalkContext context
+    )
     {
         if (depth > 8)
         {
@@ -568,6 +687,7 @@ internal static partial class FormDesignService
         }
 
         using var controls = container.GetObject("Controls");
+
         if (controls is null)
         {
             return;
@@ -578,6 +698,7 @@ internal static partial class FormDesignService
             using (control)
             {
                 var name = TryText(control, "Name");
+
                 if (name is null)
                 {
                     continue;
@@ -588,28 +709,43 @@ internal static partial class FormDesignService
                 if (seen.Add(name))
                 {
                     string type;
+
                     try
                     {
                         type = FriendlyType(control.TypeName() ?? "Control");
                     }
+
                     catch
                     {
                         type = "Control";
                     }
 
-                    rows.Add(context.IdentityOnly
-                        ? IdentityRow(type, name, parentName)
-                        : RowOf(control, new ControlSpec(
-                            type, name, TryText(control, "Caption"),
-                            TryNumber(control, "Left"), TryNumber(control, "Top"),
-                            TryNumber(control, "Width"), TryNumber(control, "Height"),
-                            parentName, ChangedProperties(control, type, where, context)), context));
+                    rows.Add(
+                        context.IdentityOnly
+                            ? IdentityRow(type, name, parentName)
+                            : RowOf(
+                                control,
+                                new ControlSpec(
+                                    type,
+                                    name,
+                                    TryText(control, "Caption"),
+                                    TryNumber(control, "Left"),
+                                    TryNumber(control, "Top"),
+                                    TryNumber(control, "Width"),
+                                    TryNumber(control, "Height"),
+                                    parentName,
+                                    ChangedProperties(control, type, where, context)
+                                ),
+                                context
+                            )
+                    );
                 }
 
                 if (control.GetDispId("Pages") != DispId.Unknown)
                 {
                     WalkPages(control, name, where, rows, seen, depth + 1, context);
                 }
+
                 else if (control.GetDispId("Tabs") != DispId.Unknown)
                 {
                     if (context.IncludeTabs)
@@ -619,6 +755,7 @@ internal static partial class FormDesignService
                         WalkTabs(control, name, rows, seen, context);
                     }
                 }
+
                 else if (control.GetDispId("Controls") != DispId.Unknown)
                 {
                     Walk(control, name, where, rows, seen, depth + 1, context);
@@ -665,7 +802,11 @@ internal static partial class FormDesignService
      * is why reading fifty properties of every control on every projection is not necessary.
      */
     private static List<PropertySpec> ChangedProperties(
-        DispatchObject control, string kind, string path, WalkContext context)
+        DispatchObject control,
+        string kind,
+        string path,
+        WalkContext context
+    )
     {
         // A walk with no inventory is one that wants identity alone - the analyzer's member seed,
         // and the apply's own read of what is currently on the form.
@@ -701,13 +842,23 @@ internal static partial class FormDesignService
     /// rides its own face. The packed fields name many properties with one bit and cannot say
     /// which, so their members keep the comparison they have.
     /// </summary>
-    private static readonly HashSet<string> NotFromTheSavedMask = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "BackColor", "ForeColor", "Picture", "MouseIcon",
-        "VariousPropertyBits", "BooleanProperties",
-        "FontName", "FontHeight", "FontWeight", "FontEffects", "FontCharSet",
-        "FontPitchAndFamily", "ParagraphAlign",
-    };
+    private static readonly HashSet<string> NotFromTheSavedMask =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+        "BackColor",
+        "ForeColor",
+        "Picture",
+        "MouseIcon",
+        "VariousPropertyBits",
+        "BooleanProperties",
+        "FontName",
+        "FontHeight",
+        "FontWeight",
+        "FontEffects",
+        "FontCharSet",
+        "FontPitchAndFamily",
+        "ParagraphAlign"
+    ];
 
     /// <summary>
     /// One property the saved file says is not the format's default, printed only if it also
@@ -715,8 +866,7 @@ internal static partial class FormDesignService
     /// walk takes another way, a property the vocabulary does not offer or cannot write, one
     /// with no measured default to compare against, and one whose live value equals it.
     /// </summary>
-    private static PropertySpec? SavedNarrowing(
-        DispatchObject control, ControlDefaults.Vocabulary kind, string name)
+    private static PropertySpec? SavedNarrowing(DispatchObject control, ControlDefaults.Vocabulary kind, string name)
     {
         if (NotFromTheSavedMask.Contains(name))
         {
@@ -727,13 +877,16 @@ internal static partial class FormDesignService
         // members and anything object-valued, so a name it does not carry is a name the document
         // has no business printing.
         var known = kind.Properties.FirstOrDefault(
-            one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase));
+            one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase)
+        );
+
         if (known is not { Settable: true, Default: { } born })
         {
             return null;
         }
 
         var (variant, display) = ReadQuietly(control, name);
+
         if (display is null || !ControlDefaults.Printable(variant) || display == born)
         {
             return null;
@@ -745,7 +898,9 @@ internal static partial class FormDesignService
     /// <summary>A property read that answers rather than throwing, because a control that will
     /// not discuss one of its own members is an answer this walk already knows how to take.</summary>
     private static (System.Runtime.InteropServices.VarEnum Variant, string? Display) ReadQuietly(
-        DispatchObject control, string name)
+        DispatchObject control,
+        string name
+    )
     {
         try
         {
@@ -753,6 +908,7 @@ internal static partial class FormDesignService
                 ? read
                 : (System.Runtime.InteropServices.VarEnum.VT_EMPTY, null);
         }
+
         catch
         {
             return (System.Runtime.InteropServices.VarEnum.VT_EMPTY, null);
@@ -762,11 +918,16 @@ internal static partial class FormDesignService
     /// <summary>How the dialect spells this value: a colour in hex, a flag as True/False, a
     /// number bare, everything else quoted.</summary>
     private static PropertyValueKind KindOfValue(
-        ControlDefaults.Known known, System.Runtime.InteropServices.VarEnum variant) =>
-        known.Colour ? PropertyValueKind.Colour
-        : variant == System.Runtime.InteropServices.VarEnum.VT_BOOL ? PropertyValueKind.Flag
-        : variant == System.Runtime.InteropServices.VarEnum.VT_BSTR ? PropertyValueKind.Text
-        : PropertyValueKind.Number;
+        ControlDefaults.Known known,
+        System.Runtime.InteropServices.VarEnum variant
+    ) =>
+        known.Colour
+            ? PropertyValueKind.Colour
+            : variant == System.Runtime.InteropServices.VarEnum.VT_BOOL
+                ? PropertyValueKind.Flag
+                : variant == System.Runtime.InteropServices.VarEnum.VT_BSTR
+                    ? PropertyValueKind.Text
+                    : PropertyValueKind.Number;
 
     /// <summary>
     /// The two colours, against BOTH baselines - and it takes both, measured 2026-08-16. A Label
@@ -780,7 +941,10 @@ internal static partial class FormDesignService
     /// is the dialect's own rule for a property nobody changed.
     /// </summary>
     private static List<PropertySpec> ColourDifferences(
-        DispatchObject control, ControlDefaults.Vocabulary kind, FormBaseline form)
+        DispatchObject control,
+        ControlDefaults.Vocabulary kind,
+        FormBaseline form
+    )
     {
         var lines = new List<PropertySpec>();
 
@@ -791,13 +955,20 @@ internal static partial class FormDesignService
                 return;
             }
 
-            var bare = kind.Properties
-                .FirstOrDefault(one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase))?
-                .Default;
-            if (bare is not null
-                && int.TryParse(bare, System.Globalization.NumberStyles.Integer,
-                    System.Globalization.CultureInfo.InvariantCulture, out var born)
-                && born == value)
+            var bare = kind.Properties.FirstOrDefault(
+                one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase)
+            )?.Default;
+
+            if (
+                bare is not null
+                    && int.TryParse(
+                        bare,
+                        System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var born
+                    )
+                    && born == value
+            )
             {
                 return;
             }
@@ -810,8 +981,7 @@ internal static partial class FormDesignService
         return lines;
     }
 
-    private static string Text(int value) =>
-        value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The display truths, read tolerantly like everything else: a control without a
     /// Font is a row with null fonts, never a failure.</summary>
@@ -821,9 +991,11 @@ internal static partial class FormDesignService
         double? fontSize = null;
         bool? fontBold = null;
         bool? fontItalic = null;
+
         try
         {
             using var font = control.GetDispId("Font") != DispId.Unknown ? control.GetObject("Font") : null;
+
             if (font is not null)
             {
                 fontName = TryText(font, "Name");
@@ -832,6 +1004,7 @@ internal static partial class FormDesignService
                 fontItalic = TryFlag(font, "Italic");
             }
         }
+
         catch
         {
             // A control whose font will not answer renders in the form's own.
@@ -840,22 +1013,26 @@ internal static partial class FormDesignService
         // A TabStrip's tabs are NOT controls - unlike a MultiPage's pages - so the canvas
         // cannot learn them from child rows. Their captions ride the row instead.
         List<string>? tabs = null;
+
         if (spec.Type == "TabStrip")
         {
             try
             {
                 using var strip = control.GetDispId("Tabs") != DispId.Unknown ? control.GetObject("Tabs") : null;
                 var count = strip?.GetInt32("Count") ?? 0;
+
                 for (var index = 0; index < count; index++)
                 {
                     using var tab = strip!.GetItem(index);
                     var caption = tab is null ? null : TryText(tab, "Caption");
+
                     if (caption is not null)
                     {
                         (tabs ??= []).Add(caption);
                     }
                 }
             }
+
             catch
             {
                 // A strip whose tabs will not answer renders as the bare box it was.
@@ -866,13 +1043,17 @@ internal static partial class FormDesignService
             spec,
             TryNumber(control, "InsideWidth"),
             TryNumber(control, "InsideHeight"),
-            fontName, fontSize, fontBold, fontItalic,
+            fontName,
+            fontSize,
+            fontBold,
+            fontItalic,
             TryInt(control, "BackColor"),
             TryInt(control, "ForeColor"),
             tabs,
             TryInt(control, "TabIndex"),
             TryFlag(control, "TabStop"),
-            CanCarryPicture(spec.Type) ? PictureFaceOf(control) : null);
+            CanCarryPicture(spec.Type) ? PictureFaceOf(control) : null
+        );
     }
 
     /// <summary>
@@ -885,11 +1066,18 @@ internal static partial class FormDesignService
     /// FILE. Both panels, both write paths and the api all ask here, so there is one answer.</summary>
     internal static bool IsPictureSlot(string property) =>
         string.Equals(property, "Picture", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(property, "MouseIcon", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(property, "MouseIcon", StringComparison.OrdinalIgnoreCase);
 
-    private static bool CanCarryPicture(string type) => type is not (
-        "TextBox" or "ComboBox" or "ListBox" or "ScrollBar" or "SpinButton"
-        or "MultiPage" or "TabStrip" or "Tab" or "RefEdit");
+    private static bool CanCarryPicture(string type) =>
+        type is not ( "TextBox"
+            or "ComboBox"
+            or "ListBox"
+            or "ScrollBar"
+            or "SpinButton"
+            or "MultiPage"
+            or "TabStrip"
+            or "Tab"
+            or "RefEdit");
 
     /// <summary>
     /// The picture a control is wearing, or null - which is the answer for most controls, and
@@ -901,6 +1089,7 @@ internal static partial class FormDesignService
         try
         {
             using var picture = PictureBytes.PictureOn(control, "Picture");
+
             if (picture is null || PictureBytes.DataUriOf(picture) is not { } uri)
             {
                 return null;
@@ -911,8 +1100,10 @@ internal static partial class FormDesignService
                 TryInt(control, "PictureSizeMode"),
                 TryInt(control, "PictureAlignment"),
                 TryFlag(control, "PictureTiling"),
-                TryInt(control, "PicturePosition"));
+                TryInt(control, "PicturePosition")
+            );
         }
+
         catch
         {
             // A control whose picture will not answer draws the bounds it drew before.
@@ -931,10 +1122,15 @@ internal static partial class FormDesignService
     /// caption, nothing else to say.
     /// </summary>
     private static void WalkTabs(
-        DispatchObject strip, string stripName, List<DesignRow> rows, HashSet<string> seen,
-        WalkContext context)
+        DispatchObject strip,
+        string stripName,
+        List<DesignRow> rows,
+        HashSet<string> seen,
+        WalkContext context
+    )
     {
         using var tabs = strip.GetDispId("Tabs") != DispId.Unknown ? strip.GetObject("Tabs") : null;
+
         if (tabs is null || TryInt(tabs, "Count") is not { } count)
         {
             // A strip whose tabs will not answer keeps the bare line it had.
@@ -945,22 +1141,42 @@ internal static partial class FormDesignService
         {
             using var tab = tabs.GetItem(index);
             var name = tab is null ? null : TryText(tab, "Name");
+
             if (tab is null || name is null || !seen.Add($"{stripName}\0{name}"))
             {
                 continue;
             }
 
-            rows.Add(context.IdentityOnly
-                ? IdentityRow("Tab", name, stripName)
-                : new DesignRow(
-                    new ControlSpec("Tab", name, TryText(tab, "Caption"), null, null, null, null, stripName, []),
-                    null, null, null, null, null, null, null, null, null, null, null));
+            rows.Add(
+                context.IdentityOnly
+                    ? IdentityRow("Tab", name, stripName)
+                    : new DesignRow(
+                        new ControlSpec("Tab", name, TryText(tab, "Caption"), null, null, null, null, stripName, []),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null
+                    )
+            );
         }
     }
 
     private static void WalkPages(
-        DispatchObject multiPage, string multiPageName, string path, List<DesignRow> rows,
-        HashSet<string> seen, int depth, WalkContext context)
+        DispatchObject multiPage,
+        string multiPageName,
+        string path,
+        List<DesignRow> rows,
+        HashSet<string> seen,
+        int depth,
+        WalkContext context
+    )
     {
         if (depth > 8)
         {
@@ -968,6 +1184,7 @@ internal static partial class FormDesignService
         }
 
         using var pages = multiPage.GetObject("Pages");
+
         if (pages is null)
         {
             return;
@@ -978,6 +1195,7 @@ internal static partial class FormDesignService
             using (page)
             {
                 var name = TryText(page, "Name");
+
                 if (name is null)
                 {
                     continue;
@@ -987,12 +1205,25 @@ internal static partial class FormDesignService
 
                 if (seen.Add($"{multiPageName}\0{name}"))
                 {
-                    rows.Add(context.IdentityOnly
-                        ? IdentityRow("Page", name, multiPageName)
-                        : RowOf(page, new ControlSpec(
-                            "Page", name, TryText(page, "Caption"),
-                            null, null, null, null, multiPageName,
-                            ChangedProperties(page, "Page", where, context)), context));
+                    rows.Add(
+                        context.IdentityOnly
+                            ? IdentityRow("Page", name, multiPageName)
+                            : RowOf(
+                                page,
+                                new ControlSpec(
+                                    "Page",
+                                    name,
+                                    TryText(page, "Caption"),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    multiPageName,
+                                    ChangedProperties(page, "Page", where, context)
+                                ),
+                                context
+                            )
+                    );
                 }
 
                 Walk(page, name, where, rows, seen, depth + 1, context);
@@ -1006,6 +1237,7 @@ internal static partial class FormDesignService
         {
             return target.TryGetBool(name, out var value) ? value : null;
         }
+
         catch
         {
             return null;
@@ -1025,14 +1257,17 @@ internal static partial class FormDesignService
         }
 
         var basis = 0;
+
         try
         {
             using var probe = collection.GetItem(0);
+
             if (probe is null)
             {
                 basis = 1;
             }
         }
+
         catch
         {
             basis = 1;
@@ -1041,10 +1276,12 @@ internal static partial class FormDesignService
         for (var i = 0; i < count; i++)
         {
             DispatchObject? item = null;
+
             try
             {
                 item = collection.GetItem(i + basis);
             }
+
             catch
             {
                 // One unreadable item does not end the walk.
@@ -1063,6 +1300,7 @@ internal static partial class FormDesignService
         {
             return target.TryGetString(name, out var value) ? value : null;
         }
+
         catch
         {
             return null;
@@ -1075,6 +1313,7 @@ internal static partial class FormDesignService
         {
             return target.TryGetDouble(name, out var value) ? value : null;
         }
+
         catch
         {
             return null;
@@ -1087,6 +1326,7 @@ internal static partial class FormDesignService
         {
             return target.TryGetInt32(name, out var value) ? value : null;
         }
+
         catch
         {
             return null;
@@ -1101,6 +1341,7 @@ internal static partial class FormDesignService
             using var row = properties?.CallObject("Item", name);
             return row is null ? null : TryNumber(row, "Value");
         }
+
         catch
         {
             return null;
@@ -1115,6 +1356,7 @@ internal static partial class FormDesignService
             using var row = properties?.CallObject("Item", name);
             return row is null ? null : TryText(row, "Value");
         }
+
         catch
         {
             return null;
@@ -1129,6 +1371,7 @@ internal static partial class FormDesignService
             using var row = properties?.CallObject("Item", name);
             return row is null ? null : TryInt(row, "Value");
         }
+
         catch
         {
             return null;
@@ -1143,6 +1386,7 @@ internal static partial class FormDesignService
         {
             return FriendlyType(control.TypeName() ?? "Control");
         }
+
         catch
         {
             return "Control";
@@ -1156,9 +1400,8 @@ internal static partial class FormDesignService
     /// </summary>
     internal static string DefaultEventFor(string type) => type switch
     {
-        "TextBox" or "ComboBox" or "ListBox" or "ScrollBar" or "SpinButton"
-            or "MultiPage" or "TabStrip" => "Change",
-        _ => "Click",
+        "TextBox" or "ComboBox" or "ListBox" or "ScrollBar" or "SpinButton" or "MultiPage" or "TabStrip" => "Change",
+        _ => "Click"
     };
 
     /// <summary>The toolbox name for an extender's internal interface, unknown names untouched.
@@ -1181,7 +1424,7 @@ internal static partial class FormDesignService
         "IScrollbar" or "IScrollBar" => "ScrollBar",
         "ISpinbutton" or "ISpinButton" => "SpinButton",
         "IImage" => "Image",
-        _ => raw,
+        _ => raw
     };
 
     // ------------------------------------------------------------------ the apply
@@ -1201,7 +1444,8 @@ internal static partial class FormDesignService
         int Set,
         string? Refused,
         IReadOnlyList<string> Notes,
-        bool ParseFailed);
+        bool ParseFailed
+    );
 
     /// <summary>
     /// Applies a markup document to the live form as a NAME-KEYED DIFF: controls only in the
@@ -1212,19 +1456,28 @@ internal static partial class FormDesignService
     public static ApplyOutcome ApplyMarkup(DispatchObject component, string module, string markup)
     {
         FormSpec wanted;
+
         try
         {
             wanted = FormMarkup.Parse(markup);
         }
+
         catch (FormMarkupException refused)
         {
-            return new ApplyOutcome(false, [], [], 0,
-                $"the markup did not parse, so nothing was applied: {refused.Message}", [], true);
+            return new ApplyOutcome(
+                false,
+                [],
+                [],
+                0,
+                $"the markup did not parse, so nothing was applied: {refused.Message}",
+                [],
+                true
+            );
         }
 
         static string ScopedKey(ControlSpec spec) =>
             string.Equals(spec.Type, "Tab", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(spec.Type, "Page", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(spec.Type, "Page", StringComparison.OrdinalIgnoreCase)
                 ? $"{spec.Parent ?? string.Empty}\0{spec.Name}"
                 : spec.Name;
 
@@ -1233,16 +1486,24 @@ internal static partial class FormDesignService
         var clash = wanted.Controls
             .GroupBy(ScopedKey, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault(group => group.Count() > 1);
+
         if (clash is not null)
         {
             var clashName = clash.First().Name;
-            return new ApplyOutcome(false, [], [], 0,
+            return new ApplyOutcome(
+                false,
+                [],
+                [],
+                0,
                 $"the name '{clashName}' is used {clash.Count()} times, so nothing was applied"
-                + " - a name is one control on a form",
-                [], true);
+                    + " - a name is one control on a form",
+                [],
+                true
+            );
         }
 
         using var designer = component.GetObject("Designer");
+
         if (designer is null)
         {
             return new ApplyOutcome(false, [], [], 0, $"{module} has no designer", [], false);
@@ -1253,9 +1514,18 @@ internal static partial class FormDesignService
         // walk whose answer the apply is about to overwrite.
         var walked = new List<DesignRow>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        Walk(designer, null, string.Empty, walked, seen, 0,
-            new WalkContext(null, default, IdentityOnly: true, IncludeTabs: true));
-        var current = walked.Select(row => row.Spec).ToList();
+        Walk(
+            designer,
+            null,
+            string.Empty,
+            walked,
+            seen,
+            0,
+            new WalkContext(null, default, IdentityOnly: true, IncludeTabs: true)
+        );
+        var current = walked
+            .Select(row => row.Spec)
+            .ToList();
 
         var currentByName = current.ToDictionary(ScopedKey, StringComparer.OrdinalIgnoreCase);
 
@@ -1279,13 +1549,29 @@ internal static partial class FormDesignService
 
             if (wanted.Width is { } formWidth)
             {
-                SetPropertyOnTarget(component, designer, null, "Width", FormatNumber(formWidth), "number", readBack: false);
+                SetPropertyOnTarget(
+                    component,
+                    designer,
+                    null,
+                    "Width",
+                    FormatNumber(formWidth),
+                    "number",
+                    readBack: false
+                );
                 setCount++;
             }
 
             if (wanted.Height is { } formHeight)
             {
-                SetPropertyOnTarget(component, designer, null, "Height", FormatNumber(formHeight), "number", readBack: false);
+                SetPropertyOnTarget(
+                    component,
+                    designer,
+                    null,
+                    "Height",
+                    FormatNumber(formHeight),
+                    "number",
+                    readBack: false
+                );
                 setCount++;
             }
 
@@ -1348,11 +1634,13 @@ internal static partial class FormDesignService
             // Track the most recently visited Page key by its short name so children added under
             // MultiPage2's Page1 resolve to MultiPage2\0Page1 instead of MultiPage1\0Page1.
             var activePageKeyByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var spec in wanted.Controls)
             {
                 var specKey = ScopedKey(spec);
                 var isPage = string.Equals(spec.Type, "Page", StringComparison.OrdinalIgnoreCase);
                 var isTab = string.Equals(spec.Type, "Tab", StringComparison.OrdinalIgnoreCase);
+
                 if (isPage)
                 {
                     activePageKeyByName[spec.Name] = specKey;
@@ -1377,14 +1665,17 @@ internal static partial class FormDesignService
                 if (string.Equals(spec.Type, "Tab", StringComparison.OrdinalIgnoreCase))
                 {
                     var landed = ApplyTab(designer, spec, survived);
+
                     if (landed && !survived)
                     {
                         added.Add(spec.Name);
                     }
+
                     else if (!landed)
                     {
                         notes.Add($"{spec.Name}: no TabStrip named {spec.Parent}, so the tab was not added");
                     }
+
                     else
                     {
                         setCount++;
@@ -1394,21 +1685,31 @@ internal static partial class FormDesignService
                 }
 
                 DispatchObject? target;
+
                 if (!isPage && !survived)
                 {
-                    var progId = ProgIdFor(spec.Type)
-                        ?? spec.Properties.FirstOrDefault(p => string.Equals(p.Path, "ProgId", StringComparison.OrdinalIgnoreCase))?.Value;
+                    var progId =
+                        ProgIdFor(spec.Type)
+                            ?? spec.Properties.FirstOrDefault(
+                                p => string.Equals(p.Path, "ProgId", StringComparison.OrdinalIgnoreCase)
+                            )?.Value;
+
                     if (progId is null)
                     {
-                        notes.Add($"{spec.Name}: '{spec.Type}' is not a toolbox kind and no ProgId line names one, so it was not added");
+                        notes.Add(
+                            $"{spec.Name}: '{spec.Type}' is not a toolbox kind and no ProgId line names one, so it was not added"
+                        );
                         continue;
                     }
 
                     DispatchObject? parentObj = null;
+
                     if (spec.Parent is { Length: > 0 })
                     {
-                        if (!activePageKeyByName.TryGetValue(spec.Parent, out var scopedParent)
-                            || !controlsByName.TryGetValue(scopedParent, out parentObj))
+                        if (
+                            !activePageKeyByName.TryGetValue(spec.Parent, out var scopedParent)
+                            || !controlsByName.TryGetValue(scopedParent, out parentObj)
+                        )
                         {
                             controlsByName.TryGetValue(spec.Parent, out parentObj);
                         }
@@ -1416,42 +1717,108 @@ internal static partial class FormDesignService
 
                     using var owner = spec.Parent is { Length: > 0 }
                         ? (parentObj is not null
-                            ? (parentObj.GetDispId("Pages") == DispId.Unknown && parentObj.GetDispId("Controls") != DispId.Unknown
+                            ? (parentObj.GetDispId("Pages") == DispId.Unknown
+                                && parentObj.GetDispId("Controls") != DispId.Unknown
                                 ? parentObj.GetObject("Controls")
                                 : null)
                             : FindContainerControls(designer, spec.Parent, 0))
                         : designer.GetObject("Controls");
+
                     if (owner is null)
                     {
                         notes.Add($"{spec.Name}: no container named {spec.Parent}, so it was not added");
                         continue;
                     }
 
-                    var (created, _, _) = AddControlCore(owner, progId, spec.Name, spec.Left, spec.Top, spec.Width, spec.Height);
+                    var (created, _, _) = AddControlCore(
+                        owner,
+                        progId,
+                        spec.Name,
+                        spec.Left,
+                        spec.Top,
+                        spec.Width,
+                        spec.Height
+                    );
+
                     if (controlsByName.Remove(spec.Name, out var previous))
                     {
                         previous.Dispose();
                     }
+
                     controlsByName[spec.Name] = created;
                     target = created;
                     added.Add(spec.Name);
                 }
+
                 else
                 {
                     if (!controlsByName.TryGetValue(lookupKey, out target))
                     {
                         target = FindControlNamed(designer, spec.Name, 0);
+
                         if (target is null)
                         {
                             throw new InvalidOperationException($"no control named {spec.Name}");
                         }
+
                         controlsByName[lookupKey] = target;
                     }
 
-                    if (spec.Left is { } left) { SetPropertyOnTarget(component, designer, target, "Left", FormatNumber(left), "number", readBack: false); setCount++; }
-                    if (spec.Top is { } top) { SetPropertyOnTarget(component, designer, target, "Top", FormatNumber(top), "number", readBack: false); setCount++; }
-                    if (spec.Width is { } width) { SetPropertyOnTarget(component, designer, target, "Width", FormatNumber(width), "number", readBack: false); setCount++; }
-                    if (spec.Height is { } height) { SetPropertyOnTarget(component, designer, target, "Height", FormatNumber(height), "number", readBack: false); setCount++; }
+                    if (spec.Left is { } left)
+                    {
+                        SetPropertyOnTarget(
+                            component,
+                            designer,
+                            target,
+                            "Left",
+                            FormatNumber(left),
+                            "number",
+                            readBack: false
+                        );
+                        setCount++;
+                    }
+
+                    if (spec.Top is { } top)
+                    {
+                        SetPropertyOnTarget(
+                            component,
+                            designer,
+                            target,
+                            "Top",
+                            FormatNumber(top),
+                            "number",
+                            readBack: false
+                        );
+                        setCount++;
+                    }
+
+                    if (spec.Width is { } width)
+                    {
+                        SetPropertyOnTarget(
+                            component,
+                            designer,
+                            target,
+                            "Width",
+                            FormatNumber(width),
+                            "number",
+                            readBack: false
+                        );
+                        setCount++;
+                    }
+
+                    if (spec.Height is { } height)
+                    {
+                        SetPropertyOnTarget(
+                            component,
+                            designer,
+                            target,
+                            "Height",
+                            FormatNumber(height),
+                            "number",
+                            readBack: false
+                        );
+                        setCount++;
+                    }
                 }
 
                 if (spec.Caption is { } caption)
@@ -1467,23 +1834,38 @@ internal static partial class FormDesignService
                         continue;
                     }
 
-                    SetPropertyOnTarget(component, designer, target, property.Path, property.Value, null, readBack: false);
+                    SetPropertyOnTarget(
+                        component,
+                        designer,
+                        target,
+                        property.Path,
+                        property.Value,
+                        null,
+                        readBack: false
+                    );
                     setCount++;
                 }
             }
         }
+
         catch (Exception ex)
         {
             // The MESSAGE too, not just the type name. "InvalidOperationException" on its own sent
             // three separate investigations looking for a COM refusal that was never there
             // (2026-08-17): what it actually says is which property, and which control.
-            Log.Warn($"designer: apply to {module} stopped partway "
-                + $"({ex.GetType().Name}: {ex.Message.Trim()})");
+            Log.Warn($"designer: apply to {module} stopped partway " + $"({ex.GetType().Name}: {ex.Message.Trim()})");
             KeepDesignerDown(component);
-            return new ApplyOutcome(false, [.. added], [.. removed], setCount,
+            return new ApplyOutcome(
+                false,
+                [.. added],
+                [.. removed],
+                setCount,
                 $"stopped at: {ex.Message.Trim()}. What is listed here landed before the refusal.",
-                [.. notes], false);
+                [.. notes],
+                false
+            );
         }
+
         finally
         {
             foreach (var held in controlsByName.Values)
@@ -1509,7 +1891,6 @@ internal static partial class FormDesignService
     internal static string FormatNumber(double value) =>
         value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-
     /// <summary>
     /// Writes one property of a control, or of the form itself when no control is named, and
     /// answers what the property READS BACK - the Properties panel's convention, because a
@@ -1520,10 +1901,16 @@ internal static partial class FormDesignService
     /// both its callers - the route and the apply - turn refusals into their own shapes.
     /// </summary>
     internal static string SetControlProperty(
-        DispatchObject component, DispatchObject designer,
-        string? name, string property, string value, string? asKind)
+        DispatchObject component,
+        DispatchObject designer,
+        string? name,
+        string property,
+        string value,
+        string? asKind
+    )
     {
         using var found = name is { Length: > 0 } ? FindControlNamed(designer, name, 0) : null;
+
         if (name is { Length: > 0 } && found is null)
         {
             throw new InvalidOperationException($"no control named {name}");
@@ -1533,14 +1920,21 @@ internal static partial class FormDesignService
     }
 
     private static string SetPropertyOnTarget(
-        DispatchObject component, DispatchObject designer,
-        DispatchObject? found, string property, string value, string? asKind, bool readBack)
+        DispatchObject component,
+        DispatchObject designer,
+        DispatchObject? found,
+        string property,
+        string value,
+        string? asKind,
+        bool readBack
+    )
     {
         var target = found ?? designer;
 
         var head = property;
         string? tail = null;
         var dot = property.IndexOf('.');
+
         if (dot > 0 && dot < property.Length - 1)
         {
             head = property[..dot];
@@ -1555,10 +1949,12 @@ internal static partial class FormDesignService
         if (tail is null && IsPictureSlot(property))
         {
             WriteDesignerProperty(target, property, value, asKind);
+
             if (!readBack)
             {
                 return string.Empty;
             }
+
             using var written = PictureBytes.PictureOn(target, property);
             return PictureBytes.Describe(written);
         }
@@ -1570,10 +1966,18 @@ internal static partial class FormDesignService
             // for designer-only properties (such as KeepScrollBarsVisible, Cycle, DrawBuffer, Zoom).
             using var properties = component.GetObject("Properties");
             DispatchObject? row = null;
+
             if (properties is not null)
             {
-                try { row = properties.CallObject("Item", property); }
-                catch { row = null; }
+                try
+                {
+                    row = properties.CallObject("Item", property);
+                }
+
+                catch
+                {
+                    row = null;
+                }
             }
 
             if (row is not null)
@@ -1583,10 +1987,12 @@ internal static partial class FormDesignService
                     // Pass (designer, property) as the type-library metadata source so enum names
                     // and colours resolve against the UserForm property rather than VBIDE.Property.Value.
                     WriteDesignerProperty(row, "Value", value, asKind, designer, property);
+
                     if (!readBack)
                     {
                         return string.Empty;
                     }
+
                     var (_, rowDisplay) = row.ReadProperty("Value");
                     return rowDisplay;
                 }
@@ -1594,33 +2000,37 @@ internal static partial class FormDesignService
 
             if (target.GetDispId(property) == DispId.Unknown)
             {
-                throw new InvalidOperationException(
-                    $"no property named {property}, on the component or the designer");
+                throw new InvalidOperationException($"no property named {property}, on the component or the designer");
             }
         }
 
         if (tail is null)
         {
             WriteDesignerProperty(target, property, value, asKind);
+
             if (!readBack)
             {
                 return string.Empty;
             }
+
             var (_, display) = target.ReadProperty(property);
             return display;
         }
 
         using var inner = target.GetObject(head);
+
         if (inner is null)
         {
             throw new InvalidOperationException($"{head} is not an object, so {property} cannot be reached");
         }
 
         WriteDesignerProperty(inner, tail, value, asKind);
+
         if (!readBack)
         {
             return string.Empty;
         }
+
         var (_, innerDisplay) = inner.ReadProperty(tail);
         return innerDisplay;
     }
@@ -1671,9 +2081,13 @@ internal static partial class FormDesignService
     /// and the debug route is the second caller, not the first.
     /// </summary>
     internal static (double? Width, double? Height, string? Complaint) MeasureAutoSize(
-        DispatchObject component, string module, string control)
+        DispatchObject component,
+        string module,
+        string control
+    )
     {
         using var designer = component.GetObject("Designer");
+
         if (designer is null)
         {
             return (null, null, $"{module} has no designer to measure");
@@ -1682,6 +2096,7 @@ internal static partial class FormDesignService
         try
         {
             using var found = FindControlNamed(designer, control, 0);
+
             if (found is null)
             {
                 return (null, null, $"{module} has no control named {control}");
@@ -1690,6 +2105,7 @@ internal static partial class FormDesignService
             var wasWidth = TryNumber(found, "Width");
             var wasHeight = TryNumber(found, "Height");
             var wasAuto = TryFlag(found, "AutoSize");
+
             if (wasAuto is null)
             {
                 return (null, null, $"{control} has no AutoSize, so it has no natural size to fit to");
@@ -1697,33 +2113,67 @@ internal static partial class FormDesignService
 
             double? width = null;
             double? height = null;
+
             try
             {
                 found.SetBool("AutoSize", true);
                 width = TryNumber(found, "Width");
                 height = TryNumber(found, "Height");
             }
+
             catch (Exception ex)
             {
                 Log.Info($"designer: {control} would not autosize ({ex.GetType().Name}: {ex.Message.Trim()})");
             }
+
             finally
             {
                 // PUT BACK IN THE OPPOSITE ORDER IT WAS TAKEN, and unconditionally: AutoSize first,
                 // because while it is on the control refuses a size, and the geometry after it. A
                 // measurement that leaves the form changed is not a measurement.
-                try { found.SetBool("AutoSize", wasAuto.Value); } catch { /* nothing left to undo */ }
-                if (wasWidth is { } backWidth) { try { found.SetDouble("Width", backWidth); } catch { } }
-                if (wasHeight is { } backHeight) { try { found.SetDouble("Height", backHeight); } catch { } }
+                try
+                {
+                    found.SetBool("AutoSize", wasAuto.Value);
+                }
+
+                catch
+                { /* nothing left to undo */ }
+
+                if (wasWidth is { } backWidth)
+                {
+                    try
+                    {
+                        found.SetDouble("Width", backWidth);
+                    }
+
+                    catch { }
+                }
+
+                if (wasHeight is { } backHeight)
+                {
+                    try
+                    {
+                        found.SetDouble("Height", backHeight);
+                    }
+
+                    catch { }
+                }
             }
 
             return width is null || height is null
                 ? (null, null, $"{control} did not answer a size with AutoSize on")
                 : (width, height, null);
         }
+
         finally
         {
-            try { KeepDesignerDown(component); } catch { /* best-effort teardown */ }
+            try
+            {
+                KeepDesignerDown(component);
+            }
+
+            catch
+            { /* best-effort teardown */ }
         }
     }
 
@@ -1732,13 +2182,16 @@ internal static partial class FormDesignService
         string property,
         string value,
         DispatchObject? metadataTarget = null,
-        string? metadataProperty = null)
+        string? metadataProperty = null
+    )
     {
         System.Runtime.InteropServices.VarEnum variant;
+
         try
         {
             (variant, _) = target.ReadProperty(property);
         }
+
         catch
         {
             // A property that will not answer takes the value as text, which is what the dialect
@@ -1756,16 +2209,24 @@ internal static partial class FormDesignService
             return "flag";
         }
 
-        if (variant is System.Runtime.InteropServices.VarEnum.VT_NULL or System.Runtime.InteropServices.VarEnum.VT_EMPTY)
+        if (
+            variant is System.Runtime.InteropServices.VarEnum.VT_NULL
+                or System.Runtime.InteropServices.VarEnum.VT_EMPTY
+        )
         {
             if (bool.TryParse(value, out _))
             {
                 return "flag";
             }
 
-            if (double.TryParse(
-                value, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out _))
+            if (
+                double.TryParse(
+                    value,
+                    System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out _
+                )
+            )
             {
                 return "number";
             }
@@ -1773,9 +2234,14 @@ internal static partial class FormDesignService
             return "text";
         }
 
-        if (double.TryParse(
-            value, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out _))
+        if (
+            double.TryParse(
+                value,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out _
+            )
+        )
         {
             return "number";
         }
@@ -1794,6 +2260,7 @@ internal static partial class FormDesignService
          */
         var metaTarget = metadataTarget ?? target;
         var metaProperty = metadataProperty ?? property;
+
         if (MemberValueOf(metaTarget, metaProperty, value) is not null)
         {
             return "member";
@@ -1801,11 +2268,17 @@ internal static partial class FormDesignService
 
         try
         {
-            if (Library.Of(metaTarget).TryGetValue(metaProperty, out var shape) && shape.Colour)
+            if (
+                Library
+                    .Of(metaTarget)
+                    .TryGetValue(metaProperty, out var shape)
+                && shape.Colour
+            )
             {
                 return "colour";
             }
         }
+
         catch
         {
             // Fall through to colour-spelling check when no type library is available.
@@ -1820,15 +2293,21 @@ internal static partial class FormDesignService
     {
         try
         {
-            if (!Library.Of(target).TryGetValue(property, out var shape)
-                || shape.Members is not { Count: > 0 } members)
+            if (
+                !Library
+                    .Of(target)
+                    .TryGetValue(property, out var shape)
+                || shape.Members is not { Count: > 0 } members
+            )
             {
                 return null;
             }
 
-            return members.FirstOrDefault(member =>
-                string.Equals(member.Name, value, StringComparison.OrdinalIgnoreCase))?.Value;
+            return members.FirstOrDefault(
+                member => string.Equals(member.Name, value, StringComparison.OrdinalIgnoreCase)
+            )?.Value;
         }
+
         catch
         {
             // A subject with no readable type library names no members.
@@ -1842,7 +2321,8 @@ internal static partial class FormDesignService
         string value,
         string? asKind,
         DispatchObject? metadataTarget = null,
-        string? metadataProperty = null)
+        string? metadataProperty = null
+    )
     {
         // A PICTURE takes a file, not a value, and it is the one property in the panel whose
         // written text is not what it ends up holding: the developer chooses `logo.png` and the
@@ -1872,6 +2352,7 @@ internal static partial class FormDesignService
         var metaTarget = metadataTarget ?? target;
         var metaProperty = metadataProperty ?? property;
         var kind = asKind;
+
         if (string.IsNullOrEmpty(kind))
         {
             kind = InferKind(target, property, value, metaTarget, metaProperty);
@@ -1882,25 +2363,49 @@ internal static partial class FormDesignService
             case "text":
                 target.SetString(property, value);
                 return;
+
             case "flag":
                 target.SetBool(property, bool.Parse(value));
                 return;
+
             case "member":
-                target.SetInt32(property, MemberValueOf(metaTarget, metaProperty, value)
-                    ?? throw new InvalidOperationException($"{value} is not a member of {metaProperty}"));
+                target.SetInt32(
+                    property,
+                    MemberValueOf(metaTarget, metaProperty, value)
+                        ?? throw new InvalidOperationException($"{value} is not a member of {metaProperty}")
+                );
                 return;
+
             case "colour":
-                target.SetInt32(property, SystemColours.Unspell(value)
-                    ?? throw new InvalidOperationException($"{value} is not a color"));
+                target.SetInt32(
+                    property,
+                    SystemColours.Unspell(value) ?? throw new InvalidOperationException($"{value} is not a color")
+                );
                 return;
+
             case "number":
-                if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var asked))
+                if (
+                    int.TryParse(
+                        value,
+                        System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var asked
+                    )
+                )
                 {
                     target.SetInt32(property, asked);
                 }
+
                 else
                 {
-                    target.SetDouble(property, double.Parse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
+                    target.SetDouble(
+                        property,
+                        double.Parse(
+                            value,
+                            System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture
+                        )
+                    );
                 }
 
                 return;
@@ -1910,14 +2415,31 @@ internal static partial class FormDesignService
         {
             target.SetBool(property, flag);
         }
-        else if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var whole))
+
+        else if (
+            int.TryParse(
+                value,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var whole
+            )
+        )
         {
             target.SetInt32(property, whole);
         }
-        else if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var real))
+
+        else if (
+            double.TryParse(
+                value,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var real
+            )
+        )
         {
             target.SetDouble(property, real);
         }
+
         else
         {
             target.SetString(property, value);
@@ -1945,8 +2467,7 @@ internal static partial class FormDesignService
     {
         const int SubjectNotTrusted = unchecked((int)0x800B0004);
 
-        if (ex.HResult == SubjectNotTrusted
-            || ex.Message.Contains("not trusted", StringComparison.OrdinalIgnoreCase))
+        if (ex.HResult == SubjectNotTrusted || ex.Message.Contains("not trusted", StringComparison.OrdinalIgnoreCase))
         {
             return " - Office is refusing to create ActiveX controls at all, which is the Trust"
                 + " Center's ActiveX Settings rather than anything about this control";
@@ -1974,8 +2495,14 @@ internal static partial class FormDesignService
     /// rather than answering, for the same reason the property write does.
     /// </summary>
     internal static (string Name, string Type) AddControl(
-        DispatchObject owner, string progId, string? name,
-        double? left, double? top, double? width, double? height)
+        DispatchObject owner,
+        string progId,
+        string? name,
+        double? left,
+        double? top,
+        double? width,
+        double? height
+    )
     {
         var (added, actualName, friendly) = AddControlCore(owner, progId, name, left, top, width, height);
         added.Dispose();
@@ -1983,18 +2510,27 @@ internal static partial class FormDesignService
     }
 
     private static (DispatchObject Control, string Name, string Type) AddControlCore(
-        DispatchObject owner, string progId, string? name,
-        double? left, double? top, double? width, double? height)
+        DispatchObject owner,
+        string progId,
+        string? name,
+        double? left,
+        double? top,
+        double? width,
+        double? height
+    )
     {
         DispatchObject? added;
+
         try
         {
             added = name is { Length: > 0 } ? owner.CallObject("Add", progId, name) : owner.CallObject("Add", progId);
         }
+
         catch (Exception ex)
         {
             throw new InvalidOperationException(
-                $"the designer refused to add a {progId} ({ex.Message.Trim()}){WhyAddFailed(ex, name)}");
+                $"the designer refused to add a {progId} ({ex.Message.Trim()}){WhyAddFailed(ex, name)}"
+            );
         }
 
         if (added is null)
@@ -2003,29 +2539,56 @@ internal static partial class FormDesignService
         }
 
         var handedOff = false;
+
         try
         {
             var actualName = TryText(added, "Name") ?? name ?? "";
+
             try
             {
-                if (left is { } l) { added.SetDouble("Left", l); }
-                if (top is { } t) { added.SetDouble("Top", t); }
-                if (width is { } w) { added.SetDouble("Width", w); }
-                if (height is { } h) { added.SetDouble("Height", h); }
+                if (left is { } l)
+                {
+                    added.SetDouble("Left", l);
+                }
+
+                if (top is { } t)
+                {
+                    added.SetDouble("Top", t);
+                }
+
+                if (width is { } w)
+                {
+                    added.SetDouble("Width", w);
+                }
+
+                if (height is { } h)
+                {
+                    added.SetDouble("Height", h);
+                }
             }
+
             catch (Exception ex)
             {
-                try { owner.Invoke("Remove", actualName); }
-                catch (Exception undo) { Log.Warn($"designer: could not undo the add ({undo.GetType().Name})"); }
+                try
+                {
+                    owner.Invoke("Remove", actualName);
+                }
+
+                catch (Exception undo)
+                {
+                    Log.Warn($"designer: could not undo the add ({undo.GetType().Name})");
+                }
 
                 throw new InvalidOperationException(
-                    $"'{actualName}' would not take its geometry, so nothing was added ({ex.Message.Trim()})");
+                    $"'{actualName}' would not take its geometry, so nothing was added ({ex.Message.Trim()})"
+                );
             }
 
             var friendly = FriendlyType(added.TypeName() ?? progId);
             handedOff = true;
             return (added, actualName, friendly);
         }
+
         finally
         {
             if (!handedOff)
@@ -2039,7 +2602,8 @@ internal static partial class FormDesignService
     private static void CollectControlsByName(
         DispatchObject container,
         Dictionary<string, DispatchObject> map,
-        int depth)
+        int depth
+    )
     {
         if (depth > 8)
         {
@@ -2047,6 +2611,7 @@ internal static partial class FormDesignService
         }
 
         using var controls = container.GetObject("Controls");
+
         if (controls is null)
         {
             return;
@@ -2055,9 +2620,11 @@ internal static partial class FormDesignService
         foreach (var control in ItemsOf(controls))
         {
             var kept = false;
+
             try
             {
                 var name = TryText(control, "Name");
+
                 if (name is { Length: > 0 } && !map.ContainsKey(name))
                 {
                     map[name] = control;
@@ -2067,17 +2634,20 @@ internal static partial class FormDesignService
                 if (control.GetDispId("Pages") != DispId.Unknown)
                 {
                     using var pages = control.GetObject("Pages");
+
                     if (pages is not null)
                     {
                         foreach (var page in ItemsOf(pages))
                         {
                             var keptPage = false;
+
                             try
                             {
                                 var pageName = TryText(page, "Name");
                                 var pageKey = pageName is { Length: > 0 }
                                     ? (name is { Length: > 0 } ? $"{name}\0{pageName}" : pageName)
                                     : null;
+
                                 if (pageKey is not null && !map.ContainsKey(pageKey))
                                 {
                                     map[pageKey] = page;
@@ -2086,6 +2656,7 @@ internal static partial class FormDesignService
 
                                 CollectControlsByName(page, map, depth + 1);
                             }
+
                             finally
                             {
                                 if (!keptPage)
@@ -2096,11 +2667,13 @@ internal static partial class FormDesignService
                         }
                     }
                 }
+
                 else if (control.GetDispId("Controls") != DispId.Unknown)
                 {
                     CollectControlsByName(control, map, depth + 1);
                 }
             }
+
             finally
             {
                 if (!kept)
@@ -2119,6 +2692,7 @@ internal static partial class FormDesignService
     internal static bool RemoveControl(DispatchObject designer, string name)
     {
         using var owner = FindOwnerControls(designer, name, 0);
+
         if (owner is null)
         {
             return false;
@@ -2128,6 +2702,7 @@ internal static partial class FormDesignService
         {
             owner.Invoke("Remove", name);
         }
+
         catch (Exception ex)
         {
             throw new InvalidOperationException($"the designer refused to remove {name} ({ex.Message.Trim()})");
@@ -2147,9 +2722,7 @@ internal static partial class FormDesignService
         }
 
         using var strip = FindControlNamed(designer, stripName, 0);
-        return strip is not null && strip.GetDispId("Tabs") != DispId.Unknown
-            ? strip.GetObject("Tabs")
-            : null;
+        return strip is not null && strip.GetDispId("Tabs") != DispId.Unknown ? strip.GetObject("Tabs") : null;
     }
 
     /// <summary>
@@ -2159,6 +2732,7 @@ internal static partial class FormDesignService
     private static bool ApplyTab(DispatchObject designer, ControlSpec spec, bool survived)
     {
         using var tabs = TabsOf(designer, spec.Parent);
+
         if (tabs is null)
         {
             return false;
@@ -2185,6 +2759,7 @@ internal static partial class FormDesignService
     private static bool RemoveTab(DispatchObject designer, string? stripName, string name)
     {
         using var tabs = TabsOf(designer, stripName);
+
         if (tabs is null)
         {
             return false;
@@ -2195,6 +2770,7 @@ internal static partial class FormDesignService
             tabs.Invoke("Remove", name);
             return true;
         }
+
         catch (Exception ex)
         {
             throw new InvalidOperationException($"the strip refused to remove {name} ({ex.Message.Trim()})");
@@ -2213,6 +2789,7 @@ internal static partial class FormDesignService
         for (var index = 0; index < count; index++)
         {
             var tab = tabs.GetItem(index);
+
             if (tab is not null && string.Equals(TryText(tab, "Name"), name, StringComparison.OrdinalIgnoreCase))
             {
                 return tab;
@@ -2232,6 +2809,7 @@ internal static partial class FormDesignService
     internal static bool ZOrderControl(DispatchObject designer, string name, bool toFront)
     {
         using var control = FindControlNamed(designer, name, 0);
+
         if (control is null)
         {
             return false;
@@ -2243,6 +2821,7 @@ internal static partial class FormDesignService
             // a bare number is the API rather than a value we chose.
             control.Invoke("ZOrder", toFront ? 0 : 1);
         }
+
         catch (Exception ex)
         {
             throw new InvalidOperationException($"the designer refused to reorder {name} ({ex.Message.Trim()})");
@@ -2262,6 +2841,7 @@ internal static partial class FormDesignService
         }
 
         using var controls = container.GetObject("Controls");
+
         if (controls is null)
         {
             return null;
@@ -2276,6 +2856,7 @@ internal static partial class FormDesignService
                 if (control.GetDispId("Pages") != DispId.Unknown)
                 {
                     using var pages = control.GetObject("Pages");
+
                     if (pages is not null)
                     {
                         foreach (var page in ItemsOf(pages))
@@ -2288,6 +2869,7 @@ internal static partial class FormDesignService
                                 }
 
                                 var below = FindContainerControls(page, wanted, depth + 1);
+
                                 if (below is not null)
                                 {
                                     return below;
@@ -2296,6 +2878,7 @@ internal static partial class FormDesignService
                         }
                     }
                 }
+
                 else if (control.GetDispId("Controls") != DispId.Unknown)
                 {
                     if (string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase))
@@ -2304,6 +2887,7 @@ internal static partial class FormDesignService
                     }
 
                     var below = FindContainerControls(control, wanted, depth + 1);
+
                     if (below is not null)
                     {
                         return below;
@@ -2327,21 +2911,26 @@ internal static partial class FormDesignService
         }
 
         var controls = container.GetObject("Controls");
+
         if (controls is null)
         {
             return null;
         }
 
         var keep = false;
+
         try
         {
             var foundHere = false;
+
             foreach (var control in ItemsOf(controls))
             {
                 using (control)
                 {
-                    if (!foundHere
-                        && string.Equals(TryText(control, "Name"), wanted, StringComparison.OrdinalIgnoreCase))
+                    if (
+                        !foundHere
+                        && string.Equals(TryText(control, "Name"), wanted, StringComparison.OrdinalIgnoreCase)
+                    )
                     {
                         foundHere = true;
                     }
@@ -2349,6 +2938,7 @@ internal static partial class FormDesignService
                     if (control.GetDispId("Pages") != DispId.Unknown)
                     {
                         using var pages = control.GetObject("Pages");
+
                         if (pages is null)
                         {
                             continue;
@@ -2359,6 +2949,7 @@ internal static partial class FormDesignService
                             using (page)
                             {
                                 var below = FindOwnerControls(page, wanted, depth + 1);
+
                                 if (below is not null)
                                 {
                                     return below;
@@ -2366,9 +2957,11 @@ internal static partial class FormDesignService
                             }
                         }
                     }
+
                     else if (control.GetDispId("Controls") != DispId.Unknown)
                     {
                         var below = FindOwnerControls(control, wanted, depth + 1);
+
                         if (below is not null)
                         {
                             return below;
@@ -2383,6 +2976,7 @@ internal static partial class FormDesignService
                 return controls;
             }
         }
+
         finally
         {
             if (!keep)
@@ -2406,6 +3000,7 @@ internal static partial class FormDesignService
         }
 
         using var controls = container.GetObject("Controls");
+
         if (controls is null)
         {
             return null;
@@ -2414,6 +3009,7 @@ internal static partial class FormDesignService
         foreach (var control in ItemsOf(controls))
         {
             var give = true;
+
             try
             {
                 if (string.Equals(TryText(control, "Name"), wanted, StringComparison.OrdinalIgnoreCase))
@@ -2425,6 +3021,7 @@ internal static partial class FormDesignService
                 if (control.GetDispId("Pages") != DispId.Unknown)
                 {
                     using var pages = control.GetObject("Pages");
+
                     if (pages is null)
                     {
                         continue;
@@ -2433,6 +3030,7 @@ internal static partial class FormDesignService
                     foreach (var page in ItemsOf(pages))
                     {
                         var keepPage = false;
+
                         try
                         {
                             if (string.Equals(TryText(page, "Name"), wanted, StringComparison.OrdinalIgnoreCase))
@@ -2442,11 +3040,13 @@ internal static partial class FormDesignService
                             }
 
                             var below = FindControlNamed(page, wanted, depth + 1);
+
                             if (below is not null)
                             {
                                 return below;
                             }
                         }
+
                         finally
                         {
                             if (!keepPage)
@@ -2456,15 +3056,18 @@ internal static partial class FormDesignService
                         }
                     }
                 }
+
                 else if (control.GetDispId("Controls") != DispId.Unknown)
                 {
                     var below = FindControlNamed(control, wanted, depth + 1);
+
                     if (below is not null)
                     {
                         return below;
                     }
                 }
             }
+
             finally
             {
                 if (give)
@@ -2483,27 +3086,27 @@ internal static partial class FormDesignService
     /// and the language service offers exactly these kinds - so a kind a document can be given is
     /// a kind a completion can suggest, by construction rather than by two lists agreeing.
     /// </summary>
-    internal static readonly IReadOnlyDictionary<string, string> Toolbox =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Label"] = "Forms.Label.1",
-            ["TextBox"] = "Forms.TextBox.1",
-            ["ComboBox"] = "Forms.ComboBox.1",
-            ["ListBox"] = "Forms.ListBox.1",
-            ["CheckBox"] = "Forms.CheckBox.1",
-            ["OptionButton"] = "Forms.OptionButton.1",
-            ["ToggleButton"] = "Forms.ToggleButton.1",
-            ["Frame"] = "Forms.Frame.1",
-            ["CommandButton"] = "Forms.CommandButton.1",
-            ["TabStrip"] = "Forms.TabStrip.1",
-            ["MultiPage"] = "Forms.MultiPage.1",
-            ["ScrollBar"] = "Forms.ScrollBar.1",
-            ["SpinButton"] = "Forms.SpinButton.1",
-            ["Image"] = "Forms.Image.1",
-        };
+    internal static readonly IReadOnlyDictionary<string, string> Toolbox = new Dictionary<string, string>(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        ["Label"] = "Forms.Label.1",
+        ["TextBox"] = "Forms.TextBox.1",
+        ["ComboBox"] = "Forms.ComboBox.1",
+        ["ListBox"] = "Forms.ListBox.1",
+        ["CheckBox"] = "Forms.CheckBox.1",
+        ["OptionButton"] = "Forms.OptionButton.1",
+        ["ToggleButton"] = "Forms.ToggleButton.1",
+        ["Frame"] = "Forms.Frame.1",
+        ["CommandButton"] = "Forms.CommandButton.1",
+        ["TabStrip"] = "Forms.TabStrip.1",
+        ["MultiPage"] = "Forms.MultiPage.1",
+        ["ScrollBar"] = "Forms.ScrollBar.1",
+        ["SpinButton"] = "Forms.SpinButton.1",
+        ["Image"] = "Forms.Image.1"
+    };
 
     /// <summary>The standard toolbox by its everyday names, or any ProgID a caller spells whole.</summary>
-    internal static string? ProgIdFor(string type) => type.Contains('.')
-        ? type
-        : Toolbox.TryGetValue(type, out var progId) ? progId : null;
+    internal static string? ProgIdFor(string type) =>
+        type.Contains('.') ? type : Toolbox.TryGetValue(type, out var progId) ? progId : null;
 }

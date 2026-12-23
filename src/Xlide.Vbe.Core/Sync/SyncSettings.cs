@@ -49,8 +49,7 @@ public sealed record SyncChoice
 public sealed record SyncSettings
 {
     // A missing JSON key must keep the initializer, including the unified store's {} first run.
-    public Dictionary<string, SyncChoice> Projects { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-
+    public Dictionary<string, SyncChoice> Projects { get; set; } = [with(StringComparer.OrdinalIgnoreCase)];
     public static SyncSettings Empty { get; } = new();
 
     /// <summary>What this project remembers, or the defaults if it remembers nothing.</summary>
@@ -61,10 +60,12 @@ public sealed record SyncSettings
     public SyncSettings With(string projectId, SyncChoice choice)
     {
         var projects = new Dictionary<string, SyncChoice>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var (key, value) in Projects)
         {
             projects[key] = value;
         }
+
         projects[projectId] = choice;
         return new SyncSettings { Projects = projects };
     }
@@ -80,12 +81,14 @@ public sealed record SyncSettings
         try
         {
             var parsed = JsonSerializer.Deserialize(json, SyncSettingsContext.Default.SyncSettings);
+
             if (parsed?.Projects is null)
             {
                 return Empty;
             }
 
             var projects = new Dictionary<string, SyncChoice>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var (key, value) in parsed.Projects)
             {
                 projects[key] = value ?? new SyncChoice();
@@ -93,6 +96,7 @@ public sealed record SyncSettings
 
             return new SyncSettings { Projects = projects };
         }
+
         catch (JsonException)
         {
             return Empty;

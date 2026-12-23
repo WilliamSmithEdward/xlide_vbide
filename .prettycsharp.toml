@@ -1,0 +1,4 @@
+# prettycsharp configuration (https://github.com/WilliamSmithEdward/prettyCSharp)
+# Keep unsafe pointer-cast lines (e.g. *(ComVariant*)ptr) untouched where
+# tree-sitter-c-sharp cannot parse them, while formatting the rest of each file.
+syntax_errors = "format_around"

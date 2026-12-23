@@ -23,8 +23,13 @@ public sealed class RecordCostTests
 {
     private static readonly DateTimeOffset Noon = new(2026, 8, 22, 12, 0, 0, TimeSpan.Zero);
 
-    private static string ModuleOf(int lines) => string.Join("\r\n", Enumerable.Range(0, lines)
-        .Select(at => $"    Debug.Print \"line {at} of a module that is {lines} long\""));
+    private static string ModuleOf(int lines) =>
+        string.Join(
+            "\r\n",
+            Enumerable
+                .Range(0, lines)
+                .Select(at => $"    Debug.Print \"line {at} of a module that is {lines} long\"")
+        );
 
     [Fact]
     public void RecordingACeilingSizedModuleStaysOffTheWritePath()
@@ -49,9 +54,11 @@ public sealed class RecordCostTests
         // three milliseconds, CI has answered twenty-six, and a regression worth failing over is
         // the whole-text operation landing somewhere that runs per keystroke, which is hundreds.
         var bound = Math.Max(60, reference * 96);
-        Assert.True(each < bound,
+        Assert.True(
+            each < bound,
             $"recording a 3.8 MB module took {each:F2} ms per write against a bound of "
-            + $"{bound:F2} ms, from a 118 KB reference at {reference:F2} ms");
+                + $"{bound:F2} ms, from a 118 KB reference at {reference:F2} ms"
+        );
     }
 
     /// <summary>What one recorded write of this text costs, warmed first so the figure is the work.</summary>
@@ -62,6 +69,7 @@ public sealed class RecordCostTests
         log.Record("Massive", ChangeKind.Written, text, next, "claude", Noon);
 
         var clock = Stopwatch.StartNew();
+
         for (var at = 0; at < 20; at++)
         {
             log.Record("Massive", ChangeKind.Written, text, next + at, "claude", Noon.AddSeconds(at));
@@ -82,6 +90,7 @@ public sealed class RecordCostTests
         var log = new ChangeLog();
 
         var early = Stopwatch.StartNew();
+
         for (var at = 0; at < 20; at++)
         {
             log.Record("M", ChangeKind.Written, text, $"{text}{at}", "claude", Noon.AddSeconds(at));
@@ -92,7 +101,12 @@ public sealed class RecordCostTests
         for (var round = 0; round < 200; round++)
         {
             log.Record("M", ChangeKind.Written, text, $"{text}filler{round}", "claude", Noon.AddMinutes(round));
-            log.Close(null, Noon.AddMinutes(round).AddSeconds(1));
+            log.Close(
+                null,
+                Noon
+                    .AddMinutes(round)
+                    .AddSeconds(1)
+            );
         }
 
         // THE BEST OF THREE, because the late figure is one stopwatch window on a shared machine
@@ -101,13 +115,23 @@ public sealed class RecordCostTests
         // runs here never came near. A pause only ever adds, so the least of three windows is the
         // work. A cost that really grows with the history is in all three.
         var late = double.MaxValue;
+
         for (var sample = 0; sample < 3; sample++)
         {
             var window = Stopwatch.StartNew();
+
             for (var at = 0; at < 20; at++)
             {
-                log.Record("M", ChangeKind.Written, text, $"{text}late{sample}x{at}", "claude",
-                    Noon.AddHours(9 + sample).AddSeconds(at));
+                log.Record(
+                    "M",
+                    ChangeKind.Written,
+                    text,
+                    $"{text}late{sample}x{at}",
+                    "claude",
+                    Noon
+                        .AddHours(9 + sample)
+                        .AddSeconds(at)
+                );
             }
 
             window.Stop();
@@ -120,6 +144,7 @@ public sealed class RecordCostTests
         Assert.True(
             late < Math.Max(50, early.Elapsed.TotalMilliseconds * 6),
             $"twenty writes cost {early.Elapsed.TotalMilliseconds:F1} ms at the start and "
-            + $"{late:F1} ms after 200 rounds, the best of three");
+                + $"{late:F1} ms after 200 rounds, the best of three"
+        );
     }
 }

@@ -14,10 +14,8 @@ public sealed class PowerQueryPreviewWrapperTests
     [InlineData("A \"B\"", "#\"A \"\"B\"\"\"")]
     [InlineData("A#(lf)B", "#\"A#(#)(lf)B\"")]
     [InlineData("Line1\r\nLine2\t!", "#\"Line1#(cr)#(lf)Line2#(tab)!\"")]
-    public void FormatMIdentifierQuotesReservedAndSpecialNames(string raw, string expected)
-    {
+    public void FormatMIdentifierQuotesReservedAndSpecialNames(string raw, string expected) =>
         Assert.Equal(expected, PowerQueryPreviewWrapper.FormatMIdentifier(raw));
-    }
 
     [Fact]
     public void TryRewriteForStepTargetsIntermediateStepAndIgnoresNestedLetAndComments()
@@ -36,7 +34,9 @@ public sealed class PowerQueryPreviewWrapperTests
         Assert.Null(err1);
         Assert.EndsWith("in\r\n    Source", srcStep);
 
-        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Filtered Rows", out var midStep, out var err2));
+        Assert.True(
+            PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Filtered Rows", out var midStep, out var err2)
+        );
         Assert.Null(err2);
         Assert.EndsWith("in\r\n    #\"Filtered Rows\"", midStep);
 
@@ -59,11 +59,12 @@ public sealed class PowerQueryPreviewWrapperTests
     [Fact]
     public void TryBuildWrappedFormulaGeneratesChunkedJsonEnvelopeWithDrillPath()
     {
-        const string formula = "let\r\n    Source = #table({\"A\", \"Nested\"}, {{1, [X = 10]}}),\r\n    Out = Source\r\nin\r\n    Out";
+        const string formula =
+            "let\r\n    Source = #table({\"A\", \"Nested\"}, {{1, [X = 10]}}),\r\n    Out = Source\r\nin\r\n    Out";
         var drill = new[]
         {
             new PreviewDrillStep("cell", Row: 0, Column: "Nested"),
-            new PreviewDrillStep("field", Field: "X"),
+            new PreviewDrillStep("field", Field: "X")
         };
 
         var ok = PowerQueryPreviewWrapper.TryBuildWrappedFormula(
@@ -73,7 +74,8 @@ public sealed class PowerQueryPreviewWrapperTests
             maxColumns: 20,
             drillPath: drill,
             out var wrapped,
-            out var error);
+            out var error
+        );
 
         Assert.True(ok, error);
         Assert.Null(error);
@@ -98,11 +100,15 @@ public sealed class PowerQueryPreviewWrapperTests
     public void TryRewriteForStepHandlesUntrimmedAndQuotedNamesAndRejectsSectionDocuments()
     {
         const string formula = "let\r\n    #\"  Padded  \" = 1,\r\n    Out = #\"  Padded  \"\r\nin\r\n    Out";
-        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "  Padded  ", out var rewritten1, out var err1));
+        Assert.True(
+            PowerQueryPreviewWrapper.TryRewriteForStep(formula, "  Padded  ", out var rewritten1, out var err1)
+        );
         Assert.Null(err1);
         Assert.EndsWith("in\r\n    #\"  Padded  \"", rewritten1);
 
-        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "#\"  Padded  \"", out var rewritten2, out var err2));
+        Assert.True(
+            PowerQueryPreviewWrapper.TryRewriteForStep(formula, "#\"  Padded  \"", out var rewritten2, out var err2)
+        );
         Assert.Null(err2);
         Assert.EndsWith("in\r\n    #\"  Padded  \"", rewritten2);
 
@@ -110,51 +116,65 @@ public sealed class PowerQueryPreviewWrapperTests
         Assert.False(PowerQueryPreviewWrapper.TryRewriteForStep(sectionDoc, "Source", out _, out var secErr));
         Assert.Contains("section", secErr, StringComparison.OrdinalIgnoreCase);
 
-        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(sectionDoc, null, 50, 20, null, out _, out var wrapSecErr));
+        Assert.False(
+            PowerQueryPreviewWrapper.TryBuildWrappedFormula(sectionDoc, null, 50, 20, null, out _, out var wrapSecErr)
+        );
         Assert.Contains("section", wrapSecErr, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void TryBuildWrappedFormulaRejectsInvalidDrillHops()
     {
-        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(
-            "1",
-            null,
-            50,
-            20,
-            [new PreviewDrillStep("cell", Row: -1, Column: "A")],
-            out _,
-            out var err1));
+        Assert.False(
+            PowerQueryPreviewWrapper.TryBuildWrappedFormula(
+                "1",
+                null,
+                50,
+                20,
+                [new PreviewDrillStep("cell", Row: -1, Column: "A")],
+                out _,
+                out var err1
+            )
+        );
         Assert.NotNull(err1);
 
-        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(
-            "1",
-            null,
-            50,
-            20,
-            [new PreviewDrillStep("cell", Row: PowerQueryPreviewWrapper.MaxDrillIndex + 1, Column: "A")],
-            out _,
-            out var errCap));
+        Assert.False(
+            PowerQueryPreviewWrapper.TryBuildWrappedFormula(
+                "1",
+                null,
+                50,
+                20,
+                [new PreviewDrillStep("cell", Row: PowerQueryPreviewWrapper.MaxDrillIndex + 1, Column: "A")],
+                out _,
+                out var errCap
+            )
+        );
         Assert.NotNull(errCap);
 
-        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(
-            "1",
-            null,
-            50,
-            20,
-            [new PreviewDrillStep("item", Index: PowerQueryPreviewWrapper.MaxDrillIndex + 1)],
-            out _,
-            out var errItemCap));
+        Assert.False(
+            PowerQueryPreviewWrapper.TryBuildWrappedFormula(
+                "1",
+                null,
+                50,
+                20,
+                [new PreviewDrillStep("item", Index: PowerQueryPreviewWrapper.MaxDrillIndex + 1)],
+                out _,
+                out var errItemCap
+            )
+        );
         Assert.NotNull(errItemCap);
 
-        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(
-            "1",
-            null,
-            50,
-            20,
-            [new PreviewDrillStep("bogus")],
-            out _,
-            out var err2));
+        Assert.False(
+            PowerQueryPreviewWrapper.TryBuildWrappedFormula(
+                "1",
+                null,
+                50,
+                20,
+                [new PreviewDrillStep("bogus")],
+                out _,
+                out var err2
+            )
+        );
         Assert.NotNull(err2);
     }
 
@@ -205,7 +225,9 @@ public sealed class PowerQueryPreviewWrapperTests
                 Done
             """";
 
-        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Line1\r\nLine2\t!", out var crlfTab, out var err1));
+        Assert.True(
+            PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Line1\r\nLine2\t!", out var crlfTab, out var err1)
+        );
         Assert.Null(err1);
         Assert.EndsWith("#\"Line1#(cr,lf)Line2#(tab)!\"", crlfTab);
 
@@ -213,15 +235,25 @@ public sealed class PowerQueryPreviewWrapperTests
         Assert.Null(err2);
         Assert.EndsWith("#\"A#(#)(lf)B\"", escapedHash);
 
-        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Hex\u00E9\U0001F600Quote\"X\"", out var unicodeStep, out var err3));
+        Assert.True(
+            PowerQueryPreviewWrapper.TryRewriteForStep(
+                formula,
+                "Hex\u00E9\U0001F600Quote\"X\"",
+                out var unicodeStep,
+                out var err3
+            )
+        );
         Assert.Null(err3);
         Assert.EndsWith("#\"Hex#(00E9,0001F600)Quote\"\"X\"\"\"", unicodeStep);
 
-        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(
-            formula,
-            "Malformed#(bogus)#()#(D800)#(cr,)#(unclosed",
-            out var malformedStep,
-            out var err4));
+        Assert.True(
+            PowerQueryPreviewWrapper.TryRewriteForStep(
+                formula,
+                "Malformed#(bogus)#()#(D800)#(cr,)#(unclosed",
+                out var malformedStep,
+                out var err4
+            )
+        );
         Assert.Null(err4);
         Assert.EndsWith("#\"Malformed#(bogus)#()#(D800)#(cr,)#(unclosed\"", malformedStep);
     }

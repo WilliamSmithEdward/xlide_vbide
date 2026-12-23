@@ -1,7 +1,7 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Engine;
@@ -51,6 +51,7 @@ internal sealed partial class AddInSession
                 try
                 {
                     using var project = projects!.GetItem(p);
+
                     if (project is null || ProjectReader.IsLocked(project))
                     {
                         continue;
@@ -64,6 +65,7 @@ internal sealed partial class AddInSession
                         try
                         {
                             using var reference = references!.GetItem(r);
+
                             if (reference is null || reference.GetBool("IsBroken"))
                             {
                                 continue;
@@ -72,23 +74,27 @@ internal sealed partial class AddInSession
                             var name = reference.GetString("Name");
                             var description = reference.GetString("Description");
                             var path = reference.GetString("FullPath");
+
                             if (name is { Length: > 0 } && path is { Length: > 0 })
                             {
                                 catalog.AddLibrary(name, description ?? name, path);
                             }
                         }
+
                         catch (Exception ex)
                         {
                             Log.Verbose($"typelib: a reference could not be read ({ex.GetType().Name})");
                         }
                     }
                 }
+
                 catch (Exception ex)
                 {
                     Log.Verbose($"typelib: project {p} references could not be read ({ex.GetType().Name})");
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Info($"typelib: the references could not be enumerated ({ex.GetType().Name})");
@@ -114,7 +120,13 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var palette = BrowserPalette.Open(_frame, _editorSurface?.Browser, UserPreferences, _settings.EffectiveLanguage);
+        var palette = BrowserPalette.Open(
+            _frame,
+            _editorSurface?.Browser,
+            UserPreferences,
+            _settings.EffectiveLanguage
+        );
+
         if (palette is null)
         {
             _editorSurface?.Notify("The Object Browser window could not be opened.");
@@ -158,18 +170,17 @@ internal sealed partial class AddInSession
             for (var p = 1; p <= count; p++)
             {
                 using var project = projects!.GetItem(p);
+
                 if (project is null)
                 {
                     continue;
                 }
 
                 var identity = ProjectReader.Identity(project);
-                rows.Add(new ObLibraryRow(
-                    identity.DisplayName,
-                    project.GetString("Name") ?? "VBA project",
-                    "project"));
+                rows.Add(new ObLibraryRow(identity.DisplayName, project.GetString("Name") ?? "VBA project", "project"));
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"object browser: the projects could not be listed ({ex.GetType().Name})");
@@ -188,6 +199,7 @@ internal sealed partial class AddInSession
     private ObTypeRow[] BrowseTypes(string library)
     {
         using var project = FindProjectByDisplayName(library);
+
         if (project is not null)
         {
             var rows = new List<ObTypeRow>();
@@ -201,12 +213,14 @@ internal sealed partial class AddInSession
                 {
                     using var component = components!.GetItem(i);
                     var name = component?.GetString("Name");
+
                     if (name is { Length: > 0 })
                     {
                         rows.Add(new ObTypeRow(name, ComponentKind(component!.GetInt32("Type"))));
                     }
                 }
             }
+
             catch (Exception ex)
             {
                 Log.Verbose($"object browser: {library}'s modules could not be listed ({ex.GetType().Name})");
@@ -228,6 +242,7 @@ internal sealed partial class AddInSession
     private void BrowseMembers(string library, string type, Action<ObMemberRow[]> reply)
     {
         var projectId = ProjectIdFromDisplay(library);
+
         if (projectId is not null)
         {
             var members = ScanProjectMembers(type, projectId);
@@ -248,6 +263,7 @@ internal sealed partial class AddInSession
         {
             using var component = FindComponent(module, projectId, out _);
             var source = component is null ? null : ProjectReader.ReadSource(component);
+
             if (source is null)
             {
                 return [];
@@ -255,6 +271,7 @@ internal sealed partial class AddInSession
 
             var descriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var saved = Xlide.Vbe.Core.Vba.SavedModules.For(projectId);
+
             if (saved?.Knows(module) == true && saved.AttributesOf(module) is { } attrs)
             {
                 foreach (var (name, member) in attrs.Members)
@@ -277,9 +294,12 @@ internal sealed partial class AddInSession
             // Live annotations in the module's code override or fill in descriptions not yet saved.
             foreach (var annotation in Xlide.Vbe.Core.Vba.AttributeAnnotations.Read(source).Annotations)
             {
-                if (annotation.Kind is Xlide.Vbe.Core.Vba.AnnotationKind.Description or Xlide.Vbe.Core.Vba.AnnotationKind.VariableDescription
-                    && annotation.Target is { Length: > 0 } target
-                    && !string.IsNullOrWhiteSpace(annotation.Argument))
+                if (
+                    annotation.Kind is Xlide.Vbe.Core.Vba.AnnotationKind.Description
+                        or Xlide.Vbe.Core.Vba.AnnotationKind.VariableDescription
+                        && annotation.Target is { Length: > 0 } target
+                        && !string.IsNullOrWhiteSpace(annotation.Argument)
+                )
                 {
                     descriptions[target] = annotation.Argument;
                 }
@@ -287,6 +307,7 @@ internal sealed partial class AddInSession
 
             return ScanModuleMembers(source, descriptions);
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"object browser: {module} could not be read ({ex.GetType().Name})");
@@ -300,7 +321,7 @@ internal sealed partial class AddInSession
         2 => "class",
         3 => "form",
         100 => "document",
-        _ => "module",
+        _ => "module"
     };
 
     /// <summary>
@@ -315,13 +336,16 @@ internal sealed partial class AddInSession
             descriptions is not null && descriptions.TryGetValue(name, out var desc) ? desc : string.Empty;
 
         var members = new List<ObMemberRow>();
-        var lines = source.Replace("\r\n", "\n").Split('\n');
+        var lines = source
+            .Replace("\r\n", "\n")
+            .Split('\n');
         var inProcedure = false;
         var inBlock = false;
 
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].Trim();
+
             if (line.Length == 0 || line.StartsWith('\''))
             {
                 continue;
@@ -339,8 +363,11 @@ internal sealed partial class AddInSession
 
             if (inProcedure)
             {
-                if (StartsWithKeyword(line, "End Sub") || StartsWithKeyword(line, "End Function")
-                    || StartsWithKeyword(line, "End Property"))
+                if (
+                    StartsWithKeyword(line, "End Sub")
+                    || StartsWithKeyword(line, "End Function")
+                    || StartsWithKeyword(line, "End Property")
+                )
                 {
                     inProcedure = false;
                 }
@@ -351,79 +378,98 @@ internal sealed partial class AddInSession
             // The access modifiers say nothing about what follows; strip them and look.
             var rest = line;
             var hadModifier = false;
-            while (TakeKeyword(ref rest, "Public") || TakeKeyword(ref rest, "Private")
-                   || TakeKeyword(ref rest, "Friend") || TakeKeyword(ref rest, "Global")
-                   || TakeKeyword(ref rest, "Static"))
+
+            while (
+                TakeKeyword(ref rest, "Public")
+                || TakeKeyword(ref rest, "Private")
+                || TakeKeyword(ref rest, "Friend")
+                || TakeKeyword(ref rest, "Global")
+                || TakeKeyword(ref rest, "Static")
+            )
             {
                 hadModifier = true;
             }
 
-            var signature = line.TrimEnd('_').TrimEnd();
+            var signature = line
+                .TrimEnd('_')
+                .TrimEnd();
             var lineNumber = i + 1;
 
             if (TakeKeyword(ref rest, "Declare"))
             {
                 _ = TakeKeyword(ref rest, "PtrSafe");
-                var kind = TakeKeyword(ref rest, "Function") ? "Function"
-                    : TakeKeyword(ref rest, "Sub") ? "Sub"
-                    : null;
+                var kind = TakeKeyword(ref rest, "Function") ? "Function" : TakeKeyword(ref rest, "Sub") ? "Sub" : null;
+
                 if (kind is not null && LeadingIdentifier(rest) is { Length: > 0 } declared)
                 {
                     members.Add(new ObMemberRow(declared, kind, signature, DescriptionOf(declared), lineNumber));
                 }
             }
+
             else if (TakeKeyword(ref rest, "Sub"))
             {
                 AddNamed(members, rest, "Sub", signature, lineNumber, descriptions);
                 inProcedure = true;
             }
+
             else if (TakeKeyword(ref rest, "Function"))
             {
                 AddNamed(members, rest, "Function", signature, lineNumber, descriptions);
                 inProcedure = true;
             }
+
             else if (TakeKeyword(ref rest, "Property"))
             {
                 _ = TakeKeyword(ref rest, "Get") || TakeKeyword(ref rest, "Let") || TakeKeyword(ref rest, "Set");
 
                 // Get, Let, and Set share the one name; the Browser lists it once.
                 var name = LeadingIdentifier(rest);
-                if (name.Length > 0
-                    && !members.Exists(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
+
+                if (
+                    name.Length > 0
+                    && !members.Exists(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
+                )
                 {
                     members.Add(new ObMemberRow(name, "Property", signature, DescriptionOf(name), lineNumber));
                 }
 
                 inProcedure = true;
             }
+
             else if (TakeKeyword(ref rest, "Enum"))
             {
                 AddNamed(members, rest, "Enum", signature, lineNumber, descriptions);
                 inBlock = true;
             }
+
             else if (TakeKeyword(ref rest, "Type"))
             {
                 AddNamed(members, rest, "Type", signature, lineNumber, descriptions);
                 inBlock = true;
             }
+
             else if (TakeKeyword(ref rest, "Const"))
             {
                 AddNamed(members, rest, "Const", signature, lineNumber, descriptions);
             }
+
             else if (TakeKeyword(ref rest, "Event"))
             {
                 AddNamed(members, rest, "Event", signature, lineNumber, descriptions);
             }
+
             else if (TakeKeyword(ref rest, "WithEvents"))
             {
                 AddNamed(members, rest, "Field", signature, lineNumber, descriptions);
             }
+
             else if (hadModifier || TakeKeyword(ref rest, "Dim"))
             {
                 // A declaration line can carry several names: Dim a As Long, b As String.
                 foreach (var piece in rest.Split(','))
                 {
                     var name = LeadingIdentifier(piece.Trim());
+
                     if (name.Length > 0)
                     {
                         members.Add(new ObMemberRow(name, "Field", piece.Trim(), DescriptionOf(name), lineNumber));
@@ -441,9 +487,11 @@ internal sealed partial class AddInSession
         string kind,
         string signature,
         int line,
-        Dictionary<string, string>? descriptions)
+        Dictionary<string, string>? descriptions
+    )
     {
         var name = LeadingIdentifier(rest);
+
         if (name.Length > 0)
         {
             var description = descriptions is not null && descriptions.TryGetValue(name, out var desc)
@@ -456,7 +504,7 @@ internal sealed partial class AddInSession
     /// <summary>Whether the line begins with the keyword as a whole word.</summary>
     private static bool StartsWithKeyword(string text, string keyword) =>
         text.StartsWith(keyword, StringComparison.OrdinalIgnoreCase)
-        && (text.Length == keyword.Length || !IsIdentifierChar(text[keyword.Length]));
+            && (text.Length == keyword.Length || !IsIdentifierChar(text[keyword.Length]));
 
     /// <summary>Consumes a leading keyword and the space after it, reporting whether it was there.</summary>
     private static bool TakeKeyword(ref string text, string keyword)
@@ -474,6 +522,7 @@ internal sealed partial class AddInSession
     private static string LeadingIdentifier(string text)
     {
         var end = 0;
+
         while (end < text.Length && IsIdentifierChar(text[end]))
         {
             end++;
@@ -501,6 +550,7 @@ internal sealed partial class AddInSession
             using var active = _editor.GetObject("ActiveVBProject");
             return active is not null ? ProjectReader.Identity(active).Id : null;
         }
+
         catch (Exception)
         {
             return null;

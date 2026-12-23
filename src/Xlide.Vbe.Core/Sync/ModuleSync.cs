@@ -12,7 +12,7 @@ public enum FolderLayout
     Folders,
 
     /// <summary>Place every module file directly at the sync root.</summary>
-    Flat,
+    Flat
 }
 
 /// <summary>Which way the modules are moving.</summary>
@@ -22,7 +22,7 @@ public enum SyncDirection
     Export,
 
     /// <summary>Folder to workbook.</summary>
-    Import,
+    Import
 }
 
 /// <summary>
@@ -34,7 +34,7 @@ public enum ExportMode
     ExportAll,
 
     /// <summary>Make the folder match the project, which means removing what is no longer there.</summary>
-    TrueUp,
+    TrueUp
 }
 
 /// <summary>
@@ -50,7 +50,7 @@ public enum ImportMode
     /// Only standard and class modules: a document module cannot be removed from its workbook, and
     /// a UserForm's designer is not in the file.
     /// </summary>
-    TrueUpStandardClass,
+    TrueUpStandardClass
 }
 
 /// <summary>What one row of the plan will do if it is applied.</summary>
@@ -75,7 +75,7 @@ public enum SyncStatus
     SkippingImport,
 
     /// <summary>The file is there and could not be read.</summary>
-    ReadError,
+    ReadError
 }
 
 /// <summary>How one line pairs up against the other side.</summary>
@@ -90,7 +90,7 @@ public enum DiffKind
     /// A run of identical lines left out, with how many. Not a line of either side: a marker the
     /// dialog draws as a break, so a comparison carries the changes and not the whole file.
     /// </summary>
-    Gap,
+    Gap
 }
 
 /// <summary>One line of a side-by-side comparison. A number is absent where that side has no line.</summary>
@@ -113,7 +113,6 @@ public sealed record SyncItem
 {
     /// <summary>Stable within one plan, and what a caller names when it selects rows.</summary>
     public required string Id { get; init; }
-
     public required string ModuleName { get; init; }
 
     /// <summary>standard, class, document, userform, or "stale" for a file with no module.</summary>
@@ -121,7 +120,6 @@ public sealed record SyncItem
 
     /// <summary>The file this row is about, relative to the folder.</summary>
     public required string FileName { get; init; }
-
     public required SyncStatus Status { get; init; }
 
     /// <summary>Ticked when the row does something. An unchanged row is offered but not ticked.</summary>
@@ -132,9 +130,7 @@ public sealed record SyncItem
 
     /// <summary>Set when the row needs the developer to understand something before applying it.</summary>
     public string? Warning { get; init; }
-
     public required bool ExistsInProject { get; init; }
-
     public required bool ExistsInFolder { get; init; }
 
     /// <summary>A document or UserForm that the folder has and the project does not.</summary>
@@ -143,9 +139,7 @@ public sealed record SyncItem
     /// <summary>This row is a form's DESIGN rather than its code: on import it goes through the
     /// markup apply, not through a module write.</summary>
     public bool IsDesign { get; init; }
-
     public required string LeftTitle { get; init; }
-
     public required string RightTitle { get; init; }
 
     /// <summary>The comparison as it is shown: attribute headers taken off.</summary>
@@ -171,21 +165,13 @@ public sealed record SyncItem
 public sealed record SyncPlan
 {
     public required SyncDirection Direction { get; init; }
-
     public required string ProjectId { get; init; }
-
     public required string ProjectName { get; init; }
-
     public required string Folder { get; init; }
-
     public ExportMode ExportMode { get; init; }
-
     public ImportMode ImportMode { get; init; }
-
     public FolderLayout FolderLayout { get; init; } = FolderLayout.Folders;
-
     public required IReadOnlyList<SyncItem> Items { get; init; }
-
     public required IReadOnlyList<string> Warnings { get; init; }
 }
 
@@ -213,22 +199,24 @@ public static class ModuleSync
     /// <summary>A UserForm's VB_Base carries two of these; a class or document carries one.</summary>
     private static readonly Regex GuidPattern = new(
         @"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}",
-        RegexOptions.Compiled);
-
+        RegexOptions.Compiled
+    );
     private static readonly Regex VbBasePattern = new(
         @"^\s*Attribute\s+VB_Base\s*=\s*""([^""]*)""",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline
+    );
 
     /// <summary>
     /// Excel's document class ids: Worksheet, Chart and Workbook. A .cls whose VB_Base names one of
     /// these is a sheet or the workbook, not a class the developer can new up.
     /// </summary>
-    private static readonly HashSet<string> DocumentClassIds = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> DocumentClassIds =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "{00020819-0000-0000-C000-000000000046}",
         "{00020820-0000-0000-C000-000000000046}",
-        "{00020821-0000-0000-C000-000000000046}",
-    };
+        "{00020821-0000-0000-C000-000000000046}"
+    ];
 
     /// <summary>
     /// What a sheet module is called in the Excel versions a developer is likely to meet. The name
@@ -237,26 +225,29 @@ public static class ModuleSync
     /// </summary>
     private static readonly Regex DocumentNamePattern = new(
         @"^(Sheet|Feuil|Hoja|Tabelle|Foglio|Planilha|Blad|Ark|List)\d*$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
 
     /// <summary>Characters a file name cannot carry, replaced rather than rejected.</summary>
-    private static readonly Regex UnsafeFileNameCharacters = new(
-        @"[<>:""/\\|?*\x00-\x1F]",
-        RegexOptions.Compiled);
+    private static readonly Regex UnsafeFileNameCharacters = new(@"[<>:""/\\|?*\x00-\x1F]", RegexOptions.Compiled);
 
     /// <summary>Windows reserved device names that cannot be used as bare folder or file names.</summary>
     private static readonly Regex WindowsReservedName = new(
         @"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
 
     /// <summary>Directories skipped when recursively scanning a sync folder.</summary>
     public static readonly IReadOnlySet<string> SkippedScanDirectories = new HashSet<string>(
         [".git", ".hg", ".svn", ".vscode", "node_modules"],
-        StringComparer.OrdinalIgnoreCase);
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <summary>Normalizes a folder-relative path to forward slashes without leading slashes.</summary>
     public static string NormalizeRelativePath(string path) =>
-        path.Replace('\\', '/').TrimStart('/');
+        path
+            .Replace('\\', '/')
+            .TrimStart('/');
 
     /// <summary>
     /// Sanitizes one dotted folder segment: rejects traversal ('.', '..'), strips unsafe characters
@@ -265,12 +256,16 @@ public static class ModuleSync
     public static string SanitizeFolderSegment(string segment)
     {
         var trimmed = segment.Trim();
+
         if (trimmed.Length == 0 || trimmed is "." or "..")
         {
             return string.Empty;
         }
 
-        var cleaned = UnsafeFileNameCharacters.Replace(trimmed, "_").TrimEnd('.', ' ');
+        var cleaned = UnsafeFileNameCharacters
+            .Replace(trimmed, "_")
+            .TrimEnd('.', ' ');
+
         if (cleaned.Length == 0 || cleaned is "." or "..")
         {
             return string.Empty;
@@ -283,15 +278,18 @@ public static class ModuleSync
     public static string[] FolderPathToSegments(string? folder)
     {
         var normalized = FolderAnnotation.Normalize(folder);
+
         if (normalized is null)
         {
             return [];
         }
 
         var segments = new List<string>();
+
         foreach (var part in normalized.Split('.'))
         {
             var safe = SanitizeFolderSegment(part);
+
             if (safe.Length > 0)
             {
                 segments.Add(safe);
@@ -306,6 +304,7 @@ public static class ModuleSync
     {
         var normalized = NormalizeRelativePath(relativeName);
         var slash = normalized.LastIndexOf('/');
+
         if (slash <= 0)
         {
             return null;
@@ -322,9 +321,11 @@ public static class ModuleSync
         string moduleName,
         string moduleKind,
         string? source,
-        FolderLayout folderLayout)
+        FolderLayout folderLayout
+    )
     {
         var file = FileNameFor(moduleName, moduleKind);
+
         if (folderLayout != FolderLayout.Folders)
         {
             return file;
@@ -335,12 +336,10 @@ public static class ModuleSync
     }
 
     /// <summary>Relative export path for a form's `.form` design file.</summary>
-    public static string RelativeDesignFileNameFor(
-        string moduleName,
-        string? source,
-        FolderLayout folderLayout)
+    public static string RelativeDesignFileNameFor(string moduleName, string? source, FolderLayout folderLayout)
     {
         var file = DesignFileNameFor(moduleName);
+
         if (folderLayout != FolderLayout.Folders)
         {
             return file;
@@ -371,7 +370,7 @@ public static class ModuleSync
     {
         "standard" => "bas",
         "userform" => "frm",
-        _ => "cls",
+        _ => "cls"
     };
 
     /*
@@ -393,7 +392,10 @@ public static class ModuleSync
     /// <summary>Sanitizes a VBA module name into a safe Windows file stem (excluding reserved device names).</summary>
     private static string SafeFileStem(string moduleName)
     {
-        var safe = UnsafeFileNameCharacters.Replace(moduleName, "_").TrimEnd('.', ' ');
+        var safe = UnsafeFileNameCharacters
+            .Replace(moduleName, "_")
+            .TrimEnd('.', ' ');
+
         if (safe.Length == 0)
         {
             safe = "_";
@@ -408,8 +410,7 @@ public static class ModuleSync
     }
 
     /// <summary>The file a form's design is written to, beside the file its code goes to.</summary>
-    public static string DesignFileNameFor(string moduleName) =>
-        $"{SafeFileStem(moduleName)}.{DesignExtension}";
+    public static string DesignFileNameFor(string moduleName) => $"{SafeFileStem(moduleName)}.{DesignExtension}";
 
     /// <summary>True for a file this product reads as a form's DESIGN rather than as code.</summary>
     public static bool IsDesignFileName(string fileName) =>
@@ -428,8 +429,8 @@ public static class ModuleSync
     /// form's binary sidecar, read by the VBE's importer and by nothing here.</summary>
     public static bool IsModuleFileName(string fileName) =>
         fileName.EndsWith(".bas", StringComparison.OrdinalIgnoreCase)
-        || fileName.EndsWith(".cls", StringComparison.OrdinalIgnoreCase)
-        || fileName.EndsWith(".frm", StringComparison.OrdinalIgnoreCase);
+            || fileName.EndsWith(".cls", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".frm", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The extension of a form's binary sidecar - the controls, and everything the
     /// markup does not print. Listed in the folder so the planner can see whether the pair is
@@ -458,7 +459,9 @@ public static class ModuleSync
 
         while (at < source.Length)
         {
-            var eol = source.AsSpan(at).IndexOfAny('\r', '\n');
+            var eol = source
+                .AsSpan(at)
+                .IndexOfAny('\r', '\n');
             var lineEnd = eol < 0 ? source.Length : at + eol;
             var nextAt = lineEnd < source.Length
                 ? (source[lineEnd] == '\r' && lineEnd + 1 < source.Length && source[lineEnd + 1] == '\n'
@@ -501,6 +504,7 @@ public static class ModuleSync
     public static string? SidecarNamedBy(string source)
     {
         var header = HeaderOf(source);
+
         if (header.Length == 0)
         {
             return null;
@@ -512,7 +516,8 @@ public static class ModuleSync
 
     private static readonly Regex OleObjectBlobPattern = new(
         @"OleObjectBlob\s*=\s*""([^""]+)""",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
 
     /// <summary>
     /// What kind of module a file holds.
@@ -540,9 +545,11 @@ public static class ModuleSync
 
         var moduleName = ModuleNameFromFileName(fileName);
         var vbBase = VbBasePattern.Match(HeaderOf(source));
+
         if (vbBase.Success)
         {
             var guids = GuidPattern.Matches(vbBase.Groups[1].Value);
+
             if (guids.Count >= 2)
             {
                 return "userform";
@@ -557,8 +564,10 @@ public static class ModuleSync
             }
         }
 
-        if (string.Equals(moduleName, "ThisWorkbook", StringComparison.OrdinalIgnoreCase)
-            || DocumentNamePattern.IsMatch(moduleName))
+        if (
+            string.Equals(moduleName, "ThisWorkbook", StringComparison.OrdinalIgnoreCase)
+            || DocumentNamePattern.IsMatch(moduleName)
+        )
         {
             return "document";
         }
@@ -579,23 +588,27 @@ public static class ModuleSync
     public static bool IsAttributeLine(string line) => IsAttributeLine(line.AsSpan());
 
     private static bool IsAttributeLine(ReadOnlySpan<char> line) =>
-        line.TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase);
+        line
+            .TrimStart()
+            .StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBeginLine(ReadOnlySpan<char> trimmed) =>
         trimmed.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase)
-        && (trimmed.Length == 5 || char.IsWhiteSpace(trimmed[5]));
+            && (trimmed.Length == 5 || char.IsWhiteSpace(trimmed[5]));
 
     private static bool IsEndLine(ReadOnlySpan<char> trimmed) =>
-        trimmed.TrimEnd().Equals("END", StringComparison.OrdinalIgnoreCase);
+        trimmed
+            .TrimEnd()
+            .Equals("END", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsHeaderPreamble(ReadOnlySpan<char> trimmed) =>
         trimmed.StartsWith("VERSION", StringComparison.OrdinalIgnoreCase)
-        || IsEndLine(trimmed)
-        || trimmed.StartsWith("MultiUse", StringComparison.OrdinalIgnoreCase)
-        || trimmed.StartsWith("Caption", StringComparison.OrdinalIgnoreCase)
-        || trimmed.StartsWith("Client", StringComparison.OrdinalIgnoreCase)
-        || trimmed.StartsWith("OleObjectBlob", StringComparison.OrdinalIgnoreCase)
-        || trimmed.StartsWith("StartUpPosition", StringComparison.OrdinalIgnoreCase);
+            || IsEndLine(trimmed)
+            || trimmed.StartsWith("MultiUse", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Caption", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Client", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("OleObjectBlob", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("StartUpPosition", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Stateful header preamble scanner that tracks nested <c>BEGIN ... END</c> blocks in
@@ -611,12 +624,14 @@ public static class ModuleSync
         public bool IsHeaderLine(ReadOnlySpan<char> line)
         {
             var trimmed = line.TrimStart();
+
             if (_beginDepth > 0)
             {
                 if (IsBeginLine(trimmed))
                 {
                     _beginDepth++;
                 }
+
                 else if (IsEndLine(trimmed))
                 {
                     _beginDepth--;
@@ -631,14 +646,15 @@ public static class ModuleSync
                 return true;
             }
 
-            return trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
-                || IsHeaderPreamble(trimmed);
+            return trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase) || IsHeaderPreamble(trimmed);
         }
     }
 
     /// <summary>Line endings differ between the code store and a file; neither side means anything by it.</summary>
     public static string NormaliseEol(string text) =>
-        text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        text
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
 
     /// <summary>
     /// The text as the comparison shows it: no header, and no blank lines left at the top where the
@@ -654,6 +670,7 @@ public static class ModuleSync
         var length = 0;
         var count = 0;
         var measuring = new KeptLines(source);
+
         while (measuring.Next(out var line))
         {
             length += line.Length;
@@ -670,6 +687,7 @@ public static class ModuleSync
             var filling = new KeptLines(text);
             var at = 0;
             var first = true;
+
             while (filling.Next(out var line))
             {
                 if (!first)
@@ -698,10 +716,12 @@ public static class ModuleSync
 
         var a = new CodeLines(left);
         var b = new CodeLines(right);
+
         while (true)
         {
             var moreA = a.Next(out var lineA);
             var moreB = b.Next(out var lineB);
+
             if (!moreA || !moreB)
             {
                 return moreA == moreB;
@@ -733,18 +753,23 @@ public static class ModuleSync
             while (_at <= _text.Length)
             {
                 var start = _at;
-                var end = _text.AsSpan(start).IndexOfAny('\r', '\n');
+                var end = _text
+                    .AsSpan(start)
+                    .IndexOfAny('\r', '\n');
                 ReadOnlySpan<char> raw;
+
                 if (end < 0)
                 {
                     raw = _text.AsSpan(start);
                     _at = _text.Length + 1;
                 }
+
                 else
                 {
                     raw = _text.AsSpan(start, end);
                     var ending = start + end;
-                    _at = ending + (_text[ending] == '\r' && ending + 1 < _text.Length && _text[ending + 1] == '\n' ? 2 : 1);
+                    _at = ending
+                        + (_text[ending] == '\r' && ending + 1 < _text.Length && _text[ending + 1] == '\n' ? 2 : 1);
                 }
 
                 if (_stillInHeader && _header.IsHeaderLine(raw))
@@ -803,6 +828,7 @@ public static class ModuleSync
             }
 
             var pendingEmpty = 0;
+
             while (_kept.Next(out var next))
             {
                 if (next.IsEmpty)
@@ -879,9 +905,11 @@ public static class ModuleSync
         }
 
         var bodyIndex = 0;
+
         for (; i < exportedLines.Length; i++)
         {
             var expLine = exportedLines[i];
+
             if (IsAttributeLine(expLine))
             {
                 merged.Add(expLine);
@@ -892,6 +920,7 @@ public static class ModuleSync
             {
                 merged.Add(bodyLines[bodyIndex++]);
             }
+
             else if (expLine.Length > 0)
             {
                 merged.Add(expLine);
@@ -912,6 +941,7 @@ public static class ModuleSync
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n');
         var lines = normalized.Split('\n');
+
         if (lines.Length > 0 && lines[^1].Length == 0)
         {
             return lines[..^1];
@@ -921,7 +951,9 @@ public static class ModuleSync
     }
 
     private static string RewriteVbName(string line, string moduleName) =>
-        line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
+        line
+            .TrimStart()
+            .StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
             ? $"Attribute VB_Name = \"{moduleName}\""
             : line;
 
@@ -935,10 +967,12 @@ public static class ModuleSync
 
         var leftLines = new RawLines(left);
         var rightLines = new RawLines(right);
+
         while (true)
         {
             var hasLeft = leftLines.Next(out var lineA);
             var hasRight = rightLines.Next(out var lineB);
+
             if (hasLeft != hasRight)
             {
                 return false;
@@ -970,7 +1004,10 @@ public static class ModuleSync
             }
 
             var start = _at;
-            var breakOffset = _text.AsSpan(start).IndexOfAny('\r', '\n');
+            var breakOffset = _text
+                .AsSpan(start)
+                .IndexOfAny('\r', '\n');
+
             if (breakOffset < 0)
             {
                 line = _text.AsSpan(start);
@@ -1000,6 +1037,7 @@ public static class ModuleSync
         var output = new List<SyncDiffLine>();
 
         var head = 0;
+
         while (head < left.Length && head < right.Length && left[head] == right[head])
         {
             output.Add(new SyncDiffLine(head + 1, head + 1, left[head], right[head], DiffKind.Equal));
@@ -1009,6 +1047,7 @@ public static class ModuleSync
         var leftEnd = left.Length;
         var rightEnd = right.Length;
         var tail = 0;
+
         while (leftEnd > head && rightEnd > head && left[leftEnd - 1] == right[rightEnd - 1])
         {
             leftEnd--;
@@ -1045,8 +1084,15 @@ public static class ModuleSync
 
             for (var k = 0; k < tail; k++)
             {
-                output.Add(new SyncDiffLine(
-                    leftEnd + k + 1, rightEnd + k + 1, left[leftEnd + k], right[rightEnd + k], DiffKind.Equal));
+                output.Add(
+                    new SyncDiffLine(
+                        leftEnd + k + 1,
+                        rightEnd + k + 1,
+                        left[leftEnd + k],
+                        right[rightEnd + k],
+                        DiffKind.Equal
+                    )
+                );
             }
 
             return output;
@@ -1055,6 +1101,7 @@ public static class ModuleSync
         var table = LongestCommonSubsequence(midLeft, midRight);
 
         int i = 0, j = 0;
+
         while (i < midLeft.Length && j < midRight.Length)
         {
             if (midLeft[i] == midRight[j])
@@ -1063,6 +1110,7 @@ public static class ModuleSync
                 i++;
                 j++;
             }
+
             else if (table[i + 1, j] >= table[i, j + 1])
             {
                 // Only take a diagonal Changed step when it preserves the optimal LCS score.
@@ -1074,12 +1122,14 @@ public static class ModuleSync
                     i++;
                     j++;
                 }
+
                 else
                 {
                     output.Add(new SyncDiffLine(head + i + 1, null, midLeft[i], string.Empty, DiffKind.Removed));
                     i++;
                 }
             }
+
             else
             {
                 output.Add(new SyncDiffLine(null, head + j + 1, string.Empty, midRight[j], DiffKind.Added));
@@ -1101,7 +1151,15 @@ public static class ModuleSync
 
         for (var k = 0; k < tail; k++)
         {
-            output.Add(new SyncDiffLine(leftEnd + k + 1, rightEnd + k + 1, left[leftEnd + k], right[rightEnd + k], DiffKind.Equal));
+            output.Add(
+                new SyncDiffLine(
+                    leftEnd + k + 1,
+                    rightEnd + k + 1,
+                    left[leftEnd + k],
+                    right[rightEnd + k],
+                    DiffKind.Equal
+                )
+            );
         }
 
         return output;
@@ -1129,12 +1187,14 @@ public static class ModuleSync
     public static IReadOnlyList<SyncDiffLine> Condense(
         IReadOnlyList<SyncDiffLine> diff,
         int context = 3,
-        int most = 400)
+        int most = 400
+    )
     {
         ArgumentNullException.ThrowIfNull(diff);
 
         // Which lines are worth keeping: every change, and `context` lines around each.
         var keep = new bool[diff.Count];
+
         for (var i = 0; i < diff.Count; i++)
         {
             if (diff[i].Kind == DiffKind.Equal)
@@ -1178,17 +1238,15 @@ public static class ModuleSync
             return condensed;
         }
 
-        var capped = condensed.Take(most).ToList();
+        var capped = condensed
+            .Take(most)
+            .ToList();
         capped.Add(GapOf(condensed.Count - most, "not shown"));
         return capped;
     }
 
-    private static SyncDiffLine GapOf(int lines, string what = "identical") => new(
-        null,
-        null,
-        $"{lines:N0} {what} line{(lines == 1 ? string.Empty : "s")}",
-        string.Empty,
-        DiffKind.Gap);
+    private static SyncDiffLine GapOf(int lines, string what = "identical") =>
+        new(null, null, $"{lines:N0} {what} line{(lines == 1 ? string.Empty : "s")}", string.Empty, DiffKind.Gap);
 
     /// <summary>
     /// The comparison of a text with itself, without comparing it.
@@ -1214,6 +1272,7 @@ public static class ModuleSync
 
         var kept = new KeptLines(source);
         var lines = 0;
+
         while (kept.Next(out _))
         {
             lines++;
@@ -1231,9 +1290,11 @@ public static class ModuleSync
 
         var lines = 1;
         var span = text.AsSpan();
+
         for (var i = 0; i < span.Length; i++)
         {
             var ch = span[i];
+
             if (ch == '\r')
             {
                 if (i + 1 < span.Length && span[i + 1] == '\n')
@@ -1243,6 +1304,7 @@ public static class ModuleSync
 
                 lines++;
             }
+
             else if (ch == '\n')
             {
                 lines++;
@@ -1261,10 +1323,12 @@ public static class ModuleSync
         IReadOnlyList<RepoFile> folderFiles,
         ExportMode mode,
         bool includeDiffs = true,
-        FolderLayout folderLayout = FolderLayout.Folders)
+        FolderLayout folderLayout = FolderLayout.Folders
+    )
     {
         var warnings = new List<string>();
         var byFileName = new Dictionary<string, RepoFile>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var file in folderFiles)
         {
             var rel = NormalizeRelativePath(file.FileName);
@@ -1273,13 +1337,16 @@ public static class ModuleSync
 
         var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var claimedBy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var module in modules)
         {
             var moduleFile = RelativeFileNameFor(module.Name, module.Kind, module.Source, folderLayout);
+
             if (claimedBy.TryGetValue(moduleFile, out var other))
             {
                 warnings.Add($"Export path collision: '{other}' and '{module.Name}' both map to '{moduleFile}'.");
             }
+
             else
             {
                 claimedBy[moduleFile] = module.Name;
@@ -1295,7 +1362,12 @@ public static class ModuleSync
                 }
 
                 live.Add(RelativeDesignFileNameFor(module.Name, module.Source, folderLayout));
-                live.Add(SiblingRelativePath(moduleFile, Path.ChangeExtension(Path.GetFileName(moduleFile), $".{SidecarExtension}")));
+                live.Add(
+                    SiblingRelativePath(
+                        moduleFile,
+                        Path.ChangeExtension(Path.GetFileName(moduleFile), $".{SidecarExtension}")
+                    )
+                );
             }
         }
 
@@ -1308,51 +1380,47 @@ public static class ModuleSync
         // ORDERED on purpose. A plan that lists its rows differently on consecutive runs is a plan
         // nobody can trust, and the sort afterwards is by status first, so the order within a
         // status is the order the modules arrived in.
-        var items = modules.AsParallel().AsOrdered().Select(module =>
-        {
-            var fileName = RelativeFileNameFor(module.Name, module.Kind, module.Source, folderLayout);
-            var existing = byFileName.GetValueOrDefault(fileName);
-            var readError = existing?.ReadError;
-            var onDisk = existing?.Source ?? string.Empty;
-            var unchanged = readError is null && existing is not null && SameText(module.Source, onDisk);
-            var status = readError is not null
-                ? SyncStatus.ReadError
-                : unchanged
-                    ? SyncStatus.Unchanged
-                    : existing is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
-
-            IReadOnlyList<SyncDiffLine> emptyDiff = [];
-            var (codeDiff, fullDiff) = !includeDiffs || readError is not null
-                ? (emptyDiff, emptyDiff)
-                : unchanged
-                    ? (IdenticalCode(module.Source), Identical(module.Source))
-                    : DiffModulePair(module.Source, onDisk);
-
-            return new SyncItem
+        var items = modules
+            .AsParallel()
+            .AsOrdered()
+            .Select(module =>
             {
-                Id = $"export:{module.Name}",
-                ModuleName = module.Name,
-                ModuleKind = module.Kind,
-                FileName = fileName,
-                Status = status,
-                Checked = status is SyncStatus.WillWrite or SyncStatus.WillCreate,
-                Detail = DetailFor(status),
-                Warning = readError,
-                ExistsInProject = true,
-                ExistsInFolder = existing is not null,
-                CannotBeCreated = false,
-                LeftTitle = $"{module.Name} in the project",
-                RightTitle = status switch
+                var fileName = RelativeFileNameFor(module.Name, module.Kind, module.Source, folderLayout);
+                var existing = byFileName.GetValueOrDefault(fileName);
+                var readError = existing?.ReadError;
+                var onDisk = existing?.Source ?? string.Empty;
+                var unchanged = readError is null && existing is not null && SameText(module.Source, onDisk);
+                var status = readError is not null ? SyncStatus.ReadError : unchanged ? SyncStatus.Unchanged : existing is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
+
+                IReadOnlyList<SyncDiffLine> emptyDiff = [];
+                var (codeDiff, fullDiff) = !includeDiffs || readError is not null ? (emptyDiff, emptyDiff) : unchanged ? (IdenticalCode(module.Source), Identical(module.Source)) : DiffModulePair(module.Source, onDisk);
+
+                return new SyncItem
                 {
-                    SyncStatus.WillCreate => $"{fileName} (new file)",
-                    SyncStatus.WillWrite => $"{fileName} (overwritten)",
-                    _ => fileName,
-                },
-                Diff = codeDiff,
-                DiffWithHeaders = fullDiff,
-                PayloadSource = module.Source,
-            };
-        }).ToList();
+                    Id = $"export:{module.Name}",
+                    ModuleName = module.Name,
+                    ModuleKind = module.Kind,
+                    FileName = fileName,
+                    Status = status,
+                    Checked = status is SyncStatus.WillWrite or SyncStatus.WillCreate,
+                    Detail = DetailFor(status),
+                    Warning = readError,
+                    ExistsInProject = true,
+                    ExistsInFolder = existing is not null,
+                    CannotBeCreated = false,
+                    LeftTitle = $"{module.Name} in the project",
+                    RightTitle = status switch
+                    {
+                        SyncStatus.WillCreate => $"{fileName} (new file)",
+                        SyncStatus.WillWrite => $"{fileName} (overwritten)",
+                        _ => fileName
+                    },
+                    Diff = codeDiff,
+                    DiffWithHeaders = fullDiff,
+                    PayloadSource = module.Source
+                };
+            })
+            .ToList();
 
         items.AddRange(DesignRowsForExport(modules, byFileName, live, includeDiffs, folderLayout));
 
@@ -1363,18 +1431,18 @@ public static class ModuleSync
                 var isModule = IsModuleFileName(file.FileName);
                 var isDesign = !isModule && IsDesignFileName(file.FileName);
                 var isSidecar = !isModule && !isDesign && IsSidecarFileName(file.FileName);
+
                 if (live.Contains(file.FileName) || !(isModule || isDesign || isSidecar))
                 {
                     continue;
                 }
 
                 IReadOnlyList<SyncDiffLine> emptyDiff = [];
-                (IReadOnlyList<SyncDiffLine> staleDiff, IReadOnlyList<SyncDiffLine> staleFullDiff) =
-                    !includeDiffs || isSidecar
-                        ? (emptyDiff, emptyDiff)
-                        : isDesign
-                            ? MakeUniformDiffPair(Diff(string.Empty, file.Source))
-                            : DiffModulePair(string.Empty, file.Source);
+                var (staleDiff, staleFullDiff) = !includeDiffs || isSidecar
+                    ? (emptyDiff, emptyDiff)
+                    : isDesign
+                        ? MakeUniformDiffPair(Diff(string.Empty, file.Source))
+                        : DiffModulePair(string.Empty, file.Source);
 
                 items.Add(new SyncItem
                 {
@@ -1385,7 +1453,8 @@ public static class ModuleSync
                     Status = SyncStatus.WillRemove,
                     Checked = true,
                     Detail = "Delete the file",
-                    Warning = "No module of this name is in the project. Making the folder match will delete this file.",
+                    Warning =
+                        "No module of this name is in the project. Making the folder match will delete this file.",
                     ExistsInProject = false,
                     ExistsInFolder = true,
                     CannotBeCreated = false,
@@ -1394,7 +1463,7 @@ public static class ModuleSync
                     RightTitle = $"{file.FileName} (deleted)",
                     Diff = staleDiff,
                     DiffWithHeaders = staleFullDiff,
-                    PayloadSource = string.Empty,
+                    PayloadSource = string.Empty
                 });
             }
         }
@@ -1408,10 +1477,9 @@ public static class ModuleSync
             ExportMode = mode,
             FolderLayout = folderLayout,
             Items = Sort(items),
-            Warnings = warnings,
+            Warnings = warnings
         };
     }
-
 
     /*
      * A FORM'S DESIGN ROWS, for whichever planner drew the rest.
@@ -1427,9 +1495,11 @@ public static class ModuleSync
         IReadOnlyDictionary<string, RepoFile> byFileName,
         HashSet<string>? live = null,
         bool includeDiffs = true,
-        FolderLayout folderLayout = FolderLayout.Folders)
+        FolderLayout folderLayout = FolderLayout.Folders
+    )
     {
         var rows = new List<SyncItem>();
+
         foreach (var module in modules)
         {
             if (module.Design is not { } design)
@@ -1444,14 +1514,10 @@ public static class ModuleSync
             var same = readError is null && onDisk is not null && SameText(design, onDisk.Source);
             var status = readError is not null
                 ? SyncStatus.ReadError
-                : same
-                    ? SyncStatus.Unchanged
-                    : onDisk is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
+                : same ? SyncStatus.Unchanged : onDisk is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
             var diff = !includeDiffs || readError is not null
                 ? []
-                : same
-                    ? Identical(design)
-                    : Diff(design, onDisk?.Source ?? string.Empty);
+                : same ? Identical(design) : Diff(design, onDisk?.Source ?? string.Empty);
 
             rows.Add(new SyncItem
             {
@@ -1472,11 +1538,11 @@ public static class ModuleSync
                 {
                     SyncStatus.WillCreate => $"{designFile} (new file)",
                     SyncStatus.WillWrite => $"{designFile} (overwritten)",
-                    _ => designFile,
+                    _ => designFile
                 },
                 Diff = diff,
                 DiffWithHeaders = diff,
-                PayloadSource = design,
+                PayloadSource = design
             });
         }
 
@@ -1490,28 +1556,37 @@ public static class ModuleSync
         IReadOnlyList<RepoFile> folderFiles,
         List<string>? warnings = null,
         bool includeDiffs = true,
-        IReadOnlySet<string>? blockedModules = null)
+        IReadOnlySet<string>? blockedModules = null
+    )
     {
         var byModuleName = modules.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
-        var designFiles = folderFiles.Where(one => IsDesignFileName(one.FileName)).ToList();
+        var designFiles = folderFiles
+            .Where(one => IsDesignFileName(one.FileName))
+            .ToList();
         var designByModule = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var file in designFiles)
         {
             var name = ModuleNameFromFileName(file.FileName);
+
             if (!designByModule.TryGetValue(name, out var paths))
             {
                 paths = [];
                 designByModule[name] = paths;
             }
+
             paths.Add(file.FileName);
         }
 
         var duplicateDesigns = designByModule
             .Where(pair => pair.Value.Count > 1)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+
         foreach (var (dupModule, paths) in duplicateDesigns.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
-            warnings?.Add($"Duplicate form design '{dupModule}' found in multiple locations: {string.Join(", ", paths)}. Resolve the conflict before importing.");
+            warnings?.Add(
+                $"Duplicate form design '{dupModule}' found in multiple locations: {string.Join(", ", paths)}. Resolve the conflict before importing."
+            );
         }
 
         var rows = new List<SyncItem>();
@@ -1528,8 +1603,8 @@ public static class ModuleSync
             // first, because the module rows come first in the plan.
             var arriving = !isDuplicate
                 && existing is null
-                && (blockedModules is null || !blockedModules.Contains(moduleName))
-                && CreatableFormFor(moduleName, folderFiles);
+                    && (blockedModules is null || !blockedModules.Contains(moduleName))
+                    && CreatableFormFor(moduleName, folderFiles);
             var missing = !isDuplicate && existing is null && !arriving;
             var status = file.ReadError is not null
                 ? SyncStatus.ReadError
@@ -1550,50 +1625,54 @@ public static class ModuleSync
                     ? Identical(file.Source)
                     : Diff(file.Source, existing?.Design ?? string.Empty);
 
-            rows.Add(new SyncItem
-            {
-                Id = $"import-design:{file.FileName}",
-                ModuleName = moduleName,
-                ModuleKind = existing?.Kind ?? "userform",
-                FileName = file.FileName,
-                Status = status,
-                // UNTICKED ON A CREATE, and that is the foot-gun guard rather than an oversight.
-                // The binary sidecar the create imports is AUTHORITATIVE: it carries the whole
-                // form, including everything the markup does not print. Applying the text on top
-                // can therefore only take things away - a `.form` out of date with its `.frx`
-                // prunes controls the binary brought in, because the markup's control list is
-                // TOTAL. So the row is offered and left for the developer to tick, which makes
-                // pruning a choice rather than a surprise.
-                Checked = status == SyncStatus.WillUpdate && !arriving,
-                Detail = status == SyncStatus.WillUpdate ? "Apply the design" : DetailFor(status),
-                Warning = file.ReadError
-                    ?? (isDuplicate
-                        ? $"Duplicate form design '{moduleName}' exists in multiple paths ({string.Join(", ", duplicatePaths!)}). Remove the duplicate file before importing."
-                        : missing
-                            ? "This is a form's design. Add the form first and this will build its controls."
-                            : arriving
-                                ? "The form is being created from its own binary in this import, which already "
-                                    + "carries every control. Tick this only to make the form match this file "
-                                    + "exactly - a control the file does not name would be removed."
-                                : status == SyncStatus.WillUpdate
-                                    ? "The controls this names are added, moved and set on the form itself. "
-                                        + "A control the file does not name is removed."
-                                    : null),
-                ExistsInProject = existing is not null,
-                ExistsInFolder = true,
-                CannotBeCreated = isDuplicate || missing,
-                IsDesign = true,
-                LeftTitle = file.FileName,
-                RightTitle = status switch
+            rows.Add(
+                new SyncItem
                 {
-                    SyncStatus.WillUpdate => $"{moduleName}'s design (applied)",
-                    SyncStatus.SkippingImport => isDuplicate ? $"{moduleName} (duplicate conflict)" : $"{moduleName} (no such form)",
-                    _ => moduleName,
-                },
-                Diff = designDiff,
-                DiffWithHeaders = designDiff,
-                PayloadSource = file.Source,
-            });
+                    Id = $"import-design:{file.FileName}",
+                    ModuleName = moduleName,
+                    ModuleKind = existing?.Kind ?? "userform",
+                    FileName = file.FileName,
+                    Status = status,
+                    // UNTICKED ON A CREATE, and that is the foot-gun guard rather than an oversight.
+                    // The binary sidecar the create imports is AUTHORITATIVE: it carries the whole
+                    // form, including everything the markup does not print. Applying the text on top
+                    // can therefore only take things away - a `.form` out of date with its `.frx`
+                    // prunes controls the binary brought in, because the markup's control list is
+                    // TOTAL. So the row is offered and left for the developer to tick, which makes
+                    // pruning a choice rather than a surprise.
+                    Checked = status == SyncStatus.WillUpdate && !arriving,
+                    Detail = status == SyncStatus.WillUpdate ? "Apply the design" : DetailFor(status),
+                    Warning = file.ReadError
+                        ?? (isDuplicate
+                            ? $"Duplicate form design '{moduleName}' exists in multiple paths ({string.Join(", ", duplicatePaths!)}). Remove the duplicate file before importing."
+                            : missing
+                                ? "This is a form's design. Add the form first and this will build its controls."
+                                : arriving
+                                    ? "The form is being created from its own binary in this import, which already "
+                                        + "carries every control. Tick this only to make the form match this file "
+                                        + "exactly - a control the file does not name would be removed."
+                                    : status == SyncStatus.WillUpdate
+                                        ? "The controls this names are added, moved and set on the form itself. "
+                                            + "A control the file does not name is removed."
+                                        : null),
+                    ExistsInProject = existing is not null,
+                    ExistsInFolder = true,
+                    CannotBeCreated = isDuplicate || missing,
+                    IsDesign = true,
+                    LeftTitle = file.FileName,
+                    RightTitle = status switch
+                    {
+                        SyncStatus.WillUpdate => $"{moduleName}'s design (applied)",
+                        SyncStatus.SkippingImport => isDuplicate
+                            ? $"{moduleName} (duplicate conflict)"
+                            : $"{moduleName} (no such form)",
+                        _ => moduleName
+                    },
+                    Diff = designDiff,
+                    DiffWithHeaders = designDiff,
+                    PayloadSource = file.Source
+                }
+            );
         }
 
         return rows;
@@ -1608,9 +1687,11 @@ public static class ModuleSync
     {
         foreach (var file in folderFiles)
         {
-            if (!IsModuleFileName(file.FileName)
+            if (
+                !IsModuleFileName(file.FileName)
                 || !string.Equals(ModuleNameFromFileName(file.FileName), moduleName, StringComparison.OrdinalIgnoreCase)
-                || !IsFormText(file.Source))
+                || !IsFormText(file.Source)
+            )
             {
                 continue;
             }
@@ -1634,7 +1715,9 @@ public static class ModuleSync
         }
 
         var expected = SiblingRelativePath(file.FileName, Path.GetFileName(named));
-        return folderFiles.Any(one => string.Equals(NormalizeRelativePath(one.FileName), expected, StringComparison.OrdinalIgnoreCase))
+        return folderFiles.Any(
+            one => string.Equals(NormalizeRelativePath(one.FileName), expected, StringComparison.OrdinalIgnoreCase)
+        )
             ? null
             : named;
     }
@@ -1648,7 +1731,8 @@ public static class ModuleSync
         IReadOnlyList<RepoFile> folderFiles,
         ImportMode mode,
         bool includeDiffs = true,
-        FolderLayout folderLayout = FolderLayout.Folders)
+        FolderLayout folderLayout = FolderLayout.Folders
+    )
     {
         var warnings = new List<string>();
         var normalizedFiles = folderFiles
@@ -1656,12 +1740,16 @@ public static class ModuleSync
             .ToList();
         var byModuleName = modules.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
         var fromFolder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var incoming = normalizedFiles.Where(f => IsModuleFileName(f.FileName)).ToList();
+        var incoming = normalizedFiles
+            .Where(f => IsModuleFileName(f.FileName))
+            .ToList();
         var filesByModule = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var file in incoming)
         {
             var modName = ModuleNameFromFileName(file.FileName);
             fromFolder.Add(modName);
+
             if (!filesByModule.TryGetValue(modName, out var list))
             {
                 list = [];
@@ -1677,133 +1765,161 @@ public static class ModuleSync
 
         foreach (var (dupModule, paths) in duplicates.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
-            warnings.Add($"Duplicate module '{dupModule}' found in multiple locations: {string.Join(", ", paths)}. Resolve the conflict before importing.");
+            warnings.Add(
+                $"Duplicate module '{dupModule}' found in multiple locations: {string.Join(", ", paths)}. Resolve the conflict before importing."
+            );
         }
 
         // As above: one row per file, each independent, each dominated by its own comparison.
-        var items = incoming.AsParallel().AsOrdered().Select(file =>
-        {
-            var moduleName = ModuleNameFromFileName(file.FileName);
-            var existing = byModuleName.GetValueOrDefault(moduleName);
-            var kind = existing?.Kind ?? ClassifyFile(file.FileName, file.Source);
-            var isDuplicate = duplicates.TryGetValue(moduleName, out var duplicatePaths);
-            var missingSidecar = !isDuplicate && existing is null && kind == "userform"
-                ? SidecarMissingFor(file, normalizedFiles)
-                : null;
-            // A FORM CAN BE CREATED NOW, which is what changed on 2026-08-16. The pair the VBE's
-            // own exporter writes - the header text and the binary beside it - is what its
-            // importer reads, so a form round-trips through a folder the way a module does. What
-            // still cannot be created is a form whose SIDECAR is not there (the header names it
-            // and the import would find nothing) and a document module, which belongs to the
-            // workbook rather than to the project.
-            var cannotBeCreated = isDuplicate || (existing is null
-                && (kind == "document"
-                    || (kind == "userform" && (!IsFormText(file.Source) || missingSidecar is not null))));
-            var projectSource = existing?.Source ?? string.Empty;
-
-            string? diskFolder = null;
-            string? annotatedFolder = null;
-            var folderMismatch = false;
-            if (!isDuplicate && file.ReadError is null && !cannotBeCreated && folderLayout == FolderLayout.Folders)
-            {
-                diskFolder = FolderPathFromRelativeName(file.FileName);
-                annotatedFolder = FolderAnnotation.Of(file.Source);
-                var expectedDiskFolder = annotatedFolder is { Length: > 0 }
-                    ? string.Join('.', FolderPathToSegments(annotatedFolder))
-                    : string.Empty;
-                folderMismatch = !string.Equals(
-                    diskFolder ?? string.Empty,
-                    expectedDiskFolder,
-                    StringComparison.OrdinalIgnoreCase);
-            }
-
-            var status = file.ReadError is not null
-                ? SyncStatus.ReadError
-                : cannotBeCreated
-                    ? SyncStatus.SkippingImport
-                    : existing is not null && SameText(file.Source, projectSource) && !folderMismatch
-                        ? SyncStatus.Unchanged
-                        : existing is not null ? SyncStatus.WillUpdate : SyncStatus.WillCreate;
-
-            string? warning = null;
-            if (file.ReadError is not null)
-            {
-                warning = file.ReadError;
-            }
-            else if (isDuplicate)
-            {
-                warning = $"Duplicate module '{moduleName}' exists in multiple paths ({string.Join(", ", duplicatePaths!)}). Remove the duplicate file before importing.";
-            }
-            else if (cannotBeCreated)
-            {
-                warning = kind == "document"
-                    ? "A worksheet or workbook module belongs to the workbook and cannot be created from a file. "
-                        + "Add the sheet first and this will update its code."
-                    : missingSidecar is not null
-                        ? $"This form names {missingSidecar}, which is not in the folder. That file holds its "
-                            + "controls, so the form cannot be created without it. Add the form first and this "
-                            + "will update its code."
-                        : "A UserForm's designer is not in this file, so the form cannot be created from it. "
-                            + "Add the form first and this will update its code.";
-                lock (warnings)
+        var items = incoming
+            .AsParallel()
+            .AsOrdered()
+            .Select(
+                file =>
                 {
-                    warnings.Add(missingSidecar is not null
-                        ? $"{moduleName}: skipped, because {missingSidecar} is not in the folder."
-                        : $"{moduleName}: skipped, because a {kind} cannot be created from source.");
+                    var moduleName = ModuleNameFromFileName(file.FileName);
+                    var existing = byModuleName.GetValueOrDefault(moduleName);
+                    var kind = existing?.Kind ?? ClassifyFile(file.FileName, file.Source);
+                    var isDuplicate = duplicates.TryGetValue(moduleName, out var duplicatePaths);
+                    var missingSidecar = !isDuplicate && existing is null && kind == "userform"
+                        ? SidecarMissingFor(file, normalizedFiles)
+                        : null;
+                    // A FORM CAN BE CREATED NOW, which is what changed on 2026-08-16. The pair the VBE's
+                    // own exporter writes - the header text and the binary beside it - is what its
+                    // importer reads, so a form round-trips through a folder the way a module does. What
+                    // still cannot be created is a form whose SIDECAR is not there (the header names it
+                    // and the import would find nothing) and a document module, which belongs to the
+                    // workbook rather than to the project.
+                    var cannotBeCreated = isDuplicate
+                        || (existing is null
+                            && (kind == "document"
+                                || (kind == "userform" && (!IsFormText(file.Source) || missingSidecar is not null))));
+                    var projectSource = existing?.Source ?? string.Empty;
+
+                    string? diskFolder = null;
+                    string? annotatedFolder = null;
+                    var folderMismatch = false;
+
+                    if (
+                        !isDuplicate
+                        && file.ReadError is null && !cannotBeCreated && folderLayout == FolderLayout.Folders
+                    )
+                    {
+                        diskFolder = FolderPathFromRelativeName(file.FileName);
+                        annotatedFolder = FolderAnnotation.Of(file.Source);
+                        var expectedDiskFolder = annotatedFolder is { Length: > 0 }
+                            ? string.Join('.', FolderPathToSegments(annotatedFolder))
+                            : string.Empty;
+                        folderMismatch =
+                            !string.Equals(
+                                diskFolder ?? string.Empty,
+                                expectedDiskFolder,
+                                StringComparison.OrdinalIgnoreCase
+                            );
+                    }
+
+                    var status = file.ReadError is not null
+                        ? SyncStatus.ReadError
+                        : cannotBeCreated
+                            ? SyncStatus.SkippingImport
+                            : existing is not null && SameText(file.Source, projectSource) && !folderMismatch
+                                ? SyncStatus.Unchanged
+                                : existing is not null ? SyncStatus.WillUpdate : SyncStatus.WillCreate;
+
+                    string? warning = null;
+
+                    if (file.ReadError is not null)
+                    {
+                        warning = file.ReadError;
+                    }
+
+                    else if (isDuplicate)
+                    {
+                        warning =
+                            $"Duplicate module '{moduleName}' exists in multiple paths ({string.Join(", ", duplicatePaths!)}). Remove the duplicate file before importing.";
+                    }
+
+                    else if (cannotBeCreated)
+                    {
+                        warning = kind == "document"
+                            ? "A worksheet or workbook module belongs to the workbook and cannot be created from a file. "
+                                + "Add the sheet first and this will update its code."
+                            : missingSidecar is not null
+                                ? $"This form names {missingSidecar}, which is not in the folder. That file holds its "
+                                    + "controls, so the form cannot be created without it. Add the form first and this "
+                                    + "will update its code."
+                                : "A UserForm's designer is not in this file, so the form cannot be created from it. "
+                                    + "Add the form first and this will update its code.";
+
+                        lock (warnings)
+                        {
+                            warnings.Add(
+                                missingSidecar is not null
+                                    ? $"{moduleName}: skipped, because {missingSidecar} is not in the folder."
+                                    : $"{moduleName}: skipped, because a {kind} cannot be created from source."
+                            );
+                        }
+                    }
+
+                    else if (existing is null && kind == "userform")
+                    {
+                        warning = "The form is created from the pair the VBE's own exporter writes - this file and its "
+                            + $"binary sidecar - so it arrives whole: controls, fonts, pictures and all.";
+                    }
+
+                    else if (existing is not null && kind is "document" or "userform")
+                    {
+                        warning =
+                            "The module already exists, so its code will be replaced. The sheet or form itself is untouched.";
+                    }
+
+                    if (folderMismatch)
+                    {
+                        var folderNote =
+                            $"Disk folder ({diskFolder ?? "root"}) differs from '@Folder ({annotatedFolder ?? "none"}).";
+                        warning = warning is null ? folderNote : $"{warning} {folderNote}";
+                    }
+
+                    IReadOnlyList<SyncDiffLine> emptyDiff = [];
+                    var (codeDiff, fullDiff) = !includeDiffs || file.ReadError is not null
+                        ? (emptyDiff, emptyDiff)
+                        : status == SyncStatus.Unchanged
+                            ? (IdenticalCode(file.Source), Identical(file.Source))
+                            : DiffModulePair(file.Source, projectSource);
+
+                    return new SyncItem
+                    {
+                        Id = $"import:{file.FileName}",
+                        ModuleName = moduleName,
+                        ModuleKind = kind,
+                        FileName = file.FileName,
+                        Status = status,
+                        Checked = status is SyncStatus.WillUpdate or SyncStatus.WillCreate,
+                        Detail = isDuplicate ? "Duplicate conflict" : DetailFor(status),
+                        Warning = warning,
+                        ExistsInProject = existing is not null,
+                        ExistsInFolder = true,
+                        CannotBeCreated = cannotBeCreated,
+                        LeftTitle = file.FileName,
+                        RightTitle = status switch
+                        {
+                            SyncStatus.WillCreate => $"{moduleName} (new module)",
+                            SyncStatus.WillUpdate => $"{moduleName} (replaced)",
+                            SyncStatus.SkippingImport => isDuplicate
+                                ? $"{moduleName} (duplicate conflict)"
+                                : $"{moduleName} (cannot be created)",
+                            _ => moduleName
+                        },
+                        Diff = codeDiff,
+                        DiffWithHeaders = fullDiff,
+                        PayloadSource = file.Source,
+                        DiskFolder = diskFolder,
+                        AnnotatedFolder = annotatedFolder,
+                        FolderAnnotationMismatch = folderMismatch
+                    };
                 }
-            }
-            else if (existing is null && kind == "userform")
-            {
-                warning = "The form is created from the pair the VBE's own exporter writes - this file and its "
-                    + $"binary sidecar - so it arrives whole: controls, fonts, pictures and all.";
-            }
-            else if (existing is not null && kind is "document" or "userform")
-            {
-                warning = "The module already exists, so its code will be replaced. The sheet or form itself is untouched.";
-            }
-
-            if (folderMismatch)
-            {
-                var folderNote = $"Disk folder ({diskFolder ?? "root"}) differs from '@Folder ({annotatedFolder ?? "none"}).";
-                warning = warning is null ? folderNote : $"{warning} {folderNote}";
-            }
-
-            IReadOnlyList<SyncDiffLine> emptyDiff = [];
-            var (codeDiff, fullDiff) = !includeDiffs || file.ReadError is not null
-                ? (emptyDiff, emptyDiff)
-                : status == SyncStatus.Unchanged
-                    ? (IdenticalCode(file.Source), Identical(file.Source))
-                    : DiffModulePair(file.Source, projectSource);
-
-            return new SyncItem
-            {
-                Id = $"import:{file.FileName}",
-                ModuleName = moduleName,
-                ModuleKind = kind,
-                FileName = file.FileName,
-                Status = status,
-                Checked = status is SyncStatus.WillUpdate or SyncStatus.WillCreate,
-                Detail = isDuplicate ? "Duplicate conflict" : DetailFor(status),
-                Warning = warning,
-                ExistsInProject = existing is not null,
-                ExistsInFolder = true,
-                CannotBeCreated = cannotBeCreated,
-                LeftTitle = file.FileName,
-                RightTitle = status switch
-                {
-                    SyncStatus.WillCreate => $"{moduleName} (new module)",
-                    SyncStatus.WillUpdate => $"{moduleName} (replaced)",
-                    SyncStatus.SkippingImport => isDuplicate ? $"{moduleName} (duplicate conflict)" : $"{moduleName} (cannot be created)",
-                    _ => moduleName,
-                },
-                Diff = codeDiff,
-                DiffWithHeaders = fullDiff,
-                PayloadSource = file.Source,
-                DiskFolder = diskFolder,
-                AnnotatedFolder = annotatedFolder,
-                FolderAnnotationMismatch = folderMismatch,
-            };
-        }).ToList();
+            )
+            .ToList();
 
         var duplicateNames = duplicates.Count > 0
             ? new HashSet<string>(duplicates.Keys, StringComparer.OrdinalIgnoreCase)
@@ -1833,7 +1949,8 @@ public static class ModuleSync
                     Status = SyncStatus.WillRemove,
                     Checked = true,
                     Detail = "Delete the module",
-                    Warning = "The folder has no file for this module. Making the project match will delete it from the workbook.",
+                    Warning =
+                        "The folder has no file for this module. Making the project match will delete it from the workbook.",
                     ExistsInProject = true,
                     ExistsInFolder = false,
                     CannotBeCreated = false,
@@ -1841,7 +1958,7 @@ public static class ModuleSync
                     RightTitle = $"{module.Name} (deleted)",
                     Diff = staleDiff,
                     DiffWithHeaders = staleFullDiff,
-                    PayloadSource = string.Empty,
+                    PayloadSource = string.Empty
                 });
             }
         }
@@ -1855,7 +1972,7 @@ public static class ModuleSync
             ImportMode = mode,
             FolderLayout = folderLayout,
             Items = Sort(items),
-            Warnings = warnings,
+            Warnings = warnings
         };
     }
 
@@ -1869,7 +1986,7 @@ public static class ModuleSync
         SyncStatus.WillRemove => "Delete",
         SyncStatus.SkippingImport => "Skipped",
         SyncStatus.ReadError => "Could not be read",
-        _ => string.Empty,
+        _ => string.Empty
     };
 
     /// <summary>The word a caller spells a status with, over the wire and in the api.</summary>
@@ -1882,7 +1999,7 @@ public static class ModuleSync
         SyncStatus.WillRemove => "will-remove",
         SyncStatus.SkippingImport => "skipping-import",
         SyncStatus.ReadError => "read-error",
-        _ => "unchanged",
+        _ => "unchanged"
     };
 
     /// <summary>The word for one line's relationship to the other side.</summary>
@@ -1893,28 +2010,26 @@ public static class ModuleSync
         DiffKind.Added => "added",
         DiffKind.Removed => "removed",
         DiffKind.Gap => "gap",
-        _ => "equal",
+        _ => "equal"
     };
 
     /// <summary>Reads an export mode the way a caller spelled it, defaulting to the safe one.</summary>
     public static ExportMode ExportModeFrom(string? text) =>
         string.Equals(text, "trueUp", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(text, "true-up", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(text, "true-up", StringComparison.OrdinalIgnoreCase)
             ? ExportMode.TrueUp
             : ExportMode.ExportAll;
 
     /// <summary>Reads an import mode the way a caller spelled it, defaulting to the safe one.</summary>
     public static ImportMode ImportModeFrom(string? text) =>
         string.Equals(text, "trueUpStandardClass", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(text, "true-up", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(text, "true-up", StringComparison.OrdinalIgnoreCase)
             ? ImportMode.TrueUpStandardClass
             : ImportMode.UpdateOnly;
 
     /// <summary>Reads a folder layout the way a caller spelled it, defaulting to folders.</summary>
     public static FolderLayout FolderLayoutFrom(string? text) =>
-        string.Equals(text, "flat", StringComparison.OrdinalIgnoreCase)
-            ? FolderLayout.Flat
-            : FolderLayout.Folders;
+        string.Equals(text, "flat", StringComparison.OrdinalIgnoreCase) ? FolderLayout.Flat : FolderLayout.Folders;
 
     /// <summary>The word a caller spells a folder layout with, over the wire and in settings.</summary>
     public static string NameOf(FolderLayout layout) => layout == FolderLayout.Flat ? "flat" : "folders";
@@ -1924,9 +2039,11 @@ public static class ModuleSync
     /// agreement. Within a group, by name, so a plan reads the same twice running.
     /// </summary>
     private static List<SyncItem> Sort(List<SyncItem> items) =>
-        [.. items
+    [
+        .. items
             .OrderBy(SortRank)
-            .ThenBy(item => item.ModuleName, StringComparer.OrdinalIgnoreCase)];
+            .ThenBy(item => item.ModuleName, StringComparer.OrdinalIgnoreCase)
+    ];
 
     private static int SortRank(SyncItem item) => item.Status switch
     {
@@ -1934,23 +2051,25 @@ public static class ModuleSync
         SyncStatus.WillRemove => 1,
         SyncStatus.SkippingImport => 2,
         SyncStatus.ReadError => 3,
-        _ => 4,
+        _ => 4
     };
 
-    private static string[] SplitLines(string text) =>
-        text.Length == 0 ? [] : NormaliseEol(text).Split('\n');
+    private static string[] SplitLines(string text) => text.Length == 0 ? [] : NormaliseEol(text).Split('\n');
 
     private static (IReadOnlyList<SyncDiffLine>, IReadOnlyList<SyncDiffLine>) MakeUniformDiffPair(
-        IReadOnlyList<SyncDiffLine> diff) => (diff, diff);
+        IReadOnlyList<SyncDiffLine> diff
+    ) => (diff, diff);
 
     private static (IReadOnlyList<SyncDiffLine> CodeDiff, IReadOnlyList<SyncDiffLine> FullDiff) DiffModulePair(
         string leftSource,
-        string rightSource)
+        string rightSource
+    )
     {
         var left = SplitHeaderAndBody(leftSource);
         var right = SplitHeaderAndBody(rightSource);
 
         var codeDiff = DiffLines(left.BodyCodeLines, right.BodyCodeLines);
+
         if (left.HasInBodyAttributes || right.HasInBodyAttributes)
         {
             return (codeDiff, DiffLines(left.AllLines, right.AllLines));
@@ -1958,12 +2077,14 @@ public static class ModuleSync
 
         var leftHeaderCount = left.HeaderLines.Length;
         var rightHeaderCount = right.HeaderLines.Length;
+
         if (leftHeaderCount == 0 && rightHeaderCount == 0)
         {
             return (codeDiff, codeDiff);
         }
 
         var headerDiff = DiffLines(left.HeaderLines, right.HeaderLines);
+
         if (codeDiff.Count == 0)
         {
             return (codeDiff, headerDiff);
@@ -1971,21 +2092,29 @@ public static class ModuleSync
 
         var fullDiff = new List<SyncDiffLine>(headerDiff.Count + codeDiff.Count);
         fullDiff.AddRange(headerDiff);
+
         foreach (var line in codeDiff)
         {
-            fullDiff.Add(new SyncDiffLine(
-                line.LeftNumber is { } ln ? ln + leftHeaderCount : null,
-                line.RightNumber is { } rn ? rn + rightHeaderCount : null,
-                line.Left,
-                line.Right,
-                line.Kind));
+            fullDiff.Add(
+                new SyncDiffLine(
+                    line.LeftNumber is { } ln ? ln + leftHeaderCount : null,
+                    line.RightNumber is { } rn ? rn + rightHeaderCount : null,
+                    line.Left,
+                    line.Right,
+                    line.Kind
+                )
+            );
         }
 
         return (codeDiff, fullDiff);
     }
 
-    private static (string[] AllLines, string[] HeaderLines, string[] BodyCodeLines, bool HasInBodyAttributes) SplitHeaderAndBody(
-        string source)
+    private static (
+        string[] AllLines,
+        string[] HeaderLines,
+        string[] BodyCodeLines,
+        bool HasInBodyAttributes
+    ) SplitHeaderAndBody(string source)
     {
         if (source.Length == 0)
         {
@@ -1999,6 +2128,7 @@ public static class ModuleSync
         for (var i = 0; i < allLines.Length; i++)
         {
             var raw = allLines[i].AsSpan();
+
             if (scanner.IsHeaderLine(raw) || raw.Trim().IsEmpty)
             {
                 headerEnd = i + 1;
@@ -2014,6 +2144,7 @@ public static class ModuleSync
         }
 
         var hasInBodyAttributes = false;
+
         for (var i = headerEnd; i < allLines.Length; i++)
         {
             if (IsAttributeLine(allLines[i]))
@@ -2024,6 +2155,7 @@ public static class ModuleSync
         }
 
         var headerLines = headerEnd == 0 ? [] : allLines[..headerEnd];
+
         if (!hasInBodyAttributes)
         {
             var bodyLines = headerEnd == 0 ? allLines : allLines[headerEnd..];
@@ -2031,6 +2163,7 @@ public static class ModuleSync
         }
 
         var keptBody = new List<string>(allLines.Length - headerEnd);
+
         for (var i = headerEnd; i < allLines.Length; i++)
         {
             if (!IsAttributeLine(allLines[i]))
@@ -2052,6 +2185,7 @@ public static class ModuleSync
     private static int[,] LongestCommonSubsequence(string[] left, string[] right)
     {
         var table = new int[left.Length + 1, right.Length + 1];
+
         for (var i = left.Length - 1; i >= 0; i--)
         {
             for (var j = right.Length - 1; j >= 0; j--)

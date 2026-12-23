@@ -18,7 +18,8 @@ internal sealed record SyncApplyResult(
     IReadOnlyList<string> Changed,
     IReadOnlyList<string> Skipped,
     IReadOnlyList<string> Removed,
-    IReadOnlyList<string> Failed);
+    IReadOnlyList<string> Failed
+);
 
 /// <summary>
 /// The half of import/export that touches the editor and the disk.
@@ -61,7 +62,10 @@ internal static class ModuleSyncService
     /// by project, module, and kind, avoiding a temporary file Export round-trip per module when
     /// the module body and attributes have not changed.
     /// </summary>
-    private static readonly ConcurrentDictionary<(string ProjectKey, string ModuleName, string Kind), (string Body, string FullSource)> ExportedHeaderCache = new();
+    private static readonly ConcurrentDictionary<(string ProjectKey, string ModuleName, string Kind), (
+        string Body,
+        string FullSource
+    )> ExportedHeaderCache = new();
 
     public static void InvalidateExportedHeaders(string? projectKey = null, string? moduleName = null)
     {
@@ -73,10 +77,14 @@ internal static class ModuleSyncService
 
         var normalizedProject = projectKey?.ToLowerInvariant();
         var normalizedModule = moduleName?.ToLowerInvariant();
+
         foreach (var key in ExportedHeaderCache.Keys)
         {
-            var projectMatches = normalizedProject is null || string.Equals(key.ProjectKey, normalizedProject, StringComparison.Ordinal);
-            var moduleMatches = normalizedModule is null || string.Equals(key.ModuleName, normalizedModule, StringComparison.Ordinal);
+            var projectMatches = normalizedProject is null
+                || string.Equals(key.ProjectKey, normalizedProject, StringComparison.Ordinal);
+            var moduleMatches = normalizedModule is null
+                || string.Equals(key.ModuleName, normalizedModule, StringComparison.Ordinal);
+
             if (projectMatches && moduleMatches)
             {
                 ExportedHeaderCache.TryRemove(key, out _);
@@ -93,6 +101,7 @@ internal static class ModuleSyncService
         }
 
         var live = new HashSet<string>(liveProjectIds.Select(id => id.ToLowerInvariant()), StringComparer.Ordinal);
+
         foreach (var key in ExportedHeaderCache.Keys)
         {
             if (!live.Contains(key.ProjectKey))
@@ -120,11 +129,13 @@ internal static class ModuleSyncService
         DispatchObject project,
         ControlDefaults? defaults = null,
         string? projectCacheKey = null,
-        IReadOnlySet<string>? formDesignsOnlyFor = null)
+        IReadOnlySet<string>? formDesignsOnlyFor = null
+    )
     {
         var modules = new List<LiveModule>();
 
         using var components = project.GetObject("VBComponents");
+
         if (components is null)
         {
             return modules;
@@ -132,15 +143,18 @@ internal static class ModuleSyncService
 
         var cacheKey = HeaderProjectKey(project, projectCacheKey);
         var count = components.GetInt32("Count");
+
         for (var i = 1; i <= count; i++)
         {
             using var component = components.GetItem(i);
+
             if (component is null)
             {
                 continue;
             }
 
             var name = component.GetString("Name");
+
             if (string.IsNullOrEmpty(name) || TestRunService.IsEphemeralGeneratedModule(name))
             {
                 continue;
@@ -153,20 +167,26 @@ internal static class ModuleSyncService
             // the product's own - the same text the designer tab holds - so a file written here
             // and a document edited there are the same thing.
             string? design = null;
-            if (string.Equals(kind, "userform", StringComparison.OrdinalIgnoreCase)
-                && (formDesignsOnlyFor is null || formDesignsOnlyFor.Contains(name)))
+
+            if (
+                string.Equals(kind, "userform", StringComparison.OrdinalIgnoreCase)
+                && (formDesignsOnlyFor is null || formDesignsOnlyFor.Contains(name))
+            )
             {
                 try
                 {
                     design = FormDesignService.MarkupOf(component, name, out _, defaults);
                 }
+
                 catch (Exception ex)
                 {
                     Log.Info($"sync: {name}'s design could not be projected ({ex.GetType().Name})");
                 }
 
-                Log.Info($"sync: {name} is a form; its design is "
-                    + (design is null ? "not available" : $"{design.Length} char(s)"));
+                Log.Info(
+                    $"sync: {name} is a form; its design is "
+                        + (design is null ? "not available" : $"{design.Length} char(s)")
+                );
             }
 
             modules.Add(new LiveModule(name, kind, FullSourceFor(component, cacheKey, name, kind, body), design));
@@ -198,27 +218,30 @@ internal static class ModuleSyncService
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .AsParallel()
             .AsOrdered()
-            .Select(relPath =>
-            {
-                // A SIDECAR IS LISTED AND NEVER READ. It is a form's controls in binary, and the
-                // planner's only question about it is whether it is there - a form's pair has to
-                // be whole before an import can create the form. Reading it as text would hand
-                // the plan a megabyte of mojibake to diff.
-                if (ModuleSync.IsSidecarFileName(relPath))
+            .Select(
+                relPath =>
                 {
-                    return new RepoFile(relPath, string.Empty);
-                }
+                    // A SIDECAR IS LISTED AND NEVER READ. It is a form's controls in binary, and the
+                    // planner's only question about it is whether it is there - a form's pair has to
+                    // be whole before an import can create the form. Reading it as text would hand
+                    // the plan a megabyte of mojibake to diff.
+                    if (ModuleSync.IsSidecarFileName(relPath))
+                    {
+                        return new RepoFile(relPath, string.Empty);
+                    }
 
-                try
-                {
-                    var diskPath = Path.Combine(folder, relPath.Replace('/', Path.DirectorySeparatorChar));
-                    return new RepoFile(relPath, File.ReadAllText(diskPath, FileEncoding));
+                    try
+                    {
+                        var diskPath = Path.Combine(folder, relPath.Replace('/', Path.DirectorySeparatorChar));
+                        return new RepoFile(relPath, File.ReadAllText(diskPath, FileEncoding));
+                    }
+
+                    catch (Exception ex)
+                    {
+                        return new RepoFile(relPath, string.Empty, ex.Message);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    return new RepoFile(relPath, string.Empty, ex.Message);
-                }
-            })
+            )
             .ToList();
     }
 
@@ -232,10 +255,12 @@ internal static class ModuleSyncService
         {
             var (dir, prefix) = pending.Pop();
             IEnumerable<string> files;
+
             try
             {
                 files = Directory.EnumerateFiles(dir);
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Warn($"sync: could not list files in {dir} ({ex.Message})");
@@ -245,14 +270,17 @@ internal static class ModuleSyncService
             foreach (var fullPath in files)
             {
                 var name = Path.GetFileName(fullPath);
+
                 if (string.IsNullOrEmpty(name))
                 {
                     continue;
                 }
 
-                if (ModuleSync.IsModuleFileName(name)
+                if (
+                    ModuleSync.IsModuleFileName(name)
                     || ModuleSync.IsDesignFileName(name)
-                    || ModuleSync.IsSidecarFileName(name))
+                    || ModuleSync.IsSidecarFileName(name)
+                )
                 {
                     results.Add(prefix.Length == 0 ? name : $"{prefix}/{name}");
                 }
@@ -264,10 +292,12 @@ internal static class ModuleSyncService
             }
 
             IEnumerable<string> subdirs;
+
             try
             {
                 subdirs = Directory.EnumerateDirectories(dir);
             }
+
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Warn($"sync: could not list subdirectories in {dir} ({ex.Message})");
@@ -277,6 +307,7 @@ internal static class ModuleSyncService
             foreach (var subdir in subdirs)
             {
                 var dirName = Path.GetFileName(subdir);
+
                 if (string.IsNullOrEmpty(dirName) || ModuleSync.SkippedScanDirectories.Contains(dirName))
                 {
                     continue;
@@ -291,6 +322,7 @@ internal static class ModuleSyncService
                         continue;
                     }
                 }
+
                 catch (Exception)
                 {
                     continue;
@@ -321,9 +353,11 @@ internal static class ModuleSyncService
         SyncPlan plan,
         IReadOnlySet<string> selected,
         WriteModuleText write,
-        bool adjustFolderAnnotations = false)
+        bool adjustFolderAnnotations = false
+    )
     {
         using var folderLock = FolderLock.Take(plan.Folder);
+
         if (folderLock.HeldByAnother)
         {
             return new SyncApplyResult([], [], [], [folderLock.Complaint!]);
@@ -343,6 +377,7 @@ internal static class ModuleSyncService
                 && !rawItem.IsDesign
                 ? rawItem with { PayloadSource = FolderAnnotation.Set(rawItem.PayloadSource, rawItem.DiskFolder) }
                 : rawItem;
+
             try
             {
                 switch (item.Status)
@@ -365,6 +400,7 @@ internal static class ModuleSyncService
                             removed.Add(item.FileName);
                             deletedFiles.Add(item.FileName);
                         }
+
                         else
                         {
                             skipped.Add($"{item.FileName} (already gone)");
@@ -394,6 +430,7 @@ internal static class ModuleSyncService
                         {
                             failed.Add(createRefused);
                         }
+
                         else
                         {
                             changed.Add(item.ModuleName);
@@ -408,36 +445,42 @@ internal static class ModuleSyncService
                     // the same name-keyed diff the designer tab's Ctrl+S makes. A document that
                     // does not parse changes nothing and says which line stopped it.
                     case SyncStatus.WillUpdate when item.IsDesign:
-                    {
-                        using var designComponents = project.GetObject("VBComponents");
-                        using var form = designComponents is null
-                            ? null
-                            : FindComponent(designComponents, item.ModuleName);
-                        if (form is null)
                         {
-                            failed.Add($"{item.FileName} (no form named {item.ModuleName})");
+                            using var designComponents = project.GetObject("VBComponents");
+                            using var form = designComponents is null
+                                ? null
+                                : FindComponent(designComponents, item.ModuleName);
+
+                            if (form is null)
+                            {
+                                failed.Add($"{item.FileName} (no form named {item.ModuleName})");
+                                break;
+                            }
+
+                            var outcome = FormDesignService.ApplyMarkup(form, item.ModuleName, item.PayloadSource);
+
+                            if (outcome.Ok)
+                            {
+                                changed.Add(
+                                    $"{item.ModuleName} (design: +{outcome.Added.Count} "
+                                        + $"-{outcome.Removed.Count}, {outcome.Set} set)"
+                                );
+                            }
+
+                            else
+                            {
+                                failed.Add($"{item.FileName} ({outcome.Refused ?? "the design was refused"})");
+                            }
+
                             break;
                         }
-
-                        var outcome = FormDesignService.ApplyMarkup(form, item.ModuleName, item.PayloadSource);
-                        if (outcome.Ok)
-                        {
-                            changed.Add($"{item.ModuleName} (design: +{outcome.Added.Count} "
-                                + $"-{outcome.Removed.Count}, {outcome.Set} set)");
-                        }
-                        else
-                        {
-                            failed.Add($"{item.FileName} ({outcome.Refused ?? "the design was refused"})");
-                        }
-
-                        break;
-                    }
 
                     case SyncStatus.WillUpdate:
                         if (UpdateComponent(project, item, write, plan.ProjectId) is { } updateRefused)
                         {
                             failed.Add(updateRefused);
                         }
+
                         else
                         {
                             changed.Add(item.ModuleName);
@@ -455,41 +498,52 @@ internal static class ModuleSyncService
                     // only the exporter can promise that.
                     case SyncStatus.WillCreate when IsFormCode(item):
                     case SyncStatus.WillWrite when IsFormCode(item):
-                    {
-                        using var formComponents = project.GetObject("VBComponents");
-                        using var form = formComponents is null
-                            ? null
-                            : FindComponent(formComponents, item.ModuleName);
-                        if (form is null)
                         {
-                            failed.Add($"{item.FileName} (no form named {item.ModuleName})");
+                            using var formComponents = project.GetObject("VBComponents");
+                            using var form = formComponents is null
+                                ? null
+                                : FindComponent(formComponents, item.ModuleName);
+
+                            if (form is null)
+                            {
+                                failed.Add($"{item.FileName} (no form named {item.ModuleName})");
+                                break;
+                            }
+
+                            if (!IsInsideFolder(plan.Folder, item.FileName))
+                            {
+                                failed.Add($"{item.FileName} (path outside sync folder)");
+                                break;
+                            }
+
+                            var destination = Path.Combine(
+                                plan.Folder,
+                                item.FileName.Replace('/', Path.DirectorySeparatorChar)
+                            );
+                            var destinationDir = Path.GetDirectoryName(destination);
+
+                            if (!string.IsNullOrEmpty(destinationDir))
+                            {
+                                Directory.CreateDirectory(destinationDir);
+                            }
+
+                            form.Invoke("Export", destination);
+                            changed.Add(item.FileName);
+
+                            // The sidecar is written beside it by the exporter, under the same name.
+                            var sidecar = Path.ChangeExtension(item.FileName, ".frx");
+
+                            if (
+                                File.Exists(
+                                    Path.Combine(plan.Folder, sidecar.Replace('/', Path.DirectorySeparatorChar))
+                                )
+                            )
+                            {
+                                changed.Add(sidecar);
+                            }
+
                             break;
                         }
-
-                        if (!IsInsideFolder(plan.Folder, item.FileName))
-                        {
-                            failed.Add($"{item.FileName} (path outside sync folder)");
-                            break;
-                        }
-
-                        var destination = Path.Combine(plan.Folder, item.FileName.Replace('/', Path.DirectorySeparatorChar));
-                        var destinationDir = Path.GetDirectoryName(destination);
-                        if (!string.IsNullOrEmpty(destinationDir))
-                        {
-                            Directory.CreateDirectory(destinationDir);
-                        }
-                        form.Invoke("Export", destination);
-                        changed.Add(item.FileName);
-
-                        // The sidecar is written beside it by the exporter, under the same name.
-                        var sidecar = Path.ChangeExtension(item.FileName, ".frx");
-                        if (File.Exists(Path.Combine(plan.Folder, sidecar.Replace('/', Path.DirectorySeparatorChar))))
-                        {
-                            changed.Add(sidecar);
-                        }
-
-                        break;
-                    }
 
                     case SyncStatus.WillCreate:
                     case SyncStatus.WillWrite:
@@ -502,6 +556,7 @@ internal static class ModuleSyncService
                         break;
                 }
             }
+
             catch (Exception ex)
             {
                 Log.Error($"sync: {item.Id} could not be applied", ex);
@@ -509,10 +564,12 @@ internal static class ModuleSyncService
             }
         }
 
-        if (plan.Direction == SyncDirection.Export
+        if (
+            plan.Direction == SyncDirection.Export
             && plan.ExportMode == ExportMode.TrueUp
             && plan.FolderLayout == FolderLayout.Folders
-            && deletedFiles.Count > 0)
+            && deletedFiles.Count > 0
+        )
         {
             PruneEmptySubdirectories(plan.Folder, deletedFiles);
         }
@@ -533,6 +590,7 @@ internal static class ModuleSyncService
         }
 
         var segments = fileName.Split(['/', '\\']);
+
         if (segments.Length == 0)
         {
             return false;
@@ -571,9 +629,12 @@ internal static class ModuleSyncService
 
             var fullFile = Path.GetFullPath(Path.Combine(root, relPath.Replace('/', Path.DirectorySeparatorChar)));
             var dir = Path.GetDirectoryName(fullFile);
-            while (!string.IsNullOrEmpty(dir)
+
+            while (
+                !string.IsNullOrEmpty(dir)
                 && !string.Equals(dir, root, StringComparison.OrdinalIgnoreCase)
-                && dir.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+                && dir.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 if (!visited.Add(dir))
                 {
@@ -582,13 +643,19 @@ internal static class ModuleSyncService
 
                 try
                 {
-                    if (!Directory.Exists(dir) || Directory.EnumerateFileSystemEntries(dir).Any())
+                    if (
+                        !Directory.Exists(dir)
+                        || Directory
+                            .EnumerateFileSystemEntries(dir)
+                            .Any()
+                    )
                     {
                         break;
                     }
 
                     Directory.Delete(dir, recursive: false);
                 }
+
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     break;
@@ -608,18 +675,28 @@ internal static class ModuleSyncService
     /// VB_PredeclaredId, VB_Exposed, VB_Base), so every kind exports through the same merge and
     /// caches by body text until the body or attributes change.
     /// </summary>
-    private static string FullSourceFor(DispatchObject component, string projectCacheKey, string name, string kind, string body)
+    private static string FullSourceFor(
+        DispatchObject component,
+        string projectCacheKey,
+        string name,
+        string kind,
+        string body
+    )
     {
         if (projectCacheKey.Length > 0)
         {
             var key = (projectCacheKey, name.ToLowerInvariant(), kind);
-            if (ExportedHeaderCache.TryGetValue(key, out var cached)
-                && string.Equals(cached.Body, body, StringComparison.Ordinal))
+
+            if (
+                ExportedHeaderCache.TryGetValue(key, out var cached)
+                && string.Equals(cached.Body, body, StringComparison.Ordinal)
+            )
             {
                 return cached.FullSource;
             }
 
             var merged = ExportedFullSource(component, name, kind, body, out var succeeded);
+
             if (succeeded)
             {
                 ExportedHeaderCache[key] = (body, merged);
@@ -638,9 +715,15 @@ internal static class ModuleSyncService
     /// designer sidecar is written beside the <c>.frm</c>, and standard, class, and document modules
     /// merge all module/member attributes with the lossless UTF-16 code body.
     /// </summary>
-    internal static void ExportComponentToFile(DispatchObject component, string name, int componentType, string destinationPath)
+    internal static void ExportComponentToFile(
+        DispatchObject component,
+        string name,
+        int componentType,
+        string destinationPath
+    )
     {
         var dir = Path.GetDirectoryName(destinationPath);
+
         if (!string.IsNullOrEmpty(dir))
         {
             Directory.CreateDirectory(dir);
@@ -649,17 +732,21 @@ internal static class ModuleSyncService
         if (string.Equals(Path.GetExtension(destinationPath), ".txt", StringComparison.OrdinalIgnoreCase))
         {
             var code = Engine.ProjectReader.ReadSource(component) ?? string.Empty;
-            var normalized = code.Replace("\r\n", "\n", StringComparison.Ordinal)
+            var normalized = code
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Replace('\r', '\n')
                 .Replace("\n", "\r\n", StringComparison.Ordinal);
             var textPartial = Path.Combine(
                 string.IsNullOrEmpty(dir) ? "." : dir,
-                $".{Path.GetFileName(destinationPath)}.xlide-partial");
+                $".{Path.GetFileName(destinationPath)}.xlide-partial"
+            );
+
             try
             {
                 File.WriteAllText(textPartial, normalized, FileEncoding);
                 File.Move(textPartial, destinationPath, overwrite: true);
             }
+
             catch
             {
                 TryDelete(textPartial);
@@ -676,11 +763,13 @@ internal static class ModuleSyncService
         }
 
         var body = string.Empty;
+
         using (var codeModule = component.GetObject("CodeModule"))
         {
             if (codeModule is not null)
             {
                 var count = codeModule.GetInt32("CountOfLines");
+
                 if (count > 0)
                 {
                     body = codeModule.GetStringIndexed("Lines", 1, count) ?? string.Empty;
@@ -692,12 +781,15 @@ internal static class ModuleSyncService
         var source = ExportedFullSource(component, name, kind, body, out _);
         var partial = Path.Combine(
             string.IsNullOrEmpty(dir) ? "." : dir,
-            $".{Path.GetFileName(destinationPath)}.xlide-partial");
+            $".{Path.GetFileName(destinationPath)}.xlide-partial"
+        );
+
         try
         {
             File.WriteAllText(partial, source, FileEncoding);
             File.Move(partial, destinationPath, overwrite: true);
         }
+
         catch
         {
             TryDelete(partial);
@@ -710,13 +802,15 @@ internal static class ModuleSyncService
         string name,
         string kind,
         string body,
-        out bool succeeded)
+        out bool succeeded
+    )
     {
         succeeded = false;
         // Export into a unique temp subdirectory under the real module filename so VBE writes
         // OleObjectBlob = "<ModuleName>.frx":0000 rather than a random temp GUID.
         var tempDir = Path.Combine(Path.GetTempPath(), $"xlide-sync-{Guid.NewGuid():N}");
         var temporary = Path.Combine(tempDir, ModuleSync.FileNameFor(name, kind));
+
         try
         {
             Directory.CreateDirectory(tempDir);
@@ -726,12 +820,14 @@ internal static class ModuleSyncService
             succeeded = true;
             return merged;
         }
+
         catch (Exception ex)
         {
             Log.Warn($"sync: {name} would not export its attributes ({ex.Message}); writing a plain header");
             var fallback = new StringBuilder(name.Length + body.Length + 32);
             fallback.Append($"Attribute VB_Name = \"{name}\"\r\n");
             fallback.Append(body);
+
             if (body.Length > 0 && !body.EndsWith('\n'))
             {
                 fallback.Append("\r\n");
@@ -739,11 +835,18 @@ internal static class ModuleSyncService
 
             return fallback.ToString();
         }
+
         finally
         {
             TryDelete(temporary);
             TryDelete(Path.ChangeExtension(temporary, ".frx"));
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+
+            catch { }
         }
     }
 
@@ -787,6 +890,7 @@ internal static class ModuleSyncService
             File.WriteAllText(partial, source, FileEncoding);
             File.Move(partial, path, overwrite: true);
         }
+
         catch
         {
             TryDelete(partial);
@@ -802,6 +906,7 @@ internal static class ModuleSyncService
         }
 
         var path = Path.Combine(folder, fileName.Replace('/', Path.DirectorySeparatorChar));
+
         if (!File.Exists(path))
         {
             return false;
@@ -828,7 +933,8 @@ internal static class ModuleSyncService
         SyncItem item,
         WriteModuleText write,
         string projectId,
-        string folder)
+        string folder
+    )
     {
         using var components = project.GetObject("VBComponents")
             ?? throw new InvalidOperationException("the project would not list its components");
@@ -843,7 +949,7 @@ internal static class ModuleSyncService
         var body = ModuleSync.BodyForImport(item.PayloadSource);
         var importFullStructure = HasBodyAttributeLines(item.PayloadSource)
             && Core.Editor.ModuleText.FirstLineTooLong(body) is null
-            && Core.Editor.LineDiff.CountLines(body) <= Core.Editor.ModuleText.MostLines;
+                && Core.Editor.LineDiff.CountLines(body) <= Core.Editor.ModuleText.MostLines;
 
         var ansi = AnsiText.For((int)Interop.Win32.GetACP());
         var ext = HasClassHeader(item.PayloadSource)
@@ -866,6 +972,7 @@ internal static class ModuleSyncService
             File.WriteAllText(temporary, importText, ansi);
             components.Invoke("Import", temporary);
         }
+
         finally
         {
             TryDelete(temporary);
@@ -877,10 +984,12 @@ internal static class ModuleSyncService
         // found missing, but a rename between the plan and the apply is possible and silently
         // ending up with Module1 is not an outcome worth allowing.
         using var made = FindComponent(components, item.ModuleName);
+
         if (made is null)
         {
             throw new InvalidOperationException(
-                $"the editor imported {item.FileName} but no module named {item.ModuleName} appeared");
+                $"the editor imported {item.FileName} but no module named {item.ModuleName} appeared"
+            );
         }
 
         if (importFullStructure && sanitizedAny)
@@ -894,9 +1003,11 @@ internal static class ModuleSyncService
         }
 
         var textForWrite = body;
+
         if (importFullStructure)
         {
             var afterImport = Engine.ProjectReader.ReadSource(made) ?? string.Empty;
+
             if (Core.Editor.ModuleText.FirstCharacterLost(body, afterImport) is null)
             {
                 textForWrite = afterImport;
@@ -914,10 +1025,13 @@ internal static class ModuleSyncService
         {
             components.InvokeWithObject("Remove", made);
         }
+
         catch (Exception ex)
         {
-            Log.Warn($"sync: {item.ModuleName} was created, its body was refused, and the imported"
-                + $" module could not be taken away again ({ex.Message})");
+            Log.Warn(
+                $"sync: {item.ModuleName} was created, its body was refused, and the imported"
+                    + $" module could not be taken away again ({ex.Message})"
+            );
             return $"{refused} An imported {item.ModuleName} was left in the project.";
         }
 
@@ -948,6 +1062,7 @@ internal static class ModuleSyncService
         }
 
         var source = Path.Combine(folder, item.FileName.Replace('/', Path.DirectorySeparatorChar));
+
         if (!File.Exists(source))
         {
             return $"{item.FileName} is not in the folder any more";
@@ -955,6 +1070,7 @@ internal static class ModuleSyncService
 
         var staging = Path.Combine(Path.GetTempPath(), $"xlide-import-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
+
         try
         {
             var imported = Path.Combine(staging, $"{item.ModuleName}.frm");
@@ -963,12 +1079,14 @@ internal static class ModuleSyncService
             if (ModuleSync.SidecarNamedBy(item.PayloadSource) is { Length: > 0 } named)
             {
                 var sidecarRel = ModuleSync.SiblingRelativePath(item.FileName, Path.GetFileName(named));
+
                 if (!IsInsideFolder(folder, sidecarRel))
                 {
                     return $"{item.FileName} names {named}, which is outside the folder";
                 }
 
                 var sidecar = Path.Combine(folder, sidecarRel.Replace('/', Path.DirectorySeparatorChar));
+
                 if (!File.Exists(sidecar))
                 {
                     return $"{item.FileName} names {named}, which is not in the folder";
@@ -979,6 +1097,7 @@ internal static class ModuleSyncService
 
             components.Invoke("Import", imported);
         }
+
         catch (Exception why)
         {
             // THE IMPORTER'S OWN LOG IS THE ONLY EXPLANATION IT GIVES. "Errors during load" names
@@ -992,6 +1111,7 @@ internal static class ModuleSyncService
                 ? $"{item.FileName} ({why.Message.Trim()}) - the editor's log says: {said}"
                 : $"{item.FileName} ({why.Message.Trim()})";
         }
+
         finally
         {
             TryDeleteFolder(staging);
@@ -1002,6 +1122,7 @@ internal static class ModuleSyncService
         // UserForm1 arriving where EntryForm was asked for is a silent wrong outcome, not an
         // import, so it is reported and taken back out.
         using var made = FindComponent(components, item.ModuleName);
+
         if (made is null)
         {
             return $"the editor imported {item.FileName} but no form named {item.ModuleName} appeared";
@@ -1017,12 +1138,14 @@ internal static class ModuleSyncService
     {
         try
         {
-            var lines = File.ReadAllLines(path, FileEncoding)
+            var lines = File
+                .ReadAllLines(path, FileEncoding)
                 .Select(line => line.Trim())
                 .Where(line => line.Length > 0)
                 .Take(4);
             return string.Join(" / ", lines);
         }
+
         catch (Exception ex)
         {
             Log.Warn($"sync: the editor's import log could not be read ({ex.Message})");
@@ -1039,6 +1162,7 @@ internal static class ModuleSyncService
                 Directory.Delete(folder, recursive: true);
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"sync: the import staging folder could not be removed ({ex.Message})");
@@ -1078,7 +1202,10 @@ internal static class ModuleSyncService
     {
         var header = new List<string>();
         var scanner = new ModuleSync.HeaderPreambleScanner();
-        foreach (var line in ModuleSync.NormaliseEol(source).Split('\n'))
+
+        foreach (var line in ModuleSync
+            .NormaliseEol(source)
+            .Split('\n'))
         {
             if (scanner.IsHeaderLine(line))
             {
@@ -1095,14 +1222,20 @@ internal static class ModuleSyncService
         // Ensure VB_Name matches moduleName even if the file on disk was renamed so VBE imports
         // under the expected component name rather than leaving an orphaned module.
         var hasVbName = false;
+
         for (var idx = 0; idx < header.Count; idx++)
         {
-            if (header[idx].TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+            if (
+                header[idx]
+                    .TrimStart()
+                    .StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 header[idx] = $"Attribute VB_Name = \"{moduleName}\"";
                 hasVbName = true;
             }
         }
+
         if (!hasVbName)
         {
             header.Add($"Attribute VB_Name = \"{moduleName}\"");
@@ -1120,12 +1253,14 @@ internal static class ModuleSyncService
         DispatchObject project,
         SyncItem item,
         WriteModuleText write,
-        string projectId)
+        string projectId
+    )
     {
         var body = ModuleSync.BodyForImport(item.PayloadSource);
         using var components = project.GetObject("VBComponents");
         using var existing = components is null ? null : FindComponent(components, item.ModuleName);
         var componentType = existing?.GetInt32("Type") ?? 0;
+
         if (existing is null || components is null || componentType is not (1 or 2))
         {
             return write(item.ModuleName, body, projectId);
@@ -1138,15 +1273,18 @@ internal static class ModuleSyncService
             : null;
 
         var attributesDiffer = false;
+
         if (desiredProfile is not null)
         {
             var liveKind = componentType == 2 ? "class" : "standard";
             var beforeBody = Engine.ProjectReader.ReadSource(existing) ?? string.Empty;
             var liveFullBefore = FullSourceFor(existing, projectId, item.ModuleName, liveKind, beforeBody);
-            attributesDiffer = !string.Equals(
-                NormalizedAttributeProfile(liveFullBefore, item.ModuleName),
-                desiredProfile,
-                StringComparison.Ordinal);
+            attributesDiffer =
+                !string.Equals(
+                    NormalizedAttributeProfile(liveFullBefore, item.ModuleName),
+                    desiredProfile,
+                    StringComparison.Ordinal
+                );
 
             if (attributesDiffer && project.GetInt32("Mode") != 2)
             {
@@ -1167,7 +1305,8 @@ internal static class ModuleSyncService
                 && !string.Equals(
                     NormalizedAttributeProfile(liveFullAfter, item.ModuleName),
                     desiredProfile,
-                    StringComparison.Ordinal);
+                    StringComparison.Ordinal
+                );
         }
 
         if (!attributesDiffer)
@@ -1180,8 +1319,7 @@ internal static class ModuleSyncService
             return $"{item.ModuleName} could not update its raw attributes outside design mode.";
         }
 
-        return ReimportComponentWithAttributes(
-            project, components, existing, componentType, item, body);
+        return ReimportComponentWithAttributes(project, components, existing, componentType, item, body);
     }
 
     private static string? ReimportComponentWithAttributes(
@@ -1190,26 +1328,40 @@ internal static class ModuleSyncService
         DispatchObject existing,
         int existingType,
         SyncItem item,
-        string expectedBody)
+        string expectedBody
+    )
     {
         var hadOpenPane = false;
         var wasActivePane = false;
+
         try
         {
             using var vbe = project.GetObject("VBE");
+
             if (vbe is not null)
             {
                 var targetProjectId = Engine.ProjectReader.Identity(project).Id;
+
                 using (var activePane = vbe.GetObject("ActiveCodePane"))
                 using (var activeMod = activePane?.GetObject("CodeModule"))
                 using (var activeComp = activeMod?.GetObject("Parent"))
                 using (var activeColl = activeComp?.GetObject("Collection"))
                 using (var activeProj = activeColl?.GetObject("Parent"))
                 {
-                    if (activeComp is not null
+                    if (
+                        activeComp is not null
                         && activeProj is not null
-                        && string.Equals(activeComp.GetString("Name"), item.ModuleName, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(Engine.ProjectReader.Identity(activeProj).Id, targetProjectId, StringComparison.OrdinalIgnoreCase))
+                        && string.Equals(
+                            activeComp.GetString("Name"),
+                            item.ModuleName,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                        && string.Equals(
+                            Engine.ProjectReader.Identity(activeProj).Id,
+                            targetProjectId,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
                     {
                         wasActivePane = true;
                         hadOpenPane = true;
@@ -1218,11 +1370,13 @@ internal static class ModuleSyncService
 
                 using var panes = vbe.GetObject("CodePanes");
                 var paneCount = panes?.GetInt32("Count") ?? 0;
+
                 for (var p = 1; p <= paneCount; p++)
                 {
                     using var pane = panes!.GetItem(p);
                     using var mod = pane?.GetObject("CodeModule");
                     using var comp = mod?.GetObject("Parent");
+
                     if (!string.Equals(comp?.GetString("Name"), item.ModuleName, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
@@ -1230,8 +1384,15 @@ internal static class ModuleSyncService
 
                     using var coll = comp!.GetObject("Collection");
                     using var ownerProj = coll?.GetObject("Parent");
-                    if (ownerProj is not null
-                        && string.Equals(Engine.ProjectReader.Identity(ownerProj).Id, targetProjectId, StringComparison.OrdinalIgnoreCase))
+
+                    if (
+                        ownerProj is not null
+                            && string.Equals(
+                                Engine.ProjectReader.Identity(ownerProj).Id,
+                                targetProjectId,
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                    )
                     {
                         hadOpenPane = true;
                         using var win = pane!.GetObject("Window");
@@ -1241,6 +1402,7 @@ internal static class ModuleSyncService
                 }
             }
         }
+
         catch
         {
             // Code-pane inspection is best-effort.
@@ -1256,14 +1418,12 @@ internal static class ModuleSyncService
             : ".bas";
         var backupPath = Path.Combine(staging, $"backup-{item.ModuleName}{backupExt}");
         var importPath = Path.Combine(staging, $"{item.ModuleName}{targetExt}");
-        var backupExported = false;
 
         try
         {
             Directory.CreateDirectory(staging);
             existing.Invoke("Export", backupPath);
-            backupExported = File.Exists(backupPath);
-
+            var backupExported = File.Exists(backupPath);
             var importText = BuildAnsiImportableSource(item.PayloadSource, item.ModuleName, ansi, out var sanitizedAny);
             File.WriteAllText(importPath, importText, ansi);
 
@@ -1274,6 +1434,7 @@ internal static class ModuleSyncService
                 var scratchName = $"__xlide_{Guid.NewGuid():N}"[..24];
                 existing.SetString("Name", scratchName);
             }
+
             catch
             {
                 // Proceed with Remove directly if rename is declined.
@@ -1285,16 +1446,36 @@ internal static class ModuleSyncService
             {
                 components.Invoke("Import", importPath);
             }
+
             catch (Exception importEx)
             {
-                RestoreBackupComponent(project, components, backupPath, backupExported, item.ModuleName, expectedBody, hadOpenPane, wasActivePane);
+                RestoreBackupComponent(
+                    project,
+                    components,
+                    backupPath,
+                    backupExported,
+                    item.ModuleName,
+                    expectedBody,
+                    hadOpenPane,
+                    wasActivePane
+                );
                 return $"{item.FileName} ({importEx.Message.Trim()})";
             }
 
             using var reimported = FindComponent(components, item.ModuleName);
+
             if (reimported is null)
             {
-                RestoreBackupComponent(project, components, backupPath, backupExported, item.ModuleName, expectedBody, hadOpenPane, wasActivePane);
+                RestoreBackupComponent(
+                    project,
+                    components,
+                    backupPath,
+                    backupExported,
+                    item.ModuleName,
+                    expectedBody,
+                    hadOpenPane,
+                    wasActivePane
+                );
                 return $"the editor imported {item.FileName} but no module named {item.ModuleName} appeared";
             }
 
@@ -1310,6 +1491,7 @@ internal static class ModuleSyncService
 
             return null;
         }
+
         finally
         {
             TryDelete(backupPath);
@@ -1326,7 +1508,8 @@ internal static class ModuleSyncService
         string moduleName,
         string fallbackBody,
         bool hadOpenPane,
-        bool wasActivePane)
+        bool wasActivePane
+    )
     {
         if (!backupExported || !File.Exists(backupPath))
         {
@@ -1337,15 +1520,18 @@ internal static class ModuleSyncService
         {
             components.Invoke("Import", backupPath);
             using var restored = FindComponent(components, moduleName);
+
             if (restored is not null)
             {
                 RestoreUnicodeCodeLines(restored, fallbackBody);
+
                 if (hadOpenPane)
                 {
                     ReopenCodePane(project, restored, wasActivePane);
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"sync: backup component for {moduleName} could not be restored ({ex.Message})");
@@ -1359,12 +1545,14 @@ internal static class ModuleSyncService
             using var codeModule = component.GetObject("CodeModule");
             using var pane = codeModule?.GetObject("CodePane");
             pane?.Invoke("Show");
+
             if (makeActive && pane is not null)
             {
                 using var vbe = project.GetObject("VBE");
                 vbe?.SetObject("ActiveCodePane", pane);
             }
         }
+
         catch
         {
             // Best-effort pane restoration.
@@ -1374,6 +1562,7 @@ internal static class ModuleSyncService
     private static bool IsRawAttributeLine(ReadOnlySpan<char> line)
     {
         var trimmed = line.TrimStart();
+
         if (!trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -1381,6 +1570,7 @@ internal static class ModuleSyncService
 
         var rest = trimmed["Attribute ".Length..].TrimStart();
         var eq = rest.IndexOf('=');
+
         if (eq <= 0)
         {
             return false;
@@ -1393,9 +1583,12 @@ internal static class ModuleSyncService
 
     private static bool HasClassHeader(string source)
     {
-        foreach (var rawLine in source.AsSpan().EnumerateLines())
+        foreach (var rawLine in source
+            .AsSpan()
+            .EnumerateLines())
         {
             var trimmed = rawLine.Trim();
+
             if (trimmed.IsEmpty)
             {
                 continue;
@@ -1411,7 +1604,10 @@ internal static class ModuleSyncService
     private static bool HasHeaderPreamble(string source)
     {
         var scanner = new ModuleSync.HeaderPreambleScanner();
-        foreach (var rawLine in source.AsSpan().EnumerateLines())
+
+        foreach (var rawLine in source
+            .AsSpan()
+            .EnumerateLines())
         {
             if (rawLine.Trim().IsEmpty)
             {
@@ -1427,13 +1623,21 @@ internal static class ModuleSyncService
     private static bool HasBodyAttributeLines(string source)
     {
         var first = source.IndexOf("Attribute ", StringComparison.OrdinalIgnoreCase);
+
         if (first < 0)
         {
             return false;
         }
 
         var second = source.IndexOf("Attribute ", first + "Attribute ".Length, StringComparison.OrdinalIgnoreCase);
-        if (second < 0 && source.AsSpan().TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+
+        if (
+            second < 0
+            && source
+                .AsSpan()
+                .TrimStart()
+                .StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return false;
         }
@@ -1441,7 +1645,10 @@ internal static class ModuleSyncService
         var scanner = new ModuleSync.HeaderPreambleScanner();
         var seenHeader = false;
         var inHeader = true;
-        foreach (var rawLine in ModuleSync.NormaliseEol(source).Split('\n'))
+
+        foreach (var rawLine in ModuleSync
+            .NormaliseEol(source)
+            .Split('\n'))
         {
             if (inHeader)
             {
@@ -1476,7 +1683,9 @@ internal static class ModuleSyncService
         var inHeader = true;
         var hasVbName = false;
 
-        foreach (var rawLine in ModuleSync.NormaliseEol(source).Split('\n'))
+        foreach (var rawLine in ModuleSync
+            .NormaliseEol(source)
+            .Split('\n'))
         {
             if (inHeader)
             {
@@ -1484,11 +1693,13 @@ internal static class ModuleSyncService
                 {
                     seenHeader = true;
                     var trimmedHeader = rawLine.Trim();
+
                     if (trimmedHeader.StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
                     {
                         lines.Add($"Attribute VB_Name = \"{moduleName}\"");
                         hasVbName = true;
                     }
+
                     else
                     {
                         lines.Add(trimmedHeader);
@@ -1514,10 +1725,12 @@ internal static class ModuleSyncService
             if (IsRawAttributeLine(rawLine))
             {
                 var trimmedAttr = rawLine.Trim();
+
                 if (trimmedAttr.StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
                 {
                     lines.Add($"Attribute VB_Name = \"{moduleName}\"");
                 }
+
                 else
                 {
                     lines.Add(trimmedAttr);
@@ -1537,10 +1750,12 @@ internal static class ModuleSyncService
         string source,
         string moduleName,
         Encoding ansi,
-        out bool sanitizedAnyCodeLine)
+        out bool sanitizedAnyCodeLine
+    )
     {
         sanitizedAnyCodeLine = false;
         var normalized = ModuleSync.NormaliseEol(source);
+
         if (normalized.EndsWith('\n'))
         {
             normalized = normalized[..^1];
@@ -1560,11 +1775,17 @@ internal static class ModuleSyncService
                 if (scanner.IsHeaderLine(line))
                 {
                     seenHeader = true;
-                    if (line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+
+                    if (
+                        line
+                            .TrimStart()
+                            .StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
+                    )
                     {
                         output.Add($"Attribute VB_Name = \"{moduleName}\"");
                         wroteVbName = true;
                     }
+
                     else
                     {
                         output.Add(line);
@@ -1589,15 +1810,21 @@ internal static class ModuleSyncService
 
             if (IsRawAttributeLine(line))
             {
-                if (line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+                if (
+                    line
+                        .TrimStart()
+                        .StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     output.Add($"Attribute VB_Name = \"{moduleName}\"");
                 }
+
                 else
                 {
                     output.Add(line);
                 }
             }
+
             else
             {
                 output.Add(SanitizeLineForAnsi(line, ansi, out var wasSanitized));
@@ -1616,12 +1843,14 @@ internal static class ModuleSyncService
     private static string SanitizeLineForAnsi(string line, Encoding ansi, out bool wasSanitized)
     {
         wasSanitized = false;
+
         if (!ContainsNonAscii(line))
         {
             return line;
         }
 
         var bytes = ansi.GetBytes(line);
+
         if (string.Equals(ansi.GetString(bytes), line, StringComparison.Ordinal))
         {
             return line;
@@ -1629,6 +1858,7 @@ internal static class ModuleSyncService
 
         wasSanitized = true;
         var sb = new StringBuilder(line.Length);
+
         for (var i = 0; i < line.Length; i++)
         {
             if (line[i] <= 0x7F)
@@ -1643,6 +1873,7 @@ internal static class ModuleSyncService
             var token = line.Substring(i, sliceLen);
             var tokenBytes = ansi.GetBytes(token);
             sb.Append(string.Equals(ansi.GetString(tokenBytes), token, StringComparison.Ordinal) ? token : "?");
+
             if (sliceLen == 2)
             {
                 i++;
@@ -1655,12 +1886,14 @@ internal static class ModuleSyncService
     private static void RestoreUnicodeCodeLines(DispatchObject component, string expectedBody)
     {
         using var codeModule = component.GetObject("CodeModule");
+
         if (codeModule is null)
         {
             return;
         }
 
         var current = Engine.ProjectReader.ReadSource(component) ?? string.Empty;
+
         if (string.Equals(current, expectedBody, StringComparison.Ordinal))
         {
             return;
@@ -1671,12 +1904,14 @@ internal static class ModuleSyncService
 
         var currentLead = CountLeadingBlankLines(currentLines);
         var expectedLead = CountLeadingBlankLines(expectedLines);
+
         if (currentLines.Length - currentLead == expectedLines.Length - expectedLead && currentLead != expectedLead)
         {
             if (currentLead > expectedLead)
             {
                 codeModule.Invoke("DeleteLines", 1, currentLead - expectedLead);
             }
+
             else
             {
                 var blanks = string.Join("\r\n", Enumerable.Repeat(string.Empty, expectedLead - currentLead));
@@ -1691,8 +1926,10 @@ internal static class ModuleSyncService
         {
             for (var i = 0; i < expectedLines.Length; i++)
             {
-                if (!string.Equals(currentLines[i], expectedLines[i], StringComparison.Ordinal)
-                    && ContainsNonAscii(expectedLines[i]))
+                if (
+                    !string.Equals(currentLines[i], expectedLines[i], StringComparison.Ordinal)
+                    && ContainsNonAscii(expectedLines[i])
+                )
                 {
                     codeModule.Invoke("ReplaceLine", i + 1, expectedLines[i]);
                 }
@@ -1721,6 +1958,7 @@ internal static class ModuleSyncService
         }
 
         var normalized = ModuleSync.NormaliseEol(text);
+
         if (normalized.EndsWith('\n'))
         {
             normalized = normalized[..^1];
@@ -1732,6 +1970,7 @@ internal static class ModuleSyncService
     private static int CountLeadingBlankLines(string[] lines)
     {
         var count = 0;
+
         while (count < lines.Length && lines[count].Length == 0)
         {
             count++;
@@ -1742,12 +1981,12 @@ internal static class ModuleSyncService
 
     /// <summary>A form's CODE row - the .frm - as against its design row or any other module.</summary>
     private static bool IsFormCode(SyncItem item) =>
-        !item.IsDesign
-        && string.Equals(item.ModuleKind, "userform", StringComparison.OrdinalIgnoreCase);
+        !item.IsDesign && string.Equals(item.ModuleKind, "userform", StringComparison.OrdinalIgnoreCase);
 
     private static DispatchObject? FindComponent(DispatchObject components, string name) =>
         components.FirstItemMatching(
-            component => string.Equals(component.GetString("Name"), name, StringComparison.OrdinalIgnoreCase));
+            component => string.Equals(component.GetString("Name"), name, StringComparison.OrdinalIgnoreCase)
+        );
 
     private static void TryDelete(string path)
     {
@@ -1758,6 +1997,7 @@ internal static class ModuleSyncService
                 File.Delete(path);
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"sync: a temporary file was left behind at {path} ({ex.Message})");

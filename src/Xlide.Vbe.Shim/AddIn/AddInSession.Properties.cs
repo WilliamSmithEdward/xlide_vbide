@@ -1,7 +1,7 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Engine;
@@ -39,6 +39,7 @@ internal sealed partial class AddInSession
     private DispatchObject? FindPropertiesComponent(string component, out string? foundProject)
     {
         var owner = _propertiesTarget is null ? _shownProject : _propertiesProject ?? _shownProject;
+
         if (owner is not null)
         {
             return FindComponent(component, owner, out foundProject);
@@ -56,24 +57,19 @@ internal sealed partial class AddInSession
      * system's profile wizard on a machine with none, which is how this was learned.
      */
 
-    private static readonly string[] WorksheetProperties =
-    [
+    private static readonly string[] WorksheetProperties = [
         "Name", "DisplayPageBreaks", "DisplayRightToLeft", "EnableAutoFilter", "EnableCalculation",
-        "EnableFormatConditionsCalculation", "EnableOutlining", "EnablePivotTable",
-        "EnableSelection", "ScrollArea", "StandardWidth", "Visible",
+        "EnableFormatConditionsCalculation", "EnableOutlining", "EnablePivotTable", "EnableSelection", "ScrollArea",
+        "StandardWidth", "Visible"
     ];
-
-    private static readonly string[] WorkbookProperties =
-    [
-        "AccuracyVersion", "AutoUpdateFrequency", "AutoUpdateSaveChanges",
-        "ChangeHistoryDuration", "ConflictResolution", "Date1904", "DisplayDrawingObjects",
-        "DisplayInkComments", "EnableAutoRecover", "EncryptionProvider", "EnvelopeVisible",
-        "Final", "ForceFullCalculation", "HighlightChangesOnScreen", "InactiveListBorderVisible",
-        "IsAddin", "KeepChangeHistory", "ListChangesOnNewSheet", "Password",
-        "PrecisionAsDisplayed", "ReadOnlyRecommended", "RemovePersonalInformation", "Saved",
-        "SaveLinkValues", "ShowConflictHistory", "ShowPivotChartActiveFields",
-        "ShowPivotTableFieldList", "TemplateRemoveExtData", "UpdateLinks",
-        "UpdateRemoteReferences",
+    private static readonly string[] WorkbookProperties = [
+        "AccuracyVersion", "AutoUpdateFrequency", "AutoUpdateSaveChanges", "ChangeHistoryDuration",
+        "ConflictResolution", "Date1904", "DisplayDrawingObjects", "DisplayInkComments", "EnableAutoRecover",
+        "EncryptionProvider", "EnvelopeVisible", "Final", "ForceFullCalculation", "HighlightChangesOnScreen",
+        "InactiveListBorderVisible", "IsAddin", "KeepChangeHistory", "ListChangesOnNewSheet", "Password",
+        "PrecisionAsDisplayed", "ReadOnlyRecommended", "RemovePersonalInformation", "Saved", "SaveLinkValues",
+        "ShowConflictHistory", "ShowPivotChartActiveFields", "ShowPivotTableFieldList", "TemplateRemoveExtData",
+        "UpdateLinks", "UpdateRemoteReferences"
     ];
 
     /// <summary>Component types, as the editor numbers them.</summary>
@@ -133,11 +129,12 @@ internal sealed partial class AddInSession
     {
         try
         {
-            using var component = FindComponent(
-                module, ProjectIdFromDisplay(projectDisplay) ?? _shownProject, out _);
+            using var component = FindComponent(module, ProjectIdFromDisplay(projectDisplay) ?? _shownProject, out _);
             _editorSurface?.PublishFormMarkupVocabulary(
-                FormMarkupVocabulary.Of(_controlDefaults, _propertyTypes, component));
+                FormMarkupVocabulary.Of(_controlDefaults, _propertyTypes, component)
+            );
         }
+
         catch (Exception ex)
         {
             // A vocabulary that cannot be read leaves the tab's completions empty, which is the
@@ -149,12 +146,14 @@ internal sealed partial class AddInSession
     private void PublishProperties()
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
         }
 
         var target = _propertiesTarget ?? surface.Module;
+
         if (target is null)
         {
             ShowNoProperties();
@@ -171,6 +170,7 @@ internal sealed partial class AddInSession
         {
             using var found = FindPropertiesComponent(target, out var foundIn);
             using var properties = found?.GetObject("Properties");
+
             if (found is null || properties is null)
             {
                 // The component the panel is aimed at is not there any more. Republishing is what
@@ -193,186 +193,204 @@ internal sealed partial class AddInSession
             // the library says is not the developer's business, which is how the panel knows to
             // leave a row out rather than draw it as "[object]".
             var typed = TypeSourceOf(found, target, foundIn);
+
             try
             {
-            var described = typed is null ? null : _propertyTypes.Describe(typed);
+                var described = typed is null ? null : _propertyTypes.Describe(typed);
 
-            // Names first, values second. Enumerating names runs nothing; it is the value reads
-            // that must be limited to what is known to be safe. For non-document components we keep
-            // the already-fetched Property wrappers so the second pass does not re-fetch by name.
-            var names = new List<string>(count);
-            var keptProperties = componentType != DocumentComponent
-                ? new List<(string Name, DispatchObject Property)>(count)
-                : null;
-            try
-            {
-            for (var i = 1; i <= count; i++)
-            {
-                var property = properties.GetItem(i);
-                if (property is null)
-                {
-                    continue;
-                }
+                // Names first, values second. Enumerating names runs nothing; it is the value reads
+                // that must be limited to what is known to be safe. For non-document components we keep
+                // the already-fetched Property wrappers so the second pass does not re-fetch by name.
+                var names = new List<string>(count);
+                // prettycsharp-ignore
+                var keptProperties = componentType != DocumentComponent
+                    ? new List<(string Name, DispatchObject Property)>(count)
+                    : null;
 
-                var retained = false;
                 try
                 {
-                    if (property.GetString("Name") is { Length: > 0 } name)
+                    for (var i = 1; i <= count; i++)
                     {
-                        names.Add(name);
-                        if (keptProperties is not null)
+                        var property = properties.GetItem(i);
+
+                        if (property is null)
                         {
-                            keptProperties.Add((name, property));
-                            retained = true;
+                            continue;
+                        }
+
+                        var retained = false;
+
+                        try
+                        {
+                            if (property.GetString("Name") is { Length: > 0 } name)
+                            {
+                                names.Add(name);
+
+                                if (keptProperties is not null)
+                                {
+                                    keptProperties.Add((name, property));
+                                    retained = true;
+                                }
+                            }
+                        }
+
+                        catch (Exception)
+                        {
+                            // A property that will not even say its name has nothing to offer the panel.
+                        }
+
+                        finally
+                        {
+                            if (!retained)
+                            {
+                                property.Dispose();
+                            }
+                        }
+                    }
+
+                    string kind;
+                    HashSet<string>? allowed;
+
+                    if (componentType == DocumentComponent)
+                    {
+                        var (documentKind, list) = ClassifyDocument(
+                            new HashSet<string>(names, StringComparer.OrdinalIgnoreCase)
+                        );
+                        kind = documentKind;
+                        allowed = list is null ? null : new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    else
+                    {
+                        kind = componentType switch
+                        {
+                            1 => "Module",
+                            2 => "Class Module",
+                            3 => "UserForm",
+                            11 => "ActiveX Designer",
+                            _ => "Component"
+                        };
+                        allowed = null;
+                    }
+
+                    var entries = new List<SurfacePropertyEntry>(names.Count + 1);
+
+                    // The code name. A document component's collection does not carry it (its Name is the
+                    // host object's), so it is added here; everywhere else the collection's Name IS the
+                    // code name and is shown under the same spelling the editor uses.
+                    if (componentType == DocumentComponent)
+                    {
+                        entries.Add(new SurfacePropertyEntry("(Name)", target, true, false));
+                    }
+
+                    for (var idx = 0; idx < names.Count; idx++)
+                    {
+                        var name = names[idx];
+
+                        if (allowed is not null && !allowed.Contains(name))
+                        {
+                            continue;
+                        }
+
+                        // A leading underscore is a library's own business, the same rule the Object
+                        // Browser and the defaults walk already keep - `_Font_Reserved` is nobody's
+                        // property. So is anything the library marks hidden or restricted.
+                        PropertyTypes.Described? meaning = null;
+                        described?.TryGetValue(name, out meaning);
+
+                        if (name.StartsWith('_') || meaning is { Hidden: true })
+                        {
+                            continue;
+                        }
+
+                        using var ownedDocProp = keptProperties is null ? properties.GetItem(name) : null;
+                        var property = keptProperties is not null ? keptProperties[idx].Property : ownedDocProp;
+
+                        if (property is null)
+                        {
+                            continue;
+                        }
+
+                        var isCodeName = componentType != DocumentComponent
+                            && string.Equals(name, "Name", StringComparison.OrdinalIgnoreCase);
+                        var shownName = isCodeName ? "(Name)" : name;
+
+                        // The code name is the VBE's, not the designer library's, so the library has no
+                        // say in whether it can be written: it is the rename gesture, and it stays.
+                        var row = DescribeProperty(shownName, property, isCodeName ? null : meaning);
+
+                        // AN OBJECT IS NOT A VALUE, and a row that says so helps nobody (the owner,
+                        // 2026-08-16: "what about properties that say [object]?"). A FONT is the one
+                        // object this panel serves as its parts, the way the control rows do, and a
+                        // PICTURE is the one it serves as itself. The rest go: `Controls` and
+                        // `ActiveControl` are runtime state the native panel does not show either.
+                        if (row.Value == ObjectValue)
+                        {
+                            // The object comes from the DESIGNER, not from the VBE property wrapper
+                            // around it: a Property's own `Value` hands back a font this side cannot
+                            // read through, where the designer answers the same font the control rows
+                            // read - and the same picture the canvas paints.
+                            if (string.Equals(name, "Font", StringComparison.OrdinalIgnoreCase) && typed is not null)
+                            {
+                                using var font = typed.GetDispId("Font") != DispId.Unknown
+                                    ? typed.GetObject("Font")
+                                    : null;
+                                entries.AddRange(FontRows(font));
+                            }
+
+                            else if (FormDesignService.IsPictureSlot(name) && typed is not null)
+                            {
+                                entries.Add(PictureRow(typed, name));
+                            }
+
+                            continue;
+                        }
+
+                        // A ROW NOBODY CAN SET IS NOT A PROPERTY OF THE DESIGN (the owner, 2026-08-16:
+                        // "if theyre jot settable; dint suow them"). On a UserForm that is `CanPaste`,
+                        // `CanUndo` and `CanRedo` - questions about the editing session rather than
+                        // about the form, which read False on a form nobody has touched and cannot be
+                        // written at all - plus `InsideWidth` and `InsideHeight`, which the canvas
+                        // reads for its parity but which a developer cannot type into. A panel is for
+                        // setting properties, and everything left in it now can be set.
+                        if (!row.Writable)
+                        {
+                            continue;
+                        }
+
+                        entries.Add(row);
+                    }
+
+                    // Alphabetical, which puts "(Name)" first: the parenthesis sorts before any letter,
+                    // and that is the point of the parenthesis.
+                    entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+                    surface.ShowProperties(target, kind, [.. entries]);
+                    Log.Info($"properties: {target} ({kind}), showing {entries.Count} of {count}");
+                }
+
+                finally
+                {
+                    if (keptProperties is not null)
+                    {
+                        foreach (var (_, kept) in keptProperties)
+                        {
+                            kept.Dispose();
                         }
                     }
                 }
-                catch (Exception)
-                {
-                    // A property that will not even say its name has nothing to offer the panel.
-                }
-                finally
-                {
-                    if (!retained)
-                    {
-                        property.Dispose();
-                    }
-                }
             }
 
-            string kind;
-            HashSet<string>? allowed;
-
-            if (componentType == DocumentComponent)
-            {
-                var (documentKind, list) = ClassifyDocument(new HashSet<string>(names, StringComparer.OrdinalIgnoreCase));
-                kind = documentKind;
-                allowed = list is null ? null : new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
-            }
-            else
-            {
-                kind = componentType switch
-                {
-                    1 => "Module",
-                    2 => "Class Module",
-                    3 => "UserForm",
-                    11 => "ActiveX Designer",
-                    _ => "Component",
-                };
-                allowed = null;
-            }
-
-            var entries = new List<SurfacePropertyEntry>(names.Count + 1);
-
-            // The code name. A document component's collection does not carry it (its Name is the
-            // host object's), so it is added here; everywhere else the collection's Name IS the
-            // code name and is shown under the same spelling the editor uses.
-            if (componentType == DocumentComponent)
-            {
-                entries.Add(new SurfacePropertyEntry("(Name)", target, true, false));
-            }
-
-            for (var idx = 0; idx < names.Count; idx++)
-            {
-                var name = names[idx];
-                if (allowed is not null && !allowed.Contains(name))
-                {
-                    continue;
-                }
-
-                // A leading underscore is a library's own business, the same rule the Object
-                // Browser and the defaults walk already keep - `_Font_Reserved` is nobody's
-                // property. So is anything the library marks hidden or restricted.
-                PropertyTypes.Described? meaning = null;
-                described?.TryGetValue(name, out meaning);
-                if (name.StartsWith('_') || meaning is { Hidden: true })
-                {
-                    continue;
-                }
-
-                using var ownedDocProp = keptProperties is null ? properties.GetItem(name) : null;
-                var property = keptProperties is not null ? keptProperties[idx].Property : ownedDocProp;
-                if (property is null)
-                {
-                    continue;
-                }
-
-                var isCodeName = componentType != DocumentComponent
-                    && string.Equals(name, "Name", StringComparison.OrdinalIgnoreCase);
-                var shownName = isCodeName ? "(Name)" : name;
-
-                // The code name is the VBE's, not the designer library's, so the library has no
-                // say in whether it can be written: it is the rename gesture, and it stays.
-                var row = DescribeProperty(shownName, property, isCodeName ? null : meaning);
-
-                // AN OBJECT IS NOT A VALUE, and a row that says so helps nobody (the owner,
-                // 2026-08-16: "what about properties that say [object]?"). A FONT is the one
-                // object this panel serves as its parts, the way the control rows do, and a
-                // PICTURE is the one it serves as itself. The rest go: `Controls` and
-                // `ActiveControl` are runtime state the native panel does not show either.
-                if (row.Value == ObjectValue)
-                {
-                    // The object comes from the DESIGNER, not from the VBE property wrapper
-                    // around it: a Property's own `Value` hands back a font this side cannot
-                    // read through, where the designer answers the same font the control rows
-                    // read - and the same picture the canvas paints.
-                    if (string.Equals(name, "Font", StringComparison.OrdinalIgnoreCase)
-                        && typed is not null)
-                    {
-                        using var font = typed.GetDispId("Font") != DispId.Unknown
-                            ? typed.GetObject("Font")
-                            : null;
-                        entries.AddRange(FontRows(font));
-                    }
-                    else if (FormDesignService.IsPictureSlot(name) && typed is not null)
-                    {
-                        entries.Add(PictureRow(typed, name));
-                    }
-
-                    continue;
-                }
-
-                // A ROW NOBODY CAN SET IS NOT A PROPERTY OF THE DESIGN (the owner, 2026-08-16:
-                // "if theyre jot settable; dint suow them"). On a UserForm that is `CanPaste`,
-                // `CanUndo` and `CanRedo` - questions about the editing session rather than
-                // about the form, which read False on a form nobody has touched and cannot be
-                // written at all - plus `InsideWidth` and `InsideHeight`, which the canvas
-                // reads for its parity but which a developer cannot type into. A panel is for
-                // setting properties, and everything left in it now can be set.
-                if (!row.Writable)
-                {
-                    continue;
-                }
-
-                entries.Add(row);
-            }
-
-            // Alphabetical, which puts "(Name)" first: the parenthesis sorts before any letter,
-            // and that is the point of the parenthesis.
-            entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            surface.ShowProperties(target, kind, [.. entries]);
-            Log.Info($"properties: {target} ({kind}), showing {entries.Count} of {count}");
-            }
-            finally
-            {
-                if (keptProperties is not null)
-                {
-                    foreach (var (_, kept) in keptProperties)
-                    {
-                        kept.Dispose();
-                    }
-                }
-            }
-            }
             finally
             {
                 typed?.Dispose();
+
                 if (componentType == 3)
                 {
                     FormDesignService.KeepDesignerDown(found);
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Error($"properties: {target} could not be read", ex);
@@ -406,6 +424,7 @@ internal sealed partial class AddInSession
         try
         {
             var componentType = component.GetInt32("Type");
+
             if (componentType != DocumentComponent)
             {
                 return componentType is 3 or 11 ? component.GetObject("Designer") : null;
@@ -419,6 +438,7 @@ internal sealed partial class AddInSession
             // Not a `using`: the workbook IS the answer for the workbook document, and a caller
             // that owns what it is given cannot be handed something already released.
             var workbook = FindWorkbookByDisplay(display);
+
             if (workbook is null)
             {
                 return null;
@@ -432,6 +452,7 @@ internal sealed partial class AddInSession
             }
 
             var transferred = false;
+
             try
             {
                 // The workbook document is the one whose code name is the workbook's own.
@@ -443,8 +464,10 @@ internal sealed partial class AddInSession
 
                 using var sheets = workbook.GetObject("Sheets");
                 return sheets?.FirstItemMatching(
-                    sheet => string.Equals(sheet.GetString("CodeName"), name, StringComparison.OrdinalIgnoreCase));
+                    sheet => string.Equals(sheet.GetString("CodeName"), name, StringComparison.OrdinalIgnoreCase)
+                );
             }
+
             finally
             {
                 if (!transferred)
@@ -453,6 +476,7 @@ internal sealed partial class AddInSession
                 }
             }
         }
+
         catch (Exception ex)
         {
             // Nothing to say the developer can act on: the rows fall back to their raw values,
@@ -484,8 +508,10 @@ internal sealed partial class AddInSession
         // The shown module, unless the shown module IS the thing that went - which is the case
         // when the removed component was the open one, and is also the guard that keeps the
         // caller's re-entry to a single hop.
-        if (surface.Module is { Length: > 0 } shown
-            && !string.Equals(shown, missing, StringComparison.OrdinalIgnoreCase))
+        if (
+            surface.Module is { Length: > 0 } shown
+            && !string.Equals(shown, missing, StringComparison.OrdinalIgnoreCase)
+        )
         {
             return true;
         }
@@ -506,6 +532,7 @@ internal sealed partial class AddInSession
         {
             using var component = FindPropertiesComponent(formName, out var foundIn);
             using var designer = component?.GetObject("Designer");
+
             if (component is null || designer is null)
             {
                 if (component is not null)
@@ -525,15 +552,28 @@ internal sealed partial class AddInSession
                 // The panel shows the developer's spelling, the model stores a number: the same
                 // translation the component rows make, on the way in.
                 var stored = value;
+
                 using (var control = FormDesignService.FindControlNamed(designer, controlName, 0))
                 {
-                    if (control is not null && _propertyTypes.Of(control).TryGetValue(property, out var shape))
+                    if (
+                        control is not null
+                            && _propertyTypes
+                                .Of(control)
+                                .TryGetValue(property, out var shape)
+                    )
                     {
                         stored = PropertyTypes.Unspell(shape, value);
                     }
                 }
 
-                var display = FormDesignService.SetControlProperty(component, designer, controlName, property, stored, null);
+                var display = FormDesignService.SetControlProperty(
+                    component,
+                    designer,
+                    controlName,
+                    property,
+                    stored,
+                    null
+                );
                 Log.Info($"properties: {formName}.{controlName}.{property} = {display}");
 
                 if (string.Equals(property, "Name", StringComparison.OrdinalIgnoreCase))
@@ -541,6 +581,7 @@ internal sealed partial class AddInSession
                     _propertiesControl = value;
                 }
             }
+
             finally
             {
                 FormDesignService.KeepDesignerDown(component);
@@ -549,6 +590,7 @@ internal sealed partial class AddInSession
             RefreshDesignerTabFor(formName, foundIn);
             PublishProperties();
         }
+
         catch (Exception ex)
         {
             Log.Error($"properties: {formName}.{controlName}.{name} could not be set", ex);
@@ -563,25 +605,47 @@ internal sealed partial class AddInSession
     /// without a given extender property (for example, Cancel/Default on a ListBox or TabStop on
     /// an Image) simply omits it.
     /// </summary>
-    private static readonly string[] ControlExtenderProperties =
-    [
-        "Left", "Top", "Width", "Height", "TabIndex", "TabStop", "Visible",
-        "Tag", "ControlTipText", "HelpContextID", "ControlSource", "RowSource",
-        "Cancel", "Default",
+    private static readonly string[] ControlExtenderProperties = [
+        "Left", "Top", "Width", "Height", "TabIndex", "TabStop", "Visible", "Tag", "ControlTipText", "HelpContextID",
+        "ControlSource", "RowSource", "Cancel", "Default"
     ];
 
     /// <summary>
     /// Runtime-only or structural properties that MSForms declares on a control's type library
     /// but that the native VBE Properties window does not show at design time.
     /// </summary>
-    private static readonly HashSet<string> NotDesignControlProperties = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Name", "Parent", "Object", "Application", "Controls", "Pages", "Tabs",
-        "ActiveControl", "Selected", "InSelection", "LayoutEffect", "BoundValue",
-        "ListIndex", "TopIndex", "SelStart", "SelLength", "SelText",
-        "CurLine", "CurX", "CurTargetX", "List", "Column", "DesignMode",
-        "OldHeight", "OldLeft", "OldTop", "OldWidth", "Index",
-    };
+    private static readonly HashSet<string> NotDesignControlProperties =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+        "Name",
+        "Parent",
+        "Object",
+        "Application",
+        "Controls",
+        "Pages",
+        "Tabs",
+        "ActiveControl",
+        "Selected",
+        "InSelection",
+        "LayoutEffect",
+        "BoundValue",
+        "ListIndex",
+        "TopIndex",
+        "SelStart",
+        "SelLength",
+        "SelText",
+        "CurLine",
+        "CurX",
+        "CurTargetX",
+        "List",
+        "Column",
+        "DesignMode",
+        "OldHeight",
+        "OldLeft",
+        "OldTop",
+        "OldWidth",
+        "Index"
+    ];
 
     /// <summary>
     /// The panel aimed at a CONTROL: enumerates every browsable, settable design-time property
@@ -594,6 +658,7 @@ internal sealed partial class AddInSession
     private void PublishControlProperties(string formName, string controlName)
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
@@ -603,11 +668,13 @@ internal sealed partial class AddInSession
         {
             using var component = FindPropertiesComponent(formName, out _);
             using var designer = component?.GetObject("Designer");
+
             try
             {
                 using var control = designer is null
                     ? null
                     : FormDesignService.FindControlNamed(designer, controlName, 0);
+
                 if (component is null || control is null)
                 {
                     // The control is gone (removed, or renamed via markup). Fall back to the form
@@ -618,10 +685,7 @@ internal sealed partial class AddInSession
                 }
 
                 var kind = FormDesignService.FriendlyTypeOf(control);
-                var entries = new List<SurfacePropertyEntry>
-                {
-                    new("(Name)", controlName, true, false),
-                };
+                var entries = new List<SurfacePropertyEntry> { new("(Name)", controlName, true, false) };
 
                 var described = _propertyTypes.Describe(control);
                 var candidateNames = new List<string>();
@@ -651,6 +715,7 @@ internal sealed partial class AddInSession
                     }
 
                     described.TryGetValue(name, out var meaning);
+
                     if (meaning is { Hidden: true })
                     {
                         continue;
@@ -660,9 +725,12 @@ internal sealed partial class AddInSession
                     {
                         try
                         {
-                            using var font = control.GetDispId("Font") != DispId.Unknown ? control.GetObject("Font") : null;
+                            using var font = control.GetDispId("Font") != DispId.Unknown
+                                ? control.GetObject("Font")
+                                : null;
                             entries.AddRange(FontRows(font));
                         }
+
                         catch
                         {
                             // A control without a readable font shows none.
@@ -688,10 +756,12 @@ internal sealed partial class AddInSession
 
                     VarEnum variantKind;
                     string display;
+
                     try
                     {
                         (variantKind, display) = control.ReadProperty(name);
                     }
+
                     catch
                     {
                         // Some properties (for example, runtime-only or unsupported on this control
@@ -700,11 +770,18 @@ internal sealed partial class AddInSession
                         continue;
                     }
 
-                    var takesAValue = variantKind is VarEnum.VT_BSTR or VarEnum.VT_BOOL
-                        or VarEnum.VT_I2 or VarEnum.VT_I4 or VarEnum.VT_INT
-                        or VarEnum.VT_UI2 or VarEnum.VT_UI4
-                        or VarEnum.VT_R4 or VarEnum.VT_R8
-                        or VarEnum.VT_EMPTY or VarEnum.VT_NULL;
+                    var takesAValue = variantKind is VarEnum.VT_BSTR
+                        or VarEnum.VT_BOOL
+                        or VarEnum.VT_I2
+                        or VarEnum.VT_I4
+                        or VarEnum.VT_INT
+                        or VarEnum.VT_UI2
+                        or VarEnum.VT_UI4
+                        or VarEnum.VT_R4
+                        or VarEnum.VT_R8
+                        or VarEnum.VT_EMPTY
+                        or VarEnum.VT_NULL;
+
                     if (!takesAValue)
                     {
                         continue;
@@ -718,25 +795,43 @@ internal sealed partial class AddInSession
                     {
                         var spelled = PropertyTypes.Spell(shape, display);
                         var options = shape.Members is { Count: > 0 } members
-                            ? members.Select(member => member.Name).ToArray()
+                            ? members
+                                .Select(member => member.Name)
+                                .ToArray()
                             : null;
                         var swatch = shape.Colour
-                            && int.TryParse(display, System.Globalization.NumberStyles.Integer,
-                                System.Globalization.CultureInfo.InvariantCulture, out var ole)
+                            && int.TryParse(
+                                display,
+                                System.Globalization.NumberStyles.Integer,
+                                System.Globalization.CultureInfo.InvariantCulture,
+                                out var ole
+                            )
                             ? FormDesignService.OleColorToCss(ole)
                             : null;
                         entries.Add(new SurfacePropertyEntry(name, spelled, true, false, options, swatch));
                     }
+
                     else if (variantKind == VarEnum.VT_BOOL)
                     {
                         entries.Add(new SurfacePropertyEntry(name, display, true, true));
                     }
-                    else if (variantKind is VarEnum.VT_R4 or VarEnum.VT_R8
-                        && double.TryParse(display, System.Globalization.NumberStyles.Float,
-                            System.Globalization.CultureInfo.InvariantCulture, out var number))
+
+                    else if (
+                        variantKind is VarEnum.VT_R4
+                            or VarEnum.VT_R8
+                            && double.TryParse(
+                                display,
+                                System.Globalization.NumberStyles.Float,
+                                System.Globalization.CultureInfo.InvariantCulture,
+                                out var number
+                            )
+                    )
                     {
-                        entries.Add(new SurfacePropertyEntry(name, FormDesignService.FormatNumber(number), true, false));
+                        entries.Add(
+                            new SurfacePropertyEntry(name, FormDesignService.FormatNumber(number), true, false)
+                        );
                     }
+
                     else
                     {
                         entries.Add(new SurfacePropertyEntry(name, display, true, false));
@@ -747,6 +842,7 @@ internal sealed partial class AddInSession
                 surface.ShowProperties(controlName, kind, [.. entries]);
                 Log.Info($"properties: {formName}.{controlName} ({kind}), showing {entries.Count} control row(s)");
             }
+
             finally
             {
                 if (component is not null && designer is not null)
@@ -755,6 +851,7 @@ internal sealed partial class AddInSession
                 }
             }
         }
+
         catch (Exception ex)
         {
             Log.Error($"properties: {formName}.{controlName} could not be read", ex);
@@ -767,8 +864,9 @@ internal sealed partial class AddInSession
     /// capability, so there is nothing to ask the machine. It is the ramp every office
     /// application offers, and the row still takes any number typed into it.
     /// </summary>
-    private static readonly string[] FontSizes =
-        ["8", "9", "10", "11", "12", "14", "16", "18", "20", "22", "24", "28", "36", "48", "72"];
+    private static readonly string[] FontSizes = [
+        "8", "9", "10", "11", "12", "14", "16", "18", "20", "22", "24", "28", "36", "48", "72"
+    ];
 
     /// <summary>
     /// A font as the panel shows one: its parts, each a row a developer can edit, because a font
@@ -777,6 +875,7 @@ internal sealed partial class AddInSession
     private static List<SurfacePropertyEntry> FontRows(DispatchObject? font)
     {
         var rows = new List<SurfacePropertyEntry>(4);
+
         if (font is null)
         {
             return rows;
@@ -788,14 +887,14 @@ internal sealed partial class AddInSession
             // owner, 2026-08-16: "should font be a drop down selector for all properties?"). The
             // row keeps taking free text, because MSForms stores a face as a string and a form
             // written elsewhere may name a font this machine has never had.
-            rows.Add(new SurfacePropertyEntry(
-                "Font.Name", fontName, true, false, [.. InstalledFonts.All]));
+            rows.Add(new SurfacePropertyEntry("Font.Name", fontName, true, false, [.. InstalledFonts.All]));
         }
 
         if (FormDesignService.TryNumber(font, "Size") is { } fontSize)
         {
-            rows.Add(new SurfacePropertyEntry(
-                "Font.Size", FormDesignService.FormatNumber(fontSize), true, false, FontSizes));
+            rows.Add(
+                new SurfacePropertyEntry("Font.Size", FormDesignService.FormatNumber(fontSize), true, false, FontSizes)
+            );
         }
 
         if (FormDesignService.TryFlag(font, "Bold") is { } bold)
@@ -821,8 +920,15 @@ internal sealed partial class AddInSession
     {
         using var picture = PictureBytes.PictureOn(owner, property);
         return new SurfacePropertyEntry(
-            property, PictureBytes.Describe(picture), true, false, null, null,
-            true, picture is null ? null : PictureBytes.DataUriOf(picture));
+            property,
+            PictureBytes.Describe(picture),
+            true,
+            false,
+            null,
+            null,
+            true,
+            picture is null ? null : PictureBytes.DataUriOf(picture)
+        );
     }
 
     /// <summary>What a VBE Property whose value is an object reads as, which is the signal the
@@ -830,7 +936,10 @@ internal sealed partial class AddInSession
     private const string ObjectValue = "[object]";
 
     private static SurfacePropertyEntry DescribeProperty(
-        string shownName, DispatchObject property, PropertyTypes.Described? meaning)
+        string shownName,
+        DispatchObject property,
+        PropertyTypes.Described? meaning
+    )
     {
         var shape = meaning is null || (meaning.Members is null && !meaning.Colour)
             ? null
@@ -846,9 +955,14 @@ internal sealed partial class AddInSession
             // "[object]"; this is the same defect one row over). The library's own PUT is the
             // answer where there is a library; the variant rule stays as the fallback for a
             // component whose type nothing here can reach.
-            var takesAValue = kind is VarEnum.VT_BSTR or VarEnum.VT_BOOL
-                or VarEnum.VT_I2 or VarEnum.VT_I4 or VarEnum.VT_INT
-                or VarEnum.VT_R4 or VarEnum.VT_R8 or VarEnum.VT_EMPTY;
+            var takesAValue = kind is VarEnum.VT_BSTR
+                or VarEnum.VT_BOOL
+                or VarEnum.VT_I2
+                or VarEnum.VT_I4
+                or VarEnum.VT_INT
+                or VarEnum.VT_R4
+                or VarEnum.VT_R8
+                or VarEnum.VT_EMPTY;
             var writable = takesAValue && (meaning is null || meaning.Settable);
 
             // The value as the developer WRITES it - fmCycleAllForms rather than 0, &H8000000F&
@@ -856,17 +970,23 @@ internal sealed partial class AddInSession
             // and a colour's CSS so the row can show the colour itself rather than its digits.
             var spelled = PropertyTypes.Spell(shape, display);
             var options = shape?.Members is { Count: > 0 } members
-                ? members.Select(member => member.Name).ToArray()
+                ? members
+                    .Select(member => member.Name)
+                    .ToArray()
                 : null;
             var swatch = shape?.Colour == true
-                && int.TryParse(display, System.Globalization.NumberStyles.Integer,
-                    System.Globalization.CultureInfo.InvariantCulture, out var ole)
+                && int.TryParse(
+                    display,
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var ole
+                )
                 ? FormDesignService.OleColorToCss(ole)
                 : null;
 
-            return new SurfacePropertyEntry(
-                shownName, spelled, writable, kind == VarEnum.VT_BOOL, options, swatch);
+            return new SurfacePropertyEntry(shownName, spelled, writable, kind == VarEnum.VT_BOOL, options, swatch);
         }
+
         catch (Exception)
         {
             // Some values refuse to be read in some host states. The property still exists, and a
@@ -894,9 +1014,11 @@ internal sealed partial class AddInSession
         // The panel aimed at a CONTROL: the edit goes through the designer service - the
         // same write an api `set` makes - and the open designer tab re-projects, liveness
         // and all. The component echo names the control while one is targeted.
-        if (_propertiesControl is { Length: > 0 } editedControl
+        if (
+            _propertiesControl is { Length: > 0 } editedControl
             && string.Equals(component, editedControl, StringComparison.OrdinalIgnoreCase)
-            && _propertiesTarget is { Length: > 0 } owningForm)
+            && _propertiesTarget is { Length: > 0 } owningForm
+        )
         {
             OnControlPropertyEdit(owningForm, editedControl, name, value);
             return;
@@ -905,6 +1027,7 @@ internal sealed partial class AddInSession
         try
         {
             using var found = FindPropertiesComponent(component, out var foundIn);
+
             if (found is null)
             {
                 Log.Info($"properties: {component} no longer exists");
@@ -926,6 +1049,7 @@ internal sealed partial class AddInSession
                 {
                     AdoptRename(component, actual, foundIn);
                 }
+
                 else
                 {
                     PublishProperties();
@@ -940,6 +1064,7 @@ internal sealed partial class AddInSession
             if (FormDesignService.IsPictureSlot(name) || name.Contains('.'))
             {
                 using var designer = found.GetObject("Designer");
+
                 if (designer is null)
                 {
                     FormDesignService.KeepDesignerDown(found);
@@ -952,6 +1077,7 @@ internal sealed partial class AddInSession
                     var held = FormDesignService.SetControlProperty(found, designer, null, name, value, null);
                     Log.Info($"properties: {component}.{name} is {held}");
                 }
+
                 finally
                 {
                     FormDesignService.KeepDesignerDown(found);
@@ -964,6 +1090,7 @@ internal sealed partial class AddInSession
 
             using var properties = found.GetObject("Properties");
             using var property = properties?.GetItem(name);
+
             if (property is null)
             {
                 Log.Info($"properties: {component}.{name} no longer exists");
@@ -978,14 +1105,19 @@ internal sealed partial class AddInSession
             // library on the way in. Anything the library does not name passes through untouched,
             // which is how a developer who types the number still gets the number.
             PropertyTypes.Shape? shape = null;
+
             try
             {
                 using var typed = TypeSourceOf(found, component, foundIn);
+
                 if (typed is not null)
                 {
-                    _propertyTypes.Of(typed).TryGetValue(name, out shape);
+                    _propertyTypes
+                        .Of(typed)
+                        .TryGetValue(name, out shape);
                 }
             }
+
             finally
             {
                 if (componentType == 3)
@@ -997,6 +1129,7 @@ internal sealed partial class AddInSession
             var stored = PropertyTypes.Unspell(shape, value);
 
             var isNameProperty = string.Equals(name, "Name", StringComparison.OrdinalIgnoreCase);
+
             if (isNameProperty)
             {
                 _editorSurface?.FlushEdits();
@@ -1009,14 +1142,11 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            Log.Info($"properties: {component}.{name} = '{value}'"
-                + (stored == value ? string.Empty : $" ({stored})"));
+            Log.Info($"properties: {component}.{name} = '{value}'" + (stored == value ? string.Empty : $" ({stored})"));
 
             // Renaming changes the key everything else holds: the write baseline, the breakpoint
             // record, the tabs, the explorer, and the name the surface files the document under.
-            var renamed = isNameProperty
-                ? found.GetString("Name")
-                : null;
+            var renamed = isNameProperty ? found.GetString("Name") : null;
 
             if (renamed is not null && !string.Equals(renamed, component, StringComparison.Ordinal))
             {
@@ -1024,6 +1154,7 @@ internal sealed partial class AddInSession
                 // everything else, so the tab follows the rename instead of closing.
                 AdoptRename(component, renamed, foundIn);
             }
+
             else
             {
                 if (componentType is 2 or 100)
@@ -1039,6 +1170,7 @@ internal sealed partial class AddInSession
                 PublishProperties();
             }
         }
+
         catch (Exception ex)
         {
             // The message is the editor's own thanks to the exception information the dispatch
@@ -1065,33 +1197,36 @@ internal sealed partial class AddInSession
             return;
         }
 
-        surface.RunOnHostThread(() =>
-        {
-            var chosen = FilePicker.Choose(
-                CodePaneTracker.MainWindow(),
-                $"Choose a picture for {property}",
-                // The kinds OleLoadPicturePath reads, which is the set the native designer's own
-                // dialog offers. Listed apart as well as together, because a developer looking
-                // for one icon among four hundred bitmaps wants the list narrowed.
-                [
-                    ("Pictures", "*.bmp;*.dib;*.gif;*.jpg;*.jpeg;*.png;*.ico;*.cur;*.wmf;*.emf"),
-                    ("Bitmaps", "*.bmp;*.dib"),
-                    ("Icons", "*.ico;*.cur"),
-                    ("Metafiles", "*.wmf;*.emf"),
-                    ("All files", "*.*"),
-                ],
-                _lastPictureFolder);
-
-            if (chosen is null)
+        surface.RunOnHostThread(
+            () =>
             {
-                return;
-            }
+                var chosen = FilePicker.Choose(
+                    CodePaneTracker.MainWindow(),
+                    $"Choose a picture for {property}",
+                    // The kinds OleLoadPicturePath reads, which is the set the native designer's own
+                    // dialog offers. Listed apart as well as together, because a developer looking
+                    // for one icon among four hundred bitmaps wants the list narrowed.
+                    [
+                        ("Pictures", "*.bmp;*.dib;*.gif;*.jpg;*.jpeg;*.png;*.ico;*.cur;*.wmf;*.emf"),
+                        ("Bitmaps", "*.bmp;*.dib"),
+                        ("Icons", "*.ico;*.cur"),
+                        ("Metafiles", "*.wmf;*.emf"),
+                        ("All files", "*.*")
+                    ],
+                    _lastPictureFolder
+                );
 
-            // Where they were last, so the next picture is chosen from the same folder rather
-            // than from wherever the dialog would open on its own.
-            _lastPictureFolder = Path.GetDirectoryName(chosen);
-            OnPropertyEdit(component, property, chosen);
-        });
+                if (chosen is null)
+                {
+                    return;
+                }
+
+                // Where they were last, so the next picture is chosen from the same folder rather
+                // than from wherever the dialog would open on its own.
+                _lastPictureFolder = Path.GetDirectoryName(chosen);
+                OnPropertyEdit(component, property, chosen);
+            }
+        );
     }
 
     /// <summary>The folder the last picture came from, so the dialog opens there again. Session

@@ -6,13 +6,7 @@ namespace Xlide.Vbe.Core.Vba;
 /// (optional whitespace after the leading apostrophe, case-insensitive tag keyword,
 /// optional trailing colon before the note text).
 /// </summary>
-public sealed record CodeTag(
-    int Line,
-    int Column,
-    string Tag,
-    string? Category,
-    string? Subcategory,
-    string Text);
+public sealed record CodeTag(int Line, int Column, string Tag, string? Category, string? Subcategory, string Text);
 
 /// <summary>
 /// Pure scanner for structured VBA comment tags (<c>TODO</c>, <c>BUG</c>, <c>FIXME</c>,
@@ -39,13 +33,17 @@ public static class CodeTags
         while (pos < source.Length)
         {
             var lineStart = pos;
-            var relEnd = source.AsSpan(pos).IndexOfAny('\r', '\n');
+            var relEnd = source
+                .AsSpan(pos)
+                .IndexOfAny('\r', '\n');
             var lineEnd = relEnd < 0 ? -1 : pos + relEnd;
+
             if (lineEnd < 0)
             {
                 lineEnd = source.Length;
                 pos = source.Length;
             }
+
             else
             {
                 pos = source[lineEnd] == '\r' && lineEnd + 1 < source.Length && source[lineEnd + 1] == '\n'
@@ -69,6 +67,7 @@ public static class CodeTags
             }
 
             var commentOffset = FindCommentStart(line);
+
             if (commentOffset < 0)
             {
                 continue;
@@ -78,7 +77,11 @@ public static class CodeTags
             inCarriedComment = DeclarationSyntax.EndsWithLineContinuation(comment);
 
             // Only single-apostrophe comments (not XML doc comments `'''` and not `Rem`).
-            if (comment.Length < 2 || comment[0] != '\'' || (comment.Length >= 3 && comment[1] == '\'' && comment[2] == '\''))
+            if (
+                comment.Length < 2
+                || comment[0] != '\''
+                || (comment.Length >= 3 && comment[1] == '\'' && comment[2] == '\'')
+            )
             {
                 continue;
             }
@@ -97,12 +100,14 @@ public static class CodeTags
         ReadOnlySpan<char> comment,
         int lineNumber,
         int commentColumn,
-        out CodeTag tag)
+        out CodeTag tag
+    )
     {
         tag = null!;
 
         // Skip leading apostrophe and optional spaces/tabs.
         var i = 1;
+
         while (i < comment.Length && (comment[i] == ' ' || comment[i] == '\t'))
         {
             i++;
@@ -117,17 +122,25 @@ public static class CodeTags
 
         // Match one of the known base tags case-insensitively.
         string? canonicalTag = null;
+
         foreach (var candidate in KnownTags)
         {
-            if (comment.Length - i >= candidate.Length
-                && comment.Slice(i, candidate.Length).Equals(candidate.AsSpan(), StringComparison.OrdinalIgnoreCase))
+            if (
+                comment.Length - i >= candidate.Length
+                && comment
+                    .Slice(i, candidate.Length)
+                    .Equals(candidate.AsSpan(), StringComparison.OrdinalIgnoreCase)
+            )
             {
                 var after = i + candidate.Length;
-                if (after == comment.Length
+
+                if (
+                    after == comment.Length
                     || comment[after] == '|'
                     || comment[after] == ':'
                     || comment[after] == ' '
-                    || comment[after] == '\t')
+                    || comment[after] == '\t'
+                )
                 {
                     canonicalTag = candidate;
                     i = after;
@@ -149,6 +162,7 @@ public static class CodeTags
         {
             var catStart = i + 1;
             var catEnd = ScanSegmentEnd(comment, catStart);
+
             if (catEnd == catStart)
             {
                 return false;
@@ -161,6 +175,7 @@ public static class CodeTags
             {
                 var subStart = i + 1;
                 var subEnd = ScanSegmentEnd(comment, subStart);
+
                 if (subEnd == subStart)
                 {
                     return false;
@@ -183,7 +198,9 @@ public static class CodeTags
             i++;
         }
 
-        var text = comment[i..].Trim().ToString();
+        var text = comment[i..]
+            .Trim()
+            .ToString();
         tag = new CodeTag(lineNumber, commentColumn + tagStart, canonicalTag, category, subcategory, text);
         return true;
     }
@@ -191,9 +208,11 @@ public static class CodeTags
     private static int ScanSegmentEnd(ReadOnlySpan<char> comment, int start)
     {
         var i = start;
+
         while (i < comment.Length)
         {
             var ch = comment[i];
+
             if (ch == '|' || ch == ':' || ch == ' ' || ch == '\t')
             {
                 break;
@@ -212,9 +231,11 @@ public static class CodeTags
     private static int FindCommentStart(ReadOnlySpan<char> line)
     {
         var inString = false;
+
         for (var i = 0; i < line.Length; i++)
         {
             var ch = line[i];
+
             if (inString)
             {
                 if (ch == '"')
@@ -223,6 +244,7 @@ public static class CodeTags
                     {
                         i++;
                     }
+
                     else
                     {
                         inString = false;
@@ -243,9 +265,11 @@ public static class CodeTags
                 return i;
             }
 
-            if ((ch == 'R' || ch == 'r')
+            if (
+                (ch == 'R' || ch == 'r')
                 && IsStatementStartBefore(line, i)
-                && DeclarationSyntax.IsCommentLine(line[i..]))
+                && DeclarationSyntax.IsCommentLine(line[i..])
+            )
             {
                 return i;
             }
@@ -259,6 +283,7 @@ public static class CodeTags
         for (var j = index - 1; j >= 0; j--)
         {
             var ch = line[j];
+
             if (ch == ' ' || ch == '\t')
             {
                 continue;

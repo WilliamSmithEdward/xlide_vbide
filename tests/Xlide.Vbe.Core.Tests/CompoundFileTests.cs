@@ -23,6 +23,7 @@ public class CompoundFileTests
     private static byte[] Pattern(int seed, int length)
     {
         var bytes = new byte[length];
+
         for (var i = 0; i < length; i++)
         {
             bytes[i] = (byte)((seed * 31) + (i * 7) + (i >> 9));
@@ -36,7 +37,7 @@ public class CompoundFileTests
         ("/Small", Pattern(1, 100)),
         ("/Big", Pattern(2, 10000)),
         ("/VBA/dir", Pattern(3, 5000)),
-        ("/VBA/Module1", Pattern(4, 300)),
+        ("/VBA/Module1", Pattern(4, 300))
     ];
 
     [Theory]
@@ -49,6 +50,7 @@ public class CompoundFileTests
 
         var cfb = CompoundFile.TryRead(bytes);
         Assert.NotNull(cfb);
+
         foreach (var (path, data) in Streams)
         {
             Assert.Equal(data, cfb.Read(path));
@@ -76,7 +78,9 @@ public class CompoundFileTests
         var bytes = new byte[original.Length + 512];
         original.CopyTo(bytes, 0);
         var self = (uint)((original.Length / 512) - 1);
-        bytes.AsSpan(original.Length, 512).Fill(0xFF);
+        bytes
+            .AsSpan(original.Length, 512)
+            .Fill(0xFF);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(bytes.Length - 4), self);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(68), self);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(72), uint.MaxValue);
@@ -91,9 +95,15 @@ public class CompoundFileTests
         var directory = 2 * 4096;
         var big = System.Text.Encoding.Unicode.GetBytes("Big");
         var at = -1;
+
         for (var entry = directory; entry < directory + 4096; entry += 128)
         {
-            if (bytes.AsSpan(entry, big.Length).SequenceEqual(big) && bytes[entry + big.Length] == 0)
+            if (
+                bytes
+                    .AsSpan(entry, big.Length)
+                    .SequenceEqual(big)
+                && bytes[entry + big.Length] == 0
+            )
             {
                 at = entry;
                 break;
@@ -107,7 +117,12 @@ public class CompoundFileTests
         Assert.NotNull(cfb);
         var read = cfb.Read("/Big");
         Assert.True(read.Length <= bytes.Length);
-        Assert.Equal(Pattern(2, 10000), read.AsSpan(0, 10000).ToArray());
+        Assert.Equal(
+            Pattern(2, 10000),
+            read
+                .AsSpan(0, 10000)
+                .ToArray()
+        );
     }
 
     [Fact]
@@ -147,6 +162,7 @@ public class CompoundFileTests
         // per MS-CFB 2.6.1, version 3 readers must ignore those upper bits.
         var dirSector = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(48));
         var dirOffset = (int)((dirSector + 1) * 512);
+
         for (var i = 0; i < 4 && dirOffset + ((i + 1) * 128) <= bytes.Length; i++)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(dirOffset + (i * 128) + 124), 0xDEAD_BEEFu);
@@ -175,9 +191,15 @@ public class CompoundFileTests
         var directory = 2 * 4096;
         var big = System.Text.Encoding.Unicode.GetBytes("Big");
         var at = -1;
+
         for (var entry = directory; entry < directory + 4096; entry += 128)
         {
-            if (bytes.AsSpan(entry, big.Length).SequenceEqual(big) && bytes[entry + big.Length] == 0)
+            if (
+                bytes
+                    .AsSpan(entry, big.Length)
+                    .SequenceEqual(big)
+                && bytes[entry + big.Length] == 0
+            )
             {
                 at = entry;
                 break;
@@ -194,6 +216,11 @@ public class CompoundFileTests
 
         var read = cfb.Read("/Big");
         Assert.Equal(12_288, read.Length);
-        Assert.Equal(Pattern(2, 10000), read.AsSpan(0, 10000).ToArray());
+        Assert.Equal(
+            Pattern(2, 10000),
+            read
+                .AsSpan(0, 10000)
+                .ToArray()
+        );
     }
 }

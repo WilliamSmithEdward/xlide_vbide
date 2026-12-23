@@ -8,17 +8,14 @@ public sealed class CodeTagsTests
     [Fact]
     public void ScanRecognizesAllBuiltInTagsWithOptionalLeadingSpacesAndColons()
     {
-        var source = string.Join("\r\n", [
-            "Option Explicit",
-            "'TODO add input check",
-            "'   todo: handle empty string",
-            "'BUG off-by-one in loop",
-            "'  FIXME: replace O(n^2) scan",
-            "'NOTE keep 1-based indexing",
-            "'HACK workaround for host focus",
-            "'tag quick bookmark note",
-            "'  TAG: another tag",
-        ]);
+        var source = string.Join(
+            "\r\n",
+            [
+                "Option Explicit", "'TODO add input check", "'   todo: handle empty string", "'BUG off-by-one in loop",
+                "'  FIXME: replace O(n^2) scan", "'NOTE keep 1-based indexing", "'HACK workaround for host focus",
+                "'tag quick bookmark note", "'  TAG: another tag"
+            ]
+        );
 
         var tags = CodeTags.Scan(source);
 
@@ -36,14 +33,14 @@ public sealed class CodeTagsTests
     [Fact]
     public void ScanParsesPipeCategoryAndSubcategoryPreservingCase()
     {
-        var source = string.Join("\n", [
-            "'TODO|Feature add dark mode",
-            "'TODO|Feature|UI: polish button alignment",
-            "'  bug|Critical|Memory leak on close",
-            "'NOTE|Blain keep sorted",
-            "'TAG|v1.2|Front-End review spacing",
-            "'HACK|Permanent",
-        ]);
+        var source = string.Join(
+            "\n",
+            [
+                "'TODO|Feature add dark mode", "'TODO|Feature|UI: polish button alignment",
+                "'  bug|Critical|Memory leak on close", "'NOTE|Blain keep sorted", "'TAG|v1.2|Front-End review spacing",
+                "'HACK|Permanent"
+            ]
+        );
 
         var tags = CodeTags.Scan(source);
 
@@ -59,14 +56,14 @@ public sealed class CodeTagsTests
     [Fact]
     public void ScanFindsInlineTrailingCommentsAndIgnoresStringLiterals()
     {
-        var source = string.Join("\r\n", [
-            "Sub Demo()",
-            "    Dim s As String",
-            "    s = \"'TODO inside string\"",
-            "    s = \"quoted \"\"'BUG\"\" still string\" ' FIXME|Parser real trailing tag",
-            "    Debug.Print s 'TODO",
-            "End Sub",
-        ]);
+        var source = string.Join(
+            "\r\n",
+            [
+                "Sub Demo()", "    Dim s As String", "    s = \"'TODO inside string\"",
+                "    s = \"quoted \"\"'BUG\"\" still string\" ' FIXME|Parser real trailing tag",
+                "    Debug.Print s 'TODO", "End Sub"
+            ]
+        );
 
         var tags = CodeTags.Scan(source);
 
@@ -86,20 +83,16 @@ public sealed class CodeTagsTests
     [Fact]
     public void ScanSkipsXmlDocCommentsAnnotationsPartialWordsMalformedPipesAndCarriedComments()
     {
-        var source = string.Join("\n", [
-            "''' <summary>TODO in doc comment</summary>",
-            "''' TODO in doc comment",
-            "'@Description(\"TODO in annotation\")",
-            "' Notes on performance",
-            "' bug-free implementation",
-            "' TODO| trailing pipe with empty category",
-            "' TODO|Cat| empty subcategory",
-            "' TODO|Cat|Sub|Extra too many pipes",
-            "' ordinary comment _",
-            "' TODO inside carried continuation",
-            "Rem TODO in Rem comment",
-            "'TODO real tag after carried comment ends",
-        ]);
+        var source = string.Join(
+            "\n",
+            [
+                "''' <summary>TODO in doc comment</summary>", "''' TODO in doc comment",
+                "'@Description(\"TODO in annotation\")", "' Notes on performance", "' bug-free implementation",
+                "' TODO| trailing pipe with empty category", "' TODO|Cat| empty subcategory",
+                "' TODO|Cat|Sub|Extra too many pipes", "' ordinary comment _", "' TODO inside carried continuation",
+                "Rem TODO in Rem comment", "'TODO real tag after carried comment ends"
+            ]
+        );
 
         var tags = CodeTags.Scan(source);
 

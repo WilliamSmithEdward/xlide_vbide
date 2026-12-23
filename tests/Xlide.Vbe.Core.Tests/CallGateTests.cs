@@ -31,6 +31,7 @@ public class CallGateTests
     private static async Task<List<string>> Served(CallGate gate, params (string Name, CallKind Kind)[] queued)
     {
         var waiting = new List<(string Name, Task Turn)>();
+
         foreach (var (name, kind) in queued)
         {
             waiting.Add((name, gate.EnterAsync(kind)));
@@ -44,10 +45,15 @@ public class CallGateTests
         // drops the one that just took it and waits on tasks nothing will finish - the helper
         // hung, and read as the gate deadlocking.
         var order = new List<string>();
+
         while (order.Count < queued.Length)
         {
             gate.Leave();
-            var next = await Task.WhenAny(waiting.Where(one => !order.Contains(one.Name)).Select(one => one.Turn));
+            var next = await Task.WhenAny(
+                waiting
+                    .Where(one => !order.Contains(one.Name))
+                    .Select(one => one.Turn)
+            );
             await next;
             order.Add(waiting.First(one => one.Turn == next).Name);
         }
@@ -75,7 +81,8 @@ public class CallGateTests
             gate,
             ("diagnostics", CallKind.Background),
             ("colouring", CallKind.Background),
-            ("completion", CallKind.Interactive));
+            ("completion", CallKind.Interactive)
+        );
 
         Assert.Equal(["completion", "diagnostics", "colouring"], order);
     }
@@ -91,7 +98,8 @@ public class CallGateTests
             gate,
             ("diagnostics", CallKind.Background),
             ("didChange", CallKind.Barrier),
-            ("completion", CallKind.Interactive));
+            ("completion", CallKind.Interactive)
+        );
 
         Assert.Equal(["diagnostics", "didChange", "completion"], order);
     }
@@ -102,6 +110,7 @@ public class CallGateTests
         var gate = await HeldGate();
 
         var passedOver = gate.EnterAsync(CallKind.Background);
+
         for (var round = 0; round < CallGate.Patience; round++)
         {
             var jumper = gate.EnterAsync(CallKind.Interactive);
@@ -131,7 +140,8 @@ public class CallGateTests
             gate,
             ("first", CallKind.Interactive),
             ("second", CallKind.Interactive),
-            ("third", CallKind.Interactive));
+            ("third", CallKind.Interactive)
+        );
 
         Assert.Equal(["first", "second", "third"], order);
     }

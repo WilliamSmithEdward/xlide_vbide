@@ -10,14 +10,13 @@ namespace Xlide.Vbe.Core.Tests;
 public sealed class CommitMessageTests
 {
     private static RoundSummary Round(
-        string author, string? label, params (string Kind, string Module, string? From)[] entries) =>
-        new(author, label, entries);
+        string author,
+        string? label,
+        params (string Kind, string Module, string? From)[] entries
+    ) => new(author, label, entries);
 
     [Fact]
-    public void NoRoundsIsNoSuggestion()
-    {
-        Assert.Equal(string.Empty, CommitMessage.Suggest([]));
-    }
+    public void NoRoundsIsNoSuggestion() => Assert.Equal(string.Empty, CommitMessage.Suggest([]));
 
     [Fact]
     public void LabelsWinAndRepeatOnce()
@@ -27,7 +26,7 @@ public sealed class CommitMessageTests
             Round("claude", "Fix posting", ("written", "Ledger", null)),
             Round("developer", null, ("written", "Reports", null)),
             Round("claude", "fix posting", ("written", "Ledger", null)),
-            Round("claude", "Add reports", ("added", "Reports", null)),
+            Round("claude", "Add reports", ("added", "Reports", null))
         };
 
         // Newest first as the rounds arrive; a label repeated in another case is the same label.
@@ -40,12 +39,13 @@ public sealed class CommitMessageTests
         var rounds = new[]
         {
             Round("claude", null, ("written", "Ledger", null), ("added", "Foo", "Bar")),
-            Round("developer", null, ("written", "Reports", null)),
+            Round("developer", null, ("written", "Reports", null))
         };
 
         Assert.Equal(
             "claude: Written Ledger, Added Foo (was Bar); developer: Written Reports",
-            CommitMessage.Suggest(rounds));
+            CommitMessage.Suggest(rounds)
+        );
     }
 
     [Fact]
@@ -56,24 +56,24 @@ public sealed class CommitMessageTests
         {
             Round("claude", null, ("written", "Foo", null)),
             Round("claude", null, ("added", "Foo", null)),
-            Round("claude", null, ("written", "Foo", null)),
+            Round("claude", null, ("written", "Foo", null))
         };
 
         Assert.Equal("claude: Added Foo", CommitMessage.Suggest(rounds));
     }
 
     [Fact]
-    public void TheKindIsCapitalisedWhateverSpellingArrives()
-    {
+    public void TheKindIsCapitalisedWhateverSpellingArrives() =>
         Assert.Equal(
             "developer: Written A, Removed B",
-            CommitMessage.Suggest([Round("developer", null, ("Written", "A", null), ("REMOVED", "B", null))]));
-    }
+            CommitMessage.Suggest([Round("developer", null, ("Written", "A", null), ("REMOVED", "B", null))])
+        );
 
     [Fact]
     public void TheSuggestionIsOneLineOfAtMostTwoHundredCharacters()
     {
-        var entries = Enumerable.Range(1, 40)
+        var entries = Enumerable
+            .Range(1, 40)
             .Select(number => ("written", $"Module{number:00}", (string?)null))
             .ToArray();
 
@@ -85,18 +85,15 @@ public sealed class CommitMessageTests
     }
 
     [Fact]
-    public void ALabelWithALineBreakIsFlattened()
-    {
+    public void ALabelWithALineBreakIsFlattened() =>
         Assert.Equal(
             "Posting fix, second try",
-            CommitMessage.Suggest([Round("claude", "Posting fix,\r\nsecond try", ("written", "Ledger", null))]));
-    }
+            CommitMessage.Suggest([Round("claude", "Posting fix,\r\nsecond try", ("written", "Ledger", null))])
+        );
 
     [Fact]
-    public void ARoundWithNeitherLabelNorEntriesSuggestsNothing()
-    {
+    public void ARoundWithNeitherLabelNorEntriesSuggestsNothing() =>
         Assert.Equal(string.Empty, CommitMessage.Suggest([Round("claude", "  ")]));
-    }
 
     [Fact]
     public void ChronologicalFoldHandlesRemoveThenAddAndCancelsAddThenRemove()
@@ -105,7 +102,7 @@ public sealed class CommitMessageTests
         var replaced = new[]
         {
             Round("claude", null, ("added", "Ledger", null)),
-            Round("claude", null, ("removed", "Ledger", null)),
+            Round("claude", null, ("removed", "Ledger", null))
         };
         Assert.Equal("claude: Written Ledger", CommitMessage.Suggest(replaced));
 
@@ -113,7 +110,7 @@ public sealed class CommitMessageTests
         var fleeting = new[]
         {
             Round("claude", null, ("removed", "Scratch", null)),
-            Round("claude", null, ("added", "Scratch", null)),
+            Round("claude", null, ("added", "Scratch", null))
         };
         Assert.Equal(string.Empty, CommitMessage.Suggest(fleeting));
 
@@ -122,7 +119,7 @@ public sealed class CommitMessageTests
         {
             Round("claude", null, ("removed", "Accounts", null)),
             Round("claude", null, ("renamed", "Accounts", "Ledger")),
-            Round("claude", null, ("written", "Ledger", null)),
+            Round("claude", null, ("written", "Ledger", null))
         };
         Assert.Equal("claude: Removed Accounts (was Ledger)", CommitMessage.Suggest(removedAfterEdit));
     }
@@ -134,7 +131,7 @@ public sealed class CommitMessageTests
         var chained = new[]
         {
             Round("claude", null, ("renamed", "C", "B")),
-            Round("claude", null, ("renamed", "B", "A")),
+            Round("claude", null, ("renamed", "B", "A"))
         };
         Assert.Equal("claude: Renamed C (was A)", CommitMessage.Suggest(chained));
 
@@ -142,7 +139,7 @@ public sealed class CommitMessageTests
         var renamedThenWritten = new[]
         {
             Round("claude", null, ("written", "B", null)),
-            Round("claude", null, ("renamed", "B", "A")),
+            Round("claude", null, ("renamed", "B", "A"))
         };
         Assert.Equal("claude: Written B (was A)", CommitMessage.Suggest(renamedThenWritten));
 
@@ -151,7 +148,7 @@ public sealed class CommitMessageTests
         {
             Round("claude", null, ("renamed", "A", "B")),
             Round("claude", null, ("renamed", "B", "A")),
-            Round("claude", null, ("written", "A", null)),
+            Round("claude", null, ("written", "A", null))
         };
         Assert.Equal("claude: Written A", CommitMessage.Suggest(roundTripEdit));
 
@@ -159,7 +156,7 @@ public sealed class CommitMessageTests
         var roundTripPure = new[]
         {
             Round("claude", null, ("renamed", "A", "B")),
-            Round("claude", null, ("renamed", "B", "A")),
+            Round("claude", null, ("renamed", "B", "A"))
         };
         Assert.Equal(string.Empty, CommitMessage.Suggest(roundTripPure));
     }

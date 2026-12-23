@@ -42,11 +42,13 @@ public class SavedModulesTests
     {
         var text = Path.Combine(Path.GetTempPath(), $"xlide-not-a-workbook-{Guid.NewGuid():N}.xlsm");
         File.WriteAllText(text, "This is not a package, and saying so must not throw.");
+
         try
         {
             Assert.Null(OfficePackage.ProjectBytes(text));
             Assert.Null(SavedModules.For(text));
         }
+
         finally
         {
             File.Delete(text);
@@ -58,13 +60,17 @@ public class SavedModulesTests
     {
         var ole = Path.Combine(Path.GetTempPath(), $"xlide-legacy-{Guid.NewGuid():N}.xls");
         var zipPath = Path.Combine(Path.GetTempPath(), $"xlide-case-{Guid.NewGuid():N}.xlsm");
+
         try
         {
             // OLE Compound Binary File signature (D0 CF 11 E0) must return null without throwing.
             File.WriteAllBytes(ole, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
             Assert.Null(OfficePackage.ProjectBytes(ole));
 
-            using (var archive = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+            using (var archive = System.IO.Compression.ZipFile.Open(
+                zipPath,
+                System.IO.Compression.ZipArchiveMode.Create
+            ))
             {
                 var entry = archive.CreateEntry("XL/VBAPROJECT.BIN");
                 using var stream = entry.Open();
@@ -73,9 +79,11 @@ public class SavedModulesTests
 
             Assert.Equal([1, 2, 3, 4], OfficePackage.ProjectBytes(zipPath));
         }
+
         finally
         {
             if (File.Exists(ole)) File.Delete(ole);
+
             if (File.Exists(zipPath)) File.Delete(zipPath);
         }
     }
@@ -200,6 +208,7 @@ public class SavedModulesTests
         // until the document is saved again, which is exactly the point of it.
         var copy = Path.Combine(Path.GetTempPath(), $"xlide-doubt-{Guid.NewGuid():N}.xlsm");
         File.Copy(fixture!, copy);
+
         try
         {
             var saved = SavedModules.For(copy);
@@ -218,6 +227,7 @@ public class SavedModulesTests
             // And only that module. Doubt is per name, not a blanket over the document.
             Assert.True(saved.PredeclaredIdOf("ThisWorkbook"));
         }
+
         finally
         {
             File.Delete(copy);
@@ -232,20 +242,39 @@ public class SavedModulesTests
 
         var copy = Path.Combine(Path.GetTempPath(), $"xlide-settle-{Guid.NewGuid():N}.xlsm");
         File.Copy(fixture!, copy);
+
         try
         {
-            Assert.False(SavedModules.For(copy)!.PredeclaredIdOf("Gadget"));
+            Assert.False(
+                SavedModules
+                    .For(copy)!
+                    .PredeclaredIdOf("Gadget")
+            );
             SavedModules.Doubt(copy, "Gadget");
-            Assert.Null(SavedModules.For(copy)!.PredeclaredIdOf("Gadget"));
+            Assert.Null(
+                SavedModules
+                    .For(copy)!
+                    .PredeclaredIdOf("Gadget")
+            );
 
             // A SAVE is what makes the file describe the project again, and the file's own write
             // time is how that is noticed - nothing has to be told. Without this the doubt would
             // be permanent for the session, and a class would go unanswered for ever after one
             // import.
-            File.SetLastWriteTimeUtc(copy, File.GetLastWriteTimeUtc(copy).AddSeconds(5));
+            File.SetLastWriteTimeUtc(
+                copy,
+                File
+                    .GetLastWriteTimeUtc(copy)
+                    .AddSeconds(5)
+            );
 
-            Assert.False(SavedModules.For(copy)!.PredeclaredIdOf("Gadget"));
+            Assert.False(
+                SavedModules
+                    .For(copy)!
+                    .PredeclaredIdOf("Gadget")
+            );
         }
+
         finally
         {
             File.Delete(copy);
@@ -275,16 +304,22 @@ public class SavedModulesTests
 
         var copy = Path.Combine(Path.GetTempPath(), $"xlide-cold-{Guid.NewGuid():N}.xlsm");
         File.Copy(fixture!, copy);
+
         try
         {
             // Assert and Doubt BEFORE the first SavedModules.For(copy) populates Cache.
-            SavedModules.Assert(copy, "Gadget", new AttributeSet(
-                Name: "Gadget",
-                Description: null,
-                PredeclaredId: true,
-                Exposed: false,
-                Members: new Dictionary<string, MemberAttributes>(StringComparer.OrdinalIgnoreCase),
-                VariableDescriptions: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)));
+            SavedModules.Assert(
+                copy,
+                "Gadget",
+                new AttributeSet(
+                    Name: "Gadget",
+                    Description: null,
+                    PredeclaredId: true,
+                    Exposed: false,
+                    Members: new Dictionary<string, MemberAttributes>(StringComparer.OrdinalIgnoreCase),
+                    VariableDescriptions: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                )
+            );
             SavedModules.Doubt(copy, "ThisWorkbook");
 
             var saved = SavedModules.For(copy);
@@ -293,12 +328,18 @@ public class SavedModulesTests
             Assert.Null(saved.PredeclaredIdOf("ThisWorkbook"));
 
             // Advancing the file's write time settles both once re-read.
-            File.SetLastWriteTimeUtc(copy, File.GetLastWriteTimeUtc(copy).AddSeconds(5));
+            File.SetLastWriteTimeUtc(
+                copy,
+                File
+                    .GetLastWriteTimeUtc(copy)
+                    .AddSeconds(5)
+            );
             var afterSave = SavedModules.For(copy);
             Assert.NotNull(afterSave);
             Assert.False(afterSave!.PredeclaredIdOf("Gadget"));
             Assert.True(afterSave.PredeclaredIdOf("ThisWorkbook"));
         }
+
         finally
         {
             File.Delete(copy);
@@ -313,18 +354,24 @@ public class SavedModulesTests
 
         var copy = Path.Combine(Path.GetTempPath(), $"xlide-doubt-assert-{Guid.NewGuid():N}.xlsm");
         File.Copy(fixture!, copy);
+
         try
         {
             var saved = SavedModules.For(copy);
             Assert.NotNull(saved);
 
-            SavedModules.Assert(copy, "Gadget", new AttributeSet(
-                Name: "Gadget",
-                Description: "Asserted",
-                PredeclaredId: true,
-                Exposed: true,
-                Members: new Dictionary<string, MemberAttributes>(StringComparer.OrdinalIgnoreCase),
-                VariableDescriptions: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)));
+            SavedModules.Assert(
+                copy,
+                "Gadget",
+                new AttributeSet(
+                    Name: "Gadget",
+                    Description: "Asserted",
+                    PredeclaredId: true,
+                    Exposed: true,
+                    Members: new Dictionary<string, MemberAttributes>(StringComparer.OrdinalIgnoreCase),
+                    VariableDescriptions: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                )
+            );
             Assert.True(saved!.PredeclaredIdOf("Gadget"));
 
             SavedModules.Doubt(copy, "Gadget");
@@ -334,6 +381,7 @@ public class SavedModulesTests
             Assert.False(saved.Knows("Gadget"));
             Assert.Null(SavedModules.AssertedFor(copy, "Gadget"));
         }
+
         finally
         {
             File.Delete(copy);
@@ -350,8 +398,12 @@ public class SavedModulesTests
         Assert.Null(ModuleAttributes.BooleanValue("2"));
 
         var cfbBytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Version4Storage.cfb"));
-        var dirAt = cfbBytes.AsSpan().IndexOf(FixturePattern(3, 1024));
-        var modAt = cfbBytes.AsSpan().IndexOf(FixturePattern(4, 64));
+        var dirAt = cfbBytes
+            .AsSpan()
+            .IndexOf(FixturePattern(3, 1024));
+        var modAt = cfbBytes
+            .AsSpan()
+            .IndexOf(FixturePattern(4, 64));
         Assert.True(dirAt >= 0 && modAt >= 0);
 
         var rawDir = BuildSingleModuleDir("Module1");
@@ -359,12 +411,14 @@ public class SavedModulesTests
 
         var rawMod = Encoding.ASCII.GetBytes(
             "Attribute VB_Name = \"Module1\"\r\n"
-            + "Attribute VB_PredeclaredId = -1\r\n"
-            + "Attribute VB_Exposed = 0\r\n"
-            + "Option Explicit\r\n");
+                + "Attribute VB_PredeclaredId = -1\r\n"
+                + "Attribute VB_Exposed = 0\r\n"
+                + "Option Explicit\r\n"
+        );
         WriteRawOvbaContainer(cfbBytes.AsSpan(modAt, 300), rawMod);
 
         var zipPath = Path.Combine(Path.GetTempPath(), $"xlide-numflags-{Guid.NewGuid():N}.xlsm");
+
         try
         {
             using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
@@ -384,6 +438,7 @@ public class SavedModulesTests
             Assert.Equal(saved.PredeclaredIdOf("Module1"), full!.PredeclaredId);
             Assert.Equal(saved.ExposedOf("Module1"), full.Exposed);
         }
+
         finally
         {
             if (File.Exists(zipPath))
@@ -396,6 +451,7 @@ public class SavedModulesTests
     private static byte[] FixturePattern(int seed, int length)
     {
         var bytes = new byte[length];
+
         for (var i = 0; i < length; i++)
         {
             bytes[i] = (byte)((seed * 31) + (i * 7) + (i >> 9));

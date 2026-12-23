@@ -33,10 +33,12 @@ public class SavedDesignTests
     {
         var text = Path.Combine(Path.GetTempPath(), $"xlide-not-a-workbook-{Guid.NewGuid():N}.xlsm");
         File.WriteAllText(text, "This is not a package, and saying so must not throw.");
+
         try
         {
             Assert.Null(SavedDesign.For(text));
         }
+
         finally
         {
             File.Delete(text);
@@ -100,7 +102,9 @@ public class SavedDesignTests
         var design = SavedDesign.For(fixture);
         Assert.NotNull(design);
 
-        var controls = design.Controls("EntryForm").ToList();
+        var controls = design
+            .Controls("EntryForm")
+            .ToList();
         Assert.NotEmpty(controls);
 
         // A MultiPage carries its own TabStrip as a nameless site. Nothing can ask about a
@@ -121,7 +125,12 @@ public class SavedDesignTests
 
             // The list is sorted and free of repeats, because a control described twice - once as
             // a site, once by its own storage - merges rather than appending.
-            Assert.Equal(changed.Distinct().Order(StringComparer.Ordinal), changed);
+            Assert.Equal(
+                changed
+                    .Distinct()
+                    .Order(StringComparer.Ordinal),
+                changed
+            );
         }
     }
 
@@ -137,25 +146,25 @@ public class SavedDesignTests
 
         // Version(2) + cbForm(2) + FormPropMask(4) + BooleanProperties(4)
         // Bits set: bit 6 (BooleanProperties), bit 20 (Font), bit 21 (Picture).
-        uint formMask = (1u << 6) | (1u << 20) | (1u << 21);
+        var formMask = (1u << 6) | (1u << 20) | (1u << 21);
         w.Write((ushort)0x0400); // Version
-        w.Write((ushort)8);      // cbForm = PropMask(4) + BooleanProperties(4)
+        w.Write((ushort)8); // cbForm = PropMask(4) + BooleanProperties(4)
         w.Write(formMask);
-        w.Write(0x00008004u);    // Enabled | FORMFLAG_DONTSAVECLASSTABLE
+        w.Write(0x00008004u); // Enabled | FORMFLAG_DONTSAVECLASSTABLE
 
         // FormStreamData[0]: Font (GUID_TextProps + TextProps)
-        w.Write(new byte[] { 0x20, 0x09, 0xC2, 0xAF, 0x4E, 0xDA, 0xCE, 0x11, 0x9B, 0x94, 0x00, 0xAA, 0x00, 0x4B, 0x9C, 0x8A });
+        w.Write([0x20, 0x09, 0xC2, 0xAF, 0x4E, 0xDA, 0xCE, 0x11, 0x9B, 0x94, 0x00, 0xAA, 0x00, 0x4B, 0x9C, 0x8A]);
         w.Write((ushort)0x0200); // TextProps Version
-        w.Write((ushort)8);      // cbTextProps
-        w.Write(0x00000005u);    // PropMask = 5 (in 1..999)
-        w.Write(0x00000000u);    // FontEffects = 0 (would trigger old probe!)
+        w.Write((ushort)8); // cbTextProps
+        w.Write(0x00000005u); // PropMask = 5 (in 1..999)
+        w.Write(0x00000000u); // FontEffects = 0 (would trigger old probe!)
 
         // FormStreamData[1]: Picture (CLSID_StdPicture + StdPicture with BMP biSize=40, biWidth=320)
-        w.Write(new byte[] { 0x04, 0x52, 0xE3, 0x0B, 0x91, 0x8F, 0xCE, 0x11, 0x9D, 0xE3, 0x00, 0xAA, 0x00, 0x4B, 0xB8, 0x51 });
-        w.Write(0x0000746Cu);    // StdPicture preamble
-        w.Write(16u);            // cbPic = 16
-        w.Write(40u);            // biSize = 40 (in 1..999)
-        w.Write(10u);            // small size (would trigger old probe!)
+        w.Write([0x04, 0x52, 0xE3, 0x0B, 0x91, 0x8F, 0xCE, 0x11, 0x9D, 0xE3, 0x00, 0xAA, 0x00, 0x4B, 0xB8, 0x51]);
+        w.Write(0x0000746Cu); // StdPicture preamble
+        w.Write(16u); // cbPic = 16
+        w.Write(40u); // biSize = 40 (in 1..999)
+        w.Write(10u); // small size (would trigger old probe!)
         w.Write(0UL);
 
         // FormSiteData: 1 site ("OkButton", ClsidCacheIndex = 17 CommandButton)
@@ -163,17 +172,22 @@ public class SavedDesignTests
         // PropMask bits: bit 0 (Name=8 bytes Latin1), bit 2 (ID=1), bit 7 (ClsidCacheIndex=17)
         var siteBytes = new byte[4 + 24];
         System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(siteBytes.AsSpan(2), 24);
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(siteBytes.AsSpan(4), (1u << 0) | (1u << 2) | (1u << 7));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(
+            siteBytes.AsSpan(4),
+            (1u << 0) | (1u << 2) | (1u << 7)
+        );
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(siteBytes.AsSpan(8), 0x80000008u); // Name: 8-byte Latin1
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(siteBytes.AsSpan(12), 1u);          // ID = 1
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(siteBytes.AsSpan(16), 17);          // CommandButton
-        System.Text.Encoding.Latin1.GetBytes("OkButton").CopyTo(siteBytes, 20);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(siteBytes.AsSpan(12), 1u); // ID = 1
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(siteBytes.AsSpan(16), 17); // CommandButton
+        System.Text.Encoding.Latin1
+            .GetBytes("OkButton")
+            .CopyTo(siteBytes, 20);
 
         // SiteDepthsAndTypes: 2 bytes + 2 bytes ArrayPadding = 4 bytes
         var countOfBytes = (uint)(4 + siteBytes.Length);
-        w.Write(1u);                    // CountOfSites
-        w.Write(countOfBytes);          // CountOfBytes
-        w.Write(new byte[] { 0x00, 0x01, 0x00, 0x00 }); // Depth=0, Type=1, 2-byte pad
+        w.Write(1u); // CountOfSites
+        w.Write(countOfBytes); // CountOfBytes
+        w.Write([0x00, 0x01, 0x00, 0x00]); // Depth=0, Type=1, 2-byte pad
         w.Write(siteBytes);
 
         var parsed = SavedDesign.ReadSites(ms.ToArray());

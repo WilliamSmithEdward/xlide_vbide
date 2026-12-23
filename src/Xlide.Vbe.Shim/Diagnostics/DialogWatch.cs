@@ -29,12 +29,7 @@ internal static unsafe class DialogWatch
     private const uint BmClick = 0x00F5;
 
     /// <summary>One dialog: what it is, what it says, and which buttons would answer it.</summary>
-    public sealed record DialogRow(
-        string Window,
-        string Caption,
-        string Text,
-        string[] Buttons,
-        bool Enabled);
+    public sealed record DialogRow(string Window, string Caption, string Text, string[] Buttons, bool Enabled);
 
     /// <summary>
     /// Buttons that only acknowledge. A dialog offering nothing else is a NOTICE, not a question:
@@ -51,7 +46,6 @@ internal static unsafe class DialogWatch
     /// <summary>Buttons that agree. Only ever pressed inside <see cref="ExpectingConfirmation"/>,
     /// where the thing being agreed to is the thing this product just asked for.</summary>
     private static readonly string[] Confirmations = ["OK", "Yes", "Continue"];
-
     private static int _expecting;
     private static long _expectingUntil;
 
@@ -92,9 +86,11 @@ internal static unsafe class DialogWatch
     {
         Interlocked.Increment(ref _expecting);
         var deadline = Environment.TickCount64 + forMs;
+
         while (true)
         {
             var current = Volatile.Read(ref _expectingUntil);
+
             if (current >= deadline)
             {
                 break;
@@ -110,6 +106,7 @@ internal static unsafe class DialogWatch
 
         // What was ALREADY on screen. Anything in here is somebody else's question.
         var standing = new HashSet<string>(StringComparer.Ordinal);
+
         try
         {
             foreach (var dialog in Dialogs())
@@ -117,6 +114,7 @@ internal static unsafe class DialogWatch
                 standing.Add(dialog.Window);
             }
         }
+
         catch
         {
             // A window list that will not read leaves the set empty, which only makes the
@@ -127,36 +125,43 @@ internal static unsafe class DialogWatch
         // A plain blocking loop rather than an async one: this file is compiled unsafe, so it
         // cannot await, and a pool thread sleeping 60ms at a time for a few seconds is what the
         // pool is for.
-        _ = Task.Run(() =>
-        {
-            var until = Environment.TickCount64 + forMs;
-            while (Environment.TickCount64 < until && !expectation.Closed)
+        _ = Task.Run(
+            () =>
             {
-                try
-                {
-                    foreach (var dialog in Dialogs())
-                    {
-                        if (standing.Contains(dialog.Window) || SafeAnswerFor(dialog) is not { } press)
-                        {
-                            continue;
-                        }
+                var until = Environment.TickCount64 + forMs;
 
-                        Log.Info($"dialog watch: \"{dialog.Caption}\" arrived inside an expected "
-                            + $"confirmation; answering with {press}");
-                        if (DismissWindow(dialog.Window, press))
+                while (Environment.TickCount64 < until && !expectation.Closed)
+                {
+                    try
+                    {
+                        foreach (var dialog in Dialogs())
                         {
-                            return;
+                            if (standing.Contains(dialog.Window) || SafeAnswerFor(dialog) is not { } press)
+                            {
+                                continue;
+                            }
+
+                            Log.Info(
+                                $"dialog watch: \"{dialog.Caption}\" arrived inside an expected "
+                                    + $"confirmation; answering with {press}"
+                            );
+
+                            if (DismissWindow(dialog.Window, press))
+                            {
+                                return;
+                            }
                         }
                     }
-                }
-                catch
-                {
-                    // The window list is a best effort; a tick that cannot read it tries again.
-                }
 
-                Thread.Sleep(60);
+                    catch
+                    {
+                        // The window list is a best effort; a tick that cannot read it tries again.
+                    }
+
+                    Thread.Sleep(60);
+                }
             }
-        });
+        );
 
         return expectation;
     }
@@ -179,13 +184,13 @@ internal static unsafe class DialogWatch
 
     /// <summary>Whether a confirmation standing right now would be one we asked for.</summary>
     private static bool Expecting =>
-        Volatile.Read(ref _expecting) > 0
-        && Environment.TickCount64 <= Volatile.Read(ref _expectingUntil);
+        Volatile.Read(ref _expecting) > 0 && Environment.TickCount64 <= Volatile.Read(ref _expectingUntil);
 
     /// <summary>Every visible dialog this process owns.</summary>
     public static DialogRow[] Dialogs()
     {
         var rows = new List<DialogRow>();
+
         foreach (var dialog in TopLevelDialogs())
         {
             var buttons = new List<string>();
@@ -195,9 +200,11 @@ internal static unsafe class DialogWatch
             {
                 var kind = Win32.ReadClassName(child);
 
-                if (kind.Equals("Button", StringComparison.OrdinalIgnoreCase)
+                if (
+                    kind.Equals("Button", StringComparison.OrdinalIgnoreCase)
                     && Plain(Win32.ReadWindowTextTimeout(child)) is { Length: > 0 } caption
-                    && buttons.Count < 16)
+                    && buttons.Count < 16
+                )
                 {
                     buttons.Add(caption);
                     continue;
@@ -208,20 +215,27 @@ internal static unsafe class DialogWatch
                 // alone cannot tell "Ambiguous name detected: Recalculate" from anything else,
                 // and a harness that only reads captions learns nothing about what went wrong
                 // (2026-08-07).
-                if (kind.Equals("Static", StringComparison.OrdinalIgnoreCase)
+                if (
+                    kind.Equals("Static", StringComparison.OrdinalIgnoreCase)
                     && Win32.ReadWindowTextTimeout(child) is { Length: > 0 } line
-                    && said.Count < 8)
+                    && said.Count < 8
+                )
                 {
                     said.Add(line.Trim());
                 }
             }
 
-            rows.Add(new DialogRow(
-                $"0x{dialog:X}",
-                Win32.ReadWindowTextTimeout(dialog),
-                string.Join(" ", said).Trim(),
-                [.. buttons],
-                Win32.IsWindowEnabled(dialog)));
+            rows.Add(
+                new DialogRow(
+                    $"0x{dialog:X}",
+                    Win32.ReadWindowTextTimeout(dialog),
+                    string
+                        .Join(" ", said)
+                        .Trim(),
+                    [.. buttons],
+                    Win32.IsWindowEnabled(dialog)
+                )
+            );
         }
 
         return [.. rows];
@@ -233,7 +247,7 @@ internal static unsafe class DialogWatch
     /// </summary>
     public static bool IsNotice(DialogRow dialog) =>
         dialog.Buttons.Length > 0
-        && dialog.Buttons.All(button => Acknowledgements.Contains(button, StringComparer.OrdinalIgnoreCase));
+            && dialog.Buttons.All(button => Acknowledgements.Contains(button, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>
     /// The button that answers a dialog without deciding anything, or null when every button it
@@ -257,20 +271,21 @@ internal static unsafe class DialogWatch
     {
         if (IsNotice(dialog))
         {
-            return dialog.Buttons.FirstOrDefault(button =>
-                button.Equals("OK", StringComparison.OrdinalIgnoreCase))
+            return dialog.Buttons.FirstOrDefault(button => button.Equals("OK", StringComparison.OrdinalIgnoreCase))
                 ?? dialog.Buttons[0];
         }
 
-        if (Expecting
-            && Confirmations.FirstOrDefault(button =>
-                dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase)) is { } agree)
+        if (
+            Expecting
+            && Confirmations.FirstOrDefault(
+                button => dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase)
+            ) is { } agree
+        )
         {
             return agree;
         }
 
-        return Declines.FirstOrDefault(button =>
-            dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase));
+        return Declines.FirstOrDefault(button => dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -285,6 +300,7 @@ internal static unsafe class DialogWatch
     /// else to go on. Empty until something has been answered.
     /// </summary>
     private sealed record AnsweredRecord(string Said, long At);
+
     private static volatile AnsweredRecord _lastAnswered = new(string.Empty, 0);
 
     public static (string Said, long At) LastAnswered
@@ -309,41 +325,54 @@ internal static unsafe class DialogWatch
     private static string Said(nint dialog)
     {
         var said = new List<string>();
+
         foreach (var child in ChildrenOf(dialog))
         {
-            if (Win32.ReadClassName(child).Equals("Static", StringComparison.OrdinalIgnoreCase)
+            if (
+                Win32
+                    .ReadClassName(child)
+                    .Equals("Static", StringComparison.OrdinalIgnoreCase)
                 && Win32.ReadWindowTextTimeout(child) is { Length: > 0 } line
-                && said.Count < 8)
+                && said.Count < 8
+            )
             {
                 said.Add(line.Trim());
             }
         }
 
-        return string.Join(" ", said).Trim();
+        return string
+            .Join(" ", said)
+            .Trim();
     }
 
-    public static bool Dismiss(string? caption, string button)
-        => DismissMatching(caption, button, null);
+    public static bool Dismiss(string? caption, string button) => DismissMatching(caption, button, null);
 
     /// <summary>Answer only the observed window, never another dialog with the same caption.</summary>
-    public static bool DismissWindow(string window, string button)
-        => DismissMatching(null, button, window);
+    public static bool DismissWindow(string window, string button) => DismissMatching(null, button, window);
 
     private static bool DismissMatching(string? caption, string button, string? window)
     {
         foreach (var dialog in TopLevelDialogs())
         {
-            if (window is not null && window != $"0x{dialog:X}") { continue; }
+            if (window is not null && window != $"0x{dialog:X}")
+            {
+                continue;
+            }
+
             var title = Win32.ReadWindowTextTimeout(dialog);
-            if (caption is { Length: > 0 }
-                && !title.Contains(caption, StringComparison.OrdinalIgnoreCase))
+
+            if (caption is { Length: > 0 } && !title.Contains(caption, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             foreach (var child in ChildrenOf(dialog))
             {
-                if (!Win32.ReadClassName(child).Equals("Button", StringComparison.OrdinalIgnoreCase))
+                if (
+                    !Win32
+                        .ReadClassName(child)
+                        .Equals("Button", StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     continue;
                 }
@@ -379,8 +408,7 @@ internal static unsafe class DialogWatch
     /// purpose, like everything here: a modally running form holds the host thread inside the
     /// Run command until it closes, and this is the instrument that watches it do so.
     /// </summary>
-    public static string[] RunningForms() =>
-        [.. TopLevelRunForms().Select(form => Win32.ReadWindowTextTimeout(form))];
+    public static string[] RunningForms() => [.. TopLevelRunForms().Select(form => Win32.ReadWindowTextTimeout(form))];
 
     /// <summary>
     /// The window handle of a running form, matched on caption the way the close is, or the
@@ -397,8 +425,12 @@ internal static unsafe class DialogWatch
     {
         foreach (var form in TopLevelRunForms())
         {
-            if (caption is not { Length: > 0 }
-                || Win32.ReadWindowTextTimeout(form).Contains(caption, StringComparison.OrdinalIgnoreCase))
+            if (
+                caption is not { Length: > 0 }
+                || Win32
+                    .ReadWindowTextTimeout(form)
+                    .Contains(caption, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return form;
             }
@@ -416,8 +448,8 @@ internal static unsafe class DialogWatch
         foreach (var form in TopLevelRunForms())
         {
             var title = Win32.ReadWindowTextTimeout(form);
-            if (caption is { Length: > 0 }
-                && !title.Contains(caption, StringComparison.OrdinalIgnoreCase))
+
+            if (caption is { Length: > 0 } && !title.Contains(caption, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -475,15 +507,19 @@ internal static unsafe class DialogWatch
         {
             uint owner;
             Win32.GetWindowThreadProcessId(window, &owner);
-            if (owner == Win32.GetCurrentProcessId()
+
+            if (
+                owner == Win32.GetCurrentProcessId()
                 && Win32.IsWindowVisible(window)
-                && Win32.ReadClassName(window) == DialogClass)
+                && Win32.ReadClassName(window) == DialogClass
+            )
             {
                 Collected.Add(window);
             }
 
             return Collected.Count < 32 ? 1 : 0;
         }
+
         catch
         {
             return 0;
@@ -497,15 +533,19 @@ internal static unsafe class DialogWatch
         {
             uint owner;
             Win32.GetWindowThreadProcessId(window, &owner);
-            if (owner == Win32.GetCurrentProcessId()
+
+            if (
+                owner == Win32.GetCurrentProcessId()
                 && Win32.IsWindowVisible(window)
-                && Win32.ReadClassName(window) == RunFormClass)
+                && Win32.ReadClassName(window) == RunFormClass
+            )
             {
                 Collected.Add(window);
             }
 
             return Collected.Count < 32 ? 1 : 0;
         }
+
         catch
         {
             return 0;
@@ -520,6 +560,7 @@ internal static unsafe class DialogWatch
             Collected.Add(window);
             return Collected.Count < 128 ? 1 : 0;
         }
+
         catch
         {
             return 0;
@@ -527,6 +568,7 @@ internal static unsafe class DialogWatch
     }
 
     private static string Plain(string text) =>
-        text.Replace("&", string.Empty, StringComparison.Ordinal).Trim();
-
+        text
+            .Replace("&", string.Empty, StringComparison.Ordinal)
+            .Trim();
 }

@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using Xlide.Vbe.Shim.Com;
-using Xlide.Vbe.Shim.Editor;
 using Xlide.Vbe.Shim.Diagnostics;
-
+using Xlide.Vbe.Shim.Editor;
 using static Xlide.Vbe.Shim.Editor.FormDesignService;
 
 namespace Xlide.Vbe.Shim.AddIn;
@@ -37,9 +36,11 @@ internal sealed partial class AddInSession
         string module,
         string? projectId,
         Func<DispatchObject, DispatchObject, string?, T> work,
-        Func<string, T> onMissing)
+        Func<string, T> onMissing
+    )
     {
         using var component = FindComponent(module, projectId, out var foundProject);
+
         if (component is null)
         {
             return onMissing($"no component named {module}");
@@ -51,9 +52,11 @@ internal sealed partial class AddInSession
         }
 
         DispatchObject? designer = null;
+
         try
         {
             designer = component.GetObject("Designer");
+
             if (designer is null)
             {
                 return onMissing($"{module} has no designer");
@@ -61,6 +64,7 @@ internal sealed partial class AddInSession
 
             return work(component, designer, foundProject);
         }
+
         finally
         {
             designer?.Dispose();
@@ -71,9 +75,11 @@ internal sealed partial class AddInSession
     private string WithNamedFormDesigner(
         string module,
         string? projectDisplay,
-        Func<DispatchObject, DispatchObject, string?, string?, string> work)
+        Func<DispatchObject, DispatchObject, string?, string?, string> work
+    )
     {
         var projectId = ResolveNamedProject(projectDisplay, out var complaint);
+
         if (complaint is not null)
         {
             return HostError(complaint);
@@ -83,7 +89,8 @@ internal sealed partial class AddInSession
             module,
             projectId,
             (component, designer, foundProject) => work(component, designer, projectId, foundProject),
-            HostError);
+            HostError
+        );
     }
 
     /// <summary>The form and every control, as JSON. The GET side of the designer route.</summary>
@@ -91,14 +98,14 @@ internal sealed partial class AddInSession
         WithNamedFormDesigner(module, projectDisplay, (component, designer, _, foundProject) =>
         {
             var (form, rows) = CollectDesigner(component, designer);
-            return JsonSerializer.Serialize(
-                new DebugDesignerReply(module, DisplayFromProjectId(foundProject), form, [.. rows]),
-                DebugJsonContext.Default.DebugDesignerReply);
+            return JsonSerializer.Serialize(new DebugDesignerReply(module, DisplayFromProjectId(foundProject), form, [.. rows]), DebugJsonContext.Default.DebugDesignerReply);
         });
 
     /// <summary>One walk, shared by the JSON read, the markup projection, and the apply diff.</summary>
     private static (DebugDesignerForm Form, List<DebugDesignerControl> Rows) CollectDesigner(
-        DispatchObject component, DispatchObject designer)
+        DispatchObject component,
+        DispatchObject designer
+    )
     {
         // The component's own Properties collection FIRST for the form-level values - the
         // native Properties window's slot, and the one the real surface paints; the designer
@@ -113,7 +120,8 @@ internal sealed partial class AddInSession
             FormDesignService.PropertyInt(component, "BackColor") ?? TryInt(designer, "BackColor"),
             FormDesignService.PropertyInt(component, "ForeColor") ?? TryInt(designer, "ForeColor"),
             TryInt(designer, "Zoom"),
-            TryPicture(designer));
+            TryPicture(designer)
+        );
 
         var rows = new List<DebugDesignerControl>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -129,12 +137,14 @@ internal sealed partial class AddInSession
     private string DesignerMarkup(string module, string? projectDisplay)
     {
         var projectId = ResolveNamedProject(projectDisplay, out var complaint);
+
         if (complaint is not null)
         {
             return HostError(complaint);
         }
 
         using var component = FindComponent(module, projectId, out var foundProject);
+
         if (component is null || component.GetInt32("Type") != 3)
         {
             return HostError($"{module} is not a UserForm of this project");
@@ -144,6 +154,7 @@ internal sealed partial class AddInSession
         // must all print the same document, form properties included, and two projections is
         // exactly the drift the service exists to end.
         var markup = FormDesignService.MarkupOf(component, module, out var markupReason, _controlDefaults);
+
         if (markup is null)
         {
             return HostError(markupReason ?? $"{module} could not be projected");
@@ -151,7 +162,8 @@ internal sealed partial class AddInSession
 
         return JsonSerializer.Serialize(
             new DebugDesignerMarkupReply(module, DisplayFromProjectId(foundProject), markup),
-            DebugJsonContext.Default.DebugDesignerMarkupReply);
+            DebugJsonContext.Default.DebugDesignerMarkupReply
+        );
     }
 
     /// <summary>
@@ -164,12 +176,14 @@ internal sealed partial class AddInSession
     private string DesignerApplyMarkup(string module, string? projectDisplay, string body)
     {
         var projectId = ResolveNamedProject(projectDisplay, out var complaint);
+
         if (complaint is not null)
         {
             return HostError(complaint);
         }
 
         using var component = FindComponent(module, projectId, out _);
+
         if (component is null || component.GetInt32("Type") != 3)
         {
             return HostError($"{module} is not a UserForm of this project");
@@ -179,6 +193,7 @@ internal sealed partial class AddInSession
         // markup tab's Ctrl+S ships in Release and shares it. This route is a wrapper: same
         // operation by construction, its own JSON.
         var outcome = FormDesignService.ApplyMarkup(component, module, body);
+
         if (!outcome.ParseFailed)
         {
             RefreshDesignerTabFor(module, projectId);
@@ -190,9 +205,16 @@ internal sealed partial class AddInSession
         }
 
         return JsonSerializer.Serialize(
-            new DebugDesignerApplyReply(outcome.Ok, [.. outcome.Added], [.. outcome.Removed],
-                outcome.Set, outcome.Refused, [.. outcome.Notes]),
-            DebugJsonContext.Default.DebugDesignerApplyReply);
+            new DebugDesignerApplyReply(
+                outcome.Ok,
+                [.. outcome.Added],
+                [.. outcome.Removed],
+                outcome.Set,
+                outcome.Refused,
+                [.. outcome.Notes]
+            ),
+            DebugJsonContext.Default.DebugDesignerApplyReply
+        );
     }
 
     /// <summary>
@@ -202,39 +224,39 @@ internal sealed partial class AddInSession
     /// the component route's, and it holds here for the same reason.
     /// </summary>
     private string DesignerAdd(
-        string module, string? projectDisplay, string type, string? name, string? parent,
-        double? left, double? top, double? width, double? height) =>
-        WithNamedFormDesigner(module, projectDisplay, (_, designer, projectId, _) =>
+        string module,
+        string? projectDisplay,
+        string type,
+        string? name,
+        string? parent,
+        double? left,
+        double? top,
+        double? width,
+        double? height
+    ) => WithNamedFormDesigner(module, projectDisplay, (_, designer, projectId, _) =>
         {
             try
             {
                 var progId = FormDesignService.ProgIdFor(type);
+
                 if (progId is null)
                 {
-                    return HostError(
-                        $"'{type}' is not a control kind; pass a ProgID or one of label, textBox, comboBox, " +
-                        "listBox, checkBox, optionButton, toggleButton, frame, commandButton, tabStrip, " +
-                        "multiPage, scrollBar, spinButton, image");
+                    return HostError($"'{type}' is not a control kind; pass a ProgID or one of label, textBox, comboBox, " + "listBox, checkBox, optionButton, toggleButton, frame, commandButton, tabStrip, " + "multiPage, scrollBar, spinButton, image");
                 }
 
-                using var owner = parent is { Length: > 0 }
-                    ? FormDesignService.FindContainerControls(designer, parent, 0)
-                    : designer.GetObject("Controls");
+                using var owner = parent is { Length: > 0 } ? FormDesignService.FindContainerControls(designer, parent, 0) : designer.GetObject("Controls");
+
                 if (owner is null)
                 {
-                    return HostError(parent is { Length: > 0 }
-                        ? $"no container named {parent} on {module}; a MultiPage takes controls on its Pages, by page name"
-                        : $"{module}'s designer has no controls collection");
+                    return HostError(parent is { Length: > 0 } ? $"no container named {parent} on {module}; a MultiPage takes controls on its Pages, by page name" : $"{module}'s designer has no controls collection");
                 }
 
                 var (actualName, actualType) = FormDesignService.AddControl(owner, progId, name, left, top, width, height);
                 Log.Info($"designer: added {actualType} '{actualName}' to {module}{(parent is { Length: > 0 } ? $" in {parent}" : "")}");
                 RefreshDesignerTabFor(module, projectId);
-                return JsonSerializer.Serialize(
-                    new DebugDesignerEditReply(true, "add", actualName, actualType,
-                        $"added to {(parent is { Length: > 0 } ? parent : module)}"),
-                    DebugJsonContext.Default.DebugDesignerEditReply);
+                return JsonSerializer.Serialize(new DebugDesignerEditReply(true, "add", actualName, actualType, $"added to {(parent is { Length: > 0 } ? parent : module)}"), DebugJsonContext.Default.DebugDesignerEditReply);
             }
+
             catch (Exception ex)
             {
                 return HostError(ex.Message);
@@ -256,9 +278,7 @@ internal sealed partial class AddInSession
 
             Log.Info($"designer: removed '{name}' from {module}");
             RefreshDesignerTabFor(module, projectId);
-            return JsonSerializer.Serialize(
-                new DebugDesignerEditReply(true, "remove", name, null, $"removed from {module}"),
-                DebugJsonContext.Default.DebugDesignerEditReply);
+            return JsonSerializer.Serialize(new DebugDesignerEditReply(true, "remove", name, null, $"removed from {module}"), DebugJsonContext.Default.DebugDesignerEditReply);
         });
 
     /// <summary>
@@ -278,10 +298,9 @@ internal sealed partial class AddInSession
 
                 Log.Info($"designer: {name} sent to the {(toFront ? "front" : "back")} on {module}");
                 RefreshDesignerTabFor(module, projectId);
-                return JsonSerializer.Serialize(
-                    new DebugDesignerEditReply(true, "zorder", name, null, $"{name} is at the {(toFront ? "front" : "back")}"),
-                    DebugJsonContext.Default.DebugDesignerEditReply);
+                return JsonSerializer.Serialize(new DebugDesignerEditReply(true, "zorder", name, null, $"{name} is at the {(toFront ? "front" : "back")}"), DebugJsonContext.Default.DebugDesignerEditReply);
             }
+
             catch (Exception ex)
             {
                 return HostError(ex.Message);
@@ -295,18 +314,23 @@ internal sealed partial class AddInSession
     /// of dotting reaches an object-valued property's member: Font.Size, Font.Bold.
     /// </summary>
     private string DesignerSet(
-        string module, string? projectDisplay, string? name, string property, string value, string? asKind) =>
-        WithNamedFormDesigner(module, projectDisplay, (component, designer, projectId, _) =>
+        string module,
+        string? projectDisplay,
+        string? name,
+        string property,
+        string value,
+        string? asKind
+    ) => WithNamedFormDesigner(module, projectDisplay, (component, designer, projectId, _) =>
         {
             var targetLabel = name is { Length: > 0 } ? name : module;
+
             try
             {
                 var display = FormDesignService.SetControlProperty(component, designer, name, property, value, asKind);
                 RefreshDesignerTabFor(module, projectId);
-                return JsonSerializer.Serialize(
-                    new DebugDesignerEditReply(true, "set", targetLabel, null, $"{targetLabel}.{property} is {display}"),
-                    DebugJsonContext.Default.DebugDesignerEditReply);
+                return JsonSerializer.Serialize(new DebugDesignerEditReply(true, "set", targetLabel, null, $"{targetLabel}.{property} is {display}"), DebugJsonContext.Default.DebugDesignerEditReply);
             }
+
             catch (Exception ex)
             {
                 return HostError($"{targetLabel}.{property} refused the write ({ex.Message.Trim()})");
@@ -326,12 +350,14 @@ internal sealed partial class AddInSession
     private string DesignerBaseline(string module, string? projectDisplay)
     {
         var projectId = ResolveNamedProject(projectDisplay, out var complaint);
+
         if (complaint is not null)
         {
             return HostError(complaint);
         }
 
         using var component = FindComponent(module, projectId, out _);
+
         if (component is null || component.GetInt32("Type") != 3)
         {
             return HostError($"{module} is not a UserForm of this project");
@@ -341,15 +367,22 @@ internal sealed partial class AddInSession
         var saved = Core.Forms.SavedDesign.For(workbook);
         var rows = saved is null || !saved.Knows(module)
             ? []
-            : saved.Controls(module)
+            : saved
+                .Controls(module)
                 .Select(path => new DebugDesignerBaselineRow(path, [.. saved.ChangedOn(module, path)]))
                 .OrderBy(row => row.Path, StringComparer.Ordinal)
                 .ToArray();
 
         return JsonSerializer.Serialize(
             new DebugDesignerBaselineReply(
-                module, projectDisplay, workbook, saved is not null && saved.Knows(module), rows),
-            DebugJsonContext.Default.DebugDesignerBaselineReply);
+                module,
+                projectDisplay,
+                workbook,
+                saved is not null && saved.Knows(module),
+                rows
+            ),
+            DebugJsonContext.Default.DebugDesignerBaselineReply
+        );
     }
 
     /// <summary>The debug route over FormDesignService's measurement, which the canvas's own
@@ -357,12 +390,14 @@ internal sealed partial class AddInSession
     private string DesignerAutoSize(string module, string? projectDisplay, string control)
     {
         var projectId = ResolveNamedProject(projectDisplay, out var complaint);
+
         if (complaint is not null)
         {
             return HostError(complaint);
         }
 
         using var component = FindComponent(module, projectId, out _);
+
         if (component is null)
         {
             return HostError($"no component named {module}");
@@ -373,10 +408,15 @@ internal sealed partial class AddInSession
             ? HostError(refused)
             : JsonSerializer.Serialize(
                 new DebugDesignerEditReply(
-                    true, "autosize", control, null,
+                    true,
+                    "autosize",
+                    control,
+                    null,
                     $"{width!.Value.ToString(CultureInfo.InvariantCulture)}x"
-                    + height!.Value.ToString(CultureInfo.InvariantCulture)),
-                DebugJsonContext.Default.DebugDesignerEditReply);
+                        + height!.Value.ToString(CultureInfo.InvariantCulture)
+                ),
+                DebugJsonContext.Default.DebugDesignerEditReply
+            );
     }
 
     /// <summary>
@@ -388,11 +428,16 @@ internal sealed partial class AddInSession
         var stale = CheckDesignerTabsForOutsideEdits(now: true);
         return JsonSerializer.Serialize(
             new DebugDesignerEditReply(
-                true, "liveness", null, null,
+                true,
+                "liveness",
+                null,
+                null,
                 stale.Count == 0
                     ? "every open designer tab already showed its form"
-                    : $"re-projected {string.Join(", ", stale)}"),
-            DebugJsonContext.Default.DebugDesignerEditReply);
+                    : $"re-projected {string.Join(", ", stale)}"
+            ),
+            DebugJsonContext.Default.DebugDesignerEditReply
+        );
     }
 
     /// <summary>A query number, invariant, or null when absent or not a number.</summary>
@@ -402,7 +447,11 @@ internal sealed partial class AddInSession
     // ------------------------------------------------------------------ the walk
 
     private static void WalkDesignerControls(
-        DispatchObject container, List<DebugDesignerControl> rows, HashSet<string> seen, int depth)
+        DispatchObject container,
+        List<DebugDesignerControl> rows,
+        HashSet<string> seen,
+        int depth
+    )
     {
         // Containers cannot honestly nest this deep; a cycle would.
         if (depth > 8)
@@ -411,6 +460,7 @@ internal sealed partial class AddInSession
         }
 
         using var controls = container.GetObject("Controls");
+
         if (controls is null)
         {
             return;
@@ -421,6 +471,7 @@ internal sealed partial class AddInSession
             using (control)
             {
                 var name = TryText(control, "Name");
+
                 if (name is null)
                 {
                     continue;
@@ -435,6 +486,7 @@ internal sealed partial class AddInSession
                 {
                     WalkDesignerPages(control, rows, seen, depth + 1);
                 }
+
                 else if (control.GetDispId("Controls") != DispId.Unknown)
                 {
                     WalkDesignerControls(control, rows, seen, depth + 1);
@@ -444,7 +496,11 @@ internal sealed partial class AddInSession
     }
 
     private static void WalkDesignerPages(
-        DispatchObject multiPage, List<DebugDesignerControl> rows, HashSet<string> seen, int depth)
+        DispatchObject multiPage,
+        List<DebugDesignerControl> rows,
+        HashSet<string> seen,
+        int depth
+    )
     {
         if (depth > 8)
         {
@@ -452,6 +508,7 @@ internal sealed partial class AddInSession
         }
 
         using var pages = multiPage.GetObject("Pages");
+
         if (pages is null)
         {
             return;
@@ -462,6 +519,7 @@ internal sealed partial class AddInSession
             using (page)
             {
                 var name = TryText(page, "Name");
+
                 if (name is null)
                 {
                     continue;
@@ -508,7 +566,8 @@ internal sealed partial class AddInSession
             TryInt(control, "SpecialEffect"),
             TryText(control, "GroupName"),
             TryFont(control),
-            TryPicture(control));
+            TryPicture(control)
+        );
     }
 
     /// <summary>
@@ -523,6 +582,7 @@ internal sealed partial class AddInSession
         // block saying "(None)" (measured 2026-08-16). Nothing to see is nothing to report.
         using var picture = PictureBytes.PictureOn(control, "Picture");
         var kind = PictureBytes.Describe(picture);
+
         if (picture is null || kind == "(None)")
         {
             return null;
@@ -536,7 +596,8 @@ internal sealed partial class AddInSession
             TryInt(control, "PictureSizeMode"),
             TryInt(control, "PictureAlignment"),
             TryFlag(control, "PictureTiling"),
-            TryInt(control, "PicturePosition"));
+            TryInt(control, "PicturePosition")
+        );
     }
 
     // ------------------------------------------------------------------ tolerant reads
@@ -554,8 +615,13 @@ internal sealed partial class AddInSession
             return font is null
                 ? null
                 : new DebugDesignerFont(
-                    TryText(font, "Name"), TryNumber(font, "Size"), TryFlag(font, "Bold"), TryFlag(font, "Italic"));
+                    TryText(font, "Name"),
+                    TryNumber(font, "Size"),
+                    TryFlag(font, "Bold"),
+                    TryFlag(font, "Italic")
+                );
         }
+
         catch
         {
             return null;
@@ -574,6 +640,7 @@ internal sealed partial class AddInSession
             using var parent = control.GetObject("Parent");
             return parent is null ? null : TryText(parent, "Name");
         }
+
         catch
         {
             return null;

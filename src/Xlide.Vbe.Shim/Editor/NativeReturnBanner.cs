@@ -14,12 +14,10 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
 {
     private const string ClassName = "XlideNativeReturnBanner";
     private const string LabelText = "Return to XLIDE";
-
     private const uint WsPopup = 0x80000000;
     private const uint WsClipChildren = 0x02000000;
     private const uint WsExToolWindow = 0x00000080;
     private const uint WsExNoActivate = 0x08000000;
-
     private const uint WmPaint = 0x000F;
     private const uint WmEraseBkgnd = 0x0014;
     private const uint WmSetCursor = 0x0020;
@@ -27,22 +25,18 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
     private const uint WmLButtonUp = 0x0202;
     private const uint WmMouseLeave = 0x02A3;
     private const uint TmeLeave = 0x00000002;
-
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
     private const uint SwpHideWindow = 0x0080;
     private const int SwHide = 0;
-
     private const uint DtCenter = 0x00000001;
     private const uint DtVCenter = 0x00000004;
     private const uint DtSingleLine = 0x00000020;
     private const int Transparent = 1;
     private const int IdcHand = 32649;
-
     private static readonly object ClassLock = new();
     private static bool s_registered;
     private static readonly Dictionary<nint, NativeReturnBanner> s_instances = [];
-
     private nint _hwnd;
     private nint _font;
     private bool _hovered;
@@ -50,7 +44,6 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
     private bool _disposed;
 
     public Action? ReturnRequested { get; set; }
-
     public bool IsVisible => _hwnd != 0 && Win32.IsWindowVisible(_hwnd);
 
     public void Follow(nint frame, bool visible)
@@ -69,6 +62,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         if (_hwnd == 0)
         {
             Create(frame);
+
             if (_hwnd == 0)
             {
                 return;
@@ -81,6 +75,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         }
 
         var dpi = GetDpiForWindow(frame);
+
         if (dpi == 0)
         {
             dpi = 96;
@@ -115,6 +110,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         }
 
         _disposed = true;
+
         if (_hwnd != 0)
         {
             lock (ClassLock)
@@ -139,6 +135,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
 
         var hInstance = GetModuleHandleW(null);
         var dpi = GetDpiForWindow(ownerFrame);
+
         if (dpi == 0)
         {
             dpi = 96;
@@ -152,11 +149,15 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
             ClassName,
             LabelText,
             WsPopup | WsClipChildren,
-            0, 0, 136, 26,
+            0,
+            0,
+            136,
+            26,
             ownerFrame,
             0,
             hInstance,
-            0);
+            0
+        );
 
         if (_hwnd == 0)
         {
@@ -180,6 +181,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
             }
 
             var hInstance = GetModuleHandleW(null);
+
             fixed (char* classNamePtr = ClassName)
             {
                 var wc = new WndClassExW
@@ -189,7 +191,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
                     WndProc = &StaticWndProc,
                     Instance = hInstance,
                     Cursor = LoadCursorW(0, IdcHand),
-                    ClassName = classNamePtr,
+                    ClassName = classNamePtr
                 };
                 RegisterClassExW(ref wc);
             }
@@ -202,6 +204,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
     private static nint StaticWndProc(nint hwnd, uint msg, nuint wParam, nint lParam)
     {
         NativeReturnBanner? banner;
+
         lock (ClassLock)
         {
             s_instances.TryGetValue(hwnd, out banner);
@@ -257,7 +260,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
                 Size = (uint)sizeof(TrackMouseEventStruct),
                 Flags = TmeLeave,
                 HwndTrack = hwnd,
-                HoverTime = 0,
+                HoverTime = 0
             };
             _trackingLeave = TrackMouseEvent(ref tme);
         }
@@ -266,6 +269,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
     private void OnPaint(nint hwnd)
     {
         var hdc = BeginPaint(hwnd, out var ps);
+
         if (hdc == 0)
         {
             return;
@@ -280,11 +284,13 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
 
             var bgBrush = CreateSolidBrush(bgColor);
             var borderBrush = CreateSolidBrush(borderColor);
+
             try
             {
                 FillRect(hdc, ref rect, bgBrush);
                 FrameRect(hdc, ref rect, borderBrush);
             }
+
             finally
             {
                 DeleteObject(bgBrush);
@@ -292,12 +298,14 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
             }
 
             var oldFont = _font != 0 ? SelectObject(hdc, _font) : 0;
+
             try
             {
                 _ = SetBkMode(hdc, Transparent);
                 _ = SetTextColor(hdc, 0x00FFFFFFu);
                 _ = DrawTextW(hdc, LabelText, LabelText.Length, ref rect, DtCenter | DtVCenter | DtSingleLine);
             }
+
             finally
             {
                 if (oldFont != 0)
@@ -306,6 +314,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
                 }
             }
         }
+
         finally
         {
             EndPaint(hwnd, ref ps);
@@ -377,7 +386,8 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         nint parent,
         nint menu,
         nint instance,
-        nint param);
+        nint param
+    );
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -453,7 +463,8 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         uint clipPrecision,
         uint quality,
         uint pitchAndFamily,
-        string faceName);
+        string faceName
+    );
 
     [LibraryImport("gdi32.dll")]
     private static partial nint SelectObject(nint hdc, nint obj);

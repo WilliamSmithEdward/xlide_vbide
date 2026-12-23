@@ -13,16 +13,14 @@ public sealed class GitBranchesTests
     private const string OneTracked = "refs/heads/main<TAB>main<TAB>*<TAB>origin/main\n";
 
     /// <summary>A repository with `topic` tracking `main` and nothing tracking a remote.</summary>
-    private const string TwoLocal =
-        "refs/heads/main<TAB>main<TAB>*<TAB>\n"
+    private const string TwoLocal = "refs/heads/main<TAB>main<TAB>*<TAB>\n"
         + "refs/heads/topic<TAB>topic<TAB> <TAB>main\n";
 
     /// <summary>
     /// After a fetch from two remotes: origin's HEAD pointer, origin's copy of main, a branch only
     /// origin has, and a branch with a slash in its own name on a second remote.
     /// </summary>
-    private const string WithRemotes =
-        "refs/heads/main<TAB>main<TAB>*<TAB>origin/main\n"
+    private const string WithRemotes = "refs/heads/main<TAB>main<TAB>*<TAB>origin/main\n"
         + "refs/heads/topic<TAB>topic<TAB> <TAB>\n"
         + "refs/remotes/origin/HEAD<TAB>origin<TAB> <TAB>\n"
         + "refs/remotes/origin/elsewhere<TAB>origin/elsewhere<TAB> <TAB>\n"
@@ -73,7 +71,8 @@ public sealed class GitBranchesTests
 
         Assert.Equal(
             ["main", "topic", "origin/elsewhere", "origin/main", "upstream/deep/name"],
-            branches.Select(one => one.Ref).ToArray());
+            [.. branches.Select(one => one.Ref)]
+        );
 
         var elsewhere = branches[2];
         Assert.Equal("elsewhere", elsewhere.Name);
@@ -94,8 +93,6 @@ public sealed class GitBranchesTests
     {
         var choices = GitBranches.Choices(GitBranches.Parse(Captured(WithRemotes)));
 
-        Assert.Equal(
-            ["main", "topic", "origin/elsewhere", "upstream/deep/name"],
-            choices.Select(one => one.Ref).ToArray());
+        Assert.Equal(["main", "topic", "origin/elsewhere", "upstream/deep/name"], [.. choices.Select(one => one.Ref)]);
     }
 }

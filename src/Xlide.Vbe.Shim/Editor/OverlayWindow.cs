@@ -43,10 +43,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private const uint LoaderBackground = 0x001E1E1E;
     private const uint LoaderForeground = 0x00CCCCCC;
     private const uint LoaderDimmed = 0x00404040;
-
     private static bool _classRegistered;
     private static readonly Lock ClassGate = new();
-
     private nint _handle;
     private GCHandle _self;
 
@@ -73,9 +71,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     /// </summary>
     public bool LoaderStalled => _loading && _loaderPhase >= LoaderStalledAfterTicks;
 
-    private OverlayWindow()
-    {
-    }
+    private OverlayWindow() { }
 
     /// <summary>
     /// Retires the loader: the browser is about to be seen, so this window goes back to painting
@@ -103,6 +99,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     public PixelRect ClientBounds()
     {
         Rect rect;
+
         if (_handle == 0 || !Win32.GetClientRect(_handle, &rect))
         {
             return default;
@@ -238,6 +235,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         ArgumentNullException.ThrowIfNull(action);
 
         var handle = System.Threading.Volatile.Read(ref _handle);
+
         if (handle == 0)
         {
             // Dropped, and said so: a marshal that vanishes silently once cost two days of
@@ -253,9 +251,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         // _actions after Dispose drained the queue.
         if (System.Threading.Volatile.Read(ref _handle) == 0)
         {
-            while (_actions.TryDequeue(out _))
-            {
-            }
+            while (_actions.TryDequeue(out _)) { }
 
             Log.Info("overlay: an action for the host thread was dropped during shutdown");
             return false;
@@ -266,8 +262,10 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         // The guarantee: arm once per drain cycle so rapid background enqueues do not repeatedly
         // reset the Win32 timer and starve delivery under burst load.
-        if (System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0
-            && Win32.SetTimer(handle, ActionTimerId, 0, 0) == 0)
+        if (
+            System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0
+            && Win32.SetTimer(handle, ActionTimerId, 0, 0) == 0
+        )
         {
             System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 0);
         }
@@ -279,12 +277,14 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private void DrainActions()
     {
         System.Threading.Interlocked.Exchange(ref _lastDrainTick, Environment.TickCount64);
+
         while (_actions.TryDequeue(out var action))
         {
             try
             {
                 action();
             }
+
             catch (Exception ex)
             {
                 // One failing action must not take the rest of the queue with it.
@@ -293,10 +293,13 @@ internal sealed unsafe class OverlayWindow : IDisposable
         }
 
         // Re-arm if work arrived while draining and no timer is armed.
-        if (!_actions.IsEmpty
-            && System.Threading.Volatile.Read(ref _handle) is var handle and not 0
-            && System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0
-            && Win32.SetTimer(handle, ActionTimerId, 0, 0) == 0)
+        if (
+            !_actions.IsEmpty
+            && System.Threading.Volatile.Read(ref _handle) is var handle
+                and not 0
+                && System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0
+                && Win32.SetTimer(handle, ActionTimerId, 0, 0) == 0
+        )
         {
             System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 0);
         }
@@ -319,10 +322,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         var now = Environment.TickCount64;
         var drain = System.Threading.Interlocked.Read(ref _lastDrainTick);
         var enqueue = System.Threading.Interlocked.Read(ref _lastEnqueueTick);
-        return (
-            _actions.Count,
-            drain == 0 ? -1 : now - drain,
-            enqueue == 0 ? -1 : now - enqueue);
+        return (_actions.Count, drain == 0 ? -1 : now - drain, enqueue == 0 ? -1 : now - enqueue);
     }
 
     private long _lastDrainTick;
@@ -351,16 +351,19 @@ internal sealed unsafe class OverlayWindow : IDisposable
             parent,
             0,
             ShimModule.Handle,
-            GCHandle.ToIntPtr(overlay._self));
+            GCHandle.ToIntPtr(overlay._self)
+        );
 
         if (handle == 0)
         {
             Log.Error($"overlay: could not be created, error {Marshal.GetLastWin32Error()}");
+
             if (overlay._self.IsAllocated)
             {
                 overlay._self.Free();
                 overlay._self = default;
             }
+
             return null;
         }
 
@@ -405,14 +408,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         var flags = Win32.SwpNoActivate | (moved ? 0 : Win32.SwpNoMove | Win32.SwpNoSize);
 
-        Win32.SetWindowPos(
-            _handle,
-            Win32.HwndTop,
-            bounds.Left,
-            bounds.Top,
-            bounds.Width,
-            bounds.Height,
-            flags);
+        Win32.SetWindowPos(_handle, Win32.HwndTop, bounds.Left, bounds.Top, bounds.Width, bounds.Height, flags);
 
         if (moved)
         {
@@ -484,10 +480,12 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 _cutouts = [];
                 _cutoutsPlacedAt = _placed;
             }
+
             return;
         }
 
         var region = Win32.CreateRectRgn(0, 0, _placed.Width, _placed.Height);
+
         if (region == 0)
         {
             return;
@@ -499,7 +497,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 hole.Left - _placed.Left,
                 hole.Top - _placed.Top,
                 hole.Right - _placed.Left,
-                hole.Bottom - _placed.Top);
+                hole.Bottom - _placed.Top
+            );
 
             if (cut == 0)
             {
@@ -540,7 +539,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
                     Instance = ShimModule.Handle,
                     Cursor = Win32.LoadCursor(0, Win32.IdcArrow),
                     Background = 0,
-                    ClassName = className,
+                    ClassName = className
                 };
 
                 if (Win32.RegisterClassEx(&windowClass) != 0)
@@ -551,6 +550,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
                 // Registering twice in one process is not a failure; the class is already there.
                 var error = Marshal.GetLastWin32Error();
+
                 if (error == Win32.ErrorClassAlreadyExists)
                 {
                     _classRegistered = true;
@@ -571,113 +571,121 @@ internal sealed unsafe class OverlayWindow : IDisposable
             switch (message)
             {
                 case Win32.WmNcCreate:
-                {
-                    // The only chance to associate the window with its managed object before any
-                    // other message arrives.
-                    var create = (CreateStructW*)lParam;
-                    Win32.SetWindowLongPtr(window, Win32.GwlpUserData, create->CreateParams);
-                    break;
-                }
-
-                case Win32.WmSize:
-                {
-                    var overlay = FromHandle(window);
-                    if (overlay is not null)
                     {
-                        if (overlay._loading)
-                        {
-                            // Keep the centered loader wordmark crisp while resizing during boot,
-                            // without forcing full-surface invalidation once the browser is live.
-                            Win32.InvalidateRect(window, null, false);
-                        }
-
-                        overlay.Resized?.Invoke(overlay.ClientBounds());
+                        // The only chance to associate the window with its managed object before any
+                        // other message arrives.
+                        var create = (CreateStructW*)lParam;
+                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, create->CreateParams);
+                        break;
                     }
 
-                    return 0;
-                }
+                case Win32.WmSize:
+                    {
+                        var overlay = FromHandle(window);
+
+                        if (overlay is not null)
+                        {
+                            if (overlay._loading)
+                            {
+                                // Keep the centered loader wordmark crisp while resizing during boot,
+                                // without forcing full-surface invalidation once the browser is live.
+                                Win32.InvalidateRect(window, null, false);
+                            }
+
+                            overlay.Resized?.Invoke(overlay.ClientBounds());
+                        }
+
+                        return 0;
+                    }
 
                 // The posted half of RunOnHostThread. Whether this ever arrives is the open
                 // question it exists to answer; the timer below covers it either way.
                 case Win32.WmApp + 1:
-                {
-                    FromHandle(window)?.DrainActions();
-                    return 0;
-                }
+                    {
+                        FromHandle(window)?.DrainActions();
+                        return 0;
+                    }
 
                 case Win32.WmTimer:
-                {
-                    var overlay = FromHandle(window);
-                    if (overlay is null)
                     {
+                        var overlay = FromHandle(window);
+
+                        if (overlay is null)
+                        {
+                            return 0;
+                        }
+
+                        if ((nuint)wParam == WriteTimerId)
+                        {
+                            // One shot. A window timer repeats until it is killed, and the work behind
+                            // this only needs doing once per burst.
+                            overlay.StopWriteTimer();
+                            overlay.Elapsed?.Invoke();
+                        }
+
+                        else if ((nuint)wParam == PollTimerId)
+                        {
+                            overlay.Polled?.Invoke();
+                        }
+
+                        else if ((nuint)wParam == ActionTimerId)
+                        {
+                            // One shot per burst of queued actions. Clear the armed flag before
+                            // draining so any action enqueued concurrently either gets drained here
+                            // or sees 0 and re-arms the timer.
+                            Win32.KillTimer(window, ActionTimerId);
+                            System.Threading.Interlocked.Exchange(ref overlay._actionTimerArmed, 0);
+                            overlay.DrainActions();
+                        }
+
+                        else if ((nuint)wParam == LoaderTimerId)
+                        {
+                            overlay._loaderPhase++;
+                            overlay.LoaderTicked?.Invoke();
+                            Win32.InvalidateRect(window, null, false);
+                        }
+
+                        else if ((nuint)wParam == AnalyseTimerId)
+                        {
+                            // One shot per pause in the typing.
+                            Win32.KillTimer(window, AnalyseTimerId);
+                            overlay.AnalysisDue?.Invoke();
+                        }
+
+                        else if ((nuint)wParam == SettleTimerId)
+                        {
+                            // One shot per pause in the frame events.
+                            Win32.KillTimer(window, SettleTimerId);
+                            overlay.SettleDue?.Invoke();
+                        }
+
                         return 0;
                     }
-
-                    if ((nuint)wParam == WriteTimerId)
-                    {
-                        // One shot. A window timer repeats until it is killed, and the work behind
-                        // this only needs doing once per burst.
-                        overlay.StopWriteTimer();
-                        overlay.Elapsed?.Invoke();
-                    }
-                    else if ((nuint)wParam == PollTimerId)
-                    {
-                        overlay.Polled?.Invoke();
-                    }
-                    else if ((nuint)wParam == ActionTimerId)
-                    {
-                        // One shot per burst of queued actions. Clear the armed flag before
-                        // draining so any action enqueued concurrently either gets drained here
-                        // or sees 0 and re-arms the timer.
-                        Win32.KillTimer(window, ActionTimerId);
-                        System.Threading.Interlocked.Exchange(ref overlay._actionTimerArmed, 0);
-                        overlay.DrainActions();
-                    }
-                    else if ((nuint)wParam == LoaderTimerId)
-                    {
-                        overlay._loaderPhase++;
-                        overlay.LoaderTicked?.Invoke();
-                        Win32.InvalidateRect(window, null, false);
-                    }
-                    else if ((nuint)wParam == AnalyseTimerId)
-                    {
-                        // One shot per pause in the typing.
-                        Win32.KillTimer(window, AnalyseTimerId);
-                        overlay.AnalysisDue?.Invoke();
-                    }
-                    else if ((nuint)wParam == SettleTimerId)
-                    {
-                        // One shot per pause in the frame events.
-                        Win32.KillTimer(window, SettleTimerId);
-                        overlay.SettleDue?.Invoke();
-                    }
-
-                    return 0;
-                }
 
                 case Win32.WmPaint:
-                {
-                    var overlay = FromHandle(window);
-                    if (overlay is not null && overlay._loading)
                     {
-                        overlay.PaintLoader(window);
-                        return 0;
-                    }
+                        var overlay = FromHandle(window);
 
-                    // The browser owns the pixels - but only the ones it covers. During a
-                    // resize this window grows before the browser child has, and the fringe
-                    // beyond it holds whatever was on screen before: the old native editor,
-                    // bleeding through every drag tick. The fringe is painted the theme's
-                    // ground instead; the browser's own area is clipped out by WS_CLIPCHILDREN,
-                    // so this costs nothing once the child has caught up.
-                    if (overlay is not null)
-                    {
-                        PaintGround(window);
-                        return 0;
-                    }
+                        if (overlay is not null && overlay._loading)
+                        {
+                            overlay.PaintLoader(window);
+                            return 0;
+                        }
 
-                    break;
-                }
+                        // The browser owns the pixels - but only the ones it covers. During a
+                        // resize this window grows before the browser child has, and the fringe
+                        // beyond it holds whatever was on screen before: the old native editor,
+                        // bleeding through every drag tick. The fringe is painted the theme's
+                        // ground instead; the browser's own area is clipped out by WS_CLIPCHILDREN,
+                        // so this costs nothing once the child has caught up.
+                        if (overlay is not null)
+                        {
+                            PaintGround(window);
+                            return 0;
+                        }
+
+                        break;
+                    }
 
                 case Win32.WmEraseBackground:
                     // The browser paints every pixel, and so does the loader. Erasing first
@@ -685,28 +693,31 @@ internal sealed unsafe class OverlayWindow : IDisposable
                     return 1;
 
                 case Win32.WmNcDestroy:
-                {
-                    var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
-                    if (stored != 0)
                     {
-                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
-                        var handle = GCHandle.FromIntPtr(stored);
-                        if (handle.IsAllocated)
+                        var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
+
+                        if (stored != 0)
                         {
-                            if (handle.Target is OverlayWindow overlay)
+                            Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
+                            var handle = GCHandle.FromIntPtr(stored);
+
+                            if (handle.IsAllocated)
                             {
-                                System.Threading.Interlocked.Exchange(ref overlay._handle, 0);
-                                overlay._self = default;
+                                if (handle.Target is OverlayWindow overlay)
+                                {
+                                    System.Threading.Interlocked.Exchange(ref overlay._handle, 0);
+                                    overlay._self = default;
+                                }
+
+                                handle.Free();
                             }
-
-                            handle.Free();
                         }
-                    }
 
-                    break;
-                }
+                        break;
+                    }
             }
         }
+
         catch (Exception ex)
         {
             // Nothing may escape into the window procedure.
@@ -719,6 +730,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     private static OverlayWindow? FromHandle(nint window)
     {
         var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
+
         if (stored == 0)
         {
             return null;
@@ -737,6 +749,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     {
         PaintStruct paint;
         var dc = Win32.BeginPaint(window, &paint);
+
         if (dc == 0)
         {
             return;
@@ -745,12 +758,14 @@ internal sealed unsafe class OverlayWindow : IDisposable
         try
         {
             var background = Win32.CreateSolidBrush(LoaderBackground);
+
             if (background != 0)
             {
                 _ = Win32.FillRect(dc, &paint.Paint, background);
                 Win32.DeleteObject(background);
             }
         }
+
         finally
         {
             Win32.EndPaint(window, &paint);
@@ -766,6 +781,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
     {
         PaintStruct paint;
         var dc = Win32.BeginPaint(window, &paint);
+
         if (dc == 0)
         {
             return;
@@ -774,12 +790,14 @@ internal sealed unsafe class OverlayWindow : IDisposable
         try
         {
             Rect client;
+
             if (!Win32.GetClientRect(window, &client))
             {
                 return;
             }
 
             var background = Win32.CreateSolidBrush(LoaderBackground);
+
             if (background != 0)
             {
                 _ = Win32.FillRect(dc, &client, background);
@@ -793,14 +811,21 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
             // The wordmark, a little above centre so the dots sit at the optical middle.
             var wordmarkFont = Win32.CreateFont(
-                -30, 0, 0, 0,
+                -30,
+                0,
+                0,
+                0,
                 Win32.FontWeightSemibold,
-                0, 0, 0,
+                0,
+                0,
+                0,
                 Win32.FontDefaultCharset,
-                0, 0,
+                0,
+                0,
                 Win32.FontClearTypeQuality,
                 0,
-                "Segoe UI");
+                "Segoe UI"
+            );
 
             if (wordmarkFont != 0)
             {
@@ -814,7 +839,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
                     "xlide",
                     -1,
                     &wordmarkRect,
-                    Win32.DtCenter | Win32.DtVCenter | Win32.DtSingleLine | Win32.DtNoPrefix);
+                    Win32.DtCenter | Win32.DtVCenter | Win32.DtSingleLine | Win32.DtNoPrefix
+                );
 
                 Win32.SelectObject(dc, previousFont);
                 Win32.DeleteObject(wordmarkFont);
@@ -822,10 +848,12 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
             // The pulse: three dots, one lit, walking left to right.
             var previousPen = Win32.SelectObject(dc, Win32.GetStockObject(Win32.NullPen));
+
             for (var dot = 0; dot < 3; dot++)
             {
                 var lit = _loaderPhase % 3 == dot;
                 var brush = Win32.CreateSolidBrush(lit ? LoaderForeground : LoaderDimmed);
+
                 if (brush == 0)
                 {
                     continue;
@@ -847,6 +875,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
             // moment they can least act on it. The dots say "working" on their own (developer,
             // 2026-08-08). The log still has the story, for the person who thinks to look.
         }
+
         finally
         {
             Win32.EndPaint(window, &paint);
@@ -870,9 +899,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 0);
 
         // Anything still queued was for a surface that no longer exists.
-        while (_actions.TryDequeue(out _))
-        {
-        }
+        while (_actions.TryDequeue(out _)) { }
 
         Elapsed = null;
         Polled = null;
@@ -890,12 +917,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
         }
 
         // Drain once more in case a background thread enqueued just before seeing _handle == 0.
-        while (_actions.TryDequeue(out _))
-        {
-        }
+        while (_actions.TryDequeue(out _)) { }
 
         var self = _self;
         _self = default;
+
         if (self.IsAllocated)
         {
             self.Free();

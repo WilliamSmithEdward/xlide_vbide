@@ -13,7 +13,6 @@ namespace Xlide.Vbe.Shim.Interop;
 internal static unsafe partial class ShellFileDrag
 {
     public const string TempDirectoryPrefix = "xlide-drag-";
-
     private const uint DropEffectCopy = 1;
     private const uint DropEffectMove = 2;
     private const ushort CfUnicodeText = 13;
@@ -23,7 +22,6 @@ internal static unsafe partial class ShellFileDrag
     private const uint DataDirGet = 1;
     private const uint GmemMoveable = 0x0002;
     private const uint MkLButton = 0x0001;
-
     private const int S_OK = 0;
     private const int DRAGDROP_S_DROP = 0x00040100;
     private const int DRAGDROP_S_CANCEL = 0x00040101;
@@ -35,12 +33,10 @@ internal static unsafe partial class ShellFileDrag
     private const int E_OUTOFMEMORY = unchecked((int)0x8007000E);
     private const int DV_E_FORMATETC = unchecked((int)0x80040064);
     private const int OLE_E_ADVISENOTSUPPORTED = unchecked((int)0x80040003);
-
     private static readonly Guid BhidDataObject = new("b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4");
     private static readonly Guid IidIUnknown = new("00000000-0000-0000-C000-000000000046");
     private static readonly Guid IidDataObject = new("0000010e-0000-0000-C000-000000000046");
     private static readonly Guid IidDropSource = new("00000121-0000-0000-C000-000000000046");
-
     private static readonly DropSourceVtbl* SharedDropSourceVtbl = CreateDropSourceVtbl();
     private static readonly DataObjectVtbl* SharedDataObjectVtbl = CreateDataObjectVtbl();
 
@@ -133,11 +129,9 @@ internal static unsafe partial class ShellFileDrag
     public static bool IsMouseButtonDown() =>
         ((GetAsyncKeyState(0x01) | GetAsyncKeyState(0x02)) & unchecked((short)0x8000)) != 0;
 
-    public static bool IsShiftDown() =>
-        (GetAsyncKeyState(0x10) & unchecked((short)0x8000)) != 0;
+    public static bool IsShiftDown() => (GetAsyncKeyState(0x10) & unchecked((short)0x8000)) != 0;
 
-    public static bool IsEscapeDown() =>
-        (GetAsyncKeyState(0x1B) & unchecked((short)0x8000)) != 0;
+    public static bool IsEscapeDown() => (GetAsyncKeyState(0x1B) & unchecked((short)0x8000)) != 0;
 
     public static bool TryGetCursorPosition(out int screenX, out int screenY)
     {
@@ -160,29 +154,29 @@ internal static unsafe partial class ShellFileDrag
             return false;
         }
 
-        return screenX >= rect.Left && screenX <= rect.Right
-            && screenY >= rect.Top && screenY <= rect.Bottom;
+        return screenX >= rect.Left && screenX <= rect.Right && screenY >= rect.Top && screenY <= rect.Bottom;
     }
 
     /// <summary>
     /// Converts a screen-space cursor coordinate into WebView2 CSS client coordinates on
     /// <paramref name="hwnd"/>.
     /// </summary>
-    public static bool TryScreenToClientCss(
-        nint hwnd,
-        int screenX,
-        int screenY,
-        out double clientX,
-        out double clientY)
+    public static bool TryScreenToClientCss(nint hwnd, int screenX, int screenY, out double clientX, out double clientY)
     {
         clientX = 0;
         clientY = 0;
+
         if (hwnd == 0)
         {
             return false;
         }
 
-        var pt = new Point { X = screenX, Y = screenY };
+        var pt = new Point
+        {
+            X = screenX,
+            Y = screenY
+        };
+
         if (!ScreenToClient(hwnd, ref pt))
         {
             return false;
@@ -208,12 +202,14 @@ internal static unsafe partial class ShellFileDrag
 
         var pidls = new nint[filePaths.Count];
         var created = 0;
+
         try
         {
             for (var i = 0; i < filePaths.Count; i++)
             {
                 var full = Path.GetFullPath(filePaths[i]);
                 var pidl = ILCreateFromPathW(full);
+
                 if (pidl == 0)
                 {
                     return 0;
@@ -224,6 +220,7 @@ internal static unsafe partial class ShellFileDrag
 
             nint itemArray;
             int hr;
+
             fixed (nint* pidlPtr = pidls)
             {
                 hr = SHCreateShellItemArrayFromIDLists((uint)created, pidlPtr, out itemArray);
@@ -244,11 +241,13 @@ internal static unsafe partial class ShellFileDrag
                 hr = bindToHandler(itemArray, 0, &bhid, &iid, &dataObject);
                 return hr >= 0 ? dataObject : 0;
             }
+
             finally
             {
                 ReleaseComPointer(itemArray);
             }
         }
+
         finally
         {
             for (var i = 0; i < created; i++)
@@ -273,7 +272,7 @@ internal static unsafe partial class ShellFileDrag
             Ptd = 0,
             DwAspect = DvAspectContent,
             Lindex = -1,
-            Tymed = TymedHGlobal,
+            Tymed = TymedHGlobal
         };
         return queryGetData(dataObject, &format) == 0;
     }
@@ -297,7 +296,8 @@ internal static unsafe partial class ShellFileDrag
         out uint performedEffect,
         out bool reenteredWindow,
         out int reentryScreenX,
-        out int reentryScreenY)
+        out int reentryScreenY
+    )
     {
         performedEffect = 0;
         reenteredWindow = false;
@@ -310,12 +310,14 @@ internal static unsafe partial class ShellFileDrag
         }
 
         var dataObject = CreateFileDataObject(filePaths);
+
         if (dataObject == 0)
         {
             return false;
         }
 
         var dropSource = CreateReentryDropSource(reentryHwnd);
+
         try
         {
             ReleaseCapture();
@@ -324,7 +326,9 @@ internal static unsafe partial class ShellFileDrag
                 dataObject,
                 (nint)dropSource,
                 DropEffectCopy | DropEffectMove,
-                out performedEffect);
+                out performedEffect
+            );
+
             if (dropSource != null && dropSource->Reentered != 0)
             {
                 reenteredWindow = true;
@@ -335,11 +339,13 @@ internal static unsafe partial class ShellFileDrag
 
             return hr >= 0 && performedEffect != 0;
         }
+
         catch (Exception ex)
         {
             Log.Warn($"drag-export: SHDoDragDrop failed ({ex.GetType().Name}: {ex.Message})");
             return false;
         }
+
         finally
         {
             if (dropSource != null)
@@ -361,7 +367,8 @@ internal static unsafe partial class ShellFileDrag
         out uint performedEffect,
         out bool reenteredWindow,
         out int reentryScreenX,
-        out int reentryScreenY)
+        out int reentryScreenY
+    )
     {
         performedEffect = 0;
         reenteredWindow = false;
@@ -374,20 +381,19 @@ internal static unsafe partial class ShellFileDrag
         }
 
         var dataObject = CreateUnicodeTextDataObject(text);
+
         if (dataObject == null)
         {
             return false;
         }
 
         var dropSource = CreateReentryDropSource(reentryHwnd);
+
         try
         {
             ReleaseCapture();
-            var hr = DoDragDrop(
-                (nint)dataObject,
-                (nint)dropSource,
-                DropEffectCopy,
-                out performedEffect);
+            var hr = DoDragDrop((nint)dataObject, (nint)dropSource, DropEffectCopy, out performedEffect);
+
             if (dropSource != null && dropSource->Reentered != 0)
             {
                 reenteredWindow = true;
@@ -398,11 +404,13 @@ internal static unsafe partial class ShellFileDrag
 
             return hr >= 0 && performedEffect != 0;
         }
+
         catch (Exception ex)
         {
             Log.Warn($"drag-text: DoDragDrop failed ({ex.GetType().Name}: {ex.Message})");
             return false;
         }
+
         finally
         {
             if (dropSource != null)
@@ -419,6 +427,7 @@ internal static unsafe partial class ShellFileDrag
         try
         {
             var cutoff = DateTime.UtcNow - maxAge;
+
             foreach (var dir in Directory.EnumerateDirectories(Path.GetTempPath(), TempDirectoryPrefix + "*"))
             {
                 try
@@ -428,12 +437,14 @@ internal static unsafe partial class ShellFileDrag
                         Directory.Delete(dir, recursive: true);
                     }
                 }
+
                 catch
                 {
                     // Best-effort temp cleanup.
                 }
             }
         }
+
         catch
         {
             // Ignore temp enumeration errors.
@@ -445,6 +456,7 @@ internal static unsafe partial class ShellFileDrag
         var src = (ReentryDropSource*)NativeMemory.AllocZeroed((nuint)sizeof(ReentryDropSource));
         src->Vtbl = SharedDropSourceVtbl;
         src->RefCount = 1;
+
         if (reentryHwnd != 0 && GetWindowRect(reentryHwnd, out var rect))
         {
             // Inset by 4px so hovering right on the 1px window border does not thrash modes.
@@ -454,12 +466,12 @@ internal static unsafe partial class ShellFileDrag
             src->Top = rect.Top + inset;
             src->Right = Math.Max(src->Left, rect.Right - inset);
             src->Bottom = Math.Max(src->Top, rect.Bottom - inset);
+
             if (GetCursorPos(out var pt))
             {
                 src->LastX = pt.X;
                 src->LastY = pt.Y;
-                var inside = pt.X >= src->Left && pt.X <= src->Right
-                    && pt.Y >= src->Top && pt.Y <= src->Bottom;
+                var inside = pt.X >= src->Left && pt.X <= src->Right && pt.Y >= src->Top && pt.Y <= src->Bottom;
                 src->WasOutside = inside ? 0 : 1;
             }
         }
@@ -471,7 +483,9 @@ internal static unsafe partial class ShellFileDrag
     {
         var charCount = text.Length + 1;
         var buffer = (char*)NativeMemory.Alloc((nuint)(charCount * sizeof(char)));
-        text.AsSpan().CopyTo(new Span<char>(buffer, text.Length));
+        text
+            .AsSpan()
+            .CopyTo(new Span<char>(buffer, text.Length));
         buffer[text.Length] = '\0';
 
         var obj = (UnicodeTextDataObject*)NativeMemory.AllocZeroed((nuint)sizeof(UnicodeTextDataObject));
@@ -514,6 +528,7 @@ internal static unsafe partial class ShellFileDrag
     private static uint ReleaseDropSource(ReentryDropSource* src)
     {
         var count = Interlocked.Decrement(ref src->RefCount);
+
         if (count <= 0)
         {
             NativeMemory.Free(src);
@@ -526,6 +541,7 @@ internal static unsafe partial class ShellFileDrag
     private static uint ReleaseDataObject(UnicodeTextDataObject* obj)
     {
         var count = Interlocked.Decrement(ref obj->RefCount);
+
         if (count <= 0)
         {
             if (obj->TextBuffer != null)
@@ -584,16 +600,18 @@ internal static unsafe partial class ShellFileDrag
         }
 
         var src = (ReentryDropSource*)self;
+
         if (src->HasBounds != 0 && GetCursorPos(out var pt))
         {
             src->LastX = pt.X;
             src->LastY = pt.Y;
-            var inside = pt.X >= src->Left && pt.X <= src->Right
-                && pt.Y >= src->Top && pt.Y <= src->Bottom;
+            var inside = pt.X >= src->Left && pt.X <= src->Right && pt.Y >= src->Top && pt.Y <= src->Bottom;
+
             if (!inside)
             {
                 src->WasOutside = 1;
             }
+
             else if (src->WasOutside != 0)
             {
                 src->Reentered = 1;
@@ -638,9 +656,9 @@ internal static unsafe partial class ShellFileDrag
 
     private static bool IsUnicodeTextFormat(FormatEtc* format) =>
         format != null
-        && format->CfFormat == CfUnicodeText
-        && (format->Tymed & TymedHGlobal) != 0
-        && format->DwAspect == DvAspectContent;
+            && format->CfFormat == CfUnicodeText
+            && (format->Tymed & TymedHGlobal) != 0
+            && format->DwAspect == DvAspectContent;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int DataObjectQueryGetData(nint self, FormatEtc* pformatetc) =>
@@ -655,6 +673,7 @@ internal static unsafe partial class ShellFileDrag
         }
 
         *pmedium = default;
+
         if (!IsUnicodeTextFormat(pformatetc))
         {
             return DV_E_FORMATETC;
@@ -663,12 +682,14 @@ internal static unsafe partial class ShellFileDrag
         var obj = (UnicodeTextDataObject*)self;
         var byteCount = (nuint)(obj->CharCount * sizeof(char));
         var hMem = GlobalAlloc(GmemMoveable, byteCount);
+
         if (hMem == 0)
         {
             return E_OUTOFMEMORY;
         }
 
         var dest = GlobalLock(hMem);
+
         if (dest == 0)
         {
             GlobalFree(hMem);
@@ -679,6 +700,7 @@ internal static unsafe partial class ShellFileDrag
         {
             Buffer.MemoryCopy(obj->TextBuffer, (void*)dest, byteCount, byteCount);
         }
+
         finally
         {
             GlobalUnlock(hMem);
@@ -706,7 +728,8 @@ internal static unsafe partial class ShellFileDrag
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static int DataObjectSetData(nint self, FormatEtc* pformatetc, StgMedium* pmedium, int fRelease) => E_NOTIMPL;
+    private static int DataObjectSetData(nint self, FormatEtc* pformatetc, StgMedium* pmedium, int fRelease) =>
+        E_NOTIMPL;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int DataObjectEnumFormatEtc(nint self, uint dwDirection, nint* ppenumFormatEtc)
@@ -717,6 +740,7 @@ internal static unsafe partial class ShellFileDrag
         }
 
         *ppenumFormatEtc = 0;
+
         if (dwDirection != DataDirGet)
         {
             return E_NOTIMPL;
@@ -728,14 +752,19 @@ internal static unsafe partial class ShellFileDrag
             Ptd = 0,
             DwAspect = DvAspectContent,
             Lindex = -1,
-            Tymed = TymedHGlobal,
+            Tymed = TymedHGlobal
         };
         return SHCreateStdEnumFmtEtc(1, &format, ppenumFormatEtc);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static int DataObjectDAdvise(nint self, FormatEtc* pformatetc, uint advf, nint pAdvSink, uint* pdwConnection) =>
-        OLE_E_ADVISENOTSUPPORTED;
+    private static int DataObjectDAdvise(
+        nint self,
+        FormatEtc* pformatetc,
+        uint advf,
+        nint pAdvSink,
+        uint* pdwConnection
+    ) => OLE_E_ADVISENOTSUPPORTED;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int DataObjectDUnadvise(nint self, uint dwConnection) => OLE_E_ADVISENOTSUPPORTED;

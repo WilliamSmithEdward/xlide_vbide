@@ -26,7 +26,8 @@ internal partial interface IDispatch
         nint dispParams,
         nint result,
         nint exceptionInfo,
-        nint argumentError);
+        nint argumentError
+    );
 }
 
 /// <summary>Argument block passed to <see cref="IDispatch.Invoke"/>.</summary>
@@ -67,7 +68,7 @@ internal enum InvokeKind : ushort
     Method = 1,
     PropertyGet = 2,
     PropertyPut = 4,
-    PropertyPutRef = 8,
+    PropertyPutRef = 8
 }
 
 /// <summary>Well-known dispatch identifiers.</summary>
@@ -110,8 +111,7 @@ internal static class Dispatch
     /// DISP_E_UNKNOWNNAME with the unknown ones marked, which is what a caller reads to find
     /// out which name it got wrong.
     /// </summary>
-    public static unsafe int ResolveNames(
-        nint names, uint nameCount, nint dispIds, Func<string?, int> resolve)
+    public static unsafe int ResolveNames(nint names, uint nameCount, nint dispIds, Func<string?, int> resolve)
     {
         ArgumentNullException.ThrowIfNull(resolve);
 
@@ -128,6 +128,7 @@ internal static class Dispatch
         {
             var dispId = resolve(Marshal.PtrToStringUni((nint)namePointers[i]));
             results[i] = dispId;
+
             if (dispId == DispId.Unknown)
             {
                 resolvedAll = false;

@@ -25,7 +25,6 @@ internal sealed unsafe class WindowEventHook : IDisposable
     /// from the host user interface thread.
     /// </summary>
     private static WindowEventHook? _current;
-
     private readonly Action<WindowEvent> _listener;
     private nint _hook;
     private nint _foregroundHook;
@@ -59,7 +58,8 @@ internal sealed unsafe class WindowEventHook : IDisposable
             (nint)(delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void>)&OnWindowEvent,
             processId,
             0,
-            Win32.WinEventOutOfContext);
+            Win32.WinEventOutOfContext
+        );
 
         if (hook._hook == 0)
         {
@@ -79,7 +79,8 @@ internal sealed unsafe class WindowEventHook : IDisposable
             (nint)(delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void>)&OnWindowEvent,
             processId,
             0,
-            Win32.WinEventOutOfContext);
+            Win32.WinEventOutOfContext
+        );
 
         if (hook._foregroundHook == 0)
         {
@@ -98,13 +99,15 @@ internal sealed unsafe class WindowEventHook : IDisposable
         int objectId,
         int childId,
         uint eventThread,
-        uint eventTime)
+        uint eventTime
+    )
     {
         // Nothing may escape into the operating system's dispatch, and nothing may be slow: this
         // runs on the host's user interface thread, between the host's own messages.
         try
         {
             var current = _current;
+
             if (current is null || window == 0)
             {
                 return;
@@ -119,6 +122,7 @@ internal sealed unsafe class WindowEventHook : IDisposable
 
             current._listener(new WindowEvent(eventId, window, objectId));
         }
+
         catch (Exception ex)
         {
             Log.Error("window events: a listener failed", ex);
@@ -132,6 +136,7 @@ internal sealed unsafe class WindowEventHook : IDisposable
 
         var foregroundHook = _foregroundHook;
         _foregroundHook = 0;
+
         if (foregroundHook != 0)
         {
             Win32.UnhookWinEvent(foregroundHook);
@@ -157,16 +162,10 @@ internal sealed unsafe class WindowEventHook : IDisposable
 internal readonly record struct WindowEvent(uint EventId, nint Window, int ObjectId)
 {
     public bool IsCreate => EventId == Win32.EventObjectCreate;
-
     public bool IsDestroy => EventId == Win32.EventObjectDestroy;
-
     public bool IsShow => EventId == Win32.EventObjectShow;
-
     public bool IsHide => EventId == Win32.EventObjectHide;
-
-
     public bool IsLocationChange => EventId == Win32.EventObjectLocationChange;
-
     public bool IsNameChange => EventId == Win32.EventObjectNameChange;
 
     /// <summary>True when a top-level window of this process became the foreground window.</summary>
@@ -193,6 +192,6 @@ internal readonly record struct WindowEvent(uint EventId, nint Window, int Objec
         Win32.EventObjectFocus => "focus",
         Win32.EventObjectLocationChange => "move",
         Win32.EventObjectNameChange => "rename",
-        _ => $"event {EventId:X}",
+        _ => $"event {EventId:X}"
     };
 }

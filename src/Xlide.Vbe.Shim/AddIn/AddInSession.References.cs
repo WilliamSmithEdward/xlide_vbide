@@ -40,7 +40,8 @@ internal sealed partial class AddInSession
         string displayName,
         string guid,
         string? projectDisplay,
-        out bool added)
+        out bool added
+    )
     {
         added = false;
 
@@ -50,20 +51,24 @@ internal sealed partial class AddInSession
         }
 
         DispatchObject? project;
+
         if (!string.IsNullOrWhiteSpace(projectDisplay))
         {
             project = FindProjectByDisplayName(projectDisplay);
+
             if (project is null)
             {
                 return $"There is no open VBA project named '{projectDisplay}', so {displayName} was not added.";
             }
         }
+
         else
         {
             project = _editor.GetObject("ActiveVBProject");
         }
 
         using var ownedProject = project;
+
         if (ownedProject is null)
         {
             return "No VBA project is active, so there is nothing to add a reference to.";
@@ -73,8 +78,11 @@ internal sealed partial class AddInSession
         // after: adding a second time raises "Name conflicts with existing module, project, or
         // object library" (error 32813, measured), which is a true statement about COM and says
         // nothing a developer would act on.
-        if (ProjectReader.ReferencesOf(ownedProject)
-            .Any(one => string.Equals(one.LibraryId, guid, StringComparison.OrdinalIgnoreCase)))
+        if (
+            ProjectReader
+                .ReferencesOf(ownedProject)
+                .Any(one => string.Equals(one.LibraryId, guid, StringComparison.OrdinalIgnoreCase))
+        )
         {
             return null;
         }
@@ -82,6 +90,7 @@ internal sealed partial class AddInSession
         try
         {
             using var references = ownedProject.GetObject("References");
+
             if (references is null)
             {
                 return $"This project does not expose a reference list, so {displayName} cannot be added.";
@@ -89,6 +98,7 @@ internal sealed partial class AddInSession
 
             references.Invoke("AddFromGuid", guid, 0, 0);
         }
+
         catch (Exception ex)
         {
             // The host's own words, not an HRESULT: a library that is not installed, or one the
@@ -117,10 +127,14 @@ internal sealed partial class AddInSession
     /// one" - the same answer it would have had anyway.
     /// </summary>
     private static string?[] WithProject(string[]? arguments, string? project) =>
-        [.. arguments ?? [], project];
+    [
+        ..arguments ?? [],
+        project
+    ];
 
     /// <summary>What to say once the add has happened, or has turned out to be unnecessary.</summary>
-    private static string AddedReferenceNotice(string displayName, bool added) => added
-        ? $"{displayName} is referenced by this project now. Save the workbook to keep it."
-        : $"This project already references {displayName}.";
+    private static string AddedReferenceNotice(string displayName, bool added) =>
+        added
+            ? $"{displayName} is referenced by this project now. Save the workbook to keep it."
+            : $"This project already references {displayName}.";
 }

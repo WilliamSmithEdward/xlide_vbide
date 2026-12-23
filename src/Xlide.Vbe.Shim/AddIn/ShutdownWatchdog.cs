@@ -18,10 +18,8 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
     private const string ClassName = "XlideShutdownWatchdog";
     private const nuint TickTimerId = 1;
     private const uint TickMilliseconds = 1500;
-
     private static bool _classRegistered;
     private static readonly Lock ClassGate = new();
-
     private nint _handle;
     private GCHandle _self;
     private bool _disposed;
@@ -29,9 +27,7 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
     /// <summary>Raised on the host thread at every tick, for as long as the watchdog lives.</summary>
     public Action? Ticked { get; set; }
 
-    private ShutdownWatchdog()
-    {
-    }
+    private ShutdownWatchdog() { }
 
     public static ShutdownWatchdog? Create(Action ticked)
     {
@@ -57,17 +53,20 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
             Win32.HwndMessage,
             0,
             ShimModule.Handle,
-            GCHandle.ToIntPtr(watchdog._self));
+            GCHandle.ToIntPtr(watchdog._self)
+        );
 
         if (handle == 0)
         {
             Log.Error($"watchdog: could not be created, error {Marshal.GetLastWin32Error()}");
             var self = watchdog._self;
             watchdog._self = default;
+
             if (self.IsAllocated)
             {
                 self.Free();
             }
+
             return null;
         }
 
@@ -92,11 +91,13 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
                     Size = (uint)sizeof(WndClassExW),
                     WindowProc = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&WindowProc,
                     Instance = ShimModule.Handle,
-                    ClassName = className,
+                    ClassName = className
                 };
 
-                if (Win32.RegisterClassEx(&windowClass) != 0
-                    || Marshal.GetLastWin32Error() == Win32.ErrorClassAlreadyExists)
+                if (
+                    Win32.RegisterClassEx(&windowClass) != 0
+                    || Marshal.GetLastWin32Error() == Win32.ErrorClassAlreadyExists
+                )
                 {
                     _classRegistered = true;
                     return true;
@@ -116,49 +117,55 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
             switch (message)
             {
                 case Win32.WmNcCreate:
-                {
-                    var create = (CreateStructW*)lParam;
-                    Win32.SetWindowLongPtr(window, Win32.GwlpUserData, create->CreateParams);
-                    break;
-                }
+                    {
+                        var create = (CreateStructW*)lParam;
+                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, create->CreateParams);
+                        break;
+                    }
 
                 case Win32.WmTimer:
-                {
-                    var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
-                    if (stored != 0
-                        && GCHandle.FromIntPtr(stored) is { IsAllocated: true } handle
-                        && handle.Target is ShutdownWatchdog watchdog)
                     {
-                        watchdog.Ticked?.Invoke();
-                    }
+                        var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
 
-                    return 0;
-                }
-
-                case Win32.WmNcDestroy:
-                {
-                    var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
-                    if (stored != 0)
-                    {
-                        var handle = GCHandle.FromIntPtr(stored);
-                        if (handle.IsAllocated)
+                        if (
+                            stored != 0
+                            && GCHandle.FromIntPtr(stored) is { IsAllocated: true } handle
+                            && handle.Target is ShutdownWatchdog watchdog
+                        )
                         {
-                            if (handle.Target is ShutdownWatchdog watchdog)
-                            {
-                                watchdog._handle = 0;
-                                watchdog._self = default;
-                            }
-
-                            handle.Free();
+                            watchdog.Ticked?.Invoke();
                         }
 
-                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
+                        return 0;
                     }
 
-                    break;
-                }
+                case Win32.WmNcDestroy:
+                    {
+                        var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
+
+                        if (stored != 0)
+                        {
+                            var handle = GCHandle.FromIntPtr(stored);
+
+                            if (handle.IsAllocated)
+                            {
+                                if (handle.Target is ShutdownWatchdog watchdog)
+                                {
+                                    watchdog._handle = 0;
+                                    watchdog._self = default;
+                                }
+
+                                handle.Free();
+                            }
+
+                            Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
+                        }
+
+                        break;
+                    }
             }
         }
+
         catch (Exception)
         {
             // Nothing may escape into the window procedure.
@@ -182,6 +189,7 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
         if (handle != 0 && Win32.IsWindow(handle))
         {
             Win32.KillTimer(handle, TickTimerId);
+
             if (Win32.DestroyWindow(handle))
             {
                 return;
@@ -192,6 +200,7 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
 
         var self = _self;
         _self = default;
+
         if (self.IsAllocated)
         {
             self.Free();

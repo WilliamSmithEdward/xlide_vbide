@@ -79,8 +79,10 @@ internal sealed class WebView2Surface : IDisposable
             return null;
         }
 
-        var surface = new WebView2Surface(parentWindow, bounds);
-        surface._entryQuery = entryQuery;
+        var surface = new WebView2Surface(parentWindow, bounds)
+        {
+            _entryQuery = entryQuery
+        };
         if (environmentSource is { _disposed: false, _environment: { } sharedEnvironment })
         {
             // Office can set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS after our first surface

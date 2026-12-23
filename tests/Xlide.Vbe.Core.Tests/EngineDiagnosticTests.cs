@@ -96,13 +96,29 @@ public class EngineDiagnosticTests
     {
         var before = string.Join(
             "\r\n",
-            "Option Explicit", "", "Public Sub Probe()", "    Dim n As Long", "    n = 1",
-            "Workbooks.Close n", "    Debug.Print n", "End Sub", "");
+            "Option Explicit",
+            "",
+            "Public Sub Probe()",
+            "    Dim n As Long",
+            "    n = 1",
+            "Workbooks.Close n",
+            "    Debug.Print n",
+            "End Sub",
+            ""
+        );
 
         var after = string.Join(
             "\r\n",
-            "Option Explicit", "", "Public Sub Probe()", "\tDim n As Long", "\tn = 1",
-            "\tWorkbooks.Close n", "\tDebug.Print n", "End Sub", "");
+            "Option Explicit",
+            "",
+            "Public Sub Probe()",
+            "\tDim n As Long",
+            "\tn = 1",
+            "\tWorkbooks.Close n",
+            "\tDebug.Print n",
+            "End Sub",
+            ""
+        );
 
         var offset = after.IndexOf("Close", StringComparison.Ordinal);
 

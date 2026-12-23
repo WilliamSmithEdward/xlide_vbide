@@ -30,6 +30,7 @@ public sealed class ModuleSyncDiffCostTests
     {
         var builder = new StringBuilder();
         builder.Append("Option Explicit\r\n\r\n");
+
         for (var n = 0; n < procedures; n++)
         {
             builder.Append($"Public Function {prefix}{n}(ByVal seed As Long) As Long\r\n");
@@ -55,7 +56,8 @@ public sealed class ModuleSyncDiffCostTests
         Assert.True(
             watch.ElapsedMilliseconds < 4_000,
             $"comparing two 48,000-line modules took {watch.ElapsedMilliseconds}ms; the middle is "
-            + "being lined up with a table again rather than answered as a block.");
+                + "being lined up with a table again rather than answered as a block."
+        );
 
         // Every line of both is accounted for, which is what makes the cheap answer honest.
         Assert.Equal(left.Split("\r\n").Length, diff.Count(one => one.LeftNumber is not null));

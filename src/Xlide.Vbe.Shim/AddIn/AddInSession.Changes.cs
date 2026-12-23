@@ -6,8 +6,8 @@ using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Changes;
 using Xlide.Vbe.Core.Sync;
 using Xlide.Vbe.Shim.Changes;
-using Xlide.Vbe.Shim.Engine;
 using Xlide.Vbe.Shim.Diagnostics;
+using Xlide.Vbe.Shim.Engine;
 
 namespace Xlide.Vbe.Shim.AddIn;
 
@@ -49,12 +49,11 @@ internal sealed partial class AddInSession
     /// already carries that exclusion, so spelling it out was a second clause that added nothing
     /// and invited the same misreading twice.
     /// </summary>
-    private const string ChangeLogCovers =
-        "Records module code written through this editor, yours and an agent's alike. Not "
+    private const string ChangeLogCovers = "Records module code written through this editor, yours and an agent's alike. Not "
         + "recorded: references, project properties, or form designs.";
 
     /// <summary>One log per project, opened when a project is first written to.</summary>
-    private readonly Dictionary<string, ChangeLog> _changeLogs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ChangeLog> _changeLogs = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// Who the write in flight belongs to, or null for the developer at the keyboard.
@@ -71,10 +70,12 @@ internal sealed partial class AddInSession
     {
         var was = _writingAs;
         _writingAs = string.IsNullOrWhiteSpace(by) ? ChangeLog.Unattributed : by.Trim();
+
         try
         {
             return body();
         }
+
         finally
         {
             _writingAs = was;
@@ -107,6 +108,7 @@ internal sealed partial class AddInSession
             using var active = _editor.GetObject("ActiveVBProject");
             return active is null ? null : ProjectReader.Identity(active).Id;
         }
+
         catch (Exception)
         {
             return null;
@@ -139,8 +141,14 @@ internal sealed partial class AddInSession
     /// none of this method's business.
     /// </summary>
     private void RecordChange(
-        string module, string? projectId, ChangeKind kind, string? before, string? after,
-        string? from = null, string? componentKind = null)
+        string module,
+        string? projectId,
+        ChangeKind kind,
+        string? before,
+        string? after,
+        string? from = null,
+        string? componentKind = null
+    )
     {
         try
         {
@@ -152,8 +160,15 @@ internal sealed partial class AddInSession
             }
 
             ChangeLogFor(ChangeLogProject(projectId))?.Record(
-                module, kind, before, after, _writingAs ?? "developer", DateTimeOffset.UtcNow, from,
-                componentKind);
+                module,
+                kind,
+                before,
+                after,
+                _writingAs ?? "developer",
+                DateTimeOffset.UtcNow,
+                from,
+                componentKind
+            );
 
             // A TAP ON THE SHOULDER, CARRYING NO COUNTS. The pane reads the log when it is opened
             // and when the developer asks again, never on the write path, because every count in
@@ -168,6 +183,7 @@ internal sealed partial class AddInSession
             // thoughts, not the rate they press keys.
             _editorSurface?.ShowChangesStamp(++_changeStamp);
         }
+
         catch (Exception ex)
         {
             Log.Warn($"changes: {module} was not recorded, {ex.Message}");
@@ -190,11 +206,13 @@ internal sealed partial class AddInSession
         try
         {
             var now = DateTimeOffset.UtcNow;
+
             foreach (var log in _changeLogs.Values)
             {
                 log.Close(label, now);
             }
         }
+
         catch (Exception ex)
         {
             Log.Warn($"changes: a round would not close, {ex.Message}");
@@ -207,16 +225,19 @@ internal sealed partial class AddInSession
     private void OnChangesRequested(int requestId, IReadOnlyDictionary<string, string> arguments)
     {
         string answer;
+
         try
         {
             answer = ExecuteChangesAction(arguments, fromApi: false);
         }
+
         catch (Exception ex)
         {
             Log.Error("changes: the pane's question could not be answered", ex);
             answer = System.Text.Json.JsonSerializer.Serialize(
                 new ChangeLogReply(ex.Message.Trim(), string.Empty, 0, ChangeLogCovers, []),
-                ChangeJsonContext.Default.ChangeLogReply);
+                ChangeJsonContext.Default.ChangeLogReply
+            );
         }
 
         _editorSurface?.ShowChangesResult(requestId, answer);
@@ -227,11 +248,13 @@ internal sealed partial class AddInSession
         arguments.TryGetValue("action", out var action);
         arguments.TryGetValue("project", out var project);
         string? wanted;
+
         if (fromApi)
         {
             if (!string.IsNullOrEmpty(project))
             {
                 var resolved = ResolveNamedProject(project, out var projectUnknown);
+
                 if (projectUnknown is not null)
                 {
                     return HostError(projectUnknown);
@@ -242,6 +265,7 @@ internal sealed partial class AddInSession
 
             wanted = project;
         }
+
         else
         {
             wanted = project is { Length: > 0 } ? project : _shownProject;
@@ -254,6 +278,7 @@ internal sealed partial class AddInSession
         arguments.TryGetValue("since", out var since);
         arguments.TryGetValue("limit", out var limitRaw);
         string? by = null;
+
         if (fromApi)
         {
             arguments.TryGetValue("by", out by);
@@ -280,19 +305,20 @@ internal sealed partial class AddInSession
                 return Accepted(wanted, limit);
 
             case "restore" when fromApi && string.IsNullOrEmpty(round):
-                return HostError("Restore needs round=N, the boundary to restore to; "
-                    + "0 means before everything the log saw.");
+                return HostError(
+                    "Restore needs round=N, the boundary to restore to; " + "0 means before everything the log saw."
+                );
 
             case "restore":
                 return ChangeRestoreReply(wanted, at, module, by);
 
             case "reject":
-            {
-                var log = ChangeLogFor(ChangeLogProject(wanted));
-                return fromApi && log is null
-                    ? HostError("No project is open.")
-                    : ChangeRestoreReply(wanted, log?.AcceptedAt ?? 0, module, by, acceptAfter: true);
-            }
+                {
+                    var log = ChangeLogFor(ChangeLogProject(wanted));
+                    return fromApi && log is null
+                        ? HostError("No project is open.")
+                        : ChangeRestoreReply(wanted, log?.AcceptedAt ?? 0, module, by, acceptAfter: true);
+                }
 
             default:
                 return ChangesReply("listed", wanted, limit);
@@ -309,7 +335,9 @@ internal sealed partial class AddInSession
         _editorSurface?.ShowChangesStamp(++_changeStamp);
         return ChangesReply(
             label is { Length: > 0 } named ? $"the round is closed: {named}" : "the round is closed",
-            projectId, limit);
+            projectId,
+            limit
+        );
     }
 
     private string Accepted(string? projectId, int limit = 200)
@@ -324,34 +352,47 @@ internal sealed partial class AddInSession
     {
         var wanted = ChangeLogProject(projectId);
         var log = ChangeLogFor(wanted);
+
         if (log is null)
         {
             return System.Text.Json.JsonSerializer.Serialize(
-                new ChangeLogReply(
-                    "No project is open.", string.Empty, 0, ChangeLogCovers, []),
-                ChangeJsonContext.Default.ChangeLogReply);
+                new ChangeLogReply("No project is open.", string.Empty, 0, ChangeLogCovers, []),
+                ChangeJsonContext.Default.ChangeLogReply
+            );
         }
 
-        var rounds = log.Rounds(limit <= 0 ? 200 : limit)
-            .Select(round => new ChangeRoundReply(
-                round.Number,
-                round.Started.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
-                round.Ended.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
-                round.Author,
-                round.Label,
-                round.Open,
-                round.Number == log.AcceptedAt,
-                [.. round.Entries
-                    .OrderBy(entry => entry.Module, StringComparer.OrdinalIgnoreCase)
-                    .Select(entry => EntryReply(log, entry))]))
+        var rounds = log
+            .Rounds(limit <= 0 ? 200 : limit)
+            .Select(
+                round => new ChangeRoundReply(
+                    round.Number,
+                    round.Started.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+                    round.Ended.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+                    round.Author,
+                    round.Label,
+                    round.Open,
+                    round.Number == log.AcceptedAt,
+                    [
+                        .. round.Entries
+                            .OrderBy(entry => entry.Module, StringComparer.OrdinalIgnoreCase)
+                            .Select(entry => EntryReply(log, entry))
+                    ]
+                )
+            )
             .ToArray();
 
         return System.Text.Json.JsonSerializer.Serialize(
             new ChangeLogReply(
-                detail, DisplayFromProjectId(wanted) ?? wanted ?? string.Empty,
-                log.AcceptedAt, ChangeLogCovers, rounds, log.RoundCount,
-                SinceAccept(log, wanted)),
-            ChangeJsonContext.Default.ChangeLogReply);
+                detail,
+                DisplayFromProjectId(wanted) ?? wanted ?? string.Empty,
+                log.AcceptedAt,
+                ChangeLogCovers,
+                rounds,
+                log.RoundCount,
+                SinceAccept(log, wanted)
+            ),
+            ChangeJsonContext.Default.ChangeLogReply
+        );
     }
 
     /// <summary>
@@ -373,20 +414,24 @@ internal sealed partial class AddInSession
         try
         {
             var entries = new List<ChangeSinceEntry>();
+
             foreach (var target in log.RestoreTargets(log.AcceptedAt, includeOpen: true))
             {
                 string? before;
+
                 if (target.TextKey is not null)
                 {
                     // Aged out means the count would be a guess; the module is listed as changed
                     // with no line arithmetic rather than with digits made up.
                     before = log.TextOf(target.TextKey);
+
                     if (before is null)
                     {
                         entries.Add(new ChangeSinceEntry(target.NameNow, 0, 0));
                         continue;
                     }
                 }
+
                 else if (target.ExistedAtBoundary)
                 {
                     // Pure rename: the text never changed after the accept mark, only the name did.
@@ -394,8 +439,10 @@ internal sealed partial class AddInSession
                     {
                         entries.Add(new ChangeSinceEntry(target.NameNow, 0, 0));
                     }
+
                     continue;
                 }
+
                 else
                 {
                     // Did not exist at the boundary.
@@ -403,9 +450,8 @@ internal sealed partial class AddInSession
                 }
 
                 using var component = FindComponent(target.NameNow, projectId, out _);
-                var after = component is null
-                    ? string.Empty
-                    : ProjectReader.ReadSource(component) ?? string.Empty;
+                var after = component is null ? string.Empty : ProjectReader.ReadSource(component) ?? string.Empty;
+
                 if (string.Equals(before, after, StringComparison.Ordinal))
                 {
                     continue;
@@ -413,11 +459,24 @@ internal sealed partial class AddInSession
 
                 var added = 0;
                 var removed = 0;
+
                 foreach (var line in ModuleSync.Diff(before, after))
                 {
-                    if (line.Kind == DiffKind.Added) { added++; }
-                    else if (line.Kind == DiffKind.Removed) { removed++; }
-                    else if (line.Kind == DiffKind.Changed) { added++; removed++; }
+                    if (line.Kind == DiffKind.Added)
+                    {
+                        added++;
+                    }
+
+                    else if (line.Kind == DiffKind.Removed)
+                    {
+                        removed++;
+                    }
+
+                    else if (line.Kind == DiffKind.Changed)
+                    {
+                        added++;
+                        removed++;
+                    }
                 }
 
                 entries.Add(new ChangeSinceEntry(target.NameNow, added, removed));
@@ -428,14 +487,17 @@ internal sealed partial class AddInSession
                 return null;
             }
 
-            entries.Sort((left, right) =>
-                string.Compare(left.Module, right.Module, StringComparison.OrdinalIgnoreCase));
+            entries.Sort(
+                (left, right) => string.Compare(left.Module, right.Module, StringComparison.OrdinalIgnoreCase)
+            );
             return new ChangeSinceReply(
                 entries.Count,
                 entries.Sum(one => one.Added),
                 entries.Sum(one => one.Removed),
-                [.. entries]);
+                [.. entries]
+            );
         }
+
         catch (Exception ex)
         {
             Log.Warn($"changes: the since-accept summary could not be built, {ex.Message}");
@@ -451,24 +513,31 @@ internal sealed partial class AddInSession
     {
         var wanted = ChangeLogProject(projectId);
         var log = ChangeLogFor(wanted);
+
         if (log is null || module is not { Length: > 0 })
         {
             return System.Text.Json.JsonSerializer.Serialize(
                 new Changes.ChangeDiffReply(
                     log is null ? "No project is open." : "diff since=accept needs module=",
-                    0, module ?? string.Empty, false, []),
-                ChangeJsonContext.Default.ChangeDiffReply);
+                    0,
+                    module ?? string.Empty,
+                    false,
+                    []
+                ),
+                ChangeJsonContext.Default.ChangeDiffReply
+            );
         }
 
         var sinceTargets = log.RestoreTargets(log.AcceptedAt, includeOpen: true);
-        var target = sinceTargets.FirstOrDefault(one =>
-            string.Equals(one.NameNow, module, StringComparison.OrdinalIgnoreCase))
-            ?? sinceTargets.FirstOrDefault(one =>
-                string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase));
+        var target = sinceTargets.FirstOrDefault(
+            one => string.Equals(one.NameNow, module, StringComparison.OrdinalIgnoreCase)
+        )
+            ?? sinceTargets.FirstOrDefault(
+                one => string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
+            );
 
-        var before = target is null
-            ? null
-            : target.TextKey is null ? string.Empty : log.TextOf(target.TextKey);
+        var before = target is null ? null : target.TextKey is null ? string.Empty : log.TextOf(target.TextKey);
+
         if (target is null || before is null)
         {
             return System.Text.Json.JsonSerializer.Serialize(
@@ -476,14 +545,17 @@ internal sealed partial class AddInSession
                     target is null
                         ? $"nothing about {module} has changed since the accept mark"
                         : "the text at the mark is no longer held",
-                    log.AcceptedAt, module, false, []),
-                ChangeJsonContext.Default.ChangeDiffReply);
+                    log.AcceptedAt,
+                    module,
+                    false,
+                    []
+                ),
+                ChangeJsonContext.Default.ChangeDiffReply
+            );
         }
 
         using var component = FindComponent(target.NameNow, wanted, out _);
-        var after = component is null
-            ? string.Empty
-            : ProjectReader.ReadSource(component) ?? string.Empty;
+        var after = component is null ? string.Empty : ProjectReader.ReadSource(component) ?? string.Empty;
 
         // Pure rename: existed at the boundary with no text edits, so before == after.
         if (target.ExistedAtBoundary && target.TextKey is null)
@@ -491,15 +563,25 @@ internal sealed partial class AddInSession
             before = after;
         }
 
-        var rows = ModuleSync.Diff(before, after)
-            .Select(line => new Sync.SyncDiffRow(
-                line.LeftNumber, line.RightNumber, line.Left, line.Right,
-                line.Kind.ToString().ToLowerInvariant()))
+        var rows = ModuleSync
+            .Diff(before, after)
+            .Select(
+                line => new Sync.SyncDiffRow(
+                    line.LeftNumber,
+                    line.RightNumber,
+                    line.Left,
+                    line.Right,
+                    line.Kind
+                        .ToString()
+                        .ToLowerInvariant()
+                )
+            )
             .ToArray();
 
         return System.Text.Json.JsonSerializer.Serialize(
             new Changes.ChangeDiffReply("held", log.AcceptedAt, target.NameNow, true, rows),
-            ChangeJsonContext.Default.ChangeDiffReply);
+            ChangeJsonContext.Default.ChangeDiffReply
+        );
     }
 
     /// <summary>
@@ -518,19 +600,39 @@ internal sealed partial class AddInSession
 
         var added = 0;
         var removed = 0;
+
         if (held)
         {
             foreach (var line in ModuleSync.Diff(before ?? string.Empty, after ?? string.Empty))
             {
-                if (line.Kind == DiffKind.Added) { added++; }
-                else if (line.Kind == DiffKind.Removed) { removed++; }
-                else if (line.Kind == DiffKind.Changed) { added++; removed++; }
+                if (line.Kind == DiffKind.Added)
+                {
+                    added++;
+                }
+
+                else if (line.Kind == DiffKind.Removed)
+                {
+                    removed++;
+                }
+
+                else if (line.Kind == DiffKind.Changed)
+                {
+                    added++;
+                    removed++;
+                }
             }
         }
 
         return new ChangeEntryReply(
-            entry.Module, entry.Kind.ToString().ToLowerInvariant(),
-            added, removed, entry.From, held);
+            entry.Module,
+            entry.Kind
+                .ToString()
+                .ToLowerInvariant(),
+            added,
+            removed,
+            entry.From,
+            held
+        );
     }
 
     /// <summary>
@@ -542,17 +644,25 @@ internal sealed partial class AddInSession
     {
         var wanted = ChangeLogProject(projectId);
         var log = ChangeLogFor(wanted);
-        var found = log?.Rounds(int.MaxValue).FirstOrDefault(one => one.Number == round);
+        var found = log
+            ?.Rounds(int.MaxValue)
+            .FirstOrDefault(one => one.Number == round);
         var entry = found?.Entries.FirstOrDefault(
-            one => string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase));
+            one => string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
+        );
 
         if (log is null || entry is null)
         {
             return System.Text.Json.JsonSerializer.Serialize(
                 new Changes.ChangeDiffReply(
                     found is null ? $"the log holds no round {round}" : $"round {round} did not touch {module}",
-                    round, module ?? string.Empty, false, []),
-                ChangeJsonContext.Default.ChangeDiffReply);
+                    round,
+                    module ?? string.Empty,
+                    false,
+                    []
+                ),
+                ChangeJsonContext.Default.ChangeDiffReply
+            );
         }
 
         var before = log.TextOf(entry.Before);
@@ -560,17 +670,26 @@ internal sealed partial class AddInSession
         var held = (entry.Before is null || before is not null) && (entry.After is null || after is not null);
 
         var rows = held
-            ? ModuleSync.Diff(before ?? string.Empty, after ?? string.Empty)
-                .Select(line => new Sync.SyncDiffRow(
-                    line.LeftNumber, line.RightNumber, line.Left, line.Right,
-                    line.Kind.ToString().ToLowerInvariant()))
+            ? ModuleSync
+                .Diff(before ?? string.Empty, after ?? string.Empty)
+                .Select(
+                    line => new Sync.SyncDiffRow(
+                        line.LeftNumber,
+                        line.RightNumber,
+                        line.Left,
+                        line.Right,
+                        line.Kind
+                            .ToString()
+                            .ToLowerInvariant()
+                    )
+                )
                 .ToArray()
             : [];
 
         return System.Text.Json.JsonSerializer.Serialize(
-            new Changes.ChangeDiffReply(
-                held ? "held" : "the text is no longer held", round, entry.Module, held, rows),
-            ChangeJsonContext.Default.ChangeDiffReply);
+            new Changes.ChangeDiffReply(held ? "held" : "the text is no longer held", round, entry.Module, held, rows),
+            ChangeJsonContext.Default.ChangeDiffReply
+        );
     }
 
     /*
@@ -599,10 +718,16 @@ internal sealed partial class AddInSession
      * then all exist under their boundary names.
      */
     private string ChangeRestoreReply(
-        string? projectId, int boundary, string? onlyModule, string? by, bool acceptAfter = false)
+        string? projectId,
+        int boundary,
+        string? onlyModule,
+        string? by,
+        bool acceptAfter = false
+    )
     {
         var wanted = ChangeLogProject(projectId);
         var log = ChangeLogFor(wanted);
+
         if (log is null)
         {
             return RestoreRefused(boundary, "No project is open.");
@@ -612,10 +737,12 @@ internal sealed partial class AddInSession
         // answers one sentence rather than one per module.
         if (ProjectModeNow() != DesignMode)
         {
-            return RestoreRefused(boundary,
+            return RestoreRefused(
+                boundary,
                 "The project is stopped in the debugger. Restoring now would reset it and lose "
-                + "the run, so nothing was touched. Press Reset in the editor, or POST "
-                + "command?name=reset, and restore again.");
+                    + "the run, so nothing was touched. Press Reset in the editor, or POST "
+                    + "command?name=reset, and restore again."
+            );
         }
 
         // The running round closes first, so work still open counts as "after the boundary" and
@@ -624,22 +751,32 @@ internal sealed partial class AddInSession
 
         if (boundary < 0 || boundary > log.NewestClosedRound)
         {
-            return RestoreRefused(boundary,
-                $"The log holds no round {boundary}; it runs 1 to {log.NewestClosedRound}.");
+            return RestoreRefused(
+                boundary,
+                $"The log holds no round {boundary}; it runs 1 to {log.NewestClosedRound}."
+            );
         }
 
         var targets = log.RestoreTargets(boundary);
         var allTargetsCount = targets.Count;
+
         if (onlyModule is { Length: > 0 })
         {
-            targets = [.. targets.Where(one =>
-                string.Equals(one.Module, onlyModule, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(one.NameNow, onlyModule, StringComparison.OrdinalIgnoreCase))];
+            targets =
+            [
+                .. targets.Where(
+                    one => string.Equals(one.Module, onlyModule, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(one.NameNow, onlyModule, StringComparison.OrdinalIgnoreCase)
+                )
+            ];
+
             if (targets.Count == 0)
             {
-                return RestoreRefused(boundary,
+                return RestoreRefused(
+                    boundary,
                     $"Nothing about {onlyModule} has changed since round {boundary}, so there is "
-                    + "nothing to restore.");
+                        + "nothing to restore."
+                );
             }
         }
 
@@ -656,7 +793,8 @@ internal sealed partial class AddInSession
             onlyModule is { Length: > 0 }
                 ? $"restore {onlyModule} to round {boundary}"
                 : $"restore to round {boundary}",
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow
+        );
 
         // A CLEAN reject lands reviewed. The developer has just returned everything to the
         // accepted state - the reject round records the going-back, and leaving it above the
@@ -673,6 +811,7 @@ internal sealed partial class AddInSession
         // stale (the owner's screenshot after a reject that skipped two).
         var landedClean = outcomes.All(one => one.Did is not "skipped" and not "failed");
         var coveredAll = string.IsNullOrEmpty(onlyModule) || targets.Count == allTargetsCount;
+
         if (acceptAfter && landedClean && coveredAll)
         {
             log.Accept(DateTimeOffset.UtcNow);
@@ -680,7 +819,9 @@ internal sealed partial class AddInSession
 
         // A name that lived twice - added, removed, added again - is two identities in the plan,
         // and both can answer "already absent". True twice, worth reading once.
-        var told = outcomes.Distinct().ToList();
+        var told = outcomes
+            .Distinct()
+            .ToList();
 
         var restored = told.Count(one => one.Did is "written" or "added" or "removed" or "renamed");
         var skipped = told.Count(one => one.Did == "skipped");
@@ -702,25 +843,31 @@ internal sealed partial class AddInSession
         Log.Info($"changes: {summary}");
         _editorSurface?.ShowChangesStamp(++_changeStamp);
         return System.Text.Json.JsonSerializer.Serialize(
-            new ChangeRestoreReply(
-                summary, boundary, restored, skipped + failed, [.. told], log.NewestClosedRound),
-            ChangeJsonContext.Default.ChangeRestoreReply);
+            new ChangeRestoreReply(summary, boundary, restored, skipped + failed, [.. told], log.NewestClosedRound),
+            ChangeJsonContext.Default.ChangeRestoreReply
+        );
     }
 
     private static string RestoreRefused(int boundary, string why) =>
         System.Text.Json.JsonSerializer.Serialize(
             new ChangeRestoreReply(why, boundary, 0, 0, [], 0),
-            ChangeJsonContext.Default.ChangeRestoreReply);
+            ChangeJsonContext.Default.ChangeRestoreReply
+        );
 
     /// <summary>Applies one restore plan, module by module, recording each outcome.</summary>
     private void ApplyRestore(
-        ChangeLog log, IReadOnlyList<RestoreTarget> targets,
-        string? display, string? projectId, List<ChangeRestoreOutcome> outcomes)
+        ChangeLog log,
+        IReadOnlyList<RestoreTarget> targets,
+        string? display,
+        string? projectId,
+        List<ChangeRestoreOutcome> outcomes
+    )
     {
         // REMOVES FIRST: a module that did not exist at the boundary goes, freeing its name.
         foreach (var target in targets.Where(one => !one.ExistedAtBoundary))
         {
             using var standing = FindComponent(target.NameNow, projectId, out _);
+
             if (standing is null)
             {
                 outcomes.Add(new ChangeRestoreOutcome(target.NameNow, "unchanged", "Already absent."));
@@ -729,15 +876,22 @@ internal sealed partial class AddInSession
 
             if (_editorSurface?.HasUnwritten(target.NameNow, display) == true)
             {
-                outcomes.Add(new ChangeRestoreOutcome(target.NameNow, "skipped",
-                    "It holds edits you have not written yet. Save or discard them, then restore again."));
+                outcomes.Add(
+                    new ChangeRestoreOutcome(
+                        target.NameNow,
+                        "skipped",
+                        "It holds edits you have not written yet. Save or discard them, then restore again."
+                    )
+                );
                 continue;
             }
 
             var gone = RemoveComponent(target.NameNow, display);
-            outcomes.Add(gone is null
-                ? new ChangeRestoreOutcome(target.NameNow, "removed", null)
-                : new ChangeRestoreOutcome(target.NameNow, "failed", gone));
+            outcomes.Add(
+                gone is null
+                    ? new ChangeRestoreOutcome(target.NameNow, "removed", null)
+                    : new ChangeRestoreOutcome(target.NameNow, "failed", gone)
+            );
         }
 
         // RENAMES BACK, in passes: a rename whose target name is still occupied waits for the
@@ -745,14 +899,18 @@ internal sealed partial class AddInSession
         // pass that gets nowhere breaks the tie through a temporary name - each temp guarantees
         // the next pass progresses, which bounds the loop.
         var renames = targets
-            .Where(one => one.ExistedAtBoundary
-                && !string.Equals(one.Module, one.NameNow, StringComparison.OrdinalIgnoreCase))
+            .Where(
+                one => one.ExistedAtBoundary
+                    && !string.Equals(one.Module, one.NameNow, StringComparison.OrdinalIgnoreCase)
+            )
             .Select(one => (From: one.NameNow, To: one.Module))
             .ToList();
         var tempCount = 0;
+
         while (renames.Count > 0)
         {
             var progressed = false;
+
             for (var at = renames.Count - 1; at >= 0; at--)
             {
                 var (from, to) = renames[at];
@@ -763,6 +921,7 @@ internal sealed partial class AddInSession
                 // X to rename back" over a restore that then succeeded (the owner's live test,
                 // 2026-08-30). The step stands down without a row; the add speaks for it.
                 using var source = FindComponent(from, projectId, out _);
+
                 if (source is null)
                 {
                     renames.RemoveAt(at);
@@ -771,15 +930,18 @@ internal sealed partial class AddInSession
                 }
 
                 using var taken = FindComponent(to, projectId, out _);
+
                 if (taken is not null)
                 {
                     continue;
                 }
 
                 var moved = RestoreRename(from, to, projectId);
-                outcomes.Add(moved is null
-                    ? new ChangeRestoreOutcome(to, "renamed", $"Was {from}.")
-                    : new ChangeRestoreOutcome(to, "failed", moved));
+                outcomes.Add(
+                    moved is null
+                        ? new ChangeRestoreOutcome(to, "renamed", $"Was {from}.")
+                        : new ChangeRestoreOutcome(to, "failed", moved)
+                );
                 renames.RemoveAt(at);
                 progressed = true;
             }
@@ -791,16 +953,19 @@ internal sealed partial class AddInSession
                 // has `other.From == "B"` for A -> B, but parking A never frees C and would loop
                 // forever. Walk each entry's chain to find a genuine cycle.
                 var byFrom = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
                 for (var idx = 0; idx < renames.Count; idx++)
                 {
                     byFrom.TryAdd(renames[idx].From, idx);
                 }
 
                 var cycleAt = -1;
+
                 for (var start = 0; start < renames.Count && cycleAt < 0; start++)
                 {
                     var visited = new HashSet<int>();
                     var cur = start;
+
                     while (visited.Add(cur))
                     {
                         if (!byFrom.TryGetValue(renames[cur].To, out var next))
@@ -808,6 +973,7 @@ internal sealed partial class AddInSession
                             cur = -1;
                             break;
                         }
+
                         cur = next;
                     }
 
@@ -821,10 +987,13 @@ internal sealed partial class AddInSession
                 {
                     foreach (var (blockedFrom, blockedTo) in renames)
                     {
-                        outcomes.Add(new ChangeRestoreOutcome(
-                            blockedTo,
-                            "failed",
-                            $"Cannot rename {blockedFrom} back to {blockedTo}: {blockedTo} is already in use."));
+                        outcomes.Add(
+                            new ChangeRestoreOutcome(
+                                blockedTo,
+                                "failed",
+                                $"Cannot rename {blockedFrom} back to {blockedTo}: {blockedTo} is already in use."
+                            )
+                        );
                     }
 
                     break;
@@ -833,6 +1002,7 @@ internal sealed partial class AddInSession
                 var (from, to) = renames[cycleAt];
                 var temp = $"XlideRestoreTmp{++tempCount}";
                 var moved = RestoreRename(from, temp, projectId);
+
                 if (moved is not null)
                 {
                     outcomes.Add(new ChangeRestoreOutcome(to, "failed", moved));
@@ -846,9 +1016,11 @@ internal sealed partial class AddInSession
 
         // RE-ADDS: a module removed since the boundary comes back, with its recorded kind.
         var reAddedModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var target in targets.Where(one => one.ExistedAtBoundary))
         {
             using var standing = FindComponent(target.Module, projectId, out _);
+
             if (standing is not null)
             {
                 continue;
@@ -859,8 +1031,13 @@ internal sealed partial class AddInSession
                 // The log records module CODE and says so in `covers`: a form's design is not in
                 // it, and a re-added form holding the right code over an empty canvas is a trap,
                 // not a restore.
-                outcomes.Add(new ChangeRestoreOutcome(target.Module, "skipped",
-                    "It is a form, and a form's design is not recorded; only its code would come back."));
+                outcomes.Add(
+                    new ChangeRestoreOutcome(
+                        target.Module,
+                        "skipped",
+                        "It is a form, and a form's design is not recorded; only its code would come back."
+                    )
+                );
                 continue;
             }
 
@@ -868,16 +1045,19 @@ internal sealed partial class AddInSession
             {
                 "class" => 2,
                 "module" or null => 1,
-                _ => 0,
+                _ => 0
             };
+
             if (addKind == 0)
             {
-                outcomes.Add(new ChangeRestoreOutcome(target.Module, "skipped",
-                    $"A {target.ComponentKind} cannot be re-added."));
+                outcomes.Add(
+                    new ChangeRestoreOutcome(target.Module, "skipped", $"A {target.ComponentKind} cannot be re-added.")
+                );
                 continue;
             }
 
             var added = AddComponentCore(addKind, target.Module, display, projectId, out _);
+
             if (added is not null)
             {
                 outcomes.Add(new ChangeRestoreOutcome(target.Module, "failed", added));
@@ -885,20 +1065,26 @@ internal sealed partial class AddInSession
             }
 
             var body = log.TextOf(target.TextKey);
+
             if (body is null)
             {
-                outcomes.Add(new ChangeRestoreOutcome(
-                    target.Module,
-                    target.TextKey is null ? "added" : "skipped",
-                    target.TextKey is null ? null : "Its text is no longer held, so it came back empty."));
+                outcomes.Add(
+                    new ChangeRestoreOutcome(
+                        target.Module,
+                        target.TextKey is null ? "added" : "skipped",
+                        target.TextKey is null ? null : "Its text is no longer held, so it came back empty."
+                    )
+                );
                 reAddedModules.Add(target.Module);
                 continue;
             }
 
             var filled = WriteModule(target.Module, body, projectId, hostRewrite: true);
-            outcomes.Add(filled is null
-                ? new ChangeRestoreOutcome(target.Module, "added", null)
-                : new ChangeRestoreOutcome(target.Module, "failed", filled));
+            outcomes.Add(
+                filled is null
+                    ? new ChangeRestoreOutcome(target.Module, "added", null)
+                    : new ChangeRestoreOutcome(target.Module, "failed", filled)
+            );
             reAddedModules.Add(target.Module);
         }
 
@@ -911,6 +1097,7 @@ internal sealed partial class AddInSession
             }
 
             using var standing = FindComponent(target.Module, projectId, out _);
+
             if (standing is null)
             {
                 // Re-added above, or its add failed - either way the outcome is already listed.
@@ -918,17 +1105,28 @@ internal sealed partial class AddInSession
             }
 
             var body = log.TextOf(target.TextKey);
+
             if (body is null)
             {
-                outcomes.Add(new ChangeRestoreOutcome(target.Module, "skipped",
-                    "The text is no longer held; the log has aged it out."));
+                outcomes.Add(
+                    new ChangeRestoreOutcome(
+                        target.Module,
+                        "skipped",
+                        "The text is no longer held; the log has aged it out."
+                    )
+                );
                 continue;
             }
 
             if (_editorSurface?.HasUnwritten(target.Module, display) == true)
             {
-                outcomes.Add(new ChangeRestoreOutcome(target.Module, "skipped",
-                    "It holds edits you have not written yet. Save or discard them, then restore again."));
+                outcomes.Add(
+                    new ChangeRestoreOutcome(
+                        target.Module,
+                        "skipped",
+                        "It holds edits you have not written yet. Save or discard them, then restore again."
+                    )
+                );
                 continue;
             }
 
@@ -939,15 +1137,18 @@ internal sealed partial class AddInSession
             // honest word AND skips the write machinery entirely for the module that needs none.
             if (string.Equals(ProjectReader.ReadSource(standing), body, StringComparison.Ordinal))
             {
-                outcomes.Add(new ChangeRestoreOutcome(target.Module, "unchanged",
-                    "Already holds its text from this boundary."));
+                outcomes.Add(
+                    new ChangeRestoreOutcome(target.Module, "unchanged", "Already holds its text from this boundary.")
+                );
                 continue;
             }
 
             var wrote = WriteModule(target.Module, body, projectId, hostRewrite: true);
-            outcomes.Add(wrote is null
-                ? new ChangeRestoreOutcome(target.Module, "written", null)
-                : new ChangeRestoreOutcome(target.Module, "failed", wrote));
+            outcomes.Add(
+                wrote is null
+                    ? new ChangeRestoreOutcome(target.Module, "written", null)
+                    : new ChangeRestoreOutcome(target.Module, "failed", wrote)
+            );
         }
     }
 
@@ -957,6 +1158,7 @@ internal sealed partial class AddInSession
         try
         {
             using var component = FindComponent(from, projectId, out _);
+
             if (component is null)
             {
                 return $"Nothing named {from} to rename back.";
@@ -968,6 +1170,7 @@ internal sealed partial class AddInSession
             ComponentsChanged();
             return null;
         }
+
         catch (Exception ex)
         {
             return $"{from} would not take the name {to} back: {ex.Message.Trim()}";
@@ -981,19 +1184,26 @@ internal sealed partial class AddInSession
         var log = ChangeLogFor(wanted);
         var side = string.Equals(which, "after", StringComparison.OrdinalIgnoreCase) ? "after" : "before";
 
-        var found = log?.Rounds(int.MaxValue).FirstOrDefault(one => one.Number == round);
+        var found = log
+            ?.Rounds(int.MaxValue)
+            .FirstOrDefault(one => one.Number == round);
         var entry = found?.Entries.FirstOrDefault(
-            one => string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase));
+            one => string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
+        );
 
         if (log is null || entry is null)
         {
             return System.Text.Json.JsonSerializer.Serialize(
                 new Changes.ChangeTextReply(
-                    found is null
-                        ? $"the log holds no round {round}"
-                        : $"round {round} did not touch {module}",
-                    round, module ?? string.Empty, side, false, null),
-                ChangeJsonContext.Default.ChangeTextReply);
+                    found is null ? $"the log holds no round {round}" : $"round {round} did not touch {module}",
+                    round,
+                    module ?? string.Empty,
+                    side,
+                    false,
+                    null
+                ),
+                ChangeJsonContext.Default.ChangeTextReply
+            );
         }
 
         var hash = side == "after" ? entry.After : entry.Before;
@@ -1004,7 +1214,13 @@ internal sealed partial class AddInSession
                 hash is null
                     ? $"{module} had no text {side} round {round}"
                     : text is null ? "the text is no longer held" : "held",
-                round, entry.Module, side, text is not null, text),
-            ChangeJsonContext.Default.ChangeTextReply);
+                round,
+                entry.Module,
+                side,
+                text is not null,
+                text
+            ),
+            ChangeJsonContext.Default.ChangeTextReply
+        );
     }
 }

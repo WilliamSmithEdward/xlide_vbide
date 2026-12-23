@@ -30,7 +30,8 @@ public partial class ProductVersionTests
 
         Assert.Equal(
             $"https://github.com/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}",
-            declared);
+            declared
+        );
     }
 
     [Theory]
@@ -55,10 +56,8 @@ public partial class ProductVersionTests
     [InlineData("1..3")]
     [InlineData("-1.2.3")]
     [InlineData("vv1.2.3")]
-    public void RefusesAnythingThatIsNotAThreePartVersion(string? text)
-    {
+    public void RefusesAnythingThatIsNotAThreePartVersion(string? text) =>
         Assert.False(ProductVersion.TryParse(text, out _));
-    }
 
     [Theory]
     [InlineData("0.20.21", "0.20.22", -1)]
@@ -66,10 +65,8 @@ public partial class ProductVersionTests
     [InlineData("v0.20.21", "0.20.21", 0)]
     [InlineData("0.9.9", "0.10.0", -1)]
     [InlineData("1.0.0", "0.99.99", 1)]
-    public void OrdersVersionsNumerically(string left, string right, int expectedSign)
-    {
+    public void OrdersVersionsNumerically(string left, string right, int expectedSign) =>
         Assert.Equal(expectedSign, Math.Sign(ProductVersion.Compare(left, right)));
-    }
 
     [Fact]
     public void TextThatIsNotAVersionIsOlderThanAnyVersion()
@@ -82,9 +79,11 @@ public partial class ProductVersionTests
     private static string FindUpward(string fileName)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
+
         while (directory is not null)
         {
             var candidate = Path.Combine(directory.FullName, fileName);
+
             if (File.Exists(candidate))
             {
                 return candidate;

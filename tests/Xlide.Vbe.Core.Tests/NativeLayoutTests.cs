@@ -124,10 +124,7 @@ public class NativeLayoutTests
     [InlineData("not json")]
     [InlineData("[1, 2]")]
     [InlineData("{ \"windows\": \"six\" }")]
-    public void AnUnreadableRecordIsNoRecord(string? json)
-    {
-        Assert.Null(NativeLayout.Parse(json));
-    }
+    public void AnUnreadableRecordIsNoRecord(string? json) => Assert.Null(NativeLayout.Parse(json));
 
     [Fact]
     public void ARecordWithMissingListsReadsThemEmpty()

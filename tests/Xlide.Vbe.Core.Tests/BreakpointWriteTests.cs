@@ -16,19 +16,19 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public class BreakpointWriteTests
 {
-    private static readonly string[] Written =
-    [
+    private static readonly string[] Written = [
         /* 1 */ "Option Explicit",
         /* 2 */ "",
         /* 3 */ "Public Sub Walk()",
         /* 4 */ "    Debug.Print 1",
         /* 5 */ "    Debug.Print 2",
         /* 6 */ "    Debug.Print 3",
-        /* 7 */ "End Sub",
-    ];
+        /* 7 */ "End Sub"];
 
     private static Breakpoints.WrittenWindow[] One(int at, int removing, int inserting, bool inPlace) =>
-        [new(at, removing, inserting, inPlace)];
+    [
+        new(at, removing, inserting, inPlace)
+    ];
 
     [Fact]
     public void ALineBelowAGrownWindowMovesDown()
@@ -45,10 +45,8 @@ public class BreakpointWriteTests
     }
 
     [Fact]
-    public void ALineAboveAWindowStaysPut()
-    {
+    public void ALineAboveAWindowStaysPut() =>
         Assert.Equal([4], Breakpoints.AfterWrite([4], One(5, 1, 3, false), Written));
-    }
 
     [Fact]
     public void ALineReplacedInPlaceKeepsItsBreakpoint()
@@ -85,28 +83,25 @@ public class BreakpointWriteTests
     }
 
     [Fact]
-    public void BreakpointsOutsideAWindowAreUnmoved()
-    {
+    public void BreakpointsOutsideAWindowAreUnmoved() =>
         Assert.Equal([3, 6], Breakpoints.AfterWrite([3, 6], One(4, 1, 1, false), Written));
-    }
 
     [Fact]
     public void SeveralWindowsAccumulateTheirShifts()
     {
         // +1 line at 2, then -1 line at 5 (the old 5): a breakpoint on 4 moves to 5, one on 6 stays 6.
-        Breakpoints.WrittenWindow[] windows = [new(2, 0, 1, false), new(5, 1, 0, false)];
+        Breakpoints.WrittenWindow[] windows =
+        [
+            new(2, 0, 1, false),
+            new(5, 1, 0, false)
+        ];
         Assert.Equal([5, 6], Breakpoints.AfterWrite([4, 6], windows, Written));
     }
 
     [Fact]
-    public void AModuleReplacedWholeKeepsNothing()
-    {
+    public void AModuleReplacedWholeKeepsNothing() =>
         Assert.Empty(Breakpoints.AfterWrite([3, 4, 5], One(1, 7, 7, false), Written));
-    }
 
     [Fact]
-    public void NoWindowsChangeNothing()
-    {
-        Assert.Equal([4, 5], Breakpoints.AfterWrite([4, 5], [], Written));
-    }
+    public void NoWindowsChangeNothing() => Assert.Equal([4, 5], Breakpoints.AfterWrite([4, 5], [], Written));
 }

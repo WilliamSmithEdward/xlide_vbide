@@ -21,7 +21,6 @@ public sealed class ScmRowsTests
         Attribute VB_PredeclaredId = False
         Attribute VB_Exposed = False
         """;
-
     private const string FormHeader = """
         VERSION 5.00
         Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} EntryForm
@@ -35,18 +34,17 @@ public sealed class ScmRowsTests
         Attribute VB_PredeclaredId = True
         Attribute VB_Exposed = False
         """;
-
     private const string LedgerCode =
         "Option Explicit\r\n\r\nPublic Sub Post()\r\n    Debug.Print \"Ledger\"\r\nEnd Sub";
 
     /// <summary>What the export writes for Ledger: header, body, CRLF, a final newline.</summary>
-    private const string LedgerFile =
-        "Attribute VB_Name = \"Ledger\"\r\nOption Explicit\r\n\r\nPublic Sub Post()\r\n"
+    private const string LedgerFile = "Attribute VB_Name = \"Ledger\"\r\nOption Explicit\r\n\r\nPublic Sub Post()\r\n"
         + "    Debug.Print \"Ledger\"\r\nEnd Sub\r\n";
 
     private static Dictionary<string, string> Files(params (string Name, string Text)[] files)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach (var (name, text) in files)
         {
             result[name] = text;
@@ -61,7 +59,8 @@ public sealed class ScmRowsTests
         var rows = ScmRows.Compute(
             [new ScmLiveModule("Ledger", "standard", LedgerCode)],
             Files(("Ledger.bas", LedgerFile)),
-            []);
+            []
+        );
 
         Assert.Empty(rows);
     }
@@ -77,7 +76,8 @@ public sealed class ScmRowsTests
         var rows = ScmRows.Compute(
             [new ScmLiveModule("Ledger", "standard", LedgerCode)],
             Files(("Ledger.bas", file)),
-            []);
+            []
+        );
 
         Assert.Empty(rows);
     }
@@ -87,15 +87,21 @@ public sealed class ScmRowsTests
     {
         var code = "Option Explicit\r\n\r\nPublic Balance As Currency";
 
-        Assert.Empty(ScmRows.Compute(
-            [new ScmLiveModule("Account", "class", code)],
-            Files(("Account.cls", $"{ClassHeader}\r\n{code}\r\n")),
-            []));
+        Assert.Empty(
+            ScmRows.Compute(
+                [new ScmLiveModule("Account", "class", code)],
+                Files(("Account.cls", $"{ClassHeader}\r\n{code}\r\n")),
+                []
+            )
+        );
 
-        var modified = Assert.Single(ScmRows.Compute(
-            [new ScmLiveModule("Account", "class", code.Replace("Currency", "Double", StringComparison.Ordinal))],
-            Files(("Account.cls", $"{ClassHeader}\r\n{code}\r\n")),
-            []));
+        var modified = Assert.Single(
+            ScmRows.Compute(
+                [new ScmLiveModule("Account", "class", code.Replace("Currency", "Double", StringComparison.Ordinal))],
+                Files(("Account.cls", $"{ClassHeader}\r\n{code}\r\n")),
+                []
+            )
+        );
         Assert.Equal(new ScmRow("Account", "class", "Account.cls", "modified", null), modified);
     }
 
@@ -104,13 +110,17 @@ public sealed class ScmRowsTests
     {
         var code = "Option Explicit\r\n\r\nPrivate Sub OK_Click()\r\n    Me.Hide\r\nEnd Sub";
 
-        Assert.Empty(ScmRows.Compute(
-            [new ScmLiveModule("EntryForm", "userform", code)],
-            Files(
-                ("EntryForm.frm", $"{FormHeader}\r\n{code}\r\n"),
-                ("EntryForm.frx", "\0\0binary"),
-                ("EntryForm.form", "<form/>")),
-            []));
+        Assert.Empty(
+            ScmRows.Compute(
+                [new ScmLiveModule("EntryForm", "userform", code)],
+                Files(
+                    ("EntryForm.frm", $"{FormHeader}\r\n{code}\r\n"),
+                    ("EntryForm.frx", "\0\0binary"),
+                    ("EntryForm.form", "<form/>")
+                ),
+                []
+            )
+        );
     }
 
     [Fact]
@@ -119,15 +129,17 @@ public sealed class ScmRowsTests
         var rows = ScmRows.Compute(
             [new ScmLiveModule("Reports", "standard", "Option Explicit")],
             Files(("Account.cls", $"{ClassHeader}\r\nOption Explicit\r\n"), ("Ledger.bas", LedgerFile)),
-            []);
+            []
+        );
 
         Assert.Equal(
             [
                 new ScmRow("Account", "class", "Account.cls", "deleted", null),
                 new ScmRow("Ledger", "standard", "Ledger.bas", "deleted", null),
-                new ScmRow("Reports", "standard", "Reports.bas", "added", null),
+                new ScmRow("Reports", "standard", "Reports.bas", "added", null)
             ],
-            rows);
+            rows
+        );
     }
 
     [Fact]
@@ -136,7 +148,8 @@ public sealed class ScmRowsTests
         var rows = ScmRows.Compute(
             [new ScmLiveModule("Books", "standard", LedgerCode)],
             Files(("Ledger.bas", LedgerFile)),
-            [("Ledger", "Books")]);
+            [("Ledger", "Books")]
+        );
 
         Assert.Equal([new ScmRow("Books", "standard", "Books.bas", "renamed", "Ledger")], rows);
     }
@@ -148,12 +161,14 @@ public sealed class ScmRowsTests
         var rows = ScmRows.Compute(
             [
                 new ScmLiveModule("Books", "standard", LedgerCode),
-                new ScmLiveModule("Ledger", "standard", LedgerCode),
+                new ScmLiveModule("Ledger", "standard", LedgerCode)
             ],
             Files(
                 ("Ledger.bas", LedgerFile),
-                ("Books.bas", LedgerFile.Replace("Ledger", "Books", StringComparison.Ordinal))),
-            [("Ledger", "Books")]);
+                ("Books.bas", LedgerFile.Replace("Ledger", "Books", StringComparison.Ordinal))
+            ),
+            [("Ledger", "Books")]
+        );
 
         Assert.Equal(["Books modified"], rows.Select(row => $"{row.Module} {row.Status}"));
     }
@@ -165,10 +180,11 @@ public sealed class ScmRowsTests
             [
                 new ScmLiveModule("zeta", "standard", "a"),
                 new ScmLiveModule("Alpha", "standard", "a"),
-                new ScmLiveModule("beta", "class", "a"),
+                new ScmLiveModule("beta", "class", "a")
             ],
             Files(("src/Alpha.bas", "Attribute VB_Name = \"Alpha\"\r\nb\r\n")),
-            []);
+            []
+        );
 
         Assert.Equal(["Alpha", "beta", "zeta"], rows.Select(row => row.Module));
         Assert.Equal(["modified", "added", "added"], rows.Select(row => row.Status));
@@ -181,31 +197,41 @@ public sealed class ScmRowsTests
             [
                 new ScmLiveModule("Ledger", "standard", LedgerCode),
                 new ScmLiveModule("Reports", "standard", "Option Explicit"),
-                new ScmLiveModule("Account", "class", "Option Explicit"),
+                new ScmLiveModule("Account", "class", "Option Explicit")
             ],
             Files(
-                ("Ledger.bas", LedgerFile.Replace(
-                    "Debug.Print \"Ledger\"", "Debug.Print \"Ledger posts\"", StringComparison.Ordinal)),
+                (
+                    "Ledger.bas",
+                    LedgerFile.Replace(
+                        "Debug.Print \"Ledger\"",
+                        "Debug.Print \"Ledger posts\"",
+                        StringComparison.Ordinal
+                    )
+                ),
                 ("Account.cls", $"{ClassHeader}\r\nOption Explicit\r\n"),
                 ("Stray.cls", $"{ClassHeader}\r\nOption Explicit\r\n"),
-                ("Notes.txt", "not a module")));
+                ("Notes.txt", "not a module")
+            )
+        );
 
         Assert.Equal(
             [
                 new ScmRow("Ledger", "standard", "Ledger.bas", "folderNewer", null),
                 new ScmRow("Reports", "standard", "Reports.bas", "missingInFolder", null),
-                new ScmRow("Stray", "class", "Stray.cls", "missingInProject", null),
+                new ScmRow("Stray", "class", "Stray.cls", "missingInProject", null)
             ],
-            rows);
+            rows
+        );
     }
 
     [Fact]
-    public void AFolderThatMatchesTheProjectHasNoOutsideRows()
-    {
-        Assert.Empty(ScmRows.Outside(
-            [new ScmLiveModule("Ledger", "standard", LedgerCode)],
-            Files(("Ledger.bas", LedgerFile), (".xlide-sync.lock", "xlide, process 1"))));
-    }
+    public void AFolderThatMatchesTheProjectHasNoOutsideRows() =>
+        Assert.Empty(
+            ScmRows.Outside(
+                [new ScmLiveModule("Ledger", "standard", LedgerCode)],
+                Files(("Ledger.bas", LedgerFile), (".xlide-sync.lock", "xlide, process 1"))
+            )
+        );
 
     /// <summary>The companion editor writes a form as .cls (xlide_vscode#21); this side writes .frm.</summary>
     private const string FormAsClass = """
@@ -229,7 +255,10 @@ public sealed class ScmRowsTests
         // the name this side writes alone, that was the form "added" as EntryForm.frm beside its
         // own file "deleted" - two rows over a form nothing had touched.
         var live = new ScmLiveModule(
-            "EntryForm", "userform", "Option Explicit\r\nPrivate Sub OkButton_Click()\r\nEnd Sub");
+            "EntryForm",
+            "userform",
+            "Option Explicit\r\nPrivate Sub OkButton_Click()\r\nEnd Sub"
+        );
 
         Assert.Empty(ScmRows.Compute([live], Files(("EntryForm.cls", FormAsClass)), []));
         Assert.Empty(ScmRows.Outside([live], Files(("EntryForm.cls", FormAsClass))));
@@ -238,7 +267,8 @@ public sealed class ScmRowsTests
         var edited = live with { Code = live.Code + "\r\n' typed since" };
         Assert.Equal(
             [new ScmRow("EntryForm", "userform", "EntryForm.cls", "modified", null)],
-            ScmRows.Compute([edited], Files(("EntryForm.cls", FormAsClass)), []));
+            ScmRows.Compute([edited], Files(("EntryForm.cls", FormAsClass)), [])
+        );
     }
 
     [Fact]
@@ -250,8 +280,9 @@ public sealed class ScmRowsTests
         Assert.Equal(
             [
                 new ScmRow("EntryForm", "class", "EntryForm.cls", "deleted", null),
-                new ScmRow("EntryForm", "userform", "EntryForm.frm", "added", null),
+                new ScmRow("EntryForm", "userform", "EntryForm.frm", "added", null)
             ],
-            ScmRows.Compute([live], Files(("EntryForm.cls", $"{ClassHeader}\r\nOption Explicit\r\n")), []));
+            ScmRows.Compute([live], Files(("EntryForm.cls", $"{ClassHeader}\r\nOption Explicit\r\n")), [])
+        );
     }
 }

@@ -12,6 +12,7 @@ namespace Xlide.Vbe.Core.Vba;
 public sealed record MemberAttributes(string? Description, int? UserMemId, string? Hotkey)
 {
     public static readonly MemberAttributes None = new(null, null, null);
+
     public bool IsEmpty => Description is null && UserMemId is null && Hotkey is null;
 }
 
@@ -31,7 +32,8 @@ public sealed record AttributeSet(
     bool? PredeclaredId,
     bool? Exposed,
     IReadOnlyDictionary<string, MemberAttributes> Members,
-    IReadOnlyDictionary<string, string> VariableDescriptions)
+    IReadOnlyDictionary<string, string> VariableDescriptions
+)
 {
     public MemberAttributes Member(string name) =>
         Members.TryGetValue(name, out var found) ? found : MemberAttributes.None;
@@ -50,11 +52,13 @@ public sealed record AttributeSet(
 /// </summary>
 public static class ModuleAttributes
 {
-    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
-
+    private const RegexOptions Options = RegexOptions.IgnoreCase
+        | RegexOptions.CultureInvariant
+        | RegexOptions.Compiled;
     private static readonly Regex AttributeLine = new(
         @"^\s*Attribute\s+(?:(?<owner>\p{L}[\p{L}\p{N}_]*)\.)?(?<name>VB_[A-Za-z_]+(?:\.VB_[A-Za-z_]+)?)\s*=\s*(?<value>.*?)\s*$",
-        Options);
+        Options
+    );
 
     /// <summary>The attributes an exported module's text carries.</summary>
     public static AttributeSet Read(string exported)
@@ -69,16 +73,19 @@ public static class ModuleAttributes
         var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         var start = 0;
+
         while (start <= exported.Length)
         {
             var lineStart = start;
             var end = exported.IndexOf('\n', start);
             int lineLength;
+
             if (end < 0)
             {
                 lineLength = exported.Length - start;
                 start = exported.Length + 1;
             }
+
             else
             {
                 lineLength = end - start;
@@ -90,14 +97,20 @@ public static class ModuleAttributes
                 lineLength--;
             }
 
-            var trimmed = exported.AsSpan(lineStart, lineLength).TrimStart();
-            if (!trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
-                && !trimmed.StartsWith("Attribute\t", StringComparison.OrdinalIgnoreCase))
+            var trimmed = exported
+                .AsSpan(lineStart, lineLength)
+                .TrimStart();
+
+            if (
+                !trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.StartsWith("Attribute\t", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 continue;
             }
 
             var match = AttributeLine.Match(exported.Substring(lineStart, lineLength));
+
             if (!match.Success)
             {
                 continue;
@@ -105,39 +118,59 @@ public static class ModuleAttributes
 
             var attribute = match.Groups["name"].Value;
             var value = match.Groups["value"].Value;
+
             if (!match.Groups["owner"].Success)
             {
                 switch (attribute.ToUpperInvariant())
                 {
-                    case "VB_NAME": name = StringValue(value); break;
-                    case "VB_DESCRIPTION": description = StringValue(value); break;
-                    case "VB_PREDECLAREDID": predeclared = BooleanValue(value); break;
-                    case "VB_EXPOSED": exposed = BooleanValue(value); break;
+                    case "VB_NAME":
+                        name = StringValue(value);
+                        break;
+
+                    case "VB_DESCRIPTION":
+                        description = StringValue(value);
+                        break;
+
+                    case "VB_PREDECLAREDID":
+                        predeclared = BooleanValue(value);
+                        break;
+
+                    case "VB_EXPOSED":
+                        exposed = BooleanValue(value);
+                        break;
                 }
+
                 continue;
             }
 
             var owner = match.Groups["owner"].Value;
+
             switch (attribute.ToUpperInvariant())
             {
                 case "VB_DESCRIPTION":
                     members[owner] = Member(owner) with { Description = StringValue(value) };
                     break;
+
                 case "VB_USERMEMID":
                 case "VB_VARUSERMEMID":
                     members[owner] = Member(owner) with
                     {
-                        UserMemId = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null,
+                        UserMemId = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+                            ? id
+                            : null
                     };
                     break;
+
                 case "VB_PROCDATA.VB_INVOKE_FUNC":
                     members[owner] = Member(owner) with { Hotkey = HotkeyOf(StringValue(value)) };
                     break;
+
                 case "VB_VARDESCRIPTION":
                     if (StringValue(value) is { } text)
                     {
                         variables[owner] = text;
                     }
+
                     break;
             }
         }
@@ -152,10 +185,12 @@ public static class ModuleAttributes
     public static string? StringValue(string literal)
     {
         var trimmed = literal.Trim();
+
         if (trimmed.Length < 2 || trimmed[0] != '"' || trimmed[^1] != '"')
         {
             return null;
         }
+
         return trimmed[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
     }
 
@@ -165,14 +200,13 @@ public static class ModuleAttributes
     internal static bool? BooleanValue(ReadOnlySpan<char> value)
     {
         var trimmed = value.Trim();
-        if (trimmed.Equals("True", StringComparison.OrdinalIgnoreCase)
-            || trimmed.SequenceEqual("-1"))
+
+        if (trimmed.Equals("True", StringComparison.OrdinalIgnoreCase) || trimmed.SequenceEqual("-1"))
         {
             return true;
         }
 
-        if (trimmed.Equals("False", StringComparison.OrdinalIgnoreCase)
-            || trimmed.SequenceEqual("0"))
+        if (trimmed.Equals("False", StringComparison.OrdinalIgnoreCase) || trimmed.SequenceEqual("0"))
         {
             return false;
         }
@@ -191,6 +225,7 @@ public static class ModuleAttributes
         {
             return null;
         }
+
         var cut = invokeFunc.IndexOf('\\');
         var letter = cut < 0 ? invokeFunc : invokeFunc[..cut];
         return letter.Length == 1 && char.IsAsciiLetter(letter[0]) ? letter : null;

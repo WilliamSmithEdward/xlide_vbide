@@ -20,7 +20,7 @@ namespace Xlide.Vbe.Shim.AddIn;
 internal sealed partial class AddInSession
 {
     /// <summary>Folder by project identity and module name, as last read. Null is "none", kept so a read is not repeated.</summary>
-    private readonly Dictionary<string, string?> _folders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> _folders = [with(StringComparer.OrdinalIgnoreCase)];
 
     private static string FolderKey(string projectId, string module) => $"{projectId}\0{module}";
 
@@ -32,12 +32,14 @@ internal sealed partial class AddInSession
     private void RememberFolders(string projectId, IReadOnlyList<EngineModule> modules)
     {
         var changed = false;
+
         lock (_folders)
         {
             foreach (var module in modules)
             {
                 var folder = FolderAnnotation.Of(module.Source);
                 var key = FolderKey(projectId, module.ModuleName);
+
                 if (!_folders.TryGetValue(key, out var was) || !string.Equals(was, folder, StringComparison.Ordinal))
                 {
                     _folders[key] = folder;
@@ -48,7 +50,9 @@ internal sealed partial class AddInSession
 
         if (changed)
         {
-            Log.Verbose($"folders: {System.IO.Path.GetFileName(projectId)} moved a module between folders, republishing the tree");
+            Log.Verbose(
+                $"folders: {System.IO.Path.GetFileName(projectId)} moved a module between folders, republishing the tree"
+            );
             _editorSurface?.RunOnHostThread(PublishProjects);
         }
     }
@@ -72,6 +76,7 @@ internal sealed partial class AddInSession
 
         var folder = FolderAnnotation.Of(source);
         var key = FolderKey(projectId, module);
+
         lock (_folders)
         {
             if (_folders.TryGetValue(key, out var was) && string.Equals(was, folder, StringComparison.Ordinal))
@@ -93,6 +98,7 @@ internal sealed partial class AddInSession
     private string? FolderOf(string projectId, DispatchObject component, string name)
     {
         var key = FolderKey(projectId, name);
+
         lock (_folders)
         {
             if (_folders.TryGetValue(key, out var known))
@@ -102,17 +108,20 @@ internal sealed partial class AddInSession
         }
 
         string? folder = null;
+
         try
         {
             // The declarations section only: an annotation below the first procedure does not
             // count, and a 65,000-line module's body is not worth reading to learn that.
             using var code = component.GetObject("CodeModule");
             var declarations = code?.GetInt32("CountOfDeclarationLines") ?? 0;
+
             if (declarations > 0)
             {
                 folder = FolderAnnotation.Of(code!.GetStringIndexed("Lines", 1, declarations));
             }
         }
+
         catch (Exception ex)
         {
             // A module that will not answer is a module in no folder, and the pass that follows
@@ -133,12 +142,14 @@ internal sealed partial class AddInSession
     private void ForgetFolders(IReadOnlyCollection<string> liveProjectIds)
     {
         var live = new HashSet<string>(liveProjectIds, StringComparer.OrdinalIgnoreCase);
+
         lock (_folders)
         {
             foreach (var key in _folders.Keys.ToList())
             {
                 var cut = key.IndexOf('\0', StringComparison.Ordinal);
                 var owner = cut < 0 ? key : key[..cut];
+
                 if (!live.Contains(owner))
                 {
                     _folders.Remove(key);
@@ -153,8 +164,12 @@ internal sealed partial class AddInSession
     /// </summary>
     private void PruneFolders(string projectId, IEnumerable<string> live)
     {
-        var keep = new HashSet<string>(live.Select(name => FolderKey(projectId, name)), StringComparer.OrdinalIgnoreCase);
+        var keep = new HashSet<string>(
+            live.Select(name => FolderKey(projectId, name)),
+            StringComparer.OrdinalIgnoreCase
+        );
         var prefix = FolderKey(projectId, string.Empty);
+
         lock (_folders)
         {
             foreach (var stale in _folders.Keys
@@ -175,6 +190,7 @@ internal sealed partial class AddInSession
     private string? ProcedureAtPageCaret()
     {
         var surface = _editorSurface;
+
         if (surface?.Module is not { Length: > 0 } shown)
         {
             return null;
@@ -190,6 +206,7 @@ internal sealed partial class AddInSession
             var found = module?.CallToString("ProcOfLine", surface.CaretLine, 0);
             return string.IsNullOrWhiteSpace(found) ? null : found;
         }
+
         catch (Exception)
         {
             return null;

@@ -36,7 +36,6 @@ internal sealed partial class AddInSession
 
     /// <summary>Fetch, pull and push talk to a network; a credential manager may open a browser.</summary>
     private static readonly TimeSpan GitRemoteDeadline = TimeSpan.FromSeconds(120);
-
     private const string HistoryFacePrefix = "history:";
 
     /// <summary>git.exe as last found, or null while it is absent.</summary>
@@ -72,16 +71,19 @@ internal sealed partial class AddInSession
 
             var now = Environment.TickCount64;
             var missedAt = Interlocked.Read(ref _gitMissedAtTicks);
+
             if (missedAt != long.MinValue && now - missedAt < 5000)
             {
                 return null;
             }
 
             var located = GitClient.Locate();
+
             if (located is not null)
             {
                 Volatile.Write(ref _gitClient, located);
             }
+
             else
             {
                 Interlocked.Exchange(ref _gitMissedAtTicks, Environment.TickCount64);
@@ -96,7 +98,7 @@ internal sealed partial class AddInSession
     /// time of the last commit made here, which is the boundary the suggested commit message
     /// reads the change log from. Keyed by project identity, pruned with the workbook.
     /// </summary>
-    private readonly Dictionary<string, ScmProjectState> _scm = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ScmProjectState> _scm = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>How often the folder or the repository moved on. Only ever compared by the pane.</summary>
     private int _scmStamp;
@@ -114,7 +116,6 @@ internal sealed partial class AddInSession
     private sealed class ScmProjectState : IDisposable
     {
         public ScmWatch? Watch { get; set; }
-
         public DateTimeOffset? LastCommitAt { get; set; }
 
         public void Dispose()
@@ -161,7 +162,8 @@ internal sealed partial class AddInSession
         string? LiveCode,
         bool LiveUnwritten,
         ScmCarry? Carry,
-        bool CommitPrepared = false);
+        bool CommitPrepared = false
+    );
 
     private enum ScmFollowUp
     {
@@ -173,7 +175,7 @@ internal sealed partial class AddInSession
         Import,
         Checkout,
         Restore,
-        Open,
+        Open
     }
 
     /// <summary>What the pool thread worked out, and what the host must still do with it.</summary>
@@ -188,7 +190,8 @@ internal sealed partial class AddInSession
         string? Text,
         string? Kind,
         string? Hash,
-        string Detail);
+        string Detail
+    );
 
     /// <summary>The apply's outcome: the answer, or another round through the same three steps.</summary>
     private sealed record ScmStep(string? Json, ScmGather? Next);
@@ -215,10 +218,13 @@ internal sealed partial class AddInSession
     /// </summary>
     private void OnScmRequested(int requestId, IReadOnlyDictionary<string, string> arguments, string body)
     {
-        if (arguments.TryGetValue("action", out var requestedAction)
-            && string.Equals(requestedAction, "browse", StringComparison.OrdinalIgnoreCase))
+        if (
+            arguments.TryGetValue("action", out var requestedAction)
+            && string.Equals(requestedAction, "browse", StringComparison.OrdinalIgnoreCase)
+        )
         {
             var surface = _editorSurface;
+
             if (surface is null)
             {
                 return;
@@ -238,10 +244,12 @@ internal sealed partial class AddInSession
     {
         ScmGather? gathered = null;
         string? refusal;
+
         try
         {
             gathered = GatherScm(arguments, body, null, out refusal);
         }
+
         catch (Exception ex)
         {
             Log.Error("scm: the pane's request could not be gathered", ex);
@@ -270,10 +278,12 @@ internal sealed partial class AddInSession
             var queued = surface?.RunOnHostThread(() =>
             {
                 ScmStep step;
+
                 try
                 {
                     step = ScmApply(work);
                 }
+
                 catch (Exception ex)
                 {
                     Log.Error("scm: the apply failed", ex);
@@ -306,6 +316,7 @@ internal sealed partial class AddInSession
     private string AnswerScmFromPool(IReadOnlyDictionary<string, string> query, string body)
     {
         var host = _editorSurface;
+
         if (host is null)
         {
             return ScmError("The editor is still starting. Try again in a moment.");
@@ -316,10 +327,11 @@ internal sealed partial class AddInSession
         ScmGather? gathered = null;
         string? refusal = null;
         var busy = CrossForScm(host, () => AttributedTo(by, () =>
-        {
-            gathered = GatherScm(query, body, null, out refusal);
-            return 0;
-        }));
+            {
+                gathered = GatherScm(query, body, null, out refusal);
+                return 0;
+            }));
+
         if (busy is not null)
         {
             return busy;
@@ -335,6 +347,7 @@ internal sealed partial class AddInSession
             var work = RunScm(gathered);
             ScmStep? step = null;
             busy = CrossForScm(host, () => step = AttributedTo(by, () => ScmApply(work)));
+
             if (busy is not null)
             {
                 return busy;
@@ -361,22 +374,28 @@ internal sealed partial class AddInSession
     /// </summary>
     private string? CrossForScm(EditorSurface host, Action work)
     {
-        var standingBefore = DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal);
+        var standingBefore = DialogWatch
+            .Dialogs()
+            .Select(row => row.Window)
+            .ToHashSet(StringComparer.Ordinal);
         string? failure = null;
 
         var crossing = CrossToHost(host, () =>
         {
             _laneHolder = "scm";
             System.Threading.Interlocked.Exchange(ref _laneHeldSince, Environment.TickCount64);
+
             try
             {
                 work();
             }
+
             catch (Exception ex)
             {
                 Log.Error("scm: the host half of the request failed", ex);
                 failure = ScmError(ex.Message.Trim());
             }
+
             finally
             {
                 _laneHolder = null;
@@ -390,14 +409,22 @@ internal sealed partial class AddInSession
 
         if (!crossing.Queued)
         {
-            return ScmError("the editor surface has no window to run work on, so nothing was run - "
-                + "the session is shutting down or the surface is being rebuilt");
+            return ScmError(
+                "the editor surface has no window to run work on, so nothing was run - "
+                    + "the session is shutting down or the surface is being rebuilt"
+            );
         }
 
         var holder = _laneHolder;
         var blocked = AnswerBlockedRequest(
-            standingBefore, crossing.Done, () => failure, keep: false, out var completed, holder,
-            holder is null ? 0 : Environment.TickCount64 - System.Threading.Interlocked.Read(ref _laneHeldSince));
+            standingBefore,
+            crossing.Done,
+            () => failure,
+            keep: false,
+            out var completed,
+            holder,
+            holder is null ? 0 : Environment.TickCount64 - System.Threading.Interlocked.Read(ref _laneHeldSince)
+        );
         return completed ? failure : Encoding.UTF8.GetString(blocked.Bytes);
     }
 
@@ -411,8 +438,12 @@ internal sealed partial class AddInSession
     /// between them and the request. Null with a refusal when the request cannot proceed.
     /// </summary>
     private ScmGather? GatherScm(
-        IReadOnlyDictionary<string, string> arguments, string body, ScmCarry? carry, out string? refusal,
-        bool commitPrepared = false)
+        IReadOnlyDictionary<string, string> arguments,
+        string body,
+        ScmCarry? carry,
+        out string? refusal,
+        bool commitPrepared = false
+    )
     {
         refusal = null;
         arguments.TryGetValue("action", out var action);
@@ -421,6 +452,7 @@ internal sealed partial class AddInSession
 
         arguments.TryGetValue("project", out var asked);
         var projectId = ResolveNamedProject(asked, out var complaint) ?? _shownProject;
+
         if (complaint is not null)
         {
             refusal = ScmError(complaint);
@@ -436,9 +468,33 @@ internal sealed partial class AddInSession
             }
 
             return new ScmGather(
-                action, string.Empty, string.Empty, true, string.Empty, string.Empty, false, false,
-                [], [], [], [], new HashSet<string>(StringComparer.Ordinal), null, null, null, null, null,
-                null, null, 0, [], null, null, false, carry);
+                action,
+                string.Empty,
+                string.Empty,
+                true,
+                string.Empty,
+                string.Empty,
+                false,
+                false,
+                [],
+                [],
+                [],
+                [],
+                [with(StringComparer.Ordinal)],
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                [],
+                null,
+                null,
+                false,
+                carry
+            );
         }
 
         var display = DisplayFromProjectId(projectId) ?? projectId;
@@ -451,9 +507,13 @@ internal sealed partial class AddInSession
             ? choice.Folder
             : unsaved
                 ? string.Empty
-                : Path.Combine(Path.GetDirectoryName(projectId) ?? string.Empty, Path.GetFileNameWithoutExtension(projectId));
+                : Path.Combine(
+                    Path.GetDirectoryName(projectId) ?? string.Empty,
+                    Path.GetFileNameWithoutExtension(projectId)
+                );
 
         arguments.TryGetValue("folder", out var askedFolder);
+
         if (action == "browse")
         {
             // Modal to the editor's own window, like the sync dialog's chooser, and BLOCKING:
@@ -461,7 +521,9 @@ internal sealed partial class AddInSession
             askedFolder = FolderPicker.Choose(
                 CodePaneTracker.MainWindow(),
                 "Keep this project's modules under source control in this folder",
-                folder.Length > 0 ? folder : suggested);
+                folder.Length > 0 ? folder : suggested
+            );
+
             if (askedFolder is null)
             {
                 action = "status";
@@ -488,11 +550,14 @@ internal sealed partial class AddInSession
                 }
 
                 var theirs = settings.For(otherId).Repository;
+
                 if (theirs.Length > 0 && SamePath(theirs, full))
                 {
-                    refusal = ScmError($"{DisplayFromProjectId(otherId) ?? otherId} already keeps its modules in "
-                        + $"{full}; two open projects cannot share a folder, because a true-up export of one "
-                        + "would delete the other's modules. Choose a folder of its own, in the same repository if you like.");
+                    refusal = ScmError(
+                        $"{DisplayFromProjectId(otherId) ?? otherId} already keeps its modules in "
+                            + $"{full}; two open projects cannot share a folder, because a true-up export of one "
+                            + "would delete the other's modules. Choose a folder of its own, in the same repository if you like."
+                    );
                     return null;
                 }
             }
@@ -506,6 +571,7 @@ internal sealed partial class AddInSession
             Log.Info($"scm: {display} keeps its modules in {full}");
             folder = full;
         }
+
         else if (action == "forget")
         {
             SaveSyncSettings(settings.With(projectId, choice with { Repository = string.Empty }));
@@ -523,7 +589,9 @@ internal sealed partial class AddInSession
         arguments.TryGetValue("remote", out var remoteName);
         arguments.TryGetValue("limit", out var limitText);
         var limit = int.TryParse(limitText, out var parsedLimit) ? parsedLimit : 0;
-        var named = body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        var named = body
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
 
         if (action == "commit" && string.IsNullOrWhiteSpace(message))
         {
@@ -537,7 +605,8 @@ internal sealed partial class AddInSession
             (_editorSurface?.DocumentTable ?? [])
                 .Where(doc => doc.Unwritten)
                 .Select(doc => $"{(doc.Project ?? string.Empty).ToLowerInvariant()}\0{doc.Module.ToLowerInvariant()}"),
-            StringComparer.Ordinal);
+            StringComparer.Ordinal
+        );
 
         // Flush pending Monaco edits into the VBE before checking WorkbookSaved so unsaved
         // keystrokes are reflected in the dirty checks below (checkout/pull must not overwrite them).
@@ -545,6 +614,7 @@ internal sealed partial class AddInSession
 
         var savedHere = false;
         List<ScmLiveModule>? exportedLive = null;
+
         if (action == "commit" && commitPrepared && folder.Length > 0 && !unsaved)
         {
             // COMMIT IS PRE-FLIGHT (pool), THEN SAVE + EXPORT (here), THEN COMMIT (pool).
@@ -565,6 +635,7 @@ internal sealed partial class AddInSession
 
                 savedHere = true;
             }
+
             else
             {
                 ExportForSourceControl(projectId, out exportedLive);
@@ -587,14 +658,22 @@ internal sealed partial class AddInSession
         var oneModuleAtMost = action is "log" or "diff" or "show" or "blame" or "restore" or "open";
         var skipWalkForCommitPreflight = action == "commit" && !commitPrepared;
         var live = new List<ScmLiveModule>();
+
         if (exportedLive is not null)
         {
             live.AddRange(exportedLive);
         }
-        else if (folder.Length > 0 && !unsaved && !skipWalkForCommitPreflight && !(oneModuleAtMost && string.IsNullOrEmpty(module)))
+
+        else if (
+            folder.Length > 0
+            && !unsaved
+            && !skipWalkForCommitPreflight
+            && !(oneModuleAtMost && string.IsNullOrEmpty(module))
+        )
         {
             var walkBegan = Stopwatch.GetTimestamp();
             using var project = FindProjectByDisplayName(projectId);
+
             if (project is null)
             {
                 refusal = ScmError($"{display} is no longer open.");
@@ -604,31 +683,43 @@ internal sealed partial class AddInSession
             _editorSurface?.FlushEdits();
             using var components = project.GetObject("VBComponents");
             var count = components?.GetInt32("Count") ?? 0;
+
             for (var i = 1; i <= count; i++)
             {
                 using var component = components!.GetItem(i);
                 var componentName = component?.GetString("Name");
-                if (component is null || string.IsNullOrEmpty(componentName)
-                    || TestRunService.IsEphemeralGeneratedModule(componentName)
-                    || (oneModuleAtMost && !string.Equals(componentName, module, StringComparison.OrdinalIgnoreCase)))
+
+                if (
+                    component is null
+                        || string.IsNullOrEmpty(componentName)
+                        || TestRunService.IsEphemeralGeneratedModule(componentName)
+                        || (oneModuleAtMost
+                            && !string.Equals(componentName, module, StringComparison.OrdinalIgnoreCase))
+                )
                 {
                     continue;
                 }
 
-                live.Add(new ScmLiveModule(
-                    componentName,
-                    ProjectReader.TypeName(component.GetInt32("Type")),
-                    ProjectReader.ReadSource(component) ?? string.Empty));
+                live.Add(
+                    new ScmLiveModule(
+                        componentName,
+                        ProjectReader.TypeName(component.GetInt32("Type")),
+                        ProjectReader.ReadSource(component) ?? string.Empty
+                    )
+                );
             }
 
-            Log.Info($"scm: {action} gathered {live.Count} of {count} module(s) of {display} in "
-                + $"{(long)Stopwatch.GetElapsedTime(walkBegan).TotalMilliseconds}ms");
+            Log.Info(
+                $"scm: {action} gathered {live.Count} of {count} module(s) of {display} in "
+                    + $"{(long)Stopwatch.GetElapsedTime(walkBegan).TotalMilliseconds}ms"
+            );
         }
 
         var log = ChangeLogFor(projectId);
         var state = ScmStateFor(projectId);
         var renames = new List<(string From, string To)>();
         var rounds = new List<RoundSummary>();
+
         if (log is not null)
         {
             foreach (var target in log.RestoreTargets(0, includeOpen: true))
@@ -646,16 +737,20 @@ internal sealed partial class AddInSession
                     continue;
                 }
 
-                rounds.Add(new RoundSummary(
-                    round.Author,
-                    round.Label,
-                    [.. round.Entries.Select(entry => (entry.Kind.ToString(), entry.Module, entry.From))]));
+                rounds.Add(
+                    new RoundSummary(
+                        round.Author,
+                        round.Label,
+                        [.. round.Entries.Select(entry => (entry.Kind.ToString(), entry.Module, entry.From))]
+                    )
+                );
             }
         }
 
         // The other open projects with a repository, for the two questions that cross workbooks:
         // a checkout imports into every project in the same root and refuses if any is dirty.
         var others = new List<ScmOpenProject>();
+
         foreach (var otherId in _projectNames.Keys)
         {
             if (string.Equals(otherId, projectId, StringComparison.OrdinalIgnoreCase))
@@ -664,6 +759,7 @@ internal sealed partial class AddInSession
             }
 
             var theirs = settings.For(otherId).Repository;
+
             if (theirs.Length == 0)
             {
                 continue;
@@ -679,18 +775,44 @@ internal sealed partial class AddInSession
             : null;
         var liveUnwritten = module is { Length: > 0 }
             && (unwrittenBefore.Contains($"{display.ToLowerInvariant()}\0{module.ToLowerInvariant()}")
-                || _editorSurface?.HasUnwritten(module, display) == true);
+                || _editorSurface?.HasUnwritten(module, display)
+                == true);
 
         return new ScmGather(
-            action, projectId, display, unsaved, folder, suggested, dirty, inDesignMode,
-            live, renames, rounds, others, unwrittenBefore,
-            module, reference, message, name, email, url, remoteName, limit, named,
-            liveModule?.Kind, liveModule?.Code, liveUnwritten, carry, commitPrepared);
+            action,
+            projectId,
+            display,
+            unsaved,
+            folder,
+            suggested,
+            dirty,
+            inDesignMode,
+            live,
+            renames,
+            rounds,
+            others,
+            unwrittenBefore,
+            module,
+            reference,
+            message,
+            name,
+            email,
+            url,
+            remoteName,
+            limit,
+            named,
+            liveModule?.Kind,
+            liveModule?.Code,
+            liveUnwritten,
+            carry,
+            commitPrepared
+        );
     }
 
     private static bool HasUnwrittenFor(HashSet<string> unwritten, string projectDisplay)
     {
         var prefix = $"{projectDisplay.ToLowerInvariant()}\0";
+
         foreach (var entry in unwritten)
         {
             if (entry.StartsWith(prefix, StringComparison.Ordinal))
@@ -702,9 +824,21 @@ internal sealed partial class AddInSession
         return false;
     }
 
-    private static bool ActionAnswersStatus(string action) => action is "status" or "settings" or "forget"
-        or "browse" or "init" or "identity" or "remote" or "branch" or "export" or "checkout" or "fetch"
-        or "pull" or "push" or "abort";
+    private static bool ActionAnswersStatus(string action) =>
+        action is "status"
+            or "settings"
+            or "forget"
+            or "browse"
+            or "init"
+            or "identity"
+            or "remote"
+            or "branch"
+            or "export"
+            or "checkout"
+            or "fetch"
+            or "pull"
+            or "push"
+            or "abort";
 
     private ScmProjectState ScmStateFor(string projectId)
     {
@@ -727,10 +861,16 @@ internal sealed partial class AddInSession
         try
         {
             return string.Equals(
-                Path.GetFullPath(left).TrimEnd('\\', '/'),
-                Path.GetFullPath(right).TrimEnd('\\', '/'),
-                StringComparison.OrdinalIgnoreCase);
+                Path
+                    .GetFullPath(left)
+                    .TrimEnd('\\', '/'),
+                Path
+                    .GetFullPath(right)
+                    .TrimEnd('\\', '/'),
+                StringComparison.OrdinalIgnoreCase
+            );
         }
+
         catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
         {
             return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
@@ -745,18 +885,27 @@ internal sealed partial class AddInSession
     /// who commits are signed by and where pushes go.
     /// </summary>
     private sealed record ScmRepo(
-        GitClient Git, string Root, string Rel, Lazy<ScmIdentityReply?> Identity, Lazy<IReadOnlyList<GitRemote>> Remotes);
+        GitClient Git,
+        string Root,
+        string Rel,
+        Lazy<ScmIdentityReply?> Identity,
+        Lazy<IReadOnlyList<GitRemote>> Remotes
+    );
 
     /// <summary>
     /// The repository root remembered per folder, because `rev-parse --show-toplevel` was a
     /// process on every request and the answer moves only when a repository is made or unmade.
     /// Both doors' pool threads read it.
     /// </summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _scmRoots =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _scmRoots = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     private static GitResult Git(GitClient git, string directory, TimeSpan deadline, params string[] args) =>
-        git.RunAsync(directory, args, deadline).GetAwaiter().GetResult();
+        git
+            .RunAsync(directory, args, deadline)
+            .GetAwaiter()
+            .GetResult();
 
     /// <summary>
     /// NO COM IN HERE, deliberately: everything it touches is the strings the gather read, the
@@ -766,13 +915,17 @@ internal sealed partial class AddInSession
     private ScmWork RunScm(ScmGather gathered)
     {
         var began = Stopwatch.GetTimestamp();
+
         try
         {
             var work = RunScmCore(gathered);
-            Log.Info($"scm: {gathered.Action} for {gathered.Display} worked in "
-                + $"{(long)Stopwatch.GetElapsedTime(began).TotalMilliseconds}ms");
+            Log.Info(
+                $"scm: {gathered.Action} for {gathered.Display} worked in "
+                    + $"{(long)Stopwatch.GetElapsedTime(began).TotalMilliseconds}ms"
+            );
             return work;
         }
+
         catch (Exception ex)
         {
             Log.Error($"scm: {gathered.Action} failed", ex);
@@ -787,9 +940,21 @@ internal sealed partial class AddInSession
     {
         // A value that begins with a dash would reach git as an option rather than as a ref, a
         // name or an address - `checkout --detach` from ref=--detach - so none is let through.
-        foreach (var (value, what) in new[] { (g.Ref, "ref"), (g.Name, "name"), (g.Email, "email"), (g.Url, "url"), (g.Remote, "remote") })
+        foreach (var (value, what) in new[]
         {
-            if (value?.TrimStart().StartsWith('-') == true)
+            (g.Ref, "ref"),
+            (g.Name, "name"),
+            (g.Email, "email"),
+            (g.Url, "url"),
+            (g.Remote, "remote")
+        })
+        {
+            if (
+                value
+                    ?.TrimStart()
+                    .StartsWith('-')
+                == true
+            )
             {
                 return Answer(g, ScmError($"{what}= cannot begin with a dash; git would read it as an option"));
             }
@@ -804,8 +969,13 @@ internal sealed partial class AddInSession
         {
             return answersStatus
                 ? Answer(g, ScmStatusJson(BareStatus(g, "noGit", "git.exe was not found", version)))
-                : Answer(g, ScmError("git.exe was not found on PATH or in Git for Windows' folders. Install Git "
-                    + "for Windows (git-scm.com/download/win) and try again."));
+                : Answer(
+                    g,
+                    ScmError(
+                        "git.exe was not found on PATH or in Git for Windows' folders. Install Git "
+                            + "for Windows (git-scm.com/download/win) and try again."
+                    )
+                );
         }
 
         if (g.ProjectId.Length == 0)
@@ -816,22 +986,54 @@ internal sealed partial class AddInSession
         if (g.Unsaved)
         {
             return answersStatus
-                ? Answer(g, ScmStatusJson(BareStatus(g, "unsaved", "save the workbook first: an unsaved workbook has no path and no identity that survives a restart", version)))
+                ? Answer(
+                    g,
+                    ScmStatusJson(
+                        BareStatus(
+                            g,
+                            "unsaved",
+                            "save the workbook first: an unsaved workbook has no path and no identity that survives a restart",
+                            version
+                        )
+                    )
+                )
                 : Answer(g, ScmError($"{g.Display} has never been saved; save it first"));
         }
 
         if (g.Folder.Length == 0)
         {
             return answersStatus
-                ? Answer(g, ScmStatusJson(BareStatus(g, "noFolder", "choose the folder to keep this project's modules in", version)))
-                : Answer(g, ScmError($"{g.Display} is not under source control here; choose a folder first (scm?action=settings&folder=)"));
+                ? Answer(
+                    g,
+                    ScmStatusJson(
+                        BareStatus(g, "noFolder", "choose the folder to keep this project's modules in", version)
+                    )
+                )
+                : Answer(
+                    g,
+                    ScmError(
+                        $"{g.Display} is not under source control here; choose a folder first (scm?action=settings&folder=)"
+                    )
+                );
         }
 
         // Export needs a folder and nothing else: the folder is written whether or not a
         // repository stands above it, exactly as a save writes it.
         if (g.Action == "export")
         {
-            return new ScmWork(g, string.Empty, ScmFollowUp.Export, RootOf(git, g.Folder), [], [], [], null, null, null, string.Empty);
+            return new ScmWork(
+                g,
+                string.Empty,
+                ScmFollowUp.Export,
+                RootOf(git, g.Folder),
+                [],
+                [],
+                [],
+                null,
+                null,
+                null,
+                string.Empty
+            );
         }
 
         var root = RootOf(git, g.Folder);
@@ -844,6 +1046,7 @@ internal sealed partial class AddInSession
                 detail = Initialise(git, g.Folder);
                 root = RootOf(git, g.Folder);
             }
+
             else
             {
                 detail = $"{g.Folder} is already inside the repository at {root}";
@@ -853,23 +1056,46 @@ internal sealed partial class AddInSession
         if (root is null)
         {
             return answersStatus
-                ? Answer(g, ScmStatusJson(BareStatus(g, "noRepository", "This folder is not a git repository yet. Initialize makes it one.", version)))
-                : Answer(g, ScmError($"{g.Folder} is not a git repository yet. Initialise one first (scm?action=init)."));
+                ? Answer(
+                    g,
+                    ScmStatusJson(
+                        BareStatus(
+                            g,
+                            "noRepository",
+                            "This folder is not a git repository yet. Initialize makes it one.",
+                            version
+                        )
+                    )
+                )
+                : Answer(
+                    g,
+                    ScmError($"{g.Folder} is not a git repository yet. Initialise one first (scm?action=init).")
+                );
         }
 
-        var rel = Path.GetRelativePath(root, g.Folder).Replace('\\', '/');
+        var rel = Path
+            .GetRelativePath(root, g.Folder)
+            .Replace('\\', '/');
+
         if (g.Action == "identity")
         {
             if (string.IsNullOrWhiteSpace(g.Name) || string.IsNullOrWhiteSpace(g.Email))
             {
-                return Answer(g, ScmError("identity needs name= and email=, the name and address commits are signed with"));
+                return Answer(
+                    g,
+                    ScmError("identity needs name= and email=, the name and address commits are signed with")
+                );
             }
 
             var wroteName = Git(git, root, GitDeadline, "config", "user.name", g.Name.Trim());
             var wroteEmail = Git(git, root, GitDeadline, "config", "user.email", g.Email.Trim());
+
             if (!wroteName.Ok || !wroteEmail.Ok)
             {
-                return Answer(g, ScmError($"the identity could not be written: {(wroteName.Ok ? wroteEmail : wroteName).Words}"));
+                return Answer(
+                    g,
+                    ScmError($"the identity could not be written: {(wroteName.Ok ? wroteEmail : wroteName).Words}")
+                );
             }
 
             detail = $"commits here are signed {g.Name.Trim()} <{g.Email.Trim()}>";
@@ -878,6 +1104,7 @@ internal sealed partial class AddInSession
         if (g.Action == "remote")
         {
             var address = g.Url?.Trim() ?? string.Empty;
+
             if (address.Length == 0)
             {
                 return Answer(g, ScmError("remote needs url=, the address pushes go to and pulls come from"));
@@ -892,18 +1119,27 @@ internal sealed partial class AddInSession
             var wrote = exists
                 ? Git(git, root, GitDeadline, "remote", "set-url", name, address)
                 : Git(git, root, GitDeadline, "remote", "add", name, address);
+
             if (!wrote.Ok)
             {
-                return Answer(g, ScmError($"the remote could not be {(exists ? "re-pointed" : "added")}: {wrote.Words}"));
+                return Answer(
+                    g,
+                    ScmError($"the remote could not be {(exists ? "re-pointed" : "added")}: {wrote.Words}")
+                );
             }
 
             detail = exists ? $"{name} now points at {address}" : $"{name} added: {address}";
         }
 
         var repo = new ScmRepo(
-            git, root, rel,
+            git,
+            root,
+            rel,
             new Lazy<ScmIdentityReply?>(() => ReadIdentity(git, root)),
-            new Lazy<IReadOnlyList<GitRemote>>(() => GitRemotes.Parse(Git(git, root, GitDeadline, "remote", "-v").StdOut)));
+            new Lazy<IReadOnlyList<GitRemote>>(
+                () => GitRemotes.Parse(Git(git, root, GitDeadline, "remote", "-v").StdOut)
+            )
+        );
 
         switch (g.Action)
         {
@@ -929,78 +1165,100 @@ internal sealed partial class AddInSession
                 return PullWork(g, repo);
 
             case "fetch" or "push":
-            {
-                var primary = GitRemotes.Primary(repo.Remotes.Value);
-                if (primary is null)
                 {
-                    return Answer(g, ScmError($"{g.Action} needs a remote, and {root} has none; attach one with the "
-                        + "pane's Add remote, or scm?action=remote&url=<url>"), root);
-                }
+                    var primary = GitRemotes.Primary(repo.Remotes.Value);
 
-                // A FIRST PUSH SETS THE UPSTREAM ITSELF. Bare `git push` on a branch with no
-                // upstream stops to ask for `--set-upstream`, which is the one thing a button
-                // cannot answer: origin when there is one, else the only remote there is.
-                string[] args;
-                var hasUpstream = Git(git, root, GitDeadline, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}").Ok;
-                if (g.Action == "push" && !hasUpstream)
-                {
-                    args = ["push", "-u", primary.Name, "HEAD"];
-                }
-                else
-                {
-                    args = [g.Action];
-                }
+                    if (primary is null)
+                    {
+                        return Answer(
+                            g,
+                            ScmError(
+                                $"{g.Action} needs a remote, and {root} has none; attach one with the "
+                                    + "pane's Add remote, or scm?action=remote&url=<url>"
+                            ),
+                            root
+                        );
+                    }
 
-                var ran = git.RunAsync(root, args, GitRemoteDeadline).GetAwaiter().GetResult();
-                if (!ran.Ok)
-                {
-                    return Answer(g, ScmError($"{g.Action} failed: {ran.Words}"), root);
-                }
+                    // A FIRST PUSH SETS THE UPSTREAM ITSELF. Bare `git push` on a branch with no
+                    // upstream stops to ask for `--set-upstream`, which is the one thing a button
+                    // cannot answer: origin when there is one, else the only remote there is.
+                    string[] args;
+                    var hasUpstream =
+                        Git(git, root, GitDeadline, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}").Ok;
 
-                detail = ran.Words.Length > 0 ? ran.Words : $"{g.Action}: nothing to report";
-                break;
-            }
+                    if (g.Action == "push" && !hasUpstream)
+                    {
+                        args = ["push", "-u", primary.Name, "HEAD"];
+                    }
+
+                    else
+                    {
+                        args = [g.Action];
+                    }
+
+                    var ran = git
+                        .RunAsync(root, args, GitRemoteDeadline)
+                        .GetAwaiter()
+                        .GetResult();
+
+                    if (!ran.Ok)
+                    {
+                        return Answer(g, ScmError($"{g.Action} failed: {ran.Words}"), root);
+                    }
+
+                    detail = ran.Words.Length > 0 ? ran.Words : $"{g.Action}: nothing to report";
+                    break;
+                }
 
             case "abort":
-            {
-                var aborted = Git(git, root, GitDeadline, "merge", "--abort");
-                if (!aborted.Ok)
                 {
-                    return Answer(g, ScmError($"abort failed: {aborted.Words}"), root);
-                }
+                    var aborted = Git(git, root, GitDeadline, "merge", "--abort");
 
-                detail = "the merge was aborted";
-                break;
-            }
+                    if (!aborted.Ok)
+                    {
+                        return Answer(g, ScmError($"abort failed: {aborted.Words}"), root);
+                    }
+
+                    detail = "the merge was aborted";
+                    break;
+                }
 
             case "branch":
-            {
-                var name = g.Name?.Trim() ?? string.Empty;
-                if (name.Length == 0)
                 {
-                    return Answer(g, ScmError("branch needs name=, what to call the new branch"), root);
-                }
+                    var name = g.Name?.Trim() ?? string.Empty;
 
-                var valid = Git(git, root, GitDeadline, "check-ref-format", "--branch", name);
-                if (!valid.Ok)
-                {
-                    return Answer(g, ScmError(valid.Words.Length > 0 ? valid.Words : $"'{name}' is not a valid branch name"), root);
-                }
+                    if (name.Length == 0)
+                    {
+                        return Answer(g, ScmError("branch needs name=, what to call the new branch"), root);
+                    }
 
-                // CUT FROM THE HEAD AND STAYING ON ITS COMMIT, so nothing is imported and a dirty
-                // workbook is no bar: the modules are what they were, only the branch under them
-                // is new. A first push sets its upstream, as it does for any branch without one.
-                var before = Git(git, root, GitDeadline, "symbolic-ref", "--short", "-q", "HEAD");
-                var from = before.Ok && before.StdOut.Trim().Length > 0 ? before.StdOut.Trim() : "a detached head";
-                var made = Git(git, root, GitDeadline, "checkout", "-b", name);
-                if (!made.Ok)
-                {
-                    return Answer(g, ScmError($"the branch could not be made: {made.Words}"), root);
-                }
+                    var valid = Git(git, root, GitDeadline, "check-ref-format", "--branch", name);
 
-                detail = $"{name} is a new branch, cut from {from}; the first push sets its upstream";
-                break;
-            }
+                    if (!valid.Ok)
+                    {
+                        return Answer(
+                            g,
+                            ScmError(valid.Words.Length > 0 ? valid.Words : $"'{name}' is not a valid branch name"),
+                            root
+                        );
+                    }
+
+                    // CUT FROM THE HEAD AND STAYING ON ITS COMMIT, so nothing is imported and a dirty
+                    // workbook is no bar: the modules are what they were, only the branch under them
+                    // is new. A first push sets its upstream, as it does for any branch without one.
+                    var before = Git(git, root, GitDeadline, "symbolic-ref", "--short", "-q", "HEAD");
+                    var from = before.Ok && before.StdOut.Trim().Length > 0 ? before.StdOut.Trim() : "a detached head";
+                    var made = Git(git, root, GitDeadline, "checkout", "-b", name);
+
+                    if (!made.Ok)
+                    {
+                        return Answer(g, ScmError($"the branch could not be made: {made.Words}"), root);
+                    }
+
+                    detail = $"{name} is a new branch, cut from {from}; the first push sets its upstream";
+                    break;
+                }
 
             case "checkout":
                 return CheckoutWork(g, repo);
@@ -1030,18 +1288,48 @@ internal sealed partial class AddInSession
         // status, with the detail of what happened.
         if (g.Carry is { Kind: "import" } imported)
         {
-            return Answer(g, System.Text.Json.JsonSerializer.Serialize(
-                new ScmImportReply(imported.Detail, imported.Imported, imported.Skipped, status),
-                ScmJsonContext.Default.ScmImportReply), root);
+            return Answer(
+                g,
+                System.Text.Json.JsonSerializer.Serialize(
+                    new ScmImportReply(imported.Detail, imported.Imported, imported.Skipped, status),
+                    ScmJsonContext.Default.ScmImportReply
+                ),
+                root
+            );
         }
 
         return Answer(g, ScmStatusJson(status), root);
     }
 
     private static ScmStatusReply BareStatus(ScmGather g, string state, string detail, string version) =>
-        new(detail, g.Display, g.ProjectId, state, g.Folder, string.Empty, version, string.Empty, string.Empty,
-            string.Empty, string.Empty, string.Empty, 0, 0, false, g.Dirty, null, [], [], [], [], null, string.Empty,
-            string.Empty, g.SuggestedFolder, ScmWords.Covers);
+        new(
+            detail,
+            g.Display,
+            g.ProjectId,
+            state,
+            g.Folder,
+            string.Empty,
+            version,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            0,
+            0,
+            false,
+            g.Dirty,
+            null,
+            [],
+            [],
+            [],
+            [],
+            null,
+            string.Empty,
+            string.Empty,
+            g.SuggestedFolder,
+            ScmWords.Covers
+        );
 
     /// <summary>
     /// The repository root above a folder, or null when no repository holds it. A root once
@@ -1058,25 +1346,34 @@ internal sealed partial class AddInSession
             return null;
         }
 
-        if (_scmRoots.TryGetValue(folder, out var remembered)
+        if (
+            _scmRoots.TryGetValue(folder, out var remembered)
             && Path.Exists(Path.Combine(remembered, ".git"))
-            && (SamePath(remembered, folder) || !Path.Exists(Path.Combine(folder, ".git"))))
+            && (SamePath(remembered, folder) || !Path.Exists(Path.Combine(folder, ".git")))
+        )
         {
             return remembered;
         }
 
         var answered = Git(git, folder, GitDeadline, "rev-parse", "--show-toplevel");
+
         if (!answered.Ok || answered.StdOut.Trim().Length == 0)
         {
             _scmRoots.TryRemove(folder, out _);
             return null;
         }
 
-        var root = Path.GetFullPath(answered.StdOut.Trim().Replace('/', '\\'));
+        var root = Path.GetFullPath(
+            answered.StdOut
+                .Trim()
+                .Replace('/', '\\')
+        );
+
         if (_scmRoots.Count >= 64)
         {
             _scmRoots.Clear();
         }
+
         _scmRoots[folder] = root;
         return root;
     }
@@ -1095,10 +1392,12 @@ internal sealed partial class AddInSession
         var made = configured.Ok && configured.StdOut.Trim().Length > 0
             ? Git(git, folder, GitDeadline, "init")
             : Git(git, folder, GitDeadline, "init", "--initial-branch=main");
+
         if (!made.Ok && made.Words.Contains("initial-branch", StringComparison.Ordinal))
         {
             made = Git(git, folder, GitDeadline, "init");
         }
+
         if (!made.Ok)
         {
             throw new InvalidOperationException($"git init failed: {made.Words}");
@@ -1111,6 +1410,7 @@ internal sealed partial class AddInSession
         Git(git, folder, GitDeadline, "config", "core.autocrlf", "false");
 
         var ignore = Path.Combine(folder, ".gitignore");
+
         if (!File.Exists(ignore))
         {
             File.WriteAllText(ignore, GitIgnore.Content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -1131,10 +1431,12 @@ internal sealed partial class AddInSession
         var read = Git(git, root, GitDeadline, "config", "--get-regexp", "^user\\.(name|email)$");
         string? name = null;
         string? email = null;
+
         foreach (var raw in read.StdOut.Split('\n'))
         {
             var line = raw.TrimEnd('\r');
             var cut = line.IndexOf(' ', StringComparison.Ordinal);
+
             if (cut <= 0)
             {
                 continue;
@@ -1142,10 +1444,12 @@ internal sealed partial class AddInSession
 
             var key = line[..cut];
             var value = line[(cut + 1)..].Trim();
+
             if (key == "user.name")
             {
                 name = value;
             }
+
             else if (key == "user.email")
             {
                 email = value;
@@ -1177,6 +1481,7 @@ internal sealed partial class AddInSession
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var headPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var listed = Git(repo.Git, repo.Root, GitDeadline, "ls-tree", "-r", "--name-only", "HEAD", "--", repo.Rel);
+
         if (!listed.Ok)
         {
             // An unborn branch has no HEAD, and every module is then an added row.
@@ -1184,15 +1489,18 @@ internal sealed partial class AddInSession
         }
 
         var wanted = new List<string>();
+
         foreach (var line in listed.StdOut.Split('\n'))
         {
             var path = line.TrimEnd('\r');
+
             if (path.Length == 0)
             {
                 continue;
             }
 
             headPaths.Add(path);
+
             if (!InFolder(repo.Rel, path) || !ModuleSync.IsModuleFileName(Path.GetFileName(path)))
             {
                 continue;
@@ -1207,7 +1515,11 @@ internal sealed partial class AddInSession
         }
 
         var input = Encoding.UTF8.GetBytes(string.Join('\n', wanted) + "\n");
-        var batch = repo.Git.RunAsync(repo.Root, ["cat-file", "--batch"], GitDeadline, input).GetAwaiter().GetResult();
+        var batch = repo.Git
+            .RunAsync(repo.Root, ["cat-file", "--batch"], GitDeadline, input)
+            .GetAwaiter()
+            .GetResult();
+
         foreach (var (request, text) in GitCatFile.ParseBatch(batch.StdOutBytes, wanted))
         {
             // The request is "HEAD:<path>", and a colon is not a separator to Path.GetFileName,
@@ -1223,6 +1535,7 @@ internal sealed partial class AddInSession
     private static Dictionary<string, string> FolderFiles(string folder)
     {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var file in ModuleSyncService.ReadFolder(folder, recursive: true))
         {
             if (file.ReadError is null && ModuleSync.IsModuleFileName(file.FileName))
@@ -1247,7 +1560,11 @@ internal sealed partial class AddInSession
                 _said.Append(", ");
             }
 
-            _said.Append(what).Append(' ').Append((long)Stopwatch.GetElapsedTime(_since).TotalMilliseconds).Append("ms");
+            _said
+                .Append(what)
+                .Append(' ')
+                .Append((long)Stopwatch.GetElapsedTime(_since).TotalMilliseconds)
+                .Append("ms");
             _since = Stopwatch.GetTimestamp();
         }
 
@@ -1255,7 +1572,9 @@ internal sealed partial class AddInSession
     }
 
     private static ScmLastCommitReply? LastCommitReply(GitCommit? last) =>
-        last is null ? null : new ScmLastCommitReply(last.Hash, ShortOf(last.Hash), last.Author, last.When, last.Subject);
+        last is null
+            ? null
+            : new ScmLastCommitReply(last.Hash, ShortOf(last.Hash), last.Author, last.When, last.Subject);
 
     private static ScmRowReply RowOf(ScmRow row) => new(row.Module, row.Kind, row.File, row.Status, row.From);
 
@@ -1266,16 +1585,51 @@ internal sealed partial class AddInSession
         // latency overlaps instead of stacking serially across seven invocations.
         var laps = new ScmLaps();
 
-        var statusTask = repo.Git.RunAsync(repo.Root, ["status", "--porcelain=v2", "--branch", "-z", "--", repo.Rel], GitDeadline);
-        var branchesTask = repo.Git.RunAsync(repo.Root, ["for-each-ref", $"--format={GitBranches.Format}", "refs/heads", "refs/remotes"], GitDeadline);
-        var lastCommitRunTask = repo.Git.RunAsync(repo.Root, ["log", "-1", $"--format={GitArguments.LogFormat}", "--name-status", "-M", "--", repo.Rel], GitDeadline);
+        var statusTask = repo.Git.RunAsync(
+            repo.Root,
+            ["status", "--porcelain=v2", "--branch", "-z", "--", repo.Rel],
+            GitDeadline
+        );
+        var branchesTask = repo.Git.RunAsync(
+            repo.Root,
+            [
+                "for-each-ref",
+                $"--format={GitBranches.Format}",
+                "refs/heads",
+                "refs/remotes"
+            ],
+            GitDeadline
+        );
+        var lastCommitRunTask = repo.Git.RunAsync(
+            repo.Root,
+            [
+                "log",
+                "-1",
+                $"--format={GitArguments.LogFormat}",
+                "--name-status",
+                "-M",
+                "--",
+                repo.Rel
+            ],
+            GitDeadline
+        );
         var headFilesTask = Task.Run(() => HeadFiles(repo));
         var folderFilesTask = Task.Run(() => FolderFiles(g.Folder));
         var identityTask = Task.Run(() => repo.Identity.Value);
         var remotesTask = Task.Run(() => repo.Remotes.Value);
 
-        Task.WhenAll(statusTask, branchesTask, lastCommitRunTask, headFilesTask, folderFilesTask, identityTask, remotesTask)
-            .GetAwaiter().GetResult();
+        Task
+            .WhenAll(
+                statusTask,
+                branchesTask,
+                lastCommitRunTask,
+                headFilesTask,
+                folderFilesTask,
+                identityTask,
+                remotesTask
+            )
+            .GetAwaiter()
+            .GetResult();
         laps.Lap("git+folder parallel");
 
         var state = GitStatus.Parse(statusTask.Result.StdOut);
@@ -1291,27 +1645,50 @@ internal sealed partial class AddInSession
         laps.Lap("rows");
         var outside = ScmRows.Outside(g.Live, folderFiles);
         laps.Lap("outside");
-        var conflicts = state.Conflicts.Select(path => Path.GetFileName(path)).ToArray();
+        var conflicts = state.Conflicts
+            .Select(path => Path.GetFileName(path))
+            .ToArray();
 
-        var word = identity is null ? "noIdentity"
-            : conflicts.Length > 0 ? "conflicted"
-            : "ready";
+        var word = identity is null ? "noIdentity" : conflicts.Length > 0 ? "conflicted" : "ready";
         Log.Info($"scm: status phases: {laps}");
 
         return new ScmStatusReply(
-            detail, g.Display, g.ProjectId, word, g.Folder, repo.Root, repo.Git.Version,
-            state.Head, state.Oid ?? string.Empty, state.Upstream ?? string.Empty,
-            primary?.Name ?? string.Empty, primary?.Url ?? string.Empty,
-            state.Ahead, state.Behind, state.UpstreamGone, g.Dirty, identity,
+            detail,
+            g.Display,
+            g.ProjectId,
+            word,
+            g.Folder,
+            repo.Root,
+            repo.Git.Version,
+            state.Head,
+            state.Oid ?? string.Empty,
+            state.Upstream ?? string.Empty,
+            primary?.Name ?? string.Empty,
+            primary?.Url ?? string.Empty,
+            state.Ahead,
+            state.Behind,
+            state.UpstreamGone,
+            g.Dirty,
+            identity,
             [.. rows.Select(RowOf)],
             [.. outside.Select(RowOf)],
-            [.. branches.Select(branch => new ScmBranchRow(branch.Name, branch.Current, branch.Upstream, branch.Remote ?? string.Empty))],
+            [
+                .. branches.Select(
+                    branch => new ScmBranchRow(
+                        branch.Name,
+                        branch.Current,
+                        branch.Upstream,
+                        branch.Remote ?? string.Empty
+                    )
+                )
+            ],
             conflicts,
             LastCommitReply(last),
             UndoBlocker(state, last),
             CommitMessage.Suggest(g.Rounds),
             g.SuggestedFolder,
-            ScmWords.Covers);
+            ScmWords.Covers
+        );
     }
 
     /// <summary>
@@ -1330,6 +1707,7 @@ internal sealed partial class AddInSession
         }
 
         var shortHead = ShortOf(head);
+
         if (last is null || !string.Equals(last.Hash, head, StringComparison.Ordinal))
         {
             return $"the branch head {shortHead} did not touch this folder; undo it with git";
@@ -1364,18 +1742,26 @@ internal sealed partial class AddInSession
         "M" => "modified",
         "D" => "deleted",
         "R" => "renamed",
-        _ => letter,
+        _ => letter
     };
 
     private static bool IsModuleSideFile(string fileName) =>
-        ModuleSync.IsModuleFileName(fileName) || ModuleSync.IsDesignFileName(fileName) || ModuleSync.IsSidecarFileName(fileName);
+        ModuleSync.IsModuleFileName(fileName)
+            || ModuleSync.IsDesignFileName(fileName)
+            || ModuleSync.IsSidecarFileName(fileName);
 
     private static string LogReply(ScmGather g, ScmRepo repo)
     {
         var limit = g.Limit > 0 ? g.Limit : 50;
         var args = new List<string>
         {
-            "log", $"--format={GitArguments.LogFormat}", "--name-status", "-M", "-n", limit.ToString(System.Globalization.CultureInfo.InvariantCulture), "--",
+            "log",
+            $"--format={GitArguments.LogFormat}",
+            "--name-status",
+            "-M",
+            "-n",
+            limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "--"
         };
 
         if (g.Module is { Length: > 0 })
@@ -1384,72 +1770,114 @@ internal sealed partial class AddInSession
             // the folder root and inside @Folder subdirectories).
             var names = g.LiveKind is not null
                 ? new[] { ModuleSync.FileNameFor(g.Module, g.LiveKind) }
-                : new[] { $"{g.Module}.bas", $"{g.Module}.cls", $"{g.Module}.frm" };
+                :
+                [
+                    $"{g.Module}.bas",
+                    $"{g.Module}.cls",
+                    $"{g.Module}.frm"
+                ];
             var globPrefix = repo.Rel == "." ? ":(glob)**/" : $":(glob){repo.Rel}/**/";
+
             foreach (var name in names)
             {
                 args.Add(RepoPath(repo.Rel, name));
                 args.Add($"{globPrefix}{name}");
             }
         }
+
         else
         {
             args.Add(repo.Rel);
         }
 
-        var logged = repo.Git.RunAsync(repo.Root, args, GitDeadline).GetAwaiter().GetResult();
+        var logged = repo.Git
+            .RunAsync(repo.Root, args, GitDeadline)
+            .GetAwaiter()
+            .GetResult();
+
         if (!logged.Ok)
         {
             return System.Text.Json.JsonSerializer.Serialize(
-                new ScmLogReply("no commits yet", []), ScmJsonContext.Default.ScmLogReply);
+                new ScmLogReply("no commits yet", []),
+                ScmJsonContext.Default.ScmLogReply
+            );
         }
 
-        var commits = GitLog.Parse(logged.StdOut)
-            .Select(commit => new ScmCommitRow(
-                commit.Hash, ShortOf(commit.Hash), commit.Author, commit.Email, commit.When, commit.Subject, commit.Body,
-                [.. commit.Files
-                    .Where(file => InFolder(repo.Rel, file.Path) && IsModuleSideFile(Path.GetFileName(file.Path)))
-                    .Select(file =>
-                    {
-                        var fileName = Path.GetFileName(file.Path);
-                        return new ScmFileRow(
-                            ModuleSync.ModuleNameFromFileName(fileName),
-                            fileName,
-                            StatusWord(file.Status));
-                    })
-                    .GroupBy(row => row.Module, StringComparer.OrdinalIgnoreCase)
-                    .Select(group => group
-                        .OrderBy(row => Path.GetExtension(row.File).ToLowerInvariant() switch
-                        {
-                            ".bas" or ".cls" or ".frm" => 0,
-                            ".form" => 1,
-                            _ => 2,
-                        })
-                        .First())]))
+        var commits = GitLog
+            .Parse(logged.StdOut)
+            .Select(
+                commit => new ScmCommitRow(
+                    commit.Hash,
+                    ShortOf(commit.Hash),
+                    commit.Author,
+                    commit.Email,
+                    commit.When,
+                    commit.Subject,
+                    commit.Body,
+                    [
+                        .. commit.Files
+                            .Where(
+                                file => InFolder(repo.Rel, file.Path) && IsModuleSideFile(Path.GetFileName(file.Path))
+                            )
+                            .Select(file =>
+                            {
+                                var fileName = Path.GetFileName(file.Path);
+                                return new ScmFileRow(ModuleSync.ModuleNameFromFileName(fileName), fileName, StatusWord(file.Status));
+                            })
+                            .GroupBy(row => row.Module, StringComparer.OrdinalIgnoreCase)
+                            .Select(group => group
+                                .OrderBy(row => Path
+                                    .GetExtension(row.File)
+                                    .ToLowerInvariant() switch
+                                {
+                                    ".bas" or ".cls" or ".frm" => 0,
+                                    ".form" => 1,
+                                    _ => 2
+                                })
+                                .First())
+                    ]
+                )
+            )
             .ToArray();
 
         return System.Text.Json.JsonSerializer.Serialize(
-            new ScmLogReply($"{commits.Length} commit(s)", commits), ScmJsonContext.Default.ScmLogReply);
+            new ScmLogReply($"{commits.Length} commit(s)", commits),
+            ScmJsonContext.Default.ScmLogReply
+        );
     }
 
     /// <summary>The text as the comparison sees it: header off, endings normalised, no trailing newline.</summary>
-    private static string Code(string text) => ModuleSync.CodeWithoutHeader(text).TrimEnd('\n');
+    private static string Code(string text) =>
+        ModuleSync
+            .CodeWithoutHeader(text)
+            .TrimEnd('\n');
 
     /// <summary>
     /// A module's file at a ref: its name and text, or null when the ref holds none. The live
     /// kind says which extension to ask for; a module no longer live is looked for under all
     /// three.
     /// </summary>
-    private static (string File, string RepoPath, string Text)? FileAtRef(ScmGather g, ScmRepo repo, string module, string reference)
+    private static (string File, string RepoPath, string Text)? FileAtRef(
+        ScmGather g,
+        ScmRepo repo,
+        string module,
+        string reference
+    )
     {
         var candidates = g.LiveKind is not null
             ? [ModuleSync.FileNameFor(module, g.LiveKind)]
-            : new[] { $"{module}.bas", $"{module}.cls", $"{module}.frm" };
+            : new[]
+            {
+                $"{module}.bas",
+                $"{module}.cls",
+                $"{module}.frm"
+            };
 
         foreach (var file in candidates)
         {
             var repoPath = RepoPath(repo.Rel, file);
             var shown = Git(repo.Git, repo.Root, GitDeadline, "show", $"{reference}:{repoPath}");
+
             if (shown.Ok)
             {
                 return (file, repoPath, shown.StdOut);
@@ -1458,24 +1886,29 @@ internal sealed partial class AddInSession
 
         // Fall back to nested @Folder subdirectories inside repo.Rel.
         var listed = Git(repo.Git, repo.Root, GitDeadline, "ls-tree", "-r", "--name-only", reference, "--", repo.Rel);
+
         if (listed.Ok)
         {
             var wanted = new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
+
             foreach (var raw in listed.StdOut.Split('\n'))
             {
                 var path = raw.TrimEnd('\r');
+
                 if (path.Length == 0 || !InFolder(repo.Rel, path))
                 {
                     continue;
                 }
 
                 var leaf = Path.GetFileName(path);
+
                 if (!wanted.Contains(leaf))
                 {
                     continue;
                 }
 
                 var shown = Git(repo.Git, repo.Root, GitDeadline, "show", $"{reference}:{path}");
+
                 if (shown.Ok)
                 {
                     return (leaf, path, shown.StdOut);
@@ -1489,12 +1922,24 @@ internal sealed partial class AddInSession
     /// <summary>The full hash a ref names, or null when it names no commit.</summary>
     private static string? ResolveCommit(ScmRepo repo, string reference)
     {
-        var resolved = Git(repo.Git, repo.Root, GitDeadline, "rev-parse", "--verify", "--quiet", $"{reference}^{{commit}}");
+        var resolved = Git(
+            repo.Git,
+            repo.Root,
+            GitDeadline,
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            $"{reference}^{{commit}}"
+        );
         return resolved.Ok && resolved.StdOut.Trim().Length > 0 ? resolved.StdOut.Trim() : null;
     }
 
     private static SyncDiffRow[] DiffRows(string left, string right) =>
-        [.. ModuleSync.Condense(ModuleSync.Diff(left, right)).Select(SyncDiffRowFor)];
+    [
+        .. ModuleSync
+            .Condense(ModuleSync.Diff(left, right))
+            .Select(SyncDiffRowFor)
+    ];
 
     private static string DiffReply(ScmGather g, ScmRepo repo, bool withText)
     {
@@ -1505,6 +1950,7 @@ internal sealed partial class AddInSession
 
         var reference = g.Ref is { Length: > 0 } ? g.Ref : "HEAD";
         var at = FileAtRef(g, repo, g.Module, reference);
+
         if (at is null && g.LiveCode is null)
         {
             return ScmError($"no module named {g.Module}, live or at {reference}");
@@ -1521,15 +1967,21 @@ internal sealed partial class AddInSession
         laps.Lap("code");
         var rows = DiffRows(left, right);
         laps.Lap("rows");
-        var detail = at is null ? $"{g.Module} is not in {reference}; every line is live"
-            : g.LiveCode is null ? $"{g.Module} is not in the project; every line is at {reference}"
-            : $"{g.Module} at {reference} against the editor";
+        var detail = at is null
+            ? $"{g.Module} is not in {reference}; every line is live"
+            : g.LiveCode is null
+                ? $"{g.Module} is not in the project; every line is at {reference}"
+                : $"{g.Module} at {reference} against the editor";
 
         var json = withText
             ? System.Text.Json.JsonSerializer.Serialize(
-                new ScmTextReply(detail, g.Module, reference, left, rows), ScmJsonContext.Default.ScmTextReply)
+                new ScmTextReply(detail, g.Module, reference, left, rows),
+                ScmJsonContext.Default.ScmTextReply
+            )
             : System.Text.Json.JsonSerializer.Serialize(
-                new ScmDiffReply(detail, g.Module, reference, rows), ScmJsonContext.Default.ScmDiffReply);
+                new ScmDiffReply(detail, g.Module, reference, rows),
+                ScmJsonContext.Default.ScmDiffReply
+            );
         laps.Lap("json");
         Log.Info($"scm: {g.Action} phases, {rows.Length} row(s): {laps}");
         return json;
@@ -1547,19 +1999,28 @@ internal sealed partial class AddInSession
             return ScmError($"no module named {g.Module} in {g.Display}");
         }
 
-        var liveLines = ModuleSync.NormaliseEol(g.LiveCode).Split('\n').Length;
+        var liveLines = ModuleSync
+            .NormaliseEol(g.LiveCode)
+            .Split('\n').Length;
         var head = ResolveCommit(repo, "HEAD");
         var at = head is null ? null : FileAtRef(g, repo, g.Module, "HEAD");
+
         if (head is null || at is null)
         {
             return System.Text.Json.JsonSerializer.Serialize(
                 new ScmBlameReply(
                     head is null ? "no commits yet" : $"{g.Module} is not committed yet",
-                    g.Module, head ?? string.Empty, [], [.. Enumerable.Range(1, liveLines)]),
-                ScmJsonContext.Default.ScmBlameReply);
+                    g.Module,
+                    head ?? string.Empty,
+                    [],
+                    [.. Enumerable.Range(1, liveLines)]
+                ),
+                ScmJsonContext.Default.ScmBlameReply
+            );
         }
 
         var blamed = Git(repo.Git, repo.Root, GitDeadline, "blame", "--porcelain", "HEAD", "--", at.Value.RepoPath);
+
         if (!blamed.Ok)
         {
             return ScmError($"blame failed: {blamed.Words}");
@@ -1573,10 +2034,24 @@ internal sealed partial class AddInSession
         var json = System.Text.Json.JsonSerializer.Serialize(
             new ScmBlameReply(
                 $"{map.Lines.Count} committed line(s), {map.Uncommitted.Count} not",
-                g.Module, head,
-                [.. map.Lines.Select(line => new ScmBlameRow(line.Line, line.Hash, line.ShortHash, line.Author, line.When, line.Summary))],
-                [.. map.Uncommitted]),
-            ScmJsonContext.Default.ScmBlameReply);
+                g.Module,
+                head,
+                [
+                    .. map.Lines.Select(
+                        line => new ScmBlameRow(
+                            line.Line,
+                            line.Hash,
+                            line.ShortHash,
+                            line.Author,
+                            line.When,
+                            line.Summary
+                        )
+                    )
+                ],
+                [.. map.Uncommitted]
+            ),
+            ScmJsonContext.Default.ScmBlameReply
+        );
         laps.Lap("json");
         Log.Info($"scm: blame phases for {parsed.Count} line(s): {laps}");
         return json;
@@ -1593,42 +2068,68 @@ internal sealed partial class AddInSession
                 g.CommitPrepared
                     ? ScmStatusJson(ReadStatus(g, repo, "set the name and email commits are signed with first"))
                     : ScmError("set the name and email commits are signed with first"),
-                repo.Root);
+                repo.Root
+            );
         }
 
         // Only what the commit needs before it acts: the merge state, and the rows. The status
         // it answers afterwards reads everything else once.
         var state = GitStatus.Parse(
-            Git(repo.Git, repo.Root, GitDeadline, "status", "--porcelain=v2", "--branch", "-z", "--", repo.Rel).StdOut);
+            Git(repo.Git, repo.Root, GitDeadline, "status", "--porcelain=v2", "--branch", "-z", "--", repo.Rel).StdOut
+        );
+
         if (state.Conflicts.Count > 0)
         {
-            return Answer(g, ScmError("the folder has unresolved conflicts; resolve them, or Abort the merge, then commit"), repo.Root);
+            return Answer(
+                g,
+                ScmError("the folder has unresolved conflicts; resolve them, or Abort the merge, then commit"),
+                repo.Root
+            );
         }
 
         // Pre-flight passed (git, repo, identity, and no conflicts). Now let the host thread save
         // and TrueUp-export the workbook before staging and committing on the second pass.
         if (!g.CommitPrepared)
         {
-            return new ScmWork(g, string.Empty, ScmFollowUp.PrepareCommit, repo.Root, [], [], [], null, null, null, string.Empty);
+            return new ScmWork(
+                g,
+                string.Empty,
+                ScmFollowUp.PrepareCommit,
+                repo.Root,
+                [],
+                [],
+                [],
+                null,
+                null,
+                null,
+                string.Empty
+            );
         }
 
         var (headFiles, headPaths) = HeadSnapshot(repo);
-        var rows = ScmRows.Compute(g.Live, headFiles, g.Renames).Select(RowOf).ToArray();
+        var rows = ScmRows
+            .Compute(g.Live, headFiles, g.Renames)
+            .Select(RowOf)
+            .ToArray();
         var chosen = new List<ScmRowReply>();
         var skipped = new List<ScmSkippedReply>();
+
         if (g.Named.Count == 0)
         {
             chosen.AddRange(rows);
         }
+
         else
         {
             foreach (var name in g.Named)
             {
                 var row = Array.Find(rows, one => string.Equals(one.Module, name, StringComparison.OrdinalIgnoreCase));
+
                 if (row is null)
                 {
                     skipped.Add(new ScmSkippedReply(name, "no change against the branch head"));
                 }
+
                 else
                 {
                     chosen.Add(row);
@@ -1638,9 +2139,15 @@ internal sealed partial class AddInSession
 
         if (chosen.Count == 0)
         {
-            return Answer(g, ScmError(rows.Length == 0
-                ? "nothing to commit: every module matches the branch head"
-                : "nothing to commit: none of the named modules has changed"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    rows.Length == 0
+                        ? "nothing to commit: every module matches the branch head"
+                        : "nothing to commit: none of the named modules has changed"
+                ),
+                repo.Root
+            );
         }
 
         // The files a row stands for: its code file, the earlier name's file for a rename, and a
@@ -1648,18 +2155,22 @@ internal sealed partial class AddInSession
         // Only what exists on disk or in HEAD is named to git; a path it knows nothing about is an
         // error, not a no-op.
         var diskByLeaf = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
         if (Directory.Exists(g.Folder))
         {
             var dirs = new Stack<string>();
             dirs.Push(g.Folder);
+
             while (dirs.Count > 0)
             {
                 var currentDir = dirs.Pop();
                 IEnumerable<string> entries;
+
                 try
                 {
                     entries = Directory.EnumerateFileSystemEntries(currentDir);
                 }
+
                 catch (Exception)
                 {
                     continue;
@@ -1668,16 +2179,19 @@ internal sealed partial class AddInSession
                 foreach (var entry in entries)
                 {
                     var name = Path.GetFileName(entry);
+
                     if (string.IsNullOrEmpty(name) || name.StartsWith('.'))
                     {
                         continue;
                     }
 
                     FileAttributes attrs;
+
                     try
                     {
                         attrs = File.GetAttributes(entry);
                     }
+
                     catch (Exception)
                     {
                         continue;
@@ -1685,15 +2199,21 @@ internal sealed partial class AddInSession
 
                     if ((attrs & FileAttributes.Directory) != 0)
                     {
-                        if ((attrs & FileAttributes.ReparsePoint) == 0
-                            && !ModuleSync.SkippedScanDirectories.Contains(name))
+                        if (
+                            (attrs & FileAttributes.ReparsePoint) == 0
+                            && !ModuleSync.SkippedScanDirectories.Contains(name)
+                        )
                         {
                             dirs.Push(entry);
                         }
+
                         continue;
                     }
 
-                    var relPath = Path.GetRelativePath(g.Folder, entry).Replace('\\', '/');
+                    var relPath = Path
+                        .GetRelativePath(g.Folder, entry)
+                        .Replace('\\', '/');
+
                     if (!diskByLeaf.TryGetValue(name, out var list))
                     {
                         list = [];
@@ -1706,6 +2226,7 @@ internal sealed partial class AddInSession
         }
 
         var headByLeaf = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var hp in headPaths)
         {
             if (!InFolder(repo.Rel, hp))
@@ -1714,6 +2235,7 @@ internal sealed partial class AddInSession
             }
 
             var leaf = Path.GetFileName(hp);
+
             if (!headByLeaf.TryGetValue(leaf, out var list))
             {
                 list = [];
@@ -1724,6 +2246,7 @@ internal sealed partial class AddInSession
         }
 
         var paths = new List<string>();
+
         void Name(string file)
         {
             if (diskByLeaf.TryGetValue(file, out var diskMatches))
@@ -1731,6 +2254,7 @@ internal sealed partial class AddInSession
                 foreach (var relPath in diskMatches)
                 {
                     var repoPath = RepoPath(repo.Rel, relPath);
+
                     if (!paths.Contains(repoPath, StringComparer.OrdinalIgnoreCase))
                     {
                         paths.Add(repoPath);
@@ -1754,10 +2278,12 @@ internal sealed partial class AddInSession
         {
             var isForm = string.Equals(row.Kind, "userform", StringComparison.OrdinalIgnoreCase);
             Name(row.File);
+
             if (row.From is { Length: > 0 })
             {
                 var oldFile = ModuleSync.FileNameFor(row.From, row.Kind);
                 Name(oldFile);
+
                 if (isForm)
                 {
                     Name(Path.ChangeExtension(oldFile, ".frx"));
@@ -1774,17 +2300,39 @@ internal sealed partial class AddInSession
 
         if (paths.Count == 0)
         {
-            return Answer(g, ScmError("nothing to commit: none of the chosen rows has a file in the folder"), repo.Root);
+            return Answer(
+                g,
+                ScmError("nothing to commit: none of the chosen rows has a file in the folder"),
+                repo.Root
+            );
         }
 
-        var added = repo.Git.RunAsync(repo.Root, ["add", "-A", "--", .. paths], GitDeadline).GetAwaiter().GetResult();
+        var added = repo.Git
+            .RunAsync(repo.Root, ["add", "-A", "--", .. paths], GitDeadline)
+            .GetAwaiter()
+            .GetResult();
+
         if (!added.Ok)
         {
             return Answer(g, ScmError($"git add failed: {added.Words}"), repo.Root);
         }
 
-        var committed = repo.Git.RunAsync(repo.Root, ["commit", "--only", "-m", g.Message!.Trim(), "--", .. paths], GitDeadline)
-            .GetAwaiter().GetResult();
+        var committed = repo.Git
+            .RunAsync(
+                repo.Root,
+                [
+                    "commit",
+                    "--only",
+                    "-m",
+                    g.Message!.Trim(),
+                    "--",
+                    .. paths
+                ],
+                GitDeadline
+            )
+            .GetAwaiter()
+            .GetResult();
+
         if (!committed.Ok)
         {
             return Answer(g, ScmError($"git commit failed: {committed.Words}"), repo.Root);
@@ -1793,8 +2341,16 @@ internal sealed partial class AddInSession
         var hash = ResolveCommit(repo, "HEAD") ?? string.Empty;
         var after = ReadStatus(g, repo, $"committed {chosen.Count} module(s) as {ShortOf(hash)}");
         var json = System.Text.Json.JsonSerializer.Serialize(
-            new ScmCommitReply(after.Detail, hash, ShortOf(hash), [.. chosen.Select(row => row.Module)], [.. skipped], after),
-            ScmJsonContext.Default.ScmCommitReply);
+            new ScmCommitReply(
+                after.Detail,
+                hash,
+                ShortOf(hash),
+                [.. chosen.Select(row => row.Module)],
+                [.. skipped],
+                after
+            ),
+            ScmJsonContext.Default.ScmCommitReply
+        );
 
         return new ScmWork(g, json, ScmFollowUp.Committed, repo.Root, [], [], [], null, null, hash, after.Detail);
     }
@@ -1803,7 +2359,11 @@ internal sealed partial class AddInSession
     {
         if (status.Conflicts.Length > 0)
         {
-            return Answer(g, ScmError("the folder has unresolved conflicts; resolve them, or Abort the merge, then undo"), repo.Root);
+            return Answer(
+                g,
+                ScmError("the folder has unresolved conflicts; resolve them, or Abort the merge, then undo"),
+                repo.Root
+            );
         }
 
         if (status.UndoBlocked.Length > 0)
@@ -1817,13 +2377,15 @@ internal sealed partial class AddInSession
         // The whole message, subject and body, for the box: the commit is about to be gone, and
         // its words are what the next attempt most likely starts from.
         var message = Git(repo.Git, repo.Root, GitDeadline, "log", "-1", "--format=%B", "HEAD").StdOut
-            .Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .TrimEnd();
 
         // A MIXED reset, not a soft one: this pane never shows the index, so leaving the undone
         // commit staged there would be a state only an outside `git status` could see - and the
         // next commit of one row with `--only` would leave the rest of it staged. The folder is
         // untouched; the rows read the live modules against the new head.
         var reset = Git(repo.Git, repo.Root, GitDeadline, "reset", "--mixed", "-q", "HEAD~1");
+
         if (!reset.Ok)
         {
             return Answer(g, ScmError($"undo failed: {reset.Words}"), repo.Root);
@@ -1832,7 +2394,8 @@ internal sealed partial class AddInSession
         var after = ReadStatus(g, repo, $"undid {ShortOf(head)}: {subject}; its changes are back in the rows");
         var json = System.Text.Json.JsonSerializer.Serialize(
             new ScmUndoReply(after.Detail, head, ShortOf(head), subject, message, after),
-            ScmJsonContext.Default.ScmUndoReply);
+            ScmJsonContext.Default.ScmUndoReply
+        );
 
         return new ScmWork(g, json, ScmFollowUp.Undone, repo.Root, [], [], [], null, null, head, after.Detail);
     }
@@ -1841,37 +2404,62 @@ internal sealed partial class AddInSession
     {
         if (!g.InDesignMode)
         {
-            return Answer(g, ScmError("the project is stopped in the debugger; importing now would reset it. Press Reset, then import again"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    "the project is stopped in the debugger; importing now would reset it. Press Reset, then import again"
+                ),
+                repo.Root
+            );
         }
 
         var state = GitStatus.Parse(
-            Git(repo.Git, repo.Root, GitDeadline, "status", "--porcelain=v2", "--branch", "-z", "--", repo.Rel).StdOut);
+            Git(repo.Git, repo.Root, GitDeadline, "status", "--porcelain=v2", "--branch", "-z", "--", repo.Rel).StdOut
+        );
+
         if (state.Conflicts.Count > 0)
         {
-            return Answer(g, ScmError("the folder has unresolved conflicts; resolve them, or Abort the merge, then import"), repo.Root);
+            return Answer(
+                g,
+                ScmError("the folder has unresolved conflicts; resolve them, or Abort the merge, then import"),
+                repo.Root
+            );
         }
 
         // The Folder section alone: the folder against the live modules, and no git at all.
-        var outside = ScmRows.Outside(g.Live, FolderFiles(g.Folder)).Select(RowOf).ToArray();
-        var candidates = outside.Where(row => row.Status is "folderNewer" or "missingInProject").ToList();
+        var outside = ScmRows
+            .Outside(g.Live, FolderFiles(g.Folder))
+            .Select(RowOf)
+            .ToArray();
+        var candidates = outside
+            .Where(row => row.Status is "folderNewer" or "missingInProject")
+            .ToList();
         var files = new List<string>();
         var skipped = new List<ScmSkippedReply>();
+
         if (g.Named.Count == 0)
         {
             files.AddRange(candidates.Select(row => row.File));
         }
+
         else
         {
             foreach (var name in g.Named)
             {
                 var row = candidates.Find(one => string.Equals(one.Module, name, StringComparison.OrdinalIgnoreCase));
+
                 if (row is null)
                 {
-                    skipped.Add(new ScmSkippedReply(name,
-                        outside.Any(one => string.Equals(one.Module, name, StringComparison.OrdinalIgnoreCase))
-                            ? "the folder has no file for it"
-                            : "the folder holds the same text"));
+                    skipped.Add(
+                        new ScmSkippedReply(
+                            name,
+                            outside.Any(one => string.Equals(one.Module, name, StringComparison.OrdinalIgnoreCase))
+                                ? "the folder has no file for it"
+                                : "the folder holds the same text"
+                        )
+                    );
                 }
+
                 else
                 {
                     files.Add(row.File);
@@ -1884,7 +2472,19 @@ internal sealed partial class AddInSession
             return Answer(g, ScmError("nothing to import: the folder matches the project"), repo.Root);
         }
 
-        return new ScmWork(g, string.Empty, ScmFollowUp.Import, repo.Root, files, [], [.. skipped], null, null, null, string.Empty);
+        return new ScmWork(
+            g,
+            string.Empty,
+            ScmFollowUp.Import,
+            repo.Root,
+            files,
+            [],
+            [.. skipped],
+            null,
+            null,
+            null,
+            string.Empty
+        );
     }
 
     private static ScmWork OpenWork(ScmGather g, ScmRepo repo)
@@ -1896,12 +2496,14 @@ internal sealed partial class AddInSession
 
         var reference = g.Ref is { Length: > 0 } ? g.Ref : "HEAD";
         var hash = ResolveCommit(repo, reference);
+
         if (hash is null)
         {
             return Answer(g, ScmError($"{reference} names no commit in {repo.Root}"), repo.Root);
         }
 
         var at = FileAtRef(g, repo, g.Module, hash);
+
         if (at is null)
         {
             return Answer(g, ScmError($"{g.Module} is not in {reference}"), repo.Root);
@@ -1910,7 +2512,18 @@ internal sealed partial class AddInSession
         var detailText = $"opened {g.Module} at {ShortOf(hash)}";
         var json = $"{{\"detail\":\"{System.Text.Json.JsonEncodedText.Encode(detailText)}\"}}";
         return new ScmWork(
-            g, json, ScmFollowUp.Open, repo.Root, [], [], [], ModuleSync.BodyForImport(at.Value.Text), null, hash, reference);
+            g,
+            json,
+            ScmFollowUp.Open,
+            repo.Root,
+            [],
+            [],
+            [],
+            ModuleSync.BodyForImport(at.Value.Text),
+            null,
+            hash,
+            reference
+        );
     }
 
     private static ScmWork RestoreWork(ScmGather g, ScmRepo repo)
@@ -1922,18 +2535,26 @@ internal sealed partial class AddInSession
 
         if (!g.InDesignMode)
         {
-            return Answer(g, ScmError("the project is stopped in the debugger. Restoring now would reset it and lose "
-                + "the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and restore again"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    "the project is stopped in the debugger. Restoring now would reset it and lose "
+                        + "the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and restore again"
+                ),
+                repo.Root
+            );
         }
 
         var reference = g.Ref is { Length: > 0 } ? g.Ref : "HEAD";
         var hash = ResolveCommit(repo, reference);
+
         if (hash is null)
         {
             return Answer(g, ScmError($"{reference} names no commit in {repo.Root}"), repo.Root);
         }
 
         var at = FileAtRef(g, repo, g.Module, hash);
+
         if (at is null)
         {
             return Answer(g, ScmError($"{g.Module} is not in {reference}"), repo.Root);
@@ -1943,8 +2564,18 @@ internal sealed partial class AddInSession
         // lines the commit's module had and not an empty one more.
         var kind = g.LiveKind ?? ModuleSync.ClassifyFile(at.Value.File, at.Value.Text);
         return new ScmWork(
-            g, string.Empty, ScmFollowUp.Restore, repo.Root, [], [], [], ModuleSync.BodyForImport(at.Value.Text),
-            kind, hash, reference);
+            g,
+            string.Empty,
+            ScmFollowUp.Restore,
+            repo.Root,
+            [],
+            [],
+            [],
+            ModuleSync.BodyForImport(at.Value.Text),
+            kind,
+            hash,
+            reference
+        );
     }
 
     private ScmWork CheckoutWork(ScmGather g, ScmRepo repo)
@@ -1956,8 +2587,14 @@ internal sealed partial class AddInSession
 
         if (!g.InDesignMode)
         {
-            return Answer(g, ScmError("the project is running or stopped at a break; importing into it would reset "
-                + "the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and checkout again"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    "the project is running or stopped at a break; importing into it would reset "
+                        + "the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and checkout again"
+                ),
+                repo.Root
+            );
         }
 
         // Refused over unsaved work, the way git refuses a checkout over uncommitted work: the
@@ -1965,14 +2602,22 @@ internal sealed partial class AddInSession
         // dirty workbook would carry the folder over edits nobody has saved.
         if (g.Dirty)
         {
-            return Answer(g, ScmError($"{g.Display} has unsaved changes; save it first, because the checkout imports the "
-                + "branch's modules into it"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    $"{g.Display} has unsaved changes; save it first, because the checkout imports the "
+                        + "branch's modules into it"
+                ),
+                repo.Root
+            );
         }
 
         var sharing = new List<ScmOpenProject>();
+
         foreach (var other in g.Others)
         {
             var theirRoot = RootOf(repo.Git, other.Repository);
+
             if (theirRoot is null || !SamePath(theirRoot, repo.Root))
             {
                 continue;
@@ -1980,20 +2625,31 @@ internal sealed partial class AddInSession
 
             if (other.Dirty)
             {
-                return Answer(g, ScmError($"{other.Display} shares this repository and has unsaved changes; save it first, "
-                    + "because the checkout imports the branch's modules into it too"), repo.Root);
+                return Answer(
+                    g,
+                    ScmError(
+                        $"{other.Display} shares this repository and has unsaved changes; save it first, "
+                            + "because the checkout imports the branch's modules into it too"
+                    ),
+                    repo.Root
+                );
             }
 
             sharing.Add(other);
         }
 
         var (args, refusal) = CheckoutArgs(repo, g.Ref.Trim());
+
         if (refusal is not null)
         {
             return Answer(g, ScmError(refusal), repo.Root);
         }
 
-        var switched = repo.Git.RunAsync(repo.Root, args, GitDeadline).GetAwaiter().GetResult();
+        var switched = repo.Git
+            .RunAsync(repo.Root, args, GitDeadline)
+            .GetAwaiter()
+            .GetResult();
+
         if (!switched.Ok)
         {
             return Answer(g, ScmError($"checkout failed: {switched.Words}"), repo.Root);
@@ -2001,8 +2657,19 @@ internal sealed partial class AddInSession
 
         var projects = new List<ScmOpenProject> { new(g.ProjectId, g.Display, g.Folder, g.Dirty) };
         projects.AddRange(sharing);
-        return new ScmWork(g, string.Empty, ScmFollowUp.Checkout, repo.Root, [], projects, [], null, null, null,
-            switched.Words.Length > 0 ? switched.Words : $"checked out {g.Ref.Trim()}");
+        return new ScmWork(
+            g,
+            string.Empty,
+            ScmFollowUp.Checkout,
+            repo.Root,
+            [],
+            projects,
+            [],
+            null,
+            null,
+            null,
+            switched.Words.Length > 0 ? switched.Words : $"checked out {g.Ref.Trim()}"
+        );
     }
 
     /// <summary>
@@ -2019,27 +2686,48 @@ internal sealed partial class AddInSession
     {
         if (!g.InDesignMode)
         {
-            return Answer(g, ScmError("the project is running or stopped at a break; importing into it would reset "
-                + "the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and pull again"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    "the project is running or stopped at a break; importing into it would reset "
+                        + "the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and pull again"
+                ),
+                repo.Root
+            );
         }
 
         var primary = GitRemotes.Primary(repo.Remotes.Value);
+
         if (primary is null)
         {
-            return Answer(g, ScmError($"pull needs a remote, and {repo.Root} has none; attach one with the "
-                + "pane's Add remote, or scm?action=remote&url=<url>"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    $"pull needs a remote, and {repo.Root} has none; attach one with the "
+                        + "pane's Add remote, or scm?action=remote&url=<url>"
+                ),
+                repo.Root
+            );
         }
 
         if (g.Dirty)
         {
-            return Answer(g, ScmError($"{g.Display} has unsaved changes; save it first, because the pull imports what "
-                + "it brings into the project"), repo.Root);
+            return Answer(
+                g,
+                ScmError(
+                    $"{g.Display} has unsaved changes; save it first, because the pull imports what "
+                        + "it brings into the project"
+                ),
+                repo.Root
+            );
         }
 
         var sharing = new List<ScmOpenProject>();
+
         foreach (var other in g.Others)
         {
             var theirRoot = RootOf(repo.Git, other.Repository);
+
             if (theirRoot is null || !SamePath(theirRoot, repo.Root))
             {
                 continue;
@@ -2047,20 +2735,30 @@ internal sealed partial class AddInSession
 
             if (other.Dirty)
             {
-                return Answer(g, ScmError($"{other.Display} shares this repository and has unsaved changes; save it first, "
-                    + "because the pull imports what it brings into it too"), repo.Root);
+                return Answer(
+                    g,
+                    ScmError(
+                        $"{other.Display} shares this repository and has unsaved changes; save it first, "
+                            + "because the pull imports what it brings into it too"
+                    ),
+                    repo.Root
+                );
             }
 
             sharing.Add(other);
         }
 
         var before = ResolveCommit(repo, "HEAD");
-        var ran = repo.Git.RunAsync(repo.Root, ["pull", "--no-rebase"], GitRemoteDeadline).GetAwaiter().GetResult();
+        var ran = repo.Git
+            .RunAsync(repo.Root, ["pull", "--no-rebase"], GitRemoteDeadline)
+            .GetAwaiter()
+            .GetResult();
 
         // The merge's words are on stdout - "Fast-forward", "CONFLICT (content)", "Already up to
         // date" - and the fetch's on stderr, which is what Words prefers; a pull is about the
         // merge, so its stdout comes first and stderr is the fallback for a fetch that failed.
         var said = ran.StdOut.Trim().Length > 0 ? ran.StdOut.Trim() : ran.Words;
+
         if (!ran.Ok)
         {
             var stopped = ReadStatus(g, repo, said);
@@ -2070,6 +2768,7 @@ internal sealed partial class AddInSession
         }
 
         var words = said.Length > 0 ? said : "pull: nothing to report";
+
         if (string.Equals(before, ResolveCommit(repo, "HEAD"), StringComparison.Ordinal))
         {
             return Answer(g, ScmStatusJson(ReadStatus(g, repo, words)), repo.Root);
@@ -2096,23 +2795,49 @@ internal sealed partial class AddInSession
         }
 
         var tracking = GitBranches.Parse(
-            Git(repo.Git, repo.Root, GitDeadline, "for-each-ref", $"--format={GitBranches.Format}", "refs/remotes").StdOut);
-        var exact = tracking.FirstOrDefault(one => one.Remote is not null && string.Equals(one.Ref, wanted, StringComparison.Ordinal));
+            Git(
+                repo.Git,
+                repo.Root,
+                GitDeadline,
+                "for-each-ref",
+                $"--format={GitBranches.Format}",
+                "refs/remotes"
+            ).StdOut
+        );
+        var exact = tracking.FirstOrDefault(
+            one => one.Remote is not null && string.Equals(one.Ref, wanted, StringComparison.Ordinal)
+        );
+
         if (exact is not null)
         {
             return (["checkout", "-b", exact.Name, "--track", exact.Ref], null);
         }
 
-        var bare = tracking.Where(one => one.Remote is not null && string.Equals(one.Name, wanted, StringComparison.Ordinal)).ToList();
+        var bare = tracking
+            .Where(one => one.Remote is not null && string.Equals(one.Name, wanted, StringComparison.Ordinal))
+            .ToList();
+
         if (bare.Count == 1)
         {
-            return (["checkout", "-b", bare[0].Name, "--track", bare[0].Ref], null);
+            return (
+                [
+                    "checkout",
+                    "-b",
+                    bare[0].Name,
+                    "--track",
+                    bare[0].Ref
+                ],
+                null
+            );
         }
 
         if (bare.Count > 1)
         {
-            return ([], $"{wanted} is a branch on {bare.Count} remotes ({string.Join(", ", bare.Select(one => one.Ref))}); "
-                + "name the one to track");
+            return (
+                [],
+                $"{wanted} is a branch on {bare.Count} remotes ({string.Join(", ", bare.Select(one => one.Ref))}); "
+                    + "name the one to track"
+            );
         }
 
         return (["checkout", wanted], null);
@@ -2128,9 +2853,14 @@ internal sealed partial class AddInSession
     private ScmStep ScmApply(ScmWork work)
     {
         var g = work.Gather;
-        if (work.Root is not null && g.Folder.Length > 0 && g.ProjectId.Length > 0
-            && LoadSyncSettings().For(g.ProjectId).Repository is { Length: > 0 } named
-            && SamePath(named, g.Folder))
+
+        if (
+            work.Root is not null
+                && g.Folder.Length > 0
+                && g.ProjectId.Length > 0
+                && LoadSyncSettings().For(g.ProjectId).Repository is { Length: > 0 } named
+                && SamePath(named, g.Folder)
+        )
         {
             // Read again, not taken from the gather: a forget can land while the round is out with
             // git, and a watcher armed for the folder it gathered would hold that folder, and stamp
@@ -2141,81 +2871,102 @@ internal sealed partial class AddInSession
         switch (work.FollowUp)
         {
             case ScmFollowUp.PrepareCommit:
-            {
-                var again = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["action"] = "commit",
-                    ["project"] = g.ProjectId,
-                    ["message"] = g.Message ?? string.Empty,
-                };
-                var namedBody = g.Named.Count > 0 ? string.Join('\n', g.Named) : string.Empty;
-                var next = GatherScm(again, namedBody, null, out var refusal, commitPrepared: true);
-                return next is not null
-                    ? new ScmStep(null, next)
-                    : new ScmStep(refusal ?? ScmError("The commit could not be prepared."), null);
-            }
+                    var again = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["action"] = "commit",
+                        ["project"] = g.ProjectId,
+                        ["message"] = g.Message ?? string.Empty
+                    };
+                    var namedBody = g.Named.Count > 0 ? string.Join('\n', g.Named) : string.Empty;
+                    var next = GatherScm(again, namedBody, null, out var refusal, commitPrepared: true);
+                    return next is not null
+                        ? new ScmStep(null, next)
+                        : new ScmStep(refusal ?? ScmError("The commit could not be prepared."), null);
+                }
 
             case ScmFollowUp.Committed:
-            {
-                var state = ScmStateFor(g.ProjectId);
-                state.LastCommitAt = DateTimeOffset.UtcNow;
-                Log.Info($"scm: {g.Display} {work.Detail}");
-                _editorSurface?.ShowScmStamp(++_scmStamp);
-                return new ScmStep(work.Json, null);
-            }
+                {
+                    var state = ScmStateFor(g.ProjectId);
+                    state.LastCommitAt = DateTimeOffset.UtcNow;
+                    Log.Info($"scm: {g.Display} {work.Detail}");
+                    _editorSurface?.ShowScmStamp(++_scmStamp);
+                    return new ScmStep(work.Json, null);
+                }
 
             case ScmFollowUp.Undone:
-            {
-                // The commit time stays where it was: the rounds behind the undone commit are
-                // spoken for by its message, which the reply carries for the box, and the rounds
-                // since it are still the ones a fresh suggestion should name.
-                Log.Info($"scm: {g.Display} {work.Detail}");
-                _editorSurface?.ShowScmStamp(++_scmStamp);
-                return new ScmStep(work.Json, null);
-            }
+                {
+                    // The commit time stays where it was: the rounds behind the undone commit are
+                    // spoken for by its message, which the reply carries for the box, and the rounds
+                    // since it are still the ones a fresh suggestion should name.
+                    Log.Info($"scm: {g.Display} {work.Detail}");
+                    _editorSurface?.ShowScmStamp(++_scmStamp);
+                    return new ScmStep(work.Json, null);
+                }
 
             case ScmFollowUp.Export:
-            {
-                var detail = ExportForSourceControl(g.ProjectId) ?? "nothing to export";
-                return new ScmStep(null, ReGather(g, new ScmCarry("status", detail, [], [])));
-            }
+                {
+                    var detail = ExportForSourceControl(g.ProjectId) ?? "nothing to export";
+                    return new ScmStep(null, ReGather(g, new ScmCarry("status", detail, [], [])));
+                }
 
             case ScmFollowUp.Import:
-            {
-                var (imported, skipped) = ImportFromFolder(g.ProjectId, g.Display, g.Folder, work.Files, g.UnwrittenBefore);
-                skipped.AddRange(work.Skipped);
-                var detail = $"imported {imported.Count}, skipped {skipped.Count}";
-                Log.Info($"scm: {g.Display} {detail}");
-                _editorSurface?.ShowScmStamp(++_scmStamp);
-                return new ScmStep(null, ReGather(g, new ScmCarry("import", detail, [.. imported], [.. skipped])));
-            }
+                {
+                    var (imported, skipped) = ImportFromFolder(
+                        g.ProjectId,
+                        g.Display,
+                        g.Folder,
+                        work.Files,
+                        g.UnwrittenBefore
+                    );
+                    skipped.AddRange(work.Skipped);
+                    var detail = $"imported {imported.Count}, skipped {skipped.Count}";
+                    Log.Info($"scm: {g.Display} {detail}");
+                    _editorSurface?.ShowScmStamp(++_scmStamp);
+                    return new ScmStep(null, ReGather(g, new ScmCarry("import", detail, [.. imported], [.. skipped])));
+                }
 
             case ScmFollowUp.Checkout:
-            {
-                var said = new StringBuilder(work.Detail);
-                if (ProjectModeNow() != DesignMode)
                 {
-                    said.Append("; skipped import because code is running or paused in the debugger");
-                }
-                else
-                {
-                    foreach (var project in work.Projects)
+                    var said = new StringBuilder(work.Detail);
+
+                    if (ProjectModeNow() != DesignMode)
                     {
-                        var (imported, skipped) = ImportFromFolder(
-                            project.ProjectId, project.Display, project.Repository, null,
-                            g.UnwrittenBefore, ImportMode.TrueUpStandardClass);
-                        said.Append("; imported ").Append(imported.Count).Append(" into ").Append(project.Display);
-                        if (skipped.Count > 0)
+                        said.Append("; skipped import because code is running or paused in the debugger");
+                    }
+
+                    else
+                    {
+                        foreach (var project in work.Projects)
                         {
-                            said.Append(" (").Append(skipped.Count).Append(" skipped)");
+                            var (imported, skipped) = ImportFromFolder(
+                                project.ProjectId,
+                                project.Display,
+                                project.Repository,
+                                null,
+                                g.UnwrittenBefore,
+                                ImportMode.TrueUpStandardClass
+                            );
+                            said
+                                .Append("; imported ")
+                                .Append(imported.Count)
+                                .Append(" into ")
+                                .Append(project.Display);
+
+                            if (skipped.Count > 0)
+                            {
+                                said
+                                    .Append(" (")
+                                    .Append(skipped.Count)
+                                    .Append(" skipped)");
+                            }
                         }
                     }
-                }
 
-                Log.Info($"scm: {said}");
-                _editorSurface?.ShowScmStamp(++_scmStamp);
-                return new ScmStep(null, ReGather(g, new ScmCarry("status", said.ToString(), [], [])));
-            }
+                    Log.Info($"scm: {said}");
+                    _editorSurface?.ShowScmStamp(++_scmStamp);
+                    return new ScmStep(null, ReGather(g, new ScmCarry("status", said.ToString(), [], [])));
+                }
 
             case ScmFollowUp.Restore:
                 return new ScmStep(RestoreFromRef(g, work), null);
@@ -2234,7 +2985,7 @@ internal sealed partial class AddInSession
         var again = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["action"] = "status",
-            ["project"] = g.ProjectId,
+            ["project"] = g.ProjectId
         };
         return GatherScm(again, string.Empty, carry, out _);
     }
@@ -2242,25 +2993,32 @@ internal sealed partial class AddInSession
     private void EnsureScmWatch(string projectId, string root, string folder)
     {
         var state = ScmStateFor(projectId);
+
         if (state.Watch is { } standing && SamePath(standing.Root, root) && SamePath(standing.Folder, folder))
         {
             return;
         }
 
         state.Watch?.Dispose();
-        state.Watch = new ScmWatch(root, folder, () =>
-        {
-            // On a pool thread here; the stamp is the page's business, so it goes to the host.
-            var surface = _editorSurface;
-            surface?.RunOnHostThread(() => surface.ShowScmStamp(++_scmStamp));
-        });
+        state.Watch = new ScmWatch(
+            root,
+            folder,
+            () =>
+            {
+                // On a pool thread here; the stamp is the page's business, so it goes to the host.
+                var surface = _editorSurface;
+                surface?.RunOnHostThread(() => surface.ShowScmStamp(++_scmStamp));
+            }
+        );
         Log.Info($"scm: watching {folder} and {root}\\.git");
     }
 
     /// <summary>Lets go of a closed workbook's watcher and commit time.</summary>
     private void ForgetScmState(IReadOnlyCollection<string> liveProjectIds)
     {
-        foreach (var id in _scm.Keys.Where(id => !liveProjectIds.Contains(id)).ToList())
+        foreach (var id in _scm.Keys
+            .Where(id => !liveProjectIds.Contains(id))
+            .ToList())
         {
             _scm[id].Dispose();
             _scm.Remove(id);
@@ -2274,6 +3032,7 @@ internal sealed partial class AddInSession
         {
             state.Dispose();
         }
+
         _scmRoots.Clear();
     }
 
@@ -2284,27 +3043,30 @@ internal sealed partial class AddInSession
     /// has no repository. Idempotent: an unchanged module is not written. Answers what it did,
     /// or null when there was no folder to write.
     /// </summary>
-    private string? ExportForSourceControl(string? projectId) =>
-        ExportForSourceControl(projectId, out _);
+    private string? ExportForSourceControl(string? projectId) => ExportForSourceControl(projectId, out _);
 
     private string? ExportForSourceControl(string? projectId, out List<ScmLiveModule>? liveSnapshot)
     {
         liveSnapshot = null;
+
         if (string.IsNullOrEmpty(projectId))
         {
             return null;
         }
 
         var folder = LoadSyncSettings().For(projectId).Repository;
+
         if (folder.Length == 0)
         {
             return null;
         }
 
         var began = Stopwatch.GetTimestamp();
+
         try
         {
             using var project = FindProjectByDisplayName(projectId);
+
             if (project is null)
             {
                 Log.Warn($"scm: {projectId} could not be reached for the export");
@@ -2324,25 +3086,49 @@ internal sealed partial class AddInSession
             var layout = ModuleSync.FolderLayoutFrom(LoadSyncSettings().For(projectId).FolderLayout);
             var folderFiles = ModuleSyncService.ReadFolder(folder, recursive: layout == FolderLayout.Folders);
             laps.Lap("folder");
-            var plan = ModuleSync.PlanExport(projectId, display, folder, live, folderFiles, ExportMode.TrueUp, includeDiffs: false, folderLayout: layout);
+            var plan = ModuleSync.PlanExport(
+                projectId,
+                display,
+                folder,
+                live,
+                folderFiles,
+                ExportMode.TrueUp,
+                includeDiffs: false,
+                folderLayout: layout
+            );
             laps.Lap("plan");
-            var chosen = new HashSet<string>(plan.Items.Where(item => item.Checked).Select(item => item.Id), StringComparer.Ordinal);
+            var chosen = new HashSet<string>(
+                plan.Items
+                    .Where(item => item.Checked)
+                    .Select(item => item.Id),
+                StringComparer.Ordinal
+            );
             var applied = ApplySyncHeld(
-                project, plan, chosen,
-                (component, text, owner) => WriteModule(component, text, owner, hostRewrite: true, keepEveryCharacter: true));
+                project,
+                plan,
+                chosen,
+                (component, text, owner) => WriteModule(
+                    component,
+                    text,
+                    owner,
+                    hostRewrite: true,
+                    keepEveryCharacter: true
+                )
+            );
             laps.Lap("apply");
 
-            liveSnapshot = live
-                .Select(m => new ScmLiveModule(m.Name, m.Kind, ModuleSync.BodyForImport(m.Source)))
-                .ToList();
+            liveSnapshot = [.. live.Select(m => new ScmLiveModule(m.Name, m.Kind, ModuleSync.BodyForImport(m.Source)))];
 
             var detail = $"exported {display}: {applied.Changed.Count} written, {applied.Removed.Count} removed, "
                 + $"{applied.Failed.Count} failed";
-            Log.Info($"scm: {detail} in {(long)Stopwatch.GetElapsedTime(began).TotalMilliseconds}ms ({laps})"
-                + (applied.Failed.Count > 0 ? $" ({string.Join("; ", applied.Failed)})" : string.Empty));
+            Log.Info(
+                $"scm: {detail} in {(long)Stopwatch.GetElapsedTime(began).TotalMilliseconds}ms ({laps})"
+                    + (applied.Failed.Count > 0 ? $" ({string.Join("; ", applied.Failed)})" : string.Empty)
+            );
             _editorSurface?.ShowScmStamp(++_scmStamp);
             return detail;
         }
+
         catch (Exception ex)
         {
             Log.Error($"scm: the export of {projectId} failed", ex);
@@ -2361,12 +3147,14 @@ internal sealed partial class AddInSession
         string folder,
         List<string>? files,
         HashSet<string> unwrittenBefore,
-        ImportMode importMode = ImportMode.UpdateOnly)
+        ImportMode importMode = ImportMode.UpdateOnly
+    )
     {
         var imported = new List<string>();
         var skipped = new List<ScmSkippedReply>();
 
         using var project = FindProjectByDisplayName(projectId);
+
         if (project is null)
         {
             skipped.Add(new ScmSkippedReply(display, "the project could not be reached"));
@@ -2376,11 +3164,14 @@ internal sealed partial class AddInSession
         // Snapshot any edits typed while git ran on the pool thread before FlushEdits clears
         // the Unwritten flag, so the guard below never overwrites fresh typing.
         var unwrittenNow = new HashSet<string>(unwrittenBefore, StringComparer.Ordinal);
+
         foreach (var doc in _editorSurface?.DocumentTable ?? [])
         {
             if (doc.Unwritten)
             {
-                unwrittenNow.Add($"{(doc.Project ?? string.Empty).ToLowerInvariant()}\0{doc.Module.ToLowerInvariant()}");
+                unwrittenNow.Add(
+                    $"{(doc.Project ?? string.Empty).ToLowerInvariant()}\0{doc.Module.ToLowerInvariant()}"
+                );
             }
         }
 
@@ -2391,51 +3182,74 @@ internal sealed partial class AddInSession
             folderFiles
                 .Where(one => ModuleSync.IsDesignFileName(one.FileName))
                 .Select(one => ModuleSync.ModuleNameFromFileName(one.FileName)),
-            StringComparer.OrdinalIgnoreCase);
+            StringComparer.OrdinalIgnoreCase
+        );
         var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults, projectId, designNames);
-        var plan = ModuleSync.PlanImport(projectId, display, folder, live, folderFiles, importMode, includeDiffs: false, folderLayout: layout);
+        var plan = ModuleSync.PlanImport(
+            projectId,
+            display,
+            folder,
+            live,
+            folderFiles,
+            importMode,
+            includeDiffs: false,
+            folderLayout: layout
+        );
 
         // Chosen by FILE NAME, never by composing an id: the built-in planner's ids are its own
         // business. A form's design row rides with its code file, by module name.
         HashSet<string> chosen;
+
         if (files is null)
         {
-            chosen = new HashSet<string>(plan.Items.Where(item => item.Checked).Select(item => item.Id), StringComparer.Ordinal);
+            chosen = new HashSet<string>(
+                plan.Items
+                    .Where(item => item.Checked)
+                    .Select(item => item.Id),
+                StringComparer.Ordinal
+            );
         }
+
         else
         {
             var wantedFiles = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
-            var wantedModules = new HashSet<string>(files.Select(ModuleSync.ModuleNameFromFileName), StringComparer.OrdinalIgnoreCase);
+            var wantedModules = new HashSet<string>(
+                files.Select(ModuleSync.ModuleNameFromFileName),
+                StringComparer.OrdinalIgnoreCase
+            );
             chosen = new HashSet<string>(
                 plan.Items
-                    .Where(item => item.Status != SyncStatus.Unchanged
-                        && (wantedFiles.Contains(item.FileName)
-                            || wantedFiles.Contains(Path.GetFileName(item.FileName))
-                            || (item.IsDesign && wantedModules.Contains(item.ModuleName))))
+                    .Where(
+                        item => item.Status != SyncStatus.Unchanged
+                            && (wantedFiles.Contains(item.FileName)
+                                || wantedFiles.Contains(Path.GetFileName(item.FileName))
+                                || (item.IsDesign && wantedModules.Contains(item.ModuleName)))
+                    )
                     .Select(item => item.Id),
-                StringComparer.Ordinal);
+                StringComparer.Ordinal
+            );
         }
 
-        var applied = ApplySyncHeld(
-            project, plan, chosen,
-            (component, text, owner) =>
-            {
-                var guardKey = $"{(DisplayFromProjectId(owner) ?? string.Empty).ToLowerInvariant()}\0{component.ToLowerInvariant()}";
-                if (unwrittenNow.Contains(guardKey)
-                    || _editorSurface?.HasUnwritten(component, DisplayFromProjectId(owner)) == true)
-                {
-                    return $"{component} was not imported: it held edits you had not written yet, and importing "
-                        + "would have replaced them. They are written to the module now - review them, then import again.";
-                }
+        var applied = ApplySyncHeld(project, plan, chosen, (component, text, owner) =>
+        {
+            var guardKey = $"{(DisplayFromProjectId(owner) ?? string.Empty).ToLowerInvariant()}\0{component.ToLowerInvariant()}";
 
-                return WriteModule(component, text, owner, hostRewrite: true, keepEveryCharacter: true);
-            });
+            if (unwrittenNow.Contains(guardKey) || _editorSurface?.HasUnwritten(component, DisplayFromProjectId(owner)) == true)
+            {
+                return $"{component} was not imported: it held edits you had not written yet, and importing " + "would have replaced them. They are written to the module now - review them, then import again.";
+            }
+
+            return WriteModule(component, text, owner, hostRewrite: true, keepEveryCharacter: true);
+        });
 
         imported.AddRange(applied.Changed);
+
         foreach (var why in applied.Failed.Concat(applied.Skipped))
         {
-            var module = files?.Select(ModuleSync.ModuleNameFromFileName)
-                .FirstOrDefault(name => why.StartsWith(name, StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
+            var module = files
+                ?.Select(ModuleSync.ModuleNameFromFileName)
+                .FirstOrDefault(name => why.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+                ?? string.Empty;
             skipped.Add(new ScmSkippedReply(module, why));
         }
 
@@ -2446,8 +3260,10 @@ internal sealed partial class AddInSession
             ApplyAnnotationsAfterImport(projectId, applied.Changed);
         }
 
-        Log.Info($"scm: import into {display}: {applied.Changed.Count} changed, {applied.Skipped.Count} skipped, "
-            + $"{applied.Removed.Count} removed, {applied.Failed.Count} failed");
+        Log.Info(
+            $"scm: import into {display}: {applied.Changed.Count} changed, {applied.Skipped.Count} skipped, "
+                + $"{applied.Removed.Count} removed, {applied.Failed.Count} failed"
+        );
         return (imported, skipped);
     }
 
@@ -2473,14 +3289,17 @@ internal sealed partial class AddInSession
 
         string did;
         string? why = null;
+
         if (g.LiveUnwritten || _editorSurface?.HasUnwritten(module, display) == true)
         {
             did = "skipped";
             why = "It holds edits you have not written yet. Save or discard them, then restore again.";
         }
+
         else
         {
             using var standing = FindComponent(module, g.ProjectId, out _);
+
             if (standing is null)
             {
                 var kind = work.Kind ?? "standard";
@@ -2488,19 +3307,22 @@ internal sealed partial class AddInSession
                 {
                     "class" => 2,
                     "standard" => 1,
-                    _ => 0,
+                    _ => 0
                 };
 
                 if (addKind == 0)
                 {
                     did = "skipped";
-                    why = $"{module} is a {kind} and is not in the project; a {kind} cannot be re-added from its code alone.";
+                    why =
+                        $"{module} is a {kind} and is not in the project; a {kind} cannot be re-added from its code alone.";
                 }
+
                 else if (AddComponentCore(addKind, module, display, g.ProjectId, out _) is { } refused)
                 {
                     did = "failed";
                     why = refused;
                 }
+
                 else
                 {
                     var filled = WriteModule(module, text, g.ProjectId, hostRewrite: true);
@@ -2508,11 +3330,13 @@ internal sealed partial class AddInSession
                     why = filled;
                 }
             }
+
             else if (ModuleSync.SameText(Code(ProjectReader.ReadSource(standing) ?? string.Empty), Code(text)))
             {
                 did = "unchanged";
                 why = $"Already holds its text from {shortHash}.";
             }
+
             else
             {
                 var wrote = WriteModule(module, text, g.ProjectId, hostRewrite: true);
@@ -2528,7 +3352,9 @@ internal sealed partial class AddInSession
         _editorSurface?.ShowScmStamp(++_scmStamp);
 
         return System.Text.Json.JsonSerializer.Serialize(
-            new ScmRestoreReply(detail, module, work.Detail, did, why), ScmJsonContext.Default.ScmRestoreReply);
+            new ScmRestoreReply(detail, module, work.Detail, did, why),
+            ScmJsonContext.Default.ScmRestoreReply
+        );
     }
 
     // ---------------------------------------------------------------- the past-version tabs
@@ -2536,8 +3362,10 @@ internal sealed partial class AddInSession
     private void OpenHistoryTab(ScmGather g, ScmWork work)
     {
         var shortHash = ShortOf(work.Hash ?? string.Empty);
-        var module = g.Live.Find(one => string.Equals(one.Name, g.Module, StringComparison.OrdinalIgnoreCase))?.Name ?? g.Module!;
+        var module = g.Live.Find(one => string.Equals(one.Name, g.Module, StringComparison.OrdinalIgnoreCase))?.Name
+            ?? g.Module!;
         var index = _historyTabs.FindIndex(tab => SameHistoryTab(tab, module, g.ProjectId, shortHash));
+
         if (index < 0)
         {
             _historyTabs.Add(new HistoryTab(module, g.ProjectId, shortHash, work.Detail, work.Text ?? string.Empty));
@@ -2554,8 +3382,8 @@ internal sealed partial class AddInSession
 
     private static bool SameHistoryTab(HistoryTab tab, string module, string projectId, string shortHash) =>
         string.Equals(tab.Module, module, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(tab.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(tab.Short, shortHash, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(tab.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(tab.Short, shortHash, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The page clicked a past-version tab: it takes the active slot, and nothing moves underneath.</summary>
     private void ActivateHistoryTab(string module, string? projectDisplay, string face)
@@ -2563,6 +3391,7 @@ internal sealed partial class AddInSession
         var projectId = ProjectIdFromDisplay(projectDisplay) ?? _shownProject ?? string.Empty;
         var shortHash = face[HistoryFacePrefix.Length..];
         var index = _historyTabs.FindIndex(tab => SameHistoryTab(tab, module, projectId, shortHash));
+
         if (index < 0)
         {
             Log.Info($"history tab: nothing open for {module} @ {shortHash}");

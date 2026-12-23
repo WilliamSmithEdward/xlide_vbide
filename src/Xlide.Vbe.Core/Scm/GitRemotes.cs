@@ -18,15 +18,18 @@ public static class GitRemotes
         ArgumentNullException.ThrowIfNull(output);
 
         var remotes = new List<GitRemote>();
+
         foreach (var raw in output.Split('\n'))
         {
             var line = raw.TrimEnd('\r');
+
             if (!line.EndsWith(FetchSuffix, StringComparison.Ordinal))
             {
                 continue;
             }
 
             var tab = line.IndexOf('\t', StringComparison.Ordinal);
+
             if (tab <= 0)
             {
                 continue;
@@ -34,6 +37,7 @@ public static class GitRemotes
 
             var name = line[..tab];
             var url = line[(tab + 1)..^FetchSuffix.Length].Trim();
+
             if (url.Length == 0 || remotes.Exists(one => string.Equals(one.Name, name, StringComparison.Ordinal)))
             {
                 continue;

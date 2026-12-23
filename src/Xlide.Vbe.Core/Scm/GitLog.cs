@@ -22,8 +22,14 @@ public sealed record GitFileChange(string Status, string Path, string? FromPath)
 public sealed record GitCommit(
     string Hash,
     string ShortHash,
-    string Author, string Email, string When, string Subject,
-    string Body, IReadOnlyList<GitFileChange> Files, IReadOnlyList<string> Parents);
+    string Author,
+    string Email,
+    string When,
+    string Subject,
+    string Body,
+    IReadOnlyList<GitFileChange> Files,
+    IReadOnlyList<string> Parents
+);
 
 /// <summary>Reads `git log --format=&lt;LogFormat&gt; --name-status -M` output.</summary>
 public static class GitLog
@@ -42,6 +48,7 @@ public static class GitLog
         ArgumentNullException.ThrowIfNull(output);
 
         var commits = new List<GitCommit>();
+
         foreach (var record in Records(output))
         {
             if (string.IsNullOrWhiteSpace(record))
@@ -58,28 +65,31 @@ public static class GitLog
 
             var fields = header.Split('\0');
             var hash = At(fields, 0).Trim();
+
             if (hash.Length == 0)
             {
                 continue;
             }
 
-            commits.Add(new GitCommit(
-                hash,
-                At(fields, 1).Trim(),
-                At(fields, 2),
-                At(fields, 3),
-                At(fields, 4).Trim(),
-                At(fields, 5),
-                At(fields, 6).TrimEnd('\n', '\r'),
-                ParseNameStatus(trailer),
-                At(fields, 7).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+            commits.Add(
+                new GitCommit(
+                    hash,
+                    At(fields, 1).Trim(),
+                    At(fields, 2),
+                    At(fields, 3),
+                    At(fields, 4).Trim(),
+                    At(fields, 5),
+                    At(fields, 6).TrimEnd('\n', '\r'),
+                    ParseNameStatus(trailer),
+                    At(fields, 7).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                )
+            );
         }
 
         return commits;
     }
 
-    private static string At(string[] fields, int index) =>
-        index < fields.Length ? fields[index] : string.Empty;
+    private static string At(string[] fields, int index) => index < fields.Length ? fields[index] : string.Empty;
 
     /// <summary>
     /// The records: each begins at a 0x1E that a hash and a NUL follow, which is how the format
@@ -89,6 +99,7 @@ public static class GitLog
     private static IEnumerable<string> Records(string output)
     {
         var start = -1;
+
         for (var at = 0; at < output.Length; at++)
         {
             if (output[at] != RecordStart || !HashFollows(output, at + 1))
@@ -113,6 +124,7 @@ public static class GitLog
     private static bool HashFollows(string output, int from)
     {
         var length = 0;
+
         while (from + length < output.Length && char.IsAsciiHexDigitLower(output[from + length]))
         {
             length++;
@@ -129,20 +141,24 @@ public static class GitLog
     private static List<GitFileChange> ParseNameStatus(string trailer)
     {
         var files = new List<GitFileChange>();
+
         foreach (var raw in trailer.Split('\n'))
         {
             var line = raw.TrimEnd('\r');
             var parts = line.Split('\t');
+
             if (parts.Length < 2 || parts[0].Length == 0)
             {
                 continue;
             }
 
             var status = parts[0][..1];
+
             if (status is "R" or "C" && parts.Length >= 3)
             {
                 files.Add(new GitFileChange(status, parts[2], parts[1]));
             }
+
             else
             {
                 files.Add(new GitFileChange(status, parts[^1], null));

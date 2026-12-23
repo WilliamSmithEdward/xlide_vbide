@@ -19,6 +19,7 @@ public static class ImmediateTranscript
     {
         ArgumentNullException.ThrowIfNull(previous);
         ArgumentNullException.ThrowIfNull(current);
+
         if (current.StartsWith(previous, StringComparison.Ordinal))
         {
             return current[previous.Length..];
@@ -27,13 +28,20 @@ public static class ImmediateTranscript
         // The buffer rolls by whole lines. The first matching suffix is the longest overlap;
         // searching only line boundaries avoids mistaking part of a value for retained history.
         var at = previous.IndexOf('\n');
+
         while (at >= 0 && at + 1 < previous.Length)
         {
             var retained = previous.AsSpan(at + 1);
-            if (current.AsSpan().StartsWith(retained, StringComparison.Ordinal))
+
+            if (
+                current
+                    .AsSpan()
+                    .StartsWith(retained, StringComparison.Ordinal)
+            )
             {
                 return current[retained.Length..];
             }
+
             at = previous.IndexOf('\n', at + 1);
         }
 
@@ -53,6 +61,7 @@ public static class ImmediateTranscript
         }
 
         var lines = 1;
+
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] == '\n')
@@ -67,18 +76,21 @@ public static class ImmediateTranscript
     public static string? Output(string? transcript, string marker)
     {
         ArgumentException.ThrowIfNullOrEmpty(marker);
+
         if (transcript is null)
         {
             return null;
         }
 
         var at = transcript.IndexOf(marker + "\r\n", StringComparison.Ordinal);
+
         if (at < 0)
         {
             return null;
         }
 
         var output = transcript[(at + marker.Length + 2)..];
+
         // The accessibility provider appends the blank caret line and a NUL, including when
         // the printed value is empty. Remove that furniture, then one output line terminator.
         if (!output.EndsWith("\r\n\0", StringComparison.Ordinal))

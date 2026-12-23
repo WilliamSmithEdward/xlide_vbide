@@ -1,5 +1,5 @@
-using Xlide.Vbe.Core.Sync;
 using System.Linq;
+using Xlide.Vbe.Core.Sync;
 using Xunit;
 
 namespace Xlide.Vbe.Core.Tests;
@@ -22,7 +22,6 @@ public class ModuleSyncTests
         Attribute VB_PredeclaredId = True
         Attribute VB_Exposed = True
         """;
-
     private const string ClassHeader = """
         VERSION 1.0 CLASS
         BEGIN
@@ -77,28 +76,19 @@ public class ModuleSyncTests
     }
 
     [Fact]
-    public void ABasIsAlwaysStandardWhateverItsHeaderSays()
-    {
+    public void ABasIsAlwaysStandardWhateverItsHeaderSays() =>
         Assert.Equal("standard", ModuleSync.ClassifyFile("Helpers.bas", DocumentHeader));
-    }
 
     [Fact]
-    public void AClsWithADocumentClassIdIsADocument()
-    {
+    public void AClsWithADocumentClassIdIsADocument() =>
         Assert.Equal("document", ModuleSync.ClassifyFile("Sheet1.cls", DocumentHeader));
-    }
 
     [Fact]
-    public void AClsWithTwoGuidsIsAUserForm()
-    {
+    public void AClsWithTwoGuidsIsAUserForm() =>
         Assert.Equal("userform", ModuleSync.ClassifyFile("FrmMain.cls", UserFormHeader));
-    }
 
     [Fact]
-    public void AnOrdinaryClsIsAClass()
-    {
-        Assert.Equal("class", ModuleSync.ClassifyFile("Account.cls", ClassHeader));
-    }
+    public void AnOrdinaryClsIsAClass() => Assert.Equal("class", ModuleSync.ClassifyFile("Account.cls", ClassHeader));
 
     [Fact]
     public void APredeclaredClassIsStillAClass()
@@ -109,7 +99,8 @@ public class ModuleSyncTests
         var singleton = ClassHeader.Replace(
             "Attribute VB_PredeclaredId = False",
             "Attribute VB_PredeclaredId = True",
-            StringComparison.Ordinal);
+            StringComparison.Ordinal
+        );
         Assert.Equal("class", ModuleSync.ClassifyFile("StdArray.cls", singleton));
     }
 
@@ -119,10 +110,8 @@ public class ModuleSyncTests
     [InlineData("Feuil2")]
     [InlineData("Tabelle1")]
     [InlineData("Hoja1")]
-    public void AWellKnownDocumentNameIsADocumentWhenTheHeaderIsNoHelp(string moduleName)
-    {
+    public void AWellKnownDocumentNameIsADocumentWhenTheHeaderIsNoHelp(string moduleName) =>
         Assert.Equal("document", ModuleSync.ClassifyFile($"{moduleName}.cls", "Option Explicit"));
-    }
 
     [Fact]
     public void TheShownComparisonHasNoHeaderInIt()
@@ -205,7 +194,12 @@ public class ModuleSyncTests
     {
         // Two hundred lines differing in one of them: a comparison of the change and its
         // neighbours, not of the file.
-        var left = string.Join("\n", Enumerable.Range(1, 200).Select(n => $"line {n}"));
+        var left = string.Join(
+            "\n",
+            Enumerable
+                .Range(1, 200)
+                .Select(n => $"line {n}")
+        );
         var right = left.Replace("line 100", "LINE 100", StringComparison.Ordinal);
 
         var condensed = ModuleSync.Condense(ModuleSync.Diff(left, right), context: 3);
@@ -222,9 +216,7 @@ public class ModuleSyncTests
     public void ASmallComparisonIsLeftWhole()
     {
         // Nothing to gain by breaking up a comparison shorter than the context either side.
-        var condensed = ModuleSync.Condense(
-            ModuleSync.Diff("one\ntwo", "one\nTWO"),
-            context: 3);
+        var condensed = ModuleSync.Condense(ModuleSync.Diff("one\ntwo", "one\nTWO"), context: 3);
 
         Assert.DoesNotContain(condensed, line => line.Kind == DiffKind.Gap);
         Assert.Equal(2, condensed.Count);
@@ -235,7 +227,12 @@ public class ModuleSyncTests
     {
         // The FIRST export: every module against a file that is not there, so every line is a
         // change and there is no agreement to condense. This is the case that made a plan 15MB.
-        var whole = string.Join("\n", Enumerable.Range(1, 5000).Select(n => $"line {n}"));
+        var whole = string.Join(
+            "\n",
+            Enumerable
+                .Range(1, 5000)
+                .Select(n => $"line {n}")
+        );
 
         var condensed = ModuleSync.Condense(ModuleSync.Diff(whole, string.Empty), most: 400);
 
@@ -286,13 +283,15 @@ public class ModuleSyncTests
     [Fact]
     public void ALineOnlyOnOneSideCarriesOnlyThatSidesNumber()
     {
-        var added = ModuleSync.Diff("one\nthree", "one\ntwo\nthree")
+        var added = ModuleSync
+            .Diff("one\nthree", "one\ntwo\nthree")
             .Single(line => line.Kind == DiffKind.Added);
         Assert.Null(added.LeftNumber);
         Assert.Equal(2, added.RightNumber);
         Assert.Equal("two", added.Right);
 
-        var removed = ModuleSync.Diff("one\ntwo\nthree", "one\nthree")
+        var removed = ModuleSync
+            .Diff("one\ntwo\nthree", "one\nthree")
             .Single(line => line.Kind == DiffKind.Removed);
         Assert.Equal(2, removed.LeftNumber);
         Assert.Null(removed.RightNumber);
@@ -303,17 +302,20 @@ public class ModuleSyncTests
     public void ExportSeesTheThreeCasesApart()
     {
         var plan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [
                 new LiveModule("Same", "standard", "Option Explicit"),
                 new LiveModule("Different", "standard", "Option Explicit\r\nSub A()\r\nEnd Sub"),
-                new LiveModule("Fresh", "class", "Option Explicit"),
+                new LiveModule("Fresh", "class", "Option Explicit")
             ],
             [
                 new RepoFile("Same.bas", "Option Explicit"),
-                new RepoFile("Different.bas", "Option Explicit"),
+                new RepoFile("Different.bas", "Option Explicit")
             ],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         Assert.Equal(SyncStatus.Unchanged, plan.Items.Single(i => i.ModuleName == "Same").Status);
         Assert.Equal(SyncStatus.WillWrite, plan.Items.Single(i => i.ModuleName == "Different").Status);
@@ -325,10 +327,13 @@ public class ModuleSyncTests
     public void AnUnchangedRowIsOfferedButNotTicked()
     {
         var plan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [new LiveModule("Same", "standard", "Option Explicit")],
             [new RepoFile("Same.bas", "Option Explicit")],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         var item = Assert.Single(plan.Items);
         Assert.False(item.Checked);
@@ -338,7 +343,11 @@ public class ModuleSyncTests
     public void ExportOnlyOffersToDeleteWhenAskedToMakeTheFolderMatch()
     {
         LiveModule[] modules = [new LiveModule("Kept", "standard", "Option Explicit")];
-        RepoFile[] files = [new RepoFile("Kept.bas", "Option Explicit"), new RepoFile("Gone.bas", "Option Explicit")];
+        RepoFile[] files =
+        [
+            new RepoFile("Kept.bas", "Option Explicit"),
+            new RepoFile("Gone.bas", "Option Explicit")
+        ];
 
         var leaveAlone = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", modules, files, ExportMode.ExportAll);
         Assert.DoesNotContain(leaveAlone.Items, i => i.Status == SyncStatus.WillRemove);
@@ -353,10 +362,16 @@ public class ModuleSyncTests
     public void AFileThatIsNotAModuleIsNeverStale()
     {
         var plan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [],
-            [new RepoFile("README.md", "notes"), new RepoFile("Gone.bas", "Option Explicit")],
-            ExportMode.TrueUp);
+            [
+                new RepoFile("README.md", "notes"),
+                new RepoFile("Gone.bas", "Option Explicit")
+            ],
+            ExportMode.TrueUp
+        );
 
         var stale = Assert.Single(plan.Items);
         Assert.Equal("Gone.bas", stale.FileName);
@@ -366,13 +381,16 @@ public class ModuleSyncTests
     public void ImportUpdatesWhatExistsAndCreatesWhatDoesNot()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [new LiveModule("Existing", "standard", "Option Explicit")],
             [
                 new RepoFile("Existing.bas", "Option Explicit\r\nSub A()\r\nEnd Sub"),
-                new RepoFile("Brand.bas", "Option Explicit"),
+                new RepoFile("Brand.bas", "Option Explicit")
             ],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         Assert.Equal(SyncStatus.WillUpdate, plan.Items.Single(i => i.ModuleName == "Existing").Status);
         Assert.Equal(SyncStatus.WillCreate, plan.Items.Single(i => i.ModuleName == "Brand").Status);
@@ -382,10 +400,13 @@ public class ModuleSyncTests
     public void ADocumentThatIsNotInTheProjectIsSkippedRatherThanAttempted()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [],
             [new RepoFile("Sheet1.cls", DocumentHeader)],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var item = Assert.Single(plan.Items);
         Assert.Equal(SyncStatus.SkippingImport, item.Status);
@@ -399,10 +420,13 @@ public class ModuleSyncTests
     public void ADocumentThatIsInTheProjectIsUpdatedNormally()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [new LiveModule("Sheet1", "document", "Option Explicit")],
             [new RepoFile("Sheet1.cls", $"{DocumentHeader}\r\nOption Explicit\r\nSub A()\r\nEnd Sub")],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var item = Assert.Single(plan.Items);
         Assert.Equal(SyncStatus.WillUpdate, item.Status);
@@ -414,16 +438,21 @@ public class ModuleSyncTests
     public void ImportTrueUpNeverOffersToDeleteADocumentOrAForm()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [
                 new LiveModule("Orphan", "standard", "Option Explicit"),
                 new LiveModule("ThisWorkbook", "document", "Option Explicit"),
-                new LiveModule("FrmMain", "userform", "Option Explicit"),
+                new LiveModule("FrmMain", "userform", "Option Explicit")
             ],
             [],
-            ImportMode.TrueUpStandardClass);
+            ImportMode.TrueUpStandardClass
+        );
 
-        var removals = plan.Items.Where(i => i.Status == SyncStatus.WillRemove).ToList();
+        var removals = plan.Items
+            .Where(i => i.Status == SyncStatus.WillRemove)
+            .ToList();
         var only = Assert.Single(removals);
         Assert.Equal("Orphan", only.ModuleName);
     }
@@ -432,10 +461,13 @@ public class ModuleSyncTests
     public void AFileThatWouldNotReadIsReportedRatherThanTreatedAsEmpty()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [new LiveModule("Locked", "standard", "Option Explicit")],
             [new RepoFile("Locked.bas", string.Empty, "the file is in use by another program")],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var item = Assert.Single(plan.Items);
         Assert.Equal(SyncStatus.ReadError, item.Status);
@@ -447,13 +479,19 @@ public class ModuleSyncTests
     public void RowsThatDoSomethingComeFirst()
     {
         var plan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [
                 new LiveModule("Zebra", "standard", "changed"),
-                new LiveModule("Alpha", "standard", "same"),
+                new LiveModule("Alpha", "standard", "same")
             ],
-            [new RepoFile("Alpha.bas", "same"), new RepoFile("Zebra.bas", "was")],
-            ExportMode.ExportAll);
+            [
+                new RepoFile("Alpha.bas", "same"),
+                new RepoFile("Zebra.bas", "was")
+            ],
+            ExportMode.ExportAll
+        );
 
         Assert.Equal("Zebra", plan.Items[0].ModuleName);
         Assert.Equal("Alpha", plan.Items[1].ModuleName);
@@ -478,10 +516,13 @@ public class ModuleSyncTests
     {
         var full = $"{ClassHeader}\r\nOption Explicit\r\n";
         var plan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [new LiveModule("Account", "class", full)],
             [],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         // The shown comparison hides the header; the payload must not, or the exported file would
         // lose the attributes and come back as a different kind of module.
@@ -497,17 +538,19 @@ public class ModuleSyncTests
      */
     private const string FormMarkup = "Form Entry \"Quarter\" size 360x320\r\n"
         + "    CommandButton OkButton \"Start\" at 262,250 size 72x24\r\n";
-
     private const string FormCode = "Option Explicit\r\n";
 
     [Fact]
     public void AFormExportsItsDesignBesideItsCode()
     {
         var plan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [new LiveModule("Entry", "userform", $"{ClassHeader}\r\n{FormCode}", FormMarkup)],
             [],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         var code = Assert.Single(plan.Items, item => item.FileName == "Entry.frm");
         var design = Assert.Single(plan.Items, item => item.FileName == "Entry.form");
@@ -522,10 +565,13 @@ public class ModuleSyncTests
     public void ADesignAlreadyOnDiskIsUnchangedRatherThanRewritten()
     {
         var plan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [new LiveModule("Entry", "userform", $"{ClassHeader}\r\n{FormCode}", FormMarkup)],
             [new RepoFile("Entry.form", FormMarkup)],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
 
         Assert.Equal(SyncStatus.Unchanged, Assert.Single(plan.Items, one => one.IsDesign).Status);
     }
@@ -534,10 +580,13 @@ public class ModuleSyncTests
     public void ADesignFileImportsAsAnApplyToTheFormItNames()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [new LiveModule("Entry", "userform", $"{ClassHeader}\r\n{FormCode}", "Form Entry\r\n")],
             [new RepoFile("Entry.form", FormMarkup)],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var design = Assert.Single(plan.Items, one => one.IsDesign);
         Assert.Equal(SyncStatus.WillUpdate, design.Status);
@@ -549,10 +598,13 @@ public class ModuleSyncTests
     public void ADesignWhoseFormIsMissingIsRefusedRatherThanGuessedAt()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [],
             [new RepoFile("Entry.form", FormMarkup)],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var design = Assert.Single(plan.Items, one => one.IsDesign);
         Assert.Equal(SyncStatus.SkippingImport, design.Status);
@@ -580,10 +632,16 @@ public class ModuleSyncTests
     public void AFormArrivesWithItsSidecarAndIsCreatedRatherThanSkipped()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [],
-            [new RepoFile("FrmMain.frm", ExportedForm), new RepoFile("FrmMain.frx", string.Empty)],
-            ImportMode.UpdateOnly);
+            [
+                new RepoFile("FrmMain.frm", ExportedForm),
+                new RepoFile("FrmMain.frx", string.Empty)
+            ],
+            ImportMode.UpdateOnly
+        );
 
         var item = Assert.Single(plan.Items);
         Assert.Equal(SyncStatus.WillCreate, item.Status);
@@ -601,10 +659,16 @@ public class ModuleSyncTests
         Assert.Equal("userform", ModuleSync.ClassifyFile("FrmMain.cls", ExportedForm));
 
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [],
-            [new RepoFile("FrmMain.cls", ExportedForm), new RepoFile("FrmMain.frx", string.Empty)],
-            ImportMode.UpdateOnly);
+            [
+                new RepoFile("FrmMain.cls", ExportedForm),
+                new RepoFile("FrmMain.frx", string.Empty)
+            ],
+            ImportMode.UpdateOnly
+        );
 
         Assert.Equal(SyncStatus.WillCreate, Assert.Single(plan.Items).Status);
     }
@@ -613,10 +677,13 @@ public class ModuleSyncTests
     public void AFormWithoutItsSidecarIsRefusedByTheNameOfTheFileItWants()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [],
             [new RepoFile("FrmMain.frm", ExportedForm)],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var item = Assert.Single(plan.Items);
         Assert.Equal(SyncStatus.SkippingImport, item.Status);
@@ -629,14 +696,17 @@ public class ModuleSyncTests
     public void ADesignBesideAnArrivingFormIsOfferedUntickedBecauseTheBinaryIsAuthoritative()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [],
             [
                 new RepoFile("FrmMain.frm", ExportedForm),
                 new RepoFile("FrmMain.frx", string.Empty),
-                new RepoFile("FrmMain.form", FormMarkup),
+                new RepoFile("FrmMain.form", FormMarkup)
             ],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var design = Assert.Single(plan.Items, one => one.IsDesign);
         Assert.Equal(SyncStatus.WillUpdate, design.Status);
@@ -651,10 +721,16 @@ public class ModuleSyncTests
     public void ASidecarIsNeverARowOfItsOwn()
     {
         var plan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [],
-            [new RepoFile("FrmMain.frm", ExportedForm), new RepoFile("FrmMain.frx", string.Empty)],
-            ImportMode.UpdateOnly);
+            [
+                new RepoFile("FrmMain.frm", ExportedForm),
+                new RepoFile("FrmMain.frx", string.Empty)
+            ],
+            ImportMode.UpdateOnly
+        );
 
         Assert.DoesNotContain(plan.Items, one => one.FileName.EndsWith(".frx"));
     }
@@ -679,7 +755,8 @@ public class ModuleSyncTests
     [Fact]
     public void ModelessUserFormHeaderPropertiesAndTrailingSpaceEndAreStripped()
     {
-        var exported = string.Join("\r\n",
+        var exported = string.Join(
+            "\r\n",
             "VERSION 5.00",
             "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} ModelessForm ",
             "   Caption         =   \"Progress\"",
@@ -700,7 +777,8 @@ public class ModuleSyncTests
             "Option Explicit",
             "Private Sub UserForm_Initialize()",
             "End Sub",
-            "");
+            ""
+        );
 
         Assert.Equal("Option Explicit\nPrivate Sub UserForm_Initialize()\nEnd Sub", ModuleSync.BodyForImport(exported));
         Assert.True(ModuleSync.SameCode(exported, "Option Explicit\r\nPrivate Sub UserForm_Initialize()\r\nEnd Sub"));
@@ -728,7 +806,12 @@ public class ModuleSyncTests
     {
         var modules = new[]
         {
-            new LiveModule("LiveForm", "userform", "VERSION 5.00\r\nOleObjectBlob = \"LiveForm.frx\":0000\r\n", "<Form Name=\"LiveForm\" />\n"),
+            new LiveModule(
+                "LiveForm",
+                "userform",
+                "VERSION 5.00\r\nOleObjectBlob = \"LiveForm.frx\":0000\r\n",
+                "<Form Name=\"LiveForm\" />\n"
+            )
         };
         var folderFiles = new[]
         {
@@ -737,18 +820,23 @@ public class ModuleSyncTests
             new RepoFile("LiveForm.frx", string.Empty),
             new RepoFile("OldForm.frm", "VERSION 5.00\r\n"),
             new RepoFile("OldForm.form", "<Form Name=\"OldForm\" />\n"),
-            new RepoFile("OldForm.frx", string.Empty),
+            new RepoFile("OldForm.frx", string.Empty)
         };
 
         var plan = ModuleSync.PlanExport("p1", "Book1", @"C:\repo", modules, folderFiles, ExportMode.TrueUp);
-        var removed = plan.Items.Where(i => i.Status == SyncStatus.WillRemove).Select(i => i.FileName).OrderBy(n => n).ToArray();
+        var removed = plan.Items
+            .Where(i => i.Status == SyncStatus.WillRemove)
+            .Select(i => i.FileName)
+            .OrderBy(n => n)
+            .ToArray();
         Assert.Equal(["OldForm.form", "OldForm.frm", "OldForm.frx"], removed);
     }
 
     [Fact]
     public void ClassCodeMentioningFormGuidOrOleObjectBlobDoesNotMisclassifyOrDemandSidecar()
     {
-        var classSource = string.Join("\r\n",
+        var classSource = string.Join(
+            "\r\n",
             "VERSION 1.0 CLASS",
             "BEGIN",
             "  MultiUse = -1  'True",
@@ -757,15 +845,19 @@ public class ModuleSyncTests
             "Option Explicit",
             "Public Const FORM_GUID As String = \"{C62A69F0-16DC-11CE-9E98-00AA00574A4F}\"",
             "Public Const SAMPLE As String = \"OleObjectBlob = \"\"Fake.frx\"\":0000\"",
-            "");
+            ""
+        );
 
         Assert.Equal("class", ModuleSync.ClassifyFile("Parser.cls", classSource));
 
         var importPlan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [],
             [new RepoFile("Parser.cls", classSource)],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
 
         var imported = Assert.Single(importPlan.Items);
         Assert.Equal("class", imported.ModuleKind);
@@ -777,14 +869,11 @@ public class ModuleSyncTests
     [Fact]
     public void PlanExportSurfacesRepoFileReadErrorsInsteadOfOverwriting()
     {
-        var live = new[]
-        {
-            new LiveModule("Entry", "userform", $"{ClassHeader}\r\n{FormCode}", FormMarkup),
-        };
+        var live = new[] { new LiveModule("Entry", "userform", $"{ClassHeader}\r\n{FormCode}", FormMarkup) };
         var folder = new[]
         {
             new RepoFile("Entry.frm", string.Empty, "Access denied"),
-            new RepoFile("Entry.form", string.Empty, "Locked by another process"),
+            new RepoFile("Entry.form", string.Empty, "Locked by another process")
         };
 
         var plan = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, folder, ExportMode.ExportAll);
@@ -808,28 +897,61 @@ public class ModuleSyncTests
         var live = new[]
         {
             new LiveModule("Mod1", "standard", "Attribute VB_Name = \"Mod1\"\r\nSub A()\r\n    x = 2\r\nEnd Sub\r\n"),
-            new LiveModule("Entry", "userform", $"{ClassHeader}\r\nSub B()\r\nEnd Sub\r\n", FormMarkup),
+            new LiveModule("Entry", "userform", $"{ClassHeader}\r\nSub B()\r\nEnd Sub\r\n", FormMarkup)
         };
         var folder = new[]
         {
             new RepoFile("Mod1.bas", "Attribute VB_Name = \"Mod1\"\r\nSub A()\r\n    x = 1\r\nEnd Sub\r\n"),
             new RepoFile("Entry.frm", $"{ClassHeader}\r\nSub Old()\r\nEnd Sub\r\n"),
-            new RepoFile("Entry.form", "Form Entry\r\n"),
+            new RepoFile("Entry.form", "Form Entry\r\n")
         };
 
-        var exportFull = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, folder, ExportMode.ExportAll, includeDiffs: true);
-        var exportLight = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, folder, ExportMode.ExportAll, includeDiffs: false);
+        var exportFull = ModuleSync.PlanExport(
+            "p",
+            "Book.xlsm",
+            @"C:\out",
+            live,
+            folder,
+            ExportMode.ExportAll,
+            includeDiffs: true
+        );
+        var exportLight = ModuleSync.PlanExport(
+            "p",
+            "Book.xlsm",
+            @"C:\out",
+            live,
+            folder,
+            ExportMode.ExportAll,
+            includeDiffs: false
+        );
         Assert.Equal(exportFull.Items.Count, exportLight.Items.Count);
         Assert.All(exportFull.Items, item => Assert.NotEmpty(item.Diff));
         Assert.All(exportLight.Items, item => Assert.Empty(item.Diff));
+
         for (var i = 0; i < exportFull.Items.Count; i++)
         {
             Assert.Equal(exportFull.Items[i].Status, exportLight.Items[i].Status);
             Assert.Equal(exportFull.Items[i].PayloadSource, exportLight.Items[i].PayloadSource);
         }
 
-        var importFull = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, folder, ImportMode.UpdateOnly, includeDiffs: true);
-        var importLight = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, folder, ImportMode.UpdateOnly, includeDiffs: false);
+        var importFull = ModuleSync.PlanImport(
+            "p",
+            "Book.xlsm",
+            @"C:\in",
+            live,
+            folder,
+            ImportMode.UpdateOnly,
+            includeDiffs: true
+        );
+        var importLight = ModuleSync.PlanImport(
+            "p",
+            "Book.xlsm",
+            @"C:\in",
+            live,
+            folder,
+            ImportMode.UpdateOnly,
+            includeDiffs: false
+        );
         Assert.Equal(importFull.Items.Count, importLight.Items.Count);
         Assert.All(importFull.Items, item => Assert.NotEmpty(item.Diff));
         Assert.All(importLight.Items, item => Assert.Empty(item.Diff));
@@ -838,8 +960,7 @@ public class ModuleSyncTests
     [Fact]
     public void MergeExportedWithBodyPreservesClassModuleAndMemberAttributes()
     {
-        var exported =
-            "VERSION 1.0 CLASS\r\n"
+        var exported = "VERSION 1.0 CLASS\r\n"
             + "BEGIN\r\n"
             + "  MultiUse = -1  'True\r\n"
             + "END\r\n"
@@ -862,8 +983,7 @@ public class ModuleSyncTests
             + "    Include = IncludeAnalysis\r\n"
             + "End Property\r\n";
 
-        var body =
-            "'@ModuleDescription \"Class details\"\r\n"
+        var body = "'@ModuleDescription \"Class details\"\r\n"
             + "Option Explicit\r\n"
             + "\r\n"
             + "'@VariableDescription \"Whether included.\"\r\n"
@@ -882,8 +1002,7 @@ public class ModuleSyncTests
     [Fact]
     public void MergeExportedWithBodyPreservesStandardModuleDescriptionMemberAttributesAndUnicode()
     {
-        var exported =
-            "Attribute VB_Name = \"ExampleModule\"\r\n"
+        var exported = "Attribute VB_Name = \"ExampleModule\"\r\n"
             + "Attribute VB_Description = \"Example Description\"\r\n"
             + "Option Explicit\r\n"
             + "\r\n"
@@ -892,8 +1011,7 @@ public class ModuleSyncTests
             + "    Debug.Print \"???\"\r\n"
             + "End Sub\r\n";
 
-        var body =
-            "Option Explicit\r\n"
+        var body = "Option Explicit\r\n"
             + "\r\n"
             + "Public Sub Greet()\r\n"
             + "    Debug.Print \"こんにちは\"\r\n"
@@ -915,14 +1033,14 @@ public class ModuleSyncTests
         var inserted = Xlide.Vbe.Core.Vba.FolderAnnotation.Set(withHeader, "Core.Util");
         Assert.Equal(
             "Attribute VB_Name = \"Mod1\"\r\n'@Folder(\"Core.Util\")\r\nOption Explicit\r\n\r\nPublic Sub Go()\r\nEnd Sub\r\n",
-            inserted);
+            inserted
+        );
 
         var updated = Xlide.Vbe.Core.Vba.FolderAnnotation.Set(
             "Attribute VB_Name = \"Mod1\"\n'@Folder(Old.Place)\nOption Explicit\n",
-            "New.Home");
-        Assert.Equal(
-            "Attribute VB_Name = \"Mod1\"\n'@Folder(\"New.Home\")\nOption Explicit\n",
-            updated);
+            "New.Home"
+        );
+        Assert.Equal("Attribute VB_Name = \"Mod1\"\n'@Folder(\"New.Home\")\nOption Explicit\n", updated);
 
         var removed = Xlide.Vbe.Core.Vba.FolderAnnotation.Set(updated, null);
         Assert.Equal("Attribute VB_Name = \"Mod1\"\nOption Explicit\n", removed);
@@ -933,44 +1051,91 @@ public class ModuleSyncTests
     {
         var live = new[]
         {
-            new LiveModule("ModA", "standard", "Attribute VB_Name = \"ModA\"\r\n'@Folder(\"Core.Util\")\r\nOption Explicit\r\n"),
-            new LiveModule("ModRoot", "standard", "Attribute VB_Name = \"ModRoot\"\r\nOption Explicit\r\n"),
+            new LiveModule(
+                "ModA",
+                "standard",
+                "Attribute VB_Name = \"ModA\"\r\n'@Folder(\"Core.Util\")\r\nOption Explicit\r\n"
+            ),
+            new LiveModule("ModRoot", "standard", "Attribute VB_Name = \"ModRoot\"\r\nOption Explicit\r\n")
         };
         var onDisk = new[]
         {
-            new RepoFile("Legacy/ModA.bas", "Attribute VB_Name = \"ModA\"\r\n'@Folder(\"Legacy\")\r\nOption Explicit\r\n"),
-            new RepoFile("ModRoot.bas", "Attribute VB_Name = \"ModRoot\"\r\nOption Explicit\r\n"),
+            new RepoFile(
+                "Legacy/ModA.bas",
+                "Attribute VB_Name = \"ModA\"\r\n'@Folder(\"Legacy\")\r\nOption Explicit\r\n"
+            ),
+            new RepoFile("ModRoot.bas", "Attribute VB_Name = \"ModRoot\"\r\nOption Explicit\r\n")
         };
 
-        var foldersPlan = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, onDisk, ExportMode.TrueUp, folderLayout: FolderLayout.Folders);
-        Assert.Contains(foldersPlan.Items, item => item.FileName == "Core/Util/ModA.bas" && item.Status == SyncStatus.WillCreate);
-        Assert.Contains(foldersPlan.Items, item => item.FileName == "Legacy/ModA.bas" && item.Status == SyncStatus.WillRemove);
-        Assert.Contains(foldersPlan.Items, item => item.FileName == "ModRoot.bas" && item.Status == SyncStatus.Unchanged);
+        var foldersPlan = ModuleSync.PlanExport(
+            "p",
+            "Book.xlsm",
+            @"C:\out",
+            live,
+            onDisk,
+            ExportMode.TrueUp,
+            folderLayout: FolderLayout.Folders
+        );
+        Assert.Contains(
+            foldersPlan.Items,
+            item => item.FileName == "Core/Util/ModA.bas" && item.Status == SyncStatus.WillCreate
+        );
+        Assert.Contains(
+            foldersPlan.Items,
+            item => item.FileName == "Legacy/ModA.bas" && item.Status == SyncStatus.WillRemove
+        );
+        Assert.Contains(
+            foldersPlan.Items,
+            item => item.FileName == "ModRoot.bas" && item.Status == SyncStatus.Unchanged
+        );
 
-        var flatPlan = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, [], ExportMode.ExportAll, folderLayout: FolderLayout.Flat);
+        var flatPlan = ModuleSync.PlanExport(
+            "p",
+            "Book.xlsm",
+            @"C:\out",
+            live,
+            [],
+            ExportMode.ExportAll,
+            folderLayout: FolderLayout.Flat
+        );
         Assert.Contains(flatPlan.Items, item => item.FileName == "ModA.bas" && item.Status == SyncStatus.WillCreate);
     }
 
     [Fact]
-    public void FolderSegmentSanitizationBlocksTraversalAndPrefixesReservedNames()
-    {
-        Assert.Equal(["_CON", "Safe_Name", "_LPT1"], ModuleSync.FolderPathToSegments(".. . CON . Safe:Name . LPT1 . ."));
-    }
+    public void FolderSegmentSanitizationBlocksTraversalAndPrefixesReservedNames() =>
+        Assert.Equal(
+            ["_CON", "Safe_Name", "_LPT1"],
+            ModuleSync.FolderPathToSegments(".. . CON . Safe:Name . LPT1 . .")
+        );
 
     [Fact]
     public void PlanImportFlagsDuplicateModuleNamesAcrossSubfoldersAndProtectsLiveModuleOnTrueUp()
     {
         var live = new[]
         {
-            new LiveModule("SharedMod", "standard", "Attribute VB_Name = \"SharedMod\"\r\nOption Explicit\r\n"),
+            new LiveModule("SharedMod", "standard", "Attribute VB_Name = \"SharedMod\"\r\nOption Explicit\r\n")
         };
         var onDisk = new[]
         {
-            new RepoFile("Core/SharedMod.bas", "Attribute VB_Name = \"SharedMod\"\r\n'@Folder(\"Core\")\r\nOption Explicit\r\n"),
-            new RepoFile("Legacy/SharedMod.bas", "Attribute VB_Name = \"SharedMod\"\r\n'@Folder(\"Legacy\")\r\nOption Explicit\r\n"),
+            new RepoFile(
+                "Core/SharedMod.bas",
+                "Attribute VB_Name = \"SharedMod\"\r\n'@Folder(\"Core\")\r\nOption Explicit\r\n"
+            ),
+            new RepoFile(
+                "Legacy/SharedMod.bas",
+                "Attribute VB_Name = \"SharedMod\"\r\n'@Folder(\"Legacy\")\r\nOption Explicit\r\n"
+            )
         };
 
-        var plan = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, onDisk, ImportMode.TrueUpStandardClass, folderLayout: FolderLayout.Folders);
+        var plan = ModuleSync.PlanImport(
+            "p",
+            "Book.xlsm",
+            @"C:\in",
+            live,
+            onDisk,
+            ImportMode.TrueUpStandardClass,
+            folderLayout: FolderLayout.Folders
+        );
 
         Assert.Equal(2, plan.Items.Count);
         Assert.All(plan.Items, item =>
@@ -988,14 +1153,29 @@ public class ModuleSyncTests
     {
         var live = new[]
         {
-            new LiveModule("Helper", "standard", "Attribute VB_Name = \"Helper\"\r\n'@Folder(\"Old\")\r\nOption Explicit\r\n"),
+            new LiveModule(
+                "Helper",
+                "standard",
+                "Attribute VB_Name = \"Helper\"\r\n'@Folder(\"Old\")\r\nOption Explicit\r\n"
+            )
         };
         var onDisk = new[]
         {
-            new RepoFile("Core/Util/Helper.bas", "Attribute VB_Name = \"Helper\"\r\n'@Folder(\"Old\")\r\nOption Explicit\r\n"),
+            new RepoFile(
+                "Core/Util/Helper.bas",
+                "Attribute VB_Name = \"Helper\"\r\n'@Folder(\"Old\")\r\nOption Explicit\r\n"
+            )
         };
 
-        var plan = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, onDisk, ImportMode.UpdateOnly, folderLayout: FolderLayout.Folders);
+        var plan = ModuleSync.PlanImport(
+            "p",
+            "Book.xlsm",
+            @"C:\in",
+            live,
+            onDisk,
+            ImportMode.UpdateOnly,
+            folderLayout: FolderLayout.Folders
+        );
         var item = Assert.Single(plan.Items);
 
         Assert.True(item.FolderAnnotationMismatch);
@@ -1008,26 +1188,44 @@ public class ModuleSyncTests
     [Fact]
     public void DerivedDiffWithHeadersMatchesFullDiffAcrossHeaderAndBodyChanges()
     {
-        var liveSource = $"{ClassHeader}\r\nOption Explicit\r\n\r\nPublic Sub Work()\r\n    Debug.Print 1\r\nEnd Sub\r\n";
-        var diskHeader = ClassHeader.Replace("Attribute VB_Exposed = False", "Attribute VB_Exposed = True", StringComparison.Ordinal);
-        var diskSource = $"{diskHeader}\r\nOption Explicit\r\n\r\nPublic Sub Work()\r\n    Debug.Print 2\r\nEnd Sub\r\n";
+        var liveSource =
+            $"{ClassHeader}\r\nOption Explicit\r\n\r\nPublic Sub Work()\r\n    Debug.Print 1\r\nEnd Sub\r\n";
+        var diskHeader = ClassHeader.Replace(
+            "Attribute VB_Exposed = False",
+            "Attribute VB_Exposed = True",
+            StringComparison.Ordinal
+        );
+        var diskSource =
+            $"{diskHeader}\r\nOption Explicit\r\n\r\nPublic Sub Work()\r\n    Debug.Print 2\r\nEnd Sub\r\n";
 
         var exportPlan = ModuleSync.PlanExport(
-            "p", "Book.xlsm", @"C:\out",
+            "p",
+            "Book.xlsm",
+            @"C:\out",
             [new LiveModule("Account", "class", liveSource)],
             [new RepoFile("Account.cls", diskSource)],
-            ExportMode.ExportAll);
+            ExportMode.ExportAll
+        );
         var exportItem = Assert.Single(exportPlan.Items);
-        Assert.Equal(ModuleSync.Diff(ModuleSync.CodeWithoutHeader(liveSource), ModuleSync.CodeWithoutHeader(diskSource)), exportItem.Diff);
+        Assert.Equal(
+            ModuleSync.Diff(ModuleSync.CodeWithoutHeader(liveSource), ModuleSync.CodeWithoutHeader(diskSource)),
+            exportItem.Diff
+        );
         Assert.Equal(ModuleSync.Diff(liveSource, diskSource), exportItem.DiffWithHeaders);
 
         var importPlan = ModuleSync.PlanImport(
-            "p", "Book.xlsm", @"C:\in",
+            "p",
+            "Book.xlsm",
+            @"C:\in",
             [new LiveModule("Account", "class", liveSource)],
             [new RepoFile("Account.cls", diskSource)],
-            ImportMode.UpdateOnly);
+            ImportMode.UpdateOnly
+        );
         var importItem = Assert.Single(importPlan.Items);
-        Assert.Equal(ModuleSync.Diff(ModuleSync.CodeWithoutHeader(diskSource), ModuleSync.CodeWithoutHeader(liveSource)), importItem.Diff);
+        Assert.Equal(
+            ModuleSync.Diff(ModuleSync.CodeWithoutHeader(diskSource), ModuleSync.CodeWithoutHeader(liveSource)),
+            importItem.Diff
+        );
         Assert.Equal(ModuleSync.Diff(diskSource, liveSource), importItem.DiffWithHeaders);
     }
 }

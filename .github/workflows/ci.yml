@@ -82,7 +82,7 @@ jobs:
             if printf '%s\n' "$changed" | grep -Eq '^(engine/|locales/|\.github/analyzer\.json)'; then
               engine=true
             fi
-            if printf '%s\n' "$changed" | grep -Eq '^(src/|tests/|tools/|installer/)'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(src/|tests/|tools/|installer/|\.editorconfig|\.prettycsharp\.toml|\.github/requirements/prettycsharp\.txt)'; then
               dotnet=true
             fi
             if printf '%s\n' "$changed" | grep -Eq '^(src/|installer/|assets/|locales/|tools/Xlide\.Payload\.Pack/|tools/harness/Test-ShimLoad\.ps1|tools/harness/Test-InstallerWidths\.ps1)'; then
@@ -277,6 +277,15 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.14"
+
+      - name: Check C# formatting (prettycsharp)
+        run: |
+          python -m pip install --require-hashes -r .github/requirements/prettycsharp.txt
+          prettycsharp check xlide_vbide.slnx
 
       - name: Cache NuGet packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

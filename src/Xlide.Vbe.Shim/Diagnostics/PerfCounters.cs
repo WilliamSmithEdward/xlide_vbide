@@ -10,7 +10,6 @@ namespace Xlide.Vbe.Shim.Diagnostics;
 internal static class PerfCounters
 {
     public static readonly long StartedAt = Environment.TickCount64;
-
     private static long _placementFullPasses;
     private static long _placementFastPasses;
     private static long _windowEvents;
@@ -92,13 +91,23 @@ internal static class PerfCounters
         Sample(HostReadSamples, ref _hostReadCursor, milliseconds);
     }
 
-    public static (long Count, long CharsLast, long FullTransfersLast, long SkippedTotal, long[] Samples) HostReadSnapshot()
+    public static (
+        long Count,
+        long CharsLast,
+        long FullTransfersLast,
+        long SkippedTotal,
+        long[] Samples
+    ) HostReadSnapshot()
     {
         lock (SampleGate)
         {
-            return (Interlocked.Read(ref _hostReadCount), Interlocked.Read(ref _hostReadCharsLast),
-                Interlocked.Read(ref _hostReadFullLast), Interlocked.Read(ref _hostReadSkipped),
-                Ordered(HostReadSamples, _hostReadCursor));
+            return (
+                Interlocked.Read(ref _hostReadCount),
+                Interlocked.Read(ref _hostReadCharsLast),
+                Interlocked.Read(ref _hostReadFullLast),
+                Interlocked.Read(ref _hostReadSkipped),
+                Ordered(HostReadSamples, _hostReadCursor)
+            );
         }
     }
 
@@ -167,8 +176,12 @@ internal static class PerfCounters
     }
 
     public static (long Events, long Passes, long TotalMs, long MaxMs) RefreshSnapshot() =>
-        (Interlocked.Read(ref _windowEvents), Interlocked.Read(ref _refreshPasses),
-            Interlocked.Read(ref _refreshTotalMs), Interlocked.Read(ref _refreshMaxMs));
+        (
+            Interlocked.Read(ref _windowEvents),
+            Interlocked.Read(ref _refreshPasses),
+            Interlocked.Read(ref _refreshTotalMs),
+            Interlocked.Read(ref _refreshMaxMs)
+        );
 
     /// <summary>
     /// The two halves of a follow, timed apart. Moving our own overlay window is Win32 and
@@ -179,6 +192,7 @@ internal static class PerfCounters
     {
         Interlocked.Add(ref _overlayMs, overlayMs);
         Interlocked.Add(ref _browserMs, browserMs);
+
         if (calledBrowser)
         {
             Interlocked.Increment(ref _browserCalls);
@@ -309,9 +323,11 @@ internal static class PerfCounters
     internal static long[] Ordered(long[] ring, int cursor)
     {
         var taken = new List<long>(ring.Length);
+
         for (var i = 0; i < ring.Length; i++)
         {
             var value = ring[(cursor + i) % ring.Length];
+
             if (value > 0)
             {
                 taken.Add(value);
@@ -321,24 +337,39 @@ internal static class PerfCounters
         return [.. taken];
     }
 
-    public static (long FullPasses, long FastPasses, long LastMs, long MaxMs, long FastTotalMs, long FastMaxMs) PlacementSnapshot() =>
-        (Interlocked.Read(ref _placementFullPasses), Interlocked.Read(ref _placementFastPasses),
-            Interlocked.Read(ref _placementLastMs), Interlocked.Read(ref _placementMaxMs),
-            Interlocked.Read(ref _placementFastTotalMs), Interlocked.Read(ref _placementFastMaxMs));
+    public static (
+        long FullPasses,
+        long FastPasses,
+        long LastMs,
+        long MaxMs,
+        long FastTotalMs,
+        long FastMaxMs
+    ) PlacementSnapshot() =>
+        (
+            Interlocked.Read(ref _placementFullPasses),
+            Interlocked.Read(ref _placementFastPasses),
+            Interlocked.Read(ref _placementLastMs),
+            Interlocked.Read(ref _placementMaxMs),
+            Interlocked.Read(ref _placementFastTotalMs),
+            Interlocked.Read(ref _placementFastMaxMs)
+        );
 
     public static (long Count, long LastMs, long MaxMs) MarshalSnapshot() =>
-        (Interlocked.Read(ref _marshalCount), Interlocked.Read(ref _marshalLastMs), Interlocked.Read(ref _marshalMaxMs));
+        (
+            Interlocked.Read(ref _marshalCount),
+            Interlocked.Read(ref _marshalLastMs),
+            Interlocked.Read(ref _marshalMaxMs)
+        );
 
     public static long LogLineCount => Interlocked.Read(ref _logLines);
-
     public static long PollIntervalMs => Interlocked.Read(ref _pollIntervalMs);
 
     internal static void RaiseToAtLeast(ref long slot, long value)
     {
         long seen;
-        while (value > (seen = Interlocked.Read(ref slot))
-            && Interlocked.CompareExchange(ref slot, value, seen) != seen)
-        {
-        }
+
+        while (
+            value > (seen = Interlocked.Read(ref slot)) && Interlocked.CompareExchange(ref slot, value, seen) != seen
+        ) { }
     }
 }

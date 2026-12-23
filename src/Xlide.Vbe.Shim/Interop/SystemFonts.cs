@@ -14,7 +14,6 @@ internal static unsafe partial class SystemFonts
     private const byte PitchMask = 0x03;
     private const byte FixedPitch = 0x01;
     private const uint TrueTypeFontType = 0x0004;
-
     private static readonly Lazy<string[]> CachedMonospace = new(EnumerateMonospace);
 
     /// <summary>Installed TrueType/OpenType monospace font family names, sorted alphabetically.</summary>
@@ -23,6 +22,7 @@ internal static unsafe partial class SystemFonts
     private static string[] EnumerateMonospace()
     {
         var hdc = GetDC(0);
+
         if (hdc == 0)
         {
             return [];
@@ -30,11 +30,13 @@ internal static unsafe partial class SystemFonts
 
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var handle = GCHandle.Alloc(found);
+
         try
         {
             var query = new LogFontW { CharSet = DefaultCharSet };
             _ = EnumFontFamiliesEx(hdc, ref query, &OnFont, GCHandle.ToIntPtr(handle), 0);
         }
+
         finally
         {
             handle.Free();
@@ -64,6 +66,7 @@ internal static unsafe partial class SystemFonts
         var raw = new ReadOnlySpan<char>(logFont->FaceName, 32);
         var nul = raw.IndexOf('\0');
         var slice = (nul >= 0 ? raw[..nul] : raw).Trim();
+
         // Skip empty faces and '@'-prefixed vertical CJK writing variants.
         if (slice.IsEmpty || slice[0] == '@')
         {
@@ -103,7 +106,8 @@ internal static unsafe partial class SystemFonts
         ref LogFontW logFont,
         delegate* unmanaged[Stdcall]<LogFontW*, nint, uint, nint, int> callback,
         nint lParam,
-        uint flags);
+        uint flags
+    );
 
     [LibraryImport("user32.dll")]
     private static partial nint GetDC(nint hwnd);

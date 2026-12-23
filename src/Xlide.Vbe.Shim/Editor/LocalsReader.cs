@@ -26,16 +26,18 @@ internal sealed class LocalsReader : GhostWindowReader
 {
     /// <summary>One row of the Locals window, its three columns separated.</summary>
     public readonly record struct LocalRow(
-        string Expression, string Value, string Type,
-        int Depth = 0, bool Expandable = false, bool Expanded = false);
+        string Expression,
+        string Value,
+        string Type,
+        int Depth = 0,
+        bool Expandable = false,
+        bool Expanded = false
+    );
 
     /// <summary>A reading: which procedure is broken, and the variables in scope.</summary>
     public sealed record LocalsSnapshot(string? Context, IReadOnlyList<LocalRow> Rows);
 
-    private LocalsReader(nint window)
-        : base(window, "locals")
-    {
-    }
+    private LocalsReader(nint window) : base(window, "locals") { }
 
     /// <summary>
     /// Prepares a reader for the window, or null when the accessibility interface cannot reach
@@ -49,6 +51,7 @@ internal sealed class LocalsReader : GhostWindowReader
         }
 
         var reader = new LocalsReader(window);
+
         if (!reader.Connect())
         {
             reader.Dispose();
@@ -73,19 +76,23 @@ internal sealed class LocalsReader : GhostWindowReader
         }
 
         List<LocalRow> rows;
+
         using (reading)
         {
-            rows = reading.Rows.Select(row => row.Row).ToList();
+            rows = [.. reading.Rows.Select(row => row.Row)];
+
             if (reading.Truncated && reading.TailRead)
             {
-                _tail = rows.Skip(reading.Reachable).ToList();
+                _tail = [.. rows.Skip(reading.Reachable)];
                 _tailFor = reading.Structure;
                 _tailAt = Environment.TickCount64;
             }
+
             else if (reading.Truncated)
             {
                 rows.AddRange(_tail ?? []);
             }
+
             else
             {
                 _tail = null;
@@ -97,7 +104,11 @@ internal sealed class LocalsReader : GhostWindowReader
         {
             var row = rows[i];
             var expanded = i + 1 < rows.Count && rows[i + 1].Depth > row.Depth;
-            rows[i] = row with { Expanded = expanded, Expandable = expanded || row.Value.Length == 0 };
+            rows[i] = row with
+            {
+                Expanded = expanded,
+                Expandable = expanded || row.Value.Length == 0
+            };
         }
 
         return new LocalsSnapshot(reading.Context, rows);
@@ -113,16 +124,22 @@ internal sealed class LocalsReader : GhostWindowReader
     private long _tailAt;
     private const int TailRefreshMs = 1000;
 
-    private Func<string, bool> TailDue => structure =>
-        _tail is null || structure != _tailFor || Environment.TickCount64 - _tailAt > TailRefreshMs;
+    private Func<string, bool> TailDue => structure => _tail is null
+        || structure != _tailFor
+        || Environment.TickCount64 - _tailAt > TailRefreshMs;
 
     /// <summary>More rows below an expanded block than any procedure declares.</summary>
     private const int MaxTailRows = 256;
-
     private ComHandle<IUIAutomationTreeWalker>? _walker;
 
     /// <summary>A row as a walk found it: parsed, its identity and expand state, its live element.</summary>
-    private sealed record WalkedRow(LocalRow Row, string Text, string? Identity, int State, ComHandle<IUIAutomationElement>? Element);
+    private sealed record WalkedRow(
+        LocalRow Row,
+        string Text,
+        string? Identity,
+        int State,
+        ComHandle<IUIAutomationElement>? Element
+    );
 
     /// <summary>One reading's rows, context and list element; owns every live element it holds.</summary>
     private sealed class RowsReading : IDisposable
@@ -140,11 +157,10 @@ internal sealed class LocalsReader : GhostWindowReader
 
         /// <summary>Whether this reading recovered the rows below the block itself.</summary>
         public bool TailRead;
-
         public string Structure = string.Empty;
 
         /// <summary>The identities of the rows read so far, so a recovery stops where it meets one.</summary>
-        public HashSet<string> Seen = new(StringComparer.Ordinal);
+        public HashSet<string> Seen = [with(StringComparer.Ordinal)];
 
         /// <summary>
         /// The rows that enclose the last row read, outermost first, each with its place among
@@ -156,6 +172,7 @@ internal sealed class LocalsReader : GhostWindowReader
         public void Dispose()
         {
             foreach (var row in Rows) row.Element?.Dispose();
+
             Rows.Clear();
             List?.Dispose();
             List = null;
@@ -184,14 +201,23 @@ internal sealed class LocalsReader : GhostWindowReader
             element =>
             {
                 var text = element.Text;
+
                 if (element.ControlType == UiAutomationIds.ListItemControl)
                 {
                     if (ParseRow(text) is { } row)
                     {
-                        reading.Rows.Add(new WalkedRow(row, text, element.Identity, element.State,
-                            needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null));
+                        reading.Rows.Add(
+                            new WalkedRow(
+                                row,
+                                text,
+                                element.Identity,
+                                element.State,
+                                needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null
+                            )
+                        );
                     }
                 }
+
                 else if (element.ControlType == UiAutomationIds.ListControl)
                 {
                     if (reading.ListWindow == 0)
@@ -204,10 +230,12 @@ internal sealed class LocalsReader : GhostWindowReader
                         reading.List = ComHandle<IUIAutomationElement>.Borrow(element.Element);
                     }
                 }
+
                 else if (element.ControlType == UiAutomationIds.EditControl && text.Length > 0)
                 {
                     reading.Context = text;
                 }
+
                 else if (reading.Context is null && IsContextText(text))
                 {
                     // The context box reaches the accessibility tree as a bare pane, not an
@@ -220,7 +248,8 @@ internal sealed class LocalsReader : GhostWindowReader
                 }
             },
             live: needLive,
-            descendRows: false);
+            descendRows: false
+        );
 
         if (!walked)
         {
@@ -230,7 +259,11 @@ internal sealed class LocalsReader : GhostWindowReader
 
         try
         {
-            reading.Structure = string.Join('\n', reading.Rows.Select(row => $"{row.Identity} {row.State} {row.Row.Expression}"));
+            reading.Structure = string.Join(
+                '\n',
+                reading.Rows.Select(row => $"{row.Identity} {row.State} {row.Row.Expression}")
+            );
+
             for (var i = 0; i < reading.Rows.Count; i++)
             {
                 Place(reading, i, i == 0 ? 0 : ChainDepth(reading.Rows[i - 1]));
@@ -238,6 +271,7 @@ internal sealed class LocalsReader : GhostWindowReader
 
             reading.Reachable = reading.Rows.Count;
             reading.Truncated = reading.Rows.Count > 0 && reading.Rows[^1].Row.Depth > 0;
+
             if (reading.Truncated && tailDue(reading.Structure))
             {
                 if (!needLive)
@@ -251,6 +285,7 @@ internal sealed class LocalsReader : GhostWindowReader
                 reading.TailRead = true;
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"locals: the rows' nesting could not be read: {ex.Message}");
@@ -276,8 +311,7 @@ internal sealed class LocalsReader : GhostWindowReader
             return previous.Row.Depth + 1;
         }
 
-        if (previous.Row.Value.Length == 0
-            && IsArrayChildExpression(previous.Row.Expression, current.Expression))
+        if (previous.Row.Value.Length == 0 && IsArrayChildExpression(previous.Row.Expression, current.Expression))
         {
             return previous.Row.Depth + 1;
         }
@@ -289,6 +323,7 @@ internal sealed class LocalsReader : GhostWindowReader
     {
         var parent = parentExpression.Trim();
         var child = childExpression.Trim();
+
         if (parent.Length == 0 || child.Length <= parent.Length + 1 || !child.EndsWith(')'))
         {
             return false;
@@ -310,8 +345,7 @@ internal sealed class LocalsReader : GhostWindowReader
         }
 
         // Top-level array: `arr` -> `arr(1)`.
-        return child.StartsWith(parent, StringComparison.OrdinalIgnoreCase)
-            && child[parent.Length] == '(';
+        return child.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && child[parent.Length] == '(';
     }
 
     /// <summary>
@@ -323,13 +357,18 @@ internal sealed class LocalsReader : GhostWindowReader
         var rows = reading.Rows;
         depth = Math.Clamp(depth, 0, reading.Path.Count);
         rows[index] = rows[index] with { Row = rows[index].Row with { Depth = depth } };
+
         if (rows[index].Identity is { } identity) reading.Seen.Add(identity);
 
         // A row one deeper than the path opens a new block, whose count starts again.
         var keep = depth < reading.Path.Count ? depth + 1 : depth;
+
         if (reading.Path.Count > depth) reading.Path.RemoveRange(depth, reading.Path.Count - depth);
+
         if (reading.Counts.Count > keep) reading.Counts.RemoveRange(keep, reading.Counts.Count - keep);
+
         while (reading.Counts.Count <= depth) reading.Counts.Add(0);
+
         reading.Path.Add((index, reading.Counts[depth]++));
     }
 
@@ -349,37 +388,57 @@ internal sealed class LocalsReader : GhostWindowReader
         // uniquely names the enclosing container in `reading.Path` without risking sibling
         // index collisions when `arr(1)` (level 1, at 0) would otherwise shadow `arr` (level 0,
         // at 0) (#496).
-        for (var level = reading.Path.Count - 1; level >= 0; level--)
+        for (
+            var level = reading.Path.Count - 1;
+            level >= 0;
+            level--
+        )
         {
             var candidate = reading.Rows[reading.Path[level].Row];
-            if ((candidate.State == UiAutomationIds.Expanded || candidate.Row.Value.Length == 0)
-                && IsArrayChildExpression(candidate.Row.Expression, expression))
+
+            if (
+                (candidate.State == UiAutomationIds.Expanded || candidate.Row.Value.Length == 0)
+                && IsArrayChildExpression(candidate.Row.Expression, expression)
+            )
             {
                 return level + 1;
             }
         }
 
-        if (Walker() is not { } walker
+        if (
+            Walker() is not { } walker
             || walker.Target.GetParentElementBuildCache(element.Pointer, ElementRequest, out var parentPointer) < 0
-            || parentPointer == 0)
+            || parentPointer == 0
+        )
         {
             return Math.Max(0, reading.Path.Count - 2);
         }
 
         using var parent = ComHandle<IUIAutomationElement>.Own(parentPointer);
+
         if (parent is null) return Math.Max(0, reading.Path.Count - 2);
+
         var controlType = parent.Target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
-            ? kind.TakeInt32() : 0;
+            ? kind.TakeInt32()
+            : 0;
+
         if (controlType != UiAutomationIds.ListItemControl) return 0;
 
         var place = parent.Target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
-            ? DisplayIndex(runtimeId.TakeRuntimeId()) : null;
+            ? DisplayIndex(runtimeId.TakeRuntimeId())
+            : null;
+
         // A row that can head a block reads Expanded, or - recovered through the selection,
         // where the provider reports every row as a leaf - is an object, whose value is empty.
-        for (var level = reading.Path.Count - 1; level >= 0 && place is not null; level--)
+        for (
+            var level = reading.Path.Count - 1;
+            level >= 0 && place is not null;
+            level--
+        )
         {
             var (row, at) = reading.Path[level];
             var candidate = reading.Rows[row];
+
             if (at == place && (candidate.State == UiAutomationIds.Expanded || candidate.Row.Value.Length == 0))
             {
                 return level + 1;
@@ -392,15 +451,26 @@ internal sealed class LocalsReader : GhostWindowReader
 
     /// <summary>The last part of a row's runtime identity: its place on screen, or for a parent link, its place among its parent's rows.</summary>
     private static int? DisplayIndex(string? identity) =>
-        identity is not null && identity.LastIndexOf('.') is var dot and >= 0
-        && int.TryParse(identity.AsSpan(dot + 1), System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out var index)
-            ? index : null;
+        identity is not null
+            && identity.LastIndexOf('.') is var dot
+            and >= 0
+                && int.TryParse(
+                    identity.AsSpan(dot + 1),
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var index
+                )
+                ? index
+                : null;
 
     private ComHandle<IUIAutomationTreeWalker>? Walker()
     {
-        if (_walker is null && Automation is { } automation
-            && automation.GetRawViewWalker(out var pointer) >= 0 && pointer != 0)
+        if (
+            _walker is null
+                && Automation is { } automation
+                && automation.GetRawViewWalker(out var pointer) >= 0
+                && pointer != 0
+        )
         {
             _walker = ComHandle<IUIAutomationTreeWalker>.Own(pointer);
         }
@@ -423,16 +493,28 @@ internal sealed class LocalsReader : GhostWindowReader
     /// </summary>
     private void RecoverTail(RowsReading reading)
     {
-        if (reading.List is not { } list || reading.ListWindow == 0 || reading.Rows.Count == 0
-            || reading.Rows[^1].Element is not { } last || Walker() is not { } walker)
+        if (
+            reading.List is not { } list
+            || reading.ListWindow == 0
+            || reading.Rows.Count == 0
+            || reading.Rows[^1].Element is not { } last
+            || Walker() is not { } walker
+        )
         {
             return;
         }
 
-        using var selection = Pattern<IUIAutomationSelectionPattern>(list,
-            UiAutomationIds.SelectionPatternId, UiAutomationIds.SelectionPattern);
-        using var scroll = Pattern<IUIAutomationScrollPattern>(list,
-            UiAutomationIds.ScrollPatternId, UiAutomationIds.ScrollPattern);
+        using var selection = Pattern<IUIAutomationSelectionPattern>(
+            list,
+            UiAutomationIds.SelectionPatternId,
+            UiAutomationIds.SelectionPattern
+        );
+        using var scroll = Pattern<IUIAutomationScrollPattern>(
+            list,
+            UiAutomationIds.ScrollPatternId,
+            UiAutomationIds.ScrollPattern
+        );
+
         if (selection is null || scroll is null || CurrentBounds(list.Target) is not { } box)
         {
             return;
@@ -441,37 +523,46 @@ internal sealed class LocalsReader : GhostWindowReader
         var restore = scroll.Target.GetCurrentVerticalScrollPercent(out var percent) >= 0 ? percent : (double?)null;
         var anchor = ComHandle<IUIAutomationElement>.Borrow(last.Pointer);
         var recovered = 0;
+
         try
         {
             while (anchor is not null && recovered < MaxTailRows)
             {
-                using (var item = Pattern<IUIAutomationSelectionItemPattern>(anchor,
-                    UiAutomationIds.SelectionItemPatternId, UiAutomationIds.SelectionItemPattern))
+                using (var item = Pattern<IUIAutomationSelectionItemPattern>(
+                    anchor,
+                    UiAutomationIds.SelectionItemPatternId,
+                    UiAutomationIds.SelectionItemPattern
+                ))
                 {
                     if (item is null || item.Target.Select() < 0) break;
                 }
 
                 // Select scrolls a row only as far as the edge; one more line makes room below.
                 _ = scroll.Target.Scroll(UiAutomationIds.ScrollNoAmount, UiAutomationIds.ScrollSmallIncrement);
+
                 if (CurrentBounds(anchor.Target) is not { } row || double.IsInfinity(row.Y)) break;
 
                 var screenPt = new Point
                 {
                     X = (int)(row.X + row.Width * 0.85),
-                    Y = (int)(row.Y + row.Height * 1.5),
+                    Y = (int)(row.Y + row.Height * 1.5)
                 };
                 int x, y;
+
                 if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
                 {
                     x = screenPt.X;
                     y = screenPt.Y;
                 }
+
                 else
                 {
                     x = (int)(row.X - box.X + row.Width * 0.85);
                     y = (int)(row.Y - box.Y + row.Height * 1.5);
                 }
+
                 if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) break;
+
                 var point = (nint)((y << 16) | (x & 0xffff));
                 Win32.PostMessage(reading.ListWindow, 0x0201, 1, point);
                 Win32.PostMessage(reading.ListWindow, 0x0202, 0, point);
@@ -479,23 +570,34 @@ internal sealed class LocalsReader : GhostWindowReader
                 // The question below is answered on the host thread after the click it queued
                 // behind, so the selection it reads is the click's.
                 using var selected = SelectedRow(selection);
-                if (selected is null
-                    || selected.Target.BuildUpdatedCache(ElementRequest, out var currentPointer) < 0 || currentPointer == 0)
+
+                if (
+                    selected is null
+                        || selected.Target.BuildUpdatedCache(ElementRequest, out var currentPointer) < 0
+                        || currentPointer == 0
+                )
                 {
                     break;
                 }
 
                 var before = reading.Rows.Count;
                 var current = ComHandle<IUIAutomationElement>.Own(currentPointer);
+
                 try
                 {
                     while (current is not null && recovered < MaxTailRows)
                     {
                         // A chain is taken only while it runs to the next row on screen.
                         var first = reading.Rows.Count == before;
-                        if (Describe(current.Pointer, 0) is not { } found || found.Identity is null
-                            || reading.Seen.Contains(found.Identity) || ParseRow(found.Text) is not { } parsed
-                            || (!first && DisplayIndex(found.Identity) != DisplayIndex(reading.Rows[^1].Identity) + 1))
+
+                        if (
+                            Describe(current.Pointer, 0) is not { } found
+                            || found.Identity is null
+                                || reading.Seen.Contains(found.Identity)
+                                || ParseRow(found.Text) is not { } parsed
+                                || (!first
+                                    && DisplayIndex(found.Identity) != DisplayIndex(reading.Rows[^1].Identity) + 1)
+                        )
                         {
                             break;
                         }
@@ -511,50 +613,70 @@ internal sealed class LocalsReader : GhostWindowReader
 
                         if (recovered < MaxTailRows)
                         {
-                            current = walker.Target.GetNextSiblingElementBuildCache(owned.Pointer, ElementRequest, out var nextPointer) >= 0
-                                ? ComHandle<IUIAutomationElement>.Own(nextPointer) : null;
+                            current = walker.Target.GetNextSiblingElementBuildCache(
+                                owned.Pointer,
+                                ElementRequest,
+                                out var nextPointer
+                            )
+                                >= 0
+                                ? ComHandle<IUIAutomationElement>.Own(nextPointer)
+                                : null;
                         }
                     }
                 }
+
                 finally
                 {
                     current?.Dispose();
                 }
 
                 if (reading.Rows.Count == before) break;
+
                 anchor.Dispose();
                 anchor = ComHandle<IUIAutomationElement>.Borrow(reading.Rows[^1].Element!.Pointer);
             }
         }
+
         catch (Exception ex)
         {
             Log.Verbose($"locals: recovering the rows below an expanded object stopped: {ex.Message}");
         }
+
         finally
         {
             anchor?.Dispose();
+
             if (restore is { } back) _ = scroll.Target.SetScrollPercent(UiAutomationIds.NoScroll, back);
         }
 
         Log.Verbose($"locals: recovered {recovered} row(s) below an expanded object");
     }
 
-    private static ComHandle<TPattern>? Pattern<TPattern>(ComHandle<IUIAutomationElement> element, int patternId, in Guid interfaceId)
-        where TPattern : class =>
+    private static ComHandle<TPattern>? Pattern<TPattern>(
+        ComHandle<IUIAutomationElement> element,
+        int patternId,
+        in Guid interfaceId
+    ) where TPattern : class =>
         element.Target.GetCurrentPatternAs(patternId, in interfaceId, out var pointer) >= 0 && pointer != 0
-            ? ComHandle<TPattern>.Own(pointer) : null;
+            ? ComHandle<TPattern>.Own(pointer)
+            : null;
 
     private static (double X, double Y, double Width, double Height)? CurrentBounds(IUIAutomationElement element) =>
         element.GetCurrentPropertyValue(UiAutomationIds.BoundingRectangleProperty, out var bounds) >= 0
-            ? bounds.TakeRectangle() : null;
+            ? bounds.TakeRectangle()
+            : null;
 
     private static ComHandle<IUIAutomationElement>? SelectedRow(ComHandle<IUIAutomationSelectionPattern> selection)
     {
         if (selection.Target.GetCurrentSelection(out var arrayPointer) < 0 || arrayPointer == 0) return null;
+
         using var array = ComHandle<IUIAutomationElementArray>.Own(arrayPointer);
-        return array is not null && array.Target.GetLength(out var count) >= 0 && count > 0
+        return array is not null
+            && array.Target.GetLength(out var count) >= 0
+            && count > 0
             && array.Target.GetElement(0, out var pointer) >= 0
-            ? ComHandle<IUIAutomationElement>.Own(pointer) : null;
+            ? ComHandle<IUIAutomationElement>.Own(pointer)
+            : null;
     }
 
     /// <summary>
@@ -565,7 +687,9 @@ internal sealed class LocalsReader : GhostWindowReader
     public void Toggle(int rowIndex, string expression, int depth)
     {
         if (rowIndex < 0 || rowIndex > 10000) return;
+
         using var reading = ReadAll(tailDue: _ => false, needLive: true);
+
         if (reading is null) return;
 
         // The tail is recovered only when the row asked for lies in it.
@@ -575,20 +699,34 @@ internal sealed class LocalsReader : GhostWindowReader
         }
 
         if (rowIndex >= reading.Rows.Count || reading.List is not { } list || reading.ListWindow == 0) return;
+
         var target = reading.Rows[rowIndex];
-        if (target.Element is not { } element || target.Row.Depth != depth
+
+        if (
+            target.Element is not { } element
+            || target.Row.Depth != depth
             || !string.Equals(target.Row.Expression, expression, StringComparison.Ordinal)
-            || CurrentBounds(list.Target) is not { } box)
+            || CurrentBounds(list.Target) is not { } box
+        )
         {
             return;
         }
 
         var row = CurrentBounds(element.Target);
         var before = row;
-        if (row is not { } seen || double.IsInfinity(seen.Y) || seen.Y < box.Y || seen.Y + seen.Height > box.Y + box.Height)
+
+        if (
+            row is not { } seen
+            || double.IsInfinity(seen.Y)
+            || seen.Y < box.Y
+            || seen.Y + seen.Height > box.Y + box.Height
+        )
         {
-            using var item = Pattern<IUIAutomationSelectionItemPattern>(element,
-                UiAutomationIds.SelectionItemPatternId, UiAutomationIds.SelectionItemPattern);
+            using var item = Pattern<IUIAutomationSelectionItemPattern>(
+                element,
+                UiAutomationIds.SelectionItemPatternId,
+                UiAutomationIds.SelectionItemPattern
+            );
             _ = item?.Target.Select();
             row = CurrentBounds(element.Target);
         }
@@ -601,31 +739,40 @@ internal sealed class LocalsReader : GhostWindowReader
         var scale = dpi == 0 ? 1.0 : dpi / 96.0;
         var x = -1;
         var y = -1;
+
         if (row is { } at && !double.IsInfinity(at.Y))
         {
             var screenPt = new Point
             {
                 X = (int)(at.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale),
-                Y = (int)(at.Y + at.Height / 2),
+                Y = (int)(at.Y + at.Height / 2)
             };
+
             if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
             {
                 x = screenPt.X;
                 y = screenPt.Y;
             }
+
             else
             {
                 x = (int)(at.X - box.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale);
                 y = (int)(at.Y - box.Y + at.Height / 2);
             }
         }
+
         if (Log.VerboseEnabled)
         {
             var moved = before == row ? string.Empty : $" then {row?.ToString() ?? "none"}";
-            Log.Verbose($"locals: toggle '{expression}' row {rowIndex}: list {box}, row {before?.ToString() ?? "none"}{moved}, {dpi} dpi, click {x},{y}");
+            Log.Verbose(
+                $"locals: toggle '{expression}' row {rowIndex}: list {box}, row {before?.ToString() ?? "none"}{moved}, {dpi} dpi, click {x},{y}"
+            );
         }
+
         if (row is not { } rect || double.IsInfinity(rect.Y)) return;
+
         if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) return;
+
         var point = (nint)((y << 16) | (x & 0xffff));
         Win32.PostMessage(reading.ListWindow, 0x0201, 1, point);
         Win32.PostMessage(reading.ListWindow, 0x0202, 0, point);
@@ -670,12 +817,14 @@ internal sealed class LocalsReader : GhostWindowReader
         }
 
         var valueAt = text.IndexOf(valueHeader, expressionHeader.Length, StringComparison.Ordinal);
+
         if (valueAt < 0)
         {
             return null;
         }
 
         var expression = text[expressionHeader.Length..valueAt];
+
         if (expression.Length == 0)
         {
             return null;
@@ -683,6 +832,7 @@ internal sealed class LocalsReader : GhostWindowReader
 
         var valueStart = valueAt + valueHeader.Length;
         var typeAt = text.LastIndexOf(typeHeader, StringComparison.Ordinal);
+
         if (typeAt < valueStart - 1)
         {
             return null;

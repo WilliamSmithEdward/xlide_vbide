@@ -17,8 +17,15 @@ namespace Xlide.Vbe.Core.Scm;
 /// Paths of ordinary and renamed changes, for the outside section's cross-check.
 /// </param>
 public sealed record GitBranchState(
-    string? Oid, string Head, string? Upstream, int Ahead, int Behind, bool UpstreamGone,
-    IReadOnlyList<string> Conflicts, IReadOnlyList<string> Changed);
+    string? Oid,
+    string Head,
+    string? Upstream,
+    int Ahead,
+    int Behind,
+    bool UpstreamGone,
+    IReadOnlyList<string> Conflicts,
+    IReadOnlyList<string> Changed
+);
 
 /// <summary>Reads `git status --porcelain=v2 --branch -z` output.</summary>
 public static class GitStatus
@@ -48,9 +55,11 @@ public static class GitStatus
         var changed = new List<string>();
 
         var tokens = output.Split('\0');
+
         for (var at = 0; at < tokens.Length; at++)
         {
             var entry = tokens[at].TrimEnd('\n', '\r');
+
             if (entry.Length == 0)
             {
                 continue;
@@ -61,32 +70,41 @@ public static class GitStatus
                 var value = entry[OidHeader.Length..];
                 oid = string.Equals(value, "(initial)", StringComparison.Ordinal) ? null : value;
             }
+
             else if (entry.StartsWith(HeadHeader, StringComparison.Ordinal))
             {
                 head = entry[HeadHeader.Length..];
             }
+
             else if (entry.StartsWith(UpstreamHeader, StringComparison.Ordinal))
             {
                 upstream = entry[UpstreamHeader.Length..];
             }
+
             else if (entry.StartsWith(AheadBehindHeader, StringComparison.Ordinal))
             {
                 // Printed only when the upstream is set AND its ref resolves; an upstream whose
                 // remote branch was deleted and pruned has the upstream line and not this one.
-                (ahead, behind) = AheadBehind(entry[AheadBehindHeader.Length..]);
+                (
+                    ahead,
+                    behind
+                ) = AheadBehind(entry[AheadBehindHeader.Length..]);
                 counted = true;
             }
+
             else if (entry[0] == '1')
             {
                 // "1 XY sub mH mI mW hH hI path": eight fields, then the path with any spaces.
                 changed.Add(AfterSpaces(entry, 8));
             }
+
             else if (entry[0] == '2')
             {
                 // "2 XY sub mH mI mW hH hI Xscore path" then the original path as its own token.
                 changed.Add(AfterSpaces(entry, 9));
                 at++;
             }
+
             else if (entry[0] == 'u')
             {
                 // "u XY sub m1 m2 m3 mW h1 h2 h3 path".
@@ -94,7 +112,16 @@ public static class GitStatus
             }
         }
 
-        return new GitBranchState(oid, head, upstream, ahead, behind, upstream is not null && !counted, conflicts, changed);
+        return new GitBranchState(
+            oid,
+            head,
+            upstream,
+            ahead,
+            behind,
+            upstream is not null && !counted,
+            conflicts,
+            changed
+        );
     }
 
     /// <summary>"+A -B" as git prints it.</summary>
@@ -103,10 +130,10 @@ public static class GitStatus
         var culture = CultureInfo.InvariantCulture;
         var ahead = 0;
         var behind = 0;
+
         foreach (var part in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (part.Length < 2
-                || !int.TryParse(part[1..], NumberStyles.None, culture, out var count))
+            if (part.Length < 2 || !int.TryParse(part[1..], NumberStyles.None, culture, out var count))
             {
                 continue;
             }
@@ -115,6 +142,7 @@ public static class GitStatus
             {
                 ahead = count;
             }
+
             else if (part[0] == '-')
             {
                 behind = count;
@@ -130,9 +158,11 @@ public static class GitStatus
     private static string AfterSpaces(string entry, int spaces)
     {
         var at = -1;
+
         for (var found = 0; found < spaces; found++)
         {
             at = entry.IndexOf(' ', at + 1);
+
             if (at < 0)
             {
                 return string.Empty;

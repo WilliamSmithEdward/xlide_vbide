@@ -1,7 +1,7 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Engine;
@@ -18,7 +18,6 @@ namespace Xlide.Vbe.Shim.AddIn;
 
 internal sealed partial class AddInSession
 {
-
     /// <summary>
     /// Writes an inline suppression above a finding's line, in any module of any open workbook.
     ///
@@ -32,6 +31,7 @@ internal sealed partial class AddInSession
     private void OnSuppressFindingRequested(string module, string? projectDisplay, int line, string code)
     {
         var cachedRules = _analysisRuleCatalog?.Rules;
+
         if (cachedRules is null && _analysis is not null && _editorSurface is { } surface)
         {
             _ = Task.Run(async () =>
@@ -59,7 +59,12 @@ internal sealed partial class AddInSession
     /// drift. Null when the directive was written; the refusal in words otherwise.
     /// </summary>
     private string? SuppressFinding(
-        string module, string? projectDisplay, int line, string code, EngineAnalysisRules? catalog = null)
+        string module,
+        string? projectDisplay,
+        int line,
+        string code,
+        EngineAnalysisRules? catalog = null
+    )
     {
         try
         {
@@ -69,24 +74,31 @@ internal sealed partial class AddInSession
 
             var projectId = ProjectIdFromDisplay(projectDisplay);
             using var found = FindComponent(module, projectId, out var owner);
+
             if (found is null)
             {
                 return $"Nothing named {module} to suppress in.";
             }
 
             var source = ProjectReader.ReadSource(found);
+
             if (source is null)
             {
                 return $"{module}'s text could not be read.";
             }
 
-            var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+            var lines = source
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Split('\n');
+
             if (line > lines.Length)
             {
                 return $"{module} has no line {line} to suppress at.";
             }
 
-            var ruleCode = code.Trim().ToLowerInvariant();
+            var ruleCode = code
+                .Trim()
+                .ToLowerInvariant();
 
             /*
              * THE DIRECTIVE IS CHOSEN BY THE RULE'S OWN SCOPE, read from the catalog.
@@ -100,24 +112,34 @@ internal sealed partial class AddInSession
              * next-line directive above the finding. The analyzer's own quick fix offers only
              * next-line today, module-scoped rules included - filed upstream.
              */
-            var scopes = (catalog ?? _analysisRuleCatalog?.Rules)?.Rules
-                .FirstOrDefault(one => string.Equals(one.Code, ruleCode, StringComparison.OrdinalIgnoreCase))
-                ?.SuppressionScopes ?? [];
+            var scopes = (catalog ?? _analysisRuleCatalog?.Rules)?.Rules.FirstOrDefault(
+                one => string.Equals(one.Code, ruleCode, StringComparison.OrdinalIgnoreCase)
+            )?.SuppressionScopes
+                ?? [];
             var wholeModule = scopes.Contains("module", StringComparer.OrdinalIgnoreCase)
                 && !scopes.Contains("line", StringComparer.OrdinalIgnoreCase);
 
             string rewritten;
+
             if (wholeModule)
             {
                 var directive = $"' @xlide-analysis-disable-file {ruleCode}";
                 rewritten = string.Join("\r\n", [directive, .. lines]);
             }
+
             else
             {
                 var at = lines[line - 1];
                 var indent = at[..(at.Length - at.TrimStart().Length)];
                 var directive = $"{indent}' @xlide-analysis-disable-next-line {ruleCode}";
-                rewritten = string.Join("\r\n", [.. lines[..(line - 1)], directive, .. lines[(line - 1)..]]);
+                rewritten = string.Join(
+                    "\r\n",
+                    [
+                        .. lines[..(line - 1)],
+                        directive,
+                        .. lines[(line - 1)..]
+                    ]
+                );
             }
 
             if (WriteModule(module, rewritten, owner ?? projectId, hostRewrite: true) is { } refused)
@@ -125,10 +147,13 @@ internal sealed partial class AddInSession
                 return refused;
             }
 
-            Log.Info($"analysis: suppressed {ruleCode} at {module}({line}) with an inline "
-                + $"{(wholeModule ? "disable-file" : "disable-next-line")} directive");
+            Log.Info(
+                $"analysis: suppressed {ruleCode} at {module}({line}) with an inline "
+                    + $"{(wholeModule ? "disable-file" : "disable-next-line")} directive"
+            );
             return null;
         }
+
         catch (Exception ex)
         {
             Log.Error($"analysis: suppressing {code} at {module}({line}) failed", ex);
@@ -143,42 +168,57 @@ internal sealed partial class AddInSession
     private void OnAnalysisRulesRequested(int requestId)
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
         }
 
-        _ = Task.Run(async () =>
-        {
-            SurfaceAnalysisRule[] rules = [];
-            var failed = true;
-            try
+        _ = Task.Run(
+            async () =>
             {
-                var catalog = await AnalysisRuleCatalogAsync().ConfigureAwait(false);
-                rules = catalog?.Rules
-                    .Select(rule => new SurfaceAnalysisRule(
-                        rule.Code, rule.Title, rule.Category, rule.DefaultSeverity, rule.Allowed))
-                    .ToArray() ?? [];
-                failed = catalog is null;
-            }
-            catch (Exception ex)
-            {
-                Log.Error("analysis: the rules request failed", ex);
-            }
+                SurfaceAnalysisRule[] rules = [];
+                var failed = true;
 
-            // THE REPLY CROSSES ON THE BROWSER'S OWN THREAD, like every reply in this file.
-            // Posted from this pool thread it never arrives at all: PostWebMessageAsString
-            // answers UI_E_WRONG_THREAD, the error lands in the log, and the page's ask times
-            // out into "no catalog answer" - which is how the first build of this shipped a
-            // lightbulb entry and a modal that could never load (2026-08-27, and the reason
-            // AnswerFromEngine ends with RunOnHostThread).
-            surface.RunOnHostThread(() => surface.ShowAnalysisRules(
-                requestId,
-                rules,
-                _settings.AnalysisRuleSeverityOverrides
-                    ?? new Dictionary<string, string>(StringComparer.Ordinal),
-                failed));
-        });
+                try
+                {
+                    var catalog = await AnalysisRuleCatalogAsync().ConfigureAwait(false);
+                    rules = catalog?.Rules
+                        .Select(
+                            rule => new SurfaceAnalysisRule(
+                                rule.Code,
+                                rule.Title,
+                                rule.Category,
+                                rule.DefaultSeverity,
+                                rule.Allowed
+                            )
+                        )
+                        .ToArray()
+                        ?? [];
+                    failed = catalog is null;
+                }
+
+                catch (Exception ex)
+                {
+                    Log.Error("analysis: the rules request failed", ex);
+                }
+
+                // THE REPLY CROSSES ON THE BROWSER'S OWN THREAD, like every reply in this file.
+                // Posted from this pool thread it never arrives at all: PostWebMessageAsString
+                // answers UI_E_WRONG_THREAD, the error lands in the log, and the page's ask times
+                // out into "no catalog answer" - which is how the first build of this shipped a
+                // lightbulb entry and a modal that could never load (2026-08-27, and the reason
+                // AnswerFromEngine ends with RunOnHostThread).
+                surface.RunOnHostThread(
+                    () => surface.ShowAnalysisRules(
+                        requestId,
+                        rules,
+                        _settings.AnalysisRuleSeverityOverrides ?? [with(StringComparer.Ordinal)],
+                        failed
+                    )
+                );
+            }
+        );
     }
 
     /// <summary>
@@ -214,25 +254,18 @@ internal sealed partial class AddInSession
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await analysis.OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token)
+                var answered = await analysis
+                    .OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token)
                     .ConfigureAwait(false);
 
                 if (answered is not null)
                 {
-                    static SurfaceOutlineProcedure MapOutline(EngineOutlineProcedure item) => new(
-                        item.Name,
-                        item.Kind,
-                        item.Line,
-                        item.EndLine,
-                        item.Visibility,
-                        item.Detail,
-                        item.Children is { Length: > 0 } kids ? [.. kids.Select(MapOutline)] : null);
+                    static SurfaceOutlineProcedure MapOutline(EngineOutlineProcedure item) => new(item.Name, item.Kind, item.Line, item.EndLine, item.Visibility, item.Detail, item.Children is { Length: > 0 } kids ? [.. kids.Select(MapOutline)] : null);
 
                     procedures = [.. answered.Procedures.Select(MapOutline)];
-                    symbols = answered.Symbols is not null
-                        ? [.. answered.Symbols.Select(MapOutline)]
-                        : procedures;
+                    symbols = answered.Symbols is not null ? [.. answered.Symbols.Select(MapOutline)] : procedures;
                 }
+
                 else
                 {
                     failed = true;
@@ -240,6 +273,7 @@ internal sealed partial class AddInSession
 
                 Log.Info($"outline: {moduleName} -> {procedures.Length} procedure(s)");
             }
+
             catch (Exception ex)
             {
                 failed = true;
@@ -269,7 +303,8 @@ internal sealed partial class AddInSession
         (string Module, string Source)[] Edits,
         string UndoOld,
         string UndoNew,
-        Action<EditorSurface, string?>? CustomHostStep = null);
+        Action<EditorSurface, string?>? CustomHostStep = null
+    );
 
     /// <summary>
     /// Shared AOT-safe host driver for every engine-backed refactoring: flushes unwritten typing,
@@ -285,10 +320,15 @@ internal sealed partial class AddInSession
         string exceptionMessage,
         string stopPhrase,
         bool refuseWhenNoneWritten,
-        Func<AnalysisService, string, CancellationToken, Task<(TOutcome? Answer, string? ProjectId, bool Available)>> queryEngine,
+        Func<AnalysisService, string, CancellationToken, Task<(
+            TOutcome? Answer,
+            string? ProjectId,
+            bool Available
+        )>> queryEngine,
         Func<TOutcome, string, RefactoringApplyPlan> buildPlan,
         Action<string> replyRefused,
-        Action<EditorSurface, TOutcome, string, IReadOnlyList<string>, string?> replyApplied)
+        Action<EditorSurface, TOutcome, string, IReadOnlyList<string>, string?> replyApplied
+    )
     {
         var surface = _editorSurface;
         var module = surface?.Module;
@@ -312,19 +352,21 @@ internal sealed partial class AddInSession
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var (engineAnswer, engineProjectId, engineAvailable) =
-                    await queryEngine(analysis, module, deadline.Token).ConfigureAwait(false);
+                var (engineAnswer, engineProjectId, engineAvailable) = await queryEngine(analysis, module, deadline.Token).ConfigureAwait(false);
                 available = engineAvailable;
+
                 if (!available || engineAnswer is null)
                 {
                     refused = unavailableMessage;
                 }
+
                 else
                 {
                     answer = engineAnswer;
                     resolvedProjectId = engineProjectId ?? targetProjectId;
                 }
             }
+
             catch (Exception ex)
             {
                 refused = exceptionMessage;
@@ -340,6 +382,7 @@ internal sealed partial class AddInSession
 
             var made = answer!;
             var plan = buildPlan(made, module);
+
             if (plan.Refused is { } planRefused)
             {
                 surface.RunOnHostThread(() => replyRefused(planRefused));
@@ -347,6 +390,7 @@ internal sealed partial class AddInSession
             }
 
             var applyProjectId = resolvedProjectId;
+
             if (plan.CustomHostStep is { } customStep)
             {
                 surface.RunOnHostThread(() => customStep(surface, applyProjectId));
@@ -364,13 +408,7 @@ internal sealed partial class AddInSession
                 {
                     try
                     {
-                        if (WriteModule(
-                                editModule,
-                                editSource,
-                                applyProjectId,
-                                hostRewrite: true,
-                                clearUnwritten: true,
-                                deferBatchRefresh: true) is { } why)
+                        if (WriteModule(editModule, editSource, applyProjectId, hostRewrite: true, clearUnwritten: true, deferBatchRefresh: true) is { } why)
                         {
                             stopped = $"'{editModule}' could not be written, so {stopPhrase}. {why}";
                             break;
@@ -378,6 +416,7 @@ internal sealed partial class AddInSession
 
                         written.Add(editModule);
                     }
+
                     catch (Exception ex)
                     {
                         stopped = $"'{editModule}' could not be written, so {stopPhrase}.";
@@ -388,14 +427,10 @@ internal sealed partial class AddInSession
 
                 if (written.Count > 0)
                 {
-                    _undoableRename = new RenameUndo(
-                        plan.UndoOld,
-                        plan.UndoNew,
-                        null,
-                        applyProjectId,
-                        before);
+                    _undoableRename = new RenameUndo(plan.UndoOld, plan.UndoNew, null, applyProjectId, before);
                     FinishDeferredBatchRefresh();
                 }
+
                 else if (refuseWhenNoneWritten && stopped is not null)
                 {
                     replyRefused(stopped);
@@ -420,12 +455,15 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: false,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.RenameAsync(module, offset, newName, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .RenameAsync(module, offset, newName, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, _) =>
             {
                 oldName = made.OldName;
+
                 if (made.Refused is not null)
                 {
                     return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
@@ -438,7 +476,14 @@ internal sealed partial class AddInSession
                         [],
                         string.Empty,
                         string.Empty,
-                        (surface, projectId) => ApplyModuleRename(requestId, component, projectId, newName, made.Modules));
+                        (surface, projectId) => ApplyModuleRename(
+                            requestId,
+                            component,
+                            projectId,
+                            newName,
+                            made.Modules
+                        )
+                    );
                 }
 
                 if (made.Modules.Length == 0)
@@ -450,7 +495,8 @@ internal sealed partial class AddInSession
                     null,
                     [.. made.Modules.Select(entry => (entry.Module, entry.Source))],
                     oldName ?? string.Empty,
-                    newName);
+                    newName
+                );
             },
             replyRefused: why => _editorSurface?.ShowRenamed(requestId, oldName, newName, [], 0, why),
             replyApplied: (surface, made, _, written, stopped) =>
@@ -458,7 +504,8 @@ internal sealed partial class AddInSession
                 var replaced = made.Modules.Sum(entry => entry.Replaced);
                 Log.Info($"rename: {oldName} -> {newName}, {replaced} use(s) in {written.Count} module(s)");
                 surface.ShowRenamed(requestId, oldName, newName, [.. written], replaced, stopped);
-            });
+            }
+        );
     }
 
     /// <summary>
@@ -475,7 +522,9 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: false,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.IntroduceParameterAsync(module, offset, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .IntroduceParameterAsync(module, offset, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, module) =>
@@ -491,23 +540,35 @@ internal sealed partial class AddInSession
                         "The engine did not say what the modules should hold, so nothing changed.",
                         [],
                         string.Empty,
-                        string.Empty);
+                        string.Empty
+                    );
                 }
 
                 return new RefactoringApplyPlan(
                     null,
                     [.. made.Modules.Select(entry => (entry.Module, entry.Source))],
                     made.Parameter ?? string.Empty,
-                    made.Procedure ?? module);
+                    made.Procedure ?? module
+                );
             },
             replyRefused: why => _editorSurface?.ShowParameterIntroduced(requestId, null, null, null, null, [], 0, why),
             replyApplied: (surface, made, _, written, stopped) =>
             {
-                Log.Info($"parameter: {made.Parameter} As {made.Type} on {made.Procedure}, {made.CallSites ?? 0} call site(s)");
+                Log.Info(
+                    $"parameter: {made.Parameter} As {made.Type} on {made.Procedure}, {made.CallSites ?? 0} call site(s)"
+                );
                 surface.ShowParameterIntroduced(
-                    requestId, made.Parameter, made.Type, made.Value, made.Procedure,
-                    [.. written], made.CallSites ?? 0, stopped);
-            });
+                    requestId,
+                    made.Parameter,
+                    made.Type,
+                    made.Value,
+                    made.Procedure,
+                    [.. written],
+                    made.CallSites ?? 0,
+                    stopped
+                );
+            }
+        );
 
     /// <summary>
     /// Moves a procedure into another module, repointing every qualified call site that named the old one.
@@ -523,7 +584,9 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: false,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.MoveToModuleAsync(module, offset, targetModule, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .MoveToModuleAsync(module, offset, targetModule, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, module) =>
@@ -539,23 +602,35 @@ internal sealed partial class AddInSession
                         "The engine did not say what the modules should hold, so nothing changed.",
                         [],
                         string.Empty,
-                        string.Empty);
+                        string.Empty
+                    );
                 }
 
                 return new RefactoringApplyPlan(
                     null,
                     [.. made.Modules.Select(entry => (entry.Module, entry.Source))],
                     made.From ?? module,
-                    made.To ?? targetModule);
+                    made.To ?? targetModule
+                );
             },
             replyRefused: why => _editorSurface?.ShowMoved(requestId, null, null, null, [], 0, why),
             replyApplied: (surface, made, _, written, stopped) =>
             {
-                Log.Info($"move: {made.Moved} from {made.From} to {made.To}, "
-                    + $"{written.Count} module(s), {made.Requalified ?? 0} call site(s) repointed");
+                Log.Info(
+                    $"move: {made.Moved} from {made.From} to {made.To}, "
+                        + $"{written.Count} module(s), {made.Requalified ?? 0} call site(s) repointed"
+                );
                 surface.ShowMoved(
-                    requestId, made.Moved, made.From, made.To, [.. written], made.Requalified ?? 0, stopped);
-            });
+                    requestId,
+                    made.Moved,
+                    made.From,
+                    made.To,
+                    [.. written],
+                    made.Requalified ?? 0,
+                    stopped
+                );
+            }
+        );
 
     /// <summary>
     /// Replaces a local variable with its assigned expression and removes its declaration.
@@ -571,7 +646,9 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: true,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.InlineVariableAsync(module, offset, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .InlineVariableAsync(module, offset, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, module) =>
@@ -587,22 +664,24 @@ internal sealed partial class AddInSession
                         "The engine did not say what the module should hold, so nothing changed.",
                         [],
                         string.Empty,
-                        string.Empty);
+                        string.Empty
+                    );
                 }
 
                 return new RefactoringApplyPlan(
                     null,
                     [(module, made.Source)],
                     made.Variable ?? string.Empty,
-                    made.Value ?? string.Empty);
+                    made.Value ?? string.Empty
+                );
             },
             replyRefused: why => _editorSurface?.ShowVariableInlined(requestId, null, null, 0, null, why),
             replyApplied: (surface, made, module, _, _) =>
             {
                 Log.Info($"inline: {made.Variable} -> {made.Value} in {module}, {made.Replaced} use(s)");
-                surface.ShowVariableInlined(
-                    requestId, made.Variable, made.Value, made.Replaced ?? 0, module, null);
-            });
+                surface.ShowVariableInlined(requestId, made.Variable, made.Value, made.Replaced ?? 0, module, null);
+            }
+        );
 
     /// <summary>
     /// Gives a selected expression a name: a declaration and its assignment above the statement it
@@ -619,7 +698,9 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: true,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.ExtractVariableAsync(module, startOffset, endOffset, newName, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .ExtractVariableAsync(module, startOffset, endOffset, newName, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, module) =>
@@ -635,22 +716,32 @@ internal sealed partial class AddInSession
                         "The engine did not say what the module should hold, so nothing changed.",
                         [],
                         string.Empty,
-                        string.Empty);
+                        string.Empty
+                    );
                 }
 
                 return new RefactoringApplyPlan(
                     null,
                     [(module, made.Source)],
                     made.Expression ?? newName,
-                    made.Variable ?? newName);
+                    made.Variable ?? newName
+                );
             },
             replyRefused: why => _editorSurface?.ShowVariableExtracted(requestId, null, null, false, null, null, why),
             replyApplied: (surface, made, module, _, _) =>
             {
                 Log.Info($"variable: {made.Variable} As {made.Type} = {made.Expression} in {module}");
                 surface.ShowVariableExtracted(
-                    requestId, made.Variable, made.Type, made.IsObject ?? false, made.Expression, module, null);
-            });
+                    requestId,
+                    made.Variable,
+                    made.Type,
+                    made.IsObject ?? false,
+                    made.Expression,
+                    module,
+                    null
+                );
+            }
+        );
 
     /// <summary>
     /// Puts a property pair in front of a module variable and makes the variable private.
@@ -666,7 +757,9 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: true,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.EncapsulateFieldAsync(module, fieldName, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .EncapsulateFieldAsync(module, fieldName, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, module) =>
@@ -682,22 +775,24 @@ internal sealed partial class AddInSession
                         "The engine did not say what the module should hold, so nothing changed.",
                         [],
                         string.Empty,
-                        string.Empty);
+                        string.Empty
+                    );
                 }
 
                 return new RefactoringApplyPlan(
                     null,
                     [(module, made.Source)],
                     made.Field ?? fieldName,
-                    made.BackingField ?? fieldName);
+                    made.BackingField ?? fieldName
+                );
             },
             replyRefused: why => _editorSurface?.ShowEncapsulated(requestId, null, null, [], null, why),
             replyApplied: (surface, made, module, _, _) =>
             {
                 Log.Info($"encapsulate: {module}.{made.Field} is now a property over {made.BackingField}");
-                surface.ShowEncapsulated(
-                    requestId, made.Field, made.BackingField, made.Accessors ?? [], module, null);
-            });
+                surface.ShowEncapsulated(requestId, made.Field, made.BackingField, made.Accessors ?? [], module, null);
+            }
+        );
 
     /// <summary>
     /// Writes the stubs a class owes the interfaces it declares.
@@ -713,7 +808,9 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: true,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.ImplementInterfaceAsync(module, interfaceName, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .ImplementInterfaceAsync(module, interfaceName, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, module) =>
@@ -729,7 +826,8 @@ internal sealed partial class AddInSession
                         "The engine did not say what the module should hold, so nothing changed.",
                         [],
                         string.Empty,
-                        string.Empty);
+                        string.Empty
+                    );
                 }
 
                 var interfaces = made.Interfaces ?? [];
@@ -737,7 +835,8 @@ internal sealed partial class AddInSession
                     null,
                     [(module, made.Source)],
                     module,
-                    interfaces.Length > 0 ? interfaces[0] : module);
+                    interfaces.Length > 0 ? interfaces[0] : module
+                );
             },
             replyRefused: why => _editorSurface?.ShowImplemented(requestId, [], [], null, why),
             replyApplied: (surface, made, module, _, _) =>
@@ -746,7 +845,8 @@ internal sealed partial class AddInSession
                 var added = made.Added ?? [];
                 Log.Info($"implement: {module} gained {added.Length} member(s) of {string.Join(", ", interfaces)}");
                 surface.ShowImplemented(requestId, interfaces, added, module, null);
-            });
+            }
+        );
 
     /// <summary>
     /// Lifts the selected lines into a Private procedure below the one they came from.
@@ -762,7 +862,9 @@ internal sealed partial class AddInSession
             refuseWhenNoneWritten: true,
             queryEngine: async (analysis, module, token) =>
             {
-                var answered = await analysis.ExtractMethodAsync(module, startLine, endLine, newName, token).ConfigureAwait(false);
+                var answered = await analysis
+                    .ExtractMethodAsync(module, startLine, endLine, newName, token)
+                    .ConfigureAwait(false);
                 return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
             },
             buildPlan: (made, module) =>
@@ -778,21 +880,24 @@ internal sealed partial class AddInSession
                         "The engine did not say what the module should hold, so nothing changed.",
                         [],
                         string.Empty,
-                        string.Empty);
+                        string.Empty
+                    );
                 }
 
                 return new RefactoringApplyPlan(
                     null,
                     [(module, made.Source)],
                     made.From ?? module,
-                    made.Procedure ?? newName);
+                    made.Procedure ?? newName
+                );
             },
             replyRefused: why => _editorSurface?.ShowExtracted(requestId, null, null, null, null, why),
             replyApplied: (surface, made, module, _, _) =>
             {
                 Log.Info($"extract: {made.From} -> {made.Procedure} in {module} ({made.Signature})");
                 surface.ShowExtracted(requestId, made.Procedure, made.From, made.Signature, module, null);
-            });
+            }
+        );
 
     /// <summary>
     /// Renames a module and everything that names it, across the workbook, whether each module
@@ -828,7 +933,7 @@ internal sealed partial class AddInSession
         {
             Xlide.Vbe.Core.Engine.EngineRenamedModule[] modules = [];
             string? refused = null;
-            string? resolvedProjectId = targetProjectId;
+            var resolvedProjectId = targetProjectId;
 
             try
             {
@@ -841,6 +946,7 @@ internal sealed partial class AddInSession
                 {
                     refused = "The analyzer is not available, so nothing was renamed.";
                 }
+
                 else
                 {
                     refused = outcome.Answer.Refused;
@@ -848,6 +954,7 @@ internal sealed partial class AddInSession
                     resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                 }
             }
+
             catch (Exception ex)
             {
                 refused = "The rename could not be worked out, so nothing was renamed.";
@@ -856,13 +963,11 @@ internal sealed partial class AddInSession
 
             if (refused is not null)
             {
-                surface.RunOnHostThread(() =>
-                    surface.ShowRenamed(requestId, moduleName, newName, [], 0, refused));
+                surface.RunOnHostThread(() => surface.ShowRenamed(requestId, moduleName, newName, [], 0, refused));
                 return;
             }
 
-            surface.RunOnHostThread(() =>
-                ApplyModuleRename(requestId, moduleName, resolvedProjectId, newName, modules));
+            surface.RunOnHostThread(() => ApplyModuleRename(requestId, moduleName, resolvedProjectId, newName, modules));
         });
     }
 
@@ -883,7 +988,8 @@ internal sealed partial class AddInSession
         string NewName,
         string? Component,
         string? ProjectId,
-        (string Module, string Text)[] Before);
+        (string Module, string Text)[] Before
+    );
 
     private RenameUndo? _undoableRename;
 
@@ -898,6 +1004,7 @@ internal sealed partial class AddInSession
             {
                 using var component = FindComponent(module, projectId, out _);
                 var text = component is null ? null : ProjectReader.ReadSource(component);
+
                 if (text is null)
                 {
                     continue;
@@ -905,6 +1012,7 @@ internal sealed partial class AddInSession
 
                 captured.Add((module, text));
             }
+
             catch (Exception ex)
             {
                 Log.Verbose($"rename: {module} could not be captured for undo ({ex.GetType().Name})");
@@ -925,7 +1033,8 @@ internal sealed partial class AddInSession
         string? From,
         string? To,
         string[] Modules,
-        string? Stopped);
+        string? Stopped
+    );
 
     /// <summary>
     /// Puts the last rename back: every module's text as it was, and the component's old name.
@@ -934,6 +1043,7 @@ internal sealed partial class AddInSession
     private UndoRenameOutcome UndoRename(int requestId)
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return new UndoRenameOutcome(false, null, null, [], "the surface is not up");
@@ -959,13 +1069,16 @@ internal sealed partial class AddInSession
 
             try
             {
-                if (WriteModule(
+                if (
+                    WriteModule(
                         target,
                         text,
                         undo.ProjectId,
                         hostRewrite: true,
                         clearUnwritten: true,
-                        deferBatchRefresh: true) is { } refused)
+                        deferBatchRefresh: true
+                    ) is { } refused
+                )
                 {
                     stopped = $"'{target}' could not be written, so the undo stopped there. {refused}";
                     break;
@@ -973,6 +1086,7 @@ internal sealed partial class AddInSession
 
                 restored.Add(module);
             }
+
             catch (Exception ex)
             {
                 stopped = $"'{target}' could not be written, so the undo stopped there.";
@@ -986,16 +1100,19 @@ internal sealed partial class AddInSession
             try
             {
                 using var found = FindComponent(undo.NewName, undo.ProjectId, out _);
+
                 if (found is null)
                 {
                     stopped = $"'{undo.NewName}' could not be found, so it could not be renamed back to '{component}'.";
                 }
+
                 else
                 {
                     found.SetString("Name", component);
                     AdoptRename(undo.NewName, component, undo.ProjectId);
                 }
             }
+
             catch (Exception ex)
             {
                 stopped = $"The editor would not rename '{undo.NewName}' back to '{component}'.";
@@ -1024,9 +1141,11 @@ internal sealed partial class AddInSession
         string moduleName,
         string? projectId,
         string newName,
-        Xlide.Vbe.Core.Engine.EngineRenamedModule[] modules)
+        Xlide.Vbe.Core.Engine.EngineRenamedModule[] modules
+    )
     {
         var surface = _editorSurface;
+
         if (surface is null)
         {
             return;
@@ -1039,24 +1158,39 @@ internal sealed partial class AddInSession
         var before = CaptureBefore(modules.Select(entry => entry.Module), projectId);
 
         string actual;
+
         try
         {
             using var found = FindComponent(moduleName, projectId, out _);
+
             if (found is null)
             {
-                surface.ShowRenamed(requestId, moduleName, newName, [], 0,
-                    $"'{moduleName}' could not be found, so nothing was renamed.");
+                surface.ShowRenamed(
+                    requestId,
+                    moduleName,
+                    newName,
+                    [],
+                    0,
+                    $"'{moduleName}' could not be found, so nothing was renamed."
+                );
                 return;
             }
 
             found.SetString("Name", newName);
             actual = found.GetString("Name") ?? newName;
         }
+
         catch (Exception ex)
         {
             Log.Error($"renameModule: the host refused to rename {moduleName}", ex);
-            surface.ShowRenamed(requestId, moduleName, newName, [], 0,
-                $"The editor would not rename '{moduleName}', so nothing was renamed.");
+            surface.ShowRenamed(
+                requestId,
+                moduleName,
+                newName,
+                [],
+                0,
+                $"The editor would not rename '{moduleName}', so nothing was renamed."
+            );
             return;
         }
 
@@ -1078,13 +1212,16 @@ internal sealed partial class AddInSession
 
             try
             {
-                if (WriteModule(
+                if (
+                    WriteModule(
                         target,
                         entry.Source,
                         projectId,
                         hostRewrite: true,
                         clearUnwritten: true,
-                        deferBatchRefresh: true) is { } refused)
+                        deferBatchRefresh: true
+                    ) is { } refused
+                )
                 {
                     stopped = $"'{target}' could not be written, so the rename stopped there. {refused}";
                     break;
@@ -1093,6 +1230,7 @@ internal sealed partial class AddInSession
                 written.Add(target);
                 replaced += entry.Replaced;
             }
+
             catch (Exception ex)
             {
                 stopped = $"'{target}' could not be written, so the rename stopped there.";
@@ -1117,7 +1255,13 @@ internal sealed partial class AddInSession
     /// across two, because two open workbooks can each hold a Module1 and a Recalculate.
     /// </summary>
     private void OnNavigationRequested(
-        int requestId, int offset, bool references, bool includeDeclaration, string? namedModule, string? namedProject)
+        int requestId,
+        int offset,
+        bool references,
+        bool includeDeclaration,
+        string? namedModule,
+        string? namedProject
+    )
     {
         var surface = _editorSurface;
 
@@ -1143,17 +1287,13 @@ internal sealed partial class AddInSession
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await (namedModule is null
-                        ? analysis.NavigateAsync(module, offset, references, includeDeclaration, deadline.Token)
-                        : analysis.NavigateAsync(module, namedProjectId, offset, references, includeDeclaration, deadline.Token))
-                    .ConfigureAwait(false);
+                var answered = await (namedModule is null ? analysis.NavigateAsync(module, offset, references, includeDeclaration, deadline.Token) : analysis.NavigateAsync(module, namedProjectId, offset, references, includeDeclaration, deadline.Token)).ConfigureAwait(false);
 
-                locations = [.. answered.Select(location => new SurfaceLocation(
-                    location.Module, workbook, location.Line, location.Column, location.Length,
-                    location.Preview, location.Kind))];
+                locations = [.. answered.Select(location => new SurfaceLocation(location.Module, workbook, location.Line, location.Column, location.Length, location.Preview, location.Kind))];
 
                 Log.Info($"{(references ? "references" : "definition")}: {module}@{offset} -> {locations.Length}");
             }
+
             catch (Exception ex)
             {
                 Log.Info($"{(references ? "references" : "definition")}: {module}@{offset} failed ({ex.GetType().Name})");
@@ -1194,6 +1334,7 @@ internal sealed partial class AddInSession
                 count = answered ?? -1;
                 Log.Info($"referenceCount: {moduleName}@{offset} -> {count}");
             }
+
             catch (Exception ex)
             {
                 Log.Info($"referenceCount: {moduleName}@{offset} failed ({ex.GetType().Name})");

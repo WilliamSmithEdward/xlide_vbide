@@ -482,7 +482,8 @@ internal partial interface ICoreWebView2_3
     int SetVirtualHostNameToFolderMapping(
         [MarshalAs(UnmanagedType.LPWStr)] string hostName,
         [MarshalAs(UnmanagedType.LPWStr)] string folderPath,
-        int accessKind);
+        int accessKind
+    );
 
     // 70
     [PreserveSig]
@@ -761,7 +762,6 @@ internal static class WebViewIid
 {
     /// <summary>The settings three revisions in, the one carrying the accelerator-key switch.</summary>
     public static readonly Guid Settings3 = new("fdb5ab74-af33-4854-84f0-0a631deb5eba");
-
     public static readonly Guid EnvironmentOptions = new("2fde08a8-1e9a-4766-8c05-95a9ceb9d1c5");
     public static readonly Guid EnvironmentCompletedHandler = new("4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d");
     public static readonly Guid ControllerCompletedHandler = new("6c4819f3-c9b7-4260-8127-c9f5bde7f68c");
@@ -794,5 +794,6 @@ internal static partial class WebView2Loader
         string? browserExecutableFolder,
         string? userDataFolder,
         nint environmentOptions,
-        nint environmentCreatedHandler);
+        nint environmentCreatedHandler
+    );
 }

@@ -9,6 +9,7 @@ internal static class TestFixtures
     public static string? RepoRoot()
     {
         var here = AppContext.BaseDirectory;
+
         for (var up = 0; up < 8 && here is not null; up++)
         {
             if (File.Exists(Path.Combine(here, "xlide_vbide.slnx")))

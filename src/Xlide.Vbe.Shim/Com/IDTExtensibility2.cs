@@ -9,14 +9,14 @@ internal enum ExtConnectMode
     AfterStartup = 0,
     Startup = 1,
     External = 2,
-    CommandLine = 3,
+    CommandLine = 3
 }
 
 /// <summary>Why the host disconnected the add-in.</summary>
 internal enum ExtDisconnectMode
 {
     HostShutdown = 0,
-    UserClosed = 1,
+    UserClosed = 1
 }
 
 /// <summary>
@@ -53,7 +53,8 @@ internal partial interface IDTExtensibility2
         nint dispParams,
         nint result,
         nint exceptionInfo,
-        nint argumentError);
+        nint argumentError
+    );
 
     [PreserveSig]
     int OnConnection(nint application, ExtConnectMode connectMode, nint addInInstance, nint custom);

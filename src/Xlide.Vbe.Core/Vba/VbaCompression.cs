@@ -49,6 +49,7 @@ public static class VbaCompression
             var size = (header & 0x0FFF) + 3;
             var signature = (header >> 12) & 0x07;
             var compressed = (header >> 15) & 0x01;
+
             if (signature != 0b011)
             {
                 // Not a chunk header. Whatever this stream is, it stopped being one here, and
@@ -61,6 +62,7 @@ public static class VbaCompression
             if (compressed == 0)
             {
                 var copy = Math.Min(end - at, mostBytes - into.Count);
+
                 if (copy > 0)
                 {
                     into.AddRange(bytes.AsSpan(at, copy));
@@ -71,6 +73,7 @@ public static class VbaCompression
             }
 
             var chunkStart = into.Count;
+
             while (at < end && into.Count < mostBytes)
             {
                 var flags = bytes[at];
@@ -100,6 +103,7 @@ public static class VbaCompression
                     // than reasoned about.
                     var filled = into.Count - chunkStart;
                     var bitCount = 4;
+
                     while (bitCount < 12 && (1 << bitCount) < filled)
                     {
                         bitCount++;
@@ -110,6 +114,7 @@ public static class VbaCompression
                     var offset = ((token & ~lengthMask & 0xFFFF) >> (16 - bitCount)) + 1;
 
                     var from = into.Count - offset;
+
                     if (from < chunkStart)
                     {
                         // A reference pointing before the current chunk is a corrupt stream, not a

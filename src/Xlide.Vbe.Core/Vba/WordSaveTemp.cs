@@ -28,9 +28,11 @@ public static class WordSaveTemp
         var leaf = Path.GetFileName(path);
 
         // "~WRL" + at least one digit + ".tmp" is nine characters at its shortest.
-        if (leaf.Length < 9
+        if (
+            leaf.Length < 9
             || !leaf.StartsWith("~WRL", StringComparison.OrdinalIgnoreCase)
-            || !leaf.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            || !leaf.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return false;
         }

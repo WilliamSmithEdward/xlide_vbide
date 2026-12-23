@@ -22,7 +22,6 @@ public sealed class ActiveLineHold
 
     /// <summary>The held 1-based line. Meaningless while Module is null.</summary>
     public int Line { get; private set; }
-
     public bool IsHolding => Module is not null;
 
     /// <summary>
@@ -75,14 +74,15 @@ public sealed class ActiveLineHold
     /// <summary>True when a finding spanning these lines is held out of the current publish.</summary>
     public bool Hides(string module, int startLine, int endLine, string? project = null) =>
         Module is not null
-        && startLine <= Line
-        && Line <= endLine
-        && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase)
-        && (Project is null || project is null
-            || string.Equals(Project, project, StringComparison.OrdinalIgnoreCase));
+            && startLine <= Line
+            && Line <= endLine
+            && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase)
+            && (Project is null
+                || project is null
+                || string.Equals(Project, project, StringComparison.OrdinalIgnoreCase));
 
     private bool IsSame(string module, int line, string? project) =>
         line == Line
-        && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(Project, project, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Project, project, StringComparison.OrdinalIgnoreCase);
 }

@@ -79,8 +79,11 @@ internal static class EngineCounters
             {
                 // Newest first, oldest dropped. A perf hunt reads the top of this list and
                 // wants the most recent evidence, not the record holder from an hour ago.
-                Slowest.Insert(0, new EngineSlowCall(
-                    method, waitMs, callMs, Environment.TickCount64 - PerfCounters.StartedAt));
+                Slowest.Insert(
+                    0,
+                    new EngineSlowCall(method, waitMs, callMs, Environment.TickCount64 - PerfCounters.StartedAt)
+                );
+
                 if (Slowest.Count > SlowestKept)
                 {
                     Slowest.RemoveAt(Slowest.Count - 1);
@@ -109,18 +112,10 @@ internal static class EngineCounters
                 {
                     var tally = entry.Value;
                     var recent = PerfCounters.Ordered(tally.Recent, tally.Cursor);
-                    var sorted = recent.OrderBy(one => one).ToArray();
-                    return new EngineMethodCost(
-                        entry.Key,
-                        tally.Calls,
-                        tally.Refused,
-                        tally.WaitTotalMs,
-                        tally.CallTotalMs,
-                        tally.WaitMaxMs,
-                        tally.CallMaxMs,
-                        sorted.Length == 0 ? 0 : sorted[sorted.Length / 2],
-                        sorted.Length == 0 ? 0 : sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.95))],
-                        recent);
+                    var sorted = recent
+                        .OrderBy(one => one)
+                        .ToArray();
+                    return new EngineMethodCost(entry.Key, tally.Calls, tally.Refused, tally.WaitTotalMs, tally.CallTotalMs, tally.WaitMaxMs, tally.CallMaxMs, sorted.Length == 0 ? 0 : sorted[sorted.Length / 2], sorted.Length == 0 ? 0 : sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.95))], recent);
                 })
                 // By TOTAL time, not by count or by worst case: the method to look at first is
                 // the one the session actually spent its seconds in.
@@ -145,11 +140,13 @@ public sealed record EngineMethodCost(
     [property: JsonPropertyName("callMaxMs")] long CallMaxMs,
     [property: JsonPropertyName("medianMs")] long MedianMs,
     [property: JsonPropertyName("p95Ms")] long P95Ms,
-    [property: JsonPropertyName("recentMs")] long[] RecentMs);
+    [property: JsonPropertyName("recentMs")] long[] RecentMs
+);
 
 /// <summary>One call worth keeping on its own. `atMs` is milliseconds since the session started.</summary>
 public sealed record EngineSlowCall(
     [property: JsonPropertyName("method")] string Method,
     [property: JsonPropertyName("waitMs")] long WaitMs,
     [property: JsonPropertyName("callMs")] long CallMs,
-    [property: JsonPropertyName("atMs")] long AtMs);
+    [property: JsonPropertyName("atMs")] long AtMs
+);

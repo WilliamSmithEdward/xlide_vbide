@@ -63,9 +63,10 @@ public sealed class SavedModules
     /// is the cheap version of the same warning.
     /// </summary>
     private const int MaxCachedFiles = 32;
-
     private static readonly Dictionary<string, (DateTime Stamp, SavedModules Modules)> Cache =
-        new(StringComparer.OrdinalIgnoreCase);
+    [
+        with(StringComparer.OrdinalIgnoreCase)
+    ];
 
     /// <summary>Shared gate guarding Doubted and Asserted so doubt and assertion transitions stay atomic.</summary>
     private static readonly object StateLock = new();
@@ -73,20 +74,19 @@ public sealed class SavedModules
     /// <summary>Per document, the module names the saved file can no longer be trusted about,
     /// along with the document's write time when the doubt was recorded.</summary>
     private static readonly Dictionary<string, Dictionary<string, DateTime>> Doubted =
-        new(StringComparer.OrdinalIgnoreCase);
+    [
+        with(StringComparer.OrdinalIgnoreCase)
+    ];
 
     /// <summary>Module name to the attribute lines its saved stream carries.</summary>
-    private readonly Dictionary<string, string[]> attributes =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string[]> attributes = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Module name to its raw compressed stream bytes and source offset from the single
     /// package walk, so <see cref="AttributesOf"/> never re-opens the ZIP or CFB per module.</summary>
-    private readonly Dictionary<string, (byte[] Raw, int Offset)> streams =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (byte[] Raw, int Offset)> streams = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The whole attribute set of a module, read once per save and only when asked for.</summary>
-    private readonly Dictionary<string, AttributeSet?> full =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, AttributeSet?> full = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// Per document, the attribute sets this product itself wrote into modules since the document
@@ -94,12 +94,13 @@ public sealed class SavedModules
     /// cold cache misses and failed reads, and is cleared only once the file is saved at a newer
     /// write time and successfully re-read.
     /// </summary>
-    private static readonly Dictionary<string, Dictionary<string, (DateTime Stamp, AttributeSet Attributes)>> Asserted =
-        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Dictionary<string, (
+        DateTime Stamp,
+        AttributeSet Attributes
+    )>> Asserted = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The whole of a module stream may be decompressed for its member attributes.</summary>
     private const int MostModuleBytes = 16 * 1024 * 1024;
-
     private readonly string path;
 
     private SavedModules(string path) => this.path = path;
@@ -118,6 +119,7 @@ public sealed class SavedModules
         {
             return File.Exists(documentPath) ? File.GetLastWriteTimeUtc(documentPath) : DateTime.MinValue;
         }
+
         catch
         {
             return DateTime.MinValue;
@@ -132,17 +134,22 @@ public sealed class SavedModules
         }
 
         var stamp = SafeWriteTimeUtc(documentPath);
+
         lock (StateLock)
         {
             if (!Doubted.TryGetValue(documentPath, out var names))
             {
                 if (Doubted.Count >= MaxCachedFiles * 4)
                 {
-                    var oldest = Doubted.OrderBy(p => p.Value.Values.DefaultIfEmpty(DateTime.MinValue).Max()).First().Key;
+                    var oldest = Doubted
+                        .OrderBy(p => p.Value.Values
+                            .DefaultIfEmpty(DateTime.MinValue)
+                            .Max())
+                        .First().Key;
                     Doubted.Remove(oldest);
                 }
 
-                names = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+                names = [with(StringComparer.OrdinalIgnoreCase)];
                 Doubted[documentPath] = names;
             }
 
@@ -151,6 +158,7 @@ public sealed class SavedModules
             if (Asserted.TryGetValue(documentPath, out var byModule))
             {
                 byModule.Remove(moduleName);
+
                 if (byModule.Count == 0)
                 {
                     Asserted.Remove(documentPath);
@@ -191,6 +199,7 @@ public sealed class SavedModules
             }
 
             var stamp = File.GetLastWriteTimeUtc(documentPath);
+
             lock (Cache)
             {
                 if (Cache.TryGetValue(documentPath, out var held) && held.Stamp == stamp)
@@ -204,6 +213,7 @@ public sealed class SavedModules
             // clear Doubted or Asserted until the read succeeds, and only clear entries stamped
             // at an older write time so cold cache misses and concurrent assertions survive.
             var read = Read(documentPath);
+
             if (read is not null)
             {
                 lock (Cache)
@@ -212,7 +222,9 @@ public sealed class SavedModules
                     {
                         if (!Cache.ContainsKey(documentPath) && Cache.Count >= MaxCachedFiles)
                         {
-                            var oldest = Cache.OrderBy(pair => pair.Value.Stamp).First().Key;
+                            var oldest = Cache
+                                .OrderBy(pair => pair.Value.Stamp)
+                                .First().Key;
                             Cache.Remove(oldest);
                         }
 
@@ -225,6 +237,7 @@ public sealed class SavedModules
 
             return read;
         }
+
         catch
         {
             // A document held, moved, encrypted or half-written is a project with no saved
@@ -239,7 +252,10 @@ public sealed class SavedModules
         {
             if (Doubted.TryGetValue(documentPath, out var names))
             {
-                foreach (var module in names.Where(pair => pair.Value < stamp).Select(pair => pair.Key).ToList())
+                foreach (var module in names
+                    .Where(pair => pair.Value < stamp)
+                    .Select(pair => pair.Key)
+                    .ToList())
                 {
                     names.Remove(module);
                 }
@@ -252,7 +268,10 @@ public sealed class SavedModules
 
             if (Asserted.TryGetValue(documentPath, out var byModule))
             {
-                foreach (var module in byModule.Where(pair => pair.Value.Stamp < stamp).Select(pair => pair.Key).ToList())
+                foreach (var module in byModule
+                    .Where(pair => pair.Value.Stamp < stamp)
+                    .Select(pair => pair.Key)
+                    .ToList())
                 {
                     byModule.Remove(module);
                 }
@@ -277,30 +296,39 @@ public sealed class SavedModules
     public static void Assert(string? documentPath, string moduleName, AttributeSet attributes)
     {
         ArgumentNullException.ThrowIfNull(attributes);
+
         if (string.IsNullOrWhiteSpace(documentPath) || string.IsNullOrWhiteSpace(moduleName))
         {
             return;
         }
 
         var stamp = SafeWriteTimeUtc(documentPath);
+
         lock (StateLock)
         {
             if (!Asserted.TryGetValue(documentPath, out var byModule))
             {
                 if (Asserted.Count >= MaxCachedFiles * 4)
                 {
-                    var oldest = Asserted.OrderBy(p => p.Value.Values.Select(v => v.Stamp).DefaultIfEmpty(DateTime.MinValue).Max()).First().Key;
+                    var oldest = Asserted
+                        .OrderBy(p => p.Value.Values
+                            .Select(v => v.Stamp)
+                            .DefaultIfEmpty(DateTime.MinValue)
+                            .Max())
+                        .First().Key;
                     Asserted.Remove(oldest);
                 }
 
-                byModule = new Dictionary<string, (DateTime Stamp, AttributeSet Attributes)>(StringComparer.OrdinalIgnoreCase);
+                byModule = [with(StringComparer.OrdinalIgnoreCase)];
                 Asserted[documentPath] = byModule;
             }
+
             byModule[moduleName] = (stamp, attributes);
 
             if (Doubted.TryGetValue(documentPath, out var names))
             {
                 names.Remove(moduleName);
+
                 if (names.Count == 0)
                 {
                     Doubted.Remove(documentPath);
@@ -316,9 +344,11 @@ public sealed class SavedModules
         {
             return null;
         }
+
         lock (StateLock)
         {
-            return Asserted.TryGetValue(documentPath, out var byModule) && byModule.TryGetValue(moduleName, out var held)
+            return Asserted.TryGetValue(documentPath, out var byModule)
+                && byModule.TryGetValue(moduleName, out var held)
                 ? held.Attributes
                 : null;
         }
@@ -339,10 +369,12 @@ public sealed class SavedModules
         {
             return asserted;
         }
+
         if (IsDoubted(moduleName))
         {
             return null;
         }
+
         lock (full)
         {
             if (full.TryGetValue(moduleName, out var held))
@@ -352,17 +384,25 @@ public sealed class SavedModules
         }
 
         AttributeSet? read = null;
+
         try
         {
-            if (streams.TryGetValue(moduleName, out var where)
-                && VbaCompression.Decompress(where.Raw, where.Offset, MostModuleBytes) is { } text)
+            if (
+                streams.TryGetValue(moduleName, out var where)
+                && VbaCompression.Decompress(where.Raw, where.Offset, MostModuleBytes) is { } text
+            )
             {
                 // The stream is in the project's code page, and a description in it may be in
                 // any script that page can spell; Latin-1 here made every such description
                 // disagree with the live module for ever.
-                read = ModuleAttributes.Read(AnsiText.For(CodePage).GetString(text));
+                read = ModuleAttributes.Read(
+                    AnsiText
+                        .For(CodePage)
+                        .GetString(text)
+                );
             }
         }
+
         catch
         {
             // Do not sticky-cache null on a transient failure.
@@ -373,6 +413,7 @@ public sealed class SavedModules
         {
             full[moduleName] = read;
         }
+
         return read;
     }
 
@@ -384,7 +425,8 @@ public sealed class SavedModules
     /// `Variable not defined` under every use of a legitimately predeclared singleton.
     /// </summary>
     public bool? PredeclaredIdOf(string moduleName) =>
-        AssertedOf(moduleName) is { } asserted ? asserted.PredeclaredId
+        AssertedOf(moduleName) is { } asserted
+            ? asserted.PredeclaredId
             : IsDoubted(moduleName) ? null : Flag(moduleName, "VB_PredeclaredId");
 
     /// <summary>
@@ -392,7 +434,8 @@ public sealed class SavedModules
     /// the same three answers as <see cref="PredeclaredIdOf"/> and the same rule about null.
     /// </summary>
     public bool? ExposedOf(string moduleName) =>
-        AssertedOf(moduleName) is { } asserted ? asserted.Exposed
+        AssertedOf(moduleName) is { } asserted
+            ? asserted.Exposed
             : IsDoubted(moduleName) ? null : Flag(moduleName, "VB_Exposed");
 
     /// <summary>One boolean attribute of one module, or null when it is not there to read.</summary>
@@ -405,19 +448,24 @@ public sealed class SavedModules
 
         foreach (var line in lines)
         {
-            var trimmed = line.AsSpan().Trim();
+            var trimmed = line
+                .AsSpan()
+                .Trim();
+
             if (!trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             var equals = trimmed.IndexOf('=');
+
             if (equals < 0)
             {
                 continue;
             }
 
             var name = trimmed[10..equals].Trim();
+
             if (!name.Equals(attribute, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -432,6 +480,7 @@ public sealed class SavedModules
     private static SavedModules? Read(string documentPath)
     {
         var project = OfficePackage.ProjectBytes(documentPath);
+
         if (project is null || CompoundFile.TryRead(project) is not { } cfb)
         {
             return null;
@@ -440,6 +489,7 @@ public sealed class SavedModules
         // A path that names nothing reads as an empty array, and an empty array is not a
         // container, so both steps answer null without a presence check of their own.
         var dir = VbaCompression.Decompress(cfb.Read("/VBA/dir"), 0, MostDirBytes);
+
         if (dir is null || dir.Length == 0)
         {
             return null;
@@ -449,13 +499,14 @@ public sealed class SavedModules
         var read = new SavedModules(documentPath)
         {
             ConditionalConstants = constants,
-            CodePage = codePage,
+            CodePage = codePage
         };
 
         foreach (var (name, stream, offset) in ModulesIn(dir, codePage))
         {
             var raw = cfb.Read($"/VBA/{stream}");
             var text = VbaCompression.Decompress(raw, offset, HeaderBytes);
+
             if (text is null)
             {
                 continue;
@@ -465,7 +516,9 @@ public sealed class SavedModules
             // Bytes 0..offset are compiled VBA P-code (PerformanceCache) never read by AttributesOf.
             // Slice only the compressed source tail so cached workbooks do not retain ~90% P-code.
             var compressedSource = offset > 0 && offset < raw.Length
-                ? raw.AsSpan(offset).ToArray()
+                ? raw
+                    .AsSpan(offset)
+                    .ToArray()
                 : raw;
             read.streams[name] = (compressedSource, offset > 0 && offset < raw.Length ? 0 : offset);
         }
@@ -479,12 +532,21 @@ public sealed class SavedModules
         // The header is ASCII whatever the project's code page, and the code below it may not be,
         // so it is read as Latin-1: every byte maps to a character, nothing can fail to decode,
         // and a line that is not an attribute is discarded anyway.
-        var lines = Encoding.Latin1.GetString(text).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var lines = Encoding.Latin1
+            .GetString(text)
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
 
         var header = new List<string>();
+
         foreach (var line in lines)
         {
-            if (line.AsSpan().TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase))
+            if (
+                line
+                    .AsSpan()
+                    .TrimStart()
+                    .StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 header.Add(line);
                 continue;
@@ -571,13 +633,16 @@ public sealed class SavedModules
             }
 
             var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
+
             if (rawSize > (uint)(dir.Length - at - 6))
             {
                 break;
             }
+
             var size = (int)rawSize;
 
             var data = dir.AsSpan(at + 6, size);
+
             switch (id)
             {
                 case ProjectCodePage when size >= 2:
@@ -585,7 +650,11 @@ public sealed class SavedModules
                     break;
 
                 case ProjectConstants:
-                    mbcs = size > 0 ? AnsiText.For(codePage).GetString(data) : null;
+                    mbcs = size > 0
+                        ? AnsiText
+                            .For(codePage)
+                            .GetString(data)
+                        : null;
                     break;
 
                 // The twin follows the MBCS record directly, so reading it ends the walk.
@@ -623,6 +692,7 @@ public sealed class SavedModules
     private static IEnumerable<(string Name, string Stream, int Offset)> ModulesIn(byte[] dir, int codePage)
     {
         var at = TableIn(dir);
+
         if (at < 0)
         {
             yield break;
@@ -631,9 +701,11 @@ public sealed class SavedModules
         var mbcs = AnsiText.For(codePage);
 
         at += 6 + 2;
+
         if (at + 6 <= dir.Length && BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(at)) == ProjectCookie)
         {
             var cookieSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
+
             if (cookieSize > (uint)(dir.Length - at - 6))
             {
                 yield break;
@@ -651,10 +723,12 @@ public sealed class SavedModules
         {
             var id = BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(at));
             var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
+
             if (rawSize > (uint)(dir.Length - at - 6))
             {
                 yield break;
             }
+
             var size = (int)rawSize;
 
             var data = dir.AsSpan(at + 6, size);
@@ -667,18 +741,23 @@ public sealed class SavedModules
                 case ModuleName when name is null:
                     name = mbcs.GetString(data);
                     break;
+
                 case ModuleNameUnicode when size > 0:
                     name = Encoding.Unicode.GetString(data);
                     break;
+
                 case ModuleStreamName when stream is null:
                     stream = mbcs.GetString(data);
                     break;
+
                 case ModuleStreamNameUnicode when size > 0:
                     stream = Encoding.Unicode.GetString(data);
                     break;
+
                 case ModuleOffset when size >= 4:
                     offset = (int)BinaryPrimitives.ReadUInt32LittleEndian(data);
                     break;
+
                 case ModuleEnd:
                     if (name is { Length: > 0 } && offset >= 0)
                     {
@@ -690,6 +769,7 @@ public sealed class SavedModules
                     stream = null;
                     offset = -1;
                     break;
+
                 default:
                     break;
             }
@@ -710,28 +790,31 @@ public sealed class SavedModules
     {
         for (var i = 0; i + 6 <= dir.Length; i++)
         {
-            if (BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(i)) != ProjectModules
-                || BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(i + 2)) != 2)
+            if (
+                BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(i)) != ProjectModules
+                || BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(i + 2)) != 2
+            )
             {
                 continue;
             }
 
             var cookie = i + 6 + 2;
-            if (cookie + 6 > dir.Length
-                || BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(cookie)) != ProjectCookie)
+
+            if (cookie + 6 > dir.Length || BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(cookie)) != ProjectCookie)
             {
                 continue;
             }
 
             var cookieSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(cookie + 2));
+
             if (cookieSize > (uint)(dir.Length - cookie - 6))
             {
                 continue;
             }
 
             var first = cookie + 6 + (int)cookieSize;
-            if (first + 6 > dir.Length
-                || BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(first)) != ModuleName)
+
+            if (first + 6 > dir.Length || BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(first)) != ModuleName)
             {
                 continue;
             }

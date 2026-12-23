@@ -14,28 +14,40 @@ internal static class ReferenceTypeLibraryModels
 {
     private const int MaxCachedLibraries = 32;
     private static readonly Lock CacheGate = new();
-    private static readonly Dictionary<string, EngineReferenceLibrary?> Cache = new(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly HashSet<string> ModelledGuids = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly Dictionary<string, EngineReferenceLibrary?> Cache =
+    [
+        with(StringComparer.OrdinalIgnoreCase)
+    ];
+    private static readonly HashSet<string> ModelledGuids =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "{00020813-0000-0000-C000-000000000046}", // Excel
         "{00020905-0000-0000-C000-000000000046}", // Word
         "{91493440-5A91-11CF-8700-00AA0060263B}", // PowerPoint
-        "{4AFFC9A0-5F99-101B-AF4E-00AA003F0F07}", // Access
-    };
-
-    private static readonly HashSet<string> BuiltInNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "VBA", "stdole", "Office", "MSForms",
-    };
+        "{4AFFC9A0-5F99-101B-AF4E-00AA003F0F07}" // Access
+    ];
+    private static readonly HashSet<string> BuiltInNames =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
+        "VBA",
+        "stdole",
+        "Office",
+        "MSForms"
+    ];
 
     public static EngineReferenceLibrary[] For(ProjectReference[] references)
     {
         var found = new List<EngineReferenceLibrary>();
+
         foreach (var reference in references)
         {
-            if (reference.Broken || reference.LibraryId.Length == 0 || reference.FullPath.Length == 0
-                || ModelledGuids.Contains(reference.LibraryId) || BuiltInNames.Contains(reference.Name))
+            if (
+                reference.Broken
+                || reference.LibraryId.Length == 0
+                || reference.FullPath.Length == 0
+                || ModelledGuids.Contains(reference.LibraryId)
+                || BuiltInNames.Contains(reference.Name)
+            )
             {
                 continue;
             }
@@ -43,6 +55,7 @@ internal static class ReferenceTypeLibraryModels
             var key = $"{reference.LibraryId}\0{reference.Name}\0{reference.FullPath}";
             EngineReferenceLibrary? model;
             bool cached;
+
             lock (CacheGate)
             {
                 cached = Cache.TryGetValue(key, out model);
@@ -54,6 +67,7 @@ internal static class ReferenceTypeLibraryModels
                 {
                     model = Read(reference);
                 }
+
                 catch (Exception ex)
                 {
                     // One damaged third-party typelib must not prevent the project's modules
@@ -88,6 +102,7 @@ internal static class ReferenceTypeLibraryModels
         using var catalog = new TypeLibraryCatalog();
         catalog.AddLibrary(reference.Name, reference.Name, reference.FullPath);
         var types = catalog.TypesOf(reference.Name);
+
         if (types is null || types.Count == 0)
         {
             return null;
@@ -103,18 +118,24 @@ internal static class ReferenceTypeLibraryModels
 
         var rows = new List<EngineReferenceType>(types.Count);
         var totalMembers = 0;
+
         foreach (var type in types)
         {
             var members = catalog.MembersOf(reference.Name, type.Name);
+
             if (members is null || members.Count > 512 || (totalMembers += members.Count) > 20_000)
             {
                 Log.Info($"typelib: '{reference.Name}' exceeds the analysis member limit");
                 return null;
             }
 
-            rows.Add(new EngineReferenceType(type.Name, type.Kind,
-                [.. members.Select(member => new EngineReferenceMember(
-                    member.Name, member.Kind, member.Signature))]));
+            rows.Add(
+                new EngineReferenceType(
+                    type.Name,
+                    type.Kind,
+                    [.. members.Select(member => new EngineReferenceMember(member.Name, member.Kind, member.Signature))]
+                )
+            );
         }
 
         Log.Info($"typelib: '{reference.Name}' supplied {rows.Count} types and {totalMembers} members to analysis");

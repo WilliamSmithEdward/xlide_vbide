@@ -13,8 +13,10 @@ namespace Xlide.Vbe.Core.Editor;
 /// </summary>
 public static partial class AssertSupport
 {
-    [GeneratedRegex(@"^'\s*XLIDE test support module,\s*revision\s*(?<revision>\d+)\.",
-        RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(
+        @"^'\s*XLIDE test support module,\s*revision\s*(?<revision>\d+)\.",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase
+    )]
     private static partial Regex SupportRevision();
 
     /// <summary>
@@ -43,9 +45,7 @@ public static partial class AssertSupport
             return "outdated";
         }
 
-        var bodyToCompare = TryStripValidFrontMatter(held, out var bodyFromBanner)
-            ? bodyFromBanner
-            : held;
+        var bodyToCompare = TryStripValidFrontMatter(held, out var bodyFromBanner) ? bodyFromBanner : held;
 
         return string.Equals(Normalized(bodyToCompare), Normalized(expectedSource), StringComparison.OrdinalIgnoreCase)
             ? "installed"
@@ -59,9 +59,7 @@ public static partial class AssertSupport
     public static string MergeFrontMatter(string? existingSource, string generatedSource)
     {
         var frontMatter = ExtractFrontMatter(existingSource);
-        return frontMatter.Length == 0
-            ? generatedSource
-            : frontMatter + generatedSource;
+        return frontMatter.Length == 0 ? generatedSource : frontMatter + generatedSource;
     }
 
     /// <summary>
@@ -82,6 +80,7 @@ public static partial class AssertSupport
         var lines = normalized.Split('\n');
 
         var bannerLine = FindBannerLineIndex(lines);
+
         if (bannerLine == 0)
         {
             return string.Empty;
@@ -89,6 +88,7 @@ public static partial class AssertSupport
 
         var kept = new List<string>();
         var limit = bannerLine > 0 ? bannerLine : lines.Length;
+
         for (var i = 0; i < limit; i++)
         {
             var line = lines[i];
@@ -131,6 +131,7 @@ public static partial class AssertSupport
         var lines = normalized.Split('\n');
 
         var bannerLine = FindBannerLineIndex(lines);
+
         if (bannerLine <= 0)
         {
             bodyFromBanner = source;
@@ -140,6 +141,7 @@ public static partial class AssertSupport
         for (var i = 0; i < bannerLine; i++)
         {
             var trimmed = lines[i].TrimStart();
+
             if (trimmed.Length == 0 || DeclarationSyntax.IsCommentLine(trimmed) || IsHostManagedPreamble(trimmed))
             {
                 continue;
@@ -168,14 +170,18 @@ public static partial class AssertSupport
 
     private static bool IsHostManagedPreamble(string trimmedStart) =>
         trimmedStart.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
-        || trimmedStart.StartsWith("Option Compare", StringComparison.OrdinalIgnoreCase);
+            || trimmedStart.StartsWith("Option Compare", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>EOL-normalized, attribute and Option Compare lines dropped, trimmed.</summary>
     internal static string Normalized(string source) =>
-        string.Join('\n', source
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .Split('\n')
-            .Where(line => !IsHostManagedPreamble(line.TrimStart())))
-        .Trim();
+        string
+            .Join(
+                '\n',
+                source
+                    .Replace("\r\n", "\n", StringComparison.Ordinal)
+                    .Replace('\r', '\n')
+                    .Split('\n')
+                    .Where(line => !IsHostManagedPreamble(line.TrimStart()))
+            )
+            .Trim();
 }

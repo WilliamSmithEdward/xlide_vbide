@@ -8,7 +8,8 @@ namespace Xlide.Vbe.Core.Scm;
 public sealed record RoundSummary(
     string Author,
     string? Label,
-    IReadOnlyList<(string Kind, string Module, string? From)> Entries);
+    IReadOnlyList<(string Kind, string Module, string? From)> Entries
+);
 
 /// <summary>
 /// A commit message from the change log, so an agent's work becomes a reviewable commit.
@@ -30,18 +31,18 @@ public static class CommitMessage
         ArgumentNullException.ThrowIfNull(rounds);
 
         var labels = new List<string>();
+
         foreach (var round in rounds)
         {
             var label = OneLine(round.Label);
+
             if (label.Length > 0 && !labels.Contains(label, StringComparer.OrdinalIgnoreCase))
             {
                 labels.Add(label);
             }
         }
 
-        var line = labels.Count > 0
-            ? string.Join("; ", labels)
-            : string.Join("; ", ByAuthor(rounds));
+        var line = labels.Count > 0 ? string.Join("; ", labels) : string.Join("; ", ByAuthor(rounds));
 
         if (line.Length <= MostCharacters)
         {
@@ -56,9 +57,11 @@ public static class CommitMessage
         // Keep authors in newest-first order as rounds arrive, while folding each author's
         // module history chronologically from oldest (rounds.Count - 1) to newest (0).
         var authors = new List<(string Author, List<Touched> Modules)>();
+
         foreach (var round in rounds)
         {
             var author = OneLine(round.Author);
+
             if (!authors.Exists(one => Same(one.Author, author)))
             {
                 authors.Add((author, []));
@@ -87,6 +90,7 @@ public static class CommitMessage
                 }
 
                 var already = FindMatchingModule(modules, module, from, kindUpper);
+
                 if (already < 0)
                 {
                     modules.Add(new Touched(module, kind, kindUpper, from, r, e));
@@ -108,23 +112,23 @@ public static class CommitMessage
                     ? settledUpper
                     : (kind.Length > 0 ? kind : held.Kind);
 
-                var rawSettledFrom = held.KindUpper == "ADDED"
-                    ? held.From
-                    : held.From ?? from;
-                var settledFrom = rawSettledFrom is not null && !Same(rawSettledFrom, module)
-                    ? rawSettledFrom
-                    : null;
+                var rawSettledFrom = held.KindUpper == "ADDED" ? held.From : held.From ?? from;
+                var settledFrom = rawSettledFrom is not null && !Same(rawSettledFrom, module) ? rawSettledFrom : null;
 
-                if (settledUpper == "RENAMED"
-                    && settledFrom is null
-                    && (held.From is not null || cleanFrom.Length > 0))
+                if (settledUpper == "RENAMED" && settledFrom is null && (held.From is not null || cleanFrom.Length > 0))
                 {
                     modules.RemoveAt(already);
                     continue;
                 }
 
                 modules[already] = new Touched(
-                    module, settledKind, settledUpper, settledFrom, newestRound, newestEntry);
+                    module,
+                    settledKind,
+                    settledUpper,
+                    settledFrom,
+                    newestRound,
+                    newestEntry
+                );
             }
         }
 
@@ -135,9 +139,11 @@ public static class CommitMessage
                 continue;
             }
 
-            modules.Sort(static (a, b) => a.NewestRound != b.NewestRound
-                ? a.NewestRound.CompareTo(b.NewestRound)
-                : a.NewestEntry.CompareTo(b.NewestEntry));
+            modules.Sort(
+                static (a, b) => a.NewestRound != b.NewestRound
+                    ? a.NewestRound.CompareTo(b.NewestRound)
+                    : a.NewestEntry.CompareTo(b.NewestEntry)
+            );
             yield return $"{author}: {string.Join(", ", modules.Select(Describe))}";
         }
     }
@@ -185,7 +191,7 @@ public static class CommitMessage
         (_, "ADDED") => "ADDED",
         ("WRITTEN", _) or (_, "WRITTEN") => "WRITTEN",
         ("RENAMED", _) or (_, "RENAMED") => "RENAMED",
-        _ => nextUpper.Length > 0 ? nextUpper : previousUpper,
+        _ => nextUpper.Length > 0 ? nextUpper : previousUpper
     };
 
     private static string Describe(Touched touched)
@@ -215,5 +221,6 @@ public static class CommitMessage
         string KindUpper,
         string? From,
         int NewestRound,
-        int NewestEntry);
+        int NewestEntry
+    );
 }

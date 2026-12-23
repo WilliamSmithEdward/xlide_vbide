@@ -46,30 +46,42 @@ internal sealed class LoopbackPageServer : IDisposable
     public static LoopbackPageServer? Start(string contentRoot)
     {
         TcpListener? listener = null;
+
         try
         {
-            var root = Path.GetFullPath(contentRoot)
+            var root = Path
+                .GetFullPath(contentRoot)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
             listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
 
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+            var token = Convert
+                .ToHexString(RandomNumberGenerator.GetBytes(16))
+                .ToLowerInvariant();
             var server = new LoopbackPageServer(listener, root, token, port);
 
             new Thread(server.AcceptLoop)
             {
                 IsBackground = true,
-                Name = "xlide-page-server",
+                Name = "xlide-page-server"
             }.Start();
 
             Log.Info($"page server: serving the editor bundle on 127.0.0.1:{port}");
             return server;
         }
+
         catch (Exception ex)
         {
-            try { listener?.Stop(); } catch { /* best-effort teardown */ }
+            try
+            {
+                listener?.Stop();
+            }
+
+            catch
+            { /* best-effort teardown */ }
+
             Log.Warn($"page server: could not listen on loopback, {ex.Message}");
             return null;
         }
@@ -80,21 +92,26 @@ internal sealed class LoopbackPageServer : IDisposable
         while (!_stopping)
         {
             TcpClient client;
+
             try
             {
                 client = _listener.AcceptTcpClient();
             }
+
             catch (Exception)
             {
                 // The listener was stopped, or the socket faulted; either way the loop is over.
                 return;
             }
 
-            ThreadPool.QueueUserWorkItem(static state =>
-            {
-                var (server, accepted) = ((LoopbackPageServer, TcpClient))state!;
-                server.Serve(accepted);
-            }, (this, client));
+            ThreadPool.QueueUserWorkItem(
+                static state =>
+                {
+                    var (server, accepted) = ((LoopbackPageServer, TcpClient))state!;
+                    server.Serve(accepted);
+                },
+                (this, client)
+            );
         }
     }
 
@@ -114,6 +131,7 @@ internal sealed class LoopbackPageServer : IDisposable
             }
 
             var (method, target) = request;
+
             if (method != "GET" && method != "HEAD")
             {
                 WriteStatus(stream, "405 Method Not Allowed");
@@ -121,6 +139,7 @@ internal sealed class LoopbackPageServer : IDisposable
             }
 
             var file = Resolve(target);
+
             if (file is null)
             {
                 WriteStatus(stream, "404 Not Found");
@@ -138,11 +157,13 @@ internal sealed class LoopbackPageServer : IDisposable
                 + "\r\n";
 
             stream.Write(Encoding.ASCII.GetBytes(header));
+
             if (method == "GET")
             {
                 stream.Write(body);
             }
         }
+
         catch (Exception)
         {
             // A connection the browser abandoned mid-answer is routine, not news.
@@ -155,6 +176,7 @@ internal sealed class LoopbackPageServer : IDisposable
         // Requests here are a line and a few headers; 16KB is generous and bounds a bad actor.
         const int maxRequestBytes = 16384;
         var buffer = ArrayPool<byte>.Shared.Rent(maxRequestBytes);
+
         try
         {
             var held = 0;
@@ -162,13 +184,21 @@ internal sealed class LoopbackPageServer : IDisposable
             while (held < maxRequestBytes)
             {
                 var read = stream.Read(buffer, held, maxRequestBytes - held);
+
                 if (read <= 0)
                 {
                     return null;
                 }
 
                 held += read;
-                if (held >= 4 && buffer.AsSpan(0, held).IndexOf("\r\n\r\n"u8) >= 0)
+
+                if (
+                    held >= 4
+                    && buffer
+                        .AsSpan(0, held)
+                        .IndexOf("\r\n\r\n"u8)
+                        >= 0
+                )
                 {
                     break;
                 }
@@ -176,6 +206,7 @@ internal sealed class LoopbackPageServer : IDisposable
 
             var text = Encoding.ASCII.GetString(buffer, 0, held);
             var lineEnd = text.IndexOf("\r\n", StringComparison.Ordinal);
+
             if (lineEnd < 0)
             {
                 return null;
@@ -184,6 +215,7 @@ internal sealed class LoopbackPageServer : IDisposable
             var parts = text[..lineEnd].Split(' ');
             return parts.Length == 3 ? (parts[0], parts[1]) : null;
         }
+
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
@@ -195,28 +227,34 @@ internal sealed class LoopbackPageServer : IDisposable
     {
         var path = target;
         var query = path.IndexOf('?', StringComparison.Ordinal);
+
         if (query >= 0)
         {
             path = path[..query];
         }
 
         var prefix = $"/{_token}/";
+
         if (!path.StartsWith(prefix, StringComparison.Ordinal))
         {
             return null;
         }
 
         var relative = Uri.UnescapeDataString(path[prefix.Length..]);
-        if (relative.Length == 0
+
+        if (
+            relative.Length == 0
             || relative[0] == '/'
             || Path.IsPathRooted(relative)
             || relative.Contains("..", StringComparison.Ordinal)
-            || relative.Contains('\\', StringComparison.Ordinal))
+            || relative.Contains('\\', StringComparison.Ordinal)
+        )
         {
             return null;
         }
 
         var full = Path.GetFullPath(Path.Combine(_root, relative));
+
         if (!full.StartsWith(_root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
         {
             return null;
@@ -225,7 +263,9 @@ internal sealed class LoopbackPageServer : IDisposable
         return full;
     }
 
-    private static string ContentTypeFor(string file) => Path.GetExtension(file).ToLowerInvariant() switch
+    private static string ContentTypeFor(string file) => Path
+        .GetExtension(file)
+        .ToLowerInvariant() switch
     {
         ".html" => "text/html; charset=utf-8",
         ".js" => "text/javascript; charset=utf-8",
@@ -234,7 +274,7 @@ internal sealed class LoopbackPageServer : IDisposable
         ".ttf" => "font/ttf",
         ".svg" => "image/svg+xml",
         ".png" => "image/png",
-        _ => "application/octet-stream",
+        _ => "application/octet-stream"
     };
 
     private static void WriteStatus(NetworkStream stream, string status)
@@ -246,10 +286,12 @@ internal sealed class LoopbackPageServer : IDisposable
     public void Dispose()
     {
         _stopping = true;
+
         try
         {
             _listener.Stop();
         }
+
         catch (Exception)
         {
             // Closing a listener that already faulted is still closed.

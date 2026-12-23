@@ -14,7 +14,8 @@ public sealed record OpenDocumentMessage(
     [property: JsonPropertyName("moduleName")] string ModuleName,
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("seq")] int Seq);
+    [property: JsonPropertyName("seq")] int Seq
+);
 
 /// <summary>
 /// A form's design, answering the page's requestFormMarkup: the markup TEXT and the walked
@@ -30,7 +31,8 @@ public sealed record FormMarkupMessage(
     [property: JsonPropertyName("markup")] string? Markup,
     [property: JsonPropertyName("reason")] string? Reason,
     [property: JsonPropertyName("form")] FormMarkupBox? Form = null,
-    [property: JsonPropertyName("controls")] FormMarkupControl[]? Controls = null);
+    [property: JsonPropertyName("controls")] FormMarkupControl[]? Controls = null
+);
 
 /// <summary>
 /// How an apply of the markup tab's document ended: what landed, and why it stopped if it
@@ -45,7 +47,8 @@ public sealed record FormMarkupAppliedMessage(
     [property: JsonPropertyName("added")] string[] Added,
     [property: JsonPropertyName("removed")] string[] Removed,
     [property: JsonPropertyName("set")] int Set,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The lint of a markup document, answering the page's lintFormMarkup: every finding the
@@ -62,7 +65,8 @@ public sealed record FormMarkupLintMessage(
     // or a second round trip - and without the form being touched. Dialect fields only;
     // the page carries display extras over from the last applied projection by name.
     [property: JsonPropertyName("draftForm")] FormMarkupBox? DraftForm = null,
-    [property: JsonPropertyName("draft")] FormMarkupControl[]? Draft = null);
+    [property: JsonPropertyName("draft")] FormMarkupControl[]? Draft = null
+);
 
 /// <summary>
 /// The host's Ctrl+S with a designer tab active: the page applies the tab's document to
@@ -80,7 +84,8 @@ public sealed record DesignerApplySaveMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("moduleName")] string ModuleName,
     [property: JsonPropertyName("project")] string? Project,
-    [property: JsonPropertyName("run")] bool Run = false);
+    [property: JsonPropertyName("run")] bool Run = false
+);
 
 /// <summary>
 /// The markup language's whole vocabulary, answering the page's requestFormMarkupVocabulary:
@@ -94,7 +99,8 @@ public sealed record DesignerApplySaveMessage(
 /// </summary>
 public sealed record FormMarkupVocabularyMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("kinds")] FormMarkupKind[] Kinds);
+    [property: JsonPropertyName("kinds")] FormMarkupKind[] Kinds
+);
 
 /// <summary>One kind a document can name: its ProgID, whether it holds children, and its
 /// properties. `Form` is here too, described from the live form rather than from a coclass,
@@ -106,7 +112,8 @@ public sealed record FormMarkupKind(
     [property: JsonPropertyName("properties")] FormMarkupProperty[] Properties,
     /// <summary>What the kind IS, in a line - the sentence a hover leads with. The wording is
     /// this product's, because MSForms ships no help strings to read it out of.</summary>
-    [property: JsonPropertyName("doc")] string? Doc = null);
+    [property: JsonPropertyName("doc")] string? Doc = null
+);
 
 /// <summary>One property line a document may carry: the path, the type it is declared as, the
 /// value an untouched control holds, the library's own sentence about it, and its enum's members
@@ -121,19 +128,22 @@ public sealed record FormMarkupProperty(
     /// <summary>Values that are not an enum's members but are still worth offering, because the
     /// machine can be asked what they are: a font's faces, today, which is the whole list. The
     /// property still takes anything - MSForms stores a face as a plain string.</summary>
-    [property: JsonPropertyName("values")] string[]? Values = null);
+    [property: JsonPropertyName("values")] string[]? Values = null
+);
 
 /// <summary>One member of a property's enum: the name the developer writes, and the number
 /// behind it - both, because the dialect takes either.</summary>
 public sealed record FormMarkupEnumMember(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("value")] int Value);
+    [property: JsonPropertyName("value")] int Value
+);
 
 /// <summary>One squiggle: 1-based line, the reason, and "error" or "warning".</summary>
 public sealed record FormMarkupLintFinding(
     [property: JsonPropertyName("line")] int Line,
     [property: JsonPropertyName("message")] string Message,
-    [property: JsonPropertyName("severity")] string Severity);
+    [property: JsonPropertyName("severity")] string Severity
+);
 
 /// <summary>The form's own box, as the markup layer projects it: points, like every bound.
 /// Colours arrive as CSS, converted host-side through the system palette, so the canvas
@@ -147,7 +157,8 @@ public sealed record FormMarkupBox(
     [property: JsonPropertyName("foreColor")] string? ForeColor = null,
     [property: JsonPropertyName("insideWidth")] double? InsideWidth = null,
     [property: JsonPropertyName("insideHeight")] double? InsideHeight = null,
-    [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null);
+    [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null
+);
 
 /// <summary>
 /// A picture and how it sits, for the canvas to paint. Display truth of the purest kind: the
@@ -163,7 +174,8 @@ public sealed record FormMarkupPicture(
     [property: JsonPropertyName("sizeMode")] int? SizeMode = null,
     [property: JsonPropertyName("alignment")] int? Alignment = null,
     [property: JsonPropertyName("tiling")] bool? Tiling = null,
-    [property: JsonPropertyName("position")] int? Position = null);
+    [property: JsonPropertyName("position")] int? Position = null
+);
 
 /// <summary>
 /// One control of the projection, flat with a parent NAME - the walk's own shape. Bounds are
@@ -195,15 +207,15 @@ public sealed record FormMarkupControl(
     /// tab-order dialog reads it from the projection rather than walking the form again.</summary>
     [property: JsonPropertyName("tabIndex")] int? TabIndex = null,
     [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null,
-    [property: JsonPropertyName("tabStop")] bool? TabStop = null);
+    [property: JsonPropertyName("tabStop")] bool? TabStop = null
+);
 
 /// <summary>
 /// Tells the surface there is nothing to show: every pane is closed. The surface drops every
 /// model and stays on screen with its empty workspace rather than yielding the frame back to
 /// the native editor.
 /// </summary>
-public sealed record ClearDocumentMessage(
-    [property: JsonPropertyName("type")] string Type);
+public sealed record ClearDocumentMessage([property: JsonPropertyName("type")] string Type);
 
 /// <summary>One squiggle. Positions are one-based lines and columns, as the surface expects.</summary>
 public sealed record EditorMarker(
@@ -214,24 +226,26 @@ public sealed record EditorMarker(
     [property: JsonPropertyName("severity")] string Severity,
     [property: JsonPropertyName("message")] string Message,
     [property: JsonPropertyName("code")] string? Code,
-
     /// <summary>
     /// `unnecessary` where the range is code the module does not need. The page fades it rather
     /// than underlining it; everything else leaves this null.
     /// </summary>
-    [property: JsonPropertyName("tag")] string? Tag = null);
+    [property: JsonPropertyName("tag")] string? Tag = null
+);
 
 /// <summary>Replaces every squiggle shown on one open module's model.</summary>
 public sealed record SetDiagnosticsMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("moduleName")] string ModuleName,
     [property: JsonPropertyName("project")] string? Project,
-    [property: JsonPropertyName("markers")] EditorMarker[] Markers);
+    [property: JsonPropertyName("markers")] EditorMarker[] Markers
+);
 
 /// <summary>Scrolls a line into view without moving the caret.</summary>
 public sealed record RevealLineMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("line")] int Line);
+    [property: JsonPropertyName("line")] int Line
+);
 
 /// <summary>
 /// Puts the caret somewhere and reveals it. Distinct from revealLine, which only scrolls:
@@ -246,13 +260,22 @@ public sealed record SetCaretMessage(
     // The end of a SELECTION, when the caret is meant to land on a span rather than a point: the
     // token a compile error named, selected the way the native editor selects it. Absent for a
     // plain caret, so the page's reading of the message is unchanged.
-    [property: JsonPropertyName("endLine"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EndLine = null,
-    [property: JsonPropertyName("endColumn"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EndColumn = null,
+    [property: JsonPropertyName("endLine"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? EndLine = null,
+    [property: JsonPropertyName("endColumn"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? EndColumn = null,
     // The module the caret belongs to, by name and workbook display name. Named, the page waits
     // for that module to be the one showing rather than placing the caret in whichever editor is
     // active when the message lands.
-    [property: JsonPropertyName("module"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Module = null,
-    [property: JsonPropertyName("project"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Project = null);
+    [property: JsonPropertyName("module"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Module = null,
+    [property: JsonPropertyName("project"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Project = null
+);
 
 /// <summary>
 /// The modules the editor has open, and which one is showing. Projects runs parallel to
@@ -274,7 +297,8 @@ public sealed record SetModulesMessage(
     [property: JsonPropertyName("dirty")] bool[]? Dirty = null,
     [property: JsonPropertyName("faces")] string?[]? Faces = null,
     [property: JsonPropertyName("activeFace")] string? ActiveFace = null,
-    [property: JsonPropertyName("revision")] long Revision = 0);
+    [property: JsonPropertyName("revision")] long Revision = 0
+);
 
 /// <summary>The developer's settings, for the page's dialog and its typing behaviour.</summary>
 public sealed record SetSettingsMessage(
@@ -345,7 +369,8 @@ public sealed record SetSettingsMessage(
     /// <summary>Automatically aligns `As` keywords on line commit and Format Document (#468).</summary>
     [property: JsonPropertyName("autoAlignAsKeywords")] bool AutoAlignAsKeywords = false,
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
-    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null);
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null
+);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(
@@ -354,7 +379,8 @@ public sealed record SurfaceSearchMatch(
     [property: JsonPropertyName("line")] int Line,
     [property: JsonPropertyName("column")] int Column,
     [property: JsonPropertyName("length")] int Length,
-    [property: JsonPropertyName("preview")] string Preview);
+    [property: JsonPropertyName("preview")] string Preview
+);
 
 /// <summary>
 /// A search's answer, echoing the id the page asked with. Invalid says the query was asked as
@@ -366,14 +392,16 @@ public sealed record SearchResultMessage(
     [property: JsonPropertyName("matches")] SurfaceSearchMatch[] Matches,
     [property: JsonPropertyName("truncated")] bool Truncated,
     [property: JsonPropertyName("replaced")] int Replaced = 0,
-    [property: JsonPropertyName("invalid")] bool Invalid = false);
+    [property: JsonPropertyName("invalid")] bool Invalid = false
+);
 
 /// <summary>One row of the Watch panel: a watch expression and where it stands.</summary>
 public sealed record SurfaceWatchRow(
     [property: JsonPropertyName("expression")] string Expression,
     [property: JsonPropertyName("value")] string Value,
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("context")] string Context);
+    [property: JsonPropertyName("context")] string Context
+);
 
 /// <summary>
 /// One library the Object Browser lists: a referenced type library, or an open project -
@@ -382,12 +410,14 @@ public sealed record SurfaceWatchRow(
 public sealed record ObLibraryRow(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("description")] string Description,
-    [property: JsonPropertyName("kind")] string Kind);
+    [property: JsonPropertyName("kind")] string Kind
+);
 
 /// <summary>One browsable type of a library.</summary>
 public sealed record ObTypeRow(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("kind")] string Kind);
+    [property: JsonPropertyName("kind")] string Kind
+);
 
 /// <summary>
 /// One member of a type: its signature spelled the way VBA would. The line is where the
@@ -398,43 +428,50 @@ public sealed record ObMemberRow(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("signature")] string Signature,
     [property: JsonPropertyName("description")] string Description,
-    [property: JsonPropertyName("line")] int Line);
+    [property: JsonPropertyName("line")] int Line
+);
 
 /// <summary>The referenced libraries, answering an Object Browser request.</summary>
 public sealed record ObLibrariesResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("libraries")] ObLibraryRow[] Libraries);
+    [property: JsonPropertyName("libraries")] ObLibraryRow[] Libraries
+);
 
 /// <summary>A library's types, answering an Object Browser request.</summary>
 public sealed record ObTypesResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("types")] ObTypeRow[] Types);
+    [property: JsonPropertyName("types")] ObTypeRow[] Types
+);
 
 /// <summary>A type's members, answering an Object Browser request.</summary>
 public sealed record ObMembersResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("members")] ObMemberRow[] Members);
+    [property: JsonPropertyName("members")] ObMemberRow[] Members
+);
 
 /// <summary>The Object Browser palette's theme and active UI language (#114, #438).</summary>
 public sealed record SetThemeMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("light")] bool Light,
     [property: JsonPropertyName("theme")] string? Theme = null,
-    [property: JsonPropertyName("language")] string Language = "en");
+    [property: JsonPropertyName("language")] string Language = "en"
+);
 
 /// <summary>Which debug mode the editor is in: design, run, or break.</summary>
 public sealed record SetDebugStateMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("mode")] string Mode);
+    [property: JsonPropertyName("mode")] string Mode
+);
 
 /// <summary>The Watch panel's rows, replaced whole; stopped false is the idle state.</summary>
 public sealed record SetWatchesMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("stopped")] bool Stopped,
-    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows);
+    [property: JsonPropertyName("rows")] SurfaceWatchRow[] Rows
+);
 
 /// <summary>
 /// A tab close the host is holding until the developer answers for the module's unsaved
@@ -443,19 +480,22 @@ public sealed record SetWatchesMessage(
 public sealed record ConfirmCloseMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("project")] string? Project);
+    [property: JsonPropertyName("project")] string? Project
+);
 
 /// <summary>A code edit cannot be applied without ending the paused VBA run.</summary>
 public sealed record ConfirmBreakEditMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("project")] string? Project);
+    [property: JsonPropertyName("project")] string? Project
+);
 
 /// <summary>Shared per-user UI state for a fresh process's browser profile.</summary>
 public sealed record SetUiStateMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("values")] Dictionary<string, string> Values,
-    [property: JsonPropertyName("preferShared")] bool PreferShared);
+    [property: JsonPropertyName("preferShared")] bool PreferShared
+);
 
 /// <summary>One row of the Locals panel: a variable in scope at the break.</summary>
 public sealed record SurfaceLocalRow(
@@ -465,7 +505,8 @@ public sealed record SurfaceLocalRow(
     [property: JsonPropertyName("depth")] int Depth = 0,
     [property: JsonPropertyName("expandable")] bool Expandable = false,
     [property: JsonPropertyName("expanded")] bool Expanded = false,
-    [property: JsonPropertyName("nativeIndex")] int NativeIndex = -1);
+    [property: JsonPropertyName("nativeIndex")] int NativeIndex = -1
+);
 
 /// <summary>
 /// What the debugger has in scope. Context names the broken procedure. Stopped false is the
@@ -476,7 +517,8 @@ public sealed record SetLocalsMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("stopped")] bool Stopped,
     [property: JsonPropertyName("context")] string? Context,
-    [property: JsonPropertyName("rows")] SurfaceLocalRow[] Rows);
+    [property: JsonPropertyName("rows")] SurfaceLocalRow[] Rows
+);
 
 /// <summary>One finding as the surface's panel wants it.</summary>
 public sealed record SurfaceFinding(
@@ -486,12 +528,14 @@ public sealed record SurfaceFinding(
     [property: JsonPropertyName("severity")] string Severity,
     [property: JsonPropertyName("line")] int Line,
     [property: JsonPropertyName("column")] int Column,
-    [property: JsonPropertyName("project")] string? Project = null);
+    [property: JsonPropertyName("project")] string? Project = null
+);
 
 /// <summary>Everything the panel lists, for every module.</summary>
 public sealed record SetFindingsMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("findings")] SurfaceFinding[] Findings);
+    [property: JsonPropertyName("findings")] SurfaceFinding[] Findings
+);
 
 /// <summary>
 /// One component in a project, with the kind the editor reports for it, and the folder its
@@ -504,14 +548,18 @@ public sealed record SurfaceComponent(
     [property: JsonPropertyName("folder")] string? Folder = null,
     // A worksheet's or chart's name on its tab, beside the code name as the native Project
     // Explorer shows it (#98). Null for every other module.
-    [property: JsonPropertyName("caption"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Caption = null);
+    [property: JsonPropertyName("caption"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Caption = null
+);
 
 /// <summary>One project and everything in it.</summary>
 public sealed record SurfaceProject(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("components")] SurfaceComponent[] Components,
     [property: JsonPropertyName("locked")] bool Locked = false,
-    [property: JsonPropertyName("ignored")] bool Ignored = false);
+    [property: JsonPropertyName("ignored")] bool Ignored = false
+);
 
 /// <summary>
 /// The whole project tree, for the explorer - and WHICH APPLICATION the tree belongs to, so the
@@ -521,7 +569,8 @@ public sealed record SurfaceProject(
 public sealed record SetProjectsMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("projects")] SurfaceProject[] Projects,
-    [property: JsonPropertyName("host")] string Host);
+    [property: JsonPropertyName("host")] string Host
+);
 
 /// <summary>One test as the Tests pane draws it: identity, place, directive facts, and outcome.</summary>
 public sealed record TestRowMessage(
@@ -542,7 +591,8 @@ public sealed record TestRowMessage(
     [property: JsonPropertyName("owner")] string? Owner,
     [property: JsonPropertyName("requirement")] string? Requirement,
     [property: JsonPropertyName("timeoutMs")] int? TimeoutMs,
-    [property: JsonPropertyName("expectedError")] string? ExpectedError);
+    [property: JsonPropertyName("expectedError")] string? ExpectedError
+);
 
 /// <summary>
 /// One open file's standing in the runner: what it is called, whether it carries a current
@@ -553,7 +603,8 @@ public sealed record TestRowMessage(
 public sealed record TestFileMessage(
     [property: JsonPropertyName("file")] string File,
     [property: JsonPropertyName("support")] string Support,
-    [property: JsonPropertyName("tests")] int Tests);
+    [property: JsonPropertyName("tests")] int Tests
+);
 
 /// <summary>
 /// The Tests pane's whole picture in one message: every open file's support state, whether a run
@@ -574,7 +625,8 @@ public sealed record SetTestsMessage(
     /// <summary>When the last run finished, round-trip ISO 8601 with offset; null before any run.</summary>
     [property: JsonPropertyName("ranAt")] string? RanAt,
     [property: JsonPropertyName("files")] TestFileMessage[] Files,
-    [property: JsonPropertyName("rows")] TestRowMessage[] Rows);
+    [property: JsonPropertyName("rows")] TestRowMessage[] Rows
+);
 
 /// <summary>
 /// The module's text as the editor now holds it, to be adopted without disturbing the developer.
@@ -588,13 +640,15 @@ public sealed record SyncDocumentMessage(
     [property: JsonPropertyName("moduleName")] string ModuleName,
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("seq")] int Seq);
+    [property: JsonPropertyName("seq")] int Seq
+);
 
 /// <summary>One line as the VBE stored it, with what the page should still hold there.</summary>
 public sealed record AdoptedLine(
     [property: JsonPropertyName("line")] int Line,
     [property: JsonPropertyName("expected")] string Expected,
-    [property: JsonPropertyName("text")] string Text);
+    [property: JsonPropertyName("text")] string Text
+);
 
 /// <summary>
 /// The VBE's rewrite of lines it was just given - spacing, a closed string, `1#` for `1.0` - for
@@ -606,7 +660,8 @@ public sealed record AdoptLinesMessage(
     [property: JsonPropertyName("moduleName")] string ModuleName,
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("seq")] int Seq,
-    [property: JsonPropertyName("lines")] AdoptedLine[] Lines);
+    [property: JsonPropertyName("lines")] AdoptedLine[] Lines
+);
 
 /// <summary>
 /// Asks the page for a module's whole text, when the shadow here can no longer be trusted to
@@ -616,12 +671,14 @@ public sealed record AdoptLinesMessage(
 public sealed record ResendDocumentMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("moduleName")] string ModuleName,
-    [property: JsonPropertyName("project")] string? Project);
+    [property: JsonPropertyName("project")] string? Project
+);
 
 /// <summary>Asks the surface to run one of the editor's own commands.</summary>
 public sealed record EditorCommandMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("id")] string Id);
+    [property: JsonPropertyName("id")] string Id
+);
 
 /// <summary>
 /// Something the developer should be told, shown briefly and not dwelt on.
@@ -634,23 +691,27 @@ public sealed record EditorCommandMessage(
 public sealed record NoticeMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("sticky")] bool Sticky = false);
+    [property: JsonPropertyName("sticky")] bool Sticky = false
+);
 
 /// <summary>One line of output for the Immediate panel.</summary>
 public sealed record ImmediateResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("failed")] bool Failed);
+    [property: JsonPropertyName("failed")] bool Failed
+);
 
 /// <summary>The line execution is stopped on, or null when nothing is stopped.</summary>
 public sealed record SetCurrentLineMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("line")] int? Line);
+    [property: JsonPropertyName("line")] int? Line
+);
 
 /// <summary>Every line in the shown module that carries a breakpoint.</summary>
 public sealed record SetBreakpointsMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("lines")] int[] Lines);
+    [property: JsonPropertyName("lines")] int[] Lines
+);
 
 /// <summary>
 /// One entry in a menu. The index is the item's real position in the editor's own control
@@ -671,13 +732,15 @@ public sealed record SurfaceMenuItem(
     /// The caption is still carried when this is set: it becomes the accessible name, because an
     /// icon on its own is a button a screen reader can only call "button".
     /// </summary>
-    [property: JsonPropertyName("icon")] string? Icon = null);
+    [property: JsonPropertyName("icon")] string? Icon = null
+);
 
 /// <summary>The items of one menu, named by the path the page asked about.</summary>
 public sealed record SetMenuMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("path")] int[] Path,
-    [property: JsonPropertyName("items")] SurfaceMenuItem[] Items);
+    [property: JsonPropertyName("items")] SurfaceMenuItem[] Items
+);
 
 /// <summary>
 /// Which parts of the surface's own chrome are drawn. The menu bar is withdrawn while the surface
@@ -686,12 +749,14 @@ public sealed record SetMenuMessage(
 /// </summary>
 public sealed record SetChromeMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("menuBar")] bool MenuBar);
+    [property: JsonPropertyName("menuBar")] bool MenuBar
+);
 
 /// <summary>Whether the floating native VBE Immediate window is currently open (#464).</summary>
 public sealed record SetNativeImmediateMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("open")] bool Open);
+    [property: JsonPropertyName("open")] bool Open
+);
 
 /// <summary>Drives XLIDE's resumed internal drag/drop mode when an external OS drag re-enters the editor window.</summary>
 public sealed record ResumeDocumentDragMessage(
@@ -704,7 +769,8 @@ public sealed record ResumeDocumentDragMessage(
     [property: JsonPropertyName("kind")] int? Kind,
     [property: JsonPropertyName("isProjectMap")] bool IsProjectMap,
     [property: JsonPropertyName("clientX")] double ClientX,
-    [property: JsonPropertyName("clientY")] double ClientY);
+    [property: JsonPropertyName("clientY")] double ClientY
+);
 
 /// <summary>
 /// Where the add-in is loaded from, for the surface's About dialog. Only the host can answer it:
@@ -713,7 +779,8 @@ public sealed record ResumeDocumentDragMessage(
 /// </summary>
 public sealed record SetInstallPathMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("path")] string? Path);
+    [property: JsonPropertyName("path")] string? Path
+);
 
 /// <summary>
 /// The system colours, for the colour picker's System half: what each one is called, the value
@@ -727,14 +794,16 @@ public sealed record SetInstallPathMessage(
 /// </summary>
 public sealed record SetSystemColoursMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("colours")] SystemColourEntry[] Colours);
+    [property: JsonPropertyName("colours")] SystemColourEntry[] Colours
+);
 
 /// <summary>One system colour: the name the panel shows, the value a property takes, and the
 /// CSS this machine resolves it to right now.</summary>
 public sealed record SystemColourEntry(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("value")] string Value,
-    [property: JsonPropertyName("css")] string Css);
+    [property: JsonPropertyName("css")] string Css
+);
 
 /// <summary>
 /// One property of the selected component, rendered for display. Writable says whether an edit
@@ -761,7 +830,8 @@ public sealed record SurfacePropertyEntry(
     [property: JsonPropertyName("picture")] bool Picture = false,
     /// <summary>The picture itself as a data URI, for the row's thumbnail. Null when the
     /// property holds nothing, or holds something this side cannot turn into pixels.</summary>
-    [property: JsonPropertyName("preview")] string? Preview = null);
+    [property: JsonPropertyName("preview")] string? Preview = null
+);
 
 /// <summary>
 /// The properties of the selected component, with the class name shown in the panel's object
@@ -771,7 +841,8 @@ public sealed record SetPropertiesMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("component")] string Component,
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("properties")] SurfacePropertyEntry[] Properties);
+    [property: JsonPropertyName("properties")] SurfacePropertyEntry[] Properties
+);
 
 /// <summary>One completion offered to the editor. The kind is the analyzer's vocabulary.</summary>
 public sealed record SurfaceCompletionItem(
@@ -781,13 +852,15 @@ public sealed record SurfaceCompletionItem(
     [property: JsonPropertyName("documentation")] string? Documentation,
     [property: JsonPropertyName("insertText")] string? InsertText,
     [property: JsonPropertyName("filterText")] string? FilterText,
-    [property: JsonPropertyName("sortText")] string? SortText);
+    [property: JsonPropertyName("sortText")] string? SortText
+);
 
 /// <summary>The answer to one completion request, matched to it by its identifier.</summary>
 public sealed record CompletionResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("items")] SurfaceCompletionItem[] Items);
+    [property: JsonPropertyName("items")] SurfaceCompletionItem[] Items
+);
 
 /// <summary>A resolved hover: declaration line, plain-text facts, spans into the live source.</summary>
 public sealed record SurfaceHoverPayload(
@@ -795,18 +868,21 @@ public sealed record SurfaceHoverPayload(
     [property: JsonPropertyName("details")] string[] Details,
     [property: JsonPropertyName("documentation")] string? Documentation,
     [property: JsonPropertyName("start")] int Start,
-    [property: JsonPropertyName("end")] int End);
+    [property: JsonPropertyName("end")] int End
+);
 
 /// <summary>The answer to one hover request; a null hover means nothing under the cursor.</summary>
 public sealed record HoverResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("hover")] SurfaceHoverPayload? Hover);
+    [property: JsonPropertyName("hover")] SurfaceHoverPayload? Hover
+);
 
 /// <summary>One parameter slot, its label exactly as it appears in the signature line.</summary>
 public sealed record SurfaceSignatureParameter(
     [property: JsonPropertyName("label")] string Label,
-    [property: JsonPropertyName("documentation")] string? Documentation);
+    [property: JsonPropertyName("documentation")] string? Documentation
+);
 
 /// <summary>A resolved call tip: the signature line and which parameter is active.</summary>
 public sealed record SurfaceSignatureInfo(
@@ -814,38 +890,44 @@ public sealed record SurfaceSignatureInfo(
     [property: JsonPropertyName("parameters")] SurfaceSignatureParameter[] Parameters,
     [property: JsonPropertyName("activeParameter")] int ActiveParameter,
     [property: JsonPropertyName("documentation")] string? Documentation,
-    [property: JsonPropertyName("details")] string[]? Details);
+    [property: JsonPropertyName("details")] string[]? Details
+);
 
 /// <summary>The answer to one call-tip request; null means the caret is not inside a call.</summary>
 public sealed record SignatureHelpResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("signature")] SurfaceSignatureInfo? Signature);
+    [property: JsonPropertyName("signature")] SurfaceSignatureInfo? Signature
+);
 
 /// <summary>A text replacement, offsets into the live source; an insertion has Start == End.</summary>
 public sealed record SurfaceTextEdit(
     [property: JsonPropertyName("start")] int Start,
     [property: JsonPropertyName("end")] int End,
-    [property: JsonPropertyName("text")] string Text);
+    [property: JsonPropertyName("text")] string Text
+);
 
 /// <summary>The answer to one Smart Enter request: edits, and the caret once they apply.</summary>
 public sealed record SmartEnterResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("edits")] SurfaceTextEdit[] Edits,
-    [property: JsonPropertyName("caret")] int? Caret);
+    [property: JsonPropertyName("caret")] int? Caret
+);
 
 /// <summary>The answer to one canonical-case request; no edits means the span was canonical.</summary>
 public sealed record CanonicalCaseResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("edits")] SurfaceTextEdit[] Edits);
+    [property: JsonPropertyName("edits")] SurfaceTextEdit[] Edits
+);
 
 /// <summary>The answer to one loop-sync request; at most one edit, the paired rename.</summary>
 public sealed record LoopSyncResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("edits")] SurfaceTextEdit[] Edits);
+    [property: JsonPropertyName("edits")] SurfaceTextEdit[] Edits
+);
 
 /// <summary>
 /// One quick fix: what to call it, the finding it answers, and the edits that apply it. The code
@@ -871,7 +953,10 @@ public sealed record SurfaceCodeAction(
     /// and it left an error the module does not have. The page lists it as withheld with this
     /// reason and never offers it. Null on a fix to offer.
     /// </summary>
-    [property: JsonPropertyName("refused"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refused = null);
+    [property: JsonPropertyName("refused"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Refused = null
+);
 
 /// <summary>
 /// One analyzer rule for the rules modal: its stable code, its words, its default severity, and
@@ -883,7 +968,8 @@ public sealed record SurfaceAnalysisRule(
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("category")] string Category,
     [property: JsonPropertyName("defaultSeverity")] string DefaultSeverity,
-    [property: JsonPropertyName("allowed")] string[] Allowed);
+    [property: JsonPropertyName("allowed")] string[] Allowed
+);
 
 /// <summary>
 /// The rules modal's one payload: the catalog and the machine's standing overrides together,
@@ -895,13 +981,15 @@ public sealed record AnalysisRulesResultMessage(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("rules")] SurfaceAnalysisRule[] Rules,
     [property: JsonPropertyName("overrides")] IReadOnlyDictionary<string, string> Overrides,
-    [property: JsonPropertyName("failed")] bool Failed);
+    [property: JsonPropertyName("failed")] bool Failed
+);
 
 /// <summary>The answer to one quick-fix request; empty means nothing on that span can be fixed.</summary>
 public sealed record CodeActionResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("actions")] SurfaceCodeAction[] Actions);
+    [property: JsonPropertyName("actions")] SurfaceCodeAction[] Actions
+);
 
 /// <summary>
 /// One lightbulb candidate's verdict. Applies is spelled out rather than read from a missing
@@ -910,7 +998,8 @@ public sealed record CodeActionResultMessage(
 public sealed record SurfaceRefactorVerdict(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("applies")] bool Applies,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to the lightbulb's question about its candidate refactorings, in the order they
@@ -919,7 +1008,8 @@ public sealed record SurfaceRefactorVerdict(
 public sealed record RefactoringsResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("verdicts")] SurfaceRefactorVerdict[] Verdicts);
+    [property: JsonPropertyName("verdicts")] SurfaceRefactorVerdict[] Verdicts
+);
 
 /// <summary>
 /// The answer to one rename: which modules changed and how many uses went in each, or the reason
@@ -933,7 +1023,8 @@ public sealed record RenameResultMessage(
     [property: JsonPropertyName("newName")] string? NewName,
     [property: JsonPropertyName("modules")] string[] Modules,
     [property: JsonPropertyName("replaced")] int Replaced,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to one Introduce Parameter: the name that is now a parameter, the value the callers
@@ -948,7 +1039,8 @@ public sealed record IntroduceParameterResultMessage(
     [property: JsonPropertyName("procedure")] string? Procedure,
     [property: JsonPropertyName("modules")] string[] Modules,
     [property: JsonPropertyName("callSites")] int CallSites,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to one Move to Module: what moved, where from and to, which modules were rewritten
@@ -962,7 +1054,8 @@ public sealed record MoveToModuleResultMessage(
     [property: JsonPropertyName("to")] string? To,
     [property: JsonPropertyName("modules")] string[] Modules,
     [property: JsonPropertyName("requalified")] int Requalified,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to one Inline Variable: the name that is gone, what stands in its place, and how
@@ -975,7 +1068,8 @@ public sealed record InlineVariableResultMessage(
     [property: JsonPropertyName("value")] string? Value,
     [property: JsonPropertyName("replaced")] int Replaced,
     [property: JsonPropertyName("module")] string? Module,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to one Extract Variable: the name it made, the type the analyzer gave it, and
@@ -989,7 +1083,8 @@ public sealed record ExtractVariableResultMessage(
     [property: JsonPropertyName("isObject")] bool IsObject,
     [property: JsonPropertyName("expression")] string? Expression,
     [property: JsonPropertyName("module")] string? Module,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to one Encapsulate Field: what became a property, what the variable behind it is
@@ -1002,7 +1097,8 @@ public sealed record EncapsulateResultMessage(
     [property: JsonPropertyName("backingField")] string? BackingField,
     [property: JsonPropertyName("accessors")] string[] Accessors,
     [property: JsonPropertyName("module")] string? Module,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to one Implement Interface: whose members were written and which ones, or the reason
@@ -1014,7 +1110,8 @@ public sealed record ImplementResultMessage(
     [property: JsonPropertyName("interfaces")] string[] Interfaces,
     [property: JsonPropertyName("added")] string[] Added,
     [property: JsonPropertyName("module")] string? Module,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// The answer to one Extract Method: what was made, out of what, and the header it was given - or
@@ -1028,7 +1125,8 @@ public sealed record ExtractResultMessage(
     [property: JsonPropertyName("from")] string? From,
     [property: JsonPropertyName("signature")] string? Signature,
     [property: JsonPropertyName("module")] string? Module,
-    [property: JsonPropertyName("refused")] string? Refused);
+    [property: JsonPropertyName("refused")] string? Refused
+);
 
 /// <summary>
 /// One place in the workbook: the module, its workbook's display name, and a 1-based line and
@@ -1043,7 +1141,8 @@ public sealed record SurfaceLocation(
     /// <summary>The line it sits on, which is what makes an unopened module renderable.</summary>
     [property: JsonPropertyName("preview")] string? Preview = null,
     /// <summary>read | write | readwrite, from the analyzer; null where nothing classifies.</summary>
-    [property: JsonPropertyName("kind")] string? Kind = null);
+    [property: JsonPropertyName("kind")] string? Kind = null
+);
 
 /// <summary>
 /// The answer to one navigation request: where a symbol is declared, or everywhere it is used.
@@ -1052,7 +1151,8 @@ public sealed record SurfaceLocation(
 public sealed record NavigationResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("locations")] SurfaceLocation[] Locations);
+    [property: JsonPropertyName("locations")] SurfaceLocation[] Locations
+);
 
 /// <summary>
 /// The answer to one lens's question: how many places in the workbook use a symbol, its
@@ -1062,7 +1162,8 @@ public sealed record NavigationResultMessage(
 public sealed record ReferenceCountResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("count")] int Count);
+    [property: JsonPropertyName("count")] int Count
+);
 
 /// <summary>
 /// One coloured span, offsets into the live source. The type is the analyzer's vocabulary and
@@ -1072,7 +1173,8 @@ public sealed record SurfaceSemanticToken(
     [property: JsonPropertyName("start")] int Start,
     [property: JsonPropertyName("end")] int End,
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("modifiers")] string[]? Modifiers);
+    [property: JsonPropertyName("modifiers")] string[]? Modifiers
+);
 
 /// <summary>
 /// The answer to one colouring request, in position order. Failed says the module could not be
@@ -1083,17 +1185,27 @@ public sealed record SemanticTokensResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("tokens")] SurfaceSemanticToken[] Tokens,
-    [property: JsonPropertyName("failed")] bool Failed);
+    [property: JsonPropertyName("failed")] bool Failed
+);
 
 /// <summary>One symbol in a module's outline, with optional end line, visibility, detail, and child symbols.</summary>
 public sealed record SurfaceOutlineProcedure(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("line")] int Line,
-    [property: JsonPropertyName("endLine"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EndLine = null,
-    [property: JsonPropertyName("visibility"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Visibility = null,
-    [property: JsonPropertyName("detail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null,
-    [property: JsonPropertyName("children"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SurfaceOutlineProcedure[]? Children = null);
+    [property: JsonPropertyName("endLine"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] int? EndLine = null,
+    [property: JsonPropertyName("visibility"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Visibility = null,
+    [property: JsonPropertyName("detail"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Detail = null,
+    [property: JsonPropertyName("children"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] SurfaceOutlineProcedure[]? Children = null
+);
 
 /// <summary>
 /// The answer to one outline request: the module's procedures in declaration order, plus the
@@ -1105,26 +1217,32 @@ public sealed record OutlineResultMessage(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("procedures")] SurfaceOutlineProcedure[] Procedures,
     [property: JsonPropertyName("failed")] bool Failed = false,
-    [property: JsonPropertyName("symbols"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SurfaceOutlineProcedure[]? Symbols = null);
+    [property: JsonPropertyName("symbols"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] SurfaceOutlineProcedure[]? Symbols = null
+);
 
 /// <summary>One event of a code-window object, with the parameters its handler declares (#101).</summary>
 public sealed record SurfaceCodeObjectEvent(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("params")] string Params);
+    [property: JsonPropertyName("params")] string Params
+);
 
 /// <summary>One entry of the code window's Object list: the name its handlers take, its events,
 /// and the one whose handler a pick of the object itself writes.</summary>
 public sealed record SurfaceCodeObject(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("events")] SurfaceCodeObjectEvent[] Events,
-    [property: JsonPropertyName("defaultEvent")] string? DefaultEvent);
+    [property: JsonPropertyName("defaultEvent")] string? DefaultEvent
+);
 
 /// <summary>The answer to one code-objects request. Failed means "no answer", not "no objects".</summary>
 public sealed record CodeObjectsResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("objects")] SurfaceCodeObject[] Objects,
-    [property: JsonPropertyName("failed")] bool Failed = false);
+    [property: JsonPropertyName("failed")] bool Failed = false
+);
 
 /// <summary>
 /// What MSForms' own AutoSize makes a control, answered for "Size to Fit".
@@ -1138,7 +1256,8 @@ public sealed record DesignerAutoSizeResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("width")] double? Width,
-    [property: JsonPropertyName("height")] double? Height);
+    [property: JsonPropertyName("height")] double? Height
+);
 
 /// <summary>
 /// The answer to an import/export request, carried as the JSON the service produced rather than as
@@ -1151,7 +1270,8 @@ public sealed record DesignerAutoSizeResultMessage(
 public sealed record SyncResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("json")] string Json);
+    [property: JsonPropertyName("json")] string Json
+);
 
 /// <summary>
 /// The change log's answer to something the pane asked, carried as the route's own JSON so the
@@ -1160,7 +1280,8 @@ public sealed record SyncResultMessage(
 public sealed record ChangesResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("json")] string Json);
+    [property: JsonPropertyName("json")] string Json
+);
 
 /// <summary>
 /// The api door's answer to the agent card: whether it is open, and the address it hands out.
@@ -1169,7 +1290,8 @@ public sealed record ChangesResultMessage(
 public sealed record ApiResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("json")] string Json);
+    [property: JsonPropertyName("json")] string Json
+);
 
 /// <summary>
 /// One number, meaning "the change log has moved on since you last read it". Carries nothing
@@ -1178,7 +1300,8 @@ public sealed record ApiResultMessage(
 /// </summary>
 public sealed record ChangesStampMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("stamp")] int Stamp);
+    [property: JsonPropertyName("stamp")] int Stamp
+);
 
 /// <summary>
 /// The Source Control pane's answer, carried as the scm route's own JSON for the same reason the
@@ -1187,7 +1310,8 @@ public sealed record ChangesStampMessage(
 public sealed record ScmResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("json")] string Json);
+    [property: JsonPropertyName("json")] string Json
+);
 
 /// <summary>
 /// One number, meaning "the folder or the repository has moved on since you last read it": a
@@ -1197,24 +1321,28 @@ public sealed record ScmResultMessage(
 /// </summary>
 public sealed record ScmStampMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("stamp")] int Stamp);
+    [property: JsonPropertyName("stamp")] int Stamp
+);
 
 /// <summary>Answers a Power Query UI request with the powerquery route's JSON payload.</summary>
 public sealed record PowerQueryResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("json")] string Json);
+    [property: JsonPropertyName("json")] string Json
+);
 
 /// <summary>Notifies the page that workbook Power Queries changed since it last fetched.</summary>
 public sealed record PowerQueryStampMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("stamp")] int Stamp);
+    [property: JsonPropertyName("stamp")] int Stamp
+);
 
 /// <summary>Asks an active Power Query code tab to apply its buffered formula to Excel, then save.</summary>
 public sealed record PowerQueryApplySaveMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("queryName")] string QueryName,
-    [property: JsonPropertyName("project")] string? Project);
+    [property: JsonPropertyName("project")] string? Project
+);
 
 /// <summary>
 /// The project's own words for the tokenizer: names that denote types and names that denote
@@ -1223,7 +1351,8 @@ public sealed record PowerQueryApplySaveMessage(
 public sealed record SetLanguageFactsMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("types")] string[] Types,
-    [property: JsonPropertyName("procedures")] string[] Procedures);
+    [property: JsonPropertyName("procedures")] string[] Procedures
+);
 
 /// <summary>
 /// One structured comment tag (<c>'TODO</c>, <c>'BUG</c>, <c>'FIXME</c>, <c>'NOTE</c>,
@@ -1237,19 +1366,22 @@ public sealed record SurfaceCodeTag(
     [property: JsonPropertyName("tag")] string Tag,
     [property: JsonPropertyName("category")] string? Category,
     [property: JsonPropertyName("subcategory")] string? Subcategory,
-    [property: JsonPropertyName("text")] string Text);
+    [property: JsonPropertyName("text")] string Text
+);
 
 /// <summary>Replaces the Tags pane's full list across all open non-ignored projects.</summary>
 public sealed record SetTagsMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("tags")] SurfaceCodeTag[] Tags);
+    [property: JsonPropertyName("tags")] SurfaceCodeTag[] Tags
+);
 
 /// <summary>Result of a project reference map request (#494).</summary>
 public sealed record ReferenceMapResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("map")] ReferenceMapResult? Map,
-    [property: JsonPropertyName("error")] string? Error = null);
+    [property: JsonPropertyName("error")] string? Error = null
+);
 
 /// <summary>
 /// Serialisation for surface messages. Source generated, because ahead-of-time compilation has no

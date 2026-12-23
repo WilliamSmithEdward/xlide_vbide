@@ -15,10 +15,14 @@ public sealed class CodeComparisonTests
     /// <summary>What CodeWithoutHeader was until 2026-09-09, line for line.</summary>
     private static string Reference(string source)
     {
-        var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var lines = source
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n');
         var kept = new List<string>();
         var stillInHeader = true;
         var header = new ModuleSync.HeaderPreambleScanner();
+
         foreach (var line in lines)
         {
             if (stillInHeader && header.IsHeaderLine(line))
@@ -69,24 +73,27 @@ public sealed class CodeComparisonTests
 
     [Theory]
     [MemberData(nameof(Texts))]
-    public void CodeWithoutHeaderAgreesWithTheSplitAndJoinItReplaced(string text)
-    {
+    public void CodeWithoutHeaderAgreesWithTheSplitAndJoinItReplaced(string text) =>
         Assert.Equal(Reference(text), ModuleSync.CodeWithoutHeader(text));
-    }
 
     [Fact]
     public void SameCodeAgreesWithComparingTheNormalisedTextsAcrossEveryPair()
     {
         var samples = Samples().ToList();
+
         foreach (var left in samples)
         {
             foreach (var right in samples)
             {
                 var expected = string.Equals(
-                    Reference(left).TrimEnd('\n'), Reference(right).TrimEnd('\n'), StringComparison.Ordinal);
+                    Reference(left).TrimEnd('\n'),
+                    Reference(right).TrimEnd('\n'),
+                    StringComparison.Ordinal
+                );
                 Assert.True(
                     expected == ModuleSync.SameCode(left, right),
-                    $"{Shown(left)} against {Shown(right)}: expected {expected}");
+                    $"{Shown(left)} against {Shown(right)}: expected {expected}"
+                );
             }
         }
     }
@@ -101,5 +108,7 @@ public sealed class CodeComparisonTests
     }
 
     private static string Shown(string text) =>
-        text.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+        text
+            .Replace("\r", "\\r", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal);
 }
