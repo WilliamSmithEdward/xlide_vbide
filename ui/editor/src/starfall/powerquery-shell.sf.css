@@ -2,7 +2,7 @@
 
 @layer sf.utilities {
   /* Full 3-Pane Power Query Modal shell (#pq-modal, .pq-modal-head, .pq-modal-body) migrated to
-     src/starfall/surfaces.sf.css (#513 Milestone 7). */
+  src/starfall/surfaces.sf.css (#513 Milestone 7). */
   #pq-modal-backdrop:has(#pq-modal.pq-modal-maximized) {
     padding: 6px;
   }
@@ -127,13 +127,62 @@
     display: none;
   }
 
-  .pq-resize-n { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
-  .pq-resize-s { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
-  .pq-resize-e { top: 8px; right: 0; bottom: 8px; width: 5px; cursor: ew-resize; }
-  .pq-resize-w { top: 8px; left: 0; bottom: 8px; width: 5px; cursor: ew-resize; }
-  .pq-resize-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
-  .pq-resize-nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
-  .pq-resize-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+  .pq-resize-n {
+    top: 0;
+    left: 8px;
+    right: 8px;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  .pq-resize-s {
+    bottom: 0;
+    left: 8px;
+    right: 8px;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  .pq-resize-e {
+    top: 8px;
+    right: 0;
+    bottom: 8px;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  .pq-resize-w {
+    top: 8px;
+    left: 0;
+    bottom: 8px;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  .pq-resize-ne {
+    top: 0;
+    right: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nesw-resize;
+  }
+
+  .pq-resize-nw {
+    top: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nwse-resize;
+  }
+
+  .pq-resize-sw {
+    bottom: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nesw-resize;
+  }
+
   .pq-resize-se {
     bottom: 0;
     right: 0;
@@ -141,6 +190,7 @@
     height: 14px;
     cursor: nwse-resize;
   }
+
   .pq-resize-se::after {
     content: "";
     position: absolute;
@@ -153,6 +203,7 @@
     opacity: 0.55;
     pointer-events: none;
   }
+
   .pq-resize-se:hover::after {
     opacity: 1;
   }

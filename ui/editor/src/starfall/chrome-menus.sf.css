@@ -32,8 +32,8 @@
   }
 
   /* The menu button, at the head of the toolbar. It was a row of its own carrying ten native menus;
-     it is one button carrying one menu, so it lives on the bar with everything else. The dropdowns
-     are still fixed-position children of the body, so they hang over the editor unclipped. */
+  it is one button carrying one menu, so it lives on the bar with everything else. The dropdowns
+  are still fixed-position children of the body, so they hang over the editor unclipped. */
 
   .menu-top {
     border: 0;
@@ -45,7 +45,7 @@
   }
 
   /* The icon form, for the one menu this product composes rather than mirrors. Sized and squared to
-     match the command buttons it now sits beside, since it is on the same bar as them. */
+  match the command buttons it now sits beside, since it is on the same bar as them. */
   .menu-top-icon {
     display: flex;
     align-items: center;
@@ -77,7 +77,7 @@
 
   .menu-dropdown {
     /* Shell menus live outside Monaco's themed element, so give them the same
-       selection colors as the editor menu's shadow host below. */
+    selection colors as the editor menu's shadow host below. */
     --vscode-menu-selectionBackground: #094771;
     --vscode-menu-selectionForeground: #ffffff;
   }
@@ -154,10 +154,10 @@
   }
 
   /* The scroll edges. Everything about them is meant to say "the row continues under here" rather
-     than "press me to do something": full height instead of a button's box, square instead of
-     rounded, a groove tint instead of the strip's own ground, a divider against the commands, and a
-     chevron at half the weight of a command icon. The fade beyond each one is what actually reads,
-     because content dissolving under an edge is how a scrollable thing looks. */
+  than "press me to do something": full height instead of a button's box, square instead of
+  rounded, a groove tint instead of the strip's own ground, a divider against the commands, and a
+  chevron at half the weight of a command icon. The fade beyond each one is what actually reads,
+  because content dissolving under an edge is how a scrollable thing looks. */
   .toolbar-edge,
   .tab-edge {
     position: relative;
@@ -232,7 +232,7 @@
   }
 
   /* A command group's face: a small corner mark says more is under it, the way grouped tools are
-     marked in most editors, without spending the width a chevron would. */
+  marked in most editors, without spending the width a chevron would. */
   .toolbar-group {
     position: relative;
   }
@@ -288,18 +288,18 @@
   }
 
   /* The About dialog. Same card as settings, so the surface has one kind of modal rather than a
-     collection of them. */
+  collection of them. */
 
   /* The scaffold rides .modal-backdrop / .modal-card; below the dialogs sit at 90 so the
-     remove confirm at 95 can stand over any of them. */
+  remove confirm at 95 can stand over any of them. */
   #help-backdrop {
     z-index: 90;
   }
 
   #help-card {
     /* Wide enough for an install path on one line. The paths this shows are real ones out of a
-       repository, and a card sized for the prose made the only fact anyone opens this for the one
-       thing that wrapped. */
+    repository, and a card sized for the prose made the only fact anyone opens this for the one
+    thing that wrapped. */
     width: 560px;
     padding-bottom: 4px;
   }
@@ -365,7 +365,7 @@
   }
 
   /* The label column never wraps. It is two short words at most, and letting a long value squeeze
-     it turned "Loaded from" into two lines beside a path that had plenty of room. */
+  it turned "Loaded from" into two lines beside a path that had plenty of room. */
   .help-facts dt,
   .help-keys dt {
     opacity: 0.6;
@@ -380,7 +380,7 @@
   }
 
   /* A path that must break should break anywhere rather than at whatever hyphen happens to be in a
-     folder name, which reads as a typo. */
+  folder name, which reads as a typo. */
   .help-facts dd {
     overflow-wrap: anywhere;
   }
@@ -448,7 +448,7 @@
   }
 
   /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
-     it is the same kind of thing: one card, a few facts, and a way to take an address away with you. */
+  it is the same kind of thing: one card, a few facts, and a way to take an address away with you. */
   #sponsor-backdrop {
     z-index: 90;
   }
@@ -514,7 +514,7 @@
   }
 
   /* The whole row is the target, not the label: a destination this small is easier to hit as a band
-     than as a word, and the external-link mark on the right says where pressing it goes. */
+  than as a word, and the external-link mark on the right says where pressing it goes. */
   .sponsor-open {
     flex: 1 1 auto;
     display: flex;
@@ -536,7 +536,7 @@
   }
 
   /* An emoji standing in for a codicon: the same 16px box, so a row that uses one lines its label up
-     with the rows that do not. Emoji sit large for their point size, hence the smaller font. */
+  with the rows that do not. Emoji sit large for their point size, hence the smaller font. */
   .sponsor-emoji {
     flex: 0 0 auto;
     display: inline-flex;
@@ -596,8 +596,8 @@
   }
 
   /* Vim mode's line (#173): the mode, the : or / prompt while one is open, what Vim last said, and
-     the keys of a command still being typed. Leads the bar, where Vim keeps it; absent unless the
-     mode is on. */
+  the keys of a command still being typed. Leads the bar, where Vim keeps it; absent unless the
+  mode is on. */
   #status-vim {
     display: flex;
     gap: 8px;
@@ -655,7 +655,7 @@
   }
 
   /* The strip and its two edges. The edges live here rather than in the strip so they hold still
-     while it moves under them. */
+  while it moves under them. */
   .group-tabbar {
     position: relative;
     display: flex;
@@ -670,8 +670,8 @@
     min-width: 0;
     overflow-x: auto;
     /* The bar scrolls by its edges, not by a scrollbar. A native one appearing under the tabs was
-       unstyled, took a row of height the tabs needed, and said nothing the edges do not
-       (the developer, 2026-08-06). */
+    unstyled, took a row of height the tabs needed, and said nothing the edges do not
+    (the developer, 2026-08-06). */
     scrollbar-width: none;
     min-height: 28px;
   }
@@ -681,7 +681,7 @@
   }
 
   /* An empty group's way out, at the end of the strip it has no tabs in. 24px square: the smallest
-     target a pointer is owed. */
+  target a pointer is owed. */
   .group-close {
     flex: 0 0 auto;
     display: inline-flex;
@@ -734,7 +734,7 @@
     opacity: 1;
     background: $color.bg;
     /* The active tab is marked by a rule as well as by its background, so it is still identifiable
-       where a background difference is not. */
+    where a background difference is not. */
     box-shadow: inset 0 2px 0 $color.accent;
   }
 
@@ -752,7 +752,7 @@
   }
 
   /* The close affordance appears when the tab could plausibly be closed right now: under the
-     pointer, or on the active tab. Space is reserved either way so tabs do not change width. */
+  pointer, or on the active tab. Space is reserved either way so tabs do not change width. */
 
   .tab-close {
     display: inline-flex;
@@ -771,10 +771,10 @@
   }
 
   /* The unsaved dot wears the close box's seat: the dot while the workbook is dirty, the X the
-     moment the pointer arrives — the studio's own choreography. The selectors carry an extra
-     class on purpose: the codicon base class also sets display, ties on specificity, and wins
-     on bundle order — a single-class .tab-dirty rule left the dot showing on every tab
-     whatever the host said (2026-08-04). */
+  moment the pointer arrives — the studio's own choreography. The selectors carry an extra
+  class on purpose: the codicon base class also sets display, ties on specificity, and wins
+  on bundle order — a single-class .tab-dirty rule left the dot showing on every tab
+  whatever the host said (2026-08-04). */
   .tab .tab-dirty {
     display: none;
     align-items: center;
@@ -800,10 +800,10 @@
 
   .tab.dragging {
     /* The fade says "in flight"; the outline says WHICH. Faded alone, the dragged tab was the
-       least visible thing on the strip the moment the pointer left it behind, and with several
-       tabs of similar names nothing said which one was moving (the developer, 2026-08-12).
-       Inset, because the strip clips at its edges and an outline on the boundary would lose
-       its top and bottom lines. */
+    least visible thing on the strip the moment the pointer left it behind, and with several
+    tabs of similar names nothing said which one was moving (the developer, 2026-08-12).
+    Inset, because the strip clips at its edges and an outline on the boundary would lose
+    its top and bottom lines. */
     opacity: 0.55;
     outline: 1px solid $color.accent;
     outline-offset: -1px;

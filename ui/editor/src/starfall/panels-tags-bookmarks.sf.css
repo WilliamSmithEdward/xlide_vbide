@@ -210,7 +210,7 @@
   }
 
   /* Specificity higher than `.row` (defined later) so nested item rows stay indented under their
-     parent tag, category, or subcategory header. */
+  parent tag, category, or subcategory header. */
   .row.tag-row {
     padding-left: calc(10px + var(--tag-depth, 0) * 16px);
     align-items: center;
@@ -270,11 +270,25 @@
   }
 
   .tag-mark.tag-tone-todo,
-  .tag-mark.tag-tone-tag { color: #f0a030; }
-  .tag-mark.tag-tone-bug { color: #f46b6b; }
-  .tag-mark.tag-tone-fixme { color: #e8834a; }
-  .tag-mark.tag-tone-hack { color: #c586c0; }
-  .tag-mark.tag-tone-note { color: #4fc1ff; }
+  .tag-mark.tag-tone-tag {
+    color: #f0a030;
+  }
+
+  .tag-mark.tag-tone-bug {
+    color: #f46b6b;
+  }
+
+  .tag-mark.tag-tone-fixme {
+    color: #e8834a;
+  }
+
+  .tag-mark.tag-tone-hack {
+    color: #c586c0;
+  }
+
+  .tag-mark.tag-tone-note {
+    color: #4fc1ff;
+  }
 
   :root[data-theme="light"] .tag-pill.tag-tone-todo,
   :root[data-theme="light"] .tag-pill.tag-tone-tag {
@@ -303,11 +317,25 @@
   }
 
   :root[data-theme="light"] .tag-mark.tag-tone-todo,
-  :root[data-theme="light"] .tag-mark.tag-tone-tag { color: #a14700; }
-  :root[data-theme="light"] .tag-mark.tag-tone-bug { color: #c62828; }
-  :root[data-theme="light"] .tag-mark.tag-tone-fixme { color: #b83b00; }
-  :root[data-theme="light"] .tag-mark.tag-tone-hack { color: #7e22ce; }
-  :root[data-theme="light"] .tag-mark.tag-tone-note { color: #005fb8; }
+  :root[data-theme="light"] .tag-mark.tag-tone-tag {
+    color: #a14700;
+  }
+
+  :root[data-theme="light"] .tag-mark.tag-tone-bug {
+    color: #c62828;
+  }
+
+  :root[data-theme="light"] .tag-mark.tag-tone-fixme {
+    color: #b83b00;
+  }
+
+  :root[data-theme="light"] .tag-mark.tag-tone-hack {
+    color: #7e22ce;
+  }
+
+  :root[data-theme="light"] .tag-mark.tag-tone-note {
+    color: #005fb8;
+  }
 
   :root[data-palette] .tag-pill.tag-tone-todo,
   :root[data-palette] .tag-pill.tag-tone-tag,
@@ -333,10 +361,21 @@
 
   :root[data-palette] .tag-mark.tag-tone-todo,
   :root[data-palette] .tag-mark.tag-tone-tag,
-  :root[data-palette] .tag-mark.tag-tone-fixme { color: $color.warning; }
-  :root[data-palette] .tag-mark.tag-tone-bug { color: $color.error; }
-  :root[data-palette] .tag-mark.tag-tone-hack { color: var(--vscode-charts-purple, #b180d7); }
-  :root[data-palette] .tag-mark.tag-tone-note { color: $color.info; }
+  :root[data-palette] .tag-mark.tag-tone-fixme {
+    color: $color.warning;
+  }
+
+  :root[data-palette] .tag-mark.tag-tone-bug {
+    color: $color.error;
+  }
+
+  :root[data-palette] .tag-mark.tag-tone-hack {
+    color: var(--vscode-charts-purple, #b180d7);
+  }
+
+  :root[data-palette] .tag-mark.tag-tone-note {
+    color: $color.info;
+  }
 
   .bookmark-row .mark {
     color: var(--vscode-charts-blue, #3794ff);

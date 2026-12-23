@@ -190,6 +190,12 @@ assert.equal(
 );
 assert.equal(strictReport.conflicts.length, 0, "starfall check --strict must report 0 conflicts");
 
+// 4b. Verify all .sf.css modules pass `starfall format --check` (StarfallCSS v1.4.0).
+execFileSync(process.execPath, [starfallBin, "format", "--check", "src/starfall"], {
+  cwd: root,
+  encoding: "utf8",
+});
+
 // 5. Report final StarfallCSS modular metrics.
 console.log(
   `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), ` +

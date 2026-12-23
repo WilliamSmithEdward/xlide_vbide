@@ -159,8 +159,8 @@
   }
 
   /* Spatial splitters, dock grids, toolbars, and code/identifier surfaces keep physical LTR
-     geometry even when `<html dir="rtl">` is active for `ar`, `arz`, `he`, or `ur`, while
-     dialogs, settings rows, menus, headers, and localized prose flow naturally in RTL. */
+  geometry even when `<html dir="rtl">` is active for `ar`, `arz`, `he`, or `ur`, while
+  dialogs, settings rows, menus, headers, and localized prose flow naturally in RTL. */
   :root[dir="rtl"] #main,
   :root[dir="rtl"] #workspace,
   :root[dir="rtl"] #editor-area,
@@ -239,7 +239,7 @@
   }
 
   /* Tall Indic, Arabic/Nastaliq, and stacked-diacritic Vietnamese scripts receive extra
-     vertical line-height headroom so ascenders, matras, and tone marks never clip. */
+  vertical line-height headroom so ascenders, matras, and tone marks never clip. */
   :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .modal-card,
   :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .settings-description,
   :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) #panel-list .message {

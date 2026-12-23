@@ -6,7 +6,7 @@
   }
 
   /* The Panes menu: the surface's own dropdown, with a tick column so the checked state
-     reads at a glance and the labels still line up when nothing is ticked. */
+  reads at a glance and the labels still line up when nothing is ticked. */
 
   #panes-menu .panes-menu-item {
     display: flex;
@@ -359,10 +359,10 @@
     white-space: pre-line;
 
     /* OUT OF THE LAYOUT, not merely out of sight. Clipped and transparent it was still an
-       absolutely positioned box hanging below its row, and once the card could scroll, the card's
-       scroll area grew to cover it: the dialog scrolled past its last row into 118px of nothing
-       (the owner's screenshot, 2026-09-13). The flip-above measurement still works, because it is
-       taken after the shown class is on. */
+    absolutely positioned box hanging below its row, and once the card could scroll, the card's
+    scroll area grew to cover it: the dialog scrolled past its last row into 118px of nothing
+    (the owner's screenshot, 2026-09-13). The flip-above measurement still works, because it is
+    taken after the shown class is on. */
     display: none;
     pointer-events: none;
   }
@@ -402,24 +402,24 @@
   }
 
   /* The small centred card the page asks a question on: the unsaved-changes gate a closing tab
-     raises, and the confirmation before a component is removed. One set of rules for both, because
-     a second question styled on its own is how two dialogs come to look like two products.
+  raises, and the confirmation before a component is removed. One set of rules for both, because
+  a second question styled on its own is how two dialogs come to look like two products.
 
-     The close gate keeps its element ids on top of these classes. Harnesses name those ids to
-     address that dialog specifically, and the styling moving to classes must not move them. */
+  The close gate keeps its element ids on top of these classes. Harnesses name those ids to
+  address that dialog specifically, and the styling moving to classes must not move them. */
 
   /* .modal-backdrop, .modal-card, .modal-head, and .modal-card[role="alertdialog"] migrated to
-     src/starfall/modals.sf.css (#513 Milestone 6). */
+  src/starfall/modals.sf.css (#513 Milestone 6). */
 
   #restore-panes-card {
     width: 560px;
   }
 
   /* The two QUESTION cards are plain content in a card - no header, no body, no scroll box - so
-     the card itself is what holds them off its edges. Every other dialog has an inner layout that
-     pads its own parts, which is why the shared .modal-card carries none and why this one went
-     without: `#close-confirm-card` had no rule at all, and its buttons sat in the corner (the
-     owner, 2026-08-16, "padding for this modal is not right"). */
+  the card itself is what holds them off its edges. Every other dialog has an inner layout that
+  pads its own parts, which is why the shared .modal-card carries none and why this one went
+  without: `#close-confirm-card` had no rule at all, and its buttons sat in the corner (the
+  owner, 2026-08-16, "padding for this modal is not right"). */
   #remove-confirm-card {
     width: 460px;
     padding: 16px;
@@ -451,17 +451,17 @@
   }
 
   /* The tab-order card is the same shape of thing: a heading, a line of prose, a list and a button
-     row appended straight to the card, with no inner layout to pad its parts. So it went the same
-     way `#close-confirm-card` did - the list ran into the card's edge and the buttons sat in the
-     corner (the owner, 2026-08-18: "tab order modal needs padding"). A width, because a list of
-     control names should not resize the dialog as the selection moves between containers. */
+  row appended straight to the card, with no inner layout to pad its parts. So it went the same
+  way `#close-confirm-card` did - the list ran into the card's edge and the buttons sat in the
+  corner (the owner, 2026-08-18: "tab order modal needs padding"). A width, because a list of
+  control names should not resize the dialog as the selection moves between containers. */
   #taborder-card {
     width: 360px;
     padding: 16px;
   }
 
   /* The extract dialog: a title, one labelled field, a refusal that appears under it, and the
-     shared button row. Same shape of thing as the two confirm cards, so it pads its own parts. */
+  shared button row. Same shape of thing as the two confirm cards, so it pads its own parts. */
   #extract-card {
     width: 380px;
     padding: 16px;
@@ -492,8 +492,8 @@
   }
 
   /* Refused for a reason about the SELECTION, usually, so it gets room to be a sentence rather
-     than a word. The border carries the same meaning as the colour, because colour alone must
-     never be what says a field is wrong. */
+  than a word. The border carries the same meaning as the colour, because colour alone must
+  never be what says a field is wrong. */
   #extract-name[aria-invalid="true"] {
     border-color: $color.error-border;
   }
@@ -508,9 +508,9 @@
   }
 
   /* The update dialog: a heading with its X, a few lines of prose, the release notes in a box that
-     scrolls rather than grows, a progress bar while the installer downloads, and the shared button
-     row. Its parts are appended straight to the card, so the card pads them, like the other
-     question cards. Wide enough for a sentence about closing Excel to read as one. */
+  scrolls rather than grows, a progress bar while the installer downloads, and the shared button
+  row. Its parts are appended straight to the card, so the card pads them, like the other
+  question cards. Wide enough for a sentence about closing Excel to read as one. */
   #update-backdrop {
     z-index: 90;
   }
@@ -546,12 +546,12 @@
     line-height: 1.5;
 
     /* Several of these lines carry a path, which has no space to break at, and a narrow window is
-       narrower than one: unbroken, it ran off the card's edge and gave the card a sideways bar. */
+    narrower than one: unbroken, it ran off the card's edge and gave the card a sideways bar. */
     overflow-wrap: anywhere;
   }
 
   /* Four choices do not fit a narrow window in one row. They wrap as whole buttons, rather than
-     each folding its label in two to stay on the row. */
+  each folding its label in two to stay on the row. */
   #update-buttons {
     flex-wrap: wrap;
   }
@@ -601,7 +601,7 @@
   }
 
   /* The tab-order dialog's list: a rank, a name and a kind per row, in the order Tab walks them.
-     Scrolls rather than growing, because a form with forty controls is a form with forty rows. */
+  Scrolls rather than growing, because a form with forty controls is a form with forty rows. */
   .taborder-list {
     position: relative;
     margin-top: 10px;
@@ -618,14 +618,14 @@
     padding: 3px 8px;
     cursor: grab;
     /* The rows are dragged, so the pointer must not be handing the browser a text selection to
-       make instead - a drag down a list otherwise paints it blue and drops nothing. */
+    make instead - a drag down a list otherwise paints it blue and drops nothing. */
     user-select: none;
   }
 
   /* A row Tab walks PAST - a Label, or anything with TabStop off. Dimmed rather than dropped,
-     because its place in the sequence is real: an accelerator moves focus to whatever follows it.
-     Dimming alone would be colour carrying the meaning on its own, so the rank column gets a
-     bracket around the number as well, and the row carries the sentence as a title. */
+  because its place in the sequence is real: an accelerator moves focus to whatever follows it.
+  Dimming alone would be colour carrying the meaning on its own, so the rank column gets a
+  bracket around the number as well, and the row carries the sentence as a title. */
   .taborder-row.passed-over .taborder-name,
   .taborder-row.passed-over .taborder-kind {
     opacity: 0.55;
@@ -641,14 +641,14 @@
   }
 
   /* The row under the hand while it is being carried: still legible, plainly not where it belongs
-     yet. The insertion line below is what says where it WILL belong. */
+  yet. The insertion line below is what says where it WILL belong. */
   .taborder-row.lifting {
     opacity: 0.45;
     cursor: grabbing;
   }
 
   /* Where a drop would land. Two pixels and the accent colour, drawn across the list at the gap
-     between two rows - the same language the tab strip's own insertion marker speaks. */
+  between two rows - the same language the tab strip's own insertion marker speaks. */
   .taborder-marker {
     position: absolute;
     left: 0;
@@ -669,9 +669,9 @@
   }
 
   /* Fixed width and tabular, so the numbers line up as a column rather than drifting with the
-     name beside them. */
+  name beside them. */
   /* Wide enough for a two-digit rank WITH the brackets a passed-over row wears, so the names stay
-     in one column whether or not the row above is one Tab stops on. */
+  in one column whether or not the row above is one Tab stops on. */
   .taborder-rank {
     min-width: 30px;
     font-variant-numeric: tabular-nums;
@@ -691,5 +691,5 @@
   }
 
   /* Immediate, Locals, Watch, Tests, and Tags pane containers, toolbars, and subgrid tables
-     migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
+  migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 }

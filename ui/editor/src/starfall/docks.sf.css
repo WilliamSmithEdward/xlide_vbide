@@ -290,11 +290,25 @@
     background: color-mix(in srgb, $color.surface-2 88%, transparent);
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 
-    &.drop-petal-top { grid-area: 1 / 2; }
-    &.drop-petal-left { grid-area: 2 / 1; }
-    &.drop-petal-center { grid-area: 2 / 2; }
-    &.drop-petal-right { grid-area: 2 / 3; }
-    &.drop-petal-bottom { grid-area: 3 / 2; }
+    &.drop-petal-top {
+      grid-area: 1 / 2;
+    }
+
+    &.drop-petal-left {
+      grid-area: 2 / 1;
+    }
+
+    &.drop-petal-center {
+      grid-area: 2 / 2;
+    }
+
+    &.drop-petal-right {
+      grid-area: 2 / 3;
+    }
+
+    &.drop-petal-bottom {
+      grid-area: 3 / 2;
+    }
 
     &.lit {
       background: $color.accent;

@@ -29,6 +29,7 @@
     .pq-modal-inspector {
       display: none;
     }
+
     .pq-modal-inspector.open {
       display: flex;
       position: absolute;
@@ -333,6 +334,6 @@
   }
 
   /* ==========================================================================
-     Localization Welcome / Select Language Modal & Multi-Script / RTL Layout (#438)
-     ========================================================================== */
+  Localization Welcome / Select Language Modal & Multi-Script / RTL Layout (#438)
+  ========================================================================== */
 }

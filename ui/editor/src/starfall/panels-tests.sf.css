@@ -6,7 +6,7 @@
   }
 
   /* The support chip: a status first, an action second. Yellow says the press installs or
-     updates; green says there is nothing left to press. Set apart from the summary count. */
+  updates; green says there is nothing left to press. Set apart from the summary count. */
   #tests-actions #tests-install {
     opacity: 1;
   }
@@ -35,8 +35,8 @@
   }
 
   /* The tag facet, between the scope pair and the outcome chips: which tests first, then which
-     outcomes of them. The seat anchors the popup; the button wears the chips' own active
-     dressing while any tag is chosen, so a narrowed pane says so from across the room. */
+  outcomes of them. The seat anchors the popup; the button wears the chips' own active
+  dressing while any tag is chosen, so a narrowed pane says so from across the room. */
   #tests-tags-seat {
     position: relative;
     display: flex;
@@ -48,8 +48,8 @@
   }
 
   /* Dressed as the product's menus are - same background, same foreground, same dark fallbacks.
-     The first cut fell back LIGHT while the text stayed theme-light, which in the dark theme
-     was pale grey words on a white box (the owner's screenshot, 2026-08-31). */
+  The first cut fell back LIGHT while the text stayed theme-light, which in the dark theme
+  was pale grey words on a white box (the owner's screenshot, 2026-08-31). */
   .tag-select-popup {
     position: fixed;
     z-index: 70;
@@ -107,7 +107,7 @@
   }
 
   /* The outcome filters, drawn the way the Problems pane draws its severity toggles: a divider
-     from the run buttons, then a button per group, pressed-out meaning hidden. */
+  from the run buttons, then a button per group, pressed-out meaning hidden. */
   #tests-filters {
     display: flex;
     align-items: center;
@@ -138,9 +138,9 @@
   }
 
   /* On wears the Problems pane's own active dressing; off is plain and dimmed, so the state
-     reads at a glance rather than by comparing opacities. Scoped under the toolbar's id,
-     because the generic `#tests-actions button` rule outranks a bare class and flattened
-     this to transparent the first time. */
+  reads at a glance rather than by comparing opacities. Scoped under the toolbar's id,
+  because the generic `#tests-actions button` rule outranks a bare class and flattened
+  this to transparent the first time. */
   #tests-actions .tests-filter[aria-pressed="true"] {
     @include xl-option-active-rules();
   }
@@ -162,14 +162,14 @@
   }
 
   /* The XFail toggle's check speaks the same amber its rows do, after the green rule so the
-     later declaration wins the tie. */
+  later declaration wins the tie. */
   .tests-filter-xfail .codicon {
     color: $color.warning;
   }
 
   /* The tally, the clock and the support chip are ONE group at the row's end. Left as three
-     toolbar items they wrapped separately in a half-width pane, stranding the chip on a line of
-     its own; together they take the end of whichever line they land on. */
+  toolbar items they wrapped separately in a half-width pane, stranding the chip on a line of
+  its own; together they take the end of whichever line they land on. */
   #tests-standing {
     display: flex;
     flex-wrap: wrap;
@@ -179,8 +179,8 @@
   }
 
   /* Progressive toolbar collapse for the Tests pane: drop the outcome filter pills cleanly
-     to a second row first so the Run controls, Scope selects, and Install XlideAssert stay
-     anchored together on the primary row. */
+  to a second row first so the Run controls, Scope selects, and Install XlideAssert stay
+  anchored together on the primary row. */
   @container (max-width: 1380px) {
     #tests-filters {
       order: 10;
@@ -196,6 +196,7 @@
     #tests-actions .tests-label {
       display: none;
     }
+
     #tests-run,
     #tests-run-failed,
     #tests-run-displayed {
@@ -210,7 +211,7 @@
   }
 
   /* When the run landed, set off from the tally by a hairline rather than by punctuation, so the
-     two read as two facts and not as one run-on sentence. */
+  two read as two facts and not as one run-on sentence. */
   #tests-ran {
     margin-left: 8px;
     padding-left: 8px;
@@ -232,19 +233,19 @@
     font-size: 12px;
 
     /* ONE RHYTHM, KEPT IN ONE PLACE. Every line - a row, a heading, a failure's message - is a
-       child of this list, so the gap between any two of them is this gap. Spacing them by each
-       kind's own padding is what made the list uneven: a row carrying a message sat further
-       from its neighbour than a row without one (the owner, 2026-08-20). Headings add to it
-       rather than replace it, and a file heading adds most, because a file is the larger
-       boundary. */
+    child of this list, so the gap between any two of them is this gap. Spacing them by each
+    kind's own padding is what made the list uneven: a row carrying a message sat further
+    from its neighbour than a row without one (the owner, 2026-08-20). Headings add to it
+    rather than replace it, and a file heading adds most, because a file is the larger
+    boundary. */
     display: flex;
     flex-direction: column;
     gap: 3px;
 
     /* THE COLUMN GEOMETRY, in one place, because more than the columns depend on it: a failure's
-       message is a paragraph under its row and has to stop where the name column stops, or it
-       runs along underneath the chips and reads as cramped against them (the owner, 2026-08-20).
-       Stated here so the row and the paragraph can never drift apart. */
+    message is a paragraph under its row and has to stop where the name column stops, or it
+    runs along underneath the chips and reads as cramped against them (the owner, 2026-08-20).
+    Stated here so the row and the paragraph can never drift apart. */
     --tests-name-col: min(280px, 42%);
     --tests-meta-col: 150px;
     --tests-gutter: 22px;
@@ -260,9 +261,9 @@
   }
 
   /* The file a group of modules is in, shown only when the pane is holding more than one file's
-     tests - with one file open every row would carry the same name, which is noise. Set above the
-     module headings by an uppercase, tracked, quieter line rather than by a heavier one: the
-     module names are what the developer is scanning for. */
+  tests - with one file open every row would carry the same name, which is noise. Set above the
+  module headings by an uppercase, tracked, quieter line rather than by a heavier one: the
+  module names are what the developer is scanning for. */
   .tests-file {
     display: flex;
     align-items: center;
@@ -295,8 +296,8 @@
   }
 
   /* Indented under a file heading when there is one, so the tiers read as a tree. Every module
-     heading and every row AFTER the first file heading is inside some file, which is what the
-     sibling combinator says. */
+  heading and every row AFTER the first file heading is inside some file, which is what the
+  sibling combinator says. */
   #tests-list > .tests-file:first-child,
   #tests-list > .tests-module:first-child {
     margin-top: 0;
@@ -332,7 +333,7 @@
   }
 
   /* An expected failure has its own voice: amber, between the pass green it must not wear and
-     the finding red it must not cry - grey read as no colour at all (the owner, 2026-08-20). */
+  the finding red it must not cry - grey read as no colour at all (the owner, 2026-08-20). */
   .tests-xfail .tests-glyph {
     color: $color.warning;
   }
@@ -351,11 +352,11 @@
   }
 
   /* COLUMNS, not a free-for-all: the name takes a fixed minimum so the chips start on one
-     vertical line down the pane, the chips flex in the middle, and the time sits in its own
-     fixed right-aligned slot so the digits align (the owner, 2026-08-20). */
+  vertical line down the pane, the chips flex in the middle, and the time sits in its own
+  fixed right-aligned slot so the digits align (the owner, 2026-08-20). */
   /* COLUMNAR for real: name, chips and time each hold a fixed slot, so every row's fields sit
-     on the same vertical lines (the owner's screenshot: ragged times, 2026-08-20). A long name
-     or chip list ellipsizes inside its column rather than shoving the others. */
+  on the same vertical lines (the owner's screenshot: ragged times, 2026-08-20). A long name
+  or chip list ellipsizes inside its column rather than shoving the others. */
   .tests-name {
     border: none;
     background: transparent;
@@ -365,7 +366,7 @@
     cursor: pointer;
     @include xl-truncate-rules();
     /* Shrinks with the pane rather than pushing the acts off the edge; every row shares the
-       basis, so they shrink together and the columns stay lined up. */
+    basis, so they shrink together and the columns stay lined up. */
     flex: 0 1 var(--tests-name-col);
     text-align: left;
   }
@@ -375,9 +376,9 @@
   }
 
   /* GUTTERS, wider than the row's own gap: at 6px the chips read as a continuation of the name
-     rather than as their own column, and 22px still read as tight in a half-width pane, where
-     the columns themselves are narrower (the owner, 2026-08-20, twice). 28px measured across
-     the whole range. */
+  rather than as their own column, and 22px still read as tight in a half-width pane, where
+  the columns themselves are narrower (the owner, 2026-08-20, twice). 28px measured across
+  the whole range. */
   .tests-meta {
     flex: 0 1 var(--tests-meta-col);
     margin-left: var(--tests-gutter);
@@ -387,8 +388,8 @@
   }
 
   /* A row's tag chips are presses: each toggles its tag in the facet above. Quiet at rest so
-     the meta column stays a murmur, a border on hover to say it is a control, and the facet's
-     active colors while its tag is chosen. */
+  the meta column stays a murmur, a border on hover to say it is a control, and the facet's
+  active colors while its tag is chosen. */
   .tests-meta .tests-tag {
     padding: 0 6px;
     border: 1px solid $color.border-subtle;
@@ -409,7 +410,7 @@
   }
 
   /* Beside the content it times, not exiled to the pane's far edge (the owner, 2026-08-20):
-     the row left-packs, and the slot stays fixed so the digits align where rows share a shape. */
+  the row left-packs, and the slot stays fixed so the digits align where rows share a shape. */
   .tests-time {
     flex: 0 0 56px;
     margin-left: var(--tests-gutter);
@@ -440,7 +441,7 @@
   }
 
   /* Tab reaches these two whether or not the pointer is on the row, and a focused button nobody
-     can see is a dead stop in the tab order. */
+  can see is a dead stop in the tab order. */
   .tests-act:focus-visible:not(:disabled) {
     opacity: 1;
   }
@@ -448,11 +449,11 @@
   /* .tests-act:hover moved to @layer sf.overrides below */
 
   /* A FAILURE IS A PARAGRAPH, NOT A ROW. The message and its output belong to the row above
-     them, and with no air around them the red ran into the row it explains and into the heading
-     below it (the owner, 2026-08-20). The block keeps a margin under it, the message a line of
-     its own above and below, and a heading that follows starts further down. */
+  them, and with no air around them the red ran into the row it explains and into the heading
+  below it (the owner, 2026-08-20). The block keeps a margin under it, the message a line of
+  its own above and below, and a heading that follows starts further down. */
   /* A row and the message that explains it are ONE line of the list: they sit closer to each
-     other than to anything else, and the list's own gap separates the pair from what follows. */
+  other than to anything else, and the list's own gap separates the pair from what follows. */
   .tests-row-block {
     display: flex;
     flex-direction: column;
@@ -462,7 +463,7 @@
   .tests-row-block .tests-message,
   .tests-row-block .tests-output {
     /* Ends where the name column ends - 38px of indent plus the column itself - so it never runs
-       along under the chips. Long text wraps inside that measure instead. */
+    along under the chips. Long text wraps inside that measure instead. */
     max-width: calc(38px + var(--tests-name-col));
   }
 
@@ -497,7 +498,7 @@
   /* The Object Browser: a large card over the editor — search, modules, members, detail. */
 
   /* The Object Browser is a page of its own in a floating host window; the card IS the
-     document, edge to edge, with the window's real title bar above it. */
+  document, edge to edge, with the window's real title bar above it. */
   body.objbrowser-page {
     margin: 0;
     height: 100vh;
@@ -529,9 +530,9 @@
   /* A command that cannot run right now says so by resting, not by clicking into silence. */
 
   /* The blame hint, injected after a line's last character. Dim and italic so it reads as a
-     margin note over the code rather than as more code; the line-number grey is the colour the
-     editor already uses for "about the line, not of it". A line not yet committed says so in the
-     same voice, a shade warmer, because it is the one a developer is looking for. */
+  margin note over the code rather than as more code; the line-number grey is the colour the
+  editor already uses for "about the line, not of it". A line not yet committed says so in the
+  same voice, a shade warmer, because it is the one a developer is looking for. */
   .xlide-blame {
     color: var(--vscode-editorLineNumber-foreground, #6e7681);
     opacity: 0.8;
@@ -547,7 +548,7 @@
   }
 
   /* The Error List's toolbar row: one toggle per severity, count always showing, pressed means
-     shown. Sits under the tab row and belongs to the Problems panel alone. */
+  shown. Sits under the tab row and belongs to the Problems panel alone. */
 }
 
 @layer sf.overrides {

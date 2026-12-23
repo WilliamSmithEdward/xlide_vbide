@@ -29,7 +29,7 @@
   }
 
   /* The two directions, as one control. Which one is chosen changes what every other row in the
-     card means, so it sits at the top and is the largest thing on it. */
+  card means, so it sits at the top and is the largest thing on it. */
   .sync-directions {
     display: flex;
     gap: 8px;
@@ -233,7 +233,7 @@
   }
 
   /* 0.75: it also sits on a PICKED row, whose blue is lighter than the card, and 0.65 read 4.3:1
-     there. */
+  there. */
   .sync-item-detail {
     @include xl-truncate-rules();
     font-size: 11px;
@@ -247,7 +247,7 @@
   }
 
   /* The status chip. The tone carries a word as well as a colour, so nothing here is said by
-     colour alone. */
+  colour alone. */
   .sync-chip {
     flex: 0 0 auto;
     padding: 1px 6px;
@@ -268,7 +268,7 @@
   }
 
   /* The dark red is the Changes pane's, for the reason given there: #c74e39 read 3.3:1 on this
-     card. The border keeps the hue it had. */
+  card. The border keeps the hue it had. */
   .sync-chip[data-tone="remove"] {
     color: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
     border-color: rgba(199, 78, 57, 0.45);
@@ -280,7 +280,7 @@
   }
 
   /* The quiet chip still says a word, "same". 0.55 read 4.2:1 on the card and 3.5:1 on a picked
-     row; 0.75 is the detail line's figure beside it, for the same row. */
+  row; 0.75 is the detail line's figure beside it, for the same row. */
   .sync-chip[data-tone="muted"] {
     opacity: 0.75;
     border-color: $color.widget-border;
@@ -326,22 +326,22 @@
   }
 
   /* Four columns: a number and a line for each side. One grid rather than two scrolling panes, so
-     the two sides cannot drift out of step with each other. */
+  the two sides cannot drift out of step with each other. */
   .sync-diff-row {
     display: grid;
     /* minmax(0, 1fr), not bare 1fr: each row is its own grid, and a bare 1fr track keeps a
-       content-sized minimum - so a row holding one long unwrappable line resolved its halves
-       wider than its neighbours' (measured: 598px against 541.958px on the very next row) and
-       the right column wandered row by row (the owner's popout screenshot). A zero floor makes
-       every row's halves identical, and the long line ellipsizes as .sync-code always meant. */
+    content-sized minimum - so a row holding one long unwrappable line resolved its halves
+    wider than its neighbours' (measured: 598px against 541.958px on the very next row) and
+    the right column wandered row by row (the owner's popout screenshot). A zero floor makes
+    every row's halves identical, and the long line ellipsizes as .sync-code always meant. */
     grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1fr);
     white-space: pre;
   }
 
   /* 0.7, in the dialog and wherever else this renderer draws (the Changes pane, its full-size
-     view). 0.4 read 2.9:1 on the dark ground and 2.6:1 on a changed or an added line's tint; 0.7
-     holds 4.7:1 or better on the tints and 5.8:1 on the plain ground. It is the light surface's
-     figure too, which names it again at the end of the file. */
+  view). 0.4 read 2.9:1 on the dark ground and 2.6:1 on a changed or an added line's tint; 0.7
+  holds 4.7:1 or better on the tints and 5.8:1 on the plain ground. It is the light surface's
+  figure too, which names it again at the end of the file. */
   .sync-gutter {
     padding-right: 8px;
     text-align: right;
@@ -368,7 +368,7 @@
   }
 
   /* Intra-line token diff highlights on changed rows: stronger tint over the row wash so the exact
-     edited identifier, literal, or operator stands out on both the before and after sides. */
+  edited identifier, literal, or operator stands out on both the before and after sides. */
   .sync-inline-del {
     background: rgba(244, 71, 71, 0.34);
     border-radius: 2px;
@@ -413,7 +413,7 @@
   }
 
   /* A run of identical lines left out of a comparison. Spans both sides, because it is about
-     neither of them. */
+  neither of them. */
   .sync-diff-row[data-kind="gap"] {
     grid-template-columns: 1fr;
     background: $color.surface-2;
@@ -430,8 +430,8 @@
   }
 
   /* The `display: grid` here BEATS the browser's own `[hidden] { display: none }` - author
-     styles outrank the UA sheet - so without the explicit [hidden] rule below, the "form
-     could not be read" surface stood invisibly over the whole canvas and ate every real
-     click while the suite's programmatic selects sailed past it (the owner, 2026-08-15:
-     "clicking on the xlide surface, and I dont see anything happen"). */
+  styles outrank the UA sheet - so without the explicit [hidden] rule below, the "form
+  could not be read" surface stood invisibly over the whole canvas and ate every real
+  click while the suite's programmatic selects sailed past it (the owner, 2026-08-15:
+  "clicking on the xlide surface, and I dont see anything happen"). */
 }

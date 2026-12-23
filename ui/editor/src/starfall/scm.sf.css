@@ -17,9 +17,9 @@
   }
 
   /* A third of the pane until the divider is dragged, and never under the floor a drag may not
-     cross; then the width the drag left, in pixels, which ScmPane sets on the body and keeps across
-     reloads. The cap is for a pane narrower than the width was left in: the comparison side keeps
-     its room, and the next drag clamps against the width that then exists. */
+  cross; then the width the drag left, in pixels, which ScmPane sets on the body and keeps across
+  reloads. The cap is for a pane narrower than the width was left in: the comparison side keeps
+  its room, and the next drag clamps against the width that then exists. */
   #scm-list {
     flex: 0 0 var(--scm-list-width, max(180px, 33%));
     max-width: max(180px, calc(100% - 260px));
@@ -29,7 +29,7 @@
   }
 
   /* The divider, the Changes pane's: a grip that says it can be dragged, and the arrow keys for
-     anyone who cannot drag. It is the line between the halves, so the list draws none of its own. */
+  anyone who cannot drag. It is the line between the halves, so the list draws none of its own. */
   #scm-splitter {
     position: relative;
     flex: 0 0 6px;
@@ -77,7 +77,7 @@
   }
 
   /* The message box: the sync dialog's input dressing, grown by the developer when a message
-     runs long. It hides itself with the rows when there is no repository to commit to. */
+  runs long. It hides itself with the rows when there is no repository to commit to. */
   #scm-message {
     margin: 4px 10px;
     padding: 4px 6px;
@@ -194,14 +194,14 @@
   }
 
   /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
-     to everybody. */
+  to everybody. */
   .scm-entry-showing {
     background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
     border-left-color: $color.accent;
   }
 
   /* A row nothing happens on when clicked: the Folder section's, which Import and Export act on
-     as a whole. */
+  as a whole. */
   .scm-entry-still {
     cursor: default;
   }
@@ -221,9 +221,9 @@
   }
 
   /* NOT DIMMED AS WELL AS COLOURED. Every status the pane shows wears one of git's colours below,
-     and a 0.7 here multiplied into each of them: the red read 2.3:1 on the dark ground and 4:1
-     on the light one, the green 4.1:1 and 3.3:1. The smaller size and the colour are the quieter
-     voice; the word still has to be read. */
+  and a 0.7 here multiplied into each of them: the red read 2.3:1 on the dark ground and 4:1
+  on the light one, the green 4.1:1 and 3.3:1. The smaller size and the colour are the quieter
+  voice; the word still has to be read. */
   .scm-status {
     font-size: 11px;
     white-space: nowrap;
@@ -231,7 +231,7 @@
   }
 
   /* Git's own colours for what happened to a file, from the same variables the tree badges use.
-     Never colour alone: the word beside it says the same thing. */
+  Never colour alone: the word beside it says the same thing. */
   .scm-status-added,
   .scm-status-missingInFolder {
     color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
@@ -253,7 +253,7 @@
   }
 
   /* A commit: the short hash in the round-number's grey, the subject taking the slack, the
-     author and day at the end. Its files unfold under it when it is opened. */
+  author and day at the end. Its files unfold under it when it is opened. */
   .scm-commit {
     padding: 1px 0;
   }
@@ -278,7 +278,7 @@
   }
 
   /* A commit's row: the head button, and beside it Undo on the one commit that is the branch
-     head. A button cannot sit inside a button, so the two are siblings in a row. */
+  head. A button cannot sit inside a button, so the two are siblings in a row. */
   .scm-commit-top {
     display: flex;
     align-items: stretch;
@@ -350,8 +350,8 @@
   }
 
   /* An empty state that offers a way on: the words, then a row of the controls that would move
-     the pane out of it. Inputs in it (the identity's name and email) wear the message box's
-     dressing. */
+  the pane out of it. Inputs in it (the identity's name and email) wear the message box's
+  dressing. */
   .scm-state {
     display: flex;
     flex-direction: column;
@@ -433,7 +433,7 @@
 
   /* The new-branch card: the restore card's shape, with one input and a line for git's refusal. */
   /* It pads itself: it is a dialog with a field, not an alertdialog, so the confirmation cards'
-     16px does not reach it, and without this its title, field and buttons sat on the border. */
+  16px does not reach it, and without this its title, field and buttons sat on the border. */
   #scm-branch-card {
     box-sizing: border-box;
     width: min(460px, 90vw);
@@ -493,6 +493,6 @@
   }
 
   /* THE ACCEPTED LINE, ON THE LIGHT SURFACE. It is dimmed to 0.7 like the grey text around it, but
-     it is green, and the light green at 0.7 read 3.3:1 where the dark one holds 4.9:1. At full
-     strength it holds 6.1:1. A color theme's blue ground does the same to it (4.4:1). */
+  it is green, and the light green at 0.7 read 3.3:1 where the dark one holds 4.9:1. At full
+  strength it holds 6.1:1. A color theme's blue ground does the same to it (4.4:1). */
 }

@@ -23,6 +23,7 @@
       grid-template-columns: 1fr;
       grid-template-rows: minmax(120px, 45%) minmax(120px, 1fr);
     }
+
     #changes-list {
       border-right: none;
       border-bottom: 1px solid $color.border-subtle;
@@ -61,7 +62,7 @@
   }
 
   /* Who wrote it, said plainly. An agent and a developer are told apart by colour AND by the name
-     itself, never by colour alone. */
+  itself, never by colour alone. */
   .changes-by {
     font-size: 11px;
     padding: 0 5px;
@@ -113,7 +114,7 @@
   }
 
   /* The bar, not the fill alone: the same cue the card's rail uses, and for the same reason - a
-     selection said only in colour is not said to everybody. */
+  selection said only in colour is not said to everybody. */
   .changes-entry-showing {
     background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
     border-left-color: $color.accent;
@@ -125,7 +126,7 @@
   }
 
   /* 0.75, where its neighbour the time rests at 0.6: this one also sits on a PICKED row, whose
-     ground is lighter, and 0.6 read 3.8:1 there. 0.75 holds 4.9:1 picked and 6.6:1 at rest. */
+  ground is lighter, and 0.6 read 3.8:1 there. 0.75 holds 4.9:1 picked and 6.6:1 at rest. */
   .changes-kind {
     opacity: 0.75;
     font-size: 11px;
@@ -147,15 +148,15 @@
   }
 
   /* The fallback is the DARK colour; the light surface names its own. It was #c74e39, the red git
-     decorations wear, which read 3.4:1 on the dark ground and 2.4:1 on a picked row. This is that
-     hue lifted until it reads as the green beside it does, ground for ground: 6.8:1 at rest and
-     4.6:1 or better picked, against the green's 6.9:1 and 4.7:1. */
+  decorations wear, which read 3.4:1 on the dark ground and 2.4:1 on a picked row. This is that
+  hue lifted until it reads as the green beside it does, ground for ground: 6.8:1 at rest and
+  4.6:1 or better picked, against the green's 6.9:1 and 4.7:1. */
   .changes-removed {
     color: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
   }
 
   /* "text let go", in place of the counts. 0.5 worked out to 3.7:1 on the dark ground; 0.75 is the
-     kind label's figure beside it, for the same picked row. */
+  kind label's figure beside it, for the same picked row. */
   .changes-gone {
     opacity: 0.75;
   }
@@ -179,7 +180,7 @@
   }
 
   /* The round's own number. Everything else names a round by it - the api's `round=`, a label read
-     back by a driver, a developer asking an agent to look at "round 4" - so the pane says it too. */
+  back by a driver, a developer asking an agent to look at "round 4" - so the pane says it too. */
   .changes-number {
     min-width: 18px;
     text-align: right;
@@ -190,22 +191,22 @@
   }
 
   /* The comparison, full size. The pane is a strip along the bottom and a diff is two columns of
-     code, so anything past a few lines is read three words at a time down there. */
+  code, so anything past a few lines is read three words at a time down there. */
   /* A SQUARE that centres its glyph, rather than a box sized by the line it sits on. Given only
-     horizontal padding, the icon took the button's baseline and sat high and left of the middle -
-     which is what the focus ring then drew a rectangle around (the owner, 2026-08-22: "glyph is not
-     centered in button"). Same geometry as the surface's toolbar buttons, at the strip's scale. */
+  horizontal padding, the icon took the button's baseline and sat high and left of the middle -
+  which is what the focus ring then drew a rectangle around (the owner, 2026-08-22: "glyph is not
+  centered in button"). Same geometry as the surface's toolbar buttons, at the strip's scale. */
   /* The hybrid summary: counts on the button, the changed modules behind the click. It sits in
-     the actions strip, so the strip's own button rules dress it; these add only the parts that
-     make it a reading rather than a label. */
+  the actions strip, so the strip's own button rules dress it; these add only the parts that
+  make it a reading rather than a label. */
   /* Doubled selector on purpose: the strip's own `#changes-actions button` rule paints borders
-     and backgrounds transparent at higher specificity, and the first cut of this outline lost
-     that fight silently - the button looked flat while the stylesheet said otherwise (the owner's
-     screenshot, twice). */
+  and backgrounds transparent at higher specificity, and the first cut of this outline lost
+  that fight silently - the button looked flat while the stylesheet said otherwise (the owner's
+  screenshot, twice). */
   /* The [hidden] rule is load-bearing: an author `display` beats the UA stylesheet's
-     [hidden] { display: none }, so without it the button never visually left - it froze with its
-     last counts while the state underneath was already clean (the owner, three screenshots of a
-     "stale" button that the probe finally caught as hidden=true, display=flex, on screen). */
+  [hidden] { display: none }, so without it the button never visually left - it froze with its
+  last counts while the state underneath was already clean (the owner, three screenshots of a
+  "stale" button that the probe finally caught as hidden=true, display=flex, on screen). */
   #changes-actions #changes-summary[hidden] {
     display: none;
   }
@@ -216,31 +217,31 @@
     gap: 7px;
     padding: 2px 10px;
     /* A resting outline and a whisper of ground, so it reads as a button before the pointer
-       proves it. */
+    proves it. */
     border: 1px solid rgba(140, 140, 140, 0.45);
     border-radius: 4px;
     background: rgba(128, 128, 128, 0.08);
   }
 
   /* AT FULL STRENGTH, where the strip's other buttons rest at 0.8. This one carries readings
-     rather than a label, and 0.8 multiplied into them: on the light surface the green count fell to
-     3.8:1 and the tally, dimmed to 0.75 of its own, to 4.3:1; on the dark one the red count fell to
-     2.5:1 and the tally to 4.5:1. The outline and the ground still say button, and hovering still
-     deepens the ground. A disabled summary keeps the strip's 0.4: this selector leaves it out, as
-     WCAG leaves it out. */
+  rather than a label, and 0.8 multiplied into them: on the light surface the green count fell to
+  3.8:1 and the tally, dimmed to 0.75 of its own, to 4.3:1; on the dark one the red count fell to
+  2.5:1 and the tally to 4.5:1. The outline and the ground still say button, and hovering still
+  deepens the ground. A disabled summary keeps the strip's 0.4: this selector leaves it out, as
+  WCAG leaves it out. */
   #changes-actions #changes-summary:not(:disabled) {
     opacity: 1;
   }
 
   /* Air between the two counts: the green and the red are one reading, not one word (the owner:
-     "need padding to left of the red"). */
+  "need padding to left of the red"). */
   #changes-summary .changes-removed {
     margin-left: 3px;
   }
 
   /* An upright rule between the counts and the module tally, so the two readings do not run
-     together - stepped up from the widget-border grey after it read as barely there (the owner:
-     "make divider slightly less subtle"). */
+  together - stepped up from the widget-border grey after it read as barely there (the owner:
+  "make divider slightly less subtle"). */
   #changes-summary .changes-summary-files {
     opacity: 0.75;
     /* Symmetric air around the rule: the red count was sitting against it (the owner, twice). */
@@ -254,8 +255,8 @@
   }
 
   /* The counts sit in a COLUMN beside the names, not flung to the far edge (the owner: "so
-     numbers are not so far"). One grid for the list and subgrid rows keep the column straight
-     across every row, whatever the longest name is. */
+  numbers are not so far"). One grid for the list and subgrid rows keep the column straight
+  across every row, whatever the longest name is. */
   .changes-summary-list {
     display: grid;
     grid-template-columns: max-content max-content;
@@ -272,16 +273,16 @@
   }
 
   /* The editor's own reading of a change: green where lines arrived or changed, a red top edge
-     where lines left. Backgrounds, not text colour, so the syntax colouring stays legible under
-     them - and quiet enough to read code through. */
+  where lines left. Backgrounds, not text colour, so the syntax colouring stays legible under
+  them - and quiet enough to read code through. */
   .changes-line-added {
     background: rgba(63, 185, 80, 0.14);
   }
 
   /* A deleted line's ghost, drawn the way inline diffs draw them: the text at full strength on a
-     red tint - struck-through or greyed text defeats the point, which is READING what left - with
-     the old line number sitting in the gutter, dimmed the way line numbers are. A reading, not
-     code: it cannot be edited, selected into, or reached by the pointer. */
+  red tint - struck-through or greyed text defeats the point, which is READING what left - with
+  the old line number sitting in the gutter, dimmed the way line numbers are. A reading, not
+  code: it cannot be edited, selected into, or reached by the pointer. */
   .changes-phantom {
     pointer-events: none;
     white-space: pre;
@@ -306,8 +307,8 @@
   }
 
   /* The round row's way back: same quiet footprint as the expand control, sitting after the
-     clock. Hidden until the row is hovered or it holds focus, the same rule the tree's plus
-     follows - a control on every row is furniture; a control where the hand is, is an offer. */
+  clock. Hidden until the row is hovered or it holds focus, the same rule the tree's plus
+  follows - a control on every row is furniture; a control where the hand is, is an offer. */
   .changes-restore {
     display: inline-flex;
     align-items: center;
@@ -343,7 +344,7 @@
   }
 
   /* Room between the question, its consequence, and the buttons: this card is read before an
-     action is taken, and prose set tight reads as a warning label rather than a sentence. */
+  action is taken, and prose set tight reads as a warning label rather than a sentence. */
   #changes-restore-consequence {
     margin-top: 10px;
     line-height: 1.5;
@@ -355,7 +356,7 @@
   }
 
   /* The outcome list: one line per module, the host's own words. Scrolls rather than growing,
-     because a project-wide reject can answer for every module it has. */
+  because a project-wide reject can answer for every module it has. */
   #changes-restore-outcomes {
     margin-top: 14px;
     max-height: 280px;
@@ -387,7 +388,7 @@
 
   .changes-full-action {
     /* One line, always - override .toolbar-button's fixed 26px width so labelled header buttons
-       ("Copy diff", "Restore this module") fit naturally and ellipsize when squeezed. */
+    ("Copy diff", "Restore this module") fit naturally and ellipsize when squeezed. */
     width: auto;
     padding: 0 8px;
     flex: 0 1 auto;
@@ -448,10 +449,10 @@
   }
 
   /* Full height, every time, so the comparison is the same shape whatever it holds - and CENTRED,
-     which is what makes that possible. The scaffold's head-room is sized for a small confirm; this
-     card inherited that 18vh and asked for 92vh under it, and 110vh of card ran a tenth of a screen
-     off the bottom edge (the owner, 2026-08-22: "the popout geometry is off"). Centring gives the
-     92vh an even 4vh above and below instead of stacking it on padding meant for something else. */
+  which is what makes that possible. The scaffold's head-room is sized for a small confirm; this
+  card inherited that 18vh and asked for 92vh under it, and 110vh of card ran a tenth of a screen
+  off the bottom edge (the owner, 2026-08-22: "the popout geometry is off"). Centring gives the
+  92vh an even 4vh above and below instead of stacking it on padding meant for something else. */
   #changes-full-backdrop {
     align-items: center;
     padding: 0;
@@ -477,7 +478,7 @@
   }
 
   /* The TITLE takes the slack, named by its id. As `#changes-full-head span` this also caught the
-     codicon spans inside the head's buttons and handed each of them the free space too. */
+  codicon spans inside the head's buttons and handed each of them the free space too. */
   #changes-full-title {
     flex: 1;
     @include xl-truncate-rules();
@@ -491,8 +492,8 @@
   }
 
   /* COMPACT. This card is open so that CODE can be read; a navigator taking a third of the width has
-     misunderstood which of the two the reader came for. Narrow, small, one line to a snapshot - and
-     still 24px to the row, because a target too small to hit is not a saving. */
+  misunderstood which of the two the reader came for. Narrow, small, one line to a snapshot - and
+  still 24px to the row, because a target too small to hit is not a saving. */
   #changes-full-list {
     flex: 0 0 200px;
     min-width: 0;
@@ -507,8 +508,8 @@
   }
 
   /* The divider, the same one the designer's two halves are separated by: a grip that says it can
-     be dragged, and one chevron to put the rail away. It STAYS when the rail is gone - it is the way
-     home, and a control that removes the only thing which could undo it is a trapdoor. */
+  be dragged, and one chevron to put the rail away. It STAYS when the rail is gone - it is the way
+  home, and a control that removes the only thing which could undo it is a trapdoor. */
   #changes-full-splitter {
     position: relative;
     flex: 0 0 6px;
@@ -539,14 +540,14 @@
   }
 
   /* Nothing left to resize once the rail is away, so the divider goes with it. The way back is the
-     button in the head, which never moves. */
+  button in the head, which never moves. */
   .changes-rail-away #changes-full-splitter {
     display: none;
   }
 
   /* TOP LEFT, where a panel toggle belongs. It rides `.toolbar-button` - the surface's own icon
-     button, already square and already centring its glyph - and says on/off the way every other
-     toggle in this product does, with `aria-pressed` and the active fill. */
+  button, already square and already centring its glyph - and says on/off the way every other
+  toggle in this product does, with `aria-pressed` and the active fill. */
   #changes-full-toggle[aria-pressed="true"] {
     opacity: 1;
     background: $color.option-active-bg;
@@ -588,7 +589,7 @@
   }
 
   /* WHICH ONE IS OPEN, said three ways: the bar, the weight, and the fill. A fill on its own is a
-     colour, and a reader who cannot separate it from the row above learns nothing from it. */
+  colour, and a reader who cannot separate it from the row above learns nothing from it. */
   .changes-full-showing {
     background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
     border-left-color: $color.accent;
@@ -629,8 +630,8 @@
   }
 
   /* Draggable vertical resize handle between the before and after diff columns in both the docked
-     Changes panel and the expanded diff modal. Wide hit zone makes the divider easy to grab while
-     keeping the visible rule hairline-thin at rest. */
+  Changes panel and the expanded diff modal. Wide hit zone makes the divider easy to grab while
+  keeping the visible rule hairline-thin at rest. */
   .changes-diff-divider {
     position: absolute;
     top: 0;
@@ -689,9 +690,9 @@
   }
 
   /* The first and last lines get room to breathe rather than sitting against the head's rule and the
-     card's bottom edge (the owner, 2026-08-22: "so the top and bottom lines don't feel squished").
-     Vertical only: the horizontal inset belongs to the row, which shades the full width when a line
-     was added or removed. Inside the scroll box, so the last line clears the edge at the end too. */
+  card's bottom edge (the owner, 2026-08-22: "so the top and bottom lines don't feel squished").
+  Vertical only: the horizontal inset belongs to the row, which shades the full width when a line
+  was added or removed. Inside the scroll box, so the last line clears the edge at the end too. */
   #changes-full-diff {
     flex: 1;
     min-width: 0;
@@ -703,7 +704,7 @@
   }
 
   /* Shared 4-column grid driven by --diff-left / --diff-right so the before/after column splitter
-     resizes both sides in lockstep while keeping vertical scroll aligned across every row. */
+  resizes both sides in lockstep while keeping vertical scroll aligned across every row. */
   #changes-full-diff {
     display: grid;
     grid-template-columns: 44px minmax(0, var(--diff-left, 50fr)) 44px minmax(0, var(--diff-right, 50fr));
@@ -750,11 +751,11 @@
   }
 
   /* -------------------------------------------------------------------------------------------
-     The agent card: the api's switch, and the address it hands out.
+  The agent card: the api's switch, and the address it hands out.
 
-     Same backdrop, same card edges, same head as every other dialog here, so it reads as part of
-     the product. What it does NOT borrow is the settings card's quiet row-of-preferences look: this
-     one control opens a door into the developer's projects, and the card is laid out to make the
-     consequence the thing you read before you reach the switch.
-     ------------------------------------------------------------------------------------------- */
+  Same backdrop, same card edges, same head as every other dialog here, so it reads as part of
+  the product. What it does NOT borrow is the settings card's quiet row-of-preferences look: this
+  one control opens a door into the developer's projects, and the card is laid out to make the
+  consequence the thing you read before you reach the switch.
+  ------------------------------------------------------------------------------------------- */
 }

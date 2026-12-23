@@ -42,9 +42,9 @@
   }
 
   /* THE SCOPE CONTROL, worn by both list panes: which file's and which module's rows the pane is
-     showing. Quiet while it is showing everything - it is not a control anyone should have to
-     notice - and outlined the moment it is narrowing, because an unnoticed filter turns a hidden
-     row into a row the developer believes does not exist. */
+  showing. Quiet while it is showing everything - it is not a control anyone should have to
+  notice - and outlined the moment it is narrowing, because an unnoticed filter turns a hidden
+  row into a row the developer believes does not exist. */
   .scope-select-pair {
     display: flex;
     flex-wrap: wrap;
@@ -56,9 +56,9 @@
 
   .scope-select {
     /* FIXED, NOT INTRINSIC. A select sizes itself to its widest option, and one of these options
-       names the active module - so clicking through tabs resized the control and shoved the
-       toolbar around beside it (the owner, 2026-08-20). The width is the control's own; the
-       title carries any name too long for it. */
+    names the active module - so clicking through tabs resized the control and shoved the
+    toolbar around beside it (the owner, 2026-08-20). The width is the control's own; the
+    title carries any name too long for it. */
     width: 186px;
     max-width: 100%;
     min-width: 0;
@@ -88,18 +88,18 @@
   }
 
   /* THE POPUP'S OWN COLOURS. A select's list is drawn by the browser, which means it takes none
-     of this page's theme unless every row says so - and a row nobody styled is drawn in the
-     browser's own greys. The FILE headings were the ones that failed: an unstyled optgroup label
-     is dimmed and italicised over a lighter band, which on this dark surface came out grey on
-     grey (the owner's screenshot, 2026-08-20). Both rows are stated here, at full foreground
-     contrast, with the heading carrying its weight rather than a colour difference. */
+  of this page's theme unless every row says so - and a row nobody styled is drawn in the
+  browser's own greys. The FILE headings were the ones that failed: an unstyled optgroup label
+  is dimmed and italicised over a lighter band, which on this dark surface came out grey on
+  grey (the owner's screenshot, 2026-08-20). Both rows are stated here, at full foreground
+  contrast, with the heading carrying its weight rather than a colour difference. */
   .scope-select option {
     background: $color.menu-bg;
     color: $color.menu-fg;
   }
 
   /* The file select is the narrower of the two: a file name is shorter than "Current Module:"
-     and everything after it. It hides itself when a session holds one file. */
+  and everything after it. It hides itself when a session holds one file. */
   .scope-select-file {
     width: 152px;
   }
@@ -109,7 +109,7 @@
   }
 
   /* The Problems row ends with its scope; the severity toggles keep the left, where they have
-     always been. */
+  always been. */
   #problems-scope {
     margin-left: auto;
   }
@@ -183,9 +183,9 @@
   }
 
   /* ONE LINE, AND AN ELLIPSIS (#193). A finding's message wrapped to three lines in a narrow dock
-     and each row was a different height, so the list could not be scanned. The whole message is
-     one hover away (overflowtips.ts), and one click away in the editor it points at. The body
-     must be allowed to shrink or the text never meets its own edge. */
+  and each row was a different height, so the list could not be scanned. The whole message is
+  one hover away (overflowtips.ts), and one click away in the editor it points at. The body
+  must be allowed to shrink or the text never meets its own edge. */
   .row .body {
     flex: 1 1 auto;
     min-width: 0;
@@ -198,9 +198,9 @@
   }
 
   /* The same rule for the small things that wrapped when a pane ran out of room: a filter chip's
-     count broke under its icon, a button's label broke in two, and the status bar grew a second
-     line when a procedure's name was long. Explanations are left to wrap on purpose - an empty
-     pane's sentence about itself, a refusal, a log - because cutting one short defeats it. */
+  count broke under its icon, a button's label broke in two, and the status bar grew a second
+  line when a procedure's name was long. Explanations are left to wrap on purpose - an empty
+  pane's sentence about itself, a refusal, a log - because cutting one short defeats it. */
   .tests-filter,
   .search-widget-run,
   .panel-empty-act,
@@ -230,7 +230,7 @@
   }
 
   /* Duplicate #status-position / #status-module / #status-procedure / #status-notice rules
-     removed after migrating #status to src/starfall/chrome.sf.css (#513 Milestone 3). */
+  removed after migrating #status to src/starfall/chrome.sf.css (#513 Milestone 3). */
 
   .group-body {
     position: relative;
@@ -362,7 +362,7 @@
   }
 
   /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that
-     are nearly the same shape read as a mistake rather than a family. */
+  are nearly the same shape read as a mistake rather than a family. */
   #references-backdrop {
     z-index: 90;
   }
@@ -434,7 +434,7 @@
   }
 
   /* The keyboard's row carries a ring: the hover fill alone is 1.1:1 on the card in light, and it
-     is the same fill the pointer's row has, so the two could not be told apart. */
+  is the same fill the pointer's row has, so the two could not be told apart. */
   .references-row:focus-visible {
     @include xl-focus-ring-rules();
   }
@@ -448,7 +448,7 @@
   }
 
   /* The line as it is written, in the editor's own face: a result that does not look like code is
-     harder to recognise than the code it came from. */
+  harder to recognise than the code it came from. */
   .references-preview {
     flex: 1 1 auto;
     overflow: hidden;
@@ -465,11 +465,11 @@
   }
 
   /* ---------------------------------------------------------------------------------------------
-     Import and export.
+  Import and export.
 
-     A wider card than the settings one, because it carries a list and a comparison side by side, and
-     a diff squeezed into 460px is a diff nobody reads. It still borrows the same backdrop, the same
-     card edges and the same head, so it reads as part of the product rather than as a window that
-     wandered in.
-     --------------------------------------------------------------------------------------------- */
+  A wider card than the settings one, because it carries a list and a comparison side by side, and
+  a diff squeezed into 460px is a diff nobody reads. It still borrows the same backdrop, the same
+  card edges and the same head, so it reads as part of the product rather than as a window that
+  wandered in.
+  --------------------------------------------------------------------------------------------- */
 }

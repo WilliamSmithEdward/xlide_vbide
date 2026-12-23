@@ -2,8 +2,8 @@
 
 @layer sf.utilities {
   /* Base frame, scrollbars, light theme tokens, [hidden], #shell/#main/#workspace, and
-     #editor-area/.editor-group/.group-split/.drag-ghost migrated to src/starfall/base.sf.css
-     and src/starfall/editor.sf.css (#513 Milestone 9A). */
+  #editor-area/.editor-group/.group-split/.drag-ghost migrated to src/starfall/base.sf.css
+  and src/starfall/editor.sf.css (#513 Milestone 9A). */
 
   /* The idle panel's one line, sharing the Locals panel's shape so the two read as one product. */
   .prop-empty {
@@ -33,7 +33,7 @@
   }
 
   /* A value with a control beside it: the field takes the whole cell and the caret or the swatch
-     sits at its end, inside the field's own box rather than stealing width from it. */
+  sits at its end, inside the field's own box rather than stealing width from it. */
   .prop-cell {
     position: relative;
     display: flex;
@@ -46,11 +46,11 @@
   }
 
   /* ALWAYS VISIBLE, and shaped like the arrow on the True/False rows beside it (the owner,
-     2026-08-15: "the drop down arrow should always show" and "align enum style to boolean
-     dropdown style"). An affordance that appears on hover is one the developer has to already
-     know about, and two kinds of dropdown in one panel is two things to learn. So: no button
-     chrome, no hover highlight, the same chevron at the same inset as the platform's own - the
-     difference between these rows and a boolean's is that this one also takes typing. */
+  2026-08-15: "the drop down arrow should always show" and "align enum style to boolean
+  dropdown style"). An affordance that appears on hover is one the developer has to already
+  know about, and two kinds of dropdown in one panel is two things to learn. So: no button
+  chrome, no hover highlight, the same chevron at the same inset as the platform's own - the
+  difference between these rows and a boolean's is that this one also takes typing. */
   .prop-caret {
     position: absolute;
     right: 4px;
@@ -67,7 +67,7 @@
   }
 
   /* The list itself: fixed to the viewport because the panel scrolls and the row does not own a
-     stacking context worth fighting over. */
+  stacking context worth fighting over. */
   .prop-options {
     position: fixed;
     z-index: 60;
@@ -98,8 +98,8 @@
   }
 
   /* The row's swatch: it PAINTS the value - a system colour as the host resolved it - and opens
-     xlide's own picker. A plain button, because the platform's colour input brings the platform's
-     dialog with it and that dialog cannot say "button face". */
+  xlide's own picker. A plain button, because the platform's colour input brings the platform's
+  dialog with it and that dialog cannot say "button face". */
   .prop-swatch {
     position: absolute;
     right: 2px;
@@ -112,8 +112,8 @@
   }
 
   /* The picker itself. Fixed to the viewport like the options popup, for the same reason: the panel
-     it hangs off scrolls, and a popup that scrolls with its row half out of the panel is worse than
-     one that closes. */
+  it hangs off scrolls, and a popup that scrolls with its row half out of the panel is worse than
+  one that closes. */
   .colour-picker {
     position: fixed;
     z-index: 70;
@@ -233,7 +233,7 @@
   }
 
   /* A PICTURE row: a thumbnail, what it holds, and the two buttons a picture has. No text field,
-     because a picture has no spelling - MSForms keeps the pixels and forgets the file. */
+  because a picture has no spelling - MSForms keeps the pixels and forgets the file. */
   .prop-picture {
     gap: 4px;
   }
@@ -244,8 +244,8 @@
   }
 
   /* Empty, it is a dashed outline the size of a swatch - "a picture goes here". Filled, it shows
-     the picture itself, contained rather than stretched, over the chequerboard every image editor
-     uses for transparency, so a PNG with holes reads as one. */
+  the picture itself, contained rather than stretched, over the chequerboard every image editor
+  uses for transparency, so a PNG with holes reads as one. */
   .prop-thumb {
     flex: 0 0 auto;
     width: 18px;
@@ -269,7 +269,7 @@
   }
 
   /* Browse and Clear, sized to the 24px pointer target the rest of the panel keeps and styled as
-     the quiet buttons they are: the row's subject is the picture, not its chrome. */
+  the quiet buttons they are: the row's subject is the picture, not its chrome. */
   .prop-browse {
     flex: 0 0 auto;
     display: inline-flex;

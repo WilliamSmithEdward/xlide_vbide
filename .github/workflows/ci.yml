@@ -235,10 +235,13 @@ jobs:
         run: |
           npm run lint
           npm run lint:css
+          npm run lint:sf
 
       - name: Check page formatting
         working-directory: ui/editor
-        run: npm run format:check
+        run: |
+          npm run format:check
+          npm run format:sf:check
 
       - name: Typecheck the page
         working-directory: ui/editor

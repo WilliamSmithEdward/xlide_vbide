@@ -6,17 +6,17 @@
   }
 
   /* DIMMED TEXT, ON THE LIGHT SURFACE (#114). These rules de-emphasise text with opacity, which
-     holds 4.5:1 against the dark ground and falls to 3.6:1 on the light greys and the selected-row
-     blue. Seventy percent holds 5.5:1 or better on every light ground. :where() gives the theme test
-     no weight, so each rule keeps exactly its own: a hovered, active or selected state that sets
-     opacity still wins, and so does a disabled one, which these selectors leave out (WCAG exempts
-     it). Last in the file so equal weight falls to this side.
+  holds 4.5:1 against the dark ground and falls to 3.6:1 on the light greys and the selected-row
+  blue. Seventy percent holds 5.5:1 or better on every light ground. :where() gives the theme test
+  no weight, so each rule keeps exactly its own: a hovered, active or selected state that sets
+  opacity still wins, and so does a disabled one, which these selectors leave out (WCAG exempts
+  it). Last in the file so equal weight falls to this side.
 
-     A COLOR THEME TAKES THE SAME FLOOR. Its text is lighter than the dark surface's and its
-     grounds are its own, and the dark surface's dimming left the brand, the version and a tree
-     row's kind between 2.5:1 and 4.3:1 on them. A high contrast theme names a higher floor
-     (--xl-quiet-opacity, from palettes.ts), since text dimmed that far is what it is chosen to
-     be rid of. */
+  A COLOR THEME TAKES THE SAME FLOOR. Its text is lighter than the dark surface's and its
+  grounds are its own, and the dark surface's dimming left the brand, the version and a tree
+  row's kind between 2.5:1 and 4.3:1 on them. A high contrast theme names a higher floor
+  (--xl-quiet-opacity, from palettes.ts), since text dimmed that far is what it is chosen to
+  be rid of. */
   :where(:root[data-theme="light"], :root[data-palette]) #brand-name,
   :where(:root[data-theme="light"], :root[data-palette]) #brand-version,
   :where(:root[data-theme="light"], :root[data-palette]) #changes-full-toggle[aria-pressed="false"],
