@@ -325,19 +325,27 @@ internal sealed class ImmediateReader : IDisposable
             var output = Xlide.Vbe.Core.Editor.ImmediateTranscript.Output(ReadAll(), marker);
             if (!autoDismissNotices)
             {
-                // Interactive developer call from the Immediate panel (#490): dialogs (such as the
-                // developer's own MsgBox) stay on screen for them to answer and are never echoed
-                // back as errors, and any Debug.Print output produced before or after the dialog
-                // is always preserved.
+                // VBE's own compile/runtime error notices (e.g. `? 1/0`, `? ((`) are captured and
+                // reported inline in the Immediate panel.
+                if (errors.Message is { } vbeError)
+                {
+                    return !string.IsNullOrEmpty(output)
+                        ? new(output + Environment.NewLine + vbeError, true, HasOutput: true)
+                        : new(vbeError, true);
+                }
+
+                // Interactive developer call from the Immediate panel (#490): user dialogs (such as
+                // MsgBox) stay on screen for them to answer and are never echoed back as errors,
+                // and any Debug.Print output produced before or after the dialog is preserved.
                 if (output is not null)
                 {
                     return new(output, false, HasOutput: true);
                 }
 
-                // When VBE aborted execution on a compile/runtime error dialog that the developer
-                // already saw and dismissed (including runtime Continue/End/Debug dialogs), no
-                // newline follows the marker; avoid adding a bogus truncation error on top of it.
-                if (errors.SawDialog || errors.Message is not null)
+                // When VBE aborted execution on an interactive dialog (such as Continue/End/Debug)
+                // that the developer already saw and dismissed, no newline follows the marker;
+                // avoid adding a bogus truncation error on top of it.
+                if (errors.SawDialog)
                 {
                     return new(string.Empty, false, HasOutput: false);
                 }

@@ -936,9 +936,7 @@ export class PanelDocks {
       pendingX = during.clientX;
       pendingY = during.clientY;
       hasPendingMove = true;
-      if (rafId === 0) {
-        rafId = window.requestAnimationFrame(applyFrame);
-      }
+      applyFrame();
     };
 
     const end = (finish: Event): void => {
