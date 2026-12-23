@@ -46,6 +46,11 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+
+  /* Prevent CSS Grid track blowouts on narrow panes (StarfallCSS AgentImplementation.md). */
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
 }
 
 @layer sf.tokens {

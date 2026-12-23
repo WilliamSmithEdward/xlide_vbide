@@ -1,0 +1,338 @@
+// XLIDE Power Query Applied Steps, Lineage & Inspector (#513)
+
+@layer sf.utilities {
+  .pq-modal-inspector {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid $color.border;
+    background: var(--vscode-sideBar-background, #252526);
+  }
+
+  .pq-modal-body.pq-narrow .pq-modal-inspector {
+    display: none;
+  }
+
+  .pq-modal-body.pq-narrow .pq-modal-inspector.open {
+    display: flex;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(290px, 82%);
+    z-index: 50;
+    box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
+  }
+
+  @media (max-width: 960px) {
+    .pq-modal-inspector {
+      display: none;
+    }
+    .pq-modal-inspector.open {
+      display: flex;
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(290px, 82%);
+      z-index: 50;
+      box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
+    }
+  }
+
+  .pq-inspector-tabs {
+    display: flex;
+    border-bottom: 1px solid $color.border;
+    flex: 0 0 auto;
+  }
+
+  .pq-insp-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: $color.muted;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    @include xl-truncate-rules();
+  }
+
+  .pq-insp-tab:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .pq-insp-tab.active {
+    color: var(--vscode-foreground, #ffffff);
+    border-bottom-color: $color.accent;
+  }
+
+  .pq-inspector-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 0;
+  }
+
+  .pq-step-item {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .pq-step-item.previewing {
+    background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 12%, transparent);
+  }
+
+  .pq-step-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 26px;
+    padding-right: 6px;
+    border: 0;
+    border-left: 2px solid transparent;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+
+  .pq-step-row:hover {
+    background: $color.hover;
+  }
+
+  .pq-step-row:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .pq-step-row.current {
+    background: var(--vscode-list-inactiveSelectionBackground, rgba(0, 120, 212, 0.2));
+    border-left-color: $color.accent;
+  }
+
+  .pq-step-row.result .pq-step-name {
+    font-weight: 600;
+  }
+
+  .pq-step-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .pq-step-detail {
+    flex: 0 1 96px;
+    min-width: 0;
+    font-size: 11px;
+    color: $color.muted;
+    text-align: right;
+    @include xl-truncate-rules();
+  }
+
+  .pq-step-preview-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: $color.muted;
+    cursor: pointer;
+    opacity: 0.78;
+  }
+
+  .pq-step-item:hover .pq-step-preview-btn,
+  .pq-step-item:focus-within .pq-step-preview-btn,
+  .pq-step-preview-btn.active {
+    opacity: 1;
+  }
+
+  .pq-step-preview-btn:hover {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+    color: var(--vscode-foreground, #ffffff);
+  }
+
+  .pq-step-preview-btn.active {
+    color: var(--vscode-charts-green, #4ec9b0);
+  }
+
+  .pq-step-preview-btn:focus-visible {
+    outline: 2px solid $color.accent;
+    outline-offset: -1px;
+  }
+
+  .pq-inspector-heading {
+    padding: 10px 12px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color.muted;
+    @include xl-truncate-rules();
+  }
+
+  .pq-lineage-link {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 24px;
+    padding: 0 12px;
+    border: 0;
+    background: transparent;
+    color: var(--vscode-textLink-foreground, #3794ff);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  .pq-lineage-link-text {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .pq-lineage-link:hover {
+    background: $color.hover;
+    text-decoration: underline;
+  }
+
+  .pq-lineage-link:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .pq-lineage-warn {
+    margin: 6px 10px;
+    padding: 8px 10px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 15%, transparent);
+    border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
+    color: var(--vscode-foreground, #cccccc);
+    font-size: 11px;
+    /* Explanation/warning message wraps intentionally. */
+    white-space: normal;
+  }
+
+  .pq-conn-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 12px 10px;
+  }
+
+  .pq-conn-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+  }
+
+  .pq-conn-key {
+    flex: 0 0 auto;
+    color: $color.muted;
+    white-space: nowrap;
+  }
+
+  .pq-conn-val {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: right;
+    @include xl-truncate-rules();
+  }
+
+  .pq-load-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 12px 12px;
+  }
+
+  .pq-load-select {
+    width: 100%;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 11px;
+    color: var(--vscode-dropdown-foreground, #cccccc);
+    background: var(--vscode-dropdown-background, #3c3c3c);
+    border: 1px solid var(--vscode-dropdown-border, $color.border);
+    border-radius: 3px;
+    box-sizing: border-box;
+    @include xl-truncate-rules();
+  }
+
+  .pq-load-sheet-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .pq-load-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 24px;
+    font-size: 11px;
+    box-sizing: border-box;
+  }
+
+  .pq-load-cell {
+    flex: 0 0 64px;
+    width: 64px;
+    height: 24px;
+    font-size: 11px;
+    box-sizing: border-box;
+  }
+
+  .pq-load-btn {
+    flex: 0 0 auto;
+    width: 100%;
+    @include xl-truncate-rules();
+  }
+
+  .pq-empty-note {
+    padding: 10px 12px;
+    font-size: 12px;
+    color: $color.muted;
+    /* Empty pane explanation wraps intentionally. */
+    white-space: normal;
+  }
+
+  .pq-modal-foot {
+    display: flex;
+    align-items: center;
+    padding: 8px 16px;
+    border-top: 1px solid $color.border;
+    background: $color.surface-2;
+    font-size: 11px;
+    flex: 0 0 auto;
+  }
+
+  .pq-status-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: $color.muted;
+    @include xl-truncate-rules();
+  }
+
+  .pq-status-text.error {
+    color: var(--vscode-editorError-foreground, #f14c4c);
+  }
+
+  /* ==========================================================================
+     Localization Welcome / Select Language Modal & Multi-Script / RTL Layout (#438)
+     ========================================================================== */
+}

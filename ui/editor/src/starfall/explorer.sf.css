@@ -8,7 +8,7 @@
     min-width: 0;
     overflow: hidden;
     padding: 2px 6px;
-    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid $color.border-subtle;
   }
 
   #explorer-views[hidden] {
@@ -58,7 +58,7 @@
   }
 
   .code-bar select:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -91,10 +91,7 @@
 
   .explorer-sort-label {
     flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   .explorer-sort select {
@@ -103,9 +100,7 @@
     font-size: 12px;
     min-width: 24px;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
     color: var(--vscode-dropdown-foreground, inherit);
     background: var(--vscode-dropdown-background, transparent);
     border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.4));
@@ -121,9 +116,7 @@
     color: inherit;
     font: inherit;
     font-size: 12px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     opacity: 0.7;
     cursor: pointer;
   }
@@ -136,12 +129,11 @@
   /* The showing layout: full strength and underlined, so it reads without the colour. */
   .explorer-view.selected {
     opacity: 1;
-    border-bottom-color: var(--vscode-focusBorder, #0078d4);
+    border-bottom-color: $color.accent;
   }
 
   .explorer-view:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   /* One level of indent per folder, in the folder layout. The flat tree sets no depth. */
@@ -161,7 +153,7 @@
   }
 
   .tree-item:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   /* A procedure's row is laid out when it comes near the screen, not when it is drawn. A module of
@@ -185,8 +177,7 @@
   }
 
   .tree-item:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .tree-item .codicon {
@@ -197,10 +188,7 @@
 
   .tree-item-label {
     flex: 0 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .tree-item .tree-badge {
@@ -239,10 +227,7 @@
 
   .tree-proc-name {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .tree-proc-kind {
@@ -285,7 +270,7 @@
 
   .outline-row:hover .member-vis-plate,
   .tree-item.tree-proc:hover .member-vis-plate {
-    fill: var(--vscode-list-hoverBackground, #2a2d2e);
+    fill: $color.hover;
   }
 
   .tree-item.tree-proc.selected .member-vis-plate {
@@ -340,7 +325,7 @@
     font-size: var(--ui-font-size, 12px);
     color: inherit;
     background: var(--vscode-dropdown-background, #3c3c3c);
-    border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-dropdown-border, $color.border);
     border-radius: 2px;
     text-overflow: ellipsis;
   }
@@ -353,14 +338,14 @@
     font-size: var(--ui-font-size, 12px);
     color: inherit;
     background: var(--vscode-input-background, #3c3c3c);
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-input-border, $color.border);
     border-radius: 2px;
     box-sizing: border-box;
   }
 
   #outline-actions .outline-select:focus-visible,
   #outline-actions .outline-filter:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -386,10 +371,7 @@
 
   .outline-name {
     flex: 0 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .outline-detail {
@@ -398,9 +380,7 @@
     margin-left: 4px;
     font-size: 11px;
     opacity: 0.62;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   /* Explanation text wraps when narrow so the message stays readable. */
@@ -416,7 +396,7 @@
   .tree-item.tree-proc.current {
     background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.35));
     font-weight: 600;
-    box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
+    box-shadow: inset 2px 0 0 $color.accent;
   }
 
   /* A folder in the folder layout: a treeitem that folds and unfolds, at the module rows' indent
@@ -433,12 +413,11 @@
   }
 
   .tree-folder:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   .tree-folder:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .tree-folder .codicon {
@@ -496,19 +475,15 @@
      item refuses to shrink below its content without it, so the name would push the plus out. */
   .tree-project-name {
     flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   .tree-project:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   .tree-project:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .tree-project .codicon {
@@ -587,8 +562,7 @@
   }
 
   .tree-add:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .group-body {

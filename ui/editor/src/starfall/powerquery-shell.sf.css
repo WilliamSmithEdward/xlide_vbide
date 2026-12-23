@@ -44,17 +44,15 @@
   }
 
   .tree-pq-action-btn:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
   .tree-pq-empty {
     padding: 3px 8px 3px calc(24px + var(--tree-depth, 0) * 16px);
     font-size: 11px;
-    color: var(--vscode-descriptionForeground, #858585);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: $color.muted;
+    @include xl-truncate-rules();
   }
 
   .tree-pq-item {
@@ -64,10 +62,7 @@
 
   .tree-pq-item .tree-item-name {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .tree-pq-item.dirty .tree-item-name {
@@ -95,8 +90,8 @@
     gap: 8px;
     height: 30px;
     padding: 0 10px;
-    background: var(--vscode-editorWidget-background, #252526);
-    border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+    background: $color.surface-2;
+    border-bottom: 1px solid $color.border;
     font-size: var(--ui-font-size, 12px);
     flex: 0 0 auto;
     min-width: 0;
@@ -120,9 +115,7 @@
     flex: 0 1 auto;
     min-width: 0;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-codebar-steps {
@@ -133,15 +126,13 @@
     font-size: 11px;
     color: var(--vscode-dropdown-foreground, #cccccc);
     background: var(--vscode-dropdown-background, #3c3c3c);
-    border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-dropdown-border, $color.border);
     border-radius: 3px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-codebar-steps:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -155,9 +146,7 @@
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
     color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #cccccc));
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-codebar-badge:hover {
@@ -165,7 +154,7 @@
   }
 
   .pq-codebar-badge:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -191,16 +180,11 @@
     color: var(--vscode-button-secondaryForeground, #ffffff);
     font-size: 11px;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-codebar-btn-label {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   @container (max-width: 600px) {
@@ -223,7 +207,7 @@
   }
 
   .pq-codebar-btn:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -251,7 +235,7 @@
     height: var(--pq-drawer-height, 240px);
     min-height: 120px;
     max-height: var(--pq-drawer-max-height, 75%);
-    border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
+    border-top: 1px solid $color.border;
     background: var(--vscode-editor-background, #1e1e1e);
     overflow: hidden;
   }
@@ -293,7 +277,7 @@
 
   .pq-prompt-body label {
     font-size: 12px;
-    color: var(--vscode-descriptionForeground, #cccccc);
+    color: $color.muted;
   }
 
   /* Delete & unsaved confirmation alertdialogs */
@@ -366,10 +350,7 @@
   .pq-modal-title-wrap .modal-title {
     margin: 0;
     flex: 0 1 auto;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
+    @include xl-truncate-rules();
   }
 
   .pq-wb-select,
@@ -379,21 +360,19 @@
     font-size: 12px;
     color: var(--vscode-dropdown-foreground, #cccccc);
     background: var(--vscode-dropdown-background, #3c3c3c);
-    border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-dropdown-border, $color.border);
     border-radius: 3px;
     flex: 0 1 170px;
     min-width: 105px;
     max-width: 210px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-wb-select:focus-visible,
   .pq-template-select:focus-visible,
   .pq-load-select:focus-visible,
   .pq-preview-select:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -418,7 +397,7 @@
     flex-wrap: nowrap;
     gap: 2px;
     padding-left: 8px;
-    border-left: 1px solid var(--vscode-panel-border, #3c3c3c);
+    border-left: 1px solid $color.border;
     flex: 0 0 auto;
   }
 
@@ -480,8 +459,8 @@
     bottom: 3px;
     width: 7px;
     height: 7px;
-    border-right: 2px solid var(--vscode-descriptionForeground, #888888);
-    border-bottom: 2px solid var(--vscode-descriptionForeground, #888888);
+    border-right: 2px solid $color.muted;
+    border-bottom: 2px solid $color.muted;
     opacity: 0.55;
     pointer-events: none;
   }
@@ -494,7 +473,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    border-right: 1px solid var(--vscode-panel-border, #3c3c3c);
+    border-right: 1px solid $color.border;
     background: var(--vscode-sideBar-background, #252526);
   }
 
@@ -507,7 +486,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--vscode-descriptionForeground, #aaaaaa);
+    color: $color.muted;
     min-width: 0;
   }
 
@@ -541,7 +520,7 @@
   }
 
   .pq-icon-btn:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -583,13 +562,12 @@
 
   .pq-tree-group:hover,
   .pq-tree-row:hover {
-    background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
+    background: $color.hover;
   }
 
   .pq-tree-group:focus-visible,
   .pq-tree-row:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .pq-tree-row.active {
@@ -611,10 +589,7 @@
 
   .pq-tree-name {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-tree-badge {
@@ -652,7 +627,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px;
-    border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
+    border-top: 1px solid $color.border;
   }
 
   .pq-mini-btn {
@@ -666,9 +641,7 @@
     color: var(--vscode-button-secondaryForeground, #ffffff);
     font-size: 11px;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-mini-btn:hover {
@@ -676,7 +649,7 @@
   }
 
   .pq-mini-btn:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -709,8 +682,8 @@
     align-items: center;
     gap: 8px 10px;
     padding: 8px 14px;
-    border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
-    background: var(--vscode-editorWidget-background, #252526);
+    border-bottom: 1px solid $color.border;
+    background: $color.surface-2;
     flex: 0 0 auto;
   }
 
@@ -724,7 +697,7 @@
   .pq-meta-field label {
     font-size: 11px;
     font-weight: 600;
-    color: var(--vscode-descriptionForeground, #aaaaaa);
+    color: $color.muted;
     white-space: nowrap;
   }
 
@@ -760,8 +733,8 @@
     flex-wrap: wrap;
     gap: 6px 8px;
     padding: 6px 14px;
-    border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
-    background: var(--vscode-editorWidget-background, #252526);
+    border-bottom: 1px solid $color.border;
+    background: $color.surface-2;
     flex: 0 0 auto;
     min-width: 0;
   }
@@ -783,9 +756,7 @@
     font-size: 11px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
     color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #cccccc));
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .pq-pill.accent {
@@ -798,25 +769,25 @@
   }
 
   .pq-delta-pill {
-    background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 12%, var(--vscode-editorWidget-background, #252526));
+    background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 12%, $color.surface-2);
     color: var(--vscode-foreground, #cccccc);
     border: 1px solid color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 55%, transparent);
   }
 
   .pq-stale-pill {
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, var(--vscode-editorWidget-background, #252526));
+    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, $color.surface-2);
     color: var(--vscode-foreground, #cccccc);
     border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
     cursor: pointer;
   }
 
   .pq-stale-pill:hover {
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 24%, var(--vscode-editorWidget-background, #252526));
+    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 24%, $color.surface-2);
   }
 
   .pq-stale-pill:focus-visible,
   .pq-step-target-btn:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -862,7 +833,7 @@
     justify-content: center;
     height: 100%;
     padding: 24px;
-    color: var(--vscode-descriptionForeground, #a0a0a0);
+    color: $color.muted;
     text-align: center;
     /* Empty pane explanation wraps intentionally. */
     white-space: normal;
@@ -873,8 +844,8 @@
     flex: 0 0 8px;
     height: 8px;
     cursor: row-resize;
-    background: var(--vscode-editorWidget-background, #252526);
-    border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
+    background: $color.surface-2;
+    border-top: 1px solid $color.border;
     user-select: none;
   }
 
@@ -887,18 +858,17 @@
     height: 2px;
     border-radius: 1px;
     transform: translate(-50%, -50%);
-    background: var(--vscode-descriptionForeground, #a0a0a0);
+    background: $color.muted;
     opacity: 0.65;
   }
 
   .pq-preview-splitter:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .pq-preview-splitter:hover::after,
   .pq-preview-splitter:focus-visible::after {
-    background: var(--vscode-focusBorder, #0078d4);
+    background: $color.accent;
     opacity: 1;
   }
 

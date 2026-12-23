@@ -1,0 +1,479 @@
+// XLIDE Problems, Search Results & References Panels (#513)
+
+@layer sf.utilities {
+  #problems-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px 4px;
+    background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
+  }
+
+  #problems-filters[hidden] {
+    display: none;
+  }
+
+  .problems-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 8px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0.45;
+  }
+
+  .problems-filter:hover {
+    opacity: 0.75;
+  }
+
+  .problems-filter[aria-pressed="true"] {
+    opacity: 1;
+    background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.22));
+    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+  }
+
+  .problems-filter:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  /* THE SCOPE CONTROL, worn by both list panes: which file's and which module's rows the pane is
+     showing. Quiet while it is showing everything - it is not a control anyone should have to
+     notice - and outlined the moment it is narrowing, because an unnoticed filter turns a hidden
+     row into a row the developer believes does not exist. */
+  .scope-select-pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .scope-select {
+    /* FIXED, NOT INTRINSIC. A select sizes itself to its widest option, and one of these options
+       names the active module - so clicking through tabs resized the control and shoved the
+       toolbar around beside it (the owner, 2026-08-20). The width is the control's own; the
+       title carries any name too long for it. */
+    width: 186px;
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 1 auto;
+    text-overflow: ellipsis;
+    padding: 1px 4px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    opacity: 0.8;
+  }
+
+  .scope-select:hover {
+    opacity: 1;
+  }
+
+  .scope-select.scope-narrowed {
+    opacity: 1;
+    background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.22));
+    border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
+  }
+
+  .scope-select:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  /* THE POPUP'S OWN COLOURS. A select's list is drawn by the browser, which means it takes none
+     of this page's theme unless every row says so - and a row nobody styled is drawn in the
+     browser's own greys. The FILE headings were the ones that failed: an unstyled optgroup label
+     is dimmed and italicised over a lighter band, which on this dark surface came out grey on
+     grey (the owner's screenshot, 2026-08-20). Both rows are stated here, at full foreground
+     contrast, with the heading carrying its weight rather than a colour difference. */
+  .scope-select option {
+    background: var(--vscode-menu-background, #252526);
+    color: var(--vscode-menu-foreground, #f0f0f0);
+  }
+
+  /* The file select is the narrower of the two: a file name is shorter than "Current Module:"
+     and everything after it. It hides itself when a session holds one file. */
+  .scope-select-file {
+    width: 152px;
+  }
+
+  .scope-select[hidden] {
+    display: none;
+  }
+
+  /* The Problems row ends with its scope; the severity toggles keep the left, where they have
+     always been. */
+  #problems-scope {
+    margin-left: auto;
+  }
+
+  .panel-empty-act {
+    padding: 1px 8px;
+    border: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .panel-empty-act:hover {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  }
+
+  .problems-filter .codicon-error {
+    color: var(--vscode-problemsErrorIcon-foreground, #f14c4c);
+  }
+
+  .problems-filter .codicon-warning {
+    color: var(--vscode-problemsWarningIcon-foreground, #cca700);
+  }
+
+  .problems-filter .codicon-info {
+    color: var(--vscode-problemsInfoIcon-foreground, #3794ff);
+  }
+
+  #problems-filters[hidden] {
+    display: none;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 3px 10px;
+    cursor: pointer;
+  }
+
+  .row:hover {
+    background: $color.hover;
+  }
+
+  .row .mark {
+    flex: 0 0 auto;
+    width: 1em;
+    text-align: center;
+    font-weight: 700;
+  }
+
+  .row.error .mark {
+    color: var(--vscode-editorError-foreground, #f14c4c);
+  }
+
+  .row.warning .mark {
+    color: var(--vscode-editorWarning-foreground, #cca700);
+  }
+
+  .row.info .mark,
+  .row.hint .mark {
+    color: var(--vscode-editorInfo-foreground, #3794ff);
+  }
+
+  .row .where {
+    opacity: 0.6;
+    font-size: 12px;
+  }
+
+  /* ONE LINE, AND AN ELLIPSIS (#193). A finding's message wrapped to three lines in a narrow dock
+     and each row was a different height, so the list could not be scanned. The whole message is
+     one hover away (overflowtips.ts), and one click away in the editor it points at. The body
+     must be allowed to shrink or the text never meets its own edge. */
+  .row .body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Not a bookmark's row: that one shows a line of code and keeps its spaces (white-space: pre). */
+  .row:not(.bookmark-row) .message,
+  .row .where {
+    @include xl-truncate-rules();
+  }
+
+  /* The same rule for the small things that wrapped when a pane ran out of room: a filter chip's
+     count broke under its icon, a button's label broke in two, and the status bar grew a second
+     line when a procedure's name was long. Explanations are left to wrap on purpose - an empty
+     pane's sentence about itself, a refusal, a log - because cutting one short defeats it. */
+  .tests-filter,
+  .search-widget-run,
+  .panel-empty-act,
+  .problems-filter,
+  .modal-button,
+  #tags-actions button,
+  #bookmarks-actions button,
+  #tests-actions button,
+  #watch-actions button,
+  #changes-actions button,
+  #scm-actions button {
+    white-space: nowrap;
+  }
+
+  .panel-empty-act,
+  .problems-filter,
+  #tags-actions button,
+  #bookmarks-actions button,
+  #tests-actions button,
+  #watch-actions button,
+  #changes-actions button,
+  #scm-actions button {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Duplicate #status-position / #status-module / #status-procedure / #status-notice rules
+     removed after migrating #status to src/starfall/chrome.sf.css (#513 Milestone 3). */
+
+  .group-body {
+    position: relative;
+  }
+
+  .search-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    opacity: 0.75;
+  }
+
+  .search-note > span {
+    min-width: 0;
+    max-width: 100%;
+    @include xl-truncate-rules();
+  }
+
+  .search-group {
+    padding: 6px 10px 2px;
+    font-weight: 600;
+    opacity: 0.85;
+  }
+
+  .search-row {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    padding: 2px 10px 2px 20px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .search-row[hidden] {
+    display: none;
+  }
+
+  .search-row:hover {
+    background: $color.hover;
+  }
+
+  .search-line {
+    flex: 0 0 auto;
+    min-width: 34px;
+    opacity: 0.55;
+    text-align: right;
+    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+  }
+
+  .search-preview {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+  }
+
+  /* Inline match highlight and live replace diff preview inside Find All rows. */
+  .search-hit {
+    padding: 0 2px;
+    border-radius: 2px;
+    background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+    color: inherit;
+    font-weight: 600;
+  }
+
+  .search-hit-del {
+    background: var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.25));
+    text-decoration: line-through;
+    opacity: 0.85;
+  }
+
+  .search-hit-ins {
+    margin-left: 2px;
+    padding: 0 2px;
+    border-radius: 2px;
+    background: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.28));
+    color: inherit;
+    font-weight: 600;
+  }
+
+  /* Bounded sub-module search context bar (Selection and Procedure scopes). */
+  .search-scope-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.45));
+    background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.16));
+    font-size: 11px;
+  }
+
+  .search-scope-bar[hidden] {
+    display: none;
+  }
+
+  .search-scope-icon {
+    flex: 0 0 auto;
+    font-size: 13px;
+    opacity: 0.85;
+  }
+
+  .search-scope-label {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+    opacity: 0.95;
+  }
+
+  .search-scope-widen {
+    flex: 0 0 auto;
+    padding: 1px 6px;
+    border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
+    color: inherit;
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .search-scope-widen:hover {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.28));
+  }
+
+  /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that
+     are nearly the same shape read as a mistake rather than a family. */
+  #references-backdrop {
+    z-index: 90;
+  }
+
+  #references-card {
+    position: relative;
+    width: 720px;
+    min-width: 360px;
+    min-height: 220px;
+    display: flex;
+    flex-direction: column;
+    max-height: 70vh;
+  }
+
+  #references-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 10px 8px;
+    padding-inline: 14px 12px;
+    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+  }
+
+  #references-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    @include xl-truncate-rules();
+  }
+
+  /* The list scrolls; the header and the card's edges do not. */
+  #references-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 0 8px;
+  }
+
+  .references-module {
+    padding: calc(6px * var(--references-scale, 1)) 14px calc(4px * var(--references-scale, 1));
+    font-size: calc(11px * var(--references-scale, 1));
+    font-weight: 600;
+    opacity: 0.75;
+    @include xl-truncate-rules();
+  }
+
+  .references-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    padding: calc(3px * var(--references-scale, 1)) 14px calc(3px * var(--references-scale, 1)) 26px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: calc(12px * var(--references-scale, 1));
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .references-row:hover,
+  .references-row:focus-visible {
+    background: $color.hover;
+  }
+
+  /* The keyboard's row carries a ring: the hover fill alone is 1.1:1 on the card in light, and it
+     is the same fill the pointer's row has, so the two could not be told apart. */
+  .references-row:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .references-line {
+    flex: 0 0 auto;
+    min-width: 34px;
+    text-align: right;
+    opacity: 0.6;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The line as it is written, in the editor's own face: a result that does not look like code is
+     harder to recognise than the code it came from. */
+  .references-preview {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+    font-size: calc(12px * var(--references-scale, 1));
+  }
+
+  .references-empty {
+    margin: 0;
+    padding: 10px 14px 12px;
+    opacity: 0.8;
+  }
+
+  /* ---------------------------------------------------------------------------------------------
+     Import and export.
+
+     A wider card than the settings one, because it carries a list and a comparison side by side, and
+     a diff squeezed into 460px is a diff nobody reads. It still borrows the same backdrop, the same
+     card edges and the same head, so it reads as part of the product rather than as a window that
+     wandered in.
+     --------------------------------------------------------------------------------------------- */
+}

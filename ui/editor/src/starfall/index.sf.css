@@ -15,7 +15,9 @@
 @import "./explorer.sf.css";
 @import "./chrome-menus.sf.css";
 @import "./dialogs-settings.sf.css";
-@import "./panels-workbench.sf.css";
+@import "./panels-tags-bookmarks.sf.css";
+@import "./panels-tests.sf.css";
+@import "./panels-problems-search.sf.css";
 @import "./dialogs-sync.sf.css";
 @import "./designer.sf.css";
 @import "./scm-changes.sf.css";
@@ -24,5 +26,6 @@
 @import "./theme-overrides.sf.css";
 @import "./powerquery-shell.sf.css";
 @import "./powerquery-preview.sf.css";
+@import "./powerquery-inspector.sf.css";
 @import "./dialogs-i18n.sf.css";
 @import "./dialogs-themes.sf.css";

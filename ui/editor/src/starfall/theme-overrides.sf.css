@@ -113,7 +113,7 @@
   }
 
   .status-clickable:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
     border-radius: 2px;
   }
@@ -126,13 +126,13 @@
     font-size: var(--ui-font-size, 12px);
     color: inherit;
     background: var(--vscode-input-background, #3c3c3c);
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-input-border, $color.border);
     border-radius: 2px;
     box-sizing: border-box;
   }
 
   .problems-text-filter:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -148,14 +148,14 @@
     font-size: var(--ui-font-size, 12px);
     color: inherit;
     background: var(--vscode-input-background, #3c3c3c);
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-input-border, $color.border);
     border-radius: 3px;
     box-sizing: border-box;
   }
 
   .settings-filter-input:focus-visible,
   .modal-text-input:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -177,13 +177,13 @@
     font-size: var(--ui-font-size, 12px);
     color: inherit;
     background: var(--vscode-input-background, #3c3c3c);
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-input-border, $color.border);
     border-radius: 2px;
     box-sizing: border-box;
   }
 
   #properties-filter:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -195,9 +195,7 @@
     color: var(--vscode-textLink-foreground, #3794ff);
     font-size: 11px;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .scm-section-act:hover {
@@ -212,10 +210,7 @@
 
   .tests-module-name {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .tests-module-run {
@@ -234,7 +229,7 @@
     padding: 2px 4px;
     border: 0;
     background: transparent;
-    color: var(--vscode-descriptionForeground, #858585);
+    color: $color.muted;
     cursor: pointer;
     opacity: 0;
   }
@@ -290,13 +285,12 @@
   .search-widget-run:focus-visible,
   .search-widget-expand:focus-visible,
   .search-collapse-all:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .search-row:focus-visible,
   .search-group:focus-visible {
-    background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
+    background: $color.hover;
   }
 
   #explorer-filter {
@@ -306,13 +300,13 @@
     font-size: var(--ui-font-size, 12px);
     color: inherit;
     background: var(--vscode-input-background, #3c3c3c);
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-input-border, $color.border);
     border-radius: 2px;
     box-sizing: border-box;
   }
 
   #explorer-filter:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -349,7 +343,7 @@
   }
 
   .quickopen-row:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.14));
+    background: $color.hover;
   }
 
   .quickopen-row.selected {
@@ -363,33 +357,25 @@
 
   .quickopen-name {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .quickopen-meta {
     flex: 0 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     font-size: 11px;
     opacity: 0.75;
   }
 
   .quickopen-empty {
     padding: 12px 8px;
-    color: var(--vscode-descriptionForeground, #858585);
+    color: $color.muted;
   }
 
   #quickopen-hint {
     font-size: 11px;
-    color: var(--vscode-descriptionForeground, #858585);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: $color.muted;
+    @include xl-truncate-rules();
   }
 
   .search-group {
@@ -406,10 +392,7 @@
 
   .search-group-name {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .search-group-count {
@@ -528,9 +511,7 @@
     color: var(--vscode-button-secondaryForeground, #ffffff);
     font-size: 11px;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .references-copy-btn:hover:not(:disabled) {
@@ -543,8 +524,7 @@
   }
 
   .references-copy-btn:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .analysis-rules-toolbar {
@@ -569,15 +549,13 @@
     max-width: 100%;
     height: 26px;
     padding: 0 8px;
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    border: 1px solid var(--vscode-input-border, $color.border);
     border-radius: 3px;
     background: var(--vscode-button-secondaryBackground, #3a3d41);
     color: var(--vscode-button-secondaryForeground, #ffffff);
     font-size: 11px;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .analysis-rules-btn[aria-pressed="true"] {
@@ -591,7 +569,7 @@
   }
 
   .locals-row:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -604,7 +582,7 @@
 
   .help-keys-empty {
     grid-column: 1 / -1;
-    color: var(--vscode-descriptionForeground, #858585);
+    color: $color.muted;
     padding: 6px 0;
   }
 
@@ -653,15 +631,13 @@
     padding: 0 6px;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    color: var(--vscode-descriptionForeground, #858585);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: $color.muted;
+    @include xl-truncate-rules();
   }
 
   .explorer-empty {
     padding: 10px 12px;
-    color: var(--vscode-descriptionForeground, #858585);
+    color: $color.muted;
     font-size: var(--ui-font-size, 12px);
   }
 

@@ -25,10 +25,7 @@
 
   #sync-title {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   /* The two directions, as one control. Which one is chosen changes what every other row in the
@@ -59,7 +56,7 @@
   }
 
   .sync-direction.active {
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
     background: var(--vscode-list-activeSelectionBackground, rgba(0, 127, 212, 0.18));
   }
 
@@ -129,9 +126,7 @@
     background: var(--vscode-button-secondaryBackground, #3a3d41);
     color: var(--vscode-button-secondaryForeground, #cccccc);
     font: inherit;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     cursor: pointer;
   }
 
@@ -182,10 +177,7 @@
 
   .sync-counts {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     opacity: 0.7;
   }
 
@@ -216,7 +208,7 @@
   }
 
   .sync-item:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   .sync-item.selected {
@@ -237,18 +229,13 @@
   }
 
   .sync-item-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   /* 0.75: it also sits on a PICKED row, whose blue is lighter than the card, and 0.65 read 4.3:1
      there. */
   .sync-item-detail {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     font-size: 11px;
     opacity: 0.75;
   }
@@ -317,10 +304,7 @@
 
   .sync-diff-title {
     flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
     opacity: 0.8;
   }
 
@@ -432,7 +416,7 @@
      neither of them. */
   .sync-diff-row[data-kind="gap"] {
     grid-template-columns: 1fr;
-    background: var(--vscode-editorWidget-background, #252526);
+    background: $color.surface-2;
     border-top: 1px solid var(--vscode-editorWidget-border, #454545);
     border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
   }

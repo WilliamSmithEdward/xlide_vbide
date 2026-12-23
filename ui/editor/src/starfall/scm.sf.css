@@ -36,7 +36,7 @@
     position: relative;
     flex: 0 0 6px;
     cursor: ew-resize;
-    background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    background: $color.border-subtle;
   }
 
   #scm-splitter::before {
@@ -48,7 +48,7 @@
 
   #scm-splitter:hover,
   #scm-splitter:focus-visible {
-    background: var(--vscode-focusBorder, #0078d4);
+    background: $color.accent;
     outline: none;
   }
 
@@ -106,8 +106,7 @@
   }
 
   #scm-message:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   #scm-message[hidden] {
@@ -130,17 +129,14 @@
     gap: 8px;
     padding: 4px 10px;
     background: var(--vscode-editor-background, #1e1e1e);
-    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid $color.border-subtle;
     font-family: var(--vscode-font-family, system-ui, sans-serif);
   }
 
   .scm-diff-title {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--vscode-descriptionForeground, #a6a6a6);
+    @include xl-truncate-rules();
+    color: $color.muted;
   }
 
   /* The two ways out of a past version, dressed as the strip's own buttons. */
@@ -202,21 +198,20 @@
   }
 
   .scm-entry:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   /* A change's row is reached by Tab and opened by Enter; it says where the keyboard is. */
   .scm-entry:focus-visible,
   .scm-commit-head:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
      to everybody. */
   .scm-entry-showing {
     background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
-    border-left-color: var(--vscode-focusBorder, #0078d4);
+    border-left-color: $color.accent;
   }
 
   /* A row nothing happens on when clicked: the Folder section's, which Import and Export act on
@@ -236,10 +231,7 @@
 
   .scm-module {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   /* NOT DIMMED AS WELL AS COLOURED. Every status the pane shows wears one of git's colours below,
@@ -296,7 +288,7 @@
   }
 
   .scm-commit-head:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   /* A commit's row: the head button, and beside it Undo on the one commit that is the branch
@@ -313,7 +305,7 @@
   }
 
   .scm-commit-open > .scm-commit-top > .scm-commit-head {
-    border-left-color: var(--vscode-focusBorder, #0078d4);
+    border-left-color: $color.accent;
   }
 
   .scm-undo {
@@ -351,9 +343,7 @@
 
   .scm-subject {
     flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   .scm-when,
@@ -487,8 +477,7 @@
   }
 
   #scm-branch-name:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   #scm-branch-error {

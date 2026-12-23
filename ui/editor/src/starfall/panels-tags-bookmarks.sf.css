@@ -1,0 +1,363 @@
+// XLIDE Immediate/Locals Extras, Tags & Bookmarks Panels (#513)
+
+@layer sf.utilities {
+  #immediate-popout.active {
+    color: $color.accent;
+    opacity: 1;
+  }
+
+  .panel-tabs {
+    user-select: none;
+  }
+
+  #immediate-prompt {
+    opacity: 0.6;
+    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+  }
+
+  /* A one-line code editor (#97): the box is fixed at one line, the editor fills it. */
+  #immediate-input {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    overflow: hidden;
+  }
+
+  #locals-context {
+    padding: 3px 10px;
+    font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+    font-size: 12px;
+    opacity: 0.7;
+    border-bottom: 1px solid $color.border-subtle;
+    @include xl-truncate-rules();
+  }
+
+  #locals-context[hidden] {
+    display: none;
+  }
+
+  #tags-search {
+    flex: 0 1 180px;
+    min-width: 90px;
+    max-width: 240px;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+    border-radius: 3px;
+    background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+    color: var(--vscode-input-foreground, inherit);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  #tags-search:focus {
+    outline: 1px solid $color.accent;
+    outline-offset: -1px;
+  }
+
+  #tags-help-backdrop {
+    z-index: 90;
+  }
+
+  #tags-help-card {
+    width: 540px;
+  }
+
+  #tags-help-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+  }
+
+  .tags-help-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .tags-help-body {
+    padding: 14px 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  /* Explanatory prose in the Tags reference modal wraps naturally. */
+  .tags-help-intro {
+    margin: 0;
+    opacity: 0.9;
+    white-space: normal;
+  }
+
+  .tags-help-section h3 {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.78;
+  }
+
+  .tags-help-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tags-help-examples {
+    margin: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 12px;
+    align-items: baseline;
+  }
+
+  .tags-help-examples dt {
+    margin: 0;
+  }
+
+  .tags-help-examples code {
+    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    font-size: 11.5px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.18));
+    white-space: nowrap;
+  }
+
+  /* Description text beside each example wraps naturally. */
+  .tags-help-examples dd {
+    margin: 0;
+    opacity: 0.85;
+    white-space: normal;
+  }
+
+  @media (max-width: 520px) {
+    .tags-help-examples {
+      grid-template-columns: 1fr;
+      gap: 2px 0;
+    }
+
+    .tags-help-examples dd {
+      margin-bottom: 6px;
+    }
+
+    .tags-help-examples code {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /* Bullet explanations wrap naturally. */
+  .tags-help-notes {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    opacity: 0.88;
+    white-space: normal;
+  }
+
+  .tag-group-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px 3px calc(10px + var(--tag-depth, 0) * 16px);
+    cursor: pointer;
+    user-select: none;
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 0;
+  }
+
+  .tag-group-row:hover {
+    background: $color.hover;
+  }
+
+  .tag-group-row:focus-visible {
+    outline: 1px solid $color.accent;
+    outline-offset: -1px;
+  }
+
+  .tag-twisty {
+    font-size: 12px;
+    flex: 0 0 auto;
+    opacity: 0.7;
+  }
+
+  .tag-group-icon {
+    font-size: 13px;
+    flex: 0 0 auto;
+    opacity: 0.8;
+  }
+
+  .tag-group-name {
+    @include xl-truncate-rules();
+  }
+
+  .tag-group-count {
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.65;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  /* Specificity higher than `.row` (defined later) so nested item rows stay indented under their
+     parent tag, category, or subcategory header. */
+  .row.tag-row {
+    padding-left: calc(10px + var(--tag-depth, 0) * 16px);
+    align-items: center;
+  }
+
+  .tag-row .body {
+    min-width: 0;
+  }
+
+  .tag-row .tag-blank {
+    font-style: italic;
+    opacity: 0.6;
+  }
+
+  .tag-mark {
+    flex: 0 0 auto;
+    font-size: 13px;
+    align-self: center;
+  }
+
+  .tag-pill {
+    flex: 0 1 auto;
+    max-width: 200px;
+    padding: 0 6px;
+    border-radius: 3px;
+    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 17px;
+    @include xl-truncate-rules();
+  }
+
+  .tag-pill.tag-tone-todo,
+  .tag-pill.tag-tone-tag {
+    color: #f0a030;
+    background: rgba(240, 160, 48, 0.16);
+  }
+
+  .tag-pill.tag-tone-bug {
+    color: #f46b6b;
+    background: rgba(244, 107, 107, 0.16);
+  }
+
+  .tag-pill.tag-tone-fixme {
+    color: #e8834a;
+    background: rgba(232, 131, 74, 0.16);
+  }
+
+  .tag-pill.tag-tone-hack {
+    color: #c586c0;
+    background: rgba(197, 134, 192, 0.16);
+  }
+
+  .tag-pill.tag-tone-note {
+    color: #4fc1ff;
+    background: rgba(79, 193, 255, 0.16);
+  }
+
+  .tag-mark.tag-tone-todo,
+  .tag-mark.tag-tone-tag { color: #f0a030; }
+  .tag-mark.tag-tone-bug { color: #f46b6b; }
+  .tag-mark.tag-tone-fixme { color: #e8834a; }
+  .tag-mark.tag-tone-hack { color: #c586c0; }
+  .tag-mark.tag-tone-note { color: #4fc1ff; }
+
+  :root[data-theme="light"] .tag-pill.tag-tone-todo,
+  :root[data-theme="light"] .tag-pill.tag-tone-tag {
+    color: #a14700;
+    background: rgba(161, 71, 0, 0.12);
+  }
+
+  :root[data-theme="light"] .tag-pill.tag-tone-bug {
+    color: #c62828;
+    background: rgba(198, 40, 40, 0.12);
+  }
+
+  :root[data-theme="light"] .tag-pill.tag-tone-fixme {
+    color: #b83b00;
+    background: rgba(184, 59, 0, 0.12);
+  }
+
+  :root[data-theme="light"] .tag-pill.tag-tone-hack {
+    color: #7e22ce;
+    background: rgba(126, 34, 206, 0.12);
+  }
+
+  :root[data-theme="light"] .tag-pill.tag-tone-note {
+    color: #005fb8;
+    background: rgba(0, 95, 184, 0.12);
+  }
+
+  :root[data-theme="light"] .tag-mark.tag-tone-todo,
+  :root[data-theme="light"] .tag-mark.tag-tone-tag { color: #a14700; }
+  :root[data-theme="light"] .tag-mark.tag-tone-bug { color: #c62828; }
+  :root[data-theme="light"] .tag-mark.tag-tone-fixme { color: #b83b00; }
+  :root[data-theme="light"] .tag-mark.tag-tone-hack { color: #7e22ce; }
+  :root[data-theme="light"] .tag-mark.tag-tone-note { color: #005fb8; }
+
+  :root[data-palette] .tag-pill.tag-tone-todo,
+  :root[data-palette] .tag-pill.tag-tone-tag,
+  :root[data-palette] .tag-pill.tag-tone-fixme {
+    color: var(--vscode-editorWarning-foreground, #cca700);
+    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, transparent);
+  }
+
+  :root[data-palette] .tag-pill.tag-tone-bug {
+    color: var(--vscode-editorError-foreground, #f14c4c);
+    background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 14%, transparent);
+  }
+
+  :root[data-palette] .tag-pill.tag-tone-hack {
+    color: var(--vscode-charts-purple, #b180d7);
+    background: color-mix(in srgb, var(--vscode-charts-purple, #b180d7) 14%, transparent);
+  }
+
+  :root[data-palette] .tag-pill.tag-tone-note {
+    color: var(--vscode-editorInfo-foreground, #3794ff);
+    background: color-mix(in srgb, var(--vscode-editorInfo-foreground, #3794ff) 14%, transparent);
+  }
+
+  :root[data-palette] .tag-mark.tag-tone-todo,
+  :root[data-palette] .tag-mark.tag-tone-tag,
+  :root[data-palette] .tag-mark.tag-tone-fixme { color: var(--vscode-editorWarning-foreground, #cca700); }
+  :root[data-palette] .tag-mark.tag-tone-bug { color: var(--vscode-editorError-foreground, #f14c4c); }
+  :root[data-palette] .tag-mark.tag-tone-hack { color: var(--vscode-charts-purple, #b180d7); }
+  :root[data-palette] .tag-mark.tag-tone-note { color: var(--vscode-editorInfo-foreground, #3794ff); }
+
+  .bookmark-row .mark {
+    color: var(--vscode-charts-blue, #3794ff);
+    font-weight: 400;
+    align-self: center;
+  }
+
+  .bookmark-row .message {
+    font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bookmark-row .body {
+    min-width: 0;
+  }
+
+  .bookmark-row .bookmark-blank {
+    font-family: inherit;
+    font-style: italic;
+    opacity: 0.6;
+  }
+}

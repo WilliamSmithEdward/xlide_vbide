@@ -26,9 +26,7 @@
     margin: 0;
     font-size: 15px;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   #agent-gate {
@@ -42,7 +40,7 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: var(--vscode-focusBorder, #0078d4);
+    accent-color: $color.accent;
     cursor: pointer;
   }
 
@@ -50,9 +48,7 @@
     min-width: 0;
     max-width: 100%;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     cursor: pointer;
   }
 
@@ -105,9 +101,7 @@
     min-width: 0;
     max-width: 100%;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .agent-action {
@@ -123,9 +117,7 @@
     background: var(--vscode-button-background, #0e639c);
     color: var(--vscode-button-foreground, #ffffff);
     font: inherit;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     cursor: pointer;
   }
 
@@ -139,7 +131,7 @@
   }
 
   .agent-action:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -168,7 +160,7 @@
   }
 
   #agent-text:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -259,8 +251,7 @@
   #language-welcome-close:focus-visible,
   .modal-close:focus-visible {
     opacity: 1;
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   /* And every dialog's title at one size. Settings, Analysis Rules and Import and export read
@@ -317,7 +308,7 @@
 
   .settings-row input[type="number"]:focus-visible,
   .settings-row select:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -335,7 +326,7 @@
   .snippets-about {
     padding: 8px 16px 4px;
     font-size: 12px;
-    color: var(--vscode-descriptionForeground, #9d9d9d);
+    color: $color.muted;
   }
 
   .snippets-body {
@@ -366,7 +357,7 @@
   .snippets-empty {
     padding: 8px;
     font-size: 12px;
-    color: var(--vscode-descriptionForeground, #9d9d9d);
+    color: $color.muted;
   }
 
   .snippets-row {
@@ -385,17 +376,17 @@
   }
 
   .snippets-row:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.14));
+    background: $color.hover;
   }
 
   /* The row being edited: a bar at its start as well as a fill, so it is not colour alone. */
   .snippets-row[aria-selected="true"] {
     background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.24));
-    box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
+    box-shadow: inset 2px 0 0 $color.accent;
   }
 
   .snippets-row:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
     outline-offset: -1px;
   }
 
@@ -403,19 +394,15 @@
     flex: 0 1 auto;
     min-width: 0;
     font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .snippets-row-description {
     flex: 1 1 0;
     min-width: 0;
     font-size: 12px;
-    color: var(--vscode-descriptionForeground, #9d9d9d);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: $color.muted;
+    @include xl-truncate-rules();
   }
 
   .snippets-form {
@@ -431,10 +418,8 @@
     max-width: 100%;
     margin-top: 4px;
     font-size: 12px;
-    color: var(--vscode-descriptionForeground, #9d9d9d);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: $color.muted;
+    @include xl-truncate-rules();
   }
 
   .snippets-form input,
@@ -465,7 +450,7 @@
   .snippets-form input:focus,
   .snippets-form textarea:focus {
     outline: none;
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
   }
 
   .snippets-form input[aria-invalid="true"] {
@@ -487,7 +472,7 @@
   .analysis-rules-scope {
     padding: 8px 16px 4px;
     font-size: 12px;
-    color: var(--vscode-descriptionForeground, #9d9d9d);
+    color: $color.muted;
   }
 
   #analysis-rules-search {
@@ -514,7 +499,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--vscode-descriptionForeground, #9d9d9d);
+    color: $color.muted;
   }
 
   .analysis-rule-row {
@@ -542,7 +527,7 @@
   .analysis-rule-hint {
     font-size: 11px;
     white-space: nowrap;
-    color: var(--vscode-descriptionForeground, #9d9d9d);
+    color: $color.muted;
     cursor: pointer;
   }
 
@@ -553,7 +538,7 @@
   }
 
   .analysis-rule-focused {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
     outline-offset: 2px;
   }
 

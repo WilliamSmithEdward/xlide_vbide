@@ -31,17 +31,14 @@
 
   #language-welcome-title {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .language-welcome-banner {
     padding: 10px 12px;
     border-radius: 5px;
     background: color-mix(in srgb, var(--vscode-textBlockQuote-background, rgba(0, 120, 212, 0.14)) 85%, transparent);
-    border: 1px solid color-mix(in srgb, var(--vscode-focusBorder, #0078d4) 45%, transparent);
+    border: 1px solid color-mix(in srgb, $color.accent 45%, transparent);
     font-size: 12px;
     line-height: 1.5;
     /* Announcement prose wraps intentionally so contributors can read the full message. */
@@ -59,9 +56,7 @@
   #language-welcome-label {
     font-size: 12px;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   #language-welcome-select {
@@ -78,9 +73,7 @@
     box-sizing: border-box;
     direction: ltr;
     text-align: left;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   #setting-language {
@@ -88,9 +81,7 @@
     min-width: 0;
     direction: ltr;
     text-align: left;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   #language-welcome-select option,
@@ -122,10 +113,7 @@
 
   #language-welcome-dismiss-label {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .language-welcome-buttons {
@@ -133,10 +121,7 @@
   }
 
   .language-welcome-buttons .modal-button {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .language-welcome-disclaimer {
@@ -145,7 +130,7 @@
     border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
     font-size: 11.5px;
     line-height: 1.5;
-    color: var(--vscode-descriptionForeground, #a0a0a0);
+    color: $color.muted;
     /* Legal/AI-translation disclaimer prose wraps intentionally across lines. */
     white-space: normal;
     overflow-wrap: anywhere;
@@ -168,7 +153,7 @@
   }
 
   .language-welcome-link:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 2px;
     border-radius: 2px;
   }
@@ -284,13 +269,13 @@
   }
 
   .toolbar-custom-tray.tray-drop-active {
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
     background: rgba(0, 120, 212, 0.1);
   }
 
   .toolbar-custom-tray.tray-drop-over {
     border-style: solid;
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
     background: rgba(0, 120, 212, 0.2);
   }
 
@@ -330,7 +315,7 @@
     bottom: 3px;
     width: 2px;
     border-radius: 1px;
-    background: var(--vscode-focusBorder, #0078d4);
+    background: $color.accent;
     pointer-events: none;
   }
 
@@ -358,7 +343,7 @@
     max-height: min(420px, calc(100vh - 56px));
     display: flex;
     flex-direction: column;
-    background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
+    background: var(--vscode-menu-background, $color.surface-2);
     color: var(--vscode-menu-foreground, inherit);
     border: 1px solid var(--vscode-menu-border, var(--vscode-editorWidget-border, #454545));
     border-radius: 6px;
@@ -380,8 +365,8 @@
   }
 
   .toolbar-tray-search:focus {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
-    border-color: var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
+    border-color: $color.accent;
   }
 
   .toolbar-tray-picker-list {
@@ -408,15 +393,12 @@
 
   .toolbar-tray-picker-row .menu-caption {
     flex: 1 1 auto;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .toolbar-tray-picker-row:hover,
   .toolbar-tray-picker-row:focus-visible {
-    background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.22)));
+    background: var(--vscode-menu-selectionBackground, $color.hover);
     color: var(--vscode-menu-selectionForeground, inherit);
     outline: none;
   }
@@ -425,7 +407,7 @@
     flex: 0 0 auto;
     width: 16px;
     text-align: center;
-    color: var(--vscode-focusBorder, #0078d4);
+    color: $color.accent;
   }
 
   .toolbar-tray-picker-empty {
@@ -447,9 +429,7 @@
     flex: 1 1 auto;
     min-width: 0;
     opacity: 0.75;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .toolbar-tray-clear {
@@ -522,9 +502,7 @@
     opacity: 0.78;
     font: inherit;
     font-size: 12px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     max-width: 160px;
     cursor: pointer;
   }
@@ -536,7 +514,7 @@
 
   .hotkeys-tab.active {
     opacity: 1;
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
     background: rgba(0, 120, 212, 0.15);
   }
 
@@ -593,9 +571,7 @@
     background: rgba(128, 128, 128, 0.08);
     border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
     border-bottom: 1px solid rgba(128, 128, 128, 0.15);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .hotkeys-info {
@@ -603,10 +579,7 @@
   }
 
   .hotkeys-label {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .hotkeys-cat {
@@ -614,9 +587,7 @@
     font-size: 11px;
     opacity: 0.6;
     text-align: end;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .hotkeys-actions {
@@ -640,23 +611,21 @@
     color: inherit;
     font: inherit;
     font-size: 12px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     cursor: pointer;
   }
 
   .hotkeys-key-btn:hover {
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
   }
 
   .hotkeys-key-btn.customized {
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
   }
 
   .hotkeys-key-btn.recording {
-    border-color: var(--vscode-focusBorder, #0078d4);
-    box-shadow: 0 0 0 1px var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
+    box-shadow: 0 0 0 1px $color.accent;
   }
 
   .hotkeys-key-btn kbd,
@@ -745,9 +714,7 @@
     min-width: 0;
     font-size: 12px;
     opacity: 0.75;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   /* Explorer & editor tab options: hide red diagnostic problem count badges (#470). */
@@ -769,9 +736,7 @@
     margin-inline-start: 6px;
     font-size: 11px;
     opacity: 0.62;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   /* Color Themes & Theme Editor modal (#473) */

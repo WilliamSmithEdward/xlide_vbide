@@ -14,7 +14,7 @@
 
   #changes-list {
     overflow: auto;
-    border-right: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-right: 1px solid $color.border-subtle;
     padding: 4px 0;
   }
 
@@ -25,7 +25,7 @@
     }
     #changes-list {
       border-right: none;
-      border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+      border-bottom: 1px solid $color.border-subtle;
     }
   }
 
@@ -44,9 +44,9 @@
     top: 0;
     z-index: 1;
     padding: 4px 10px;
-    color: var(--vscode-descriptionForeground, #a6a6a6);
+    color: $color.muted;
     background: var(--vscode-editor-background, #1e1e1e);
-    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid $color.border-subtle;
   }
 
   .changes-round {
@@ -83,10 +83,7 @@
 
   .changes-label {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   .changes-when {
@@ -112,22 +109,19 @@
   }
 
   .changes-entry:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   /* The bar, not the fill alone: the same cue the card's rail uses, and for the same reason - a
      selection said only in colour is not said to everybody. */
   .changes-entry-showing {
     background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
-    border-left-color: var(--vscode-focusBorder, #0078d4);
+    border-left-color: $color.accent;
   }
 
   .changes-module {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   /* 0.75, where its neighbour the time rests at 0.6: this one also sits on a PICKED row, whose
@@ -340,8 +334,7 @@
   }
 
   .changes-restore:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   #changes-restore-card {
@@ -440,8 +433,7 @@
   }
 
   .changes-grow:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .changes-diff-head {
@@ -452,10 +444,7 @@
 
   .changes-diff-head > span {
     margin-right: auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   /* Full height, every time, so the comparison is the same shape whatever it holds - and CENTRED,
@@ -484,16 +473,14 @@
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
-    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid $color.border-subtle;
   }
 
   /* The TITLE takes the slack, named by its id. As `#changes-full-head span` this also caught the
      codicon spans inside the head's buttons and handed each of them the free space too. */
   #changes-full-title {
     flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   /* The snapshots down the left, and the comparison beside them. */
@@ -526,7 +513,7 @@
     position: relative;
     flex: 0 0 6px;
     cursor: ew-resize;
-    background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    background: $color.border-subtle;
   }
 
   #changes-full-splitter::before {
@@ -546,7 +533,7 @@
 
   #changes-full-splitter:hover,
   #changes-full-splitter:focus-visible {
-    background: var(--vscode-focusBorder, #0078d4);
+    background: $color.accent;
     outline: none;
   }
 
@@ -609,20 +596,19 @@
   }
 
   .changes-full-entry:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+    background: $color.hover;
   }
 
   /* WHICH ONE IS OPEN, said three ways: the bar, the weight, and the fill. A fill on its own is a
      colour, and a reader who cannot separate it from the row above learns nothing from it. */
   .changes-full-showing {
     background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
-    border-left-color: var(--vscode-focusBorder, #0078d4);
+    border-left-color: $color.accent;
     font-weight: 600;
   }
 
   .changes-full-entry:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .changes-full-accepted {
@@ -687,7 +673,7 @@
   .changes-diff-divider:focus-visible::before,
   .changes-diff-divider.dragging::before {
     width: 2px;
-    background: var(--vscode-focusBorder, #0078d4);
+    background: $color.accent;
   }
 
   .changes-diff-divider:focus-visible {
@@ -760,7 +746,7 @@
   /* The gap's stripe lived on the row's own box; the box is gone, so the span wears it. */
   #changes-full-diff .sync-diff-row[data-kind="gap"] > .sync-gap {
     grid-column: 1 / -1;
-    background: var(--vscode-editorWidget-background, #252526);
+    background: $color.surface-2;
     border-top: 1px solid var(--vscode-editorWidget-border, #454545);
     border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
   }

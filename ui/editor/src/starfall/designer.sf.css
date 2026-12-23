@@ -200,7 +200,7 @@
   }
 
   .designer-snap:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -229,7 +229,7 @@
   }
 
   .designer-taborder:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -277,7 +277,7 @@
   }
 
   .designer-tool:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -306,7 +306,7 @@
     /* The icon takes no pointer of its own: the button owns the gesture, and an icon that
        swallowed the press would start a drag with no kind attached. */
     pointer-events: none;
-    color: var(--vscode-descriptionForeground, #a6a6a6);
+    color: $color.muted;
     transition: color 90ms ease-out, transform 90ms ease-out;
   }
 

@@ -67,8 +67,7 @@
   }
 
   .menu-top:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .menu-underline {
@@ -279,8 +278,7 @@
   }
 
   .toolbar-flyout .toolbar-flyout-item:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .toolbar-flyout-icon {
@@ -422,14 +420,12 @@
     align-items: center;
     gap: 8px;
     padding: 10px 14px;
-    border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-top: 1px solid $color.border-subtle;
   }
 
   .help-repo {
     flex: 1 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
     font-size: 12px;
     opacity: 0.7;
   }
@@ -475,9 +471,7 @@
     min-width: 0;
     font-size: 15px;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   #sponsor-close {
@@ -568,9 +562,7 @@
   .sponsor-detail {
     font-size: 11px;
     opacity: 0.65;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   .sponsor-away {
@@ -649,7 +641,7 @@
   }
 
   #status-vim-prompt input:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
     outline-offset: 0;
   }
 
@@ -669,7 +661,7 @@
     display: flex;
     min-width: 0;
     background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
-    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid $color.border-subtle;
   }
 
   .group-tabs {
@@ -715,8 +707,7 @@
   }
 
   .group-close:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .tab {
@@ -726,7 +717,7 @@
     flex: 0 0 auto;
     padding: 5px 12px;
     border: 0;
-    border-right: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-right: 1px solid $color.border-subtle;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -744,13 +735,12 @@
     background: var(--vscode-editor-background, #1e1e1e);
     /* The active tab is marked by a rule as well as by its background, so it is still identifiable
        where a background difference is not. */
-    box-shadow: inset 0 2px 0 var(--vscode-focusBorder, #0078d4);
+    box-shadow: inset 0 2px 0 $color.accent;
   }
 
   .tab:focus-visible,
   .row:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
-    outline-offset: -2px;
+    @include xl-focus-ring-rules();
   }
 
   .tab-badge {
@@ -815,7 +805,7 @@
        Inset, because the strip clips at its edges and an outline on the boundary would lose
        its top and bottom lines. */
     opacity: 0.55;
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
     outline-offset: -1px;
   }
 

@@ -38,7 +38,7 @@
   }
 
   @block surface {
-    background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    background: $color.border-subtle;
   }
 
   @state hover {
@@ -244,7 +244,7 @@
   }
 
   @block surface {
-    background: color-mix(in srgb, var(--vscode-focusBorder, #0078d4) 8%, transparent);
+    background: color-mix(in srgb, $color.accent 8%, transparent);
   }
 
   @variant join {
@@ -255,7 +255,7 @@
   @variant new {
     outline: 2px dashed $color.accent;
     outline-offset: -3px;
-    background: color-mix(in srgb, var(--vscode-focusBorder, #0078d4) 5%, transparent);
+    background: color-mix(in srgb, $color.accent 5%, transparent);
   }
 }
 
@@ -287,7 +287,7 @@
   @slot petal {
     border: 1px solid $color.accent;
     border-radius: $radius.md;
-    background: color-mix(in srgb, var(--vscode-editorWidget-background, #252526) 88%, transparent);
+    background: color-mix(in srgb, $color.surface-2 88%, transparent);
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 
     &.drop-petal-top { grid-area: 1 / 2; }

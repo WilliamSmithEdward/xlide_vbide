@@ -13,7 +13,7 @@
 
   @block surface {
     background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
-    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid $color.border-subtle;
   }
 }
 
@@ -130,7 +130,7 @@
 
   @block surface {
     background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
-    border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+    border-top: 1px solid $color.border-subtle;
   }
 
   @slot debug {

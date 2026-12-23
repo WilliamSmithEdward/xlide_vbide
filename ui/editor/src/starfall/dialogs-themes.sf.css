@@ -62,9 +62,7 @@
     font-size: 12px;
     min-width: 0;
     max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .theme-name-bar {
@@ -82,7 +80,7 @@
     min-width: 0;
     height: 28px;
     padding: 0 8px;
-    border: 1px solid var(--vscode-focusBorder, #0078d4);
+    border: 1px solid $color.accent;
     border-radius: 3px;
     background: var(--vscode-input-background, #1e1e1e);
     color: var(--vscode-input-foreground, inherit);
@@ -176,9 +174,7 @@
     cursor: pointer;
     min-width: 0;
     max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .theme-tab:hover {
@@ -187,7 +183,7 @@
 
   .theme-tab.active {
     opacity: 1;
-    border-bottom-color: var(--vscode-focusBorder, #0078d4);
+    border-bottom-color: $color.accent;
     font-weight: 600;
   }
 
@@ -208,10 +204,7 @@
     letter-spacing: 0.04em;
     opacity: 0.65;
     margin-top: 2px;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .theme-grid {
@@ -234,16 +227,14 @@
     min-width: 0;
     padding: 4px 6px;
     border-radius: 3px;
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.08));
+    background: $color.hover;
   }
 
   .theme-color-label {
     flex: 1 1 auto;
     min-width: 0;
     font-size: 12px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .theme-color-inputs {
@@ -301,9 +292,7 @@
     font-size: 11px;
     cursor: pointer;
     opacity: 0.82;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .settings-reset-all-btn:hover {
@@ -320,7 +309,7 @@
   /* .tree-drop-target moved to @layer sf.overrides below */
 
   .drag-ghost.drag-ghost-copy {
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
   }
 
   /* Reference Map modal (#494) */
@@ -405,9 +394,7 @@
     cursor: pointer;
     min-width: 0;
     max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .refmap-check > span {
@@ -420,9 +407,7 @@
     padding: 8px 18px 0;
     font-size: 12px;
     opacity: 0.78;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     flex: 0 0 auto;
   }
 
@@ -472,7 +457,7 @@
 
   .theme-style-btn.active {
     opacity: 1;
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
     background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.25));
     color: var(--vscode-list-activeSelectionForeground, inherit);
   }
@@ -492,9 +477,7 @@
     min-width: 0;
     font-size: 12px;
     opacity: 0.76;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .theme-foot-actions {

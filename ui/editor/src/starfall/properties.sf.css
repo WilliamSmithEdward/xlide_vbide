@@ -29,7 +29,7 @@
 
   input.prop-value:focus {
     outline: none;
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
   }
 
   /* A value with a control beside it: the field takes the whole cell and the caret or the swatch
@@ -140,19 +140,19 @@
   }
 
   .colour-swatch:hover {
-    outline: 1px solid var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid $color.accent;
   }
 
   .colour-swatch.current,
   .colour-system-row.current {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: -1px;
   }
 
   .colour-swatch:focus-visible,
   .colour-system-row:focus-visible,
   .colour-hex-field:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 
@@ -229,9 +229,7 @@
   span.prop-value.readonly {
     font-size: 12px;
     opacity: 0.55;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   /* A PICTURE row: a thumbnail, what it holds, and the two buttons a picture has. No text field,
@@ -291,11 +289,11 @@
   }
 
   .prop-browse:hover {
-    background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.25));
+    background: $color.hover;
   }
 
   .prop-browse:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
   }
 

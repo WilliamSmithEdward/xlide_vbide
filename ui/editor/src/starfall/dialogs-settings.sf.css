@@ -70,9 +70,7 @@
     opacity: 0.78;
     font: inherit;
     font-size: 12px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
     max-width: 190px;
     cursor: pointer;
   }
@@ -84,7 +82,7 @@
 
   .settings-tab.active {
     opacity: 1;
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
     background: rgba(0, 120, 212, 0.15);
   }
 
@@ -104,9 +102,7 @@
     background: rgba(128, 128, 128, 0.08);
     border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.22));
     border-bottom: 1px solid rgba(128, 128, 128, 0.14);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .settings-section-head:first-child {
@@ -132,10 +128,7 @@
   #settings-head > span,
   #theme-head > span,
   #refmap-head > span {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .settings-row {
@@ -222,9 +215,7 @@
     flex: 1 1 auto;
     min-width: 0;
     font-size: 12px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .settings-list-empty {
@@ -263,9 +254,7 @@
   }
 
   .sync-mismatch-list li {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .sync-mismatch-actions {
@@ -284,9 +273,7 @@
     display: block;
     min-width: 0;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .settings-description {
@@ -342,7 +329,7 @@
   }
 
   .settings-more:focus-visible {
-    outline: 2px solid var(--vscode-focusBorder, #0078d4);
+    outline: 2px solid $color.accent;
     outline-offset: 1px;
     border-radius: 4px;
     opacity: 1;
@@ -362,7 +349,7 @@
     padding: 8px 10px;
     border: 1px solid var(--vscode-editorWidget-border, #454545);
     border-radius: 4px;
-    background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background, #252526));
+    background: var(--vscode-editorHoverWidget-background, $color.surface-2);
     color: var(--vscode-editorHoverWidget-foreground, inherit);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     font-weight: 400;
@@ -397,9 +384,7 @@
     width: 196px;
     max-width: 48%;
     height: 28px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
     background: var(--vscode-dropdown-background, #3c3c3c);
     color: inherit;
     border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
@@ -413,7 +398,7 @@
     margin: 0;
     width: 16px;
     height: 16px;
-    accent-color: var(--vscode-focusBorder, #0078d4);
+    accent-color: $color.accent;
   }
 
   /* The small centred card the page asks a question on: the unsaved-changes gate a closing tab
@@ -503,7 +488,7 @@
 
   #extract-name:focus {
     outline: none;
-    border-color: var(--vscode-focusBorder, #0078d4);
+    border-color: $color.accent;
   }
 
   /* Refused for a reason about the SELECTION, usually, so it gets room to be a sentence rather
@@ -544,7 +529,7 @@
     top: -16px;
     margin: -16px -16px 0;
     padding: 16px 16px 8px;
-    background: var(--vscode-editorWidget-background, #252526);
+    background: $color.surface-2;
   }
 
   #update-title {
@@ -553,9 +538,7 @@
     font-size: 15px;
     font-weight: 600;
     line-height: 1.4;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .update-line {
@@ -672,12 +655,12 @@
     right: 0;
     height: 2px;
     margin-top: -1px;
-    background: var(--vscode-focusBorder, #0078d4);
+    background: $color.accent;
     pointer-events: none;
   }
 
   .taborder-row:hover {
-    background: var(--vscode-list-hoverBackground, #2a2d2e);
+    background: $color.hover;
   }
 
   .taborder-row.current {
@@ -697,10 +680,7 @@
 
   .taborder-name {
     flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include xl-truncate-rules();
   }
 
   .taborder-kind {

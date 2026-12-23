@@ -105,9 +105,7 @@
       font-size: 12px;
       cursor: pointer;
       opacity: 0.8;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      @include xl-truncate-rules();
       max-width: 100%;
     }
 
@@ -130,7 +128,7 @@
     flex-wrap: nowrap;
     padding: 4px 6px;
     overflow: hidden;
-    border-bottom-color: var(--vscode-panel-border, #3c3c3c);
+    border-bottom-color: $color.border;
   }
 
   @variant bottom {
@@ -234,9 +232,7 @@
     padding: 1px 10px;
 
     & span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      @include xl-truncate-rules();
     }
 
     &:not(.locals-header):hover {
@@ -256,9 +252,7 @@
     font-family: inherit;
 
     & span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      @include xl-truncate-rules();
     }
   }
 
