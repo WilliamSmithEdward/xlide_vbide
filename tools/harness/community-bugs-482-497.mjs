@@ -36,6 +36,7 @@ const mod495 = `Mod495_${tag}`;
 const mod492 = `Mod492_${tag}`;
 const mod490 = `Mod490_${tag}`;
 const mod502 = `Mod502_${tag}`;
+const mod496 = `Mod496_${tag}`;
 const tests482 = `Tests482_${tag}`;
 const searchToken = `XLIDE_SEARCH_PROBE_495_${tag}`;
 
@@ -393,6 +394,89 @@ try {
   } finally {
     await api.settings({ theme: prevTheme }).catch(() => {});
   }
+
+  // ---------------------------------------------------------------------------
+  // #496: Locals 2D array expansion keeps sibling depth clean (arr(1), arr(2), arr(3))
+  // ---------------------------------------------------------------------------
+  await addMod("module", mod496, [
+    "Option Explicit",
+    "Public Sub InspectArr496()",
+    "    Dim arr(1 To 3, 1 To 2) As Long",
+    "    Dim tailVal As Long",
+    "    arr(1, 1) = 11: arr(1, 2) = 12",
+    "    arr(2, 1) = 21: arr(2, 2) = 22",
+    "    arr(3, 1) = 31: arr(3, 2) = 32",
+    "    tailVal = 99",
+    "    Stop",
+    "End Sub",
+  ].join("\r\n"));
+
+  await openAndWait(mod496);
+  await api.caret(3, { module: mod496, project });
+  await new Promise((r) => setTimeout(r, 400));
+  await api.command("run");
+  await waitFor("break at Stop in Mod496", async () => {
+    return (await api.state()).debugMode === "break" ? true : null;
+  }, { budgetMs: 10000 });
+  await api.act("openPanel", { panel: "locals" });
+
+  const localRows = async () => (await api.locals()).rows ?? [];
+  const toggleLocal = async (expression, depth) => {
+    await waitFor(`locals UI synced before toggling ${expression}`, async () =>
+      (await api.ask("document.querySelectorAll('#locals-table .locals-row:not(.locals-header)').length")) === (await localRows()).length,
+      { budgetMs: 6000 });
+    const clicked = await api.ask(`(() => {
+      const row = [...document.querySelectorAll('#locals-table .locals-row:not(.locals-header)')].find((r) =>
+        r.querySelector('.locals-toggle')?.getAttribute('aria-label')?.split(' ')[1] === ${JSON.stringify(expression)}
+        && (r.querySelector('.locals-name')?.style.paddingInlineStart || r.querySelector('.locals-name')?.style.paddingLeft) === '${depth * 14}px');
+      const btn = row?.querySelector('.locals-toggle');
+      btn?.click();
+      return !!btn;
+    })()`);
+    if (!clicked) throw new Error(`no expander for ${expression} at depth ${depth}`);
+  };
+
+  await waitFor("arr visible in Locals", async () =>
+    (await localRows()).some((r) => r.depth === 0 && r.expression === "arr") ? true : null,
+    { budgetMs: 8000 });
+  await toggleLocal("arr", 0);
+  await waitFor("arr(1..3) visible at depth 1", async () => {
+    const rows = await localRows();
+    return rows.some((r) => r.depth === 1 && r.expression === "arr(1)")
+      && rows.some((r) => r.depth === 1 && r.expression === "arr(2)")
+      && rows.some((r) => r.depth === 1 && r.expression === "arr(3)") ? rows : null;
+  }, { budgetMs: 8000 });
+
+  await toggleLocal("arr(1)", 1);
+  const afterArr1 = await waitFor("arr(1,1) and arr(1,2) visible at depth 2 with arr(2) still depth 1", async () => {
+    const rows = await localRows();
+    const a11 = rows.find((r) => r.expression === "arr(1,1)");
+    const a2 = rows.find((r) => r.expression === "arr(2)");
+    return a11?.depth === 2 && a2 ? rows : null;
+  }, { budgetMs: 8000 });
+
+  await toggleLocal("arr(2)", 1);
+  const afterArr2 = await waitFor("arr(2,1) and arr(2,2) visible at depth 2 with arr(3) still depth 1", async () => {
+    const rows = await localRows();
+    const a21 = rows.find((r) => r.expression === "arr(2,1)");
+    const a3 = rows.find((r) => r.expression === "arr(3)");
+    return a21?.depth === 2 && a3 ? rows : null;
+  }, { budgetMs: 8000 });
+
+  const shape496 = (afterArr2 ?? []).map((r) => `${r.depth}:${r.expression}=${r.value}`);
+  check(
+    "#496: expanding arr(1) and arr(2) keeps arr(1..3) at depth 1, arr(1,1..2)/arr(2,1..2) at depth 2, and tailVal at depth 0",
+    afterArr1.find((r) => r.expression === "arr(2)")?.depth === 1
+      && afterArr2.find((r) => r.expression === "arr(1)")?.depth === 1
+      && afterArr2.find((r) => r.expression === "arr(1,1)")?.depth === 2
+      && afterArr2.find((r) => r.expression === "arr(2)")?.depth === 1
+      && afterArr2.find((r) => r.expression === "arr(2,1)")?.depth === 2
+      && afterArr2.find((r) => r.expression === "arr(2,2)")?.depth === 2
+      && afterArr2.find((r) => r.expression === "arr(3)")?.depth === 1
+      && afterArr2.find((r) => r.expression === "tailVal")?.depth === 0,
+    shape496.join(", "),
+  );
+  await api.command("reset").catch(() => {});
 } finally {
   await api.command("reset").catch(() => {});
   if (installedXlideAssert) {

@@ -337,8 +337,22 @@ internal sealed class LocalsReader : GhostWindowReader
     /// parent is one of the rows enclosing the row above, and the one whose place matches is
     /// it. A parent that is the list itself makes the row top-level.
     /// </summary>
-    private int RecoveredDepth(RowsReading reading, ComHandle<IUIAutomationElement> element)
+    private int RecoveredDepth(RowsReading reading, ComHandle<IUIAutomationElement> element, string expression)
     {
+        // For array elements (e.g. `arr(2)` or `arr(2,1)`), the expression hierarchy itself
+        // uniquely names the enclosing container in `reading.Path` without risking sibling
+        // index collisions when `arr(1)` (level 1, at 0) would otherwise shadow `arr` (level 0,
+        // at 0) (#496).
+        for (var level = reading.Path.Count - 1; level >= 0; level--)
+        {
+            var candidate = reading.Rows[reading.Path[level].Row];
+            if ((candidate.State == UiAutomationIds.Expanded || candidate.Row.Value.Length == 0)
+                && IsArrayChildExpression(candidate.Row.Expression, expression))
+            {
+                return level + 1;
+            }
+        }
+
         if (Walker() is not { } walker
             || walker.Target.GetParentElementBuildCache(element.Pointer, ElementRequest, out var parentPointer) < 0
             || parentPointer == 0)
@@ -356,11 +370,7 @@ internal sealed class LocalsReader : GhostWindowReader
             ? DisplayIndex(runtimeId.TakeRuntimeId()) : null;
         // A row that can head a block reads Expanded, or - recovered through the selection,
         // where the provider reports every row as a leaf - is an object, whose value is empty.
-        // Start at Path.Count - 3: RecoveredDepth only runs after a strict fall in depth, so
-        // neither the last row (Path.Count - 1) nor the parent of the block that just ended
-        // (Path.Count - 2) can be the recovered row's parent. Starting higher caused 2D array
-        // elements like arr(1) (level 1, at 0) to shadow arr (level 0, at 0) (#496).
-        for (var level = reading.Path.Count - 3; level >= 0 && place is not null; level--)
+        for (var level = reading.Path.Count - 1; level >= 0 && place is not null; level--)
         {
             var (row, at) = reading.Path[level];
             var candidate = reading.Rows[row];
@@ -485,7 +495,7 @@ internal sealed class LocalsReader : GhostWindowReader
                         }
 
                         var depth = first
-                            ? RecoveredDepth(reading, current)
+                            ? RecoveredDepth(reading, current, parsed.Expression)
                             : RecoveredChainDepth(reading.Rows[^1], parsed);
                         var owned = current;
                         current = null;
