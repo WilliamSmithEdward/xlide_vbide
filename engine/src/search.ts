@@ -50,7 +50,9 @@ const SPECIAL = /[.*+?^${}()|[\]\\]/g;
  * and `$` mean the line's ends, which is what they mean in every editor's find box. No `s`:
  * `.` stops at the line end, so `a.*b` cannot run away down the module.
  */
-function searchExpression(params: Pick<SearchParams, 'query' | 'regex' | 'matchCase'>): RegExp | null {
+function searchExpression(
+    params: Pick<SearchParams, 'query' | 'regex' | 'matchCase'>,
+): RegExp | null {
     const query = params.query.replace(/\r\n?/g, '\n');
     const source = params.regex ? query : query.replace(SPECIAL, '\\$&');
     try {
@@ -90,17 +92,24 @@ export function preserveCaseReplacement(matched: string, replacement: string): s
     const restMatch = matched.slice(firstMatch.length);
     const restRep = firstRepChars.slice(1).join('');
 
-    const firstIsUpper = firstMatch === firstMatch.toUpperCase() && firstMatch !== firstMatch.toLowerCase();
-    const firstIsLower = firstMatch === firstMatch.toLowerCase() && firstMatch !== firstMatch.toUpperCase();
+    const firstIsUpper =
+        firstMatch === firstMatch.toUpperCase() && firstMatch !== firstMatch.toLowerCase();
+    const firstIsLower =
+        firstMatch === firstMatch.toLowerCase() && firstMatch !== firstMatch.toUpperCase();
 
     if (firstIsUpper) {
-        const repIsAllUpper = replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
+        const repIsAllUpper =
+            replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
         const matchTailIsLower = restMatch === restMatch.toLowerCase();
-        return firstRep.toUpperCase() + (repIsAllUpper && matchTailIsLower ? restRep.toLowerCase() : restRep);
+        return (
+            firstRep.toUpperCase() +
+            (repIsAllUpper && matchTailIsLower ? restRep.toLowerCase() : restRep)
+        );
     }
 
     if (firstIsLower) {
-        const repIsAllUpper = replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
+        const repIsAllUpper =
+            replacement === replacement.toUpperCase() && replacement !== replacement.toLowerCase();
         return firstRep.toLowerCase() + (repIsAllUpper ? restRep.toLowerCase() : restRep);
     }
 
@@ -122,22 +131,33 @@ export function expandReplacement(
     const text = replacement.replace(/\r\n?/g, '\n');
     const expanded = !regex
         ? text
-        : text.replace(/\$(\$|&|\d{1,2})|\\([nt\\])/g, (whole, dollar: string | undefined, escaped: string | undefined) => {
-            if (escaped !== undefined) {
-                return escaped === 'n' ? '\n' : escaped === 't' ? '\t' : '\\';
-            }
-            if (dollar === '$') { return '$'; }
-            if (dollar === '&') { return match[0]; }
+        : text.replace(
+              /\$(\$|&|\d{1,2})|\\([nt\\])/g,
+              (whole, dollar: string | undefined, escaped: string | undefined) => {
+                  if (escaped !== undefined) {
+                      return escaped === 'n' ? '\n' : escaped === 't' ? '\t' : '\\';
+                  }
+                  if (dollar === '$') {
+                      return '$';
+                  }
+                  if (dollar === '&') {
+                      return match[0];
+                  }
 
-            // Two digits when that group exists, else the first digit and the second kept as text:
-            // `$10` with nine groups is group 1 followed by a zero, as JavaScript's own replace reads it.
-            const digits = dollar ?? '';
-            const both = Number(digits);
-            if (both >= 1 && both < match.length) { return match[both] ?? ''; }
-            const first = Number(digits[0]);
-            if (digits.length === 2 && first >= 1 && first < match.length) { return (match[first] ?? '') + digits[1]; }
-            return whole;
-        });
+                  // Two digits when that group exists, else the first digit and the second kept as text:
+                  // `$10` with nine groups is group 1 followed by a zero, as JavaScript's own replace reads it.
+                  const digits = dollar ?? '';
+                  const both = Number(digits);
+                  if (both >= 1 && both < match.length) {
+                      return match[both] ?? '';
+                  }
+                  const first = Number(digits[0]);
+                  if (digits.length === 2 && first >= 1 && first < match.length) {
+                      return (match[first] ?? '') + digits[1];
+                  }
+                  return whole;
+              },
+          );
 
     return preserveCase ? preserveCaseReplacement(match[0], expanded) : expanded;
 }
@@ -158,7 +178,11 @@ function buildVbaNonCodeSpans(text: string): NonCodeSpan[] {
 
     while (lineStart <= len) {
         let lineEnd = lineStart;
-        while (lineEnd < len && text.charCodeAt(lineEnd) !== 10 && text.charCodeAt(lineEnd) !== 13) {
+        while (
+            lineEnd < len &&
+            text.charCodeAt(lineEnd) !== 10 &&
+            text.charCodeAt(lineEnd) !== 13
+        ) {
             lineEnd++;
         }
         const lineText = text.slice(lineStart, lineEnd);
@@ -228,7 +252,11 @@ function buildVbaNonCodeSpans(text: string): NonCodeSpan[] {
     return spans;
 }
 
-function overlapsNonCodeSpan(spans: readonly NonCodeSpan[], matchStart: number, matchEnd: number): boolean {
+function overlapsNonCodeSpan(
+    spans: readonly NonCodeSpan[],
+    matchStart: number,
+    matchEnd: number,
+): boolean {
     if (spans.length === 0) {
         return false;
     }
@@ -262,7 +290,9 @@ export function searchModules(
     const slot = globalThis as { __xlideSearch?: () => SearchResult };
     slot.__xlideSearch = () => matchModules(modules, params);
     try {
-        return new Script('globalThis.__xlideSearch()').runInThisContext({ timeout: budgetMs }) as SearchResult;
+        return new Script('globalThis.__xlideSearch()').runInThisContext({
+            timeout: budgetMs,
+        }) as SearchResult;
     } catch (error) {
         if ((error as { code?: string }).code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') {
             // Answered as a pattern that could not be run. The page checks that a pattern
@@ -304,7 +334,9 @@ function matchModules(
 
         // One line ending, so an offset is a line and a column by counting `\n`, and `$` sits
         // where a line ends. The host turns the positions back into lines of the module.
-        const text = entry.source.includes('\r') ? entry.source.replace(/\r\n?/g, '\n') : entry.source;
+        const text = entry.source.includes('\r')
+            ? entry.source.replace(/\r\n?/g, '\n')
+            : entry.source;
 
         // Built lazily on the first match so non-matching modules never scan all newlines.
         let lineStarts: number[] | undefined;
@@ -327,7 +359,11 @@ function matchModules(
             let high = list.length - 1;
             while (low < high) {
                 const middle = (low + high + 1) >> 1;
-                if ((list[middle] ?? 0) <= offset) { low = middle; } else { high = middle - 1; }
+                if ((list[middle] ?? 0) <= offset) {
+                    low = middle;
+                } else {
+                    high = middle - 1;
+                }
             }
             return low;
         };
@@ -348,11 +384,14 @@ function matchModules(
             if (params.wholeWord) {
                 const matched = found[0];
                 const startsWord = matched.length > 0 && WORD_CHARACTER.test(matched[0]!);
-                const endsWord = matched.length > 0 && WORD_CHARACTER.test(matched[matched.length - 1]!);
+                const endsWord =
+                    matched.length > 0 && WORD_CHARACTER.test(matched[matched.length - 1]!);
                 const before = start > 0 ? text[start - 1] : undefined;
                 const after = end < text.length ? text[end] : undefined;
-                if ((startsWord && before !== undefined && WORD_CHARACTER.test(before))
-                    || (endsWord && after !== undefined && WORD_CHARACTER.test(after))) {
+                if (
+                    (startsWord && before !== undefined && WORD_CHARACTER.test(before)) ||
+                    (endsWord && after !== undefined && WORD_CHARACTER.test(after))
+                ) {
                     continue;
                 }
             }
@@ -373,7 +412,10 @@ function matchModules(
             const endLine = lineOf(end);
             const lineStart = list[line] ?? 0;
             const nextStart = list[line + 1];
-            const lineText = text.slice(lineStart, nextStart === undefined ? text.length : nextStart - 1);
+            const lineText = text.slice(
+                lineStart,
+                nextStart === undefined ? text.length : nextStart - 1,
+            );
 
             matches.push({
                 projectId: entry.projectId,
@@ -388,7 +430,14 @@ function matchModules(
                 matched: found[0],
                 ...(params.replacement === undefined
                     ? {}
-                    : { replacement: expandReplacement(params.replacement, found, regex, params.preserveCase === true) }),
+                    : {
+                          replacement: expandReplacement(
+                              params.replacement,
+                              found,
+                              regex,
+                              params.preserveCase === true,
+                          ),
+                      }),
             });
         }
     }

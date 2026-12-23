@@ -64,10 +64,10 @@
     min-width: 0;
     min-height: 30px;
     padding: 4px 8px;
-    border: 1px solid var(--vscode-dropdown-border, $color.edge);
+    border: 1px solid $color.dropdown-border;
     border-radius: 4px;
-    background: var(--vscode-dropdown-background, $color.input-bg);
-    color: var(--vscode-dropdown-foreground, $color.input-fg);
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
     font: inherit;
     font-size: 13px;
     box-sizing: border-box;
@@ -86,14 +86,14 @@
 
   #language-welcome-select option,
   #setting-language option {
-    background: var(--vscode-menu-background, #252526);
-    color: var(--vscode-menu-foreground, #cccccc);
+    background: $color.menu-bg;
+    color: $color.menu-fg;
   }
 
   :root[data-theme="light"] #language-welcome-select option,
   :root[data-theme="light"] #setting-language option {
-    background: var(--vscode-menu-background, #ffffff);
-    color: var(--vscode-menu-foreground, #1b1b1f);
+    background: $color.menu-bg;
+    color: $color.menu-fg;
   }
 
   .language-welcome-checkbox {
@@ -343,8 +343,8 @@
     max-height: min(420px, calc(100vh - 56px));
     display: flex;
     flex-direction: column;
-    background: var(--vscode-menu-background, $color.surface-2);
-    color: var(--vscode-menu-foreground, inherit);
+    background: $color.menu-bg;
+    color: $color.menu-fg;
     border: 1px solid var(--vscode-menu-border, $color.widget-border);
     border-radius: 6px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);

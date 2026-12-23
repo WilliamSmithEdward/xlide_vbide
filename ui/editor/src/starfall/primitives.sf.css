@@ -73,7 +73,7 @@
     border: 1px solid var(--vscode-button-border, $color.widget-border);
     border-radius: $radius.sm;
     background: $color.secondary;
-    color: var(--vscode-button-secondaryForeground, #cccccc);
+    color: $color.on-secondary;
   }
 
   @state hover {
@@ -87,7 +87,7 @@
   }
 
   @variant primary {
-    border-color: var(--vscode-button-border, transparent);
+    border-color: $color.button-border;
     background: $color.primary;
     color: $color.on-primary;
 
@@ -97,7 +97,7 @@
   }
 
   @variant danger {
-    border-color: var(--vscode-button-border, transparent);
+    border-color: $color.button-border;
     background: $color.error-border;
     color: #ffffff;
 
@@ -318,8 +318,8 @@
 @template xl-popover {
   @block surface {
     box-sizing: border-box;
-    background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
-    color: var(--vscode-menu-foreground, $color.text);
+    background: $color.menu-bg;
+    color: $color.menu-fg;
     border: 1px solid var(--vscode-menu-border, $color.widget-border);
     border-radius: $radius.md;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);

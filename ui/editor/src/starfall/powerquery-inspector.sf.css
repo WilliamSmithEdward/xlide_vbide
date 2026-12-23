@@ -85,7 +85,7 @@
   }
 
   .pq-step-item.previewing {
-    background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 12%, transparent);
+    background: color-mix(in srgb, $color.chart-green 12%, transparent);
   }
 
   .pq-step-row {
@@ -166,7 +166,7 @@
   }
 
   .pq-step-preview-btn.active {
-    color: var(--vscode-charts-green, #4ec9b0);
+    color: $color.chart-green;
   }
 
   .pq-step-preview-btn:focus-visible {
@@ -329,7 +329,7 @@
   }
 
   .pq-status-text.error {
-    color: var(--vscode-editorError-foreground, #f14c4c);
+    color: $color.error;
   }
 
   /* ==========================================================================

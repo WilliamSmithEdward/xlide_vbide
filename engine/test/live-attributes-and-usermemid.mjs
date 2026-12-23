@@ -45,7 +45,7 @@ const PASTED_ATTR_MODULE = [
     '',
     'Public Sub Demo()',
     '    Dim s As String',
-    "    ' Attribute VB_Name = \"InComment\"",
+    '    \' Attribute VB_Name = "InComment"',
     '    s = "Attribute VB_Name = ""InString"""',
     '    Debug.Print s',
     'End Sub',
@@ -101,10 +101,15 @@ try {
         generation: 2,
         source: CALLER,
     });
-    check('with userMemIds (0 and -4), indexing and For Each have zero object-default-value errors (#497)', () => {
-        const defaultErrs = withAttrs.diagnostics.filter((d) => d.code === 'object-default-value');
-        assert.equal(defaultErrs.length, 0, JSON.stringify(defaultErrs));
-    });
+    check(
+        'with userMemIds (0 and -4), indexing and For Each have zero object-default-value errors (#497)',
+        () => {
+            const defaultErrs = withAttrs.diagnostics.filter(
+                (d) => d.code === 'object-default-value',
+            );
+            assert.equal(defaultErrs.length, 0, JSON.stringify(defaultErrs));
+        },
+    );
 
     // 3. Synthetic trailing attributes do NOT trigger live vbe-attribute-line error on FastDict itself.
     const dictDiags = await call('textDocument/diagnostics', {
@@ -124,9 +129,7 @@ try {
     await call('project/open', {
         projectId: 'p2',
         generation: 1,
-        modules: [
-            { moduleName: 'Module1', source: PASTED_ATTR_MODULE, type: 'standard' },
-        ],
+        modules: [{ moduleName: 'Module1', source: PASTED_ATTR_MODULE, type: 'standard' }],
     });
     const attrDiags = await call('textDocument/diagnostics', {
         projectId: 'p2',
@@ -136,12 +139,15 @@ try {
         generation: 1,
         source: PASTED_ATTR_MODULE,
     });
-    check('pasted Attribute VB_Name line reports vbe-attribute-line error only on line 1 (ignoring comment/string)', () => {
-        const hits = attrDiags.diagnostics.filter((d) => d.code === 'vbe-attribute-line');
-        assert.equal(hits.length, 1, JSON.stringify(hits));
-        assert.equal(hits[0].severity, 'error');
-        assert.equal(hits[0].at.startLine, 1);
-    });
+    check(
+        'pasted Attribute VB_Name line reports vbe-attribute-line error only on line 1 (ignoring comment/string)',
+        () => {
+            const hits = attrDiags.diagnostics.filter((d) => d.code === 'vbe-attribute-line');
+            assert.equal(hits.length, 1, JSON.stringify(hits));
+            assert.equal(hits[0].severity, 'error');
+            assert.equal(hits[0].at.startLine, 1);
+        },
+    );
 
     const actions = await call('textDocument/codeAction', {
         projectId: 'p2',
@@ -153,14 +159,25 @@ try {
         start: 0,
         end: 10,
     });
-    check('codeAction offers preferred Remove Attribute line fix that cleanly deletes line 1', () => {
-        const fix = actions.actions.find((a) => a.code === 'vbe-attribute-line' && a.isPreferred);
-        assert.ok(fix, JSON.stringify(actions.actions));
-        assert.equal(fix.edits.length, 1);
-        const edit = fix.edits[0];
-        const result = PASTED_ATTR_MODULE.slice(0, edit.start) + edit.text + PASTED_ATTR_MODULE.slice(edit.end);
-        assert.ok(result.startsWith('Option Explicit'), `unexpected result: ${JSON.stringify(result.slice(0, 30))}`);
-    });
+    check(
+        'codeAction offers preferred Remove Attribute line fix that cleanly deletes line 1',
+        () => {
+            const fix = actions.actions.find(
+                (a) => a.code === 'vbe-attribute-line' && a.isPreferred,
+            );
+            assert.ok(fix, JSON.stringify(actions.actions));
+            assert.equal(fix.edits.length, 1);
+            const edit = fix.edits[0];
+            const result =
+                PASTED_ATTR_MODULE.slice(0, edit.start) +
+                edit.text +
+                PASTED_ATTR_MODULE.slice(edit.end);
+            assert.ok(
+                result.startsWith('Option Explicit'),
+                `unexpected result: ${JSON.stringify(result.slice(0, 30))}`,
+            );
+        },
+    );
 } finally {
     await stop();
 }

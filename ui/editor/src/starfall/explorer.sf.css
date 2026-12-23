@@ -65,8 +65,8 @@
   .code-bar option,
   .explorer-sort option,
   #outline-actions .outline-select option {
-    background: var(--vscode-menu-background, #252526);
-    color: var(--vscode-menu-foreground, #f0f0f0);
+    background: $color.menu-bg;
+    color: $color.menu-fg;
   }
 
   /* A sheet's tab name beside its code name (#98), quieter than the name itself. */

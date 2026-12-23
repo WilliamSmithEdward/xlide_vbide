@@ -56,7 +56,9 @@ export interface SyncPlanParams {
  * unexpected call throws rather than returning something plausible, so a future version of their
  * code that needs more fails loudly here instead of quietly planning against nothing.
  */
-function bridgeOver(modules: SyncLiveModule[]): { call: <T>(method: string, params: unknown) => Promise<T> } {
+function bridgeOver(modules: SyncLiveModule[]): {
+    call: <T>(method: string, params: unknown) => Promise<T>;
+} {
     const byName = new Map(modules.map((mod) => [mod.name.toLowerCase(), mod]));
 
     return {
@@ -81,8 +83,9 @@ function bridgeOver(modules: SyncLiveModule[]): { call: <T>(method: string, para
             }
 
             throw new Error(
-                `module sync asked the workbook for '${method}', which this host cannot answer: `
-                + 'the project is open in Excel and is read over COM, not from the file.');
+                `module sync asked the workbook for '${method}', which this host cannot answer: ` +
+                    'the project is open in Excel and is read over COM, not from the file.',
+            );
         },
     };
 }
@@ -110,7 +113,8 @@ function withoutPointlessComparisons(plan: ModuleSyncPlan): ModuleSyncPlan {
     return {
         ...plan,
         items: rows.items.map((item) =>
-            item.status === 'unchanged' ? { ...item, diff: [], diffWithHeaders: [] } : item),
+            item.status === 'unchanged' ? { ...item, diff: [], diffWithHeaders: [] } : item,
+        ),
     } as ModuleSyncPlan;
 }
 
@@ -228,18 +232,22 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
         };
     });
 
-    const warnings = Array.isArray(rows.warnings) && (promotedWarnings.size > 0 || promotedModules.size > 0)
-        ? rows.warnings.filter((warning) => {
-            if (promotedWarnings.has(warning)) {
-                return false;
-            }
-            const colon = warning.indexOf(':');
-            if (colon > 0 && promotedModules.has(warning.slice(0, colon).trim().toLowerCase())) {
-                return false;
-            }
-            return true;
-        })
-        : rows.warnings;
+    const warnings =
+        Array.isArray(rows.warnings) && (promotedWarnings.size > 0 || promotedModules.size > 0)
+            ? rows.warnings.filter((warning) => {
+                  if (promotedWarnings.has(warning)) {
+                      return false;
+                  }
+                  const colon = warning.indexOf(':');
+                  if (
+                      colon > 0 &&
+                      promotedModules.has(warning.slice(0, colon).trim().toLowerCase())
+                  ) {
+                      return false;
+                  }
+                  return true;
+              })
+            : rows.warnings;
 
     return {
         ...plan,
@@ -256,23 +264,30 @@ export async function syncPlan(params: SyncPlanParams): Promise<ModuleSyncPlan> 
     // project is not a workbook); `workbookPath` stays ours, because it is the name on this
     // engine's own wire and the shim sends it.
     const folderLayout = params.folderLayout === 'flat' ? 'flat' : 'folders';
-    const plan = params.direction === 'import'
-        ? withFormPairsCreatable(await buildImportModuleSyncPlan(bridge, {
-            projectPath: params.workbookPath,
-            importFolder: params.folder,
-            importMode: params.mode === 'trueUpStandardClass' ? 'trueUpStandardClass' : 'updateOnly',
-            folderPathSource: 'session',
-            importModeSource: 'session',
-            folderLayout,
-        } as Parameters<typeof buildImportModuleSyncPlan>[1]), params.folder)
-        : await buildExportModuleSyncPlan(bridge, {
-            projectPath: params.workbookPath,
-            exportFolder: params.folder,
-            exportMode: params.mode === 'trueUp' ? 'trueUp' : 'exportAll',
-            folderPathSource: 'session',
-            exportModeSource: 'session',
-            folderLayout,
-        } as Parameters<typeof buildExportModuleSyncPlan>[1]);
+    const plan =
+        params.direction === 'import'
+            ? withFormPairsCreatable(
+                  await buildImportModuleSyncPlan(bridge, {
+                      projectPath: params.workbookPath,
+                      importFolder: params.folder,
+                      importMode:
+                          params.mode === 'trueUpStandardClass'
+                              ? 'trueUpStandardClass'
+                              : 'updateOnly',
+                      folderPathSource: 'session',
+                      importModeSource: 'session',
+                      folderLayout,
+                  } as Parameters<typeof buildImportModuleSyncPlan>[1]),
+                  params.folder,
+              )
+            : await buildExportModuleSyncPlan(bridge, {
+                  projectPath: params.workbookPath,
+                  exportFolder: params.folder,
+                  exportMode: params.mode === 'trueUp' ? 'trueUp' : 'exportAll',
+                  folderPathSource: 'session',
+                  exportModeSource: 'session',
+                  folderLayout,
+              } as Parameters<typeof buildExportModuleSyncPlan>[1]);
 
     return withoutPointlessComparisons(plan);
 }

@@ -51,8 +51,10 @@ const oracleBuild = await build({
 if (pin) {
     const { sibling } = readFromPin(Object.keys(oracleBuild.metafile.inputs), pin);
     if (sibling.length > 0) {
-        throw new Error(`The analyzer was pinned at ${pin}, but the oracle read ${sibling.length} `
-            + `file(s) from the checkout next door instead, starting with ${sibling[0]}.`);
+        throw new Error(
+            `The analyzer was pinned at ${pin}, but the oracle read ${sibling.length} ` +
+                `file(s) from the checkout next door instead, starting with ${sibling[0]}.`,
+        );
     }
 }
 
@@ -75,14 +77,16 @@ async function vbaTextOf(file) {
         // Braces in order: the DOUBLED ones are literal text and are parked first, so the
         // interpolation holes that remain can be replaced without eating the JSON that the
         // runner's own lines are made of - `{""outcome"":...}` is not a hole.
-        lines.push(match[1]
-            .replace(/\\"/g, '"')
-            .replace(/\\\\/g, '\\')
-            .replace(/\{\{/g, '')
-            .replace(/\}\}/g, '')
-            .replace(/\{[^{}]*\}/g, 'Placeholder')
-            .replace(//g, '{')
-            .replace(//g, '}'));
+        lines.push(
+            match[1]
+                .replace(/\\"/g, '"')
+                .replace(/\\\\/g, '\\')
+                .replace(/\{\{/g, '\x01')
+                .replace(/\}\}/g, '\x02')
+                .replace(/\{[^{}]*\}/g, 'Placeholder') // eslint-disable-next-line no-control-regex
+                .replace(/\x01/g, '{') // eslint-disable-next-line no-control-regex
+                .replace(/\x02/g, '}'),
+        );
     }
 
     return lines.join('\r\n');
@@ -91,7 +95,10 @@ async function vbaTextOf(file) {
 for (const file of ['TestRunService.AssertModule.cs', 'TestRunService.cs']) {
     const text = await vbaTextOf(file);
     check(`${file} yields its VBA text`, () => {
-        assert.ok(text.split('\r\n').length > 20, `only ${text.split('\r\n').length} line(s) came out`);
+        assert.ok(
+            text.split('\r\n').length > 20,
+            `only ${text.split('\r\n').length} line(s) came out`,
+        );
     });
 
     const declared = oracle.declaredNames(text);
@@ -106,7 +113,11 @@ for (const file of ['TestRunService.AssertModule.cs', 'TestRunService.cs']) {
                 return spellings !== undefined && !spellings.includes(name);
             })
             .map((name) => `${name} should be ${canonical.get(name.toLowerCase()).join(' or ')}`);
-        assert.deepEqual(wrong, [], `these declarations re-case the developer's project:\n  ${wrong.join('\n  ')}`);
+        assert.deepEqual(
+            wrong,
+            [],
+            `these declarations re-case the developer's project:\n  ${wrong.join('\n  ')}`,
+        );
     });
 }
 
@@ -115,7 +126,10 @@ for (const file of ['TestRunService.AssertModule.cs', 'TestRunService.cs']) {
 const runner = await vbaTextOf('TestRunService.cs');
 check('the result JSON keys stay lower case, whatever the identifiers do', () => {
     for (const key of ['outcome', 'number', 'source', 'message', 'output']) {
-        assert.ok(runner.includes(`""${key}""`), `the ${key} key is not spelled in lower case any more`);
+        assert.ok(
+            runner.includes(`""${key}""`),
+            `the ${key} key is not spelled in lower case any more`,
+        );
     }
 });
 

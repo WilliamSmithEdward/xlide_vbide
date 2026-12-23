@@ -28,13 +28,17 @@ if (!pin) {
     process.exit(0);
 }
 
-const parsed = ts.getParsedCommandLineOfConfigFile(join(here, 'tsconfig.json'), {}, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-        console.error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
-        process.exit(1);
+const parsed = ts.getParsedCommandLineOfConfigFile(
+    join(here, 'tsconfig.json'),
+    {},
+    {
+        ...ts.sys,
+        onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+            console.error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
+            process.exit(1);
+        },
     },
-});
+);
 
 /*
  * A PACKAGE the pin imports is typed as the checkout next door types it. The pin is a clone
@@ -57,7 +61,13 @@ const packagesFrom = (containingFile) => {
 
 const missing = [];
 const host = ts.createCompilerHost(parsed.options);
-host.resolveModuleNameLiterals = (literals, containingFile, redirected, options, containingSourceFile) =>
+host.resolveModuleNameLiterals = (
+    literals,
+    containingFile,
+    redirected,
+    options,
+    containingSourceFile,
+) =>
     literals.map((literal) => {
         const relative = /^\.{1,2}\//.test(literal.text);
         if (relative) {
@@ -79,34 +89,50 @@ host.resolveModuleNameLiterals = (literals, containingFile, redirected, options,
             }
         }
 
-        return ts.resolveModuleName(literal.text, relative ? containingFile : packagesFrom(containingFile),
-            options, host, undefined, redirected, ts.getModeForUsageLocation(containingSourceFile, literal, options));
+        return ts.resolveModuleName(
+            literal.text,
+            relative ? containingFile : packagesFrom(containingFile),
+            options,
+            host,
+            undefined,
+            redirected,
+            ts.getModeForUsageLocation(containingSourceFile, literal, options),
+        );
     });
 
 const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options, host });
 const diagnostics = ts.getPreEmitDiagnostics(program);
 
 if (missing.length > 0) {
-    console.error(`the pinned analyzer at ${pin} has no ${missing[0]}`
-        + (missing.length > 1 ? ` (and ${missing.length - 1} more)` : ''));
+    console.error(
+        `the pinned analyzer at ${pin} has no ${missing[0]}` +
+            (missing.length > 1 ? ` (and ${missing.length - 1} more)` : ''),
+    );
     process.exit(1);
 }
 
 // THE CHECK PROVES WHICH ANALYZER IT READ, as the build does from its metafile. A pinned check
 // that read one file from the working tree is not a pinned check.
-const { sibling, pinned } = readFromPin(program.getSourceFiles().map((file) => file.fileName), pin);
+const { sibling, pinned } = readFromPin(
+    program.getSourceFiles().map((file) => file.fileName),
+    pin,
+);
 if (sibling.length > 0) {
-    console.error(`The analyzer was pinned at ${pin}, but ${sibling.length} file(s) were read `
-        + `from the checkout next door instead, starting with ${sibling[0]}.`);
+    console.error(
+        `The analyzer was pinned at ${pin}, but ${sibling.length} file(s) were read ` +
+            `from the checkout next door instead, starting with ${sibling[0]}.`,
+    );
     process.exit(1);
 }
 
 if (diagnostics.length > 0) {
-    console.error(ts.formatDiagnostics(diagnostics, {
-        getCanonicalFileName: (name) => name,
-        getCurrentDirectory: () => here,
-        getNewLine: () => '\n',
-    }));
+    console.error(
+        ts.formatDiagnostics(diagnostics, {
+            getCanonicalFileName: (name) => name,
+            getCurrentDirectory: () => here,
+            getNewLine: () => '\n',
+        }),
+    );
     process.exit(1);
 }
 

@@ -461,7 +461,7 @@
     }
 
     & .immediate-line.failed {
-      color: var(--vscode-editorError-foreground, #f14c4c);
+      color: $color.error;
     }
   }
 }

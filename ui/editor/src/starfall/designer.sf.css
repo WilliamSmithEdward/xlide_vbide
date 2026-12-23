@@ -195,7 +195,7 @@
 
   .designer-snap.on {
     opacity: 1;
-    background: var(--vscode-inputOption-activeBackground, rgba(64, 128, 255, 0.22));
+    background: $color.option-active-bg;
     border-color: var(--vscode-inputOption-activeBorder, rgba(64, 128, 255, 0.6));
   }
 

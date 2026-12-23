@@ -51,10 +51,12 @@ export function completionsFor(
         implicitMembers: ctx.implicitMembers,
         // The host this engine runs in, when it is not Excel (the resolvers' default).
         model: ctx.hostModel,
-        ...(ctx.referencedProjectSurfaces?.length ? {
-            referencedProjectSurfaces: ctx.referencedProjectSurfaces,
-            referencedLookupOrder: ctx.referencedLookupOrder,
-        } : {}),
+        ...(ctx.referencedProjectSurfaces?.length
+            ? {
+                  referencedProjectSurfaces: ctx.referencedProjectSurfaces,
+                  referencedLookupOrder: ctx.referencedLookupOrder,
+              }
+            : {}),
     };
 
     // In a declaration's type position (after As / As New), type names are the whole answer:
@@ -105,27 +107,30 @@ export function completionsFor(
 
     // An assignment or call argument whose target declares an enum, Boolean, or color property
     // has a known set of legal values.
-    const valueCompletion = resolveAssignmentValueCompletion(params.source, params.offset, {
-        ...memberCtx,
-        moduleName: ctx.current.name,
-        moduleKind: ctx.moduleKind,
-    }) ?? resolveArgumentValueCompletion(params.source, params.offset, {
-        ...memberCtx,
-        moduleName: ctx.current.name,
-        moduleSource: params.source,
-        projectProcedures: ctx.projectProcedures,
-    });
+    const valueCompletion =
+        resolveAssignmentValueCompletion(params.source, params.offset, {
+            ...memberCtx,
+            moduleName: ctx.current.name,
+            moduleKind: ctx.moduleKind,
+        }) ??
+        resolveArgumentValueCompletion(params.source, params.offset, {
+            ...memberCtx,
+            moduleName: ctx.current.name,
+            moduleSource: params.source,
+            projectProcedures: ctx.projectProcedures,
+        });
 
-    const resolveIdentifiers = (): IdentifierCompletion[] => resolveIdentifierCompletions(params.source, params.offset, {
-        codeNames: ctx.codeNameList,
-        codeNameTypes: ctx.codeNames,
-        moduleName: ctx.current.name,
-        moduleKind: ctx.moduleKind,
-        projectMemberSurfaces: ctx.projectClassMembers,
-        projectProcedures: ctx.projectProcedures,
-        projectSymbols: ctx.projectSymbols,
-        model: ctx.hostModel,
-    });
+    const resolveIdentifiers = (): IdentifierCompletion[] =>
+        resolveIdentifierCompletions(params.source, params.offset, {
+            codeNames: ctx.codeNameList,
+            codeNameTypes: ctx.codeNames,
+            moduleName: ctx.current.name,
+            moduleKind: ctx.moduleKind,
+            projectMemberSurfaces: ctx.projectClassMembers,
+            projectProcedures: ctx.projectProcedures,
+            projectSymbols: ctx.projectSymbols,
+            model: ctx.hostModel,
+        });
 
     const buildValueItemsWithShadowing = (
         accepted: ArgumentValueCompletion,
@@ -136,13 +141,14 @@ export function completionsFor(
     } => {
         const identifiersByName = new Map(identifiers.map((id) => [id.name.toLowerCase(), id]));
         const isSameEnumBinding = (id: IdentifierCompletion): boolean =>
-            (accepted.origin !== 'host' && accepted.origin !== 'runtime'
-                && id.detail === `${accepted.enumName} member`
-                && id.enumOwner?.toLowerCase() === accepted.qualifiedEnumName?.toLowerCase())
-            || (id.kind === 'constant'
-                && /^(VBA|.+\/Office) constant As /.test(id.detail)
-                && id.detail.endsWith(` As ${accepted.enumName}`))
-            || id.detail === 'Boolean literal';
+            (accepted.origin !== 'host' &&
+                accepted.origin !== 'runtime' &&
+                id.detail === `${accepted.enumName} member` &&
+                id.enumOwner?.toLowerCase() === accepted.qualifiedEnumName?.toLowerCase()) ||
+            (id.kind === 'constant' &&
+                /^(VBA|.+\/Office) constant As /.test(id.detail) &&
+                id.detail.endsWith(` As ${accepted.enumName}`)) ||
+            id.detail === 'Boolean literal';
         return {
             valueItems: valueCompletionItems(accepted, identifiersByName, isSameEnumBinding),
             isSameEnumBinding,
@@ -174,7 +180,10 @@ export function completionsFor(
     // Prioritize the expected enum/Boolean/color values at the top while keeping local variables
     // and expressions available below them (for example `MsgBox "hi", myButtonsVar`).
     const preferred = new Set(valueCompletion.constants.map((c) => c.name.toLowerCase()));
-    const { valueItems, isSameEnumBinding } = buildValueItemsWithShadowing(valueCompletion, identifiers);
+    const { valueItems, isSameEnumBinding } = buildValueItemsWithShadowing(
+        valueCompletion,
+        identifiers,
+    );
     const remainingIdentifiers = identifiers
         .filter((id) => {
             const lower = id.name.toLowerCase();
@@ -209,8 +218,17 @@ function spaceOpensValueSlot(cursor: CompletionCursorContext): boolean {
         return false;
     }
     const raw = last.rawText.toLowerCase();
-    if (raw === ',' || raw === '(' || raw === '=' || raw === ':=' || raw === '+'
-        || raw === 'or' || raw === 'and' || raw === 'xor' || raw === 'not') {
+    if (
+        raw === ',' ||
+        raw === '(' ||
+        raw === '=' ||
+        raw === ':=' ||
+        raw === '+' ||
+        raw === 'or' ||
+        raw === 'and' ||
+        raw === 'xor' ||
+        raw === 'not'
+    ) {
         return true;
     }
 
@@ -318,9 +336,10 @@ function argumentValueItem(
     return {
         label: constant.name,
         kind: accepted.enumName === 'ColorConstants' ? 'color' : 'enumMember',
-        detail: constant.value === undefined
-            ? accepted.enumName
-            : `${accepted.enumName} = ${constant.value}`,
+        detail:
+            constant.value === undefined
+                ? accepted.enumName
+                : `${accepted.enumName} = ${constant.value}`,
         ...(documentation ? { documentation } : {}),
         sortText: `0:${constant.name}`,
     };
@@ -345,12 +364,15 @@ function typeItem(type: TypeCompletion): CompletionItemPayload {
 }
 
 function memberItem(member: MemberCompletion): CompletionItemPayload {
-    const needsBrackets = !/^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(member.name)
-        && !(member.name.startsWith('[') && member.name.endsWith(']'));
+    const needsBrackets =
+        !/^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(member.name) &&
+        !(member.name.startsWith('[') && member.name.endsWith(']'));
     return {
         label: member.name,
         kind: member.kind,
-        detail: member.signature ?? (member.returns ? `${member.owner}.${member.name} As ${member.returns}` : member.owner),
+        detail:
+            member.signature ??
+            (member.returns ? `${member.owner}.${member.name} As ${member.returns}` : member.owner),
         documentation: member.documentation,
         ...(needsBrackets ? { insertText: `[${member.name}]` } : {}),
     };

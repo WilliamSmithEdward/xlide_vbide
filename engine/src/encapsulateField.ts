@@ -24,7 +24,12 @@ import {
     type VariableGroupNode,
 } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, toLineColumn } from './navigation';
-import { hasSiblingStatementOnLine, isUserDefinedTypeName, isValueTypeName, typeOfSuffix } from './refactorUtils';
+import {
+    hasSiblingStatementOnLine,
+    isUserDefinedTypeName,
+    isValueTypeName,
+    typeOfSuffix,
+} from './refactorUtils';
 import type { EncapsulateFieldResult } from './protocol';
 
 export interface EncapsulateFieldContext {
@@ -51,7 +56,8 @@ export function encapsulateFieldFor(
         }
 
         const found = member.declarations.find(
-            (one) => one.name.toLowerCase() === fieldName.toLowerCase());
+            (one) => one.name.toLowerCase() === fieldName.toLowerCase(),
+        );
         if (found) {
             group = member;
             field = found;
@@ -64,23 +70,33 @@ export function encapsulateFieldFor(
     }
 
     if (group.isConst) {
-        return refuse(`'${field.name}' is a Const, which is already read-only and cannot be assigned through a property.`);
+        return refuse(
+            `'${field.name}' is a Const, which is already read-only and cannot be assigned through a property.`,
+        );
     }
 
     if (!/^(public|global|friend)$/i.test(group.modifier ?? '')) {
-        return refuse(`'${field.name}' is already Private, so nothing outside this module can reach it.`);
+        return refuse(
+            `'${field.name}' is already Private, so nothing outside this module can reach it.`,
+        );
     }
 
     if (field.fixedLength) {
-        return refuse(`'${field.name}' is a fixed-length String, which VBA does not allow as a property type.`);
+        return refuse(
+            `'${field.name}' is a fixed-length String, which VBA does not allow as a property type.`,
+        );
     }
 
     if (group.withEvents) {
-        return refuse(`'${field.name}' is declared WithEvents, and its event handlers are bound to the variable rather than to a property. This one has to be done by hand.`);
+        return refuse(
+            `'${field.name}' is declared WithEvents, and its event handlers are bound to the variable rather than to a property. This one has to be done by hand.`,
+        );
     }
 
     if (field.isArray) {
-        return refuse(`'${field.name}' is an array, and VBA cannot pass one to a Property Let. Expose it through a method instead, or leave it as it is.`);
+        return refuse(
+            `'${field.name}' is an array, and VBA cannot pass one to a Property Let. Expose it through a method instead, or leave it as it is.`,
+        );
     }
 
     // A DECLARATION GROUP OF ONE. `Public a As Long, b As Long` would have to be split, and
@@ -91,7 +107,9 @@ export function encapsulateFieldFor(
             .filter((one) => one !== field)
             .map((one) => `'${one.name}'`)
             .join(', ');
-        return refuse(`'${field.name}' shares its declaration with ${others}. Give it a line of its own first.`);
+        return refuse(
+            `'${field.name}' shares its declaration with ${others}. Give it a line of its own first.`,
+        );
     }
 
     const type = field.asType ?? typeOfSuffix(field.typeSuffix);
@@ -109,15 +127,21 @@ export function encapsulateFieldFor(
     }
 
     if (declared.has(backing.toLowerCase())) {
-        return refuse(`'${moduleName}' already declares '${backing}', which is the name the private variable would take.`);
+        return refuse(
+            `'${moduleName}' already declares '${backing}', which is the name the private variable would take.`,
+        );
     }
 
     // A property CANNOT share a name with a procedure, and one that already exists means somebody
     // has started this by hand.
-    const clash = module.members.find((member): member is ProcedureNode => member.kind === 'Procedure'
-        && member.name.toLowerCase() === field.name.toLowerCase());
+    const clash = module.members.find(
+        (member): member is ProcedureNode =>
+            member.kind === 'Procedure' && member.name.toLowerCase() === field.name.toLowerCase(),
+    );
     if (clash) {
-        return refuse(`'${moduleName}' already declares a ${clash.procKind === 'Sub' ? 'Sub' : 'procedure'} called '${field.name}'.`);
+        return refuse(
+            `'${moduleName}' already declares a ${clash.procKind === 'Sub' ? 'Sub' : 'procedure'} called '${field.name}'.`,
+        );
     }
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
@@ -125,17 +149,41 @@ export function encapsulateFieldFor(
     const first = toLineColumn(starts, group.span.start).line;
     const last = toLineColumn(starts, Math.max(group.span.start, group.span.end - 1)).line;
     if (first !== last) {
-        return refuse(`'${field.name}' is declared over more than one line, which this cannot rewrite safely. Put the declaration on one line first.`);
+        return refuse(
+            `'${field.name}' is declared over more than one line, which this cannot rewrite safely. Put the declaration on one line first.`,
+        );
     }
 
     if (hasSiblingStatementOnLine(source, starts, first, group.span.start, group.span.end)) {
-        return refuse(`'${field.name}' shares its line with another statement. Put the declaration on its own line first.`);
+        return refuse(
+            `'${field.name}' shares its line with another statement. Put the declaration on its own line first.`,
+        );
     }
 
-    const indent = /^[ \t]*/.exec(source.slice(starts[first - 1] as number, starts[first - 1] as number + 40))?.[0] ?? '';
-    const writes = isValueTypeName(type, module, context?.projectClassMembers, context?.hostModel, moduleName, context?.projectName) ? 'Let' : 'Set';
+    const indent =
+        /^[ \t]*/.exec(
+            source.slice(starts[first - 1] as number, (starts[first - 1] as number) + 40),
+        )?.[0] ?? '';
+    const writes = isValueTypeName(
+        type,
+        module,
+        context?.projectClassMembers,
+        context?.hostModel,
+        moduleName,
+        context?.projectName,
+    )
+        ? 'Let'
+        : 'Set';
     const assigns = writes === 'Let' ? '' : 'Set ';
-    const passing = isUserDefinedTypeName(type, module, context?.projectClassMembers, moduleName, context?.projectName) ? 'ByRef' : 'ByVal';
+    const passing = isUserDefinedTypeName(
+        type,
+        module,
+        context?.projectClassMembers,
+        moduleName,
+        context?.projectName,
+    )
+        ? 'ByRef'
+        : 'ByVal';
 
     // The visibility the field had, so a Friend field becomes a Friend property. Public when the
     // declaration said nothing, which is what a bare `Dim` at module level means.
@@ -159,9 +207,10 @@ export function encapsulateFieldFor(
     const backingType = field.isNew ? `New ${type}` : type;
     const declarationFrom = starts[first - 1] as number;
     const declarationTo = first < starts.length ? (starts[first] as number) : source.length;
-    const rewritten = source.slice(0, declarationFrom)
-        + `${indent}Private ${backing} As ${backingType}${eol}`
-        + source.slice(declarationTo);
+    const rewritten =
+        source.slice(0, declarationFrom) +
+        `${indent}Private ${backing} As ${backingType}${eol}` +
+        source.slice(declarationTo);
 
     const tail = rewritten.endsWith(eol) ? '' : eol;
     return {

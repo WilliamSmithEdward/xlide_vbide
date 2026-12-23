@@ -7,7 +7,7 @@
 
   .tree-pq-glyph {
     flex: 0 0 auto;
-    color: var(--vscode-charts-green, #4ec9b0);
+    color: $color.chart-green;
   }
 
   .tree-pq-actions {
@@ -78,7 +78,7 @@
   }
 
   .tab.pq.active {
-    border-top-color: var(--vscode-charts-green, #4ec9b0);
+    border-top-color: $color.chart-green;
   }
 
   /* Power Query Code View header bar (shown in place of VBA CodeBar) */
@@ -108,7 +108,7 @@
 
   .pq-codebar-icon {
     flex: 0 0 auto;
-    color: var(--vscode-charts-green, #4ec9b0);
+    color: $color.chart-green;
   }
 
   .pq-codebar-title {
@@ -144,7 +144,7 @@
     border-radius: 999px;
     font-size: 11px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
-    color: var(--vscode-button-secondaryForeground, $color.text);
+    color: $color.on-secondary;
     cursor: pointer;
     @include xl-truncate-rules();
   }
@@ -174,10 +174,10 @@
     min-width: 24px;
     height: 22px;
     padding: 0 8px;
-    border: 1px solid var(--vscode-button-border, transparent);
+    border: 1px solid $color.button-border;
     border-radius: 3px;
     background: $color.secondary;
-    color: var(--vscode-button-secondaryForeground, #ffffff);
+    color: $color.on-secondary;
     font-size: 11px;
     cursor: pointer;
     @include xl-truncate-rules();
@@ -343,7 +343,7 @@
 
   .pq-modal-title-wrap .codicon-database {
     flex: 0 0 auto;
-    color: var(--vscode-charts-green, #4ec9b0);
+    color: $color.chart-green;
     font-size: 16px;
   }
 
@@ -496,7 +496,7 @@
     border-radius: 999px;
     font-size: 11px;
     background: $color.secondary;
-    color: var(--vscode-button-secondaryForeground, #cccccc);
+    color: $color.on-secondary;
   }
 
   .pq-icon-btn {
@@ -635,10 +635,10 @@
     min-width: 0;
     height: 24px;
     padding: 0 6px;
-    border: 1px solid var(--vscode-button-border, transparent);
+    border: 1px solid $color.button-border;
     border-radius: 3px;
     background: $color.secondary;
-    color: var(--vscode-button-secondaryForeground, #ffffff);
+    color: $color.on-secondary;
     font-size: 11px;
     cursor: pointer;
     @include xl-truncate-rules();
@@ -755,7 +755,7 @@
     border-radius: 999px;
     font-size: 11px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
-    color: var(--vscode-button-secondaryForeground, $color.text);
+    color: $color.on-secondary;
     @include xl-truncate-rules();
   }
 
@@ -769,9 +769,9 @@
   }
 
   .pq-delta-pill {
-    background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 12%, $color.surface-2);
+    background: color-mix(in srgb, $color.chart-green 12%, $color.surface-2);
     color: $color.text;
-    border: 1px solid color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 55%, transparent);
+    border: 1px solid color-mix(in srgb, $color.chart-green 55%, transparent);
   }
 
   .pq-stale-pill {
@@ -892,7 +892,7 @@
   }
 
   .pq-icon-btn.active {
-    background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.25));
+    background: $color.option-active-bg;
     color: var(--vscode-inputOption-activeForeground, $color.text);
   }
 
@@ -923,7 +923,7 @@
   }
 
   .pq-db-error {
-    color: var(--vscode-editorError-foreground, #f14c4c);
+    color: $color.error;
     font-size: 12px;
   }
 

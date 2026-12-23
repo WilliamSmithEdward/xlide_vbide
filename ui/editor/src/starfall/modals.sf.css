@@ -84,7 +84,7 @@
       border: 1px solid var(--vscode-button-border, $color.widget-border);
       border-radius: $radius.sm;
       background: $color.secondary;
-      color: var(--vscode-button-secondaryForeground, #cccccc);
+      color: $color.on-secondary;
       font: inherit;
       padding: 4px 12px;
       cursor: pointer;
@@ -95,7 +95,7 @@
     }
 
     & .modal-button.primary {
-      border-color: var(--vscode-button-border, transparent);
+      border-color: $color.button-border;
       background: $color.primary;
       color: $color.on-primary;
     }
@@ -105,7 +105,7 @@
     }
 
     & .modal-button.danger {
-      border-color: var(--vscode-button-border, transparent);
+      border-color: $color.button-border;
       background: $color.error-border;
       color: #ffffff;
     }
@@ -194,8 +194,8 @@
   }
 
   @block surface {
-    background: var(--vscode-menu-background, #252526);
-    color: var(--vscode-menu-foreground, #cccccc);
+    background: $color.menu-bg;
+    color: $color.menu-fg;
     border: 1px solid var(--vscode-menu-border, rgba(128, 128, 128, 0.35));
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   }
@@ -237,8 +237,8 @@
     }
 
     & select option {
-      background: var(--vscode-menu-background, #252526);
-      color: var(--vscode-menu-foreground, #cccccc);
+      background: $color.menu-bg;
+      color: $color.menu-fg;
     }
 
     & select:focus {
@@ -342,7 +342,7 @@
     opacity: 0.7;
 
     &[aria-pressed="true"] {
-      background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.35));
+      background: $color.option-active-bg;
       opacity: 1;
     }
   }

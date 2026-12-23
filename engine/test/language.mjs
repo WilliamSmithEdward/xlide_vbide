@@ -85,7 +85,9 @@ function moduleWith(sample) {
 const hello = await call('initialize', {});
 check('the engine answers the handshake', () => assert.equal(hello.engine, 'xlide'));
 
-console.log(`\n== ${LANGUAGES.length} languages, each through open, diagnose, outline, navigate and rename ==\n`);
+console.log(
+    `\n== ${LANGUAGES.length} languages, each through open, diagnose, outline, navigate and rename ==\n`,
+);
 
 for (const [label, sample] of LANGUAGES) {
     const source = moduleWith(sample);
@@ -112,7 +114,11 @@ for (const [label, sample] of LANGUAGES) {
         source,
     });
     check(`${label}: clean text produces no findings`, () =>
-        assert.deepEqual((diagnostics.diagnostics ?? []).map((d) => d.message), []));
+        assert.deepEqual(
+            (diagnostics.diagnostics ?? []).map((d) => d.message),
+            [],
+        ),
+    );
 
     // 3. The outline finds both procedures, at their real lines.
     const outline = await call('textDocument/outline', {
@@ -122,7 +128,11 @@ for (const [label, sample] of LANGUAGES) {
         source,
     });
     check(`${label}: the outline finds both procedures`, () =>
-        assert.deepEqual((outline.procedures ?? []).map((p) => p.name).sort(), ['Caller', 'Target']));
+        assert.deepEqual((outline.procedures ?? []).map((p) => p.name).sort(), [
+            'Caller',
+            'Target',
+        ]),
+    );
 
     // 4. THE OFFSET TEST, and it is really a LINE AND COLUMN test.
     //
@@ -149,10 +159,13 @@ for (const [label, sample] of LANGUAGES) {
         assert.equal(found.length, 1, `expected one location, got ${found.length}`);
         assert.equal(found[0].module, 'Sample');
         assert.equal(found[0].line, wantLine, 'the line is wrong');
-        assert.equal(found[0].column, wantColumn,
-            `the column is wrong: ${found[0].column} rather than ${wantColumn}. A column counted `
-            + 'in bytes or code points rather than UTF-16 code units drifts by the width of the '
-            + 'non-ASCII text to its left.');
+        assert.equal(
+            found[0].column,
+            wantColumn,
+            `the column is wrong: ${found[0].column} rather than ${wantColumn}. A column counted ` +
+                'in bytes or code points rather than UTF-16 code units drifts by the width of the ' +
+                'non-ASCII text to its left.',
+        );
         assert.equal(found[0].length, 'Target'.length);
     });
 
@@ -171,7 +184,10 @@ for (const [label, sample] of LANGUAGES) {
 
     check(`${label}: rename rewrites the name and leaves the text alone`, () => {
         const produced = (renamed.modules ?? []).find((entry) => entry.module === 'Sample');
-        assert.ok(produced, `rename touched no module: ${JSON.stringify(renamed.refused ?? renamed)}`);
+        assert.ok(
+            produced,
+            `rename touched no module: ${JSON.stringify(renamed.refused ?? renamed)}`,
+        );
 
         // Built by hand rather than with replaceAll, so the expectation is not computed the same
         // way the answer might be: only the two real occurrences change.
@@ -179,8 +195,11 @@ for (const [label, sample] of LANGUAGES) {
             .replace('Public Sub Target', 'Public Sub Renamed')
             .replace('\r\n    Target', '\r\n    Renamed');
 
-        assert.equal(produced.source, wanted,
-            'the produced text differs from the source with only the name changed');
+        assert.equal(
+            produced.source,
+            wanted,
+            'the produced text differs from the source with only the name changed',
+        );
         assert.equal(produced.replaced, 2, 'both occurrences should have been replaced');
     });
 }
@@ -233,8 +252,11 @@ check('surrogate pairs do not shift a navigation target', () => {
 check('the code-unit count is what both ends mean by an offset', () => {
     // Stated as an assertion rather than a comment, because it is the assumption everything
     // above rests on: were the engine counting code points, this length would differ.
-    assert.notEqual(ASTRAL.length, [...ASTRAL].length,
-        'the astral sample must actually contain surrogate pairs, or it tests nothing');
+    assert.notEqual(
+        ASTRAL.length,
+        [...ASTRAL].length,
+        'the astral sample must actually contain surrogate pairs, or it tests nothing',
+    );
 });
 
 /*
@@ -271,7 +293,7 @@ for (const [label, name] of NAMED) {
     ].join('\r\n');
 
     const projectId = `Named-${label}`;
-    // eslint-disable-next-line no-await-in-loop
+
     await call('project/open', {
         projectId,
         generation: 1,
@@ -279,7 +301,7 @@ for (const [label, name] of NAMED) {
     });
 
     const callSite = source.lastIndexOf(`Debug.Print ${name}`) + 'Debug.Print '.length;
-    // eslint-disable-next-line no-await-in-loop
+
     const definition = await call('textDocument/definition', {
         projectId,
         moduleName: 'Sample',
@@ -295,11 +317,13 @@ for (const [label, name] of NAMED) {
         const found = definition.locations ?? [];
         assert.equal(found.length, 1, `expected one location, got ${found.length}`);
         assert.equal(found[0].line, wantLine, 'the line is wrong');
-        assert.equal(found[0].length, name.length,
-            'the length is the name in UTF-16 code units, which is what a selection is measured in');
+        assert.equal(
+            found[0].length,
+            name.length,
+            'the length is the name in UTF-16 code units, which is what a selection is measured in',
+        );
     });
 
-    // eslint-disable-next-line no-await-in-loop
     const renamed = await call('textDocument/rename', {
         projectId,
         moduleName: 'Sample',
@@ -311,8 +335,11 @@ for (const [label, name] of NAMED) {
 
     check(`${label}: rename rewrites all three occurrences and nothing else`, () => {
         const text = (renamed.modules ?? [])[0]?.source ?? '';
-        assert.equal(text, source.split(name).join('Renamed'),
-            'the produced text is not the source with the name replaced');
+        assert.equal(
+            text,
+            source.split(name).join('Renamed'),
+            'the produced text is not the source with the name replaced',
+        );
     });
 }
 
@@ -348,22 +375,23 @@ function syncModule(sample) {
     ].join('\r\n');
 }
 
-const planFor = (source, onDisk) => call('sync/plan', {
-    direction: 'export',
-    workbookPath: 'Book.xlsm',
-    folder: 'C:\\repo',
-    modules: [{ name: 'Probe', type: 'standard', source }],
-    // The folder is answered from what the shim would have read, so a plan can be asked for
-    // without one existing. `readFolder` is the shim's job either way.
-    repoFiles: onDisk === undefined ? undefined : [{ relativeName: 'Probe.bas', source: onDisk }],
-});
+const planFor = (source, onDisk) =>
+    call('sync/plan', {
+        direction: 'export',
+        workbookPath: 'Book.xlsm',
+        folder: 'C:\\repo',
+        modules: [{ name: 'Probe', type: 'standard', source }],
+        // The folder is answered from what the shim would have read, so a plan can be asked for
+        // without one existing. `readFolder` is the shim's job either way.
+        repoFiles:
+            onDisk === undefined ? undefined : [{ relativeName: 'Probe.bas', source: onDisk }],
+    });
 
 console.log(`\n== import and export, ${LANGUAGES.length + NORMALISATION.length} samples ==\n`);
 
 for (const [label, sample] of [...LANGUAGES, ...NORMALISATION]) {
     const source = syncModule(sample);
 
-    // eslint-disable-next-line no-await-in-loop
     const plan = await planFor(source);
     check(`${label}: a module the folder does not have is offered`, () => {
         assert.ok(Array.isArray(plan.items) && plan.items.length > 0, 'the plan has no rows');
@@ -379,10 +407,16 @@ for (const [label, sample] of [...LANGUAGES, ...NORMALISATION]) {
 check('precomposed and decomposed are not the same text', () => {
     const [, precomposed] = NORMALISATION[0];
     const [, decomposed] = NORMALISATION[1];
-    assert.notEqual(precomposed, decomposed,
-        'the two spellings must actually differ, or this tests nothing');
-    assert.equal(precomposed.normalize('NFC'), decomposed.normalize('NFC'),
-        'and they must be the same word, or the case being guarded is not this one');
+    assert.notEqual(
+        precomposed,
+        decomposed,
+        'the two spellings must actually differ, or this tests nothing',
+    );
+    assert.equal(
+        precomposed.normalize('NFC'),
+        decomposed.normalize('NFC'),
+        'and they must be the same word, or the case being guarded is not this one',
+    );
 });
 
 stop();

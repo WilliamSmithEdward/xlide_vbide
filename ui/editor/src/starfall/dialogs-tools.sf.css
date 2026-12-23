@@ -64,7 +64,7 @@
   }
 
   .agent-lit-on {
-    color: var(--vscode-charts-green, #89d185);
+    color: $color.chart-green;
   }
 
   .agent-lit-off {
@@ -112,7 +112,7 @@
     max-width: 100%;
     min-height: 24px;
     padding: 4px 12px;
-    border: 1px solid var(--vscode-button-border, transparent);
+    border: 1px solid $color.button-border;
     border-radius: 3px;
     background: $color.primary;
     color: $color.on-primary;

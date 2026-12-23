@@ -2,7 +2,7 @@
 
 @layer sf.utilities {
   #scm-actions #scm-blame[aria-pressed="true"] {
-    background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.22));
+    background: $color.option-active-bg;
     border-color: var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.55));
     opacity: 1;
   }

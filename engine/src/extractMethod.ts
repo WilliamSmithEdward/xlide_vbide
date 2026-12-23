@@ -21,7 +21,12 @@
  * the analyzer already answers.
  */
 
-import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
+import {
+    parseModule,
+    type BodyNode,
+    type ProcedureNode,
+    type VariableGroupNode,
+} from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import {
     IDENTIFIER,
@@ -48,8 +53,17 @@ import type { ExtractMethodResult, LocationPayload } from './protocol';
  * object, so it needs `Set` exactly when nobody can tell in advance.
  */
 const VALUE_TYPES = new Set([
-    'boolean', 'byte', 'currency', 'date', 'double', 'integer', 'long', 'longlong', 'longptr',
-    'single', 'string',
+    'boolean',
+    'byte',
+    'currency',
+    'date',
+    'double',
+    'integer',
+    'long',
+    'longlong',
+    'longptr',
+    'single',
+    'string',
 ]);
 
 /** A local or parameter of the procedure being extracted from, with everything the signature needs. */
@@ -96,7 +110,9 @@ export function extractMethodFor(
     const refuse = (why: string): ExtractMethodResult => ({ refused: why });
 
     if (!IDENTIFIER.test(newName)) {
-        return refuse(`'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`);
+        return refuse(
+            `'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`,
+        );
     }
 
     if (RESERVED.has(newName.toLowerCase())) {
@@ -113,7 +129,9 @@ export function extractMethodFor(
     // extraction would move its scope and with it its lifetime. That is a behaviour change hiding
     // inside a refactoring, and the developer would have no way of seeing it.
     if (!/^[ \t]*Option[ \t]+Explicit\b/im.test(source)) {
-        return refuse('This module does not declare Option Explicit, so an undeclared name is an implicit variable whose lifetime extraction would change. Add Option Explicit first.');
+        return refuse(
+            'This module does not declare Option Explicit, so an undeclared name is an implicit variable whose lifetime extraction would change. Add Option Explicit first.',
+        );
     }
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
@@ -123,17 +141,22 @@ export function extractMethodFor(
 
     const module = parseModule(source);
     const procedure = module.members.find(
-        (member): member is ProcedureNode => member.kind === 'Procedure'
-            && member.span.start <= selectionStart
-            && member.span.end >= selectionEnd,
+        (member): member is ProcedureNode =>
+            member.kind === 'Procedure' &&
+            member.span.start <= selectionStart &&
+            member.span.end >= selectionEnd,
     );
 
     if (!procedure) {
-        return refuse('Select statements inside one procedure. A selection that reaches outside a procedure, or across two of them, has no single caller to extract from.');
+        return refuse(
+            'Select statements inside one procedure. A selection that reaches outside a procedure, or across two of them, has no single caller to extract from.',
+        );
     }
 
     if (!procedure.closed) {
-        return refuse(`'${procedure.name}' has no closing ${closerOf(procedure)}, so there is nothing whole to extract from.`);
+        return refuse(
+            `'${procedure.name}' has no closing ${closerOf(procedure)}, so there is nothing whole to extract from.`,
+        );
     }
 
     // Inside the BODY: the header (possibly multi-line) declares the signature and the closer ends
@@ -145,12 +168,18 @@ export function extractMethodFor(
         ? toLineColumn(starts, procedure.bodySpan.end).line
         : toLineColumn(starts, Math.max(procedure.span.start, procedure.span.end - 1)).line;
     if (startLine <= headerEndLine || endLine >= closerStartLine) {
-        return refuse(`Select statements inside '${procedure.name}', not its ${procedure.procKind === 'Sub' ? 'Sub' : 'header'} line or its ${closerOf(procedure)}.`);
+        return refuse(
+            `Select statements inside '${procedure.name}', not its ${procedure.procKind === 'Sub' ? 'Sub' : 'header'} line or its ${closerOf(procedure)}.`,
+        );
     }
 
-    if ((startLine > 1 && endsWithLineContinuation(lineTextAt(source, starts, startLine - 1)))
-        || endsWithLineContinuation(lineTextAt(source, starts, endLine))) {
-        return refuse('The selection starts or ends in the middle of a line continuation (\'_\'). Select the entire continued statement.');
+    if (
+        (startLine > 1 && endsWithLineContinuation(lineTextAt(source, starts, startLine - 1))) ||
+        endsWithLineContinuation(lineTextAt(source, starts, endLine))
+    ) {
+        return refuse(
+            "The selection starts or ends in the middle of a line continuation ('_'). Select the entire continued statement.",
+        );
     }
 
     if (!/[^\s]/.test(stripComments(selected))) {
@@ -158,29 +187,56 @@ export function extractMethodFor(
     }
 
     const nodes = flattenBody(procedure.body);
-    const refusal = crossings(nodes, source, starts, procedure.span.start, procedure.span.end, selected, startLine, endLine);
+    const refusal = crossings(
+        nodes,
+        source,
+        starts,
+        procedure.span.start,
+        procedure.span.end,
+        selected,
+        startLine,
+        endLine,
+    );
     if (refusal) {
         return refuse(refusal);
     }
 
     // Refuse when the selection assigns the enclosing Function or Property Get's return value,
     // because moving that assignment out would leave the caller returning its default zero/Empty.
-    if ((procedure.procKind === 'Function' || procedure.procKind === 'PropertyGet') && procedure.nameSpan) {
-        const procWrites = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false)
+    if (
+        (procedure.procKind === 'Function' || procedure.procKind === 'PropertyGet') &&
+        procedure.nameSpan
+    ) {
+        const procWrites = referencesFor(
+            symbols,
+            moduleName,
+            source,
+            procedure.nameSpan.start,
+            false,
+        )
             .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase())
             .filter((one) => one.line >= startLine && one.line <= endLine)
             .filter((one) => one.kind === 'write' || one.kind === 'readwrite');
         if (procWrites.length > 0) {
-            return refuse(`The selection assigns the return value of '${procedure.name}'. Extracting it would drop that return value.`);
+            return refuse(
+                `The selection assigns the return value of '${procedure.name}'. Extracting it would drop that return value.`,
+            );
         }
     }
 
     const mentionedInSelection = namesIn(selected);
     const locals = localsOf(procedure, starts);
-    if (locals.some((local) => local.isStatic
-        && mentionedInSelection.has(local.name.toLowerCase())
-        && usedIn(local, symbols, moduleName, source, startLine, endLine))) {
-        return refuse('The selection uses a Static local, whose value outlives the call. Extracting it would change that, so this one has to be done by hand.');
+    if (
+        locals.some(
+            (local) =>
+                local.isStatic &&
+                mentionedInSelection.has(local.name.toLowerCase()) &&
+                usedIn(local, symbols, moduleName, source, startLine, endLine),
+        )
+    ) {
+        return refuse(
+            'The selection uses a Static local, whose value outlives the call. Extracting it would change that, so this one has to be done by hand.',
+        );
     }
 
     // A name already used by a module-level declaration, another module, or a local/parameter of
@@ -197,16 +253,20 @@ export function extractMethodFor(
         return refuse(`This workbook already has a module called '${newName}'.`);
     }
     if (locals.some((local) => local.name.toLowerCase() === newLower)) {
-        return refuse(`'${newName}' is already a local or parameter of '${procedure.name}', which would shadow the extracted call.`);
+        return refuse(
+            `'${newName}' is already a local or parameter of '${procedure.name}', which would shadow the extracted call.`,
+        );
     }
 
     /* ---- the four decisions ---------------------------------------------------------------- */
 
     const lineOf = (offset: number): number => toLineColumn(starts, offset).line;
-    const enclosingLoops = nodes.filter((node) =>
-        (node.kind === 'ForBlock' || node.kind === 'DoBlock' || node.kind === 'WhileBlock')
-        && lineOf(node.span.start) < startLine
-        && lineOf(Math.max(node.span.start, node.span.end - 1)) > endLine);
+    const enclosingLoops = nodes.filter(
+        (node) =>
+            (node.kind === 'ForBlock' || node.kind === 'DoBlock' || node.kind === 'WhileBlock') &&
+            lineOf(node.span.start) < startLine &&
+            lineOf(Math.max(node.span.start, node.span.end - 1)) > endLine,
+    );
 
     const inputs: Local[] = [];
     const byRef: Local[] = [];
@@ -214,9 +274,10 @@ export function extractMethodFor(
     let result: Local | undefined;
 
     for (const local of locals) {
-        const declaredInside = local.declaredAt !== undefined
-            && local.declaredAt.line >= startLine
-            && local.declaredAt.line <= endLine;
+        const declaredInside =
+            local.declaredAt !== undefined &&
+            local.declaredAt.line >= startLine &&
+            local.declaredAt.line <= endLine;
 
         if (!declaredInside && !mentionedInSelection.has(local.name.toLowerCase())) {
             continue;
@@ -225,7 +286,9 @@ export function extractMethodFor(
         const usage = usageOf(local, symbols, moduleName, source, startLine, endLine);
 
         if (declaredInside && (usage.usedBefore || usage.usedAfter)) {
-            return refuse(`'${local.name}' is declared inside the selection and used outside it. Move its declaration above the selection first.`);
+            return refuse(
+                `'${local.name}' is declared inside the selection and used outside it. Move its declaration above the selection first.`,
+            );
         }
 
         // A local or Const declared inside the selection with no external uses stays private to
@@ -252,13 +315,15 @@ export function extractMethodFor(
             // parameter) or persists across an enclosing loop cannot be promoted to a return
             // value, because a conditional write inside the extracted Function would return a
             // default zero/empty value and clobber the caller.
-            if (!result
-                && !needsIncomingValue
-                && !usage.usedBefore
-                && !declaredOutsideLoop
-                && !local.isParameter
-                && !local.isArray
-                && VALUE_TYPES.has(local.type.toLowerCase())) {
+            if (
+                !result &&
+                !needsIncomingValue &&
+                !usage.usedBefore &&
+                !declaredOutsideLoop &&
+                !local.isParameter &&
+                !local.isArray &&
+                VALUE_TYPES.has(local.type.toLowerCase())
+            ) {
                 result = local;
             } else {
                 byRef.push(local);
@@ -271,12 +336,14 @@ export function extractMethodFor(
             continue;
         }
 
-        if (usage.writesInside
-            && !usage.usedAfter
-            && !usage.usedBefore
-            && !declaredOutsideLoop
-            && !local.isParameter
-            && !local.isConst) {
+        if (
+            usage.writesInside &&
+            !usage.usedAfter &&
+            !usage.usedBefore &&
+            !declaredOutsideLoop &&
+            !local.isParameter &&
+            !local.isConst
+        ) {
             // Written here, read nowhere else: the variable belongs to the extracted code. When
             // its declaration is already inside the selection, keep that in-place declaration
             // rather than emitting a duplicate Dim at the top of the new procedure.
@@ -295,16 +362,27 @@ export function extractMethodFor(
 
     /* ---- the new procedure ------------------------------------------------------------------ */
 
-    const fixedParam = [...inputs, ...byRef, ...(result ? [result] : [])].find((local) => Boolean(local.fixedLength));
+    const fixedParam = [...inputs, ...byRef, ...(result ? [result] : [])].find((local) =>
+        Boolean(local.fixedLength),
+    );
     if (fixedParam) {
-        return refuse(`'${fixedParam.name}' is a fixed-length String, which VBA does not allow as a parameter or Function return type.`);
+        return refuse(
+            `'${fixedParam.name}' is a fixed-length String, which VBA does not allow as a parameter or Function return type.`,
+        );
     }
 
     const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
     const parameters = [
         ...inputs.map((local) => {
-            const mustByRef = local.isArray
-                || isUserDefinedTypeName(local.type, module, projectClassMembers, moduleName, symbols.projectName);
+            const mustByRef =
+                local.isArray ||
+                isUserDefinedTypeName(
+                    local.type,
+                    module,
+                    projectClassMembers,
+                    moduleName,
+                    symbols.projectName,
+                );
             return `${mustByRef ? 'ByRef' : 'ByVal'} ${paramDeclarationOf(local)}`;
         }),
         ...byRef.map((local) => `ByRef ${paramDeclarationOf(local)}`),
@@ -316,8 +394,9 @@ export function extractMethodFor(
 
     const indent = /^[ \t]*/.exec(selected)?.[0] ?? '    ';
     const bodyIndent = indent || '    ';
-    const declarations = [...moved, ...(result ? [result] : [])]
-        .map((local) => `${bodyIndent}Dim ${dimDeclarationOf(local)}`);
+    const declarations = [...moved, ...(result ? [result] : [])].map(
+        (local) => `${bodyIndent}Dim ${dimDeclarationOf(local)}`,
+    );
 
     const lines: string[] = [signature];
     if (declarations.length > 0) {
@@ -332,7 +411,9 @@ export function extractMethodFor(
 
     /* ---- the call, and the caller ----------------------------------------------------------- */
 
-    const argumentNames = [...inputs, ...byRef].map((local) => local.isArray ? `${local.name}()` : local.name);
+    const argumentNames = [...inputs, ...byRef].map((local) =>
+        local.isArray ? `${local.name}()` : local.name,
+    );
     const call = result
         ? `${indent}${result.name} = ${newName}(${argumentNames.join(', ')})`
         : `${indent}${newName}${argumentNames.length > 0 ? ` ${argumentNames.join(', ')}` : ''}`;
@@ -368,9 +449,11 @@ export function extractMethodFor(
 
 /** `End Sub`, `End Function`, `End Property`, for a refusal that names what it looked for. */
 function closerOf(procedure: ProcedureNode): string {
-    return procedure.procKind === 'Sub' ? 'End Sub'
-        : procedure.procKind === 'Function' ? 'End Function'
-            : 'End Property';
+    return procedure.procKind === 'Sub'
+        ? 'End Sub'
+        : procedure.procKind === 'Function'
+          ? 'End Function'
+          : 'End Property';
 }
 
 /** `name As Long`, `name() As String`, the text a parameter list wants. */
@@ -449,14 +532,19 @@ function crossings(
                     continue;
                 }
                 const headerFirst = lineOf(branch.headerSpan.start);
-                const headerLast = lineOf(Math.max(branch.headerSpan.start, branch.headerSpan.end - 1));
+                const headerLast = lineOf(
+                    Math.max(branch.headerSpan.start, branch.headerSpan.end - 1),
+                );
                 if (headerFirst <= endLine && headerLast >= startLine) {
                     const arm = branch.branchKind === 'elseif' ? 'ElseIf' : 'Else';
                     return `The selection crosses an ${arm} branch inside an If block. Select statements inside one branch, or select the whole If block.`;
                 }
             }
             for (const child of node.body) {
-                if (child.kind !== 'Statement' || !/^\s*(?:ElseIf|Else\s+If|Else)\b/i.test(child.raw)) {
+                if (
+                    child.kind !== 'Statement' ||
+                    !/^\s*(?:ElseIf|Else\s+If|Else)\b/i.test(child.raw)
+                ) {
                     continue;
                 }
                 const childFirst = lineOf(child.span.start);
@@ -493,11 +581,14 @@ function crossings(
         const loop = (match[1] as string).toLowerCase();
         const kind = loop === 'for' ? 'ForBlock' : loop === 'do' ? 'DoBlock' : 'WhileBlock';
         const exitOffset = selectionStart + (match.index ?? 0);
-        const enclosing = nodes.some((node) => node.kind === kind
-            && node.span.start <= exitOffset
-            && exitOffset < node.span.end
-            && lineOf(node.span.start) >= startLine
-            && lineOf(Math.max(node.span.start, node.span.end - 1)) <= endLine);
+        const enclosing = nodes.some(
+            (node) =>
+                node.kind === kind &&
+                node.span.start <= exitOffset &&
+                exitOffset < node.span.end &&
+                lineOf(node.span.start) >= startLine &&
+                lineOf(Math.max(node.span.start, node.span.end - 1)) <= endLine,
+        );
         if (!enclosing) {
             return `The selection leaves a loop with Exit ${match[1]}, and the loop is outside it. Select the loop too.`;
         }
@@ -507,8 +598,10 @@ function crossings(
         return 'The selection carries Resume, which resumes the procedure that handled the error. Extracting it would move where it resumes to.';
     }
 
-    if (/(?:^|[\r\n:]|\bThen[ \t]+|\bElse[ \t]+)[ \t]*Return(?![\p{L}\p{M}\p{N}_])/imu.test(body)
-        && !/\bGoSub\b/i.test(body)) {
+    if (
+        /(?:^|[\r\n:]|\bThen[ \t]+|\bElse[ \t]+)[ \t]*Return(?![\p{L}\p{M}\p{N}_])/imu.test(body) &&
+        !/\bGoSub\b/i.test(body)
+    ) {
         return 'The selection carries Return without a matching GoSub inside it. Select the GoSub and its subroutine together.';
     }
 
@@ -530,9 +623,12 @@ function crossings(
     if (labelsInside.size > 0) {
         const selectionFrom = starts[startLine - 1] as number;
         const selectionTo = endLine < starts.length ? (starts[endLine] as number) : source.length;
-        const outside = stripComments(source.slice(procedureStart, Math.max(procedureStart, selectionFrom)))
-            + stripComments(source.slice(Math.min(procedureEnd, selectionTo), procedureEnd));
-        for (const match of outside.matchAll(/\b(?:GoTo|GoSub|Resume)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
+        const outside =
+            stripComments(source.slice(procedureStart, Math.max(procedureStart, selectionFrom))) +
+            stripComments(source.slice(Math.min(procedureEnd, selectionTo), procedureEnd));
+        for (const match of outside.matchAll(
+            /\b(?:GoTo|GoSub|Resume)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu,
+        )) {
             if (labelsInside.has((match[1] as string).toLowerCase())) {
                 return `'${match[1]}' is jumped to from outside the selection, so its label has to stay where it is.`;
             }
@@ -545,13 +641,20 @@ function crossings(
 /** The words a refusal uses for a block, article and all, from the parser's node kind. */
 function blockName(kind: string): string {
     switch (kind) {
-        case 'IfBlock': return 'an If block';
-        case 'ForBlock': return 'a For loop';
-        case 'DoBlock': return 'a Do loop';
-        case 'WhileBlock': return 'a While loop';
-        case 'WithBlock': return 'a With block';
-        case 'SelectBlock': return 'a Select Case block';
-        default: return 'a block';
+        case 'IfBlock':
+            return 'an If block';
+        case 'ForBlock':
+            return 'a For loop';
+        case 'DoBlock':
+            return 'a Do loop';
+        case 'WhileBlock':
+            return 'a While loop';
+        case 'WithBlock':
+            return 'a With block';
+        case 'SelectBlock':
+            return 'a Select Case block';
+        default:
+            return 'a block';
     }
 }
 
@@ -560,7 +663,7 @@ function blockName(kind: string): string {
  * supplies (including `.Prop`, `. Prop`, `.[Order Total]`, `!Field`, and `![Order Total]`).
  */
 function hasLeadingDot(text: string): boolean {
-    return /(^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_\[]/mu.test(text);
+    return /(^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_[]/mu.test(text);
 }
 
 /**
@@ -599,7 +702,9 @@ function localsOf(procedure: ProcedureNode, starts: readonly number[]): Local[] 
             isParameter: true,
             isStatic: false,
             isConst: false,
-            declaredAt: parameter.nameSpan ? toLineColumn(starts, parameter.nameSpan.start) : undefined,
+            declaredAt: parameter.nameSpan
+                ? toLineColumn(starts, parameter.nameSpan.start)
+                : undefined,
             anchor: parameter.nameSpan?.start ?? parameter.span.start,
         });
     }
@@ -619,10 +724,13 @@ function localsOf(procedure: ProcedureNode, starts: readonly number[]): Local[] 
                 isNew: declaration.isNew,
                 fixedLength: declaration.fixedLength,
                 isParameter: false,
-                isStatic: !group.isConst && (procedureIsStatic || /^static$/i.test(group.modifier ?? '')),
+                isStatic:
+                    !group.isConst && (procedureIsStatic || /^static$/i.test(group.modifier ?? '')),
                 isConst: group.isConst,
                 group,
-                declaredAt: declaration.nameSpan ? toLineColumn(starts, declaration.nameSpan.start) : undefined,
+                declaredAt: declaration.nameSpan
+                    ? toLineColumn(starts, declaration.nameSpan.start)
+                    : undefined,
                 anchor: declaration.nameSpan?.start ?? declaration.span.start,
             });
         }
@@ -641,9 +749,14 @@ function usesOf(
     const found = referencesFor(symbols, moduleName, source, local.anchor, true);
     return found
         .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase())
-        .filter((one) => !(local.declaredAt
-            && one.line === local.declaredAt.line
-            && one.column === local.declaredAt.column))
+        .filter(
+            (one) =>
+                !(
+                    local.declaredAt &&
+                    one.line === local.declaredAt.line &&
+                    one.column === local.declaredAt.column
+                ),
+        )
         .sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
@@ -656,8 +769,9 @@ function usedIn(
     startLine: number,
     endLine: number,
 ): boolean {
-    return usesOf(local, symbols, moduleName, source)
-        .some((one) => one.line >= startLine && one.line <= endLine);
+    return usesOf(local, symbols, moduleName, source).some(
+        (one) => one.line >= startLine && one.line <= endLine,
+    );
 }
 
 /**
@@ -681,8 +795,10 @@ function usageOf(
     const before = uses.filter((one) => one.line < startLine);
     const after = uses.filter((one) => one.line > endLine);
 
-    const reads = (one: LocationPayload): boolean => one.kind === 'read' || one.kind === 'readwrite';
-    const writes = (one: LocationPayload): boolean => one.kind === 'write' || one.kind === 'readwrite';
+    const reads = (one: LocationPayload): boolean =>
+        one.kind === 'read' || one.kind === 'readwrite';
+    const writes = (one: LocationPayload): boolean =>
+        one.kind === 'write' || one.kind === 'readwrite';
 
     // BY LINE, NOT BY COLUMN, because a statement evaluates its right-hand side before it assigns.
     // `total = total + step` reports the write at column 5 and the read at column 13, so reading
@@ -691,7 +807,10 @@ function usageOf(
     // running total. A read anywhere on the first line that writes counts as reading first, which
     // also errs the safe way: passing a value the callee did not need costs an argument, and not
     // passing one it did costs the developer their data.
-    const firstWriteLine = Math.min(...inside.filter(writes).map((one) => one.line), Number.POSITIVE_INFINITY);
+    const firstWriteLine = Math.min(
+        ...inside.filter(writes).map((one) => one.line),
+        Number.POSITIVE_INFINITY,
+    );
 
     return {
         readsBeforeWriting: inside.some((one) => reads(one) && one.line <= firstWriteLine),

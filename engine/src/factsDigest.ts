@@ -80,23 +80,38 @@ const POSITIONS = new Set(['nameSpan', 'fullSpan', 'doc']);
  * constants inside `children` arrays are stripped because no other module can observe them.
  */
 function describe(value: unknown): string {
-    return JSON.stringify(value, (key, held: unknown) => {
-        if (POSITIONS.has(key)) { return undefined; }
-        if (key === 'children' && Array.isArray(held)) {
-            return held.filter((child) => {
-                if (!child || typeof child !== 'object') { return true; }
-                const kind = (child as { kind?: unknown }).kind;
-                if (kind === 'localVariable') { return false; }
-                if (kind === 'constant' && (child as { containerName?: unknown }).containerName !== undefined) {
-                    return false;
-                }
-                return true;
-            });
-        }
-        if (held instanceof Map) { return { '#map': [...held] }; }
-        if (held instanceof Set) { return { '#set': [...held] }; }
-        return held;
-    }) ?? 'undefined';
+    return (
+        JSON.stringify(value, (key, held: unknown) => {
+            if (POSITIONS.has(key)) {
+                return undefined;
+            }
+            if (key === 'children' && Array.isArray(held)) {
+                return held.filter((child) => {
+                    if (!child || typeof child !== 'object') {
+                        return true;
+                    }
+                    const kind = (child as { kind?: unknown }).kind;
+                    if (kind === 'localVariable') {
+                        return false;
+                    }
+                    if (
+                        kind === 'constant' &&
+                        (child as { containerName?: unknown }).containerName !== undefined
+                    ) {
+                        return false;
+                    }
+                    return true;
+                });
+            }
+            if (held instanceof Map) {
+                return { '#map': [...held] };
+            }
+            if (held instanceof Set) {
+                return { '#set': [...held] };
+            }
+            return held;
+        }) ?? 'undefined'
+    );
 }
 
 /**
@@ -166,7 +181,10 @@ class Fold {
     }
 
     toString(): string {
-        return (this.a >>> 0).toString(16).padStart(8, '0') + (this.b >>> 0).toString(16).padStart(8, '0');
+        return (
+            (this.a >>> 0).toString(16).padStart(8, '0') +
+            (this.b >>> 0).toString(16).padStart(8, '0')
+        );
     }
 }
 

@@ -17,7 +17,8 @@ export const LIVE_ATTRIBUTE_RULE: AnalysisRulePayload = {
 //   Attribute VB_PredeclaredId = True
 //   Attribute Item.VB_UserMemId = 0
 //   Attribute MySub.VB_ProcData.VB_Invoke_Func = " \n14"
-const LIVE_ATTRIBUTE_LINE_RE = /^[ \t]*Attribute[ \t]+(?:[\p{L}_][\p{L}\p{N}_]*\.)?VB_[A-Za-z_]+(?:\.VB_[A-Za-z_]+)?[ \t]*=/iu;
+const LIVE_ATTRIBUTE_LINE_RE =
+    /^[ \t]*Attribute[ \t]+(?:[\p{L}_][\p{L}\p{N}_]*\.)?VB_[A-Za-z_]+(?:\.VB_[A-Za-z_]+)?[ \t]*=/iu;
 
 /**
  * Flags exported VBA `Attribute VB_* = ...` lines pasted into a live code module (#489).

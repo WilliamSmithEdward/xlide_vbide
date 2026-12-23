@@ -22,8 +22,20 @@
  * or a name, and reading either has no side effect - so the atomic rule settles this one too.
  */
 
-import { parseModule, type BodyNode, type ExprNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
-import { definitionsFor, lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
+import {
+    parseModule,
+    type BodyNode,
+    type ExprNode,
+    type ProcedureNode,
+    type VariableGroupNode,
+} from '../../../xlide_vscode/src/analyzer';
+import {
+    definitionsFor,
+    lineStarts,
+    referencesFor,
+    toLineColumn,
+    type ProjectSymbols,
+} from './navigation';
 import {
     applyOffsetEdits,
     blankStringsAndComments,
@@ -38,8 +50,19 @@ import type { InlineVariableResult, LocationPayload } from './protocol';
 
 /** Zero-arg VBA runtime functions whose value can change across reads or trigger side effects. */
 const IMPURE_RUNTIME_FUNCTIONS = new Set([
-    'command', 'curdir', 'date', 'doevents', 'environ', 'error', 'freefile',
-    'inputbox', 'msgbox', 'now', 'rnd', 'time', 'timer',
+    'command',
+    'curdir',
+    'date',
+    'doevents',
+    'environ',
+    'error',
+    'freefile',
+    'inputbox',
+    'msgbox',
+    'now',
+    'rnd',
+    'time',
+    'timer',
 ]);
 
 /**
@@ -50,7 +73,8 @@ const IMPURE_RUNTIME_FUNCTIONS = new Set([
  * reader and is a call to VBA, so inlining it into three places calls it three times. An operator
  * anywhere is excluded because it would need brackets, which is the trap above.
  */
-const ATOMIC = /^(?:"(?:[^"]|"")*"|#[^#]*#|-?\d[\d.]*(?:[eE][+-]?\d+)?[&%@!#]?|(?:True|False|Nothing|Empty|Null)|[\p{L}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{M}\p{N}_]*)*)$/u;
+const ATOMIC =
+    /^(?:"(?:[^"]|"")*"|#[^#]*#|-?\d[\d.]*(?:[eE][+-]?\d+)?[&%@!#]?|(?:True|False|Nothing|Empty|Null)|[\p{L}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{M}\p{N}_]*)*)$/u;
 
 export function inlineVariableFor(
     symbolsWhenNeeded: ProjectSymbols | (() => ProjectSymbols),
@@ -62,8 +86,9 @@ export function inlineVariableFor(
 
     const module = parseModule(source);
     const procedure = module.members.find(
-        (member): member is ProcedureNode => member.kind === 'Procedure'
-            && member.span.start <= offset && member.span.end >= offset);
+        (member): member is ProcedureNode =>
+            member.kind === 'Procedure' && member.span.start <= offset && member.span.end >= offset,
+    );
 
     if (!procedure) {
         return refuse('Put the caret on a local variable inside a procedure.');
@@ -79,19 +104,25 @@ export function inlineVariableFor(
     }
 
     if (procedure.params.some((one) => one.name.toLowerCase() === named.name.toLowerCase())) {
-        return refuse(`'${named.name}' is a parameter, whose value comes from the caller. Inlining it would mean deciding what every caller passes.`);
+        return refuse(
+            `'${named.name}' is a parameter, whose value comes from the caller. Inlining it would mean deciding what every caller passes.`,
+        );
     }
 
     const starts = lineStarts(source);
     let group: VariableGroupNode | undefined;
-    let declared: { name: string; line: number; column: number; anchor: number; anchorEnd: number } | undefined;
+    let declared:
+        | { name: string; line: number; column: number; anchor: number; anchorEnd: number }
+        | undefined;
 
     for (const node of flattenBody(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
         }
 
-        const found = node.declarations.find((one) => one.name.toLowerCase() === named.name.toLowerCase());
+        const found = node.declarations.find(
+            (one) => one.name.toLowerCase() === named.name.toLowerCase(),
+        );
         if (found?.nameSpan) {
             group = node;
             const at = toLineColumn(starts, found.nameSpan.start);
@@ -107,41 +138,57 @@ export function inlineVariableFor(
     }
 
     if (!group || !declared) {
-        return refuse(`'${named.name}' is not a local declared in '${procedure.name}'. Only a local can be inlined.`);
+        return refuse(
+            `'${named.name}' is not a local declared in '${procedure.name}'. Only a local can be inlined.`,
+        );
     }
 
     if (group.isConst) {
-        return refuse(`'${declared.name}' is a Const, which is already a name for a value. Removing it is an edit, not a refactoring.`);
+        return refuse(
+            `'${declared.name}' is a Const, which is already a name for a value. Removing it is an edit, not a refactoring.`,
+        );
     }
 
-    if (/^static$/i.test(group.modifier ?? '')
-        || procedure.modifiers.some((one) => /^static$/i.test(one ?? ''))) {
-        return refuse(`'${declared.name}' is Static, so its value persists across calls and cannot be inlined.`);
+    if (
+        /^static$/i.test(group.modifier ?? '') ||
+        procedure.modifiers.some((one) => /^static$/i.test(one ?? ''))
+    ) {
+        return refuse(
+            `'${declared.name}' is Static, so its value persists across calls and cannot be inlined.`,
+        );
     }
 
     if (group.declarations.length > 1) {
-        return refuse(`'${declared.name}' shares its declaration with other names. Give it a line of its own first.`);
+        return refuse(
+            `'${declared.name}' shares its declaration with other names. Give it a line of its own first.`,
+        );
     }
 
     // Built only now: every refusal above is answered from the text alone, and the lightbulb asks
     // about any word under the caret before it knows whether the word is a local.
-    const symbols = typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
+    const symbols =
+        typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
     const allRefs = referencesFor(symbols, moduleName, source, declared.anchor, true)
         .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase())
         .filter((one) => {
             const refOffset = (starts[one.line - 1] as number) + one.column - 1;
-            return refOffset >= procedure.span.start
-                && refOffset < procedure.span.end
-                && !precededByMemberOp(source, refOffset);
+            return (
+                refOffset >= procedure.span.start &&
+                refOffset < procedure.span.end &&
+                !precededByMemberOp(source, refOffset)
+            );
         });
 
-    const caretOnLocal = (offset >= declared.anchor && offset <= declared.anchorEnd)
-        || allRefs.some((one) => {
+    const caretOnLocal =
+        (offset >= declared.anchor && offset <= declared.anchorEnd) ||
+        allRefs.some((one) => {
             const refOffset = (starts[one.line - 1] as number) + one.column - 1;
             return offset >= refOffset && offset <= refOffset + one.length;
         });
     if (!caretOnLocal) {
-        return refuse(`'${named.name}' here does not refer to the local variable '${declared.name}'.`);
+        return refuse(
+            `'${named.name}' here does not refer to the local variable '${declared.name}'.`,
+        );
     }
 
     const uses = allRefs
@@ -152,25 +199,40 @@ export function inlineVariableFor(
     const reads = uses.filter((one) => one.kind === 'read' || one.kind === 'readwrite');
 
     if (writes.length === 0) {
-        return refuse(`'${declared.name}' is never assigned, so there is nothing to inline in its place.`);
+        return refuse(
+            `'${declared.name}' is never assigned, so there is nothing to inline in its place.`,
+        );
     }
 
     if (writes.length > 1) {
-        return refuse(`'${declared.name}' is assigned ${writes.length} times, so it does not stand for one value. Inlining it would have to choose which.`);
+        return refuse(
+            `'${declared.name}' is assigned ${writes.length} times, so it does not stand for one value. Inlining it would have to choose which.`,
+        );
     }
 
     if (reads.length === 0) {
-        return refuse(`'${declared.name}' is assigned and never read, so inlining it would leave nothing behind. Remove it instead.`);
+        return refuse(
+            `'${declared.name}' is assigned and never read, so inlining it would leave nothing behind. Remove it instead.`,
+        );
     }
 
     const assignment = writes[0] as LocationPayload;
-    if (reads.some((one) => one.line < assignment.line
-        || (one.line === assignment.line && one.column < assignment.column))) {
-        return refuse(`'${declared.name}' is read before it is assigned, so its value is not the same everywhere it appears.`);
+    if (
+        reads.some(
+            (one) =>
+                one.line < assignment.line ||
+                (one.line === assignment.line && one.column < assignment.column),
+        )
+    ) {
+        return refuse(
+            `'${declared.name}' is read before it is assigned, so its value is not the same everywhere it appears.`,
+        );
     }
 
     if (reads.some((one) => one.line === assignment.line)) {
-        return refuse(`'${declared.name}' references itself in its own assignment, so it cannot be inlined.`);
+        return refuse(
+            `'${declared.name}' references itself in its own assignment, so it cannot be inlined.`,
+        );
     }
 
     const byRefLocalCallee = findByRefArgumentCallee(
@@ -181,7 +243,9 @@ export function inlineVariableFor(
         source,
     );
     if (byRefLocalCallee) {
-        return refuse(`'${declared.name}' is passed ByRef to '${byRefLocalCallee}', so inlining it could change what gets modified.`);
+        return refuse(
+            `'${declared.name}' is passed ByRef to '${byRefLocalCallee}', so inlining it could change what gets modified.`,
+        );
     }
 
     /* ---- the initialiser ---------------------------------------------------------------------- */
@@ -194,20 +258,26 @@ export function inlineVariableFor(
     const value = extracted.text as string;
 
     if (!ATOMIC.test(value)) {
-        return refuse(`'${declared.name}' stands for '${value}', which is not a literal or a plain name. Inlining it would need brackets, and in VBA brackets around an argument pass it by value instead of by reference - so this one has to be done by hand.`);
+        return refuse(
+            `'${declared.name}' stands for '${value}', which is not a literal or a plain name. Inlining it would need brackets, and in VBA brackets around an argument pass it by value instead of by reference - so this one has to be done by hand.`,
+        );
     }
 
     // Refuse when the assignment sits inside a branch or loop (including a specific If/ElseIf/Else
     // arm, Select Case arm, or single-line If) that does not enclose every read.
     const assignOffset = lineStart + assignment.column - 1;
     if (isInsideSingleLineIf(procedure.body, assignOffset)) {
-        return refuse(`'${declared.name}' is assigned inside a single-line If branch, so it cannot be inlined safely.`);
+        return refuse(
+            `'${declared.name}' is assigned inside a single-line If branch, so it cannot be inlined safely.`,
+        );
     }
     const enclosing = enclosingScopesAt(procedure.body, assignOffset);
     for (const read of reads) {
         const readOffset = (starts[read.line - 1] as number) + read.column - 1;
         if (enclosing.some((scope) => readOffset < scope.start || readOffset > scope.end)) {
-            return refuse(`'${declared.name}' is assigned inside a conditional or loop block that does not enclose all of its reads.`);
+            return refuse(
+                `'${declared.name}' is assigned inside a conditional or loop block that does not enclose all of its reads.`,
+            );
         }
     }
 
@@ -215,20 +285,29 @@ export function inlineVariableFor(
     for (const read of reads) {
         const readEnd = (starts[read.line - 1] as number) + read.column - 1 + read.length;
         const suffix = source[readEnd];
-        if (suffix !== undefined && ('%&@#$'.includes(suffix)
-            || (suffix === '!' && !/[\p{L}_\[]/u.test(source[readEnd + 1] ?? '')))) {
-            return refuse(`'${declared.name}' is read with a type suffix ('${suffix}'), so inlining '${value}' would produce invalid syntax.`);
+        if (
+            suffix !== undefined &&
+            ('%&@#$'.includes(suffix) ||
+                (suffix === '!' && !/[\p{L}_[]/u.test(source[readEnd + 1] ?? '')))
+        ) {
+            return refuse(
+                `'${declared.name}' is read with a type suffix ('${suffix}'), so inlining '${value}' would produce invalid syntax.`,
+            );
         }
     }
 
     // Refuse when a GoTo before the assignment can jump to a label after the assignment, bypassing it.
-    const postLabels = labelsInCode(blankStringsAndComments(source.slice(lineEnd, procedure.span.end)));
+    const postLabels = labelsInCode(
+        blankStringsAndComments(source.slice(lineEnd, procedure.span.end)),
+    );
     if (postLabels.size > 0) {
         const preCode = blankStringsAndComments(source.slice(procedure.span.start, lineStart));
         for (const match of preCode.matchAll(/\bGoTo\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
             const target = (match[1] as string).toLowerCase();
             if (target !== '0' && postLabels.has(target)) {
-                return refuse(`'${declared.name}' can be bypassed by GoTo '${match[1]}', so it cannot be inlined safely.`);
+                return refuse(
+                    `'${declared.name}' can be bypassed by GoTo '${match[1]}', so it cannot be inlined safely.`,
+                );
             }
         }
     }
@@ -242,7 +321,9 @@ export function inlineVariableFor(
                 probe += 1;
             }
             if (source[probe] === '^') {
-                return refuse(`'${declared.name}' is negative and raised to a power ('^'), where inlining '${value}' would change operator precedence.`);
+                return refuse(
+                    `'${declared.name}' is negative and raised to a power ('^'), where inlining '${value}' would change operator precedence.`,
+                );
             }
         }
     }
@@ -257,15 +338,25 @@ export function inlineVariableFor(
         if (rhsAbsStart !== undefined) {
             const segments = value.split('.');
             const lastSeg = (segments[segments.length - 1] as string).toLowerCase();
-            const isImpureRuntime = (segments.length === 1 && IMPURE_RUNTIME_FUNCTIONS.has(lastSeg))
-                || (segments.length === 2 && segments[0]!.toLowerCase() === 'vba' && IMPURE_RUNTIME_FUNCTIONS.has(lastSeg));
+            const isImpureRuntime =
+                (segments.length === 1 && IMPURE_RUNTIME_FUNCTIONS.has(lastSeg)) ||
+                (segments.length === 2 &&
+                    segments[0]!.toLowerCase() === 'vba' &&
+                    IMPURE_RUNTIME_FUNCTIONS.has(lastSeg));
             if (isImpureRuntime) {
-                return refuse(`'${value}' is a function call whose value can change or have side effects across reads, so it cannot be inlined.`);
+                return refuse(
+                    `'${value}' is a function call whose value can change or have side effects across reads, so it cannot be inlined.`,
+                );
             }
 
-            const leafAbsStart = rhsAbsStart + value.length - (segments[segments.length - 1] as string).length;
-            if (resolvesToCallable(symbols, moduleName, source, segments, rhsAbsStart, leafAbsStart)) {
-                return refuse(`'${value}' resolves to a Function or Property Get call, so inlining it could repeat side effects or change evaluation count.`);
+            const leafAbsStart =
+                rhsAbsStart + value.length - (segments[segments.length - 1] as string).length;
+            if (
+                resolvesToCallable(symbols, moduleName, source, segments, rhsAbsStart, leafAbsStart)
+            ) {
+                return refuse(
+                    `'${value}' resolves to a Function or Property Get call, so inlining it could repeat side effects or change evaluation count.`,
+                );
             }
 
             const lastRead = reads[reads.length - 1] as LocationPayload;
@@ -283,8 +374,9 @@ export function inlineVariableFor(
             let memberChainUnresolved = false;
             for (let s = 0; s < segments.length; s += 1) {
                 const segment = segments[s] as string;
-                const segUses = referencesFor(symbols, moduleName, source, segPos, false)
-                    .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase());
+                const segUses = referencesFor(symbols, moduleName, source, segPos, false).filter(
+                    (one) => one.module.toLowerCase() === moduleName.toLowerCase(),
+                );
                 if (s > 0 && segUses.length === 0) {
                     memberChainUnresolved = true;
                 }
@@ -296,7 +388,9 @@ export function inlineVariableFor(
                     return useOffset > assignOffset && useOffset < mutationWindowEnd;
                 });
                 if (mutated) {
-                    return refuse(`'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`);
+                    return refuse(
+                        `'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`,
+                    );
                 }
                 segPos += segment.length + 1;
             }
@@ -310,20 +404,26 @@ export function inlineVariableFor(
                 { after: assignOffset, before: mutationWindowEnd },
             );
             if (byRefRhsCallee) {
-                return refuse(`'${value}' is passed ByRef to '${byRefRhsCallee}' before '${declared.name}' finishes being read, so inlining it could change the value.`);
+                return refuse(
+                    `'${value}' is passed ByRef to '${byRefRhsCallee}' before '${declared.name}' finishes being read, so inlining it could change the value.`,
+                );
             }
 
             if (memberChainUnresolved && mutationWindowEnd > lineEnd) {
                 // Late-bound / Variant member chains may not resolve member writes via referencesFor;
                 // conservatively detect direct assignments to the chain or leaf member in the window.
-                const windowCode = blankStringsAndComments(source.slice(lineEnd, mutationWindowEnd));
+                const windowCode = blankStringsAndComments(
+                    source.slice(lineEnd, mutationWindowEnd),
+                );
                 const leaf = segments[segments.length - 1] as string;
                 const writeRe = new RegExp(
                     `(?:^|[\\r\\n:]|\\bThen(?=[ \\t])|\\bElse(?=[ \\t]))[ \\t]*(?:(?:Let|Set)[ \\t]+)?(?:${escaped(value)}|\\.${escaped(leaf)})[ \\t]*=(?!=)`,
                     'iu',
                 );
                 if (writeRe.test(windowCode)) {
-                    return refuse(`'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`);
+                    return refuse(
+                        `'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`,
+                    );
                 }
             }
         }
@@ -345,11 +445,15 @@ export function inlineVariableFor(
     const declaredFrom = toLineColumn(starts, group.span.start).line;
     const declaredTo = toLineColumn(starts, Math.max(group.span.start, group.span.end - 1)).line;
     if (declaredFrom !== declaredTo) {
-        return refuse(`'${declared.name}' is declared over more than one line, which this cannot rewrite safely.`);
+        return refuse(
+            `'${declared.name}' is declared over more than one line, which this cannot rewrite safely.`,
+        );
     }
 
     if (hasSiblingStatementOnLine(source, starts, declaredFrom, group.span.start, group.span.end)) {
-        return refuse(`'${declared.name}' shares its declaration line with another statement. Put it on its own line first.`);
+        return refuse(
+            `'${declared.name}' shares its declaration line with another statement. Put it on its own line first.`,
+        );
     }
 
     edits.push({
@@ -382,12 +486,19 @@ function resolvesToCallable(
     leafAbsStart: number,
 ): boolean {
     if (segments.length === 1) {
-        const direct = symbols.project.resolveDefinition(moduleName, segments[0] as string, rhsAbsStart);
+        const direct = symbols.project.resolveDefinition(
+            moduleName,
+            segments[0] as string,
+            rhsAbsStart,
+        );
         return direct.some((sym) => isCallableKind(sym.kind));
     }
 
     if (segments.length === 2 && symbols.byModule.has(segments[0]!.toLowerCase())) {
-        const qualified = symbols.project.resolveQualifiedDefinition(segments[0] as string, segments[1] as string);
+        const qualified = symbols.project.resolveQualifiedDefinition(
+            segments[0] as string,
+            segments[1] as string,
+        );
         if (qualified.some((sym) => isCallableKind(sym.kind))) {
             return true;
         }
@@ -402,7 +513,11 @@ function resolvesToCallable(
         }
         const homeStarts = lineStarts(home.source);
         const defOffset = (homeStarts[def.line - 1] ?? 0) + def.column - 1;
-        if (doc.children.some((child) => isCallableKind(child.kind) && child.nameSpan.start === defOffset)) {
+        if (
+            doc.children.some(
+                (child) => isCallableKind(child.kind) && child.nameSpan.start === defOffset,
+            )
+        ) {
             return true;
         }
     }
@@ -425,13 +540,19 @@ function isInsideSingleLineIf(body: readonly BodyNode[], offset: number): boolea
         if (node.span.start > offset || offset > node.span.end) {
             continue;
         }
-        if ((node.kind === 'Assignment' || node.kind === 'Call' || node.kind === 'Statement')
-            && node.singleLineIfTail) {
+        if (
+            (node.kind === 'Assignment' || node.kind === 'Call' || node.kind === 'Statement') &&
+            node.singleLineIfTail
+        ) {
             return true;
         }
-        if (node.kind === 'Statement'
-            && node.singleLineIfBranches
-            && node.singleLineIfBranches.some((branch) => offset >= branch.start && offset <= branch.end)) {
+        if (
+            node.kind === 'Statement' &&
+            node.singleLineIfBranches &&
+            node.singleLineIfBranches.some(
+                (branch) => offset >= branch.start && offset <= branch.end,
+            )
+        ) {
             return true;
         }
         const nested = (node as { body?: readonly BodyNode[] }).body;
@@ -455,7 +576,9 @@ function enclosingScopesAt(body: readonly BodyNode[], offset: number): ControlSc
                 continue;
             }
             if (node.kind === 'IfBlock') {
-                const branch = node.branches.find((arm) => arm.span.start <= offset && offset <= arm.span.end);
+                const branch = node.branches.find(
+                    (arm) => arm.span.start <= offset && offset <= arm.span.end,
+                );
                 if (branch) {
                     scopes.push({ start: branch.span.start, end: branch.span.end, isLoop: false });
                     visit(branch.body);
@@ -476,11 +599,15 @@ function enclosingScopesAt(body: readonly BodyNode[], offset: number): ControlSc
                 let matchedArm = false;
                 for (let k = 0; k < armIndices.length; k += 1) {
                     const idx = armIndices[k] as number;
-                    const nextIdx = k + 1 < armIndices.length ? (armIndices[k + 1] as number) : node.body.length;
+                    const nextIdx =
+                        k + 1 < armIndices.length
+                            ? (armIndices[k + 1] as number)
+                            : node.body.length;
                     const armStart = (node.body[idx] as BodyNode).span.start;
-                    const armEnd = nextIdx < node.body.length
-                        ? (node.body[nextIdx] as BodyNode).span.start
-                        : node.span.end;
+                    const armEnd =
+                        nextIdx < node.body.length
+                            ? (node.body[nextIdx] as BodyNode).span.start
+                            : node.span.end;
                     if (offset >= armStart && offset <= armEnd) {
                         scopes.push({ start: armStart, end: armEnd, isLoop: false });
                         visit(node.body.slice(idx + 1, nextIdx));
@@ -498,7 +625,8 @@ function enclosingScopesAt(body: readonly BodyNode[], offset: number): ControlSc
             if (!nested) {
                 continue;
             }
-            const isLoop = node.kind === 'ForBlock' || node.kind === 'DoBlock' || node.kind === 'WhileBlock';
+            const isLoop =
+                node.kind === 'ForBlock' || node.kind === 'DoBlock' || node.kind === 'WhileBlock';
             scopes.push({ start: node.span.start, end: node.span.end, isLoop });
             visit(nested);
         }
@@ -536,7 +664,11 @@ function findByRefArgumentCallee(
         return source.slice(callee.span.start, callee.span.end).trim();
     };
 
-    const isByRefParam = (callee: ExprNode, argIndex: number, argName: string | undefined): boolean => {
+    const isByRefParam = (
+        callee: ExprNode,
+        argIndex: number,
+        argName: string | undefined,
+    ): boolean => {
         const defs = definitionsFor(symbols, moduleName, source, calleeNameOffset(callee));
         for (const def of defs) {
             const entry = symbols.byModule.get(def.module.toLowerCase());
@@ -549,8 +681,9 @@ function findByRefArgumentCallee(
                 parsedCache.set(entry.moduleName.toLowerCase(), parsed);
             }
             const targetProc = parsed.members.find(
-                (m): m is ProcedureNode => m.kind === 'Procedure'
-                    && m.name.toLowerCase() === calleeDisplayName(callee).toLowerCase(),
+                (m): m is ProcedureNode =>
+                    m.kind === 'Procedure' &&
+                    m.name.toLowerCase() === calleeDisplayName(callee).toLowerCase(),
             );
             if (!targetProc) {
                 continue;

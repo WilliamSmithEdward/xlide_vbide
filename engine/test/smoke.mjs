@@ -89,8 +89,10 @@ try {
 
     console.log(`  -> ${bad.diagnostics.length} diagnostic(s) on the bad module:`);
     for (const diagnostic of bad.diagnostics) {
-        console.log(`     [${diagnostic.severity}] ${diagnostic.code ?? '(structural)'} ` +
-            `at ${diagnostic.span.start}..${diagnostic.span.end}: ${diagnostic.message}`);
+        console.log(
+            `     [${diagnostic.severity}] ${diagnostic.code ?? '(structural)'} ` +
+                `at ${diagnostic.span.start}..${diagnostic.span.end}: ${diagnostic.message}`,
+        );
     }
 
     check('assigning a string to a Long is reported', () => {
@@ -99,8 +101,10 @@ try {
 
     check('the diagnostic points inside the module', () => {
         const first = bad.diagnostics[0];
-        assert.ok(first.span.start >= 0 && first.span.end <= BAD_MODULE.length,
-            `span ${first.span.start}..${first.span.end} outside 0..${BAD_MODULE.length}`);
+        assert.ok(
+            first.span.start >= 0 && first.span.end <= BAD_MODULE.length,
+            `span ${first.span.start}..${first.span.end} outside 0..${BAD_MODULE.length}`,
+        );
     });
 
     const good = await call('textDocument/diagnostics', {
@@ -132,7 +136,8 @@ try {
     }
 
     check('Me, Friend, and events are legal in a class module', () =>
-        assert.equal(fineClass.diagnostics.length, 0));
+        assert.equal(fineClass.diagnostics.length, 0),
+    );
 
     const misfiledClass = await call('textDocument/diagnostics', {
         documentKey: 'Smoke/MisfiledClass',
@@ -145,8 +150,11 @@ try {
 
     check('the same source as a standard module is the error list', () => {
         assert.ok(
-            misfiledClass.diagnostics.some((diagnostic) => diagnostic.code === 'me-outside-object-module'),
-            'expected me-outside-object-module for the standard kind');
+            misfiledClass.diagnostics.some(
+                (diagnostic) => diagnostic.code === 'me-outside-object-module',
+            ),
+            'expected me-outside-object-module for the standard kind',
+        );
     });
 
     // Completions: members after a dot against the host model, and identifiers elsewhere.
@@ -163,8 +171,10 @@ try {
     console.log(`  -> ${memberAnswer.items.length} member completion(s) after ThisWorkbook.`);
     check('ThisWorkbook. offers workbook members', () => {
         assert.ok(memberAnswer.items.length > 10, 'expected a member surface');
-        assert.ok(memberAnswer.items.some((item) => item.label === 'Worksheets'),
-            'expected Worksheets among the members');
+        assert.ok(
+            memberAnswer.items.some((item) => item.label === 'Worksheets'),
+            'expected Worksheets among the members',
+        );
     });
 
     const identifierSource = GOOD_MODULE.replace('    n = 1', '    n = ');
@@ -179,15 +189,21 @@ try {
 
     console.log(`  -> ${identifierAnswer.items.length} completion(s) at an expression position`);
     check('an expression position offers globals and the local', () => {
-        assert.ok(identifierAnswer.items.some((item) => item.label === 'Application'),
-            'expected the Application global');
-        assert.ok(identifierAnswer.items.some((item) => item.label === 'n'),
-            'expected the local variable n');
+        assert.ok(
+            identifierAnswer.items.some((item) => item.label === 'Application'),
+            'expected the Application global',
+        );
+        assert.ok(
+            identifierAnswer.items.some((item) => item.label === 'n'),
+            'expected the local variable n',
+        );
     });
 
     check('a procedure from the other module is offered', () => {
-        assert.ok(identifierAnswer.items.some((item) => item.label === 'Probe'),
-            'expected Probe from BadModule');
+        assert.ok(
+            identifierAnswer.items.some((item) => item.label === 'Probe'),
+            'expected Probe from BadModule',
+        );
     });
 
     // A class module's own name is a receiver: factory-style classes are addressed by name.
@@ -203,17 +219,25 @@ try {
 
     console.log(`  -> ${classReceiver.items.length} member(s) after FineClass.`);
     check('a class name as receiver offers the class members', () => {
-        assert.ok(classReceiver.items.some((item) => item.label === 'Describe'),
-            'expected Describe among the members');
-        assert.ok(classReceiver.items.some((item) => item.label === 'Name'),
-            'expected the Name property among the members');
+        assert.ok(
+            classReceiver.items.some((item) => item.label === 'Describe'),
+            'expected Describe among the members',
+        );
+        assert.ok(
+            classReceiver.items.some((item) => item.label === 'Name'),
+            'expected the Name property among the members',
+        );
     });
 
     // didChange: the engine holds the live text, and a request carries an offset and nothing
     // else. The notification has no id and gets no answer; the pipe's order is the contract.
     const liveSource = GOOD_MODULE.replace('    n = 1', '    ThisWorkbook.');
     const liveDot = liveSource.indexOf('ThisWorkbook.') + 'ThisWorkbook.'.length;
-    notify('textDocument/didChange', { projectId: 'Smoke', moduleName: 'GoodModule', source: liveSource });
+    notify('textDocument/didChange', {
+        projectId: 'Smoke',
+        moduleName: 'GoodModule',
+        source: liveSource,
+    });
 
     const offsetOnly = await call('textDocument/completion', {
         projectId: 'Smoke',
@@ -223,8 +247,10 @@ try {
     });
 
     check('an offset-only completion answers from the live text', () => {
-        assert.ok(offsetOnly.items.some((item) => item.label === 'Worksheets'),
-            'expected Worksheets from the live dot');
+        assert.ok(
+            offsetOnly.items.some((item) => item.label === 'Worksheets'),
+            'expected Worksheets from the live dot',
+        );
     });
 
     notify('textDocument/didChange', {
@@ -243,8 +269,10 @@ try {
     check('an edit notification moves the live text', () => {
         // The edit deleted the dot: an answer still offering members would prove the engine
         // held the old text.
-        assert.ok(!afterEdit.items.some((item) => item.label === 'Worksheets'),
-            'the dot is gone, so members must be too');
+        assert.ok(
+            !afterEdit.items.some((item) => item.label === 'Worksheets'),
+            'the dot is gone, so members must be too',
+        );
     });
 
     // Hovers: the identifier under the cursor, described from the same project facts.
@@ -259,8 +287,10 @@ try {
     console.log(`  -> hover on the local: ${localHover.hover?.signature ?? '(none)'}`);
     check('hovering the local names its declaration', () => {
         assert.ok(localHover.hover, 'expected a hover');
-        assert.ok(localHover.hover.signature.includes('n As Long'),
-            `signature was '${localHover.hover.signature}'`);
+        assert.ok(
+            localHover.hover.signature.includes('n As Long'),
+            `signature was '${localHover.hover.signature}'`,
+        );
     });
 
     const globalHoverSource = GOOD_MODULE.replace('    n = 1', '    ThisWorkbook.Save');
@@ -275,8 +305,10 @@ try {
     console.log(`  -> hover on the global: ${globalHover.hover?.signature ?? '(none)'}`);
     check('hovering ThisWorkbook names the host global', () => {
         assert.ok(globalHover.hover, 'expected a hover');
-        assert.ok(globalHover.hover.signature.includes('ThisWorkbook As Workbook'),
-            `signature was '${globalHover.hover.signature}'`);
+        assert.ok(
+            globalHover.hover.signature.includes('ThisWorkbook As Workbook'),
+            `signature was '${globalHover.hover.signature}'`,
+        );
     });
 
     const probeHoverSource = GOOD_MODULE.replace('    n = 1', '    Probe');
@@ -291,10 +323,14 @@ try {
     console.log(`  -> hover across modules: ${probeHover.hover?.signature ?? '(none)'}`);
     check('hovering a procedure from the other module names its home', () => {
         assert.ok(probeHover.hover, 'expected a hover');
-        assert.ok(probeHover.hover.signature.includes('Sub Probe'),
-            `signature was '${probeHover.hover.signature}'`);
-        assert.ok(probeHover.hover.details.some((detail) => detail.includes('BadModule')),
-            `details were '${probeHover.hover.details.join('; ')}'`);
+        assert.ok(
+            probeHover.hover.signature.includes('Sub Probe'),
+            `signature was '${probeHover.hover.signature}'`,
+        );
+        assert.ok(
+            probeHover.hover.details.some((detail) => detail.includes('BadModule')),
+            `details were '${probeHover.hover.details.join('; ')}'`,
+        );
     });
 
     const blankHover = await call('textDocument/hover', {
@@ -320,8 +356,10 @@ try {
     console.log(`  -> call tip: ${runtimeTip.signature?.label ?? '(none)'}`);
     check('a runtime call shows its tip with the first parameter active', () => {
         assert.ok(runtimeTip.signature, 'expected a signature');
-        assert.ok(runtimeTip.signature.label.includes('MsgBox'),
-            `label was '${runtimeTip.signature.label}'`);
+        assert.ok(
+            runtimeTip.signature.label.includes('MsgBox'),
+            `label was '${runtimeTip.signature.label}'`,
+        );
         assert.ok(runtimeTip.signature.parameters.length > 0, 'expected parameters');
         assert.equal(runtimeTip.signature.activeParameter, 0);
     });
@@ -351,9 +389,13 @@ try {
     check('outside any call there is no tip', () => assert.equal(noCallTip.signature, null));
 
     // Smart Enter: the block completion, header parens, and continuations the extension does.
-    const applyEdits = (text, edits) => [...edits]
-        .sort((a, b) => b.start - a.start)
-        .reduce((out, edit) => out.slice(0, edit.start) + edit.text + out.slice(edit.end), text);
+    const applyEdits = (text, edits) =>
+        [...edits]
+            .sort((a, b) => b.start - a.start)
+            .reduce(
+                (out, edit) => out.slice(0, edit.start) + edit.text + out.slice(edit.end),
+                text,
+            );
 
     const subEnterSource = 'Option Explicit\r\n\r\nSub Test\r\n';
     const subEnter = await call('textDocument/smartEnter', {
@@ -364,11 +406,17 @@ try {
         moduleType: 'standard',
     });
 
-    console.log(`  -> smart enter on Sub Test: ${subEnter.edits.length} edit(s), caret ${subEnter.caret}`);
+    console.log(
+        `  -> smart enter on Sub Test: ${subEnter.edits.length} edit(s), caret ${subEnter.caret}`,
+    );
     check('Enter after Sub Test completes the parens and inserts End Sub', () => {
         const after = applyEdits(subEnterSource, subEnter.edits);
         assert.equal(after, 'Option Explicit\r\n\r\nSub Test()\r\n\r\n\t\r\n\r\nEnd Sub');
-        assert.equal(after[subEnter.caret - 1], '\t', 'caret should sit at the end of the body line');
+        assert.equal(
+            after[subEnter.caret - 1],
+            '\t',
+            'caret should sit at the end of the body line',
+        );
     });
 
     const withEnterSource = 'Sub Fine()\r\n    With Application\r\n\r\nEnd Sub\r\n';
@@ -436,7 +484,10 @@ try {
     });
     check('bare Next already closes For i = 1 To 10 without inserting a duplicate Next i', () => {
         const after = applyEdits(bareNextSource, bareNext.edits);
-        assert.ok(!after.includes('Next i'), `unexpected duplicate closer: ${JSON.stringify(after)}`);
+        assert.ok(
+            !after.includes('Next i'),
+            `unexpected duplicate closer: ${JSON.stringify(after)}`,
+        );
     });
 
     const endIfSource = 'Sub CondOneWord()\r\n    If True Then\r\n\r\n    EndIf\r\nEnd Sub\r\n';
@@ -449,10 +500,14 @@ try {
     });
     check('one-word EndIf already closes If ... Then without inserting a duplicate End If', () => {
         const after = applyEdits(endIfSource, endIf.edits);
-        assert.ok(!after.includes('End If'), `unexpected duplicate closer: ${JSON.stringify(after)}`);
+        assert.ok(
+            !after.includes('End If'),
+            `unexpected duplicate closer: ${JSON.stringify(after)}`,
+        );
     });
 
-    const nestedForSource = 'Sub NestedFor()\r\n    For i = 1 To 10\r\n\r\n        For j = 1 To 5\r\n        Next j\r\nEnd Sub\r\n';
+    const nestedForSource =
+        'Sub NestedFor()\r\n    For i = 1 To 10\r\n\r\n        For j = 1 To 5\r\n        Next j\r\nEnd Sub\r\n';
     const nestedFor = await call('textDocument/smartEnter', {
         projectId: 'Smoke',
         moduleName: 'GoodModule',
@@ -462,10 +517,14 @@ try {
     });
     check('outer For i wrapping closed inner For j still inserts Next i', () => {
         const after = applyEdits(nestedForSource, nestedFor.edits);
-        assert.ok(after.includes('    Next i'), `expected outer Next i closer: ${JSON.stringify(after)}`);
+        assert.ok(
+            after.includes('    Next i'),
+            `expected outer Next i closer: ${JSON.stringify(after)}`,
+        );
     });
 
-    const multiNextSource = 'Sub MultiNext()\r\n    For i = 1 To 10\r\n\r\n        For j = 1 To 5\r\n        Next j, i\r\nEnd Sub\r\n';
+    const multiNextSource =
+        'Sub MultiNext()\r\n    For i = 1 To 10\r\n\r\n        For j = 1 To 5\r\n        Next j, i\r\nEnd Sub\r\n';
     const multiNext = await call('textDocument/smartEnter', {
         projectId: 'Smoke',
         moduleName: 'GoodModule',
@@ -473,10 +532,16 @@ try {
         offset: multiNextSource.indexOf('For i = 1 To 10') + 'For i = 1 To 10'.length,
         moduleType: 'standard',
     });
-    check('multi-variable Next j, i closes both For loops without inserting a duplicate Next i', () => {
-        const after = applyEdits(multiNextSource, multiNext.edits);
-        assert.ok(!after.includes('    Next i'), `unexpected duplicate closer: ${JSON.stringify(after)}`);
-    });
+    check(
+        'multi-variable Next j, i closes both For loops without inserting a duplicate Next i',
+        () => {
+            const after = applyEdits(multiNextSource, multiNext.edits);
+            assert.ok(
+                !after.includes('    Next i'),
+                `unexpected duplicate closer: ${JSON.stringify(after)}`,
+            );
+        },
+    );
 
     // Canonical case: keywords respelled, identifiers matched to their declarations.
     const lowerLineSource = GOOD_MODULE.replace('    n = 1', '    dim m as long');
@@ -492,7 +557,10 @@ try {
 
     console.log(`  -> canonical case on the lower-case line: ${lowerLine.edits.length} edit(s)`);
     check('dim m as long recases to Dim m As Long', () => {
-        assert.deepEqual(lowerLine.edits.map((edit) => edit.text), ['Dim', 'As', 'Long']);
+        assert.deepEqual(
+            lowerLine.edits.map((edit) => edit.text),
+            ['Dim', 'As', 'Long'],
+        );
     });
 
     const runtimeCaseSource = GOOD_MODULE.replace('    n = 1', '    msgbox "hi"');
@@ -537,7 +605,9 @@ try {
         moduleType: 'standard',
     });
 
-    check('an already-canonical line produces no edits', () => assert.equal(canonicalNoop.edits.length, 0));
+    check('an already-canonical line produces no edits', () =>
+        assert.equal(canonicalNoop.edits.length, 0),
+    );
 
     // Outline: the procedures under a module node, in declaration order, kinds spelled the way
     // the tree spells them.
@@ -546,12 +616,18 @@ try {
         moduleName: 'FineClass',
     });
 
-    console.log(`  -> outline of the seeded class: ${seededOutline.procedures.map((p) => `${p.kind} ${p.name}@${p.line}`).join(', ')}`);
+    console.log(
+        `  -> outline of the seeded class: ${seededOutline.procedures.map((p) => `${p.kind} ${p.name}@${p.line}`).join(', ')}`,
+    );
     check('the seeded class outlines its procedures in order', () => {
         assert.deepEqual(
             seededOutline.procedures.map((p) => `${p.kind} ${p.name}`),
-            ['Sub Adopt', 'Property Get Name', 'Sub Describe']);
-        assert.ok(seededOutline.procedures.every((p) => p.line > 0), 'expected 1-based lines');
+            ['Sub Adopt', 'Property Get Name', 'Sub Describe'],
+        );
+        assert.ok(
+            seededOutline.procedures.every((p) => p.line > 0),
+            'expected 1-based lines',
+        );
     });
 
     const liveOutline = await call('textDocument/outline', {
@@ -561,7 +637,10 @@ try {
     });
 
     check('a live source outlines as it stands, not as it was seeded', () => {
-        assert.deepEqual(liveOutline.procedures.map((p) => p.name), ['Renamed']);
+        assert.deepEqual(
+            liveOutline.procedures.map((p) => p.name),
+            ['Renamed'],
+        );
         assert.equal(liveOutline.procedures[0].line, 3);
     });
 
@@ -570,10 +649,13 @@ try {
         moduleName: 'NoSuchModule',
     });
 
-    check('an unknown module outlines empty', () => assert.equal(unknownOutline.procedures.length, 0));
+    check('an unknown module outlines empty', () =>
+        assert.equal(unknownOutline.procedures.length, 0),
+    );
 
     // Loop iterator sync: renaming the For side renames the Next side.
-    const loopSource = 'Sub Fine()\r\n    For i = 1 To 3\r\n        n = 1\r\n    Next j\r\nEnd Sub\r\n';
+    const loopSource =
+        'Sub Fine()\r\n    For i = 1 To 3\r\n        n = 1\r\n    Next j\r\nEnd Sub\r\n';
     const loopSync = await call('textDocument/loopSync', {
         projectId: 'Smoke',
         moduleName: 'GoodModule',
@@ -626,16 +708,22 @@ try {
     check('a missing Set is offered one', () => {
         const fix = wholeModule.actions.find((action) => action.code === 'set-required');
         assert.ok(fix, 'expected a set-required fix');
-        assert.ok(applyEdits(FIXABLE, fix.edits).includes('Set r = New Collection'),
-            'expected the fix to insert Set');
+        assert.ok(
+            applyEdits(FIXABLE, fix.edits).includes('Set r = New Collection'),
+            'expected the fix to insert Set',
+        );
     });
 
     check('a Call without parentheses is offered them', () => {
-        const fix = wholeModule.actions.find((action) =>
-            action.code === 'call-requires-parens' && !action.title.startsWith('Suppress'));
+        const fix = wholeModule.actions.find(
+            (action) =>
+                action.code === 'call-requires-parens' && !action.title.startsWith('Suppress'),
+        );
         assert.ok(fix, 'expected a call-requires-parens fix');
-        assert.ok(applyEdits(FIXABLE, fix.edits).includes('Call Helper(1, 2)'),
-            `got: ${JSON.stringify(applyEdits(FIXABLE, fix.edits))}`);
+        assert.ok(
+            applyEdits(FIXABLE, fix.edits).includes('Call Helper(1, 2)'),
+            `got: ${JSON.stringify(applyEdits(FIXABLE, fix.edits))}`,
+        );
     });
 
     check('a missing Option Explicit is offered one, and it is preferred', () => {
@@ -645,8 +733,11 @@ try {
     });
 
     check('every finding also offers to suppress itself', () => {
-        assert.ok(wholeModule.actions.some((action) =>
-            action.title === "Suppress 'set-required' on next line"));
+        assert.ok(
+            wholeModule.actions.some(
+                (action) => action.title === "Suppress 'set-required' on next line",
+            ),
+        );
     });
 
     // A caret rather than a selection: only the finding it sits in answers.
@@ -662,8 +753,10 @@ try {
 
     check('a caret answers only the finding it sits in', () => {
         assert.ok(atCaret.actions.length > 0, 'expected fixes at the caret');
-        assert.ok(atCaret.actions.every((action) => action.code === 'set-required'),
-            `got codes: ${atCaret.actions.map((action) => action.code).join(', ')}`);
+        assert.ok(
+            atCaret.actions.every((action) => action.code === 'set-required'),
+            `got codes: ${atCaret.actions.map((action) => action.code).join(', ')}`,
+        );
     });
 
     // Text the diagnostics have never run against still gets fixes: a fix is an edit by offset,
@@ -682,8 +775,10 @@ try {
     check('never-analysed text is analysed rather than answered stale', () => {
         const fix = untouched.actions.find((action) => action.code === 'set-required');
         assert.ok(fix, 'expected a set-required fix against the edited text');
-        assert.ok(applyEdits(EDITED, fix.edits).includes('Set r = New Collection'),
-            `got: ${JSON.stringify(applyEdits(EDITED, fix.edits))}`);
+        assert.ok(
+            applyEdits(EDITED, fix.edits).includes('Set r = New Collection'),
+            `got: ${JSON.stringify(applyEdits(EDITED, fix.edits))}`,
+        );
     });
 
     const clean = await call('textDocument/codeAction', {
@@ -719,21 +814,27 @@ try {
 
     console.log(`  -> ${coloured.tokens.length} semantic token(s):`);
     for (const token of coloured.tokens) {
-        console.log(`     ${token.type}${token.modifiers ? ` (${token.modifiers.join(',')})` : ''}` +
-            ` ${JSON.stringify(COLOURED.slice(token.start, token.end))}`);
+        console.log(
+            `     ${token.type}${token.modifiers ? ` (${token.modifiers.join(',')})` : ''}` +
+                ` ${JSON.stringify(COLOURED.slice(token.start, token.end))}`,
+        );
     }
 
     check("the project's own class is coloured as a class", () => {
-        const hits = coloured.tokens.filter((token) =>
-            COLOURED.slice(token.start, token.end) === 'FineClass');
+        const hits = coloured.tokens.filter(
+            (token) => COLOURED.slice(token.start, token.end) === 'FineClass',
+        );
         assert.equal(hits.length, 2, 'both mentions of FineClass');
-        assert.ok(hits.every((token) => token.type === 'class'),
-            `types were ${hits.map((token) => token.type).join(', ')}`);
+        assert.ok(
+            hits.every((token) => token.type === 'class'),
+            `types were ${hits.map((token) => token.type).join(', ')}`,
+        );
     });
 
     check('a host global is marked as one', () => {
-        const hit = coloured.tokens.find((token) =>
-            COLOURED.slice(token.start, token.end) === 'Application');
+        const hit = coloured.tokens.find(
+            (token) => COLOURED.slice(token.start, token.end) === 'Application',
+        );
         assert.ok(hit, 'expected Application');
         assert.equal(hit.type, 'variable');
         assert.deepEqual(hit.modifiers, ['defaultLibrary']);
@@ -741,8 +842,10 @@ try {
 
     check('tokens arrive in position order, which the surface encodes as deltas', () => {
         for (let i = 1; i < coloured.tokens.length; i++) {
-            assert.ok(coloured.tokens[i].start >= coloured.tokens[i - 1].start,
-                `token ${i} starts before token ${i - 1}`);
+            assert.ok(
+                coloured.tokens[i].start >= coloured.tokens[i - 1].start,
+                `token ${i} starts before token ${i - 1}`,
+            );
         }
     });
 
@@ -756,10 +859,14 @@ try {
     });
 
     check('a declaration of the same name stops it being a host global', () => {
-        assert.ok(!shadowed.tokens.some((token) =>
-            SHADOWED.slice(token.start, token.end) === 'Application'
-            && token.modifiers?.includes('defaultLibrary')),
-            'a shadowed name must not be marked as the host library');
+        assert.ok(
+            !shadowed.tokens.some(
+                (token) =>
+                    SHADOWED.slice(token.start, token.end) === 'Application' &&
+                    token.modifiers?.includes('defaultLibrary'),
+            ),
+            'a shadowed name must not be marked as the host library',
+        );
     });
 
     // Navigation: where a name is declared, and everywhere in THIS workbook it is used. The
@@ -811,7 +918,11 @@ try {
     // GoodModule's caller exists only in unsaved text, which is the case that matters: an answer
     // computed from the seeded copy would miss the call and, once rename is built on it, would
     // leave that call behind.
-    notify('textDocument/didChange', { projectId: 'Smoke', moduleName: 'GoodModule', source: NAV_CALLER });
+    notify('textDocument/didChange', {
+        projectId: 'Smoke',
+        moduleName: 'GoodModule',
+        source: NAV_CALLER,
+    });
 
     const uses = await call('textDocument/references', {
         projectId: 'Smoke',
@@ -822,8 +933,12 @@ try {
         includeDeclaration: true,
     });
 
-    console.log(`  -> ${uses.locations.length} use(s) of Probe: ` +
-        uses.locations.map((where) => `${where.module}:${where.line}:${where.column}`).join(', '));
+    console.log(
+        `  -> ${uses.locations.length} use(s) of Probe: ` +
+            uses.locations
+                .map((where) => `${where.module}:${where.line}:${where.column}`)
+                .join(', '),
+    );
 
     check('a procedure is found where it is declared and where it is called', () => {
         const modules = new Set(uses.locations.map((where) => where.module));
@@ -837,7 +952,8 @@ try {
         assert.equal(
             uses.locations.filter((where) => where.module === 'BadModule').length,
             1,
-            'exactly one BadModule, this project\'s');
+            "exactly one BadModule, this project's",
+        );
     });
 
     const withoutDeclaration = await call('textDocument/references', {
@@ -850,15 +966,18 @@ try {
     });
 
     check('excluding the declaration drops exactly it', () =>
-        assert.equal(withoutDeclaration.locations.length, uses.locations.length - 1));
+        assert.equal(withoutDeclaration.locations.length, uses.locations.length - 1),
+    );
 
     // Every reference carries the line it sits on. The surface's own list renders TEXT rather
     // than editor models, and only a module with a tab open has a model — so sending the line is
     // what lets a use in a module nobody has opened be listed at all.
     check('every reference carries the line it sits on', () => {
         for (const where of uses.locations) {
-            assert.ok(typeof where.preview === 'string' && where.preview.length > 0,
-                `${where.module}:${where.line} came back with no line to show`);
+            assert.ok(
+                typeof where.preview === 'string' && where.preview.length > 0,
+                `${where.module}:${where.line} came back with no line to show`,
+            );
             assert.equal(where.preview, where.preview.trim(), 'the line is trimmed for a list');
         }
     });
@@ -935,16 +1054,23 @@ try {
         newName: 'RunTotalTest',
     });
 
-    const touched = (answer) => answer.modules.map((entry) => entry.module).sort().join(', ');
+    const touched = (answer) =>
+        answer.modules
+            .map((entry) => entry.module)
+            .sort()
+            .join(', ');
     console.log(`  -> from the call site: ${touched(fromCall)}`);
     console.log(`  -> from the declaration: ${touched(fromDeclaration)}`);
 
     check('a rename from a call site reaches the same modules as one from the declaration', () =>
-        assert.equal(touched(fromCall), touched(fromDeclaration)));
+        assert.equal(touched(fromCall), touched(fromDeclaration)),
+    );
 
     check('a module that merely shares the name is not renamed', () => {
-        assert.ok(!fromCall.modules.some((entry) => entry.module === 'SharedB'),
-            'SharedB declares its own RunTotal and must be left alone');
+        assert.ok(
+            !fromCall.modules.some((entry) => entry.module === 'SharedB'),
+            'SharedB declares its own RunTotal and must be left alone',
+        );
         assert.equal(touched(fromCall), 'Names, SharedA');
     });
 
@@ -981,18 +1107,24 @@ try {
         newName: 'Utils',
     });
 
-    const callerAfter = renamedModule.modules.find((entry) => entry.module === 'Caller')?.source ?? '';
+    const callerAfter =
+        renamedModule.modules.find((entry) => entry.module === 'Caller')?.source ?? '';
     console.log(`  -> renaming a module rewrote ${renamedModule.modules.length} other module(s)`);
 
     check('a qualified call into the module follows it', () =>
-        assert.ok(callerAfter.includes('Utils.Recalc'), callerAfter));
+        assert.ok(callerAfter.includes('Utils.Recalc'), callerAfter),
+    );
 
     check('the name inside a string literal is left alone', () =>
-        assert.ok(callerAfter.includes('"Target is data"'),
-            'a module name in a string is data, not a reference'));
+        assert.ok(
+            callerAfter.includes('"Target is data"'),
+            'a module name in a string is data, not a reference',
+        ),
+    );
 
     check('another module that merely starts with the name is left alone', () =>
-        assert.ok(callerAfter.includes('TargetExtra.Thing'), callerAfter));
+        assert.ok(callerAfter.includes('TargetExtra.Thing'), callerAfter),
+    );
 
     const renamedClass = await call('workspace/renameModule', {
         projectId: 'Modules',
@@ -1033,7 +1165,8 @@ try {
     // The symbol assembly invents a module it has not been seeded with, so that one opened before
     // the first seed still answers. A rename must not ride that and quietly rename nothing.
     check('renaming a module the workbook does not have is refused', () =>
-        assert.ok(noSuchModule.refused?.includes('not a module'), noSuchModule.refused));
+        assert.ok(noSuchModule.refused?.includes('not a module'), noSuchModule.refused),
+    );
 
     // Both entry points reach the same operation. The explorer asks by name; renaming the
     // qualifier in code asks by offset, and a module's name is not a symbol, so that path used to
@@ -1054,12 +1187,19 @@ try {
         assert.deepEqual(
             fromCode.modules.map((entry) => entry.module).sort(),
             renamedModule.modules.map((entry) => entry.module).sort(),
-            'the explorer and the code entry must reach the same modules');
+            'the explorer and the code entry must reach the same modules',
+        );
     });
 
     // Six ways a rename was wrong, each found by asking it something it had not been asked before
     // (2026-08-07). Pinned as properties rather than as the examples they were found with.
-    const LOG_MODULE = ['Option Explicit', '', 'Public Sub Write(ByVal text As String)', 'End Sub', ''].join('\r\n');
+    const LOG_MODULE = [
+        'Option Explicit',
+        '',
+        'Public Sub Write(ByVal text As String)',
+        'End Sub',
+        '',
+    ].join('\r\n');
     const HAS_LOCAL_LOG = [
         'Option Explicit',
         '',
@@ -1069,7 +1209,14 @@ try {
         'End Sub',
         '',
     ].join('\r\n');
-    const CALLS_LOG = ['Option Explicit', '', 'Public Sub Other()', '    Log.Write "hello"', 'End Sub', ''].join('\r\n');
+    const CALLS_LOG = [
+        'Option Explicit',
+        '',
+        'Public Sub Other()',
+        '    Log.Write "hello"',
+        'End Sub',
+        '',
+    ].join('\r\n');
 
     await call('project/open', {
         projectId: 'Shadowed',
@@ -1098,7 +1245,8 @@ try {
         assert.deepEqual(
             localNamedLikeModule.modules.map((entry) => entry.module),
             ['Worker'],
-            'only the module holding the local should change');
+            'only the module holding the local should change',
+        );
     });
 
     // And the qualifier still is a module rename, so the fix did not cost the feature.
@@ -1112,7 +1260,8 @@ try {
     });
 
     check('a module named as a qualifier is still renamed as the module', () =>
-        assert.equal(qualifierIsStillTheModule.module, 'Log'));
+        assert.equal(qualifierIsStillTheModule.module, 'Log'),
+    );
 
     // A name the scope already holds. Nothing checked, and renaming Alpha to Beta beside an
     // existing Beta produced two of them in one module: a project that no longer compiles,
@@ -1182,15 +1331,24 @@ try {
     const proseAfter = remRename.modules.find((entry) => entry.module === 'Prose')?.source ?? '';
 
     check('a module name in a REM comment is prose', () =>
-        assert.ok(proseAfter.includes('REM Helpers.Recalculate'), 'the REM line must not change'));
+        assert.ok(proseAfter.includes('REM Helpers.Recalculate'), 'the REM line must not change'),
+    );
 
     check('REMainder is a name, not a comment', () =>
-        assert.ok(proseAfter.includes('Dim REMainder As Long'), 'the declaration after it must survive'));
+        assert.ok(
+            proseAfter.includes('Dim REMainder As Long'),
+            'the declaration after it must survive',
+        ),
+    );
 
     // A line continuation is whitespace to VBA, so `Helpers _` and `.Recalculate` on the next line
     // are one qualified call. Skipping it left a caller pointing at a module that no longer exists.
     check('a qualified call split over a line continuation is renamed', () =>
-        assert.ok(proseAfter.includes('Aides _'), `expected the continuation call to follow: ${proseAfter}`));
+        assert.ok(
+            proseAfter.includes('Aides _'),
+            `expected the continuation call to follow: ${proseAfter}`,
+        ),
+    );
 
     // A procedure of the same name SHADOWS a module for a qualified call into it — measured
     // against a live host in a workbook of its own, because the rename fixture deliberately does
@@ -1223,7 +1381,8 @@ try {
     });
 
     check('a module rename that a procedure would shadow is refused', () =>
-        assert.ok(wouldBeShadowed.refused, 'expected a refusal'));
+        assert.ok(wouldBeShadowed.refused, 'expected a refusal'),
+    );
 
     const notShadowed = await call('workspace/renameModule', {
         projectId: 'Shadowing',
@@ -1233,7 +1392,10 @@ try {
 
     check('a module rename nothing shadows still goes through', () => {
         assert.ok(!notShadowed.refused, `unexpected refusal: ${notShadowed.refused}`);
-        assert.deepEqual(notShadowed.modules.map((entry) => entry.module), ['Other']);
+        assert.deepEqual(
+            notShadowed.modules.map((entry) => entry.module),
+            ['Other'],
+        );
     });
 
     // What a rename LEFT ALONE is meant to be the calls nobody can decide between. It was every
@@ -1268,7 +1430,9 @@ try {
         assert.deepEqual(
             soleDefinition.ambiguous ?? [],
             [],
-            'a name in a string or a comment is not a call to decide about'));
+            'a name in a string or a comment is not a call to decide about',
+        ),
+    );
 
     // Renaming an INTERFACE, and the classes that implement it. VBA names an implemented member
     // `Interface_Member`, so that prefix is part of the contract: rename the interface and leave
@@ -1310,22 +1474,32 @@ try {
         newName: 'IDrawable',
     });
 
-    const circleAfter = renamedInterface.modules.find((entry) => entry.module === 'Circle')?.source ?? '';
-    const userAfter = renamedInterface.modules.find((entry) => entry.module === 'ShapeUser')?.source ?? '';
+    const circleAfter =
+        renamedInterface.modules.find((entry) => entry.module === 'Circle')?.source ?? '';
+    const userAfter =
+        renamedInterface.modules.find((entry) => entry.module === 'ShapeUser')?.source ?? '';
 
     check('the Implements statement follows the interface', () =>
-        assert.ok(circleAfter.includes('Implements IDrawable'), circleAfter));
+        assert.ok(circleAfter.includes('Implements IDrawable'), circleAfter),
+    );
 
     check('an implemented member keeps its interface prefix', () =>
-        assert.ok(circleAfter.includes('Private Sub IDrawable_Draw()'),
-            'the Interface_Member prefix is the contract, not a coincidence'));
+        assert.ok(
+            circleAfter.includes('Private Sub IDrawable_Draw()'),
+            'the Interface_Member prefix is the contract, not a coincidence',
+        ),
+    );
 
     check('a declared variable of the interface type follows it', () =>
-        assert.ok(userAfter.includes('As IDrawable'), userAfter));
+        assert.ok(userAfter.includes('As IDrawable'), userAfter),
+    );
 
     check('an unrelated name that merely starts with the interface is left alone', () =>
-        assert.ok(userAfter.includes('IShapeCounter = 1'),
-            'IShapeCounter is its own name in a module that implements nothing'));
+        assert.ok(
+            userAfter.includes('IShapeCounter = 1'),
+            'IShapeCounter is its own name in a module that implements nothing',
+        ),
+    );
 
     // A comment ending in a full stop looked like a qualified reference, so one word of a
     // sentence was rewritten and the two beside it were not (found by the fixture, 2026-08-06).
@@ -1358,13 +1532,16 @@ try {
     const notesAfter = proseRename.modules.find((entry) => entry.module === 'Notes')?.source ?? '';
 
     check('a name in a comment is prose, even ending in a full stop', () =>
-        assert.ok(notesAfter.includes('about Widget, IShape, and Helpers.'), notesAfter));
+        assert.ok(notesAfter.includes('about Widget, IShape, and Helpers.'), notesAfter),
+    );
 
     check('a name in a string is data, even ending in a full stop', () =>
-        assert.ok(notesAfter.includes('"Widget. IShape. Helpers."'), notesAfter));
+        assert.ok(notesAfter.includes('"Widget. IShape. Helpers."'), notesAfter),
+    );
 
     check('the declaration beside them still follows', () =>
-        assert.ok(notesAfter.includes('Dim w As Gadget'), notesAfter));
+        assert.ok(notesAfter.includes('Dim w As Gadget'), notesAfter),
+    );
 
     // Recasing a procedure, renaming a class from As Widget, renaming a UDT/Enum, type references
     // ignoring prose/locals, and local rename producing zero false ambiguous entries.
@@ -1383,7 +1560,7 @@ try {
         'Public Sub Other()',
         '    Dim i As Long',
         '    Dim Status As Long',
-        '    \' Status in a comment',
+        "    ' Status in a comment",
         '    Debug.Print "Status in a string", Status, i',
         'End Sub',
     ].join('\r\n');
@@ -1399,44 +1576,89 @@ try {
     });
 
     const recased = await call('textDocument/rename', {
-        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
-        offset: NAV_REG_A.indexOf('doWork') + 2, newName: 'DoWork',
+        projectId: 'NavReg',
+        moduleName: 'Main',
+        source: NAV_REG_A,
+        moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('doWork') + 2,
+        newName: 'DoWork',
     });
     check('recasing an identifier succeeds instead of colliding with itself', () =>
-        assert.ok(!recased.refused && recased.modules[0]?.source.includes('Public Sub DoWork()'), JSON.stringify(recased)));
+        assert.ok(
+            !recased.refused && recased.modules[0]?.source.includes('Public Sub DoWork()'),
+            JSON.stringify(recased),
+        ),
+    );
 
     const classFromAs = await call('textDocument/rename', {
-        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
-        offset: NAV_REG_A.indexOf('As Widget') + 4, newName: 'Gadget',
+        projectId: 'NavReg',
+        moduleName: 'Main',
+        source: NAV_REG_A,
+        moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('As Widget') + 4,
+        newName: 'Gadget',
     });
     check('renaming a class module from As Widget delegates to module rename', () =>
-        assert.ok(!classFromAs.refused && classFromAs.module === 'Widget'
-            && classFromAs.modules[0]?.source.includes('Dim w As Gadget'), JSON.stringify(classFromAs)));
+        assert.ok(
+            !classFromAs.refused &&
+                classFromAs.module === 'Widget' &&
+                classFromAs.modules[0]?.source.includes('Dim w As Gadget'),
+            JSON.stringify(classFromAs),
+        ),
+    );
 
     const typeRefs = await call('textDocument/references', {
-        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
-        offset: NAV_REG_A.indexOf('As Status') + 4, includeDeclaration: true,
+        projectId: 'NavReg',
+        moduleName: 'Main',
+        source: NAV_REG_A,
+        moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('As Status') + 4,
+        includeDeclaration: true,
     });
-    check('type references find declaration and As Status without matching comments, strings, or locals', () =>
-        assert.equal((typeRefs.locations ?? []).length, 2, JSON.stringify(typeRefs.locations)));
+    check(
+        'type references find declaration and As Status without matching comments, strings, or locals',
+        () =>
+            assert.equal((typeRefs.locations ?? []).length, 2, JSON.stringify(typeRefs.locations)),
+    );
 
     const typeRenamed = await call('textDocument/rename', {
-        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
-        offset: NAV_REG_A.indexOf('Public Type Status') + 'Public Type St'.length, newName: 'RowStatus',
+        projectId: 'NavReg',
+        moduleName: 'Main',
+        source: NAV_REG_A,
+        moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('Public Type Status') + 'Public Type St'.length,
+        newName: 'RowStatus',
     });
     const mainAfterType = typeRenamed.modules?.find((m) => m.module === 'Main')?.source ?? '';
-    check('renaming a UDT updates both Public Type and As usages without touching unrelated locals', () =>
-        assert.ok(!typeRenamed.refused
-            && mainAfterType.includes('Public Type RowStatus')
-            && mainAfterType.includes('Dim s As RowStatus')
-            && mainAfterType.includes('Dim Status As Long'), mainAfterType));
+    check(
+        'renaming a UDT updates both Public Type and As usages without touching unrelated locals',
+        () =>
+            assert.ok(
+                !typeRenamed.refused &&
+                    mainAfterType.includes('Public Type RowStatus') &&
+                    mainAfterType.includes('Dim s As RowStatus') &&
+                    mainAfterType.includes('Dim Status As Long'),
+                mainAfterType,
+            ),
+    );
 
     const localRenamed = await call('textDocument/rename', {
-        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
-        offset: NAV_REG_A.indexOf('Dim i As Long') + 4, newName: 'idx',
+        projectId: 'NavReg',
+        moduleName: 'Main',
+        source: NAV_REG_A,
+        moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('Dim i As Long') + 4,
+        newName: 'idx',
     });
-    check('renaming a local variable reports no false ambiguous sites for unrelated same-named locals', () =>
-        assert.deepEqual(localRenamed.ambiguous ?? [], [], JSON.stringify(localRenamed.ambiguous)));
+    check(
+        'renaming a local variable reports no false ambiguous sites for unrelated same-named locals',
+        () =>
+            assert.deepEqual(
+                localRenamed.ambiguous ?? [],
+                [],
+                JSON.stringify(localRenamed.ambiguous),
+            ),
+    );
 
     // Cross-module Public variable resolves via projectSymbols for completion, hover, signature help, and canonical casing.
     const EXPORTED_WIDGET_CLASS = [
@@ -1446,11 +1668,7 @@ try {
         'End Sub',
         '',
     ].join('\r\n');
-    const EXPORTED_GLOBALS = [
-        'Option Explicit',
-        'Public gWidget As RocketClass',
-        '',
-    ].join('\r\n');
+    const EXPORTED_GLOBALS = ['Option Explicit', 'Public gWidget As RocketClass', ''].join('\r\n');
     const EXPORTED_CALLER = [
         'Option Explicit',
         'Public Sub Run()',
@@ -1468,48 +1686,87 @@ try {
             { moduleName: 'EntryDialog', source: 'Option Explicit\r\nSub \r\n', type: 'userform' },
         ],
     });
-    check('project words include UserForm modules in types and omit unnamed partial procedures', () => {
-        assert.ok(OPENED_WITH_FORM.types.includes('EntryDialog'), JSON.stringify(OPENED_WITH_FORM));
-        assert.ok(!OPENED_WITH_FORM.procedures.includes(''), JSON.stringify(OPENED_WITH_FORM));
-    });
+    check(
+        'project words include UserForm modules in types and omit unnamed partial procedures',
+        () => {
+            assert.ok(
+                OPENED_WITH_FORM.types.includes('EntryDialog'),
+                JSON.stringify(OPENED_WITH_FORM),
+            );
+            assert.ok(!OPENED_WITH_FORM.procedures.includes(''), JSON.stringify(OPENED_WITH_FORM));
+        },
+    );
     const partialOutline = await call('textDocument/outline', {
-        projectId: 'CrossSymbols', moduleName: 'EntryDialog', source: 'Option Explicit\r\nSub \r\n',
+        projectId: 'CrossSymbols',
+        moduleName: 'EntryDialog',
+        source: 'Option Explicit\r\nSub \r\n',
     });
     check('outline omits unnamed partial procedures', () =>
-        assert.deepEqual(partialOutline.procedures ?? [], [], JSON.stringify(partialOutline)));
+        assert.deepEqual(partialOutline.procedures ?? [], [], JSON.stringify(partialOutline)),
+    );
 
     const crossCompleteSrc = EXPORTED_CALLER.replace('gWidget.LaunchRocket 5', 'gWidget.');
     const crossMembers = await call('textDocument/completion', {
-        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: crossCompleteSrc,
-        offset: crossCompleteSrc.indexOf('gWidget.') + 'gWidget.'.length, moduleType: 'standard',
+        projectId: 'CrossSymbols',
+        moduleName: 'CallerMod',
+        source: crossCompleteSrc,
+        offset: crossCompleteSrc.indexOf('gWidget.') + 'gWidget.'.length,
+        moduleType: 'standard',
     });
     check('member completion resolves cross-module Public variable via projectSymbols', () =>
-        assert.ok(crossMembers.items.some((item) => item.label === 'LaunchRocket'),
-            JSON.stringify(crossMembers.items.slice(0, 10))));
+        assert.ok(
+            crossMembers.items.some((item) => item.label === 'LaunchRocket'),
+            JSON.stringify(crossMembers.items.slice(0, 10)),
+        ),
+    );
 
     const crossHover = await call('textDocument/hover', {
-        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: EXPORTED_CALLER,
-        offset: EXPORTED_CALLER.indexOf('LaunchRocket') + 4, moduleType: 'standard',
+        projectId: 'CrossSymbols',
+        moduleName: 'CallerMod',
+        source: EXPORTED_CALLER,
+        offset: EXPORTED_CALLER.indexOf('LaunchRocket') + 4,
+        moduleType: 'standard',
     });
     check('hover resolves member on cross-module Public variable via projectSymbols', () =>
-        assert.ok(crossHover.hover?.signature?.includes('LaunchRocket'), JSON.stringify(crossHover)));
+        assert.ok(
+            crossHover.hover?.signature?.includes('LaunchRocket'),
+            JSON.stringify(crossHover),
+        ),
+    );
 
     const crossSig = await call('textDocument/signatureHelp', {
-        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: EXPORTED_CALLER,
-        offset: EXPORTED_CALLER.indexOf('LaunchRocket ') + 'LaunchRocket '.length, moduleType: 'standard',
+        projectId: 'CrossSymbols',
+        moduleName: 'CallerMod',
+        source: EXPORTED_CALLER,
+        offset: EXPORTED_CALLER.indexOf('LaunchRocket ') + 'LaunchRocket '.length,
+        moduleType: 'standard',
     });
     check('signature help resolves member on cross-module Public variable via projectSymbols', () =>
-        assert.ok(crossSig.signature?.label?.includes('LaunchRocket'), JSON.stringify(crossSig)));
+        assert.ok(crossSig.signature?.label?.includes('LaunchRocket'), JSON.stringify(crossSig)),
+    );
 
-    const lowerCaseCross = EXPORTED_CALLER.replace('gWidget.LaunchRocket 5', 'gWidget.launchrocket 5');
+    const lowerCaseCross = EXPORTED_CALLER.replace(
+        'gWidget.LaunchRocket 5',
+        'gWidget.launchrocket 5',
+    );
     const crossCaseStart = lowerCaseCross.indexOf('    gWidget.launchrocket');
     const crossCaseEnd = lowerCaseCross.indexOf('\r\n', crossCaseStart);
     const crossCase = await call('textDocument/canonicalCase', {
-        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: lowerCaseCross,
-        start: crossCaseStart, end: crossCaseEnd, moduleType: 'standard',
+        projectId: 'CrossSymbols',
+        moduleName: 'CallerMod',
+        source: lowerCaseCross,
+        start: crossCaseStart,
+        end: crossCaseEnd,
+        moduleType: 'standard',
     });
-    check('canonical casing resolves member on cross-module Public variable via projectSymbols', () =>
-        assert.ok((crossCase.edits ?? []).some((e) => e.text === 'LaunchRocket'), JSON.stringify(crossCase)));
+    check(
+        'canonical casing resolves member on cross-module Public variable via projectSymbols',
+        () =>
+            assert.ok(
+                (crossCase.edits ?? []).some((e) => e.text === 'LaunchRocket'),
+                JSON.stringify(crossCase),
+            ),
+    );
 
     // Read-write Property Get/Let rename must anchor cleanly instead of refusing as ambiguous.
     const PROP_CLASS = [
@@ -1550,7 +1807,8 @@ try {
     check('renaming a read-write Property Get/Let succeeds across accessors and callers', () => {
         assert.equal(renamedProp.refused, undefined, JSON.stringify(renamedProp));
         const bagAfter = renamedProp.modules.find((m) => m.module === 'PropBag')?.source ?? '';
-        const callerAfter = renamedProp.modules.find((m) => m.module === 'PropCaller')?.source ?? '';
+        const callerAfter =
+            renamedProp.modules.find((m) => m.module === 'PropCaller')?.source ?? '';
         assert.ok(bagAfter.includes('Property Get Total()'), bagAfter);
         assert.ok(bagAfter.includes('Property Let Total('), bagAfter);
         assert.ok(callerAfter.includes('c.Total = 42'), callerAfter);
@@ -1601,7 +1859,7 @@ try {
     const DATA_CLASS = ['Option Explicit', 'Public Sub Ping()', 'End Sub', ''].join('\r\n');
     const DATA_IMPL = [
         'Option Explicit',
-        'Implements Data \' comment on implements line',
+        "Implements Data ' comment on implements line",
         'Private Data_cache As Long',
         'Private Sub Data_Ping()',
         '    Data_cache = 1',
@@ -1633,21 +1891,36 @@ try {
         newName: 'Record',
     });
     const implAfter = renamedData.modules.find((m) => m.module === 'DataImpl')?.source ?? '';
-    check('module rename handles Implements comments, TypeOf Is, dotted members, shadowed locals, and non-proc prefixes', () => {
-        assert.equal(renamedData.refused, undefined, JSON.stringify(renamedData));
-        assert.ok(implAfter.includes('Implements Record'), implAfter);
-        assert.ok(implAfter.includes('Private Sub Record_Ping()'), implAfter);
-        assert.ok(implAfter.includes('Private Data_cache As Long'), implAfter);
-        assert.ok(implAfter.includes('Data_cache = 1'), implAfter);
-        assert.ok(implAfter.includes('x = order.Data.Value'), implAfter);
-        assert.ok(implAfter.includes('If TypeOf order Is Record Then'), implAfter);
-        assert.ok(implAfter.includes('Record.Ping'), implAfter);
-        assert.ok(implAfter.includes('Dim Data As Object\r\n    Data.Ping'), implAfter);
-    });
+    check(
+        'module rename handles Implements comments, TypeOf Is, dotted members, shadowed locals, and non-proc prefixes',
+        () => {
+            assert.equal(renamedData.refused, undefined, JSON.stringify(renamedData));
+            assert.ok(implAfter.includes('Implements Record'), implAfter);
+            assert.ok(implAfter.includes('Private Sub Record_Ping()'), implAfter);
+            assert.ok(implAfter.includes('Private Data_cache As Long'), implAfter);
+            assert.ok(implAfter.includes('Data_cache = 1'), implAfter);
+            assert.ok(implAfter.includes('x = order.Data.Value'), implAfter);
+            assert.ok(implAfter.includes('If TypeOf order Is Record Then'), implAfter);
+            assert.ok(implAfter.includes('Record.Ping'), implAfter);
+            assert.ok(implAfter.includes('Dim Data As Object\r\n    Data.Ping'), implAfter);
+        },
+    );
 
     // Qualified type definition (`As TypesMod.MyPoint`) resolves and type references include preview text.
-    const TYPES_MOD = ['Option Explicit', 'Public Type MyPoint', '    X As Long', 'End Type', ''].join('\r\n');
-    const TYPES_USER = ['Option Explicit', 'Public Sub Plot()', '    Dim p As TypesMod.MyPoint', 'End Sub', ''].join('\r\n');
+    const TYPES_MOD = [
+        'Option Explicit',
+        'Public Type MyPoint',
+        '    X As Long',
+        'End Type',
+        '',
+    ].join('\r\n');
+    const TYPES_USER = [
+        'Option Explicit',
+        'Public Sub Plot()',
+        '    Dim p As TypesMod.MyPoint',
+        'End Sub',
+        '',
+    ].join('\r\n');
     await call('project/open', {
         projectId: 'QualTypeDef',
         generation: 1,
@@ -1669,14 +1942,21 @@ try {
         offset: TYPES_USER.indexOf('MyPoint') + 2,
         includeDeclaration: true,
     });
-    check('qualified type reference resolves to its Type declaration and references include previews', () => {
-        assert.equal(qualTypeDef.locations.length, 1, JSON.stringify(qualTypeDef));
-        assert.equal(qualTypeDef.locations[0].module, 'TypesMod');
-        assert.equal(qualTypeDef.locations[0].line, 2);
-        assert.ok(qualTypeRefs.locations.length >= 2, JSON.stringify(qualTypeRefs));
-        assert.ok(qualTypeRefs.locations.every((loc) => typeof loc.preview === 'string' && loc.preview.length > 0),
-            JSON.stringify(qualTypeRefs));
-    });
+    check(
+        'qualified type reference resolves to its Type declaration and references include previews',
+        () => {
+            assert.equal(qualTypeDef.locations.length, 1, JSON.stringify(qualTypeDef));
+            assert.equal(qualTypeDef.locations[0].module, 'TypesMod');
+            assert.equal(qualTypeDef.locations[0].line, 2);
+            assert.ok(qualTypeRefs.locations.length >= 2, JSON.stringify(qualTypeRefs));
+            assert.ok(
+                qualTypeRefs.locations.every(
+                    (loc) => typeof loc.preview === 'string' && loc.preview.length > 0,
+                ),
+                JSON.stringify(qualTypeRefs),
+            );
+        },
+    );
 
     // Wave 4 rename regressions: project-qualified Implements/As, bare default-instance module
     // references (`Load EntryForm`), and UDT field / Type collision guards.
@@ -1723,7 +2003,8 @@ try {
         moduleName: 'IStore',
         newName: 'IRepo',
     });
-    const implQualAfter = renamedQualIface.modules.find((m) => m.module === 'StoreImpl')?.source ?? '';
+    const implQualAfter =
+        renamedQualIface.modules.find((m) => m.module === 'StoreImpl')?.source ?? '';
     check('module rename rewrites project-qualified Implements/As and continued As', () => {
         assert.equal(renamedQualIface.refused, undefined, JSON.stringify(renamedQualIface));
         assert.ok(implQualAfter.includes('Implements VBAProject.IRepo'), implQualAfter);
@@ -1740,13 +2021,17 @@ try {
         offset: W4_IMPL.indexOf('Load EntryForm') + 'Load Entry'.length,
         newName: 'MainForm',
     });
-    const implFormAfter = renamedBareForm.modules.find((m) => m.module === 'StoreImpl')?.source ?? '';
-    check('renaming bare default-instance UserForm reference rewrites Load/Unload and returns module', () => {
-        assert.equal(renamedBareForm.refused, undefined, JSON.stringify(renamedBareForm));
-        assert.equal(renamedBareForm.module, 'EntryForm');
-        assert.ok(implFormAfter.includes('Load MainForm'), implFormAfter);
-        assert.ok(implFormAfter.includes('Unload MainForm'), implFormAfter);
-    });
+    const implFormAfter =
+        renamedBareForm.modules.find((m) => m.module === 'StoreImpl')?.source ?? '';
+    check(
+        'renaming bare default-instance UserForm reference rewrites Load/Unload and returns module',
+        () => {
+            assert.equal(renamedBareForm.refused, undefined, JSON.stringify(renamedBareForm));
+            assert.equal(renamedBareForm.module, 'EntryForm');
+            assert.ok(implFormAfter.includes('Load MainForm'), implFormAfter);
+            assert.ok(implFormAfter.includes('Unload MainForm'), implFormAfter);
+        },
+    );
 
     const udtFieldCollision = await call('textDocument/rename', {
         projectId: 'Wave4Rename',
@@ -1757,7 +2042,10 @@ try {
         newName: 'Y',
     });
     check('renaming a UDT field onto a sibling field name is refused', () => {
-        assert.ok(udtFieldCollision.refused && /field/i.test(udtFieldCollision.refused), JSON.stringify(udtFieldCollision));
+        assert.ok(
+            udtFieldCollision.refused && /field/i.test(udtFieldCollision.refused),
+            JSON.stringify(udtFieldCollision),
+        );
     });
 
     const typeCollision = await call('textDocument/rename', {
@@ -1769,7 +2057,10 @@ try {
         newName: 'OtherType',
     });
     check('renaming a Type onto an existing Type name is refused', () => {
-        assert.ok(typeCollision.refused && /type/i.test(typeCollision.refused), JSON.stringify(typeCollision));
+        assert.ok(
+            typeCollision.refused && /type/i.test(typeCollision.refused),
+            JSON.stringify(typeCollision),
+        );
     });
 
     // Wave 5 rename regressions: predeclared class bare references, Access forms, external/module
@@ -1777,7 +2068,13 @@ try {
     // line-continued member access (`obj. _\r\n Data.Value`).
     const W5_SINGLETON = ['Option Explicit', 'Public Sub Ping()', 'End Sub', ''].join('\r\n');
     const W5_RANGE = ['Option Explicit', 'Public Sub Touch()', 'End Sub', ''].join('\r\n');
-    const W5_TYPES = ['Option Explicit', 'Public Type Range', '    Lo As Long', 'End Type', ''].join('\r\n');
+    const W5_TYPES = [
+        'Option Explicit',
+        'Public Type Range',
+        '    Lo As Long',
+        'End Type',
+        '',
+    ].join('\r\n');
     const W5_DATA = ['Option Explicit', 'Public Value As Long', ''].join('\r\n');
     const W5_ACCESS_FORM = ['Option Explicit', ''].join('\r\n');
     const W5_MAIN = [
@@ -1827,20 +2124,25 @@ try {
         offset: W5_MAIN.indexOf('Set s = Singleton') + 'Set s = Sing'.length,
         newName: 'Registry',
     });
-    const mainAfterPredeclared = renamedPredeclared.modules.find((m) => m.module === 'Main')?.source ?? '';
-    check('renaming bare predeclared class rewrites Set s = Singleton while leaving UDT field alone', () => {
-        assert.equal(renamedPredeclared.refused, undefined, JSON.stringify(renamedPredeclared));
-        assert.equal(renamedPredeclared.module, 'Singleton');
-        assert.ok(mainAfterPredeclared.includes('Set s = Registry'), mainAfterPredeclared);
-        assert.ok(mainAfterPredeclared.includes('Singleton As Long'), mainAfterPredeclared);
-    });
+    const mainAfterPredeclared =
+        renamedPredeclared.modules.find((m) => m.module === 'Main')?.source ?? '';
+    check(
+        'renaming bare predeclared class rewrites Set s = Singleton while leaving UDT field alone',
+        () => {
+            assert.equal(renamedPredeclared.refused, undefined, JSON.stringify(renamedPredeclared));
+            assert.equal(renamedPredeclared.module, 'Singleton');
+            assert.ok(mainAfterPredeclared.includes('Set s = Registry'), mainAfterPredeclared);
+            assert.ok(mainAfterPredeclared.includes('Singleton As Long'), mainAfterPredeclared);
+        },
+    );
 
     const renamedAccessForm = await call('workspace/renameModule', {
         projectId: 'Wave5Rename',
         moduleName: 'Form_Orders',
         newName: 'Form_Invoices',
     });
-    const mainAfterAccessForm = renamedAccessForm.modules.find((m) => m.module === 'Main')?.source ?? '';
+    const mainAfterAccessForm =
+        renamedAccessForm.modules.find((m) => m.module === 'Main')?.source ?? '';
     check('renaming an Access form module rewrites bare default-instance references', () => {
         assert.equal(renamedAccessForm.refused, undefined, JSON.stringify(renamedAccessForm));
         assert.ok(mainAfterAccessForm.includes('Set f = Form_Invoices'), mainAfterAccessForm);
@@ -1852,26 +2154,33 @@ try {
         newName: 'MyRange',
     });
     const mainAfterRange = renamedRange.modules.find((m) => m.module === 'Main')?.source ?? '';
-    check('module rename leaves Excel.Range and Types.Range untouched while updating MyProj.Range and bare Range', () => {
-        assert.equal(renamedRange.refused, undefined, JSON.stringify(renamedRange));
-        assert.ok(mainAfterRange.includes('Dim r1 As Excel.Range'), mainAfterRange);
-        assert.ok(mainAfterRange.includes('Dim r2 As Types.Range'), mainAfterRange);
-        assert.ok(mainAfterRange.includes('Dim r3 As MyProj.MyRange'), mainAfterRange);
-        assert.ok(mainAfterRange.includes('Dim r4 As MyRange'), mainAfterRange);
-    });
+    check(
+        'module rename leaves Excel.Range and Types.Range untouched while updating MyProj.Range and bare Range',
+        () => {
+            assert.equal(renamedRange.refused, undefined, JSON.stringify(renamedRange));
+            assert.ok(mainAfterRange.includes('Dim r1 As Excel.Range'), mainAfterRange);
+            assert.ok(mainAfterRange.includes('Dim r2 As Types.Range'), mainAfterRange);
+            assert.ok(mainAfterRange.includes('Dim r3 As MyProj.MyRange'), mainAfterRange);
+            assert.ok(mainAfterRange.includes('Dim r4 As MyRange'), mainAfterRange);
+        },
+    );
 
     const renamedDataW5 = await call('workspace/renameModule', {
         projectId: 'Wave5Rename',
         moduleName: 'Data',
         newName: 'Record',
     });
-    const mainAfterDataW5 = renamedDataW5.modules.find((m) => m.module === 'Main')?.source ?? W5_MAIN;
-    check('module rename skips Name...As, local Private Type shadows, and line-continued member access', () => {
-        assert.equal(renamedDataW5.refused, undefined, JSON.stringify(renamedDataW5));
-        assert.ok(mainAfterDataW5.includes('Dim d As Data'), mainAfterDataW5);
-        assert.ok(mainAfterDataW5.includes('Name oldPath As Data'), mainAfterDataW5);
-        assert.ok(mainAfterDataW5.includes('obj. _\r\n        Data.Value'), mainAfterDataW5);
-    });
+    const mainAfterDataW5 =
+        renamedDataW5.modules.find((m) => m.module === 'Main')?.source ?? W5_MAIN;
+    check(
+        'module rename skips Name...As, local Private Type shadows, and line-continued member access',
+        () => {
+            assert.equal(renamedDataW5.refused, undefined, JSON.stringify(renamedDataW5));
+            assert.ok(mainAfterDataW5.includes('Dim d As Data'), mainAfterDataW5);
+            assert.ok(mainAfterDataW5.includes('Name oldPath As Data'), mainAfterDataW5);
+            assert.ok(mainAfterDataW5.includes('obj. _\r\n        Data.Value'), mainAfterDataW5);
+        },
+    );
 
     // Analysis against sources the engine was never given must be refused, not answered from
     // whatever it happens to hold.

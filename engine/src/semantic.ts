@@ -28,7 +28,10 @@ export function semanticTokensFor(
     const ctx = assembleContext(seeded, params);
 
     const tokens = [
-        ...resolveTypeSemanticTokens(params.source, { projectTypes: ctx.projectTypes, model: ctx.hostModel }),
+        ...resolveTypeSemanticTokens(params.source, {
+            projectTypes: ctx.projectTypes,
+            model: ctx.hostModel,
+        }),
         // The host's own globals when the host is not Excel: in Word, ActiveDocument colours
         // and ActiveSheet does not. The controls ride along as shadows (xlide_vscode#30): a
         // form control named exactly like a host global wins the binding inside its form, so

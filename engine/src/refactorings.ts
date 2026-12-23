@@ -70,19 +70,35 @@ export function refactoringVerdicts(
     return candidates.slice(0, MOST_CANDIDATES).map((candidate) => {
         const kind = kindOf(candidate);
         try {
-            return { kind, refused: refusalOf(symbolsNow, seeded, projectId, moduleName, source, candidate, context) };
+            return {
+                kind,
+                refused: refusalOf(
+                    symbolsNow,
+                    seeded,
+                    projectId,
+                    moduleName,
+                    source,
+                    candidate,
+                    context,
+                ),
+            };
         } catch (error) {
             // A planner that throws here would throw when its entry was chosen, too, and an entry
             // that fails on arrival is exactly what this exists to withhold.
             const why = error instanceof Error ? error.message : String(error);
-            return { kind, refused: `The ${kind || 'refactoring'} check failed (${why}), so it is not offered.` };
+            return {
+                kind,
+                refused: `The ${kind || 'refactoring'} check failed (${why}), so it is not offered.`,
+            };
         }
     });
 }
 
 /** Every candidate refused for one reason: a module the engine does not hold, for one. */
 export function refusingEvery(candidates: readonly unknown[], why: string): RefactoringVerdict[] {
-    return candidates.slice(0, MOST_CANDIDATES).map((candidate) => ({ kind: kindOf(candidate), refused: why }));
+    return candidates
+        .slice(0, MOST_CANDIDATES)
+        .map((candidate) => ({ kind: kindOf(candidate), refused: why }));
 }
 
 function refusalOf(
@@ -101,17 +117,22 @@ function refusalOf(
     switch (kind) {
         case 'inlineVariable': {
             const offset = whole(asked.offset);
-            return offset === null ? missing : inlineVariableFor(symbolsNow, moduleName, source, offset).refused ?? null;
+            return offset === null
+                ? missing
+                : (inlineVariableFor(symbolsNow, moduleName, source, offset).refused ?? null);
         }
 
         case 'introduceParameter': {
             const offset = whole(asked.offset);
-            return offset === null ? missing : introduceParameterFor(symbolsNow, moduleName, source, offset).refused ?? null;
+            return offset === null
+                ? missing
+                : (introduceParameterFor(symbolsNow, moduleName, source, offset).refused ?? null);
         }
 
         case 'moveToModule': {
             const offset = whole(asked.offset);
-            const effectiveModuleType = context?.moduleType ?? seededDesignOf(seeded, moduleName).type;
+            const effectiveModuleType =
+                context?.moduleType ?? seededDesignOf(seeded, moduleName).type;
             return offset === null
                 ? missing
                 : moveToModuleOffered(symbolsNow, moduleName, source, offset, effectiveModuleType);
@@ -124,21 +145,23 @@ function refusalOf(
                 return missing;
             }
 
-            return extractVariableFor(seeded, {
-                projectId,
-                moduleName,
-                source,
-                startOffset,
-                endOffset,
-                newName: unusedName(source, 'value'),
-                moduleType: context?.moduleType,
-                documentType: context?.documentType,
-                referencedHosts: context?.referencedHosts,
-                conditionalConstants: context?.conditionalConstants,
-                referencedProjectSurfaces: context?.referencedProjectSurfaces,
-                referencedLookupOrder: context?.referencedLookupOrder,
-                referencedProjectsToken: context?.referencedProjectsToken,
-            } as Parameters<typeof extractVariableFor>[1]).refused ?? null;
+            return (
+                extractVariableFor(seeded, {
+                    projectId,
+                    moduleName,
+                    source,
+                    startOffset,
+                    endOffset,
+                    newName: unusedName(source, 'value'),
+                    moduleType: context?.moduleType,
+                    documentType: context?.documentType,
+                    referencedHosts: context?.referencedHosts,
+                    conditionalConstants: context?.conditionalConstants,
+                    referencedProjectSurfaces: context?.referencedProjectSurfaces,
+                    referencedLookupOrder: context?.referencedLookupOrder,
+                    referencedProjectsToken: context?.referencedProjectsToken,
+                } as Parameters<typeof extractVariableFor>[1]).refused ?? null
+            );
         }
 
         case 'extractMethod': {
@@ -148,31 +171,39 @@ function refusalOf(
                 return missing;
             }
 
-            return extractMethodFor(symbolsNow(), moduleName, source, startLine, endLine, unusedName(source, 'Extracted'))
-                .refused ?? null;
+            return (
+                extractMethodFor(
+                    symbolsNow(),
+                    moduleName,
+                    source,
+                    startLine,
+                    endLine,
+                    unusedName(source, 'Extracted'),
+                ).refused ?? null
+            );
         }
 
         case 'encapsulateField': {
             const fieldName = named(asked.fieldName);
             return fieldName === null
                 ? missing
-                : encapsulateFieldFor(moduleName, source, fieldName, {
-                    hostModel: hostModelOverrideWith(context?.referencedHosts),
-                    projectName: context?.projectName,
-                }).refused ?? null;
+                : (encapsulateFieldFor(moduleName, source, fieldName, {
+                      hostModel: hostModelOverrideWith(context?.referencedHosts),
+                      projectName: context?.projectName,
+                  }).refused ?? null);
         }
 
         case 'implementInterface': {
             const interfaceName = named(asked.interfaceName);
             return interfaceName === null
                 ? missing
-                : implementInterfaceFor(
-                    symbolsNow(),
-                    moduleName,
-                    source,
-                    interfaceName,
-                    hostModelOverrideWith(context?.referencedHosts),
-                ).refused ?? null;
+                : (implementInterfaceFor(
+                      symbolsNow(),
+                      moduleName,
+                      source,
+                      interfaceName,
+                      hostModelOverrideWith(context?.referencedHosts),
+                  ).refused ?? null);
         }
 
         default:
@@ -190,7 +221,9 @@ function whole(value: unknown): number | null {
 }
 
 function named(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0 && value.length <= 255 ? value.trim() : null;
+    return typeof value === 'string' && value.trim().length > 0 && value.length <= 255
+        ? value.trim()
+        : null;
 }
 
 /**
@@ -200,7 +233,10 @@ function named(value: unknown): string | null {
 function unusedName(source: string, stem: string): string {
     const escapedStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const taken = new Set<number>();
-    const pattern = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedStem}(\\d+)(?![\\p{L}\\p{M}\\p{N}_])`, 'giu');
+    const pattern = new RegExp(
+        `(?<![\\p{L}\\p{M}\\p{N}_])${escapedStem}(\\d+)(?![\\p{L}\\p{M}\\p{N}_])`,
+        'giu',
+    );
     for (const match of source.matchAll(pattern)) {
         const number = Number(match[1]);
         if (Number.isSafeInteger(number) && number >= 1) {

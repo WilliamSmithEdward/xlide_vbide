@@ -47,10 +47,19 @@ function effectiveVisibility(symbol: VbaSymbol): 'Public' | 'Private' | 'Friend'
     if (symbol.containerName) {
         return undefined;
     }
-    const norm = (vis: SymbolVisibility | undefined, fallback: 'Public' | 'Private'): 'Public' | 'Private' | 'Friend' => {
-        if (vis === 'Private' || vis === 'Dim') { return 'Private'; }
-        if (vis === 'Friend') { return 'Friend'; }
-        if (vis === 'Public' || vis === 'Global') { return 'Public'; }
+    const norm = (
+        vis: SymbolVisibility | undefined,
+        fallback: 'Public' | 'Private',
+    ): 'Public' | 'Private' | 'Friend' => {
+        if (vis === 'Private' || vis === 'Dim') {
+            return 'Private';
+        }
+        if (vis === 'Friend') {
+            return 'Friend';
+        }
+        if (vis === 'Public' || vis === 'Global') {
+            return 'Public';
+        }
         return fallback;
     };
     switch (symbol.kind) {
@@ -72,7 +81,10 @@ function effectiveVisibility(symbol: VbaSymbol): 'Public' | 'Private' | 'Friend'
     }
 }
 
-function formatTypeClause(asType: string | undefined, isArray: boolean | undefined): string | undefined {
+function formatTypeClause(
+    asType: string | undefined,
+    isArray: boolean | undefined,
+): string | undefined {
     if (asType) {
         return isArray && !/\(\s*\)\s*$/.test(asType) ? `As ${asType}()` : `As ${asType}`;
     }
@@ -82,7 +94,9 @@ function formatTypeClause(asType: string | undefined, isArray: boolean | undefin
 function formatDetail(symbol: VbaSymbol): string | undefined {
     if (symbol.kind === 'parameter') {
         const parts: string[] = [];
-        if (symbol.optional) { parts.push('Optional'); }
+        if (symbol.optional) {
+            parts.push('Optional');
+        }
         if (symbol.paramArray) {
             parts.push('ParamArray');
         } else if (symbol.byVal) {
@@ -91,9 +105,13 @@ function formatDetail(symbol: VbaSymbol): string | undefined {
             parts.push('ByRef');
         }
         const typeClause = formatTypeClause(symbol.asType, symbol.isArray);
-        if (typeClause) { parts.push(typeClause); }
+        if (typeClause) {
+            parts.push(typeClause);
+        }
         const def = symbol.defaultRaw?.trim();
-        if (def) { parts.push(`= ${def}`); }
+        if (def) {
+            parts.push(`= ${def}`);
+        }
         return parts.join(' ');
     }
     if (symbol.kind === 'enumMember') {
@@ -103,15 +121,23 @@ function formatDetail(symbol: VbaSymbol): string | undefined {
     if (symbol.kind === 'constant') {
         const parts: string[] = [];
         const typeClause = formatTypeClause(symbol.asType, symbol.isArray);
-        if (typeClause) { parts.push(typeClause); }
+        if (typeClause) {
+            parts.push(typeClause);
+        }
         const def = symbol.defaultRaw?.trim();
-        if (def) { parts.push(`= ${def}`); }
+        if (def) {
+            parts.push(`= ${def}`);
+        }
         return parts.length > 0 ? parts.join(' ') : undefined;
     }
     if (symbol.kind === 'function' || symbol.kind === 'propertyGet' || symbol.kind === 'declare') {
         return formatTypeClause(symbol.asType, symbol.isArray);
     }
-    if (symbol.kind === 'moduleVariable' || symbol.kind === 'localVariable' || symbol.kind === 'typeField') {
+    if (
+        symbol.kind === 'moduleVariable' ||
+        symbol.kind === 'localVariable' ||
+        symbol.kind === 'typeField'
+    ) {
         return formatTypeClause(symbol.asType, symbol.isArray);
     }
     return undefined;
@@ -126,7 +152,10 @@ function toOutlineEntry(symbol: VbaSymbol, starts: number[]): OutlineProcedure |
         return null;
     }
     const line = toLineColumn(starts, symbol.nameSpan.start).line;
-    const endLine = toLineColumn(starts, Math.max(symbol.nameSpan.start, symbol.fullSpan.end - 1)).line;
+    const endLine = toLineColumn(
+        starts,
+        Math.max(symbol.nameSpan.start, symbol.fullSpan.end - 1),
+    ).line;
     const visibility = effectiveVisibility(symbol);
     const detail = formatDetail(symbol);
     const children: OutlineProcedure[] = [];
@@ -149,10 +178,14 @@ function toOutlineEntry(symbol: VbaSymbol, starts: number[]): OutlineProcedure |
 
 function moduleSymbolKindOf(moduleType?: string): ModuleSymbolKind {
     switch ((moduleType ?? '').toLowerCase()) {
-        case 'class': return 'class';
-        case 'userform': return 'userform';
-        case 'document': return 'document';
-        default: return 'standard';
+        case 'class':
+            return 'class';
+        case 'userform':
+            return 'userform';
+        case 'document':
+            return 'document';
+        default:
+            return 'standard';
     }
 }
 
@@ -204,20 +237,29 @@ export function projectWordsFor(
     const fresh = new Map<string, WordsEntry>();
 
     for (const module of modules) {
-        if (module.type === 'class'
-            || module.type === 'document'
-            || module.type === 'userform'
-            || isAccessDesignType(module.type)) {
+        if (
+            module.type === 'class' ||
+            module.type === 'document' ||
+            module.type === 'userform' ||
+            isAccessDesignType(module.type)
+        ) {
             types.add(module.moduleName);
         }
 
         const key = module.moduleName.toLowerCase();
         const was = held.get(key);
-        const entry = was?.source === module.source ? was : { source: module.source, words: wordsOf(module.source) };
+        const entry =
+            was?.source === module.source
+                ? was
+                : { source: module.source, words: wordsOf(module.source) };
         fresh.set(key, entry);
 
-        for (const name of entry.words.procedures) { procedures.add(name); }
-        for (const name of entry.words.types) { types.add(name); }
+        for (const name of entry.words.procedures) {
+            procedures.add(name);
+        }
+        for (const name of entry.words.types) {
+            types.add(name);
+        }
     }
 
     wordsByModule.set(projectId, fresh);
@@ -245,7 +287,8 @@ function wordsOf(source: string): { types: string[]; procedures: string[] } {
             if (member.kind === 'Procedure' && member.name) {
                 procedures.push(member.name);
             } else if (member.kind === 'Type' || member.kind === 'Enum') {
-                const name = 'name' in member && typeof member.name === 'string' ? member.name : undefined;
+                const name =
+                    'name' in member && typeof member.name === 'string' ? member.name : undefined;
                 if (name) {
                     types.push(name);
                 }

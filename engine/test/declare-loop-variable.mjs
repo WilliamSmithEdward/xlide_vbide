@@ -96,7 +96,10 @@ try {
 
     check('undeclared loop variables are diagnosed', () => {
         const undeclared = diagResult.diagnostics.filter((d) => d.code === 'undeclared-variable');
-        assert.ok(undeclared.length >= 5, `expected >= 5 undeclared diagnostics, got ${undeclared.length}`);
+        assert.ok(
+            undeclared.length >= 5,
+            `expected >= 5 undeclared diagnostics, got ${undeclared.length}`,
+        );
     });
 
     const forLineIdx = MODULE.indexOf('For jjj = 1 To 10');
@@ -114,13 +117,17 @@ try {
 
     let afterCountedFix = MODULE;
     check('For loop counter offers preferred Declare As Long under existing Dim', () => {
-        const declare = countedActions.actions.find((a) => a.title === "Declare 'jjj' As Long in this procedure");
+        const declare = countedActions.actions.find(
+            (a) => a.title === "Declare 'jjj' As Long in this procedure",
+        );
         assert.ok(declare, `actions: ${countedActions.actions.map((a) => a.title).join(' | ')}`);
         assert.equal(declare.isPreferred, true);
         assert.equal(countedActions.actions[0].title, declare.title);
         afterCountedFix = applyEdits(MODULE, declare.edits);
         assert.ok(
-            afterCountedFix.includes(`    Dim iii As Long${CRLF}    Dim jjj As Long${CRLF}${CRLF}    iii = 1`),
+            afterCountedFix.includes(
+                `    Dim iii As Long${CRLF}    Dim jjj As Long${CRLF}${CRLF}    iii = 1`,
+            ),
             `unexpected edit result:\n${afterCountedFix.slice(0, 260)}`,
         );
     });
@@ -142,7 +149,11 @@ try {
         const stillUndeclared = afterFixDiag.diagnostics.filter(
             (d) => d.code === 'undeclared-variable' && d.message.includes('jjj'),
         );
-        assert.equal(stillUndeclared.length, 0, `unexpected remaining diagnostics: ${JSON.stringify(stillUndeclared)}`);
+        assert.equal(
+            stillUndeclared.length,
+            0,
+            `unexpected remaining diagnostics: ${JSON.stringify(stillUndeclared)}`,
+        );
     });
 
     await call('project/open', {
@@ -173,12 +184,16 @@ try {
     });
 
     check('For Each loop variable offers preferred Declare As Variant', () => {
-        const declare = forEachActions.actions.find((a) => a.title === "Declare 'cellItem' As Variant in this procedure");
+        const declare = forEachActions.actions.find(
+            (a) => a.title === "Declare 'cellItem' As Variant in this procedure",
+        );
         assert.ok(declare, `actions: ${forEachActions.actions.map((a) => a.title).join(' | ')}`);
         assert.equal(declare.isPreferred, true);
         const edited = applyEdits(MODULE, declare.edits);
         assert.ok(
-            edited.includes(`Sub TestForEach()${CRLF}    Dim cellItem As Variant${CRLF}    For Each cellItem In Selection`),
+            edited.includes(
+                `Sub TestForEach()${CRLF}    Dim cellItem As Variant${CRLF}    For Each cellItem In Selection`,
+            ),
             `unexpected For Each edit`,
         );
     });
@@ -196,9 +211,12 @@ try {
         end: nextCellSpan.end,
     });
 
-    check('Next <var> without an undeclared-variable diagnostic does not synthesize stray actions', () => {
-        assert.equal(nextCellActions.actions.length, 0);
-    });
+    check(
+        'Next <var> without an undeclared-variable diagnostic does not synthesize stray actions',
+        () => {
+            assert.equal(nextCellActions.actions.length, 0);
+        },
+    );
 
     const floatIdx = MODULE.indexOf('For frac = 0.5');
     const fracSpan = spanOf(MODULE, 'frac', floatIdx);
@@ -214,7 +232,9 @@ try {
     });
 
     check('For loop with floating bounds infers Double', () => {
-        const declare = floatActions.actions.find((a) => a.title === "Declare 'frac' As Double in this procedure");
+        const declare = floatActions.actions.find(
+            (a) => a.title === "Declare 'frac' As Double in this procedure",
+        );
         assert.ok(declare, `actions: ${floatActions.actions.map((a) => a.title).join(' | ')}`);
     });
 
@@ -232,7 +252,9 @@ try {
     });
 
     check('For loop nested inside If offers Declare As Long', () => {
-        const declare = nestedActions.actions.find((a) => a.title === "Declare 'innerIdx' As Long in this procedure");
+        const declare = nestedActions.actions.find(
+            (a) => a.title === "Declare 'innerIdx' As Long in this procedure",
+        );
         assert.ok(declare, `actions: ${nestedActions.actions.map((a) => a.title).join(' | ')}`);
     });
 
@@ -250,11 +272,15 @@ try {
     });
 
     check('single-line Sub with For loop inserts inline Dim with colon', () => {
-        const declare = inlineActions.actions.find((a) => a.title === "Declare 'inlineIdx' As Long in this procedure");
+        const declare = inlineActions.actions.find(
+            (a) => a.title === "Declare 'inlineIdx' As Long in this procedure",
+        );
         assert.ok(declare, `actions: ${inlineActions.actions.map((a) => a.title).join(' | ')}`);
         const edited = applyEdits(MODULE, declare.edits);
         assert.ok(
-            edited.includes('Sub InlineFor(): Dim inlineIdx As Long: For inlineIdx = 1 To 3: Next: End Sub'),
+            edited.includes(
+                'Sub InlineFor(): Dim inlineIdx As Long: For inlineIdx = 1 To 3: Next: End Sub',
+            ),
             `unexpected inline edit`,
         );
     });
@@ -272,11 +298,15 @@ try {
         end: colonSpan.end,
     });
     check('Dim followed by colon and For inserts Dim above rather than inside loop', () => {
-        const declare = colonActions.actions.find((a) => a.title === "Declare 'colonIdx' As Long in this procedure");
+        const declare = colonActions.actions.find(
+            (a) => a.title === "Declare 'colonIdx' As Long in this procedure",
+        );
         assert.ok(declare, `actions: ${colonActions.actions.map((a) => a.title).join(' | ')}`);
         const edited = applyEdits(MODULE, declare.edits);
         assert.ok(
-            edited.includes(`Sub ColonDimFor()${CRLF}    Dim colonIdx As Long${CRLF}    Dim a As Long: For colonIdx = 1 To 5`),
+            edited.includes(
+                `Sub ColonDimFor()${CRLF}    Dim colonIdx As Long${CRLF}    Dim a As Long: For colonIdx = 1 To 5`,
+            ),
             `unexpected colon edit`,
         );
     });
@@ -294,7 +324,9 @@ try {
         end: divSpan.end,
     });
     check('For loop with Step 1 / 2 infers Double', () => {
-        const declare = divActions.actions.find((a) => a.title === "Declare 'divIdx' As Double in this procedure");
+        const declare = divActions.actions.find(
+            (a) => a.title === "Declare 'divIdx' As Double in this procedure",
+        );
         assert.ok(declare, `actions: ${divActions.actions.map((a) => a.title).join(' | ')}`);
     });
 
@@ -311,7 +343,9 @@ try {
         end: pctSpan.end,
     });
     check('For loop with % suffix infers Integer', () => {
-        const declare = pctActions.actions.find((a) => a.title === "Declare 'pctIdx' As Integer in this procedure");
+        const declare = pctActions.actions.find(
+            (a) => a.title === "Declare 'pctIdx' As Integer in this procedure",
+        );
         assert.ok(declare, `actions: ${pctActions.actions.map((a) => a.title).join(' | ')}`);
     });
 } finally {

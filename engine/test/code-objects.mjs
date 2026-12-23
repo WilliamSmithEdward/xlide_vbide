@@ -23,12 +23,7 @@ const APP_CLASS = [
     '',
 ].join('\r\n');
 
-const TRACKER = [
-    'Option Explicit',
-    '',
-    'Public Event Moved(ByVal steps As Long)',
-    '',
-].join('\r\n');
+const TRACKER = ['Option Explicit', '', 'Public Event Moved(ByVal steps As Long)', ''].join('\r\n');
 
 await call('initialize', {});
 await call('project/open', {
@@ -55,13 +50,17 @@ await call('project/open', {
     ],
 });
 
-const objectsOf = async (moduleName, moduleType) => (await call('textDocument/codeObjects', {
-    projectId: 'Lists',
-    moduleName,
-    moduleType,
-})).objects;
+const objectsOf = async (moduleName, moduleType) =>
+    (
+        await call('textDocument/codeObjects', {
+            projectId: 'Lists',
+            moduleName,
+            moduleType,
+        })
+    ).objects;
 const names = (objects) => objects.map((one) => one.name);
-const eventsOf = (objects, name) => objects.find((one) => one.name === name)?.events.map((one) => one.name) ?? [];
+const eventsOf = (objects, name) =>
+    objects.find((one) => one.name === name)?.events.map((one) => one.name) ?? [];
 
 const workbook = await objectsOf('ThisWorkbook', 'document');
 check('ThisWorkbook lists Workbook, with Open and BeforeClose', () => {
@@ -79,9 +78,11 @@ check('Sheet1 lists Worksheet, with Change and SelectionChange', () => {
     assert.equal(change.params, 'ByVal Target As Range');
 });
 
-check('the events are in the native list\'s alphabetical order', () => {
+check("the events are in the native list's alphabetical order", () => {
     const events = eventsOf(sheet, 'Worksheet');
-    const ordered = [...events].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    const ordered = [...events].sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' }),
+    );
     assert.deepEqual(events, ordered);
 });
 
@@ -101,15 +102,31 @@ check('a form lists UserForm and its controls', () => {
     assert.ok(eventsOf(form, 'OkButton').includes('Click'));
 });
 
-check('a type from outside the host\'s library is written with its library, as the VBE writes it', () => {
-    const params = (objects, object, event) => objects.find((one) => one.name === object)
-        .events.find((one) => one.name === event).params;
-    assert.equal(params(workbook, 'Workbook', 'Sync'), 'ByVal SyncEventType As Office.MsoSyncEventType');
-    assert.equal(params(workbook, 'Workbook', 'SheetChange'), 'ByVal Sh As Object, ByVal Target As Range');
-    assert.equal(params(form, 'OkButton', 'KeyDown'), 'ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer');
-    assert.equal(params(form, 'UserForm', 'AddControl'), 'ByVal Control As MSForms.Control');
-    assert.equal(params(form, 'UserForm', 'QueryClose'), 'Cancel As Integer, CloseMode As Integer');
-});
+check(
+    "a type from outside the host's library is written with its library, as the VBE writes it",
+    () => {
+        const params = (objects, object, event) =>
+            objects.find((one) => one.name === object).events.find((one) => one.name === event)
+                .params;
+        assert.equal(
+            params(workbook, 'Workbook', 'Sync'),
+            'ByVal SyncEventType As Office.MsoSyncEventType',
+        );
+        assert.equal(
+            params(workbook, 'Workbook', 'SheetChange'),
+            'ByVal Sh As Object, ByVal Target As Range',
+        );
+        assert.equal(
+            params(form, 'OkButton', 'KeyDown'),
+            'ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer',
+        );
+        assert.equal(params(form, 'UserForm', 'AddControl'), 'ByVal Control As MSForms.Control');
+        assert.equal(
+            params(form, 'UserForm', 'QueryClose'),
+            'Cancel As Integer, CloseMode As Integer',
+        );
+    },
+);
 
 check('each object names the default event a pick of it writes, as the native list does', () => {
     const defaultOf = (objects, object) => objects.find((one) => one.name === object).defaultEvent;
@@ -124,9 +141,24 @@ check('each object names the default event a pick of it writes, as the native li
 
 check('a control has only the extender events the VBE accepts, and a page is no object', () => {
     assert.ok(!names(form).includes('Page1'));
-    assert.deepEqual(eventsOf(form, 'Caption').filter((one) => ['Enter', 'Exit', 'BeforeUpdate', 'AfterUpdate'].includes(one)), []);
-    assert.deepEqual(eventsOf(form, 'OkButton').filter((one) => ['Enter', 'Exit', 'BeforeUpdate', 'AfterUpdate'].includes(one)), ['Enter', 'Exit']);
-    assert.deepEqual(eventsOf(form, 'NameBox').filter((one) => ['Enter', 'Exit', 'BeforeUpdate', 'AfterUpdate'].includes(one)), ['AfterUpdate', 'BeforeUpdate', 'Enter', 'Exit']);
+    assert.deepEqual(
+        eventsOf(form, 'Caption').filter((one) =>
+            ['Enter', 'Exit', 'BeforeUpdate', 'AfterUpdate'].includes(one),
+        ),
+        [],
+    );
+    assert.deepEqual(
+        eventsOf(form, 'OkButton').filter((one) =>
+            ['Enter', 'Exit', 'BeforeUpdate', 'AfterUpdate'].includes(one),
+        ),
+        ['Enter', 'Exit'],
+    );
+    assert.deepEqual(
+        eventsOf(form, 'NameBox').filter((one) =>
+            ['Enter', 'Exit', 'BeforeUpdate', 'AfterUpdate'].includes(one),
+        ),
+        ['AfterUpdate', 'BeforeUpdate', 'Enter', 'Exit'],
+    );
     assert.equal(form.find((one) => one.name === 'NameBox').defaultEvent, 'Change');
 });
 
@@ -138,16 +170,31 @@ await call('project/open', {
     projectId: 'ShadowedApp',
     generation: 1,
     modules: [
-        { moduleName: 'Application', source: 'Option Explicit\r\nPublic Sub Helper()\r\nEnd Sub\r\n', type: 'standard' },
-        { moduleName: 'HostWatcher', source: 'Option Explicit\r\nPrivate WithEvents xlApp As Excel.Application\r\n', type: 'class' },
+        {
+            moduleName: 'Application',
+            source: 'Option Explicit\r\nPublic Sub Helper()\r\nEnd Sub\r\n',
+            type: 'standard',
+        },
+        {
+            moduleName: 'HostWatcher',
+            source: 'Option Explicit\r\nPrivate WithEvents xlApp As Excel.Application\r\n',
+            type: 'class',
+        },
     ],
 });
-const shadowed = (await call('textDocument/codeObjects', {
-    projectId: 'ShadowedApp', moduleName: 'HostWatcher', moduleType: 'class',
-})).objects;
-check('qualified WithEvents Excel.Application is not shadowed by a standard module named Application', () => {
-    assert.ok(eventsOf(shadowed, 'xlApp').includes('WorkbookOpen'), JSON.stringify(shadowed));
-});
+const shadowed = (
+    await call('textDocument/codeObjects', {
+        projectId: 'ShadowedApp',
+        moduleName: 'HostWatcher',
+        moduleType: 'class',
+    })
+).objects;
+check(
+    'qualified WithEvents Excel.Application is not shadowed by a standard module named Application',
+    () => {
+        assert.ok(eventsOf(shadowed, 'xlApp').includes('WorkbookOpen'), JSON.stringify(shadowed));
+    },
+);
 
 stop();
 process.exit(done());

@@ -40,7 +40,10 @@ export async function startEngine(label, { useExe = process.argv.includes('--exe
     // the same tail on pass-cost in CI (2026-09-10).
     await new Promise((resolve, reject) => {
         let seen = '';
-        const budget = setTimeout(() => reject(new Error('engine did not report listening within 30s')), 30_000);
+        const budget = setTimeout(
+            () => reject(new Error('engine did not report listening within 30s')),
+            30_000,
+        );
         engine.stdout.on('data', (chunk) => {
             seen += chunk.toString();
             if (seen.includes('listening')) {
@@ -71,15 +74,20 @@ export async function startEngine(label, { useExe = process.argv.includes('--exe
             const line = inbox.slice(0, newline).trim();
             inbox = inbox.slice(newline + 1);
             newline = inbox.indexOf('\n');
-            if (!line) { continue; }
+            if (!line) {
+                continue;
+            }
 
             const message = JSON.parse(line);
             const waiter = pending.get(message.id);
             if (waiter) {
                 pending.delete(message.id);
                 clearTimeout(waiter.budget);
-                if (message.error) { waiter.reject(new Error(`${message.error.code}: ${message.error.message}`)); }
-                else { waiter.resolve(message.result); }
+                if (message.error) {
+                    waiter.reject(new Error(`${message.error.code}: ${message.error.message}`));
+                } else {
+                    waiter.resolve(message.result);
+                }
             }
         }
     });
@@ -89,7 +97,9 @@ export async function startEngine(label, { useExe = process.argv.includes('--exe
         return new Promise((resolve, reject) => {
             // Cleared by the answer (above), so a finished suite is not held open by it.
             const budget = setTimeout(() => {
-                if (pending.delete(id)) { reject(new Error(`${method} timed out`)); }
+                if (pending.delete(id)) {
+                    reject(new Error(`${method} timed out`));
+                }
             }, 30_000);
             pending.set(id, { resolve, reject, budget });
             socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);

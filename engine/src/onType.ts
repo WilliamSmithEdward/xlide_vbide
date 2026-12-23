@@ -56,7 +56,8 @@ const DEFAULT_MIRROR_COMMENT_SPACING = true;
  */
 const DEFAULT_INDENT_UNIT = '	';
 
-const PROCEDURE_MODIFIERS = '(?:(?:Public|Private|Friend|Global)\\s+(?:Static\\s+)?|Static\\s+(?:(?:Public|Private|Friend|Global)\\s+)?)?';
+const PROCEDURE_MODIFIERS =
+    '(?:(?:Public|Private|Friend|Global)\\s+(?:Static\\s+)?|Static\\s+(?:(?:Public|Private|Friend|Global)\\s+)?)?';
 const PROCEDURE_OPENER_RE = new RegExp(`^${PROCEDURE_MODIFIERS}(?:Sub|Function|Property)\\b`, 'i');
 
 interface PhysicalLine {
@@ -98,8 +99,9 @@ export function smartEnterFor(params: SmartEnterParams & { source: string }): Sm
         const continuation = continueComment
             ? commentContinuationForLine(opener.text, mirrorSpacing)
             : undefined;
-        const lineText = continuation
-            ?? (/^[ \t]*\./.test(opener.text)
+        const lineText =
+            continuation ??
+            (/^[ \t]*\./.test(opener.text)
                 ? withMemberContinuationText(source, lineIndexBefore(source, opener.start))
                 : undefined);
         if (lineText === undefined || lineText.length === 0) {
@@ -112,11 +114,12 @@ export function smartEnterFor(params: SmartEnterParams & { source: string }): Sm
         };
     }
 
-    const eol = source[opener.end] === '\r' && source[opener.end + 1] === '\n'
-        ? '\r\n'
-        : source.includes('\r\n')
+    const eol =
+        source[opener.end] === '\r' && source[opener.end + 1] === '\n'
             ? '\r\n'
-            : '\n';
+            : source.includes('\r\n')
+              ? '\r\n'
+              : '\n';
     const closedAhead = isSmartBlockClosedAheadFrom(source, body.start, blockOpener);
 
     const insertion = smartBlockInsertion(normalized, body.text, blockOpener, {
@@ -168,10 +171,12 @@ export function canonicalCaseFor(
             projectClassMembers: ctx.projectClassMembers,
             projectSymbols: ctx.projectSymbols,
             model: ctx.hostModel,
-            ...(ctx.referencedProjectSurfaces?.length ? {
-                referencedProjectSurfaces: ctx.referencedProjectSurfaces,
-                referencedLookupOrder: ctx.referencedLookupOrder,
-            } : {}),
+            ...(ctx.referencedProjectSurfaces?.length
+                ? {
+                      referencedProjectSurfaces: ctx.referencedProjectSurfaces,
+                      referencedLookupOrder: ctx.referencedLookupOrder,
+                  }
+                : {}),
         },
         identifier: {
             codeNames: ctx.codeNameList,
@@ -196,11 +201,13 @@ export function canonicalCaseFor(
             edits.push(edit);
         }
     } else {
-        edits.push(...resolveCanonicalCaseEdits(
-            params.source,
-            { start: params.start, end: params.end },
-            caseContext,
-        ));
+        edits.push(
+            ...resolveCanonicalCaseEdits(
+                params.source,
+                { start: params.start, end: params.end },
+                caseContext,
+            ),
+        );
     }
 
     // Leaving a bare `Sub Test` line also completes its parentheses, the way the editor's own
@@ -237,16 +244,20 @@ function linesAroundOffset(
     const clamped = Math.max(0, Math.min(offset, source.length));
     // If `clamped` sits directly on `\n` of a `\r\n` pair, step back to the preceding line end so
     // `lastIndexOf('\n')` finds the same line that `physicalLines` + `lineIndexAt` did.
-    const probe = clamped > 0 && source[clamped - 1] === '\r' && source[clamped] === '\n'
-        ? clamped - 1
-        : clamped;
+    const probe =
+        clamped > 0 && source[clamped - 1] === '\r' && source[clamped] === '\n'
+            ? clamped - 1
+            : clamped;
 
     const prevNl = probe > 0 ? source.lastIndexOf('\n', probe - 1) : -1;
     const openerStart = prevNl + 1;
     const nextNl = source.indexOf('\n', openerStart);
-    const openerEnd = nextNl < 0
-        ? source.length
-        : (nextNl > openerStart && source[nextNl - 1] === '\r' ? nextNl - 1 : nextNl);
+    const openerEnd =
+        nextNl < 0
+            ? source.length
+            : nextNl > openerStart && source[nextNl - 1] === '\r'
+              ? nextNl - 1
+              : nextNl;
     const opener: PhysicalLine = {
         text: source.slice(openerStart, openerEnd),
         start: openerStart,
@@ -259,9 +270,12 @@ function linesAroundOffset(
 
     const bodyStart = nextNl + 1;
     const bodyNl = source.indexOf('\n', bodyStart);
-    const bodyEnd = bodyNl < 0
-        ? source.length
-        : (bodyNl > bodyStart && source[bodyNl - 1] === '\r' ? bodyNl - 1 : bodyNl);
+    const bodyEnd =
+        bodyNl < 0
+            ? source.length
+            : bodyNl > bodyStart && source[bodyNl - 1] === '\r'
+              ? bodyNl - 1
+              : bodyNl;
     const body: PhysicalLine = {
         text: source.slice(bodyStart, bodyEnd),
         start: bodyStart,
@@ -287,9 +301,7 @@ function smartCloserRegex(endKeyword: string): RegExp {
     if (/^End\s+If$/i.test(endKeyword)) {
         return /^End\s*If\b/i;
     }
-    const escaped = endKeyword
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/\s+/g, '\\s+');
+    const escaped = endKeyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
     return new RegExp(`^${escaped}(?:\\b|$)`, 'i');
 }
 
@@ -332,9 +344,12 @@ function isSmartBlockClosedAheadFrom(
 
     while (pos < source.length) {
         const nextNl = source.indexOf('\n', pos);
-        const lineEnd = nextNl < 0
-            ? source.length
-            : (nextNl > pos && source[nextNl - 1] === '\r' ? nextNl - 1 : nextNl);
+        const lineEnd =
+            nextNl < 0
+                ? source.length
+                : nextNl > pos && source[nextNl - 1] === '\r'
+                  ? nextNl - 1
+                  : nextNl;
         const rawLine = source.slice(pos, lineEnd);
         pos = nextNl < 0 ? source.length : nextNl + 1;
 

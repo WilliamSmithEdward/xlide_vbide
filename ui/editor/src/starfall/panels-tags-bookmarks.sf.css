@@ -317,8 +317,8 @@
   }
 
   :root[data-palette] .tag-pill.tag-tone-bug {
-    color: var(--vscode-editorError-foreground, #f14c4c);
-    background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 14%, transparent);
+    color: $color.error;
+    background: color-mix(in srgb, $color.error 14%, transparent);
   }
 
   :root[data-palette] .tag-pill.tag-tone-hack {
@@ -334,7 +334,7 @@
   :root[data-palette] .tag-mark.tag-tone-todo,
   :root[data-palette] .tag-mark.tag-tone-tag,
   :root[data-palette] .tag-mark.tag-tone-fixme { color: $color.warning; }
-  :root[data-palette] .tag-mark.tag-tone-bug { color: var(--vscode-editorError-foreground, #f14c4c); }
+  :root[data-palette] .tag-mark.tag-tone-bug { color: $color.error; }
   :root[data-palette] .tag-mark.tag-tone-hack { color: var(--vscode-charts-purple, #b180d7); }
   :root[data-palette] .tag-mark.tag-tone-note { color: $color.info; }
 

@@ -28,49 +28,43 @@ const CRLF = '\r\n';
 
 // A perfectly ordinary class. Nothing in this text says whether it is predeclared - that is the
 // whole difficulty, and why the fact has to arrive beside the source rather than inside it.
-const TICKET = [
-    'Option Explicit',
-    '',
-    'Public Sub ChangeTest()',
-    'End Sub',
-].join(CRLF);
+const TICKET = ['Option Explicit', '', 'Public Sub ChangeTest()', 'End Sub'].join(CRLF);
 
 // And a caller naming the class bare, as singleton-style VBA does all day.
-const CALLER = [
-    'Option Explicit',
-    '',
-    'Public Sub Go()',
-    '    Ticket.ChangeTest',
-    'End Sub',
-].join(CRLF);
+const CALLER = ['Option Explicit', '', 'Public Sub Go()', '    Ticket.ChangeTest', 'End Sub'].join(
+    CRLF,
+);
 
-const project = (projectId, predeclaredId) => call('project/open', {
-    projectId,
-    generation: 1,
-    modules: [
-        {
-            moduleName: 'Ticket',
-            source: TICKET,
-            type: 'class',
-            ...(predeclaredId === undefined ? {} : { predeclaredId }),
-        },
-        { moduleName: 'Caller', source: CALLER, type: 'standard' },
-    ],
-});
+const project = (projectId, predeclaredId) =>
+    call('project/open', {
+        projectId,
+        generation: 1,
+        modules: [
+            {
+                moduleName: 'Ticket',
+                source: TICKET,
+                type: 'class',
+                ...(predeclaredId === undefined ? {} : { predeclaredId }),
+            },
+            { moduleName: 'Caller', source: CALLER, type: 'standard' },
+        ],
+    });
 
-const diagnose = (projectId) => call('textDocument/diagnostics', {
-    documentKey: `${projectId}/Caller`,
-    projectId,
-    generation: 1,
-    source: CALLER,
-    moduleName: 'Caller',
-    moduleType: 'standard',
-});
+const diagnose = (projectId) =>
+    call('textDocument/diagnostics', {
+        documentKey: `${projectId}/Caller`,
+        projectId,
+        generation: 1,
+        source: CALLER,
+        moduleName: 'Caller',
+        moduleType: 'standard',
+    });
 
 /** Findings that name `Ticket` as an undeclared name, which is the one rule in question. */
-const aboutTicket = (answer) => (answer.diagnostics ?? [])
-    .filter((one) => /not defined|undeclared/i.test(one.message))
-    .filter((one) => /ticket/i.test(one.message));
+const aboutTicket = (answer) =>
+    (answer.diagnostics ?? [])
+        .filter((one) => /not defined|undeclared/i.test(one.message))
+        .filter((one) => /ticket/i.test(one.message));
 
 await call('initialize', {});
 
@@ -84,9 +78,11 @@ await project('Unread', undefined);
 const unread = await diagnose('Unread');
 
 check('a class whose attribute header was never read makes no claim either way', () => {
-    assert.deepEqual(aboutTicket(unread).map((one) => one.message), [],
-        'an unread header cannot convict a name. Got '
-        + `${JSON.stringify(unread.diagnostics)}`);
+    assert.deepEqual(
+        aboutTicket(unread).map((one) => one.message),
+        [],
+        'an unread header cannot convict a name. Got ' + `${JSON.stringify(unread.diagnostics)}`,
+    );
 });
 
 // ---- the host read it, and it is FALSE --------------------------------------------------------
@@ -98,8 +94,10 @@ await project('Plain', false);
 const plain = await diagnose('Plain');
 
 check('a class VOUCHED FOR as not predeclared does report its name used as a value', () => {
-    assert.ok(aboutTicket(plain).length > 0,
-        `expected a finding against Ticket; got ${JSON.stringify(plain.diagnostics)}`);
+    assert.ok(
+        aboutTicket(plain).length > 0,
+        `expected a finding against Ticket; got ${JSON.stringify(plain.diagnostics)}`,
+    );
 });
 
 // And it has to land on the word, in the module that used it. A finding whose span points
@@ -120,9 +118,11 @@ await project('Singleton', true);
 const singleton = await diagnose('Singleton');
 
 check('a class vouched for as predeclared is silent about its name used as a value', () => {
-    assert.deepEqual(aboutTicket(singleton).map((one) => one.message), [],
-        'a predeclared class name is a value. Got '
-        + `${JSON.stringify(singleton.diagnostics)}`);
+    assert.deepEqual(
+        aboutTicket(singleton).map((one) => one.message),
+        [],
+        'a predeclared class name is a value. Got ' + `${JSON.stringify(singleton.diagnostics)}`,
+    );
 });
 
 // ---- and the answer is not remembered across a reseed -----------------------------------------
@@ -151,11 +151,16 @@ const afterFlip = await call('textDocument/diagnostics', {
 });
 
 check('reseeding the same project with the other answer changes the finding', () => {
-    assert.deepEqual(aboutTicket(beforeFlip).map((one) => one.message), [],
-        'the first pass should be silent');
-    assert.ok(aboutTicket(afterFlip).length > 0,
-        'the second pass should report; a memo that cannot see the flag would stay silent. Got '
-        + `${JSON.stringify(afterFlip.diagnostics)}`);
+    assert.deepEqual(
+        aboutTicket(beforeFlip).map((one) => one.message),
+        [],
+        'the first pass should be silent',
+    );
+    assert.ok(
+        aboutTicket(afterFlip).length > 0,
+        'the second pass should report; a memo that cannot see the flag would stay silent. Got ' +
+            `${JSON.stringify(afterFlip.diagnostics)}`,
+    );
 });
 
 // ---- and null on the wire is absent, not false ------------------------------------------------
@@ -177,9 +182,12 @@ await call('project/open', {
 const spelledNull = await diagnose('Null');
 
 check('predeclaredId sent as null is treated as unknown, not as false', () => {
-    assert.deepEqual(aboutTicket(spelledNull).map((one) => one.message), [],
-        'null is an unknown spelt differently, and unknown is silent. Got '
-        + `${JSON.stringify(spelledNull.diagnostics)}`);
+    assert.deepEqual(
+        aboutTicket(spelledNull).map((one) => one.message),
+        [],
+        'null is an unknown spelt differently, and unknown is silent. Got ' +
+            `${JSON.stringify(spelledNull.diagnostics)}`,
+    );
 });
 
 await stop();

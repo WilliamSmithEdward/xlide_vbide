@@ -135,7 +135,10 @@ function handleLine(
         respond(socket, {
             jsonrpc: '2.0',
             id: 0,
-            error: { code: ErrorCode.InvalidRequest, message: 'The message must be a JSON object.' },
+            error: {
+                code: ErrorCode.InvalidRequest,
+                message: 'The message must be a JSON object.',
+            },
         });
         return false;
     }
@@ -181,16 +184,16 @@ function handleLine(
         // still tracks in-flight completion and cannot crash Node with UnhandledPromiseRejection.
         if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function') {
             const id = request.id;
-            void Promise.resolve(result).then(
-                (settled) => {
+            void Promise.resolve(result)
+                .then((settled) => {
                     if (id !== undefined) {
                         respond(socket, { jsonrpc: '2.0', id, result: settled });
                     }
-                },
-                fail,
-            ).catch(() => {
-                // Keep socket write or response errors from becoming unhandled rejections.
-            }).finally(onAsyncSettled);
+                }, fail)
+                .catch(() => {
+                    // Keep socket write or response errors from becoming unhandled rejections.
+                })
+                .finally(onAsyncSettled);
             return true;
         }
 

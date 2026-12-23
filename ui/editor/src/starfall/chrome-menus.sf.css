@@ -433,7 +433,7 @@
   .help-copy {
     flex: 0 0 auto;
     padding: 3px 10px;
-    border: 1px solid var(--vscode-button-border, transparent);
+    border: 1px solid $color.button-border;
     border-radius: 3px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
     color: inherit;
@@ -574,7 +574,7 @@
   .sponsor-copy {
     flex: 0 0 auto;
     padding: 3px 10px;
-    border: 1px solid var(--vscode-button-border, transparent);
+    border: 1px solid $color.button-border;
     border-radius: 3px;
     background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
     color: inherit;

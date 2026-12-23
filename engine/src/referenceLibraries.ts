@@ -3,8 +3,16 @@
 // so replacing a library under the same GUID must never reuse an older merged answer.
 
 import { createHash } from 'node:crypto';
-import type { HostConstant, HostMember, HostObjectModel, HostType } from '../../../xlide_vscode/src/analyzer/host/excelObjectModel';
-import { registerHostObjectModel, type VbaHostToken } from '../../../xlide_vscode/src/analyzer/host/hostRegistry';
+import type {
+    HostConstant,
+    HostMember,
+    HostObjectModel,
+    HostType,
+} from '../../../xlide_vscode/src/analyzer/host/excelObjectModel';
+import {
+    registerHostObjectModel,
+    type VbaHostToken,
+} from '../../../xlide_vscode/src/analyzer/host/hostRegistry';
 import type { ReferenceLibraryPayload } from './protocol';
 
 const registered = new Set<string>();
@@ -17,12 +25,18 @@ export function registerReferenceLibraries(
     const tokens = new Map<string, string>();
     for (const library of libraries ?? []) {
         const guid = library.guid.toUpperCase();
-        if (!allowed.has(guid) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(library.name)
-            || library.types.length > 512) {
+        if (
+            !allowed.has(guid) ||
+            !/^[A-Za-z_][A-Za-z0-9_]*$/.test(library.name) ||
+            library.types.length > 512
+        ) {
             continue;
         }
 
-        const digest = createHash('sha256').update(JSON.stringify(library)).digest('hex').slice(0, 16);
+        const digest = createHash('sha256')
+            .update(JSON.stringify(library))
+            .digest('hex')
+            .slice(0, 16);
         // The upstream registry normalizes lookup tokens to lower case. Keep registration in
         // that same spelling so custom models survive registry normalization (v11.0.1).
         const token = `typelib:${guid.toLowerCase()}:${digest}`;
@@ -51,7 +65,10 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
     // An enum's constants and a module's are both bare names in VBA (#280: CDO keeps
     // cdoSendUsingMethod and the rest in the CdoConfiguration module, as strings). The enum
     // names the constant's type; a module constant has none to name.
-    const declareConstants = (type: ReferenceLibraryPayload['types'][number], enumType?: string): void => {
+    const declareConstants = (
+        type: ReferenceLibraryPayload['types'][number],
+        enumType?: string,
+    ): void => {
         for (const member of type.members) {
             if (member.kind !== 'Const' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(member.name)) {
                 continue;
@@ -60,7 +77,9 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
             constants[member.name] = {
                 name: member.name,
                 ...(enumType === undefined ? {} : { type: enumType }),
-                ...(value === undefined ? {} : { value: value.startsWith('"') ? value.slice(1, -1) : Number(value) }),
+                ...(value === undefined
+                    ? {}
+                    : { value: value.startsWith('"') ? value.slice(1, -1) : Number(value) }),
                 source: 'external',
             };
         }
@@ -86,8 +105,10 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
         const members: HostMember[] = type.members
             .filter((member) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(member.name))
             .map((member) => {
-                const returnMatch = /\bAs\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(\(\))?\s*$/i
-                    .exec(member.signature);
+                const returnMatch =
+                    /\bAs\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(\(\))?\s*$/i.exec(
+                        member.signature,
+                    );
                 const declaredType = returnMatch?.[1];
                 const isArrayReturn = returnMatch?.[2] !== undefined;
                 let returns: string | undefined;
@@ -95,13 +116,16 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
                     const dot = declaredType.indexOf('.');
                     if (dot < 0) {
                         returns = knownObjectTypes.get(declaredType.toLowerCase());
-                    } else if (declaredType.slice(0, dot).toLowerCase() === library.name.toLowerCase()) {
+                    } else if (
+                        declaredType.slice(0, dot).toLowerCase() === library.name.toLowerCase()
+                    ) {
                         returns = knownObjectTypes.get(declaredType.slice(dot + 1).toLowerCase());
                     }
                 }
                 return {
                     name: member.name,
-                    kind: member.kind === 'Sub' || member.kind === 'Function' ? 'method' : 'property',
+                    kind:
+                        member.kind === 'Sub' || member.kind === 'Function' ? 'method' : 'property',
                     signature: member.signature,
                     ...(declaredType ? { declaredType } : {}),
                     ...(returns ? { returns } : {}),

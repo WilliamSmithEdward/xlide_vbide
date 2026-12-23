@@ -64,12 +64,13 @@ const SECOND = moduleText(PROCEDURES, 'second');
 
 let generation = 1;
 
-const seed = (source) => call('project/open', {
-    projectId: PROJECT,
-    generation,
-    host: 'excel',
-    modules: [{ moduleName: 'Big', source, type: 'standard' }],
-});
+const seed = (source) =>
+    call('project/open', {
+        projectId: PROJECT,
+        generation,
+        host: 'excel',
+        modules: [{ moduleName: 'Big', source, type: 'standard' }],
+    });
 
 // The caret moves on every call so the engine's OWN answer memo cannot serve it: what is being
 // measured is the cost of actually analysing, not the cost of remembering.
@@ -104,10 +105,11 @@ check('analysing the same text again does not cost more than analysing it the fi
     const ratio = median(repeats) / cold.took;
     assert.ok(
         ratio < 4,
-        `repeat analysis cost ${ratio.toFixed(1)}x the first one `
-        + `(first ${cold.took.toFixed(0)}ms, repeats ${repeats.map((t) => t.toFixed(0)).join(', ')}ms). `
-        + 'The analyzer is re-comparing the whole module on every memo lookup, which is quadratic '
-        + 'in module size: see stableSources in the dispatcher, and xlide_vscode#45.');
+        `repeat analysis cost ${ratio.toFixed(1)}x the first one ` +
+            `(first ${cold.took.toFixed(0)}ms, repeats ${repeats.map((t) => t.toFixed(0)).join(', ')}ms). ` +
+            'The analyzer is re-comparing the whole module on every memo lookup, which is quadratic ' +
+            'in module size: see stableSources in the dispatcher, and xlide_vscode#45.',
+    );
 });
 
 // ALTERNATING, which is what a developer actually does: break it, look at it, put it back. Holding
@@ -121,18 +123,25 @@ for (let i = 0; i < 4; i++) {
     swapped.push((await analyse(text, 30 + i)).took);
 }
 
-check('alternating between two versions of the module costs no more than the first analysis', () => {
-    const ratio = median(swapped) / cold.took;
-    assert.ok(
-        ratio < 4,
-        `alternating analysis cost ${ratio.toFixed(1)}x the first one `
-        + `(first ${cold.took.toFixed(0)}ms, alternating ${swapped.map((t) => t.toFixed(0)).join(', ')}ms). `
-        + 'Only the newest version of each module is being held by instance; see STABLE_SOURCES_HELD.');
-});
+check(
+    'alternating between two versions of the module costs no more than the first analysis',
+    () => {
+        const ratio = median(swapped) / cold.took;
+        assert.ok(
+            ratio < 4,
+            `alternating analysis cost ${ratio.toFixed(1)}x the first one ` +
+                `(first ${cold.took.toFixed(0)}ms, alternating ${swapped.map((t) => t.toFixed(0)).join(', ')}ms). ` +
+                'Only the newest version of each module is being held by instance; see STABLE_SOURCES_HELD.',
+        );
+    },
+);
 
 // Fast for the right reason. A memo that answered without analysing would pass every check above.
 generation += 1;
-const broken = FIRST.replace('End Function\r\n\r\nPublic Function V1(', 'End Functiona\r\n\r\nPublic Function V1(');
+const broken = FIRST.replace(
+    'End Function\r\n\r\nPublic Function V1(',
+    'End Functiona\r\n\r\nPublic Function V1(',
+);
 assert.notEqual(broken, FIRST, 'the probe did not find the closer it meant to break');
 await seed(broken);
 const complained = await analyse(broken, 40);
@@ -140,7 +149,8 @@ const complained = await analyse(broken, 40);
 check('and it is still analysing: a broken procedure closer is reported', () => {
     assert.ok(
         complained.diagnostics.length > 0,
-        'no findings on a module whose first End Function was broken');
+        'no findings on a module whose first End Function was broken',
+    );
 });
 
 generation += 1;
@@ -151,12 +161,14 @@ check('and the findings clear when it is put back', () => {
     assert.equal(
         healed.diagnostics.length,
         0,
-        `got ${JSON.stringify(healed.diagnostics.map((d) => d.code))}`);
+        `got ${JSON.stringify(healed.diagnostics.map((d) => d.code))}`,
+    );
 });
 
 console.log(
-    `\nfirst ${cold.took.toFixed(0)}ms, repeats ${median(repeats).toFixed(0)}ms, `
-    + `alternating ${median(swapped).toFixed(0)}ms (medians)`);
+    `\nfirst ${cold.took.toFixed(0)}ms, repeats ${median(repeats).toFixed(0)}ms, ` +
+        `alternating ${median(swapped).toFixed(0)}ms (medians)`,
+);
 
 stop();
 done();
