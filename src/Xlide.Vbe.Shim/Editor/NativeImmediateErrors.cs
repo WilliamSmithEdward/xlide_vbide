@@ -38,8 +38,13 @@ internal sealed class NativeImmediateErrors : IDisposable
                     if (!_seen.Add(dialog.Window)) { continue; }
                     _sawDialog = true;
                     if (!DialogWatch.IsNotice(dialog)) { continue; }
+                    // In interactive UI calls (_autoDismiss == false), leave user MsgBox dialogs
+                    // on screen untouched (#490), but still capture and dismiss VBE's own compile
+                    // and runtime error notices ("Microsoft Visual Basic...") so expressions like
+                    // `? 1/0` or `? ((` report their error inline in the Immediate panel.
+                    if (!_autoDismiss && !IsVbeErrorNotice(dialog)) { continue; }
                     _message = dialog.Text.Length > 0 ? dialog.Text : dialog.Caption;
-                    if (_autoDismiss && DialogWatch.SafeAnswerFor(dialog) is { } button)
+                    if (DialogWatch.SafeAnswerFor(dialog) is { } button)
                     {
                         DialogWatch.DismissWindow(dialog.Window, button);
                     }
@@ -51,6 +56,9 @@ internal sealed class NativeImmediateErrors : IDisposable
             }
         }
     }
+
+    private static bool IsVbeErrorNotice(DialogWatch.DialogRow dialog) =>
+        dialog.Caption.Contains("Visual Basic", StringComparison.OrdinalIgnoreCase);
 
     public void Dispose()
     {
