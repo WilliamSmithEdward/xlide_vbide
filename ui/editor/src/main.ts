@@ -215,6 +215,7 @@ import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
 import { openReferenceMapDialog } from "./referencemapdialog.js";
+import { alignAsInTextEdits } from "./alignas.js";
 import { openThemeDialog } from "./themedialog.js";
 import {
   canRunCustomHotkeyInImmediate,
@@ -2374,9 +2375,12 @@ function boot(): void {
           shell?.notify("The module changed before the fix could be applied. Right-click again.");
           return;
         }
+        const editsToApply = currentSettings().autoAlignAsKeywords
+          ? alignAsInTextEdits(model.getValue(), action.edits)
+          : action.edits;
         model.pushEditOperations(
           [],
-          action.edits.map((edit) => ({
+          editsToApply.map((edit) => ({
             range: monaco.Range.fromPositions(
               model.getPositionAt(edit.start),
               model.getPositionAt(edit.end),
@@ -4671,13 +4675,16 @@ function boot(): void {
           };
         }
 
+        const editsToApply = currentSettings().autoAlignAsKeywords
+          ? alignAsInTextEdits(model.getValue(), action.edits)
+          : action.edits;
         return {
           title: action.title,
           kind: "quickfix",
           isPreferred: action.isPreferred,
           ...(answered.length > 0 ? { diagnostics: answered } : {}),
           edit: {
-            edits: action.edits.map((edit) => ({
+            edits: editsToApply.map((edit) => ({
               resource: model.uri,
               versionId: version,
               textEdit: {

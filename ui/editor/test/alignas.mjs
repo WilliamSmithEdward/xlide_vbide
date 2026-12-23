@@ -16,7 +16,9 @@ try {
     platform: "node",
     logLevel: "silent",
   });
-  const { alignAsKeywords, alignAsBlockAtLine } = await import(pathToFileURL(out).href);
+  const { alignAsKeywords, alignAsBlockAtLine, alignAsInTextEdits } = await import(
+    pathToFileURL(out).href
+  );
 
   // 1. Standard consecutive declarations align to column 29 (1-based)
   const basic = [
@@ -109,6 +111,59 @@ try {
   assert.equal(patch.endLine, 3);
   assert.ok(!patch.text.includes("Dim c"), "second declaration block untouched");
   console.log("ok   alignAsBlockAtLine scopes auto-alignment to the committed block only");
+
+  // 8. alignAsInTextEdits aligns Quick Fix variable declarations to column 29 and widens neighbor block (#505)
+  const applyOffsets = (src, edits) => {
+    let out = src;
+    for (const e of [...edits].sort((a, b) => b.start - a.start)) {
+      out = out.slice(0, e.start) + e.text + out.slice(e.end);
+    }
+    return out;
+  };
+
+  const qfSource = ["Option Explicit", "Sub Demo()", "    x = 1", "End Sub"].join("\n");
+  const insertAt = qfSource.indexOf("    x = 1");
+  const qfEdits = [{ start: insertAt, end: insertAt, text: "    Dim x As Long\n" }];
+  const alignedQfEdits = alignAsInTextEdits(qfSource, qfEdits);
+  const qfResult = applyOffsets(qfSource, alignedQfEdits).split("\n");
+  assert.equal(qfResult[2].indexOf("As"), 28, "Quick Fix Dim x As Long aligns to col 29");
+  console.log("ok   alignAsInTextEdits aligns Quick Fix variable declaration to column 29 (#505)");
+
+  // 9. Quick Fix inserting a wide declaration into an existing block re-aligns the whole block in one edit
+  const existingBlock = [
+    "Sub Demo()",
+    "    Dim i                   As Long",
+    "    veryLongVariableNameHere = 1",
+    "End Sub",
+  ].join("\n");
+  const blockInsertAt = existingBlock.indexOf("    veryLongVariableNameHere = 1");
+  const wideQfEdits = [
+    {
+      start: blockInsertAt,
+      end: blockInsertAt,
+      text: "    Dim veryLongVariableNameHere As Long\n",
+    },
+  ];
+  const alignedWideEdits = alignAsInTextEdits(existingBlock, wideQfEdits);
+  assert.equal(alignedWideEdits.length, 1, "combined into one atomic edit for single-step undo");
+  const wideResult = applyOffsets(existingBlock, alignedWideEdits).split("\n");
+  assert.equal(
+    wideResult[1].indexOf("As"),
+    36,
+    "existing Dim i shifts right to match wide neighbor",
+  );
+  assert.equal(wideResult[2].indexOf("As"), 36, "inserted wide Dim aligns to col 37");
+  console.log("ok   alignAsInTextEdits widens contiguous declaration block atomically (#505)");
+
+  // 10. Non-declaration Quick Fixes pass through untouched
+  const nonDeclSource = ["Sub Demo()", "    x = 1", "End Sub"].join("\n");
+  const optExplicit = [{ start: 0, end: 0, text: "Option Explicit\n\n" }];
+  assert.deepEqual(
+    alignAsInTextEdits(nonDeclSource, optExplicit),
+    optExplicit,
+    "non-declaration Quick Fix unchanged",
+  );
+  console.log("ok   alignAsInTextEdits leaves non-declaration Quick Fixes untouched (#505)");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
