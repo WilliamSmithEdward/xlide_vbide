@@ -7,12 +7,12 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
+    background: $color.bg;
   }
 
   body {
     font: 13px "Segoe UI", system-ui, sans-serif;
     color: $color.editor-fg;
-    background: $color.bg;
   }
 
   ::-webkit-scrollbar {
@@ -54,6 +54,10 @@
 }
 
 @layer sf.tokens {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
   /* Light theme surface tokens (#114); WCAG 2.1 AA contrast ratios preserved. */
   :root[data-theme="light"] {
     color-scheme: light;

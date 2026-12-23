@@ -110,4 +110,12 @@ assert.match(
   /height\s*:\s*auto\s*;/,
 );
 
+// 9. Inline boot <style> in index.html must stay inside @layer sf.reset so it never overrides
+//    StarfallCSS theme grounds (e.g., High Contrast Light on dark Windows OS).
+assert.match(
+  indexHtml,
+  /<style>[\s\S]*?@layer\s+sf\.reset\s*\{[\s\S]*?<\/style>/,
+  "index.html inline boot <style> must be wrapped in @layer sf.reset",
+);
+
 console.log("CSS layout and theme invariants passed");

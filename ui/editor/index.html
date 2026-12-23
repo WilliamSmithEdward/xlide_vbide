@@ -12,16 +12,18 @@
      browser hidden until ready, and this keeps even a reload from flashing the other colour.
      Windows' own mode decides it here, which is the shipped "system" setting (#114). -->
     <style>
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        background: #1e1e1e;
-      }
-      @media (prefers-color-scheme: light) {
+      @layer sf.reset {
         html,
         body {
-          background: #fff;
+          margin: 0;
+          height: 100%;
+          background: #1e1e1e;
+        }
+        @media (prefers-color-scheme: light) {
+          html,
+          body {
+            background: #fff;
+          }
         }
       }
     </style>

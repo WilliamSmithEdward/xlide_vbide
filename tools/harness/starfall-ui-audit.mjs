@@ -17,24 +17,41 @@ const DRIVE = `(async () => {
   const tabs = () => [...document.querySelectorAll('.tab')];
   for (let waited = 0; tabs().length < 2 && waited < 20000; waited += 200) await sleep(200);
 
-  // 1. Verify StarfallCSS semantic token bridge resolves to XLIDE's live theme ground across 5 themes.
+  // 1. Verify StarfallCSS semantic token bridge AND actual painted html/body/code-bar surfaces
+  //    resolve to XLIDE's live theme ground across 5 themes (catching any unlayered OS dark/light overrides).
   const expectedGrounds = [
-    ['dark', '#1e1e1e'],
-    ['light', '#ffffff'],
-    ['high-contrast-dark', '#000000'],
-    ['high-contrast-light', '#ffffff'],
-    ['royal-blue', '#0b1f3d'],
+    ['dark', '#1e1e1e', 'rgb(30, 30, 30)'],
+    ['light', '#ffffff', 'rgb(255, 255, 255)'],
+    ['high-contrast-dark', '#000000', 'rgb(0, 0, 0)'],
+    ['high-contrast-light', '#ffffff', 'rgb(255, 255, 255)'],
+    ['royal-blue', '#0b1f3d', 'rgb(11, 31, 61)'],
   ];
-  for (const [theme, expectedBg] of expectedGrounds) {
+  for (const [theme, expectedBg, expectedRgb] of expectedGrounds) {
     act('settings', { key: 'theme', value: theme });
     await sleep(60);
     const rootStyle = getComputedStyle(document.documentElement);
+    const bodyStyle = getComputedStyle(document.body);
+    const codeBar = document.querySelector('.code-bar');
+    const codeBarBg = codeBar ? getComputedStyle(codeBar).backgroundColor : null;
     const sfBg = rootStyle.getPropertyValue('--sf-color-bg').trim().toLowerCase();
     const sfText = rootStyle.getPropertyValue('--sf-color-text').trim();
     const sfPrimary = rootStyle.getPropertyValue('--sf-color-primary').trim();
     const sfAccent = rootStyle.getPropertyValue('--sf-color-accent').trim();
-    const ok = sfBg === expectedBg && sfText.length > 0 && sfPrimary.length > 0 && sfAccent.length > 0;
-    check('StarfallCSS tokens match XLIDE ground in theme ' + theme, ok, JSON.stringify({ sfBg, expectedBg, sfText, sfPrimary, sfAccent }));
+    const htmlBg = rootStyle.backgroundColor;
+    const bodyBg = bodyStyle.backgroundColor;
+    const ok =
+      sfBg === expectedBg
+      && htmlBg === expectedRgb
+      && bodyBg === expectedRgb
+      && (!codeBar || codeBarBg === expectedRgb)
+      && sfText.length > 0
+      && sfPrimary.length > 0
+      && sfAccent.length > 0;
+    check(
+      'StarfallCSS tokens and painted ground match XLIDE in theme ' + theme,
+      ok,
+      JSON.stringify({ sfBg, expectedBg, htmlBg, bodyBg, codeBarBg, sfText, sfPrimary, sfAccent }),
+    );
   }
 
   // Restore dark theme for modal and layout checks.

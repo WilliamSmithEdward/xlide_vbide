@@ -16,10 +16,10 @@
       min-width: 0;
       height: 24px;
       padding: 0 6px;
-      border: 1px solid rgba(128, 128, 128, 0.35);
+      border: 1px solid $color.edge;
       border-radius: $radius.sm;
-      background: rgba(128, 128, 128, 0.12);
-      color: inherit;
+      background: $color.input-bg;
+      color: $color.input-fg;
       font: inherit;
       font-size: 12px;
       text-overflow: ellipsis;
@@ -27,7 +27,7 @@
     }
 
     & select:hover {
-      border-color: rgba(128, 128, 128, 0.6);
+      border-color: $color.accent;
     }
 
     & select:focus-visible {
@@ -42,7 +42,8 @@
   }
 
   @block surface {
-    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+    background: $color.bg;
+    border-bottom: 1px solid $color.border-subtle;
   }
 }
 
