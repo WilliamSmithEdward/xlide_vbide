@@ -3620,7 +3620,7 @@ body.live-resize .minimap {
 /* Progressive toolbar collapse for the Tests pane: drop the outcome filter pills cleanly
    to a second row first so the Run controls, Scope selects, and Install XlideAssert stay
    anchored together on the primary row. */
-@container (max-width: 1240px) {
+@container (max-width: 1380px) {
   #tests-filters {
     order: 10;
     flex: 1 0 100%;
@@ -3631,7 +3631,7 @@ body.live-resize .minimap {
   }
 }
 
-@container (max-width: 820px) {
+@container (max-width: 900px) {
   #tests-actions .tests-label {
     display: none;
   }

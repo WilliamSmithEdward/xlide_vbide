@@ -90,7 +90,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         _loading = false;
         Win32.KillTimer(_handle, LoaderTimerId);
+        // Scrub the loader wordmark off the overlay's GDI/DWM surface synchronously BEFORE the
+        // browser child is revealed (and clips out this window via WS_CLIPCHILDREN); otherwise
+        // the stale "xlide" pixels remain cached in the backing surface and flash during resizes.
         Win32.InvalidateRect(_handle, null, false);
+        Win32.UpdateWindow(_handle);
     }
 
     public nint Handle => _handle;
@@ -531,7 +535,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 var windowClass = new WndClassExW
                 {
                     Size = (uint)sizeof(WndClassExW),
-                    Style = Win32.CsHRedraw | Win32.CsVRedraw,
+                    Style = 0,
                     WindowProc = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&WindowProc,
                     Instance = ShimModule.Handle,
                     Cursor = Win32.LoadCursor(0, Win32.IdcArrow),
@@ -580,6 +584,13 @@ internal sealed unsafe class OverlayWindow : IDisposable
                     var overlay = FromHandle(window);
                     if (overlay is not null)
                     {
+                        if (overlay._loading)
+                        {
+                            // Keep the centered loader wordmark crisp while resizing during boot,
+                            // without forcing full-surface invalidation once the browser is live.
+                            Win32.InvalidateRect(window, null, false);
+                        }
+
                         overlay.Resized?.Invoke(overlay.ClientBounds());
                     }
 

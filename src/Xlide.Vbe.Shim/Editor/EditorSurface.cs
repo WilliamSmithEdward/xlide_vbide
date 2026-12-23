@@ -2714,9 +2714,11 @@ internal sealed partial class EditorSurface : IDisposable
                     Flush();
 
                     // Only now is the browser worth looking at: the page is styled and has its
-                    // flushed state. The loader retires in the same breath.
-                    _browser?.Reveal();
+                    // flushed state. Retire and scrub the loader BEFORE revealing the browser
+                    // child so WS_CLIPCHILDREN does not leave stale "xlide" pixels in the
+                    // overlay's backing surface.
                     _overlay?.HideLoader();
+                    _browser?.Reveal();
                     Ready?.Invoke();
                     break;
 
