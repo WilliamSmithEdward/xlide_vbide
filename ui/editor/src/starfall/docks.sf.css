@@ -1,0 +1,297 @@
+// Milestone 4: Dock System, Splitters, Panel Groups, and Drag-and-Drop Compass (#513).
+// Consolidates #dock-*, #dock-*-splitter, .group-splitter, .dock-*, .drop-overlay,
+// .drag-dim, and .drop-compass/.drop-petal into DRY StarfallCSS templates.
+
+@template xl-dock {
+  @block layout {
+    display: flex;
+    flex: 0 0 auto;
+    min-height: 0;
+    min-width: 0;
+
+    & > * {
+      flex: 1 1 auto;
+      min-height: 0;
+      min-width: 0;
+    }
+  }
+
+  @block surface {
+    background: var(--vscode-sideBar-background, rgba(128, 128, 128, 0.05));
+  }
+
+  @variant side {
+    width: var(--dock-size, 260px);
+    max-width: 70%;
+  }
+
+  @variant band {
+    height: var(--dock-size, 200px);
+    max-height: 70%;
+  }
+}
+
+@template xl-splitter {
+  @block layout {
+    position: relative;
+    flex: 0 0 auto;
+  }
+
+  @block surface {
+    background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+  }
+
+  @state hover {
+    background: $color.accent;
+    outline: none;
+
+    &::after {
+      background: #ffffff;
+      opacity: 0.9;
+    }
+  }
+
+  @state focus {
+    background: $color.accent;
+    outline: none;
+
+    &::after {
+      background: #ffffff;
+      opacity: 0.9;
+    }
+  }
+
+  @variant vertical {
+    width: 5px;
+    cursor: ew-resize;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 -4.5px;
+      z-index: 4;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 3px;
+      height: 36px;
+      margin: -18px 0 0 -1.5px;
+      border-radius: $radius.xs;
+      background: var(--vscode-editor-foreground, #d4d4d4);
+      opacity: 0.35;
+      pointer-events: none;
+    }
+  }
+
+  @variant horizontal {
+    height: 5px;
+    cursor: ns-resize;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -4.5px 0;
+      z-index: 4;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 36px;
+      height: 3px;
+      margin: -1.5px 0 0 -18px;
+      border-radius: $radius.xs;
+      background: var(--vscode-editor-foreground, #d4d4d4);
+      opacity: 0.35;
+      pointer-events: none;
+    }
+  }
+
+  @variant thin + vertical {
+    width: 4px;
+
+    &::before {
+      inset: 0 -5px;
+    }
+  }
+
+  @variant thin + horizontal {
+    height: 4px;
+
+    &::before {
+      inset: -5px 0;
+    }
+  }
+}
+
+@template xl-dock-split {
+  @block layout {
+    display: flex;
+    align-items: stretch;
+    min-height: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  @variant row {
+    flex-direction: row;
+  }
+
+  @variant column {
+    flex-direction: column;
+  }
+}
+
+@template xl-dock-cell {
+  @block layout {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+
+    & > * {
+      flex: 1 1 0;
+      min-height: 0;
+      min-width: 0;
+    }
+  }
+}
+
+@template xl-dock-group {
+  @block layout {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  @slot head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 2px 8px 2px 6px;
+    background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
+  }
+
+  @slot tabs {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  @slot close {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    opacity: 0.55;
+    cursor: pointer;
+
+    &:hover {
+      opacity: 1;
+      background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+    }
+
+    &:focus-visible {
+      outline: 2px solid $color.accent;
+      outline-offset: -2px;
+    }
+  }
+
+  @slot body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+}
+
+@template xl-drop-overlay {
+  @block layout {
+    position: fixed;
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  @block surface {
+    background: color-mix(in srgb, var(--vscode-focusBorder, #0078d4) 8%, transparent);
+  }
+
+  @variant join {
+    outline: 2px solid $color.accent;
+    outline-offset: -2px;
+  }
+
+  @variant new {
+    outline: 2px dashed $color.accent;
+    outline-offset: -3px;
+    background: color-mix(in srgb, var(--vscode-focusBorder, #0078d4) 5%, transparent);
+  }
+}
+
+@template xl-drag-dim {
+  @block layout {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    pointer-events: none;
+  }
+
+  @block surface {
+    background: rgba(0, 0, 0, 0.2);
+  }
+}
+
+@template xl-drop-compass {
+  @block layout {
+    position: fixed;
+    z-index: 61;
+    pointer-events: none;
+    display: grid;
+    grid-template-columns: repeat(3, 54px);
+    grid-template-rows: repeat(3, 54px);
+    gap: 4px;
+    transform: translate(-50%, -50%);
+  }
+
+  @slot petal {
+    border: 1px solid $color.accent;
+    border-radius: $radius.md;
+    background: color-mix(in srgb, var(--vscode-editorWidget-background, #252526) 88%, transparent);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+
+    &.drop-petal-top { grid-area: 1 / 2; }
+    &.drop-petal-left { grid-area: 2 / 1; }
+    &.drop-petal-center { grid-area: 2 / 2; }
+    &.drop-petal-right { grid-area: 2 / 3; }
+    &.drop-petal-bottom { grid-area: 3 / 2; }
+
+    &.lit {
+      background: $color.accent;
+      border-color: #ffffff;
+    }
+  }
+}

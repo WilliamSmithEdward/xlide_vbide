@@ -569,6 +569,7 @@ export class PanelDocks {
 
     const container = document.createElement("div");
     container.className = `dock-split split-${node.direction}`;
+    container.dataset.sf = `xl-dock-split ${node.direction}`;
 
     node.children.forEach((child, index) => {
       if (index > 0) {
@@ -576,6 +577,7 @@ export class PanelDocks {
       }
       const cell = document.createElement("div");
       cell.className = "dock-cell";
+      cell.dataset.sf = "xl-dock-cell";
       cell.style.flex = `${node.sizes[index] ?? 1} 1 0`;
       cell.appendChild(this.buildNode(side, child, [...path, index]));
       container.appendChild(cell);
@@ -587,16 +589,20 @@ export class PanelDocks {
   private buildGroup(side: DockSide, group: Group, path: number[]): HTMLElement {
     const root = document.createElement("div");
     root.className = "dock-group";
+    root.dataset.sf = "xl-dock-group";
 
     const head = document.createElement("div");
     head.className = "dock-head";
+    head.dataset.sf = "@head";
 
     const strip = document.createElement("div");
     strip.className = "dock-tabs";
+    strip.dataset.sf = "@tabs";
     strip.setAttribute("role", "tablist");
 
     const body = document.createElement("div");
     body.className = "dock-body";
+    body.dataset.sf = "@body";
 
     for (const name of group.tabs) {
       const seat = this.seats.get(name);
@@ -644,6 +650,7 @@ export class PanelDocks {
     if (!existing) {
       close.type = "button";
       close.className = "dock-close codicon codicon-close";
+      close.dataset.sf = "@close";
       head.appendChild(close);
     }
     const closeLabel = uiT("ui.vbide.pane.closeNamed", { title: shown.title });
@@ -1203,6 +1210,7 @@ export class PanelDocks {
   private buildPaneSplitter(node: TreeSplit<string>, index: number, container: HTMLElement): HTMLElement {
     const splitter = document.createElement("div");
     splitter.className = `group-splitter dock-pane-splitter split-${node.direction}`;
+    splitter.dataset.sf = `xl-splitter ${node.direction === "row" ? "vertical" : "horizontal"} thin`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
     splitter.setAttribute("aria-label", uiT("ui.vbide.pane.resizePanesAria"));

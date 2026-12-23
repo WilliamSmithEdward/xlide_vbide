@@ -66,6 +66,14 @@ for (const expectedTemplate of [
   "xl-toolbar-btn",
   "xl-toolbar-divider",
   "xl-statusbar",
+  "xl-dock",
+  "xl-splitter",
+  "xl-dock-split",
+  "xl-dock-cell",
+  "xl-dock-group",
+  "xl-drop-overlay",
+  "xl-drag-dim",
+  "xl-drop-compass",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),

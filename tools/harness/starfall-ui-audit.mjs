@@ -144,6 +144,22 @@ const DRIVE = `(async () => {
     JSON.stringify({ tbDisplay: tbCs.display, stDisplay: stCs.display, btnW: firstToolBtnCs?.width, btnH: firstToolBtnCs?.height }),
   );
 
+  // 4d. Verify Milestone 4 Dock System & Splitters render cleanly via StarfallCSS.
+  const dockLeft = document.getElementById('dock-left');
+  const dockLeftSplitter = document.getElementById('dock-left-splitter');
+  const dockGroup = document.querySelector('.dock-group');
+  const dockLeftCs = dockLeft ? getComputedStyle(dockLeft) : null;
+  const splitterCs = dockLeftSplitter ? getComputedStyle(dockLeftSplitter) : null;
+  const groupCs = dockGroup ? getComputedStyle(dockGroup) : null;
+  check(
+    'Milestone 4 Dock containers, splitters, and dock groups render via StarfallCSS',
+    dockLeftCs?.display === 'flex'
+      && splitterCs?.width === '5px'
+      && splitterCs?.cursor === 'ew-resize'
+      && groupCs?.display === 'grid',
+    JSON.stringify({ dockDisplay: dockLeftCs?.display, splitterW: splitterCs?.width, cursor: splitterCs?.cursor, groupDisplay: groupCs?.display }),
+  );
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

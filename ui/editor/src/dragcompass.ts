@@ -58,12 +58,15 @@ export class DragCompass {
 
   constructor() {
     this.dim.className = "drag-dim";
+    this.dim.dataset.sf = "xl-drag-dim";
     this.compass.className = "drop-compass";
+    this.compass.dataset.sf = "xl-drop-compass";
     this.compass.hidden = true;
 
     for (const zone of ALL_ZONES) {
       const petal = document.createElement("div");
       petal.className = `drop-petal drop-petal-${zone}`;
+      petal.dataset.sf = "@petal";
       this.petals.set(zone, petal);
       this.compass.appendChild(petal);
     }
@@ -165,6 +168,7 @@ export class DragCompass {
     }
 
     this.overlay.className = `drop-overlay drop-overlay-${kind}`;
+    this.overlay.dataset.sf = `xl-drop-overlay ${kind}`;
     this.overlay.style.left = `${rect.x}px`;
     this.overlay.style.top = `${rect.y}px`;
     this.overlay.style.width = `${rect.width}px`;

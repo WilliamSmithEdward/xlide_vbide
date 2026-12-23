@@ -1431,6 +1431,7 @@ export class Workspace {
   private buildSplitter(node: TreeSplit<EditorGroup>, index: number, container: HTMLElement): HTMLElement {
     const splitter = document.createElement("div");
     splitter.className = `group-splitter split-${node.direction}`;
+    splitter.dataset.sf = `xl-splitter ${node.direction === "row" ? "vertical" : "horizontal"} thin`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
     splitter.setAttribute("aria-label", uiT("ui.vbide.tabs.resizeGroupsAria"));

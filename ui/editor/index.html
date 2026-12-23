@@ -35,11 +35,11 @@
        groups; the panes themselves are the elements below, which the dock system places
        wherever the developer has dragged them. -->
   <div id="main">
-    <div id="dock-left" hidden></div>
-    <div id="dock-left-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the left panes" tabindex="0" hidden></div>
+    <div id="dock-left" data-sf="xl-dock side" hidden></div>
+    <div id="dock-left-splitter" data-sf="xl-splitter vertical" role="separator" aria-orientation="vertical" aria-label="Resize the left panes" tabindex="0" hidden></div>
     <div id="workspace">
-      <div id="dock-top" hidden></div>
-      <div id="dock-top-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the top panes" tabindex="0" hidden></div>
+      <div id="dock-top" data-sf="xl-dock band" hidden></div>
+      <div id="dock-top-splitter" data-sf="xl-splitter horizontal" role="separator" aria-orientation="horizontal" aria-label="Resize the top panes" tabindex="0" hidden></div>
       <div id="editor-area"></div>
       <div id="empty-view" hidden aria-hidden="true">
         <div id="empty-view-message">
@@ -48,11 +48,11 @@
           <p class="empty-hint">Pick one in the explorer, or right-click a workbook to add one.</p>
         </div>
       </div>
-      <div id="dock-bottom-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the bottom panes" tabindex="0" hidden></div>
-      <div id="dock-bottom" hidden></div>
+      <div id="dock-bottom-splitter" data-sf="xl-splitter horizontal" role="separator" aria-orientation="horizontal" aria-label="Resize the bottom panes" tabindex="0" hidden></div>
+      <div id="dock-bottom" data-sf="xl-dock band" hidden></div>
     </div>
-    <div id="dock-right-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the right panes" tabindex="0" hidden></div>
-    <div id="dock-right" hidden></div>
+    <div id="dock-right-splitter" data-sf="xl-splitter vertical" role="separator" aria-orientation="vertical" aria-label="Resize the right panes" tabindex="0" hidden></div>
+    <div id="dock-right" data-sf="xl-dock side" hidden></div>
   </div>
   <!-- The pane bodies. Parked here at load; the dock system moves each into the group its
        tab sits in, so their markup never has to know where they live. -->
