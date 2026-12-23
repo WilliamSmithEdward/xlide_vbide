@@ -22,7 +22,7 @@ import { applyOffsetEdits } from './refactorUtils';
 import type { CodeActionPayload, TextEditPayload } from './protocol';
 
 /** The fixes whose whole point is to surface errors that were there all along. */
-const SURFACES_ERRORS = new Set(['option-explicit-missing']);
+const SURFACES_ERRORS = new Set(['option-explicit-missing', 'vbe-attribute-line']);
 
 /**
  * New errors a fix is allowed to leave, by the finding it answers. The placeholder for a

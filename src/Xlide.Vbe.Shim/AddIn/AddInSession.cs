@@ -5103,21 +5103,35 @@ internal sealed partial class AddInSession : IDisposable
             return new([], Truncated: false, Invalid: false);
         }
 
+        if (scope is "project" or "module" && string.IsNullOrEmpty(projectId))
+        {
+            return new([], Truncated: false, Invalid: false);
+        }
+
+        if (scope == "module" && string.IsNullOrEmpty(moduleFilter))
+        {
+            return new([], Truncated: false, Invalid: false);
+        }
+
         const int MaxMatches = 2000;
+        const int MaxFallbackMs = 1500;
+        var budget = System.Diagnostics.Stopwatch.StartNew();
         System.Text.RegularExpressions.Regex? pattern = null;
         if (regex || wholeWord)
         {
             var rawPattern = regex ? query : System.Text.RegularExpressions.Regex.Escape(query);
             if (wholeWord)
             {
-                rawPattern = $@"\b(?:{rawPattern})\b";
+                var startBoundary = regex || (query.Length > 0 && (char.IsLetterOrDigit(query[0]) || query[0] == '_'));
+                var endBoundary = regex || (query.Length > 0 && (char.IsLetterOrDigit(query[^1]) || query[^1] == '_'));
+                rawPattern = $"{(startBoundary ? @"\b" : string.Empty)}(?:{rawPattern}){(endBoundary ? @"\b" : string.Empty)}";
             }
 
             var options = System.Text.RegularExpressions.RegexOptions.CultureInvariant
                 | (matchCase ? System.Text.RegularExpressions.RegexOptions.None : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             try
             {
-                pattern = new System.Text.RegularExpressions.Regex(rawPattern, options, TimeSpan.FromSeconds(1));
+                pattern = new System.Text.RegularExpressions.Regex(rawPattern, options, TimeSpan.FromMilliseconds(50));
             }
             catch (ArgumentException)
             {
@@ -5174,6 +5188,12 @@ internal sealed partial class AddInSession : IDisposable
                     var lines = source.Split('\n');
                     for (var lineIdx = 0; lineIdx < lines.Length && !truncated; lineIdx++)
                     {
+                        if (budget.ElapsedMilliseconds >= MaxFallbackMs)
+                        {
+                            truncated = true;
+                            break;
+                        }
+
                         var rawLine = lines[lineIdx].TrimEnd('\r');
                         var searchable = codeOnly ? StripStringsAndCommentsForSearch(rawLine) : rawLine;
                         if (pattern is not null)
@@ -5199,7 +5219,7 @@ internal sealed partial class AddInSession : IDisposable
                                         lineIdx + 1,
                                         m.Index + 1,
                                         m.Length,
-                                        rawLine.Trim(),
+                                        rawLine,
                                         0,
                                         0,
                                         null));
@@ -5207,7 +5227,8 @@ internal sealed partial class AddInSession : IDisposable
                             }
                             catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
                             {
-                                continue;
+                                truncated = true;
+                                break;
                             }
                         }
                         else
@@ -5233,7 +5254,7 @@ internal sealed partial class AddInSession : IDisposable
                                     lineIdx + 1,
                                     found + 1,
                                     query.Length,
-                                    rawLine.Trim(),
+                                    rawLine,
                                     0,
                                     0,
                                     null));
@@ -5256,17 +5277,18 @@ internal sealed partial class AddInSession : IDisposable
     {
         var chars = line.ToCharArray();
         var inString = false;
+        var atStatementStart = true;
         for (var i = 0; i < chars.Length; i++)
         {
             var ch = chars[i];
             if (inString)
             {
-                chars[i] = ' ';
+                chars[i] = '\0';
                 if (ch == '"')
                 {
                     if (i + 1 < chars.Length && chars[i + 1] == '"')
                     {
-                        chars[++i] = ' ';
+                        chars[++i] = '\0';
                     }
                     else
                     {
@@ -5277,15 +5299,37 @@ internal sealed partial class AddInSession : IDisposable
             else if (ch == '"')
             {
                 inString = true;
-                chars[i] = ' ';
+                atStatementStart = false;
+                chars[i] = '\0';
             }
             else if (ch == '\'')
             {
                 for (var j = i; j < chars.Length; j++)
                 {
-                    chars[j] = ' ';
+                    chars[j] = '\0';
                 }
                 break;
+            }
+            else if (atStatementStart
+                && i + 3 <= chars.Length
+                && (chars[i] == 'R' || chars[i] == 'r')
+                && (chars[i + 1] == 'E' || chars[i + 1] == 'e')
+                && (chars[i + 2] == 'M' || chars[i + 2] == 'm')
+                && (i + 3 == chars.Length || char.IsWhiteSpace(chars[i + 3])))
+            {
+                for (var j = i; j < chars.Length; j++)
+                {
+                    chars[j] = '\0';
+                }
+                break;
+            }
+            else if (ch == ':')
+            {
+                atStatementStart = true;
+            }
+            else if (!char.IsWhiteSpace(ch))
+            {
+                atStatementStart = false;
             }
         }
 

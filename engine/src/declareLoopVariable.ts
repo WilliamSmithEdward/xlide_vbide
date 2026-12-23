@@ -45,11 +45,11 @@ export function declareLoopVariableData(
     }
 
     const variableName = forBlock.controlVariable;
-    const declaredType = forBlock.each
-        ? 'Variant'
-        : hasFloatingBound(forBlock.boundExpressions)
-            ? 'Double'
-            : 'Long';
+    const suffix = forBlock.controlVariableSpan ? source[forBlock.controlVariableSpan.end] : undefined;
+    const declaredType = inferLoopVariableType(forBlock, suffix);
+    if (!declaredType) {
+        return undefined;
+    }
 
     const site = declarationSiteFor(source, member);
     if (!site) {
@@ -123,6 +123,33 @@ function findMatchingForBlock(body: readonly BodyNode[], span: Span): ForBlockNo
     return undefined;
 }
 
+const SUFFIX_TYPES: Readonly<Record<string, string>> = {
+    '%': 'Integer',
+    '&': 'Long',
+    '!': 'Single',
+    '#': 'Double',
+    '@': 'Currency',
+    '^': 'LongLong',
+};
+
+function inferLoopVariableType(forBlock: ForBlockNode, suffix: string | undefined): string | undefined {
+    if (forBlock.each) {
+        // For Each variables must be Variant or Object; a type-declaration suffix is invalid.
+        if (suffix && (suffix in SUFFIX_TYPES || suffix === '$')) {
+            return undefined;
+        }
+        return 'Variant';
+    }
+    if (suffix === '$') {
+        // String is not a legal counted For loop counter.
+        return undefined;
+    }
+    if (suffix && Object.hasOwn(SUFFIX_TYPES, suffix)) {
+        return SUFFIX_TYPES[suffix];
+    }
+    return hasFloatingBound(forBlock.boundExpressions) ? 'Double' : 'Long';
+}
+
 function hasFloatingBound(bounds: readonly ExprNode[] | undefined): boolean {
     if (!bounds) {
         return false;
@@ -139,6 +166,9 @@ function isFloatingExpr(expr: ExprNode): boolean {
     }
     if (expr.exprKind === 'ParenExpr') {
         return isFloatingExpr(expr.inner);
+    }
+    if (expr.exprKind === 'BinaryExpr') {
+        return expr.operator === '/' || isFloatingExpr(expr.left) || isFloatingExpr(expr.right);
     }
     return false;
 }
@@ -172,6 +202,16 @@ function declarationSiteFor(
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
     if (lastDecl) {
+        const trailingOnLine = source.slice(lastDecl.span.end, lineEndAtOrAfter(source, lastDecl.span.end)).trimStart();
+        if (trailingOnLine.startsWith(':')) {
+            // `Dim a As Long: For i = 1 To 5` shares a physical line with executable statements;
+            // insert a new Dim line right above it rather than after the whole physical line.
+            return {
+                insertAt: lineStartAtAnyBreak(source, lastDecl.span.start),
+                indent: leadingWhitespaceOfLineAt(source, lastDecl.span.start),
+                eol,
+            };
+        }
         return {
             insertAt: lineStartAfter(source, lastDecl.span.end),
             indent: leadingWhitespaceOfLineAt(source, lastDecl.span.start),

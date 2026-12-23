@@ -59,6 +59,14 @@ const openAndWait = async (name) => {
   );
 };
 
+const resetToDesign = async () => {
+  await api.command("reset").catch(() => {});
+  await waitFor("design mode after reset", async () => {
+    const bp = await api.breakpoints().catch(() => null);
+    return bp?.mode === "design" ? bp : null;
+  }, { budgetMs: 8000 }).catch(() => {});
+};
+
 try {
   // ---------------------------------------------------------------------------
   // #497: Class with @DefaultMember / @Enumerator has no object-default-value error
@@ -82,6 +90,7 @@ try {
     "Public Sub RunDictTest()",
     `    Dim dic As ${dictClass}`,
     "    Dim k As Variant",
+    "    Dim sentinelUnused497 As Long",
     `    Set dic = New ${dictClass}`,
     '    dic.Add "abc", 123',
     '    Debug.Print dic("abc")',
@@ -92,9 +101,12 @@ try {
   ].join("\r\n"));
 
   await openAndWait(mod497);
-  await new Promise((r) => setTimeout(r, 1200));
-  const prob497 = await api.problems(mod497);
-  const badDefault497 = (prob497.findings ?? prob497.diagnostics ?? []).filter(
+  const prob497 = await waitFor("analysis of Mod497 (sentinel unused variable)", async () => {
+    const p = await api.problems(mod497);
+    const list = p.findings ?? p.diagnostics ?? [];
+    return list.some((d) => (d.message ?? "").includes("sentinelUnused497")) ? list : null;
+  }, { budgetMs: 12000 });
+  const badDefault497 = (prob497 ?? []).filter(
     (d) => d.code === "object-default-value",
   );
   check(
@@ -151,7 +163,7 @@ try {
   await api.act("search", { query: searchToken, scope: "project", run: "findAll" });
   const projSearch = await waitFor("project search results", async () => {
     const s = (await api.ui()).search;
-    return s && s.scopedMatches > 0 ? s : null;
+    return s && s.scope === "project" && s.scopedMatches > 0 ? s : null;
   }, { budgetMs: 12000 }).catch(() => null);
   check(
     "#495: Project-scoped search finds match across modules",
@@ -162,7 +174,7 @@ try {
   await api.act("search", { query: searchToken, scope: "all", run: "findAll" });
   const allSearch = await waitFor("all-projects search results", async () => {
     const s = (await api.ui()).search;
-    return s && s.scopedMatches > 0 ? s : null;
+    return s && s.scope === "all" && s.scopedMatches > 0 ? s : null;
   }, { budgetMs: 12000 }).catch(() => null);
   check(
     "#495: All-Projects search finds match across modules",
@@ -170,7 +182,7 @@ try {
     JSON.stringify(allSearch),
   );
 
-  await api.ask(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  await api.act("search", { close: true });
 
   // ---------------------------------------------------------------------------
   // #492: Execution line highlight stays visible on Case lines during stepping
@@ -311,7 +323,7 @@ try {
     JSON.stringify(immLines?.slice(-6)),
   );
 
-  await api.command("reset").catch(() => {});
+  await resetToDesign();
 
   // ---------------------------------------------------------------------------
   // #502: Quick Fix Declare for For / For Each + high-contrast focus highlight
@@ -476,9 +488,10 @@ try {
       && afterArr2.find((r) => r.expression === "tailVal")?.depth === 0,
     shape496.join(", "),
   );
-  await api.command("reset").catch(() => {});
+  await resetToDesign();
 } finally {
-  await api.command("reset").catch(() => {});
+  await api.act("search", { close: true }).catch(() => {});
+  await resetToDesign();
   if (installedXlideAssert) {
     await api.component("remove", { name: "XlideAssert", project }).catch(() => {});
   }

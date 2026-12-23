@@ -246,6 +246,7 @@ internal sealed partial class ImmediateEvaluator
             }
             catch
             {
+                try { components.InvokeWithObject("Remove", component); } catch { /* best-effort cleanup */ }
                 component.Dispose();
                 throw;
             }

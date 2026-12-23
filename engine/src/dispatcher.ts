@@ -253,6 +253,23 @@ function sameModuleInput(before: AnalyzerModuleInput, after: AnalyzerModuleInput
         );
 }
 
+function sameUserMemIds(
+    before: readonly { member: string; id: number }[] | undefined,
+    after: readonly { member: string; id: number }[] | undefined,
+): boolean {
+    const a = before ?? [];
+    const b = after ?? [];
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; i++) {
+        if (a[i]!.member !== b[i]!.member || a[i]!.id !== b[i]!.id) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function sameModulePayload(before: ModulePayload, after: ModulePayload): boolean {
     return before.moduleName === after.moduleName
         && before.source === after.source
@@ -260,7 +277,8 @@ function sameModulePayload(before: ModulePayload, after: ModulePayload): boolean
         && before.documentType === after.documentType
         && before.designerClass === after.designerClass
         && before.predeclaredId === after.predeclaredId
-        && sameImplicitMembers(before.implicitMembers, after.implicitMembers);
+        && sameImplicitMembers(before.implicitMembers, after.implicitMembers)
+        && sameUserMemIds(before.userMemIds, after.userMemIds);
 }
 
 /**
@@ -1787,15 +1805,16 @@ export class Dispatcher {
         if (prev && prev.request.docKey !== request.docKey) {
             this.analysis.handle({ kind: 'forget', docKey: prev.request.docKey });
         }
+        const mergedDiagnostics = [...liveAttributeDiagnostics(source), ...response.diagnostics];
         this.lastAnalysis.set(key, {
             source,
-            diagnostics: response.diagnostics,
+            diagnostics: mergedDiagnostics,
             request,
             facts,
             refProjectsToken,
             conditionalConstants,
         });
-        return response.diagnostics;
+        return mergedDiagnostics;
     }
 
     /**

@@ -335,9 +335,9 @@ internal sealed class ImmediateReader : IDisposable
                 }
 
                 // When VBE aborted execution on a compile/runtime error dialog that the developer
-                // already saw and dismissed, no newline follows the marker; avoid adding a bogus
-                // "output could not be read in full" error on top of the dialog they just answered.
-                if (errors.Message is not null)
+                // already saw and dismissed (including runtime Continue/End/Debug dialogs), no
+                // newline follows the marker; avoid adding a bogus truncation error on top of it.
+                if (errors.SawDialog || errors.Message is not null)
                 {
                     return new(string.Empty, false, HasOutput: false);
                 }

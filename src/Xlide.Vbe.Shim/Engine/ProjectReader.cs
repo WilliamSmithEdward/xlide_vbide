@@ -528,26 +528,23 @@ internal static class ProjectReader
                 }
             }
         }
-        else
+        // Also merge live Rubberduck-style '@DefaultMember and '@Enumerator annotations for any
+        // targets not already persisted in the saved workbook, so newly imported or edited
+        // classes (such as VBA-FastDictionary) work before saving to disk (#497).
+        foreach (var annotation in AttributeAnnotations.Read(source).Annotations)
         {
-            // Newly imported or unsaved class: fall back to Rubberduck-style '@DefaultMember and
-            // '@Enumerator annotations in the live source so classes like VBA-FastDictionary work
-            // before the workbook is saved to disk (#497).
-            foreach (var annotation in AttributeAnnotations.Read(source).Annotations)
+            if (string.IsNullOrWhiteSpace(annotation.Target) || collected.ContainsKey(annotation.Target))
             {
-                if (string.IsNullOrWhiteSpace(annotation.Target))
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                if (annotation.Kind == AnnotationKind.DefaultMember)
-                {
-                    collected[annotation.Target] = 0;
-                }
-                else if (annotation.Kind == AnnotationKind.Enumerator)
-                {
-                    collected[annotation.Target] = -4;
-                }
+            if (annotation.Kind == AnnotationKind.DefaultMember)
+            {
+                collected[annotation.Target] = 0;
+            }
+            else if (annotation.Kind == AnnotationKind.Enumerator)
+            {
+                collected[annotation.Target] = -4;
             }
         }
 

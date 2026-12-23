@@ -1306,6 +1306,8 @@ export class SearchWidget {
     };
   }
 
+  private suppressScopeAutoRun = false;
+
   /** Types a query and runs the search, the way the find box does when a developer types in it. */
   find(
     query: string,
@@ -1322,17 +1324,22 @@ export class SearchWidget {
       return;
     }
 
-    if (!this.isOpen) {
-      this.open(options?.scope ? { scope: options.scope } : undefined);
-    }
+    this.suppressScopeAutoRun = true;
+    try {
+      if (!this.isOpen) {
+        this.open(options?.scope ? { scope: options.scope } : undefined);
+      }
 
-    if (options?.scope && this.scopeSelect.value !== options.scope) {
-      this.scopeSelect.value = options.scope;
-      this.scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    } else if (options?.scope === "selection") {
-      this.captureSelectionScopeFromEditor(false);
-    } else if (options?.scope === "procedure") {
-      this.procedureAnchorPosition = this.editor.getPosition();
+      if (options?.scope && this.scopeSelect.value !== options.scope) {
+        this.scopeSelect.value = options.scope;
+        this.scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (options?.scope === "selection") {
+        this.captureSelectionScopeFromEditor(false);
+      } else if (options?.scope === "procedure") {
+        this.procedureAnchorPosition = this.editor.getPosition();
+      }
+    } finally {
+      this.suppressScopeAutoRun = false;
     }
 
     for (const [wanted, button] of [
@@ -1573,7 +1580,7 @@ export class SearchWidget {
       this.results.replaceChildren();
       this.results.hidden = true;
       this.askedScope = null;
-      if (this.findInput.value.length > 0) {
+      if (!this.suppressScopeAutoRun && this.findInput.value.length > 0) {
         this.runScoped(false);
       }
       return;

@@ -13,16 +13,18 @@ internal sealed class NativeImmediateErrors : IDisposable
     private readonly Timer _timer;
     private readonly bool _autoDismiss;
     private string? _message;
+    private bool _sawDialog;
     private bool _closed;
 
     public NativeImmediateErrors(bool autoDismiss = true)
     {
         _autoDismiss = autoDismiss;
         _seen = DialogWatch.Dialogs().Select(dialog => dialog.Window).ToHashSet(StringComparer.Ordinal);
-        _timer = new Timer(Poll, null, 60, 60);
+        _timer = new Timer(Poll, null, 25, 25);
     }
 
     public string? Message { get { lock (_gate) { return _message; } } }
+    public bool SawDialog { get { lock (_gate) { return _sawDialog; } } }
 
     private void Poll(object? state)
     {
@@ -33,7 +35,9 @@ internal sealed class NativeImmediateErrors : IDisposable
             {
                 foreach (var dialog in DialogWatch.Dialogs())
                 {
-                    if (!DialogWatch.IsNotice(dialog) || !_seen.Add(dialog.Window)) { continue; }
+                    if (!_seen.Add(dialog.Window)) { continue; }
+                    _sawDialog = true;
+                    if (!DialogWatch.IsNotice(dialog)) { continue; }
                     _message = dialog.Text.Length > 0 ? dialog.Text : dialog.Caption;
                     if (_autoDismiss && DialogWatch.SafeAnswerFor(dialog) is { } button)
                     {

@@ -296,6 +296,12 @@ internal sealed class LocalsReader : GhostWindowReader
 
         if (parent.EndsWith(')') && parent.IndexOf('(') > 0)
         {
+            // Jagged array child: `arr(2)` -> `arr(2)(0)`.
+            if (child.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && child[parent.Length] == '(')
+            {
+                return true;
+            }
+
             // Multi-dimensional array slice: `arr(2)` -> `arr(2,1)` or `arr(2,1)` -> `arr(2,1,3)`.
             var stem = parent[..^1];
             return child.StartsWith(stem, StringComparison.OrdinalIgnoreCase)

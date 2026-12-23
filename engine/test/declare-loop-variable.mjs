@@ -42,6 +42,24 @@ const MODULE = [
     'End Sub',
     '',
     'Sub InlineFor(): For inlineIdx = 1 To 3: Next: End Sub',
+    '',
+    'Sub ColonDimFor()',
+    '    Dim a As Long: For colonIdx = 1 To 5',
+    '        Debug.Print colonIdx',
+    '    Next colonIdx',
+    'End Sub',
+    '',
+    'Sub StepDivFor()',
+    '    For divIdx = 1 To 10 Step 1 / 2',
+    '        Debug.Print divIdx',
+    '    Next divIdx',
+    'End Sub',
+    '',
+    'Sub SuffixFor()',
+    '    For pctIdx% = 1 To 5',
+    '        Debug.Print pctIdx%',
+    '    Next pctIdx%',
+    'End Sub',
 ].join(CRLF);
 
 function applyEdits(source, edits) {
@@ -239,6 +257,62 @@ try {
             edited.includes('Sub InlineFor(): Dim inlineIdx As Long: For inlineIdx = 1 To 3: Next: End Sub'),
             `unexpected inline edit`,
         );
+    });
+
+    const colonIdx = MODULE.indexOf('For colonIdx = 1');
+    const colonSpan = spanOf(MODULE, 'colonIdx', colonIdx);
+    const colonActions = await call('textDocument/codeAction', {
+        projectId: 'p1',
+        documentKey: 'p1:Module1',
+        moduleName: 'Module1',
+        moduleType: 'standard',
+        generation: 3,
+        source: MODULE,
+        start: colonSpan.start,
+        end: colonSpan.end,
+    });
+    check('Dim followed by colon and For inserts Dim above rather than inside loop', () => {
+        const declare = colonActions.actions.find((a) => a.title === "Declare 'colonIdx' As Long in this procedure");
+        assert.ok(declare, `actions: ${colonActions.actions.map((a) => a.title).join(' | ')}`);
+        const edited = applyEdits(MODULE, declare.edits);
+        assert.ok(
+            edited.includes(`Sub ColonDimFor()${CRLF}    Dim colonIdx As Long${CRLF}    Dim a As Long: For colonIdx = 1 To 5`),
+            `unexpected colon edit`,
+        );
+    });
+
+    const divIdx = MODULE.indexOf('For divIdx = 1');
+    const divSpan = spanOf(MODULE, 'divIdx', divIdx);
+    const divActions = await call('textDocument/codeAction', {
+        projectId: 'p1',
+        documentKey: 'p1:Module1',
+        moduleName: 'Module1',
+        moduleType: 'standard',
+        generation: 3,
+        source: MODULE,
+        start: divSpan.start,
+        end: divSpan.end,
+    });
+    check('For loop with Step 1 / 2 infers Double', () => {
+        const declare = divActions.actions.find((a) => a.title === "Declare 'divIdx' As Double in this procedure");
+        assert.ok(declare, `actions: ${divActions.actions.map((a) => a.title).join(' | ')}`);
+    });
+
+    const pctIdx = MODULE.indexOf('For pctIdx% = 1');
+    const pctSpan = spanOf(MODULE, 'pctIdx', pctIdx);
+    const pctActions = await call('textDocument/codeAction', {
+        projectId: 'p1',
+        documentKey: 'p1:Module1',
+        moduleName: 'Module1',
+        moduleType: 'standard',
+        generation: 3,
+        source: MODULE,
+        start: pctSpan.start,
+        end: pctSpan.end,
+    });
+    check('For loop with % suffix infers Integer', () => {
+        const declare = pctActions.actions.find((a) => a.title === "Declare 'pctIdx' As Integer in this procedure");
+        assert.ok(declare, `actions: ${pctActions.actions.map((a) => a.title).join(' | ')}`);
     });
 } finally {
     await stop();
