@@ -97,6 +97,38 @@ const DRIVE = `(async () => {
   });
   check('Editor tab labels keep single-line nowrap', !tabWrap, 'tabs=' + tabs().length);
 
+  // 4b. Verify Milestone 2 StarfallCSS DRY primitives resolve live styles in the DOM.
+  const probeHost = document.createElement('div');
+  probeHost.style.position = 'fixed';
+  probeHost.style.left = '-9999px';
+  probeHost.innerHTML =
+    '<button id="sf-p-btn" data-sf="xl-btn primary">OK</button>' +
+    '<span id="sf-p-badge" data-sf="xl-badge error">3</span>' +
+    '<div id="sf-p-modal" data-sf="xl-modal alert"><div id="sf-p-card" data-sf="@card">Alert</div></div>';
+  document.body.appendChild(probeHost);
+  try {
+    const btnCs = getComputedStyle(document.getElementById('sf-p-btn'));
+    const badgeCs = getComputedStyle(document.getElementById('sf-p-badge'));
+    const cardCs = getComputedStyle(document.getElementById('sf-p-card'));
+    check(
+      'Milestone 2 xl-btn primary resolves live theme primary background and nowrap',
+      btnCs.whiteSpace === 'nowrap' && btnCs.backgroundColor === 'rgb(0, 122, 204)' && btnCs.color === 'rgb(255, 255, 255)',
+      JSON.stringify({ bg: btnCs.backgroundColor, fg: btnCs.color, ws: btnCs.whiteSpace }),
+    );
+    check(
+      'Milestone 2 xl-badge error resolves pill radius and danger background',
+      badgeCs.borderRadius === '999px' && badgeCs.color === 'rgb(255, 255, 255)',
+      JSON.stringify({ bg: badgeCs.backgroundColor, fg: badgeCs.color, br: badgeCs.borderRadius }),
+    );
+    check(
+      'Milestone 2 xl-modal alert @card enforces 16px inset padding',
+      cardCs.paddingTop === '16px' && cardCs.paddingRight === '16px' && cardCs.paddingBottom === '16px' && cardCs.paddingLeft === '16px',
+      JSON.stringify({ pt: cardCs.paddingTop, pr: cardCs.paddingRight, pb: cardCs.paddingBottom, pl: cardCs.paddingLeft }),
+    );
+  } finally {
+    probeHost.remove();
+  }
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

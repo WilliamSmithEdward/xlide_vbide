@@ -1,0 +1,414 @@
+// Milestone 2: Core DRY StarfallCSS component primitives for XLIDE (#513).
+//
+// Every primitive consumes the live --sf-* tokens bridged in tokens.sf.css so
+// Dark, Light, all 22 palettes, High Contrast, and Custom Themes stay in sync
+// with zero duplicated theme overrides.
+
+// ---------------------------------------------------------------------------
+// 1. Reusable macros (@include) & horizontal traits (@use)
+// ---------------------------------------------------------------------------
+
+@macro xl-truncate-rules() {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+@macro xl-focus-ring-rules() {
+  outline: 1px solid $color.accent;
+  outline-offset: -1px;
+}
+
+@macro xl-focus-ring-outer-rules() {
+  outline: 2px solid $color.accent;
+  outline-offset: 1px;
+}
+
+@macro xl-scroll-pane-rules() {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@template xl-truncate {
+  @include xl-truncate-rules();
+}
+
+@template xl-focus-ring {
+  &:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+}
+
+@template xl-focus-ring-outer {
+  &:focus-visible {
+    @include xl-focus-ring-outer-rules();
+  }
+}
+
+@template xl-scroll-pane {
+  @include xl-scroll-pane-rules();
+}
+
+// ---------------------------------------------------------------------------
+// 2. Buttons (xl-btn)
+// ---------------------------------------------------------------------------
+
+@template xl-btn {
+  @use xl-truncate, xl-focus-ring-outer;
+
+  @block layout {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 12px;
+    font: inherit;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+
+  @block surface {
+    border: 1px solid var(--vscode-button-border, var(--vscode-editorWidget-border, #454545));
+    border-radius: $radius.sm;
+    background: $color.secondary;
+    color: var(--vscode-button-secondaryForeground, #cccccc);
+  }
+
+  @state hover {
+    background: $color.secondary-hover;
+  }
+
+  @state disabled {
+    opacity: 0.48;
+    cursor: default;
+    pointer-events: none;
+  }
+
+  @variant primary {
+    border-color: var(--vscode-button-border, transparent);
+    background: $color.primary;
+    color: $color.on-primary;
+
+    &:hover {
+      background: $color.primary-hover;
+    }
+  }
+
+  @variant danger {
+    border-color: var(--vscode-button-border, transparent);
+    background: var(--vscode-inputValidation-errorBorder, #be1100);
+    color: #ffffff;
+
+    &:hover {
+      background: color-mix(in srgb, var(--vscode-inputValidation-errorBorder, #be1100) 82%, black);
+    }
+  }
+
+  @variant ghost {
+    border-color: transparent;
+    background: transparent;
+    color: $color.text;
+
+    &:hover {
+      background: $color.hover;
+    }
+  }
+
+  @variant icon {
+    padding: 0;
+    width: 26px;
+    height: 26px;
+    border-color: transparent;
+    background: transparent;
+    color: $color.text;
+
+    &:hover {
+      background: $color.hover;
+    }
+  }
+
+  @variant compact {
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Form Fields (xl-field)
+// ---------------------------------------------------------------------------
+
+@template xl-field {
+  @use xl-focus-ring;
+
+  @block layout {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 4px 8px;
+    font: inherit;
+    line-height: 1.4;
+  }
+
+  @block surface {
+    background: $color.input-bg;
+    color: $color.input-fg;
+    border: 1px solid $color.edge;
+    border-radius: $radius.sm;
+  }
+
+  @state invalid {
+    border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+  }
+
+  @state disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  @variant compact {
+    padding: 2px 6px;
+    font-size: 12px;
+  }
+
+  @variant num {
+    width: 76px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @variant select {
+    padding-right: 24px;
+    cursor: pointer;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Badges & Pills (xl-badge)
+// ---------------------------------------------------------------------------
+
+@template xl-badge {
+  @use xl-truncate;
+
+  @block layout {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 6px;
+    min-height: 16px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    border-radius: 999px;
+    box-sizing: border-box;
+  }
+
+  @block surface {
+    background: $color.secondary;
+    color: $color.text;
+  }
+
+  @variant error {
+    background: $color.danger-bg;
+    color: #ffffff;
+  }
+
+  @variant warn {
+    background: $color.warning;
+    color: #1b1b1f;
+  }
+
+  @variant info {
+    background: $color.info;
+    color: #ffffff;
+  }
+
+  @variant passed {
+    background: $color.success;
+    color: #1b1b1f;
+  }
+
+  @variant muted {
+    background: transparent;
+    color: $color.muted;
+    border: 1px solid $color.border;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Modal Compound (xl-modal) with donut-scoped @slots
+// ---------------------------------------------------------------------------
+
+@template xl-modal {
+  @block layout {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 20px;
+    box-sizing: border-box;
+    z-index: 95;
+  }
+
+  @block surface {
+    background: rgba(0, 0, 0, 0.35);
+  }
+
+  @slot card {
+    @include xl-scroll-pane-rules();
+    box-sizing: border-box;
+    max-width: calc(100vw - 40px);
+    max-height: min(76vh, 100%);
+    background: $color.surface-2;
+    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-radius: $radius.lg;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    color: $color.text;
+    font-size: 13px;
+  }
+
+  @slot head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: $color.surface-2;
+    border-bottom: 1px solid $color.border;
+  }
+
+  @slot title {
+    @include xl-truncate-rules();
+    font-size: 14px;
+    font-weight: 600;
+    color: $color.text;
+  }
+
+  @slot body {
+    padding: 16px;
+  }
+
+  @slot foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid $color.border;
+  }
+
+  @variant alert {
+    @slot card {
+      padding: 16px;
+      width: min(460px, calc(100vw - 40px));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Popover & Context Menu (xl-popover)
+// ---------------------------------------------------------------------------
+
+@template xl-popover {
+  @block surface {
+    box-sizing: border-box;
+    background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
+    color: var(--vscode-menu-foreground, var(--vscode-foreground, #f0f0f0));
+    border: 1px solid var(--vscode-menu-border, var(--vscode-editorWidget-border, #454545));
+    border-radius: $radius.md;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+  }
+
+  @slot item {
+    @include xl-truncate-rules();
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    cursor: pointer;
+
+    &:focus-visible {
+      @include xl-focus-ring-rules();
+    }
+
+    &:hover {
+      background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground, #094771));
+      color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground, #ffffff));
+    }
+  }
+
+  @slot separator {
+    height: 1px;
+    margin: 4px 8px;
+    background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border, #3c3c3c));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Workbench Panes & Rows (xl-pane, xl-row)
+// ---------------------------------------------------------------------------
+
+@template xl-pane {
+  @block layout {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    background: $color.surface;
+    color: $color.text;
+  }
+
+  @slot toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    min-width: 0;
+    border-bottom: 1px solid $color.border;
+  }
+
+  @slot body {
+    @include xl-scroll-pane-rules();
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  @slot empty {
+    /* Explanations wrap rather than truncating (AGENTS.md). */
+    padding: 16px 14px;
+    color: $color.muted;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: normal;
+  }
+}
+
+@template xl-row {
+  @use xl-truncate, xl-focus-ring;
+
+  @block layout {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 22px;
+    padding: 2px 8px;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+
+  @state hover {
+    background: $color.hover;
+  }
+
+  @state selected {
+    background: $color.selection;
+    color: $color.on-selection;
+  }
+}

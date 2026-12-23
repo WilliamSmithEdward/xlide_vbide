@@ -46,6 +46,26 @@ for (const [sfVar, xlVar] of [
   );
 }
 
+// 2b. Milestone 2 core DRY primitives are registered and emit layered selectors.
+for (const expectedTemplate of [
+  "xl-truncate",
+  "xl-focus-ring",
+  "xl-focus-ring-outer",
+  "xl-scroll-pane",
+  "xl-btn",
+  "xl-field",
+  "xl-badge",
+  "xl-modal",
+  "xl-popover",
+  "xl-pane",
+  "xl-row",
+]) {
+  assert.ok(
+    compiled.templates.includes(expectedTemplate),
+    `Expected Milestone 2 primitive template '${expectedTemplate}' in StarfallCSS AST`,
+  );
+}
+
 // 3. Built dist/editor.css includes the StarfallCSS cascade layer declaration.
 const builtCss = await readFile(path.join(root, "dist/editor.css"), "utf8");
 assert.ok(
