@@ -2480,6 +2480,7 @@ internal sealed class AnalysisService : IAsyncDisposable
             && module.PredeclaredId is null
             && module.DocumentType is null
             && module.Exposed is null
+            && module.UserMemIds is null
             && string.Equals(module.Type, "standard", StringComparison.Ordinal))
         {
             return module.Source;
@@ -2513,6 +2514,15 @@ internal sealed class AnalysisService : IAsyncDisposable
         // Module kind and VB_Exposed visibility (#207) also affect analysis without text changes.
         seed.Append('\0').Append(module.Type ?? string.Empty);
         seed.Append('\0').Append(module.Exposed switch { true => '1', false => '0', null => '?' });
+
+        if (module.UserMemIds is { Length: > 0 } userMemIds)
+        {
+            seed.Append('\0');
+            foreach (var entry in userMemIds)
+            {
+                seed.Append(entry.Member).Append('=').Append(entry.Id).Append(';');
+            }
+        }
 
         return seed.ToString();
     }

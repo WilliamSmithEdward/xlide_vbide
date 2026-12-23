@@ -36,7 +36,19 @@ public static class Breakpoints
     ///
     /// Out of range is false: a line that is not there can carry nothing.
     /// </summary>
-    public static bool CanCarry(IReadOnlyList<string> lines, int line)
+    public static bool CanCarry(IReadOnlyList<string> lines, int line) =>
+        CanCarryInternal(lines, line, allowCaseAndElse: false);
+
+    /// <summary>
+    /// Whether VBA can pause on <paramref name="line"/> (1-based) as the current execution line
+    /// during stepping. Unlike <see cref="CanCarry"/>, standalone <c>Case</c> / <c>Case Else</c>
+    /// and <c>Else</c> lines are accepted because VBE highlights them while stepping through
+    /// <c>Select Case</c> blocks even though breakpoints cannot be placed on them (#492).
+    /// </summary>
+    public static bool CanCarryCurrentLine(IReadOnlyList<string> lines, int line) =>
+        CanCarryInternal(lines, line, allowCaseAndElse: true);
+
+    private static bool CanCarryInternal(IReadOnlyList<string> lines, int line, bool allowCaseAndElse)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
@@ -101,7 +113,7 @@ public static class Breakpoints
 
             if (at == line - 1)
             {
-                return CanCarryAlone(code);
+                return CanCarryAlone(code, allowCaseAndElse);
             }
         }
 
@@ -131,7 +143,7 @@ public static class Breakpoints
     /// module-level declaration does, and a breakpoint on the opening line of a procedure is
     /// perfectly legal, so it is what FOLLOWS the modifiers that decides.
     /// </summary>
-    private static bool CanCarryAlone(string code)
+    private static bool CanCarryAlone(string code, bool allowCaseAndElse)
     {
         if (code.Length == 0 || code.StartsWith('#') || DeclarationSyntax.IsCommentLine(code))
         {
@@ -158,7 +170,7 @@ public static class Breakpoints
             return false;
         }
 
-        if (StartsWithWord(code, "Else", "Case"))
+        if (!allowCaseAndElse && StartsWithWord(code, "Else", "Case"))
         {
             return HasStatementAfterColon(code, 4);
         }

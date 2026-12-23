@@ -504,8 +504,59 @@ internal static class ProjectReader
 
             // And whether a project that references this one can name it (#207), from the same
             // header and with the same three answers.
-            modules[at] = module with { PredeclaredId = predeclaredId, Exposed = saved?.ExposedOf(module.ModuleName) };
+            var userMemIds = ReadClassUserMemIds(saved, module.ModuleName, module.Source);
+            modules[at] = module with
+            {
+                PredeclaredId = predeclaredId,
+                Exposed = saved?.ExposedOf(module.ModuleName),
+                UserMemIds = userMemIds,
+            };
         }
+    }
+
+    private static EngineUserMemId[]? ReadClassUserMemIds(SavedModules? saved, string moduleName, string source)
+    {
+        var collected = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var savedAttrs = saved?.AttributesOf(moduleName);
+        if (savedAttrs is not null)
+        {
+            foreach (var (member, attrs) in savedAttrs.Members)
+            {
+                if (attrs.UserMemId is { } id && !string.IsNullOrWhiteSpace(member))
+                {
+                    collected[member] = id;
+                }
+            }
+        }
+        // Also merge live Rubberduck-style '@DefaultMember and '@Enumerator annotations for any
+        // targets not already persisted in the saved workbook, so newly imported or edited
+        // classes (such as VBA-FastDictionary) work before saving to disk (#497).
+        foreach (var annotation in AttributeAnnotations.Read(source).Annotations)
+        {
+            if (string.IsNullOrWhiteSpace(annotation.Target) || collected.ContainsKey(annotation.Target))
+            {
+                continue;
+            }
+
+            if (annotation.Kind == AnnotationKind.DefaultMember)
+            {
+                collected[annotation.Target] = 0;
+            }
+            else if (annotation.Kind == AnnotationKind.Enumerator)
+            {
+                collected[annotation.Target] = -4;
+            }
+        }
+
+        if (collected.Count == 0)
+        {
+            return null;
+        }
+
+        return collected
+            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(pair => new EngineUserMemId(pair.Key, pair.Value))
+            .ToArray();
     }
 
     /// <summary>
@@ -673,7 +724,7 @@ internal static class ProjectReader
                 }
 
                 var moduleName = component.GetString("Name");
-                if (string.IsNullOrEmpty(moduleName))
+                if (string.IsNullOrEmpty(moduleName) || Editor.TestRunService.IsEphemeralGeneratedModule(moduleName))
                 {
                     continue;
                 }

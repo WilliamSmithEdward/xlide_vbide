@@ -1144,6 +1144,14 @@ internal sealed partial class AddInSession : IDisposable
     /// Immediate evaluation and must never reach a tab, the explorer, the properties panel, or
     /// the editor: it surfacing is what made every evaluation flash the screen.
     /// </summary>
+    /// <summary>
+    /// True for any ephemeral generated module (`XlideImmediateScratch`, `XlideTestDispatch`,
+    /// `XlideRun*`) that should stay invisible to the editor surface, tab strip, Explorer tree,
+    /// and component watches (#482).
+    /// </summary>
+    private static bool IsEphemeralComponent(string? name) =>
+        TestRunService.IsEphemeralGeneratedModule(name);
+
     private static bool IsScratchComponent(string? name) =>
         string.Equals(name, ImmediateEvaluator.ScratchModule, StringComparison.OrdinalIgnoreCase);
 
@@ -1168,7 +1176,7 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var component = components!.GetItem(i);
-                if (component?.GetString("Name") is { Length: > 0 } name && !IsScratchComponent(name))
+                if (component?.GetString("Name") is { Length: > 0 } name && !IsEphemeralComponent(name))
                 {
                     take(component, name);
                 }
@@ -2287,7 +2295,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         try
         {
-            var pane = panes.FirstOrDefault(p => p.IsVisible && !IsScratchComponent(p.Component));
+            var pane = panes.FirstOrDefault(p => p.IsVisible && !IsEphemeralComponent(p.Component));
 
             Log.Verbose($"follow: {panes.Count} pane(s), covering '{pane.Component ?? "(none)"}'");
 
@@ -2351,7 +2359,8 @@ internal sealed partial class AddInSession : IDisposable
             // whose full pass re-derives placement once the events pause. Debug freshness
             // rides the poll bursts the step commands arm, as it already does.
             var substance = string.Join("|",
-                    panes.Select(p => p.Component + (p.IsVisible ? string.Empty : "~")))
+                    panes.Where(p => !IsEphemeralComponent(p.Component))
+                        .Select(p => p.Component + (p.IsVisible ? string.Empty : "~")))
                 + "\0" + pane.Window + "\0" + pane.Component + "\0" + (pane.Project ?? string.Empty);
             if (substance == _lastFollowSubstance)
             {
@@ -4965,11 +4974,34 @@ internal sealed partial class AddInSession : IDisposable
 
     private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
+    private string? ResolveSearchProjectId(string scope)
+    {
+        if (scope is not ("module" or "project"))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_shownProject))
+        {
+            return _shownProject;
+        }
+
+        try
+        {
+            using var active = _editor.GetObject("ActiveVBProject");
+            return active is not null ? ProjectReader.Identity(active).Id : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private void OnSearchRequested(int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, string scope)
     {
         _editorSurface?.FlushEdits();
 
-        var projectId = scope is "module" or "project" ? _shownProject : null;
+        var projectId = ResolveSearchProjectId(scope);
         var module = scope is "module" ? _editorSurface?.Module : null;
 
         _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase: false, scope, projectId, module, replacement: null);
@@ -4988,7 +5020,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         _editorSurface?.FlushEdits();
 
-        var projectId = scope is "module" or "project" ? _shownProject : null;
+        var projectId = ResolveSearchProjectId(scope);
         var module = scope is "module" ? _editorSurface?.Module : null;
 
         _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, projectId, module, replacement);
@@ -5007,9 +5039,15 @@ internal sealed partial class AddInSession : IDisposable
                     .ConfigureAwait(false);
 
             // Back to the host thread: replacement drives the object model, and even a plain
-            // answer touches the surface.
+            // answer touches the surface. If the engine was unavailable, unseeded, or skipped an
+            // ignored project, fall back to searching live VBE modules directly (#495).
             _editorSurface?.RunOnHostThread(() =>
             {
+                if (result is null && replacement is null)
+                {
+                    result = SearchVbeFallback(scope, projectId, module, query, matchCase, wholeWord, regex, codeOnly);
+                }
+
                 var matches = result?.Matches ?? [];
                 var replaced = 0;
 
@@ -5044,6 +5082,258 @@ internal sealed partial class AddInSession : IDisposable
             Log.Error($"search: '{query}' failed", ex);
             _editorSurface?.RunOnHostThread(() => _editorSurface?.ShowSearchResults(id, [], truncated: false));
         }
+    }
+
+    /// <summary>
+    /// Host-side VBE fallback search used when the analysis engine cannot answer for a scope
+    /// (for example while still seeding, after an engine error, or for an ignored project) (#495).
+    /// </summary>
+    private EngineSearchResult SearchVbeFallback(
+        string scope,
+        string? projectId,
+        string? moduleFilter,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return new([], Truncated: false, Invalid: false);
+        }
+
+        if (scope is "project" or "module" && string.IsNullOrEmpty(projectId))
+        {
+            return new([], Truncated: false, Invalid: false);
+        }
+
+        if (scope == "module" && string.IsNullOrEmpty(moduleFilter))
+        {
+            return new([], Truncated: false, Invalid: false);
+        }
+
+        const int MaxMatches = 2000;
+        const int MaxFallbackMs = 1500;
+        var budget = System.Diagnostics.Stopwatch.StartNew();
+        System.Text.RegularExpressions.Regex? pattern = null;
+        if (regex || wholeWord)
+        {
+            var rawPattern = regex ? query : System.Text.RegularExpressions.Regex.Escape(query);
+            if (wholeWord)
+            {
+                var startBoundary = regex || (query.Length > 0 && (char.IsLetterOrDigit(query[0]) || query[0] == '_'));
+                var endBoundary = regex || (query.Length > 0 && (char.IsLetterOrDigit(query[^1]) || query[^1] == '_'));
+                rawPattern = $"{(startBoundary ? @"\b" : string.Empty)}(?:{rawPattern}){(endBoundary ? @"\b" : string.Empty)}";
+            }
+
+            var options = System.Text.RegularExpressions.RegexOptions.CultureInvariant
+                | (matchCase ? System.Text.RegularExpressions.RegexOptions.None : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            try
+            {
+                pattern = new System.Text.RegularExpressions.Regex(rawPattern, options, TimeSpan.FromMilliseconds(50));
+            }
+            catch (ArgumentException)
+            {
+                return new([], Truncated: false, Invalid: true);
+            }
+        }
+
+        var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var matches = new List<EngineSearchMatch>();
+        var truncated = false;
+
+        try
+        {
+            using var projects = _editor.GetObject("VBProjects");
+            var projectCount = projects?.GetInt32("Count") ?? 0;
+            for (var p = 1; p <= projectCount && !truncated; p++)
+            {
+                using var proj = projects!.GetItem(p);
+                if (proj is null || proj.GetInt32("Protection") == 1)
+                {
+                    continue;
+                }
+
+                var currentProjectId = ProjectReader.Identity(proj).Id;
+                if (scope is "project" or "module"
+                    && !string.IsNullOrEmpty(projectId)
+                    && !string.Equals(currentProjectId, projectId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                ForEachRealComponent(proj, (comp, compName) =>
+                {
+                    if (truncated)
+                    {
+                        return;
+                    }
+
+                    if (scope == "module"
+                        && !string.IsNullOrEmpty(moduleFilter)
+                        && !string.Equals(compName, moduleFilter, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+
+                    using var codeModule = comp.GetObject("CodeModule");
+                    var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+                    if (lineCount <= 0)
+                    {
+                        return;
+                    }
+
+                    var source = codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty;
+                    var lines = source.Split('\n');
+                    for (var lineIdx = 0; lineIdx < lines.Length && !truncated; lineIdx++)
+                    {
+                        if (budget.ElapsedMilliseconds >= MaxFallbackMs)
+                        {
+                            truncated = true;
+                            break;
+                        }
+
+                        var rawLine = lines[lineIdx].TrimEnd('\r');
+                        var searchable = codeOnly ? StripStringsAndCommentsForSearch(rawLine) : rawLine;
+                        if (pattern is not null)
+                        {
+                            try
+                            {
+                                foreach (System.Text.RegularExpressions.Match m in pattern.Matches(searchable))
+                                {
+                                    if (m.Length == 0)
+                                    {
+                                        continue;
+                                    }
+
+                                    if (matches.Count >= MaxMatches)
+                                    {
+                                        truncated = true;
+                                        break;
+                                    }
+
+                                    matches.Add(new EngineSearchMatch(
+                                        currentProjectId,
+                                        compName,
+                                        lineIdx + 1,
+                                        m.Index + 1,
+                                        m.Length,
+                                        rawLine,
+                                        0,
+                                        0,
+                                        null));
+                                }
+                            }
+                            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+                            {
+                                truncated = true;
+                                break;
+                            }
+                        }
+                        else
+                        {
+                            var start = 0;
+                            while (start < searchable.Length)
+                            {
+                                var found = searchable.IndexOf(query, start, comparison);
+                                if (found < 0)
+                                {
+                                    break;
+                                }
+
+                                if (matches.Count >= MaxMatches)
+                                {
+                                    truncated = true;
+                                    break;
+                                }
+
+                                matches.Add(new EngineSearchMatch(
+                                    currentProjectId,
+                                    compName,
+                                    lineIdx + 1,
+                                    found + 1,
+                                    query.Length,
+                                    rawLine,
+                                    0,
+                                    0,
+                                    null));
+                                start = found + Math.Max(1, query.Length);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"search: VBE fallback failed ({ex.GetType().Name}: {ex.Message})");
+        }
+
+        return new([.. matches], Truncated: truncated, Invalid: false);
+    }
+
+    private static string StripStringsAndCommentsForSearch(string line)
+    {
+        var chars = line.ToCharArray();
+        var inString = false;
+        var atStatementStart = true;
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var ch = chars[i];
+            if (inString)
+            {
+                chars[i] = '\0';
+                if (ch == '"')
+                {
+                    if (i + 1 < chars.Length && chars[i + 1] == '"')
+                    {
+                        chars[++i] = '\0';
+                    }
+                    else
+                    {
+                        inString = false;
+                    }
+                }
+            }
+            else if (ch == '"')
+            {
+                inString = true;
+                atStatementStart = false;
+                chars[i] = '\0';
+            }
+            else if (ch == '\'')
+            {
+                for (var j = i; j < chars.Length; j++)
+                {
+                    chars[j] = '\0';
+                }
+                break;
+            }
+            else if (atStatementStart
+                && i + 3 <= chars.Length
+                && (chars[i] == 'R' || chars[i] == 'r')
+                && (chars[i + 1] == 'E' || chars[i + 1] == 'e')
+                && (chars[i + 2] == 'M' || chars[i + 2] == 'm')
+                && (i + 3 == chars.Length || char.IsWhiteSpace(chars[i + 3])))
+            {
+                for (var j = i; j < chars.Length; j++)
+                {
+                    chars[j] = '\0';
+                }
+                break;
+            }
+            else if (ch == ':')
+            {
+                atStatementStart = true;
+            }
+            else if (!char.IsWhiteSpace(ch))
+            {
+                atStatementStart = false;
+            }
+        }
+
+        return new string(chars);
     }
 
     /// <summary>
@@ -7345,7 +7635,7 @@ internal sealed partial class AddInSession : IDisposable
             // taken: the module is ours and about to vanish. The stop is real, so the marker
             // rules below still run against whatever module is showing; only the switch is
             // refused.
-            if (name is not null && IsScratchComponent(name))
+            if (name is not null && IsEphemeralComponent(name))
             {
                 return;
             }
@@ -7422,7 +7712,7 @@ internal sealed partial class AddInSession : IDisposable
             if (placed && !SameStop(stopKey, _markerJudgedFor))
             {
                 _markerJudgedFor = stopKey;
-                _markerCarries = Core.Editor.Breakpoints.CanCarry(SurfaceLines(), line);
+                _markerCarries = Core.Editor.Breakpoints.CanCarryCurrentLine(SurfaceLines(), line);
             }
 
             if (!placed || !_markerCarries)
@@ -7896,7 +8186,7 @@ internal sealed partial class AddInSession : IDisposable
                     last = component?.GetString("Name");
                 }
 
-                if (IsScratchComponent(last))
+                if (IsEphemeralComponent(last))
                 {
                     return null;
                 }
@@ -9143,8 +9433,10 @@ internal sealed partial class AddInSession : IDisposable
     /// it had run. So the debug route could report that an evaluation had been asked for and never
     /// what it came to, and the Immediate window ended up with a route nothing could assert on.
     /// </summary>
-    private ImmediateEvaluator.Result EvaluateImmediate(string line, ImmediateTicket ticket, bool silent)
+    private ImmediateEvaluator.Result EvaluateImmediate(string line, ImmediateTicket ticket, ImmediateCaller caller)
     {
+        var silent = caller == ImmediateCaller.Locals;
+        var autoDismissNotices = caller != ImmediateCaller.Panel;
         /*
          * A LINE UNDER A LINE STILL RUNNING is taken, in the stopped scope only.
          *
@@ -9173,7 +9465,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             ImmediateEvaluator.Result result;
-            try { result = EvaluateImmediateCore(line, stoppedScopeOnly: nested); }
+            try { result = EvaluateImmediateCore(line, stoppedScopeOnly: nested, autoDismissNotices: autoDismissNotices); }
             catch (Exception ex)
             {
                 Log.Error("immediate: evaluation failed", ex);
@@ -9200,7 +9492,7 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
-    private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly)
+    private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly, bool autoDismissNotices)
     {
         Log.Info($"immediate: evaluate '{(line.Length > 80 ? line[..80] : line)}'");
 
@@ -9247,7 +9539,10 @@ internal sealed partial class AddInSession : IDisposable
             using var pane = _editor.GetObject("ActiveCodePane");
             try
             {
-                return _immediateReader?.Evaluate(line, () => ProjectModeNow() == BreakMode)
+                return _immediateReader?.Evaluate(
+                        line,
+                        () => ProjectModeNow() == BreakMode,
+                        autoDismissNotices: autoDismissNotices)
                     ?? new("The native Immediate window is unavailable. The debugger was not reset.", true);
             }
             finally
@@ -9371,7 +9666,8 @@ internal sealed partial class AddInSession : IDisposable
                     result = _immediateReader.Evaluate(
                         line,
                         () => ProjectModeNow() == DesignMode,
-                        "The project is no longer in design mode; the line was not executed.");
+                        "The project is no longer in design mode; the line was not executed.",
+                        autoDismissNotices: autoDismissNotices);
                 }
                 finally
                 {
@@ -12677,7 +12973,7 @@ internal sealed partial class AddInSession : IDisposable
                     using var component = module?.GetObject("Parent");
 
                     if (component?.GetString("Name") is not { Length: > 0 } name
-                        || IsScratchComponent(name))
+                        || IsEphemeralComponent(name))
                     {
                         continue;
                     }
@@ -12937,7 +13233,7 @@ internal sealed partial class AddInSession : IDisposable
                             lastRawName = name;
                         }
 
-                        if (component is not null && name is { Length: > 0 } && !IsScratchComponent(name))
+                        if (component is not null && name is { Length: > 0 } && !IsEphemeralComponent(name))
                         {
                             var type = component.GetInt32("Type");
                             members.Add(new SurfaceComponent(
@@ -12957,7 +13253,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 if (shapeValid)
                 {
-                    if (IsScratchComponent(lastRawName))
+                    if (IsEphemeralComponent(lastRawName))
                     {
                         shapeValid = false;
                     }

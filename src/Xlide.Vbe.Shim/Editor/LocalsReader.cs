@@ -264,6 +264,57 @@ internal sealed class LocalsReader : GhostWindowReader
         previous.Row.Depth + (previous.State == UiAutomationIds.Expanded ? 1 : 0);
 
     /// <summary>
+    /// Depth of a subsequent row inside <see cref="RecoverTail"/>. VBE's UIA provider reports
+    /// rows recovered through selection as leaves even when expanded, so for an array slice
+    /// container like <c>arr(2)</c> (empty value), detect its children (<c>arr(2,1)</c>) by
+    /// expression hierarchy (#496).
+    /// </summary>
+    private static int RecoveredChainDepth(WalkedRow previous, LocalRow current)
+    {
+        if (previous.State == UiAutomationIds.Expanded)
+        {
+            return previous.Row.Depth + 1;
+        }
+
+        if (previous.Row.Value.Length == 0
+            && IsArrayChildExpression(previous.Row.Expression, current.Expression))
+        {
+            return previous.Row.Depth + 1;
+        }
+
+        return previous.Row.Depth;
+    }
+
+    internal static bool IsArrayChildExpression(string parentExpression, string childExpression)
+    {
+        var parent = parentExpression.Trim();
+        var child = childExpression.Trim();
+        if (parent.Length == 0 || child.Length <= parent.Length + 1 || !child.EndsWith(')'))
+        {
+            return false;
+        }
+
+        if (parent.EndsWith(')') && parent.IndexOf('(') > 0)
+        {
+            // Jagged array child: `arr(2)` -> `arr(2)(0)`.
+            if (child.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && child[parent.Length] == '(')
+            {
+                return true;
+            }
+
+            // Multi-dimensional array slice: `arr(2)` -> `arr(2,1)` or `arr(2,1)` -> `arr(2,1,3)`.
+            var stem = parent[..^1];
+            return child.StartsWith(stem, StringComparison.OrdinalIgnoreCase)
+                && child.Length > stem.Length + 1
+                && child[stem.Length] == ',';
+        }
+
+        // Top-level array: `arr` -> `arr(1)`.
+        return child.StartsWith(parent, StringComparison.OrdinalIgnoreCase)
+            && child[parent.Length] == '(';
+    }
+
+    /// <summary>
     /// Sets a row's depth and moves the reading's path to it: the rows enclosing it, each with
     /// its place among its parent's rows.
     /// </summary>
@@ -292,8 +343,22 @@ internal sealed class LocalsReader : GhostWindowReader
     /// parent is one of the rows enclosing the row above, and the one whose place matches is
     /// it. A parent that is the list itself makes the row top-level.
     /// </summary>
-    private int RecoveredDepth(RowsReading reading, ComHandle<IUIAutomationElement> element)
+    private int RecoveredDepth(RowsReading reading, ComHandle<IUIAutomationElement> element, string expression)
     {
+        // For array elements (e.g. `arr(2)` or `arr(2,1)`), the expression hierarchy itself
+        // uniquely names the enclosing container in `reading.Path` without risking sibling
+        // index collisions when `arr(1)` (level 1, at 0) would otherwise shadow `arr` (level 0,
+        // at 0) (#496).
+        for (var level = reading.Path.Count - 1; level >= 0; level--)
+        {
+            var candidate = reading.Rows[reading.Path[level].Row];
+            if ((candidate.State == UiAutomationIds.Expanded || candidate.Row.Value.Length == 0)
+                && IsArrayChildExpression(candidate.Row.Expression, expression))
+            {
+                return level + 1;
+            }
+        }
+
         if (Walker() is not { } walker
             || walker.Target.GetParentElementBuildCache(element.Pointer, ElementRequest, out var parentPointer) < 0
             || parentPointer == 0)
@@ -390,8 +455,22 @@ internal sealed class LocalsReader : GhostWindowReader
                 _ = scroll.Target.Scroll(UiAutomationIds.ScrollNoAmount, UiAutomationIds.ScrollSmallIncrement);
                 if (CurrentBounds(anchor.Target) is not { } row || double.IsInfinity(row.Y)) break;
 
-                var x = (int)(row.X - box.X + row.Width * 0.85);
-                var y = (int)(row.Y - box.Y + row.Height * 1.5);
+                var screenPt = new Point
+                {
+                    X = (int)(row.X + row.Width * 0.85),
+                    Y = (int)(row.Y + row.Height * 1.5),
+                };
+                int x, y;
+                if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
+                {
+                    x = screenPt.X;
+                    y = screenPt.Y;
+                }
+                else
+                {
+                    x = (int)(row.X - box.X + row.Width * 0.85);
+                    y = (int)(row.Y - box.Y + row.Height * 1.5);
+                }
                 if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) break;
                 var point = (nint)((y << 16) | (x & 0xffff));
                 Win32.PostMessage(reading.ListWindow, 0x0201, 1, point);
@@ -421,7 +500,9 @@ internal sealed class LocalsReader : GhostWindowReader
                             break;
                         }
 
-                        var depth = first ? RecoveredDepth(reading, current) : ChainDepth(reading.Rows[^1]);
+                        var depth = first
+                            ? RecoveredDepth(reading, current, parsed.Expression)
+                            : RecoveredChainDepth(reading.Rows[^1], parsed);
                         var owned = current;
                         current = null;
                         reading.Rows.Add(new WalkedRow(parsed, found.Text, found.Identity, found.State, owned));
@@ -518,8 +599,26 @@ internal sealed class LocalsReader : GhostWindowReader
         // while a top-level row's still landed, so only a member far down an object failed.
         var dpi = Win32.GetDpiForWindow(reading.ListWindow);
         var scale = dpi == 0 ? 1.0 : dpi / 96.0;
-        var x = row is { } at ? (int)(at.X - box.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale) : -1;
-        var y = row is { } on ? (int)(on.Y - box.Y + on.Height / 2) : -1;
+        var x = -1;
+        var y = -1;
+        if (row is { } at && !double.IsInfinity(at.Y))
+        {
+            var screenPt = new Point
+            {
+                X = (int)(at.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale),
+                Y = (int)(at.Y + at.Height / 2),
+            };
+            if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
+            {
+                x = screenPt.X;
+                y = screenPt.Y;
+            }
+            else
+            {
+                x = (int)(at.X - box.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale);
+                y = (int)(at.Y - box.Y + at.Height / 2);
+            }
+        }
         if (Log.VerboseEnabled)
         {
             var moved = before == row ? string.Empty : $" then {row?.ToString() ?? "none"}";

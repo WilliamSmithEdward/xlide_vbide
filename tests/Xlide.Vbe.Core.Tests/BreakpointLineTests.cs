@@ -185,4 +185,45 @@ public class BreakpointLineTests
             Assert.True(Breakpoints.CanCarry(lines, line), $"Line {line} (\"{lines[line - 1].Trim()}\") should carry a breakpoint.");
         }
     }
+
+    [Fact]
+    public void CurrentExecutionLineAllowsCaseAndElseWhileRejectingDeclarations()
+    {
+        string[] lines =
+        [
+            /*  1 */ "Option Explicit",
+            /*  2 */ "Public Sub Demo(ByVal x As Long)",
+            /*  3 */ "    Dim y As Long",
+            /*  4 */ "    Select Case x",
+            /*  5 */ "        Case 1",
+            /*  6 */ "            y = 1",
+            /*  7 */ "        Case Is > 2",
+            /*  8 */ "            y = 2",
+            /*  9 */ "        Case Else",
+            /* 10 */ "            y = 3",
+            /* 11 */ "    End Select",
+            /* 12 */ "    If y > 0 Then",
+            /* 13 */ "        y = 4",
+            /* 14 */ "    Else",
+            /* 15 */ "        y = 5",
+            /* 16 */ "    End If",
+            /* 17 */ "End Sub",
+        ];
+
+        // Breakpoint placement still rejects standalone Case / Case Else / Else:
+        Assert.False(Breakpoints.CanCarry(lines, 5));
+        Assert.False(Breakpoints.CanCarry(lines, 7));
+        Assert.False(Breakpoints.CanCarry(lines, 9));
+        Assert.False(Breakpoints.CanCarry(lines, 14));
+
+        // Execution-line stepping accepts them (#492):
+        Assert.True(Breakpoints.CanCarryCurrentLine(lines, 5));
+        Assert.True(Breakpoints.CanCarryCurrentLine(lines, 7));
+        Assert.True(Breakpoints.CanCarryCurrentLine(lines, 9));
+        Assert.True(Breakpoints.CanCarryCurrentLine(lines, 14));
+
+        // Declarations still rejected for execution-line marker:
+        Assert.False(Breakpoints.CanCarryCurrentLine(lines, 1));
+        Assert.False(Breakpoints.CanCarryCurrentLine(lines, 3));
+    }
 }

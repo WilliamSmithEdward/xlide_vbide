@@ -29,6 +29,7 @@ import {
     setVbaProjectModule,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor, type AnalyzerModuleInput } from './analyzerInput.js';
+import { LIVE_ATTRIBUTE_RULE, liveAttributeDiagnostics } from './liveAttributes.js';
 import { factsDigest } from './factsDigest.js';
 import { forgetAccessDesigns, moduleTypeWithDesign, withAccessDesigns } from './accessDesigns.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
@@ -252,6 +253,23 @@ function sameModuleInput(before: AnalyzerModuleInput, after: AnalyzerModuleInput
         );
 }
 
+function sameUserMemIds(
+    before: readonly { member: string; id: number }[] | undefined,
+    after: readonly { member: string; id: number }[] | undefined,
+): boolean {
+    const a = before ?? [];
+    const b = after ?? [];
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; i++) {
+        if (a[i]!.member !== b[i]!.member || a[i]!.id !== b[i]!.id) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function sameModulePayload(before: ModulePayload, after: ModulePayload): boolean {
     return before.moduleName === after.moduleName
         && before.source === after.source
@@ -259,7 +277,8 @@ function sameModulePayload(before: ModulePayload, after: ModulePayload): boolean
         && before.documentType === after.documentType
         && before.designerClass === after.designerClass
         && before.predeclaredId === after.predeclaredId
-        && sameImplicitMembers(before.implicitMembers, after.implicitMembers);
+        && sameImplicitMembers(before.implicitMembers, after.implicitMembers)
+        && sameUserMemIds(before.userMemIds, after.userMemIds);
 }
 
 /**
@@ -1413,16 +1432,17 @@ export class Dispatcher {
             ...Object.values(STRUCTURAL_DIAGNOSTIC_RULES),
         ];
 
-        const rules: AnalysisRulePayload[] = catalog
-            .map((rule) => ({
+        const rules: AnalysisRulePayload[] = [
+            ...catalog.map((rule) => ({
                 code: rule.code,
                 title: rule.title,
                 category: rule.category,
                 defaultSeverity: rule.defaultSeverity,
                 allowed: [...allowedDiagnosticSeverityOverridesForCode(rule.code)],
                 suppressionScopes: [...((rule as { suppressionScopes?: readonly string[] }).suppressionScopes ?? ['line'])],
-            }))
-            .sort((a, b) => a.category.localeCompare(b.category) || a.code.localeCompare(b.code));
+            })),
+            LIVE_ATTRIBUTE_RULE,
+        ].sort((a, b) => a.category.localeCompare(b.category) || a.code.localeCompare(b.code));
 
         return { rules };
     }
@@ -1785,15 +1805,16 @@ export class Dispatcher {
         if (prev && prev.request.docKey !== request.docKey) {
             this.analysis.handle({ kind: 'forget', docKey: prev.request.docKey });
         }
+        const mergedDiagnostics = [...liveAttributeDiagnostics(source), ...response.diagnostics];
         this.lastAnalysis.set(key, {
             source,
-            diagnostics: response.diagnostics,
+            diagnostics: mergedDiagnostics,
             request,
             facts,
             refProjectsToken,
             conditionalConstants,
         });
-        return response.diagnostics;
+        return mergedDiagnostics;
     }
 
     /**
@@ -2197,7 +2218,8 @@ export class Dispatcher {
             throw new RpcError(ErrorCode.InternalError, 'The analyzer cancelled an active diagnostics request.');
         }
 
-        const answer = this.positioned(response.diagnostics, source, response.incrementalMode);
+        const mergedDiagnostics = [...liveAttributeDiagnostics(source), ...response.diagnostics];
+        const answer = this.positioned(mergedDiagnostics, source, response.incrementalMode);
 
         // Kept whole for quick fixes, which need the parts of a finding that do not travel below,
         // and now for the comparison above as well.
@@ -2208,7 +2230,7 @@ export class Dispatcher {
             }
             this.lastAnalysis.set(key, {
                 source,
-                diagnostics: response.diagnostics,
+                diagnostics: mergedDiagnostics,
                 request,
                 facts,
                 shape,

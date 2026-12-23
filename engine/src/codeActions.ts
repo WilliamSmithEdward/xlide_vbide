@@ -14,6 +14,8 @@ import { normalizeDiagnosticCode, resolveDiagnosticCodeActions } from '../../../
 import { HOST_LIBRARIES } from '../../../xlide_vscode/src/vba/vbaProjectReferences';
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
 import { engineUiT } from './engineI18n';
+import { createLazyModuleParser, declareLoopVariableData } from './declareLoopVariable';
+import { liveAttributeCodeActions } from './liveAttributes';
 import type { CodeActionPayload } from './protocol';
 
 export function codeActionsFor(
@@ -21,8 +23,9 @@ export function codeActionsFor(
     diagnostics: readonly VbaModuleAnalysisDiagnostic[],
     span: { start: number; end: number },
 ): CodeActionPayload[] {
-    const actions: CodeActionPayload[] = [];
-    const seen = new Set<string>();
+    const actions: CodeActionPayload[] = liveAttributeCodeActions(source, diagnostics, span);
+    const seen = new Set<string>(actions.map((a) => JSON.stringify([a.title, a.edits])));
+    const getParsedModule = createLazyModuleParser(source);
 
     for (const diagnostic of diagnostics) {
         if (!overlaps(diagnostic.span, span)) {
@@ -34,6 +37,14 @@ export function codeActionsFor(
             continue;
         }
 
+        let data = diagnostic.data;
+        if (code === 'undeclared-variable' && !data?.declareVariable) {
+            const loopDecl = declareLoopVariableData(source, diagnostic.span, getParsedModule);
+            if (loopDecl) {
+                data = { ...data, declareVariable: loopDecl };
+            }
+        }
+
         const fixes = resolveDiagnosticCodeActions(source, {
             code,
             message: diagnostic.message,
@@ -43,7 +54,7 @@ export function codeActionsFor(
             expectedCloseReplacementSpan: diagnostic.expectedCloseReplacementSpan,
             expectedCloseReplacementText: diagnostic.expectedCloseReplacementText,
             includeSuppressionAction: true,
-            data: diagnostic.data,
+            data,
         });
 
         for (const fix of fixes) {

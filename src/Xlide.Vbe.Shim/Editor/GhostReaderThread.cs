@@ -161,7 +161,7 @@ internal sealed class GhostReaderThread : IDisposable
 
                 if (Interlocked.Exchange(ref _pendingToggle, null) is { } toggle
                     && Volatile.Read(ref _locals) is { } previous
-                    && string.Equals(previous.Context, toggle.Context, StringComparison.Ordinal)
+                    && string.Equals(previous.Context ?? string.Empty, toggle.Context ?? string.Empty, StringComparison.Ordinal)
                     && toggle.Index >= 0 && toggle.Index < previous.Rows.Count
                     && previous.Rows[toggle.Index] is { } row
                     && row.Expression == toggle.Expression && row.Depth == toggle.Depth)
