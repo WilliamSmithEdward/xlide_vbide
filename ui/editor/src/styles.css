@@ -3436,14 +3436,19 @@ body.live-resize .minimap {
 
 /* #tests-actions base toolbar rules migrated to src/starfall/panels.sf.css (#513 Milestone 5). */
 
+#tests {
+  container-type: inline-size;
+}
+
 /* The support chip: a status first, an action second. Yellow says the press installs or
    updates; green says there is nothing left to press. Set apart from the summary count. */
-/* Stood well clear of the run clock: the chip is a different KIND of thing from the readouts
-   beside it - a control, not a fact - and at 10px it read as the end of the same sentence
-   (the owner, 2026-08-20). */
 #tests-actions #tests-install {
-  margin-left: 22px;
   opacity: 1;
+}
+
+#tests-summary:not(:empty) ~ #tests-install,
+#tests-ran:not([hidden]) ~ #tests-install {
+  margin-left: 10px;
 }
 
 #tests-actions #tests-install.tests-install-needed {
@@ -3606,9 +3611,35 @@ body.live-resize .minimap {
    its own; together they take the end of whichever line they land on. */
 #tests-standing {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   margin-left: auto;
+}
+
+/* Progressive toolbar collapse for the Tests pane so controls stay balanced instead of
+   stranding the install chip alone on a second row. */
+@container (max-width: 1180px) {
+  #tests-actions .tests-label {
+    display: none;
+  }
+  #tests-run,
+  #tests-run-failed,
+  #tests-run-displayed {
+    padding: 2px 6px;
+  }
+}
+
+@container (max-width: 860px) {
+  #tests-filters {
+    flex-wrap: wrap;
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  #tests-standing {
+    margin-left: 0;
+  }
 }
 
 #tests-summary {
