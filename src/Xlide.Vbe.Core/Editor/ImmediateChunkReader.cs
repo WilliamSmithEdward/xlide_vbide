@@ -11,6 +11,20 @@ public interface IImmediateTextCursor : IDisposable
     /// <summary>Advances the chunk's End endpoint forward by up to <paramref name="units"/> character units.</summary>
     bool TryExtendEnd(int units, out int moved);
 
+    /// <summary>
+    /// Advances the chunk's End endpoint forward by up to <paramref name="lines"/> line units
+    /// (<c>TextUnit_Line</c>). Advancing by whole lines avoids splitting 2-byte DBCS characters
+    /// across chunk boundaries on CP932 and other DBCS locales (#528).
+    /// </summary>
+    bool TryExtendEndByLine(int lines, out int moved)
+    {
+        moved = 0;
+        return false;
+    }
+
+    /// <summary>Collapses the chunk's End endpoint back to its Start endpoint so a smaller chunk can be retried.</summary>
+    bool TryResetEndToStart() => false;
+
     /// <summary>Reads the current chunk's raw text without stripping trailing NUL characters.</summary>
     bool TryGetText(out string text);
 
@@ -47,6 +61,14 @@ public static class ImmediateChunkReader
     /// stays at or below 1002 chars, strictly beneath VBE7's per-call <c>GetText</c> cap.
     /// </summary>
     public const int ChunkUnits = 500;
+
+    /// <summary>
+    /// Line units requested per chunk when advancing by whole lines (<c>TextUnit_Line</c>).
+    /// Whole-line chunking guarantees that chunk boundaries always land on ASCII line breaks
+    /// (<c>\r\n</c>) instead of splitting 2-byte DBCS characters on locales such as Japanese
+    /// CP932 (#528).
+    /// </summary>
+    public const int LineChunkUnits = 16;
 
     /// <summary>Upper bound on assembled text length so a stuck cursor cannot loop unboundedly.</summary>
     public const int MaxTotalLength = 1024 * 1024;
@@ -93,17 +115,7 @@ public static class ImmediateChunkReader
 
         while (all.Length < MaxTotalLength)
         {
-            if (!cursor.TryExtendEnd(ChunkUnits, out var moved) || moved <= 0)
-            {
-                return null;
-            }
-
-            if (!cursor.TryGetText(out var rawPart))
-            {
-                return null;
-            }
-
-            if (!cursor.TryCompareEndToDocumentEnd(out var compared))
+            if (!TryReadNextChunk(cursor, out var rawPart, out var compared))
             {
                 return null;
             }
@@ -155,5 +167,59 @@ public static class ImmediateChunkReader
         }
 
         return null;
+    }
+
+    private static readonly int[] LineBatchSizes = [LineChunkUnits, 4, 1];
+
+    /// <summary>
+    /// Advances the cursor's End endpoint and reads the chunk text, preferring whole-line units
+    /// (<c>TextUnit_Line</c>) so DBCS characters are never split across chunk boundaries (#528).
+    /// Shrinks the line batch if long lines approach VBE7's truncation cap, and falls back to
+    /// character units when a single line exceeds <see cref="FastPathLimit"/> or when the cursor
+    /// does not support line units.
+    /// </summary>
+    private static bool TryReadNextChunk(IImmediateTextCursor cursor, out string rawPart, out int compared)
+    {
+        foreach (var batch in LineBatchSizes)
+        {
+            if (!cursor.TryExtendEndByLine(batch, out var movedLines) || movedLines <= 0)
+            {
+                break;
+            }
+
+            if (!cursor.TryGetText(out rawPart) || !cursor.TryCompareEndToDocumentEnd(out compared))
+            {
+                rawPart = string.Empty;
+                compared = 0;
+                return false;
+            }
+
+            if (rawPart.Length < FastPathLimit)
+            {
+                return true;
+            }
+
+            // Those lines approached VBE7's per-call GetText cap; rewind End to Start and try a
+            // smaller line batch (or character units if a single line is over FastPathLimit).
+            if (!cursor.TryResetEndToStart())
+            {
+                return true;
+            }
+        }
+
+        if (!cursor.TryExtendEnd(ChunkUnits, out var moved) || moved <= 0)
+        {
+            rawPart = string.Empty;
+            compared = 0;
+            return false;
+        }
+
+        if (!cursor.TryGetText(out rawPart))
+        {
+            compared = 0;
+            return false;
+        }
+
+        return cursor.TryCompareEndToDocumentEnd(out compared);
     }
 }

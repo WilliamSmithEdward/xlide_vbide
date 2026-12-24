@@ -450,6 +450,9 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll", EntryPoint = "LoadCursorW", SetLastError = true)]
     public static partial nint LoadCursor(nint instance, nint cursorName);
 
+    [LibraryImport("user32.dll", EntryPoint = "GetDlgCtrlID")]
+    public static partial int GetDlgCtrlId(nint hWnd);
+
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleExW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetModuleHandleEx(uint flags, nint address, nint* module);
