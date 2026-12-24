@@ -108,6 +108,45 @@ try {
   console.log(
     "ok   applySettings toggles explorerHideProblemBadges, editorHideTabProblemBadges, and explorerPinPersonalToBottom (#470)",
   );
+
+  settings.applySettings({ uiFontSize: 12, toolPaneFontSize: 0 });
+  assert.equal(settings.currentSettings().toolPaneFontSize, 0);
+  assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 12);
+  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 12);
+
+  settings.applySettings({ uiFontSize: 16, toolPaneFontSize: 0 });
+  assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 16);
+  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 12);
+
+  settings.applySettings({ uiFontSize: 12, toolPaneFontSize: 18 });
+  assert.equal(settings.currentSettings().toolPaneFontSize, 18);
+  assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 18);
+  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 18);
+
+  settings.applySettings({ uiFontSize: 16, toolPaneFontSize: 12 });
+  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 9);
+
+  settings.applySettings({ toolPaneFontSize: 4 });
+  assert.equal(settings.currentSettings().toolPaneFontSize, 9);
+  settings.applySettings({ toolPaneFontSize: 99 });
+  assert.equal(settings.currentSettings().toolPaneFontSize, 24);
+  settings.applySettings({ toolPaneFontSize: -2 });
+  assert.equal(settings.currentSettings().toolPaneFontSize, 0);
+  console.log(
+    "ok   applySettings normalizes toolPaneFontSize and toolPaneFontPixels adjusts for interfaceScale (#506)",
+  );
+  settings.applySettings({ explorerPersonalWorkbookMode: "hidden" });
+  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "hidden");
+  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
+  settings.applySettings({ explorerPersonalWorkbookMode: "noChange" });
+  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "noChange");
+  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
+  settings.applySettings({ explorerPersonalWorkbookMode: "pinToBottom" });
+  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "pinToBottom");
+  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
+  console.log(
+    "ok   applySettings normalizes explorerPersonalWorkbookMode (noChange/pinToBottom/hidden) and keeps legacy pin flag synced (#514)",
+  );
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

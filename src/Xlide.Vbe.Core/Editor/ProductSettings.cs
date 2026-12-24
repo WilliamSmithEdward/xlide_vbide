@@ -163,6 +163,21 @@ public sealed record ProductSettings
     public double UiScale => (double)UiFontSize / DefaultUiFontSize;
 
     /// <summary>
+    /// Separate text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems,
+    /// Tests, Changes, Source Control, Tags, Bookmarks) (#506). Zero means follow
+    /// <see cref="UiFontSize"/>; positive values are clamped to
+    /// <see cref="MinimumToolPaneFontSize"/>..<see cref="MaximumToolPaneFontSize"/>.
+    /// </summary>
+    [JsonPropertyName("ui.toolPaneFontSize")]
+    public int ToolPaneFontSize { get; set; }
+
+    /// <summary>The smallest tool pane text size offered.</summary>
+    public const int MinimumToolPaneFontSize = 9;
+
+    /// <summary>The largest tool pane text size offered.</summary>
+    public const int MaximumToolPaneFontSize = 24;
+
+    /// <summary>
     /// The explorer's tree follows the editor: the module being worked on unfolds its procedures,
     /// the folders on the way to it open while the workbook's others fold (#23), and everything
     /// folds away when the last tab closes. Off leaves the tree entirely to the hand that opened
@@ -226,10 +241,20 @@ public sealed record ProductSettings
     public bool AutoAlignAsKeywords { get; set; }
 
     /// <summary>
-    /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
+    /// Legacy boolean flag for pinning PERSONAL.XLSB to the bottom of the Explorer tree (#470).
+    /// Superseded by <see cref="ExplorerPersonalWorkbookMode"/> (#514) and kept synchronized for
+    /// backward compatibility.
     /// </summary>
     [JsonPropertyName("explorer.pinPersonalToBottom")]
     public bool ExplorerPinPersonalToBottom { get; set; } = true;
+
+    /// <summary>
+    /// Controls how PERSONAL.XLSB appears in the Explorer and UI surface (#514):
+    /// "noChange" (normal order and expansion), "pinToBottom" (pinned at the bottom and
+    /// auto-collapsed), or "hidden" (completely hidden from the surface).
+    /// </summary>
+    [JsonPropertyName("explorer.personalWorkbookMode")]
+    public string ExplorerPersonalWorkbookMode { get; set; } = "pinToBottom";
 
     /// <summary>
     /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)
@@ -322,14 +347,27 @@ public sealed record ProductSettings
     /// </summary>
     public static readonly IReadOnlyList<string> ColorThemes = [
         "dracula", "ember", "forest", "harbor", "midnight", "monokai", "nord", "one-dark", "orchid", "royal-blue",
-        "solarized-dark", "aqua-orange", "black-gold", "black-orange", "black-silver", "blue-gold", "blue-red",
-        "brown-gold", "brown-orange", "burgundy-gold", "crimson-silver", "forest-white", "green-gold", "navy-lime",
-        "navy-orange", "navy-red", "navy-silver", "purple-black", "purple-gold", "red-gold", "teal-gold", "teal-silver",
-        "high-contrast-dark", "high-contrast-light"
+        "solarized-dark", "ayu-dark", "ayu-light", "ayu-mirage", "catppuccin-latte", "catppuccin-macchiato",
+        "catppuccin-mocha", "cobalt-blue", "everforest-dark", "everforest-light", "gruvbox-dark", "gruvbox-light",
+        "horizon-dark", "kanagawa-lotus", "kanagawa-wave", "material-palenight", "night-owl", "night-owl-light",
+        "one-dark-classic", "one-dark-pro", "one-light", "poimandres", "primer-dark", "primer-light", "rose-pine",
+        "rose-pine-dawn", "shades-of-purple", "solarized-light", "synthwave-neon", "tokyo-night", "tokyo-night-light",
+        "vesper", "winter-blue", "winter-light", "aqua-orange", "black-gold", "black-orange", "black-red",
+        "black-silver", "blue-gold", "blue-red", "blue-silver", "blue-white", "brown-gold", "brown-orange",
+        "burgundy-gold", "crimson-silver", "forest-white", "green-gold", "navy-cyan", "navy-lime", "navy-orange",
+        "navy-red", "navy-silver", "pewter-red", "powder-blue-gold", "purple-black", "purple-gold", "red-gold",
+        "red-white", "sky-blue-black", "teal-gold", "teal-silver", "high-contrast-dark", "high-contrast-light"
     ];
 
-    /// <summary>The one color theme whose ground is light.</summary>
+    /// <summary>The high-contrast color theme whose ground is light.</summary>
     public const string LightColorTheme = "high-contrast-light";
+
+    /// <summary>All built-in color themes whose ground is light (#510).</summary>
+    public static readonly IReadOnlyList<string> LightColorThemes = [
+        "ayu-light", "catppuccin-latte", "everforest-light", "gruvbox-light", "kanagawa-lotus", "night-owl-light",
+        "one-light", "primer-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "winter-light",
+        LightColorTheme
+    ];
 
     /// <summary>The high contrast choice that follows Windows' app mode.</summary>
     public const string ContrastFollowsWindows = "high-contrast";
@@ -543,6 +581,10 @@ public sealed record ProductSettings
     public ProductSettings Normalized()
     {
         var normalizedCustomThemes = NormalizeCustomThemes(CustomThemes);
+        var normalizedPersonalMode = NormalizePersonalWorkbookMode(
+            ExplorerPersonalWorkbookMode,
+            ExplorerPinPersonalToBottom
+        );
         return this with
         {
             // Lower-cased and sorted so the file is stable under hand edits and diffs read clean.
@@ -585,6 +627,9 @@ public sealed record ProductSettings
             UiFontSize = UiFontSize <= 0
                 ? DefaultUiFontSize
                 : Math.Clamp(UiFontSize, MinimumUiFontSize, MaximumUiFontSize),
+            ToolPaneFontSize = ToolPaneFontSize <= 0
+                ? 0
+                : Math.Clamp(ToolPaneFontSize, MinimumToolPaneFontSize, MaximumToolPaneFontSize),
             DesignerGridSize = Math.Clamp(DesignerGridSize, 2, 24),
             DesignerSnap = DesignerSnap?.ToLowerInvariant() switch
             {
@@ -605,6 +650,12 @@ public sealed record ProductSettings
                 "visibility" => "visibility",
                 _ => "code"
             },
+            ExplorerPersonalWorkbookMode = normalizedPersonalMode,
+            ExplorerPinPersonalToBottom = string.Equals(
+                normalizedPersonalMode,
+                "pinToBottom",
+                StringComparison.Ordinal
+            ),
             Language = NormalizeLanguage(Language)
         };
     }
@@ -624,7 +675,24 @@ public sealed record ProductSettings
         try
         {
             var parsed = JsonSerializer.Deserialize(json, ProductSettingsContext.Default.ProductSettings);
-            return parsed?.Normalized() ?? Default;
+
+            if (parsed is null)
+            {
+                return Default;
+            }
+
+            if (
+                !json.Contains("\"explorer.personalWorkbookMode\"", StringComparison.Ordinal)
+                && json.Contains("\"explorer.pinPersonalToBottom\"", StringComparison.Ordinal)
+            )
+            {
+                parsed = parsed with
+                {
+                    ExplorerPersonalWorkbookMode = parsed.ExplorerPinPersonalToBottom ? "pinToBottom" : "noChange"
+                };
+            }
+
+            return parsed.Normalized();
         }
 
         catch (JsonException)
@@ -835,6 +903,16 @@ public sealed record ProductSettings
     }
 
     /// <summary>Normalizes <see cref="IndentGuideStyle"/> to one of "solid", "dashed", "dotted", or "off".</summary>
+    public static string NormalizePersonalWorkbookMode(string? mode, bool legacyPinToBottom) => mode
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "nochange" => "noChange",
+        "pintobottom" => "pinToBottom",
+        "hidden" => "hidden",
+        _ => legacyPinToBottom ? "pinToBottom" : "noChange"
+    };
+
     public static string NormalizeIndentGuideStyle(string? value) => value
         ?.Trim()
         .ToLowerInvariant() switch

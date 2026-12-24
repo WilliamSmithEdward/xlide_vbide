@@ -11,10 +11,13 @@ import { openModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import {
   currentSettings,
+  effectiveToolPaneFontSize,
   onSettingsApplied,
   MAX_EDITOR_ZOOM,
+  MAX_TOOL_PANE_FONT_SIZE,
   MAX_UI_FONT_SIZE,
   MIN_EDITOR_ZOOM,
+  MIN_TOOL_PANE_FONT_SIZE,
   MIN_UI_FONT_SIZE,
   type EditorSettings,
 } from "./settings.js";
@@ -38,7 +41,12 @@ const SETTINGS_CATEGORIES: readonly { id: SettingsCategory | "all"; labelKey: st
 
 type SettingRowDefinition =
   | {
-      key: "language" | "editorFontFamily" | "indentGuideStyle" | "blockLayout";
+      key:
+        | "language"
+        | "editorFontFamily"
+        | "indentGuideStyle"
+        | "blockLayout"
+        | "explorerPersonalWorkbookMode";
       category: SettingsCategory;
       kind: "choice";
       label: string;
@@ -55,7 +63,6 @@ type SettingRowDefinition =
         | "treeFollowsEditor"
         | "explorerHideProblemBadges"
         | "editorHideTabProblemBadges"
-        | "explorerPinPersonalToBottom"
         | "immediateFreeEditMode"
         | "smartEnterOmitNextVariable"
         | "smartEnterAutoOnErrorGoto0"
@@ -73,7 +80,8 @@ type SettingRowDefinition =
       detail?: string;
     }
   | {
-      key: "editorZoom" | "uiFontSize" | "formatIndentSize" | "designerGridSize";
+      key:
+        "editorZoom" | "uiFontSize" | "toolPaneFontSize" | "formatIndentSize" | "designerGridSize";
       category: SettingsCategory;
       kind: "number";
       label: string;
@@ -130,6 +138,15 @@ function buildOptions(): SettingRowDefinition[] {
       description: uiT("ui.vbide.settings.uiFontSize.description"),
       min: MIN_UI_FONT_SIZE,
       max: MAX_UI_FONT_SIZE,
+    },
+    {
+      key: "toolPaneFontSize",
+      category: "appearance",
+      kind: "number",
+      label: uiT("ui.vbide.settings.toolPaneFontSize.label"),
+      description: uiT("ui.vbide.settings.toolPaneFontSize.description"),
+      min: MIN_TOOL_PANE_FONT_SIZE,
+      max: MAX_TOOL_PANE_FONT_SIZE,
     },
     {
       key: "editorFontFamily",
@@ -271,11 +288,16 @@ function buildOptions(): SettingRowDefinition[] {
       description: uiT("ui.vbide.settings.treeFollows.description"),
     },
     {
-      key: "explorerPinPersonalToBottom",
+      key: "explorerPersonalWorkbookMode",
       category: "explorer",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.explorerPinPersonalToBottom.label"),
-      description: uiT("ui.vbide.settings.explorerPinPersonalToBottom.description"),
+      kind: "choice",
+      label: uiT("ui.vbide.settings.personalWorkbookMode.label"),
+      description: uiT("ui.vbide.settings.personalWorkbookMode.description"),
+      choices: [
+        { value: "noChange", label: uiT("ui.vbide.settings.personalWorkbookMode.noChange") },
+        { value: "pinToBottom", label: uiT("ui.vbide.settings.personalWorkbookMode.pinToBottom") },
+        { value: "hidden", label: uiT("ui.vbide.settings.personalWorkbookMode.hidden") },
+      ],
     },
     {
       key: "explorerHideProblemBadges",
@@ -479,6 +501,7 @@ export function openSettingsDialog(
   update: <K extends keyof EditorSettings>(key: K, value: EditorSettings[K]) => void,
   closed: () => void,
   onResetAll?: () => void,
+  onOpenNativeOptions?: () => void,
 ): void {
   if (document.getElementById("settings-backdrop")) {
     (
@@ -510,6 +533,19 @@ export function openSettingsDialog(
 
   const headActions = document.createElement("div");
   headActions.className = "settings-head-actions";
+
+  let nativeOptionsBtn: HTMLButtonElement | null = null;
+  if (onOpenNativeOptions) {
+    nativeOptionsBtn = document.createElement("button");
+    nativeOptionsBtn.type = "button";
+    nativeOptionsBtn.id = "settings-native-options";
+    nativeOptionsBtn.className = "settings-reset-all-btn";
+    nativeOptionsBtn.addEventListener("click", () => {
+      dismiss();
+      onOpenNativeOptions();
+    });
+    headActions.appendChild(nativeOptionsBtn);
+  }
 
   let resetAllBtn: HTMLButtonElement | null = null;
   if (onResetAll) {
@@ -671,6 +707,10 @@ export function openSettingsDialog(
   const syncHeaderCopy = (): void => {
     card.setAttribute("aria-label", uiT("ui.vbide.settings.title"));
     title.textContent = uiT("ui.vbide.settings.title");
+    if (nativeOptionsBtn) {
+      nativeOptionsBtn.textContent = uiT("ui.vbide.toolbar.cmd.nativeVbeOptions");
+      nativeOptionsBtn.title = uiT("ui.vbide.settings.nativeVbeOptions.tooltip");
+    }
     if (resetAllBtn) {
       resetAllBtn.textContent = uiT("ui.vbide.settings.resetAll.button");
       resetAllBtn.title = uiT("ui.vbide.settings.resetAll.button");
@@ -941,9 +981,16 @@ export function openSettingsDialog(
       field.max = String(option.max);
       field.step = "1";
 
+      const readNumber = (): number => {
+        const current = currentSettings();
+        return option.key === "toolPaneFontSize"
+          ? effectiveToolPaneFontSize(current)
+          : current[option.key];
+      };
+
       field.addEventListener("change", () => {
         if (field.value.trim() === "") {
-          field.value = String(currentSettings()[option.key]);
+          field.value = String(readNumber());
           return;
         }
 
@@ -957,7 +1004,7 @@ export function openSettingsDialog(
       });
 
       refreshers.push(() => {
-        field.value = String(currentSettings()[option.key]);
+        field.value = String(readNumber());
       });
       control = field;
     } else {

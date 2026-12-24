@@ -283,6 +283,11 @@ tools\harness\Test-ShimLoad.ps1    # both widths of the Debug shim, with no Offi
 
 ## Documentation
 
+[docs/vbe-to-xlide.md](docs/vbe-to-xlide.md) maps classic VBE habits to XLIDE and introduces the
+modern Monaco / VS Code features available for VBA developers. [llms.txt](llms.txt) is a compact,
+auto-generated reference index of settings, commands, default shortcuts, locale keys, and code
+locations for AI assistants.
+
 [docs/status.md](docs/status.md) is the current snapshot: what is proven and how.
 [docs/architecture.md](docs/architecture.md) covers the design, and
 [docs/decisions.md](docs/decisions.md) records the choices that would be expensive to reverse along
@@ -290,6 +295,22 @@ with the reasoning behind each. [docs/lessons.md](docs/lessons.md),
 [docs/ui-lessons.md](docs/ui-lessons.md), and [docs/editor-windows.md](docs/editor-windows.md) hold
 behaviour of the host that is documented nowhere else and was established by measurement.
 The newest handover is written for someone starting cold: the highest-dated `docs/handoff-*.md`. They are dated because each supersedes the last, so the most recent one wins and the others are history.
+
+## Getting help with AI
+
+If you want help configuring XLIDE, finding the XLIDE equivalent of a classic VBE habit, or
+discovering modern editing features in your own language:
+
+1. Open **About** in XLIDE and click **Copy context for AI help**. This copies a read-only summary
+   of your XLIDE version, UI language, and non-default settings (no VBA code, workbook names, or
+   `api.enabled` access).
+2. Paste it into any AI assistant (Gemini, ChatGPT, Claude, etc.) and point it at
+   [llms.txt](https://raw.githubusercontent.com/WilliamSmithEdward/xlide_vbide/main/llms.txt) (or
+   let an agent clone the latest `main` branch).
+3. Ask your question in your native language. The assistant can look up exact localized button and
+   setting labels in `locales/ui.<lang>.json`, and if a feature is not yet supported, it can draft
+   a structured English GitHub issue (with a translation in your language) for you to review and
+   submit.
 
 ## About the code
 

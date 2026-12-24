@@ -1,0 +1,408 @@
+import type * as monaco from "monaco-editor/editor/editor.api.js";
+import { memberGlyphElement, pqQueryGlyphClass } from "../../membericons.js";
+import { applyPowerQueryMarkers, getModelMParse } from "../mLanguage.js";
+import { computeWorkbookLineage } from "../mLineage.js";
+import {
+  loadTargetLabel,
+  type PowerQueryItem,
+  type PowerQueryStore,
+  type PowerQueryWorkbook,
+} from "../pqStore.js";
+import type { PowerQueryLoadPayload } from "./types.js";
+
+export interface DiagnosticsCursorState {
+  index: number;
+  navigatedOnce: boolean;
+}
+
+export function renderDiagnosticsBar(opts: {
+  readonly diagFooter: HTMLElement | null;
+  readonly model: monaco.editor.ITextModel | null;
+  readonly editor: monaco.editor.IStandaloneCodeEditor | null;
+  readonly store: PowerQueryStore;
+  readonly selectedProject: string;
+  readonly selectedQuery: string;
+  readonly hasQuery: boolean;
+  readonly cursor: DiagnosticsCursorState;
+}): void {
+  const { diagFooter, model, editor, store, selectedProject, selectedQuery, hasQuery, cursor } =
+    opts;
+  if (!diagFooter || !model || !hasQuery) {
+    if (diagFooter) diagFooter.replaceChildren();
+    return;
+  }
+  const matchedDiags =
+    selectedProject && selectedQuery
+      ? store.getDiagnosticsForFormula(selectedProject, selectedQuery, model.getValue())
+      : [];
+  const diags = matchedDiags !== null ? applyPowerQueryMarkers(model, matchedDiags) : [];
+  const errors = diags.filter((d) => d.severity === "error");
+  const warnings = diags.filter((d) => d.severity === "warning");
+  const infos = diags.filter((d) => d.severity === "info");
+  const ordered = [...errors, ...warnings, ...infos];
+
+  if (cursor.index >= ordered.length) {
+    cursor.index = 0;
+    cursor.navigatedOnce = false;
+  }
+
+  const frag = document.createDocumentFragment();
+  const summary = document.createElement("button");
+  summary.type = "button";
+  summary.className =
+    "pq-diag-summary" +
+    (errors.length > 0 ? " has-error" : warnings.length > 0 ? " has-warning" : "");
+  const parts: string[] = [];
+  if (errors.length > 0 || warnings.length > 0) {
+    parts.push(`${errors.length} error${errors.length === 1 ? "" : "s"}`);
+    parts.push(`${warnings.length} warning${warnings.length === 1 ? "" : "s"}`);
+  }
+  if (infos.length > 0) {
+    parts.push(`${infos.length} info`);
+  }
+  summary.textContent =
+    ordered.length === 0 ? "No Power Query M syntax or semantic issues" : parts.join(", ");
+  summary.disabled = ordered.length === 0;
+  summary.title = ordered.length > 0 ? "Click to cycle through diagnostics" : "";
+  summary.addEventListener("click", () => {
+    if (ordered.length === 0 || !editor) return;
+    if (cursor.navigatedOnce) {
+      cursor.index = (cursor.index + 1) % ordered.length;
+    } else {
+      cursor.navigatedOnce = true;
+    }
+    const target = ordered[cursor.index]!;
+    editor.revealLineInCenter(target.startLine);
+    editor.setPosition({ lineNumber: target.startLine, column: target.startColumn });
+    editor.focus();
+    renderDiagnosticsBar(opts);
+  });
+  frag.appendChild(summary);
+
+  const activeDiag = ordered[cursor.index] ?? ordered[0];
+  if (activeDiag) {
+    const preview = document.createElement("span");
+    preview.className = "pq-diag-first";
+    const idxNote = ordered.length > 1 ? `[${cursor.index + 1}/${ordered.length}] ` : "";
+    preview.textContent = `${idxNote}Ln ${activeDiag.startLine}: ${activeDiag.message}`;
+    frag.appendChild(preview);
+  }
+  diagFooter.replaceChildren(frag);
+}
+
+export function highlightActiveStepRow(
+  inspectorBody: HTMLElement | null,
+  inspectorTab: "steps" | "lineage",
+  editor: monaco.editor.IStandaloneCodeEditor | null,
+): void {
+  if (!inspectorBody || inspectorTab !== "steps" || !editor) return;
+  const caretLine = editor.getPosition()?.lineNumber ?? 1;
+  const rows = inspectorBody.querySelectorAll<HTMLElement>(".pq-step-row[data-step-line]");
+  for (const row of rows) {
+    const start = Number(row.dataset.stepLine);
+    const end = Number(row.dataset.stepEndLine);
+    row.classList.toggle("current", caretLine >= start && caretLine <= end);
+  }
+}
+
+export interface RenderInspectorContext {
+  readonly inspectorBody: HTMLElement | null;
+  readonly inspectorTab: "steps" | "lineage";
+  readonly workbook: PowerQueryWorkbook | undefined;
+  readonly query: PowerQueryItem | undefined;
+  readonly model: monaco.editor.ITextModel | null;
+  readonly editor: monaco.editor.IStandaloneCodeEditor | null;
+  readonly store: PowerQueryStore;
+  readonly activePreviewStep: string | null;
+  readonly onHighlightActiveStep: () => void;
+  readonly onTriggerStepPreview: (stepName: string | null, prevStepName: string | null) => void;
+  readonly onSelectQuery: (project: string, queryName: string) => void;
+  readonly onApplyLoadTarget: (
+    project: string,
+    queryName: string,
+    payload: PowerQueryLoadPayload,
+  ) => void;
+}
+
+export function renderInspectorPanel(ctx: RenderInspectorContext): void {
+  const { inspectorBody, workbook: wb, query: q, model, editor, store } = ctx;
+  if (!inspectorBody) return;
+  if (!wb || !q || !model) {
+    const empty = document.createElement("div");
+    empty.className = "pq-empty-note";
+    empty.textContent =
+      "Select a query to inspect its applied steps, dependencies, and load target.";
+    inspectorBody.replaceChildren(empty);
+    return;
+  }
+
+  if (ctx.inspectorTab === "steps") {
+    const analysis = getModelMParse(model);
+    const caretLine = editor?.getPosition()?.lineNumber ?? 1;
+    const activePreviewStep = ctx.activePreviewStep;
+    const canPreviewSteps = analysis.queryKind !== "function";
+    const frag = document.createDocumentFragment();
+
+    if (analysis.outline.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "pq-empty-note";
+      empty.textContent = "Single expression (no let ... in steps).";
+      frag.appendChild(empty);
+    } else {
+      const topSteps = analysis.outline;
+      const appendStep = (
+        item: (typeof analysis.outline)[number],
+        depth: number,
+        prevTopStepName: string | null,
+      ): void => {
+        const rowWrap = document.createElement("div");
+        rowWrap.className = "pq-step-item" + (activePreviewStep === item.name ? " previewing" : "");
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isCurrent = caretLine >= item.line && caretLine <= item.endLine;
+        btn.className =
+          "pq-step-row" + (isCurrent ? " current" : "") + (item.isResultStep ? " result" : "");
+        btn.style.paddingLeft = `${10 + depth * 14}px`;
+        btn.dataset.stepLine = String(item.line);
+        btn.dataset.stepEndLine = String(item.endLine);
+
+        const glyph = memberGlyphElement(item.kind);
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "pq-step-name";
+        nameSpan.textContent = item.name;
+
+        const detailSpan = document.createElement("span");
+        detailSpan.className = "pq-step-detail";
+        detailSpan.textContent = item.isResultStep
+          ? item.operation
+            ? `${item.operation} · in`
+            : "in"
+          : item.operation || item.detail || item.kind;
+
+        btn.append(glyph, nameSpan, detailSpan);
+        btn.addEventListener("click", () => {
+          if (!editor) return;
+          editor.revealLineInCenter(item.line);
+          editor.setPosition({ lineNumber: item.line, column: 1 });
+          editor.focus();
+          ctx.onHighlightActiveStep();
+        });
+        rowWrap.appendChild(btn);
+
+        // Top-level `let` steps (on non-function queries) can be previewed directly via Step Time Travel!
+        if (canPreviewSteps && depth === 0 && item.kind !== "Parameter") {
+          const isPreviewing = activePreviewStep === item.name;
+          const eyeBtn = document.createElement("button");
+          eyeBtn.type = "button";
+          eyeBtn.className =
+            "pq-step-preview-btn codicon codicon-eye" + (isPreviewing ? " active" : "");
+          eyeBtn.title = isPreviewing
+            ? `Return from step '${item.name}' to final query output`
+            : `Preview real data at step '${item.name}'`;
+          eyeBtn.setAttribute("aria-label", `Preview step ${item.name}`);
+          eyeBtn.setAttribute("aria-pressed", String(isPreviewing));
+          eyeBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (isPreviewing) {
+              ctx.onTriggerStepPreview(null, null);
+            } else {
+              ctx.onTriggerStepPreview(item.name, prevTopStepName);
+            }
+          });
+          rowWrap.appendChild(eyeBtn);
+        }
+
+        frag.appendChild(rowWrap);
+
+        for (const child of item.children) {
+          appendStep(child, depth + 1, null);
+        }
+      };
+
+      for (let idx = 0; idx < topSteps.length; idx++) {
+        const prevName = idx > 0 ? topSteps[idx - 1]!.name : null;
+        appendStep(topSteps[idx]!, 0, prevName);
+      }
+    }
+    inspectorBody.replaceChildren(frag);
+    return;
+  }
+
+  // Lineage & Load tab
+  const queryRefs = wb.queries.map((item) => ({
+    name: item.name,
+    formula: store.getEffectiveFormula(wb.display, item.name),
+  }));
+  const lineageMap = computeWorkbookLineage(queryRefs);
+  const lineage = lineageMap.get(q.name) ?? { upstream: [], downstream: [], circular: false };
+
+  const frag = document.createDocumentFragment();
+
+  if (lineage.circular) {
+    const warn = document.createElement("div");
+    warn.className = "pq-lineage-warn";
+    warn.textContent = "Circular query reference detected in this dependency chain.";
+    frag.appendChild(warn);
+  }
+
+  const addSection = (title: string, items: readonly string[], emptyText: string): void => {
+    const head = document.createElement("div");
+    head.className = "pq-inspector-heading";
+    head.textContent = `${title} (${items.length})`;
+    frag.appendChild(head);
+
+    if (items.length === 0) {
+      const none = document.createElement("div");
+      none.className = "pq-empty-note";
+      none.textContent = emptyText;
+      frag.appendChild(none);
+      return;
+    }
+
+    for (const targetName of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pq-lineage-link";
+      const targetItem = wb.queries.find(
+        (item) => item.name.toLowerCase() === targetName.toLowerCase(),
+      );
+      const targetAnalysis = store.getAnalysis(wb.display, targetItem?.name ?? targetName);
+      const ic = document.createElement("span");
+      ic.className = `codicon ${pqQueryGlyphClass(targetItem?.isParameterQuery === true, targetAnalysis.queryKind)}`;
+      const tx = document.createElement("span");
+      tx.className = "pq-lineage-link-text";
+      tx.textContent = targetName;
+      btn.append(ic, tx);
+      btn.addEventListener("click", () => {
+        ctx.onSelectQuery(wb.display, targetName);
+      });
+      frag.appendChild(btn);
+    }
+  };
+
+  addSection(
+    "Upstream Dependencies",
+    lineage.upstream,
+    "No references to other queries in this workbook.",
+  );
+  addSection(
+    "Referenced By (Downstream)",
+    lineage.downstream,
+    "No other queries in this workbook reference this query.",
+  );
+
+  // Load Destination controls (`action=load`)
+  const loadHead = document.createElement("div");
+  loadHead.className = "pq-inspector-heading";
+  loadHead.textContent = "Load Destination";
+  frag.appendChild(loadHead);
+
+  const loadForm = document.createElement("div");
+  loadForm.className = "pq-load-form";
+
+  const targetSelect = document.createElement("select");
+  targetSelect.className = "pq-load-select";
+  targetSelect.setAttribute("aria-label", "Load destination");
+  for (const [val, label] of [
+    ["connectionOnly", "Connection only"],
+    ["worksheet", "Worksheet table"],
+    ["dataModel", "Data Model"],
+    ["worksheetAndModel", "Worksheet + Data Model"],
+  ] as const) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    targetSelect.appendChild(opt);
+  }
+  const initialTarget =
+    q.connection.loadTarget === "worksheet" ||
+    q.connection.loadTarget === "dataModel" ||
+    q.connection.loadTarget === "worksheetAndModel"
+      ? q.connection.loadTarget
+      : "connectionOnly";
+  targetSelect.value = initialTarget;
+
+  const sheetRow = document.createElement("div");
+  sheetRow.className = "pq-load-sheet-row";
+  const sheetInput = document.createElement("input");
+  sheetInput.type = "text";
+  sheetInput.className = "modal-text-input pq-load-input";
+  sheetInput.placeholder = "Sheet (optional)";
+  sheetInput.setAttribute("aria-label", "Destination worksheet name");
+  const cellInput = document.createElement("input");
+  cellInput.type = "text";
+  cellInput.className = "modal-text-input pq-load-cell";
+  cellInput.placeholder = "A1";
+  cellInput.value = "A1";
+  cellInput.setAttribute("aria-label", "Destination cell address");
+  sheetRow.append(sheetInput, cellInput);
+
+  const syncSheetRow = (): void => {
+    const needsSheet =
+      targetSelect.value === "worksheet" || targetSelect.value === "worksheetAndModel";
+    sheetRow.hidden = !needsSheet;
+  };
+  syncSheetRow();
+  targetSelect.addEventListener("change", syncSheetRow);
+
+  const loadApplyBtn = document.createElement("button");
+  loadApplyBtn.type = "button";
+  loadApplyBtn.className = "modal-button pq-load-btn";
+  loadApplyBtn.textContent = "Apply Load Target";
+  loadApplyBtn.addEventListener("click", () => {
+    const target = targetSelect.value as PowerQueryLoadPayload["target"];
+    const sheet = sheetInput.value.trim();
+    const cell = cellInput.value.trim();
+    ctx.onApplyLoadTarget(wb.display, q.name, {
+      target,
+      ...(sheet ? { sheet } : {}),
+      ...(cell ? { cell } : {}),
+    });
+  });
+
+  loadForm.append(targetSelect, sheetRow, loadApplyBtn);
+  frag.appendChild(loadForm);
+
+  const connHead = document.createElement("div");
+  connHead.className = "pq-inspector-heading";
+  connHead.textContent = "Connection Details";
+  frag.appendChild(connHead);
+
+  const rows: [string, string][] = [
+    ["Load target", loadTargetLabel(q.connection)],
+    ["Connection", q.connection.name ?? "(none)"],
+    [
+      "Worksheet ranges",
+      q.connection.ranges.length > 0 ? q.connection.ranges.join(", ") : "(none)",
+    ],
+    [
+      "Data Model",
+      q.connection.inModel
+        ? typeof q.connection.recordCount === "number"
+          ? `Yes (${q.connection.recordCount.toLocaleString()} rows)`
+          : "Yes"
+        : "No",
+    ],
+    ["Last refreshed", q.connection.refreshDate ?? "(never / unknown)"],
+    ["Refresh All", q.connection.refreshWithRefreshAll ? "Included" : "Excluded"],
+    ["Background refresh", q.connection.backgroundQuery ? "Enabled" : "Synchronous"],
+  ];
+
+  const dl = document.createElement("div");
+  dl.className = "pq-conn-grid";
+  for (const [k, v] of rows) {
+    const row = document.createElement("div");
+    row.className = "pq-conn-row";
+    const keyEl = document.createElement("span");
+    keyEl.className = "pq-conn-key";
+    keyEl.textContent = k;
+    const valEl = document.createElement("span");
+    valEl.className = "pq-conn-val";
+    valEl.textContent = v;
+    row.append(keyEl, valEl);
+    dl.appendChild(row);
+  }
+  frag.appendChild(dl);
+  inspectorBody.replaceChildren(frag);
+}

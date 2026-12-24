@@ -27,7 +27,7 @@ internal sealed partial class AddInSession
     /// </summary>
     private ImmediateEvaluator.Result EvaluateImmediate(string line, ImmediateTicket ticket, ImmediateCaller caller)
     {
-        var silent = caller == ImmediateCaller.Locals;
+        var silent = caller is ImmediateCaller.Locals or ImmediateCaller.Hover;
         var autoDismissNotices = caller != ImmediateCaller.Panel;
         /*
          * A LINE UNDER A LINE STILL RUNNING is taken, in the stopped scope only.
@@ -62,7 +62,11 @@ internal sealed partial class AddInSession
 
             try
             {
-                result = EvaluateImmediateCore(line, stoppedScopeOnly: nested, autoDismissNotices: autoDismissNotices);
+                result = EvaluateImmediateCore(
+                    line,
+                    stoppedScopeOnly: nested || caller == ImmediateCaller.Hover,
+                    autoDismissNotices: autoDismissNotices
+                );
             }
 
             catch (Exception ex)
@@ -870,6 +874,139 @@ internal sealed partial class AddInSession
         }
     }
 
+    private readonly object _breakHoverLock = new();
+    private readonly Dictionary<string, string?> _breakHoverCache = new(StringComparer.OrdinalIgnoreCase);
+    private int _breakHoverEpoch;
+
+    private void ClearBreakHoverCache()
+    {
+        lock (_breakHoverLock)
+        {
+            _breakHoverCache.Clear();
+            _breakHoverEpoch++;
+        }
+    }
+
+    private (string Expression, string Value, int Start, int End)? ResolveBreakHoverValue(
+        string module,
+        string? projectId,
+        string source,
+        int offset,
+        string? staticSignature,
+        string[]? staticDetails,
+        CancellationToken token
+    )
+    {
+        if (!_inBreak || token.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        // Only evaluate in the module execution is currently paused in; hovering a symbol
+        // in another module could resolve against a different local scope.
+        if (
+            _lastStopFollowed is { } stop
+            && (!string.Equals(stop.Module, module, StringComparison.OrdinalIgnoreCase)
+                || (stop.ProjectId is not null
+                    && projectId is not null
+                    && !string.Equals(stop.ProjectId, projectId, StringComparison.OrdinalIgnoreCase)))
+        )
+        {
+            return null;
+        }
+
+        var candidate = HoverExpression.ExtractCandidate(source, offset);
+
+        if (candidate is null)
+        {
+            return null;
+        }
+
+        var expr = candidate.Value.Expression;
+
+        if (!HoverExpression.IsSafeToEvaluate(expr, staticSignature, staticDetails))
+        {
+            return null;
+        }
+
+        // Fast path: check the mirrored Locals snapshot first for top-level simple identifiers.
+        if (!expr.Contains('.') && _ghostReaders?.Locals is { Rows.Count: > 0 } snapshot)
+        {
+            foreach (var row in snapshot.Rows)
+            {
+                if (
+                    row.Depth == 0
+                    && string.Equals(row.Expression, expr, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrEmpty(row.Value)
+                )
+                {
+                    return (expr, row.Value, candidate.Value.Start, candidate.Value.End);
+                }
+            }
+        }
+
+        int epoch;
+
+        lock (_breakHoverLock)
+        {
+            epoch = _breakHoverEpoch;
+
+            if (_breakHoverCache.TryGetValue(expr, out var cached))
+            {
+                return cached is null ? null : (expr, cached, candidate.Value.Start, candidate.Value.End);
+            }
+        }
+
+        if (token.IsCancellationRequested || !_inBreak)
+        {
+            return null;
+        }
+
+        // Fallback silent evaluation in the paused stack frame for locals when LocalsReader
+        // is empty/unavailable, module-level/global variables, and simple member chains (#518).
+        string? formatted = null;
+        Interlocked.Increment(ref _silentImmediateReads);
+
+        try
+        {
+            var answer = EvaluateImmediateAway($"? {expr}", ImmediateCaller.Hover, 450);
+
+            if (answer.Ran && !answer.Failed)
+            {
+                formatted = HoverExpression.FormatLiveValue(answer.Text);
+            }
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"hover: break-mode evaluation of '{expr}' failed: {ex.Message}");
+        }
+
+        finally
+        {
+            // Keep the Immediate poller suppressed briefly so the async native reader does not
+            // echo this silent evaluation into the Immediate panel, without delaying the hover.
+            _ = Task
+                .Delay(500, CancellationToken.None)
+                .ContinueWith(
+                    _ => Interlocked.Decrement(ref _silentImmediateReads),
+                    CancellationToken.None,
+                    TaskContinuationOptions.None,
+                    TaskScheduler.Default
+                );
+        }
+
+        lock (_breakHoverLock)
+        {
+            if (_breakHoverEpoch == epoch)
+            {
+                _breakHoverCache[expr] = formatted;
+            }
+        }
+
+        return formatted is null ? null : (expr, formatted, candidate.Value.Start, candidate.Value.End);
+    }
+
     /// <summary>Answers a hover request from the surface, the same way a completion is.</summary>
     private void OnHoverRequested(int requestId, int offset)
     {
@@ -902,6 +1039,32 @@ internal sealed partial class AddInSession
         Interlocked.Exchange(ref _hoverCts, hoverCts);
         var hoverProjectId = _shownProject;
 
+        // Even when the static analyzer is unavailable, Break-Mode data tips still work.
+        if (
+            _analysis is null
+                && _inBreak
+                && _editorSurface is { Module: { } breakModule, Text: { } breakText } breakSurface
+        )
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    var live = ResolveBreakHoverValue(breakModule, hoverProjectId, breakText, offset, null, null, hoverCts.Token);
+                    var payload = live is null ? null : new SurfaceHoverPayload(string.Empty, [], null, live.Value.Start, live.Value.End, live.Value.Expression, live.Value.Value);
+                    breakSurface.RunOnHostThread(() => breakSurface.ShowHover(requestId, payload));
+                }
+
+                catch (OperationCanceledException) { }
+
+                finally
+                {
+                    hoverCts.Dispose();
+                }
+            });
+            return;
+        }
+
         AnswerFromEngine<SurfaceHoverPayload?>(
             "hover",
             $"@{offset}",
@@ -911,18 +1074,45 @@ internal sealed partial class AddInSession
                 var answered = await analysis
                     .HoverAsync(module, source, offset, token, projectId: hoverProjectId)
                     .ConfigureAwait(false);
-                return answered is null
-                    ? null
-                    : new SurfaceHoverPayload(
+                var live = ResolveBreakHoverValue(
+                    module,
+                    hoverProjectId,
+                    source,
+                    offset,
+                    answered?.Signature,
+                    answered?.Details,
+                    token
+                );
+
+                if (answered is not null)
+                {
+                    return new SurfaceHoverPayload(
                         answered.Signature,
                         answered.Details,
                         answered.Documentation,
                         answered.Span.Start,
-                        answered.Span.End
+                        answered.Span.End,
+                        live?.Expression,
+                        live?.Value
+                    );
+                }
+
+                return live is null
+                    ? null
+                    : new SurfaceHoverPayload(
+                        string.Empty,
+                        [],
+                        null,
+                        live.Value.Start,
+                        live.Value.End,
+                        live.Value.Expression,
+                        live.Value.Value
                     );
             },
             (surface, payload) => surface.ShowHover(requestId, payload),
-            payload => payload is null ? "nothing" : payload.Signature,
+            payload => payload is null
+                ? "nothing"
+                : payload.LiveValue is not null ? $"{payload.LiveExpression} = {payload.LiveValue}" : payload.Signature,
             ownedOuter: hoverCts
         );
     }

@@ -63,6 +63,7 @@ const COLOR_ROWS: readonly ColorRowSpec[] = [
   { key: "background", labelKey: "ui.vbide.themes.color.background", group: "surface" },
   { key: "foreground", labelKey: "ui.vbide.themes.color.foreground", group: "surface" },
   { key: "lineNumber", labelKey: "ui.vbide.themes.color.lineNumber", group: "surface" },
+  { key: "codeLens", labelKey: "ui.vbide.themes.color.codeLens", group: "surface" },
   { key: "cursor", labelKey: "ui.vbide.themes.color.cursor", group: "surface" },
   { key: "selection", labelKey: "ui.vbide.themes.color.selection", group: "debug" },
   { key: "lineHighlight", labelKey: "ui.vbide.themes.color.lineHighlight", group: "debug" },
@@ -288,6 +289,48 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
   // --- Rendering helpers ---
 
+  /**
+   * Lifts very dark editor backgrounds slightly for the small swatch pills so each dark theme's
+   * hue (forest green, royal navy, ember brown, plum, teal, charcoal) stays distinguishable even
+   * against a bright light-theme dropdown, while preserving pure #000000 for High Contrast Dark.
+   */
+  const displayBgForPill = (hex: string): string => {
+    const clean = normalizeHexColor(hex, hex);
+    const r = parseInt(clean.slice(1, 3), 16) / 255;
+    const g = parseInt(clean.slice(3, 5), 16) / 255;
+    const b = parseInt(clean.slice(5, 7), 16) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (l <= 0.005 || l >= 0.35) {
+      return clean;
+    }
+    const d = max - min;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    const nextL = Math.min(0.5, 0.26 + l * 0.72);
+    const nextS = s > 0.06 ? Math.min(1, s * 1.28) : s;
+    const q = nextL < 0.5 ? nextL * (1 + nextS) : nextL + nextS - nextL * nextS;
+    const p = 2 * nextL - q;
+    const hue2rgb = (t: number): number => {
+      const tt = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+      if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+      if (tt < 1 / 2) return q;
+      if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+      return p;
+    };
+    const toHex = (v: number): string =>
+      Math.round(Math.max(0, Math.min(255, v * 255)))
+        .toString(16)
+        .padStart(2, "0");
+    return `#${toHex(hue2rgb(h + 1 / 3))}${toHex(hue2rgb(h))}${toHex(hue2rgb(h - 1 / 3))}`;
+  };
+
   const SWATCH_COLUMNS = [
     { label: "Bg", pick: (d: ResolvedThemeDraft): string => d.colors.background },
     { label: "Key", pick: (d: ResolvedThemeDraft): string => d.tokens.keyword.color },
@@ -356,7 +399,10 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       ],
     });
 
-    const addPaletteSection = (label: string, groupKind: "color" | "pair" | "contrast"): void => {
+    const addPaletteSection = (
+      label: string,
+      groupKind: "color" | "community" | "pair" | "contrast",
+    ): void => {
       const items: ThemePickerEntry[] = [];
       if (groupKind === "contrast") {
         items.push(makeItem(CONTRAST_SYSTEM, uiT("ui.vbide.settings.theme.highContrastSystem")));
@@ -368,6 +414,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     };
 
     addPaletteSection(uiT("ui.vbide.settings.theme.groupColor"), "color");
+    addPaletteSection(uiT("ui.vbide.settings.theme.groupCommunity"), "community");
     addPaletteSection(uiT("ui.vbide.settings.theme.groupPair"), "pair");
     addPaletteSection(uiT("ui.vbide.settings.theme.groupHighContrast"), "contrast");
 
@@ -380,10 +427,10 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     selectLabel.textContent = active?.label ?? draft.name;
     const colors = SWATCH_COLUMNS.map((col) => col.pick(draft));
     selectPills.replaceChildren(
-      ...colors.map((hex) => {
+      ...colors.map((hex, i) => {
         const pill = document.createElement("span");
         pill.dataset.sf = "xl-color-pill compact";
-        pill.style.background = hex;
+        pill.style.background = i === 0 ? displayBgForPill(hex) : hex;
         return pill;
       }),
     );
@@ -500,7 +547,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
         for (let i = 0; i < item.colors.length; i++) {
           const pill = document.createElement("span");
           pill.dataset.sf = "xl-color-pill";
-          pill.style.background = item.colors[i]!;
+          pill.style.background = i === 0 ? displayBgForPill(item.colors[i]!) : item.colors[i]!;
           pill.title = `${SWATCH_COLUMNS[i]!.label}: ${item.colors[i]!}`;
           row.appendChild(pill);
         }
@@ -693,8 +740,20 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     caret.className = "theme-preview-caret";
     caret.style.background = draft.colors.cursor;
 
+    const codeLensRow = document.createElement("div");
+    codeLensRow.className = "theme-preview-line";
+    const codeLensGutter = document.createElement("span");
+    codeLensGutter.className = "theme-preview-gutter";
+    const codeLensText = document.createElement("span");
+    codeLensText.className = "theme-preview-code";
+    codeLensText.style.color = draft.colors.codeLens;
+    codeLensText.style.fontSize = "0.88em";
+    codeLensText.textContent = "2 references";
+    codeLensRow.append(codeLensGutter, codeLensText);
+
     preview.replaceChildren(
       makeLine(1, [tok("comment", "' Summarize values on the active sheet")]),
+      codeLensRow,
       makeLine(2, [
         tok("keyword", "Public Sub "),
         tok("function", "Summarize"),

@@ -1,0 +1,603 @@
+/*
+ * Designer view chrome construction, splitter interaction, markup handler annotations,
+ * markup context menu, rename-control dialog, and block selection highlighting.
+ */
+
+import * as monaco from "monaco-editor/editor/editor.api.js";
+import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
+import { SHORT_KIND, TOOL_ICON, type DesignerViewDeps } from "../designerTypes.js";
+import type { DocumentId } from "../documents.js";
+import { installEdgeScroll, type EdgeScroll } from "../edgescroll.js";
+import { TOOLBOX } from "../formmarkuplang.js";
+import { installSplitterDrag } from "../livedrag.js";
+import type { ControlHeaderLocation } from "../markupblock.js";
+import { openModal } from "../modal.js";
+import { currentSettings } from "../settings.js";
+import { blockOf, type HeaderLineIndex } from "./documentOps.js";
+
+export interface DesignerChrome {
+  root: HTMLElement;
+  markupHost: HTMLElement;
+  markupHalf: HTMLElement;
+  splitter: HTMLElement;
+  canvasScroll: HTMLElement;
+  hideMarkupButton: HTMLElement;
+  hideCanvasButton: HTMLElement;
+  notice: HTMLElement;
+  errorStrip: HTMLElement;
+  toolbox: HTMLElement;
+  toolboxEdges: EdgeScroll;
+  snapToggle: HTMLButtonElement;
+  alignToggle: HTMLButtonElement;
+  boundsReadout: HTMLSpanElement;
+  zoomButton: HTMLButtonElement;
+}
+
+/** Builds the designer tab's DOM chrome: markup pane, splitter, toolbox strip, and canvas scroll. */
+export function buildDesignerChrome(opts: {
+  id: DocumentId;
+  deps: DesignerViewDeps;
+  onToggleCollapse: (which: "markup" | "canvas") => void;
+  onToolboxPress: (event: PointerEvent) => void;
+  onShowTabOrder: () => void;
+  onSetZoom: (what: number | "fit") => void;
+}): DesignerChrome {
+  const { id, deps, onToggleCollapse, onToolboxPress, onShowTabOrder, onSetZoom } = opts;
+
+  const root = document.createElement("div");
+  root.className = "designer-view";
+  root.dataset.sf = "xl-designer-view";
+  root.dataset.module = id.module;
+  root.dataset.project = id.project ?? "";
+
+  const markupHost = document.createElement("div");
+  markupHost.className = "designer-markup";
+  markupHost.dataset.sf = "@markup";
+
+  const splitter = document.createElement("div");
+  splitter.className = "designer-splitter";
+  splitter.setAttribute("role", "separator");
+  splitter.setAttribute("aria-label", "Resize markup and form; double-click to switch the split");
+  splitter.title = "Drag to resize; double-click to switch between stacked and side-by-side";
+  splitter.tabIndex = 0;
+
+  const grip = document.createElement("div");
+  grip.className = "designer-splitter-grip";
+  splitter.appendChild(grip);
+
+  const chevron =
+    '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 L5 3.5 L8 6.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+
+  const hideMarkupButton = document.createElement("button");
+  hideMarkupButton.type = "button";
+  hideMarkupButton.className = "designer-collapse designer-collapse-markup";
+  hideMarkupButton.innerHTML = chevron;
+  hideMarkupButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onToggleCollapse("markup");
+  });
+  hideMarkupButton.addEventListener("dblclick", (event) => event.stopPropagation());
+  hideMarkupButton.addEventListener("pointerdown", (event) => event.stopPropagation());
+
+  const hideCanvasButton = document.createElement("button");
+  hideCanvasButton.type = "button";
+  hideCanvasButton.className = "designer-collapse designer-collapse-canvas";
+  hideCanvasButton.innerHTML = chevron;
+  hideCanvasButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onToggleCollapse("canvas");
+  });
+  hideCanvasButton.addEventListener("dblclick", (event) => event.stopPropagation());
+  hideCanvasButton.addEventListener("pointerdown", (event) => event.stopPropagation());
+
+  splitter.append(hideMarkupButton, hideCanvasButton);
+
+  const canvasHalf = document.createElement("div");
+  canvasHalf.className = "designer-canvas-half";
+  canvasHalf.dataset.sf = "@canvas-half";
+
+  const toolboxRow = document.createElement("div");
+  toolboxRow.className = "designer-toolbox";
+  const toolbox = document.createElement("div");
+  toolbox.className = "designer-toolbox-strip";
+  toolbox.setAttribute("role", "toolbar");
+  toolbox.setAttribute("aria-label", "Controls to drag onto the form");
+  toolboxRow.appendChild(toolbox);
+  for (const tool of TOOLBOX) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "designer-tool";
+    button.dataset.kind = tool.kind;
+    button.title = `Drag a ${tool.kind} onto the form`;
+    const glyph = document.createElement("span");
+    glyph.className = "designer-tool-glyph";
+    glyph.innerHTML =
+      '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" ' +
+      'fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" ' +
+      `stroke-linejoin="round">${TOOL_ICON[tool.kind] ?? ""}</svg>`;
+    button.append(glyph, document.createTextNode(SHORT_KIND[tool.kind] ?? tool.kind));
+    toolbox.appendChild(button);
+  }
+
+  toolbox.addEventListener("pointerdown", onToolboxPress);
+
+  const switchFor = (mode: "grid" | "objects", glyph: string): HTMLButtonElement => {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "designer-snap";
+    control.dataset.mode = mode;
+    control.innerHTML =
+      '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" ' +
+      `fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">${glyph}</svg>`;
+    control.addEventListener("click", () => {
+      deps.changeSetting("designerSnap", currentSettings().designerSnap === mode ? "off" : mode);
+    });
+    toolboxRow.appendChild(control);
+    return control;
+  };
+
+  const snapToggle = switchFor(
+    "grid",
+    '<g fill="currentColor" stroke="none">' +
+      '<circle cx="4" cy="4" r="1"/><circle cx="8" cy="4" r="1"/><circle cx="12" cy="4" r="1"/>' +
+      '<circle cx="4" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12" cy="8" r="1"/>' +
+      '<circle cx="4" cy="12" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="12" r="1"/>' +
+      "</g>",
+  );
+  const alignToggle = switchFor(
+    "objects",
+    '<path d="M3 1.5v13"/><path d="M13 1.5v13"/><rect x="5.5" y="5" width="5" height="6" rx="1"/>',
+  );
+
+  const tabOrder = document.createElement("button");
+  tabOrder.type = "button";
+  tabOrder.className = "designer-taborder";
+  tabOrder.title = "The order the Tab key reaches the controls in";
+  tabOrder.setAttribute("aria-label", "Tab order");
+  tabOrder.innerHTML =
+    '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" ' +
+    'fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" ' +
+    'stroke-linejoin="round">' +
+    '<path d="M2.5 4h6"/><path d="M2.5 8h6"/><path d="M2.5 12h6"/>' +
+    '<path d="M11 3.5v9"/><path d="M8.75 10.25 11 12.5l2.25-2.25"/>' +
+    "</svg>";
+  tabOrder.addEventListener("click", onShowTabOrder);
+  toolboxRow.appendChild(tabOrder);
+
+  const boundsReadout = document.createElement("span");
+  boundsReadout.className = "designer-bounds";
+  boundsReadout.setAttribute("aria-live", "polite");
+  toolboxRow.appendChild(boundsReadout);
+
+  const zoomButton = document.createElement("button");
+  zoomButton.type = "button";
+  zoomButton.className = "designer-zoom";
+  zoomButton.title = "How large the form is drawn";
+  zoomButton.textContent = "100%";
+  zoomButton.addEventListener("click", (event) => {
+    const box = zoomButton.getBoundingClientRect();
+    showContextMenu(Math.round(box.left), Math.round(box.bottom + 2), [
+      ...[0.5, 0.75, 1, 1.5, 2].map((factor) => ({
+        label: `${Math.round(factor * 100)}%`,
+        run: () => {
+          onSetZoom(factor);
+        },
+      })),
+      {},
+      {
+        label: "Fit",
+        run: () => {
+          onSetZoom("fit");
+        },
+      },
+    ]);
+    event.preventDefault();
+  });
+  toolboxRow.appendChild(zoomButton);
+
+  canvasHalf.appendChild(toolboxRow);
+  const toolboxEdges = installEdgeScroll(toolbox, "toolbar-edge");
+
+  const canvasScroll = document.createElement("div");
+  canvasScroll.className = "designer-canvas-scroll";
+  canvasScroll.dataset.sf = "@canvas-scroll";
+  canvasScroll.tabIndex = -1;
+  canvasHalf.appendChild(canvasScroll);
+
+  const notice = document.createElement("div");
+  notice.className = "designer-notice";
+  notice.dataset.sf = "xl-designer-notice";
+  notice.hidden = true;
+  canvasHalf.appendChild(notice);
+
+  const errorStrip = document.createElement("div");
+  errorStrip.className = "designer-error";
+  errorStrip.dataset.sf = "@error";
+  errorStrip.setAttribute("role", "alert");
+  errorStrip.hidden = true;
+
+  const markupHalf = document.createElement("div");
+  markupHalf.className = "designer-markup-half";
+  markupHalf.dataset.sf = "@markup-half";
+  markupHalf.append(markupHost, errorStrip);
+
+  root.append(markupHalf, splitter, canvasHalf);
+
+  return {
+    root,
+    markupHost,
+    markupHalf,
+    splitter,
+    canvasScroll,
+    hideMarkupButton,
+    hideCanvasButton,
+    notice,
+    errorStrip,
+    toolbox,
+    toolboxEdges,
+    snapToggle,
+    alignToggle,
+    boundsReadout,
+    zoomButton,
+  };
+}
+
+/** Wires splitter dragging, double-click orientation flip, and keyboard resize. */
+export function installDesignerSplitter(opts: {
+  splitter: HTMLElement;
+  markupHalf: HTMLElement;
+  getOrientation: () => "stacked" | "beside";
+  setOrientation: (orientation: "stacked" | "beside") => void;
+  layout: () => void;
+}): () => void {
+  const { splitter, markupHalf, getOrientation, setOrientation, layout } = opts;
+  let startSize = 0;
+  let totalDelta = 0;
+  const endDrag = installSplitterDrag(splitter, {
+    positionOf: (event) => (getOrientation() === "beside" ? event.clientX : event.clientY),
+    onStart: () => {
+      const box = markupHalf.getBoundingClientRect();
+      startSize = getOrientation() === "beside" ? box.width : box.height;
+      totalDelta = 0;
+    },
+    apply: (delta) => {
+      totalDelta += delta;
+      if (getOrientation() === "beside") {
+        const width = Math.max(160, startSize + totalDelta);
+        markupHalf.style.flex = `0 0 ${width}px`;
+      } else {
+        const height = Math.max(80, startSize - totalDelta);
+        markupHalf.style.flex = `0 0 ${height}px`;
+      }
+    },
+    settle: layout,
+  });
+
+  splitter.addEventListener("dblclick", () => {
+    setOrientation(getOrientation() === "stacked" ? "beside" : "stacked");
+  });
+
+  splitter.addEventListener("keydown", (event) => {
+    const orientation = getOrientation();
+    if (event.key === "Enter") {
+      event.preventDefault();
+      setOrientation(orientation === "stacked" ? "beside" : "stacked");
+      return;
+    }
+
+    const grow = orientation === "beside" ? "ArrowRight" : "ArrowUp";
+    const shrink = orientation === "beside" ? "ArrowLeft" : "ArrowDown";
+    if (event.key !== grow && event.key !== shrink) {
+      return;
+    }
+    event.preventDefault();
+    const box = markupHalf.getBoundingClientRect();
+    const parentBox = markupHalf.parentElement?.getBoundingClientRect();
+    const min = orientation === "beside" ? 160 : 80;
+    const total = parentBox ? (orientation === "beside" ? parentBox.width : parentBox.height) : 0;
+    const max = total > 0 ? Math.max(min, total - min - 8) : Number.POSITIVE_INFINITY;
+    const raw =
+      (orientation === "beside" ? box.width : box.height) + (event.key === grow ? 24 : -24);
+    const size = Math.min(max, Math.max(min, raw));
+    markupHalf.style.flex = `0 0 ${size}px`;
+    layout();
+  });
+
+  return endDrag;
+}
+
+/**
+ * Manages markup-editor handler annotations, block selection highlights, click/menu
+ * jumps to code-behind handlers, and the Rename Control modal dialog.
+ */
+export class MarkupAnnotationsController {
+  private blockMarks: string[] = [];
+  private handlerMarks: string[] = [];
+  private handlerRead = 0;
+  private readonly handlerLines = new Map<number, { name: string; line: number }[]>();
+  private renameControlDialog: { dismiss: () => void } | null = null;
+
+  constructor(
+    private readonly editor: monaco.editor.IStandaloneCodeEditor,
+    private readonly model: monaco.editor.ITextModel,
+    private readonly index: HeaderLineIndex,
+    private readonly deps: DesignerViewDeps,
+  ) {}
+
+  refreshHandlers(): void {
+    void this.paintHandlers();
+  }
+
+  onMarkupClick(event: monaco.editor.IEditorMouseEvent): void {
+    const at = event.target.position;
+    if (!at || event.event.rightButton) {
+      return;
+    }
+
+    if (at.column < this.model.getLineMaxColumn(at.lineNumber)) {
+      return;
+    }
+
+    const found = this.handlerLines.get(at.lineNumber);
+    if (found && found.length > 0) {
+      this.deps.openHandler(found[0]!.line);
+    }
+  }
+
+  onMarkupMenu(event: monaco.editor.IEditorMouseEvent): void {
+    const line = event.target.position?.lineNumber;
+    if (line === undefined) {
+      return;
+    }
+
+    const clickCol = event.target.position?.column ?? 1;
+    let chosen: ControlHeaderLocation | null = null;
+    for (const loc of this.index.ensure().values()) {
+      if (loc.line !== line) {
+        continue;
+      }
+      if (!chosen || loc.openCol + 1 <= clickCol) {
+        chosen = loc;
+      }
+    }
+    if (!chosen) {
+      return;
+    }
+
+    event.event.preventDefault();
+    event.event.stopPropagation();
+
+    const name = chosen.name;
+    const lowerTag = chosen.tagName.toLowerCase();
+    const isForm = lowerTag === "form";
+    const isTab = lowerTag === "tab";
+    const handlers = this.handlerLines.get(line) ?? [];
+    const items: ContextMenuItem[] = handlers.map((handler) => ({
+      label: `Go to ${handler.name}`,
+      run: () => this.deps.openHandler(handler.line),
+    }));
+
+    if (!isTab) {
+      items.push({
+        label: "Add event",
+        run: () => this.deps.eventStub(isForm ? null : name),
+      });
+    }
+
+    if (!isForm && !isTab) {
+      items.push({
+        label: `Rename ${name}...`,
+        run: () => this.openRenameControlDialog(name),
+      });
+    }
+
+    if (items.length === 0) {
+      return;
+    }
+
+    showContextMenu(event.event.posx, event.event.posy, items);
+  }
+
+  private openRenameControlDialog(name: string): void {
+    this.renameControlDialog?.dismiss();
+    const modal = openModal({
+      backdropId: "designer-rename-backdrop",
+      cardId: "designer-rename-card",
+      label: `Rename ${name}`,
+      role: "dialog",
+      closed: () => {
+        if (this.renameControlDialog === modal) {
+          this.renameControlDialog = null;
+        }
+      },
+    });
+    this.renameControlDialog = modal;
+    const { card, dismiss } = modal;
+
+    const title = document.createElement("h2");
+    title.className = "modal-title";
+    title.textContent = `Rename ${name}`;
+
+    const field = document.createElement("label");
+    field.className = "designer-rename-field";
+    const fieldLabel = document.createElement("span");
+    fieldLabel.textContent = "New control name";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "modal-input";
+    input.value = name;
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    field.append(fieldLabel, input);
+
+    const buttons = document.createElement("div");
+    buttons.className = "modal-buttons";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "modal-button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => dismiss());
+
+    const submit = (): void => {
+      const wanted = input.value.trim();
+      dismiss();
+      if (this.model.isDisposed()) {
+        return;
+      }
+      if (wanted && wanted !== name) {
+        this.deps.setProperty(name, "Name", wanted);
+      }
+    };
+
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "modal-button primary";
+    ok.textContent = "Rename";
+    ok.addEventListener("click", submit);
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      }
+    });
+
+    buttons.append(ok, cancel);
+    card.append(title, field, buttons);
+    input.focus();
+    input.select();
+  }
+
+  async paintHandlers(): Promise<void> {
+    const ticket = ++this.handlerRead;
+    let procedures: Awaited<ReturnType<typeof this.deps.handlers>>;
+    try {
+      procedures = await this.deps.handlers();
+    } catch {
+      return;
+    }
+    if (ticket !== this.handlerRead) {
+      return;
+    }
+
+    if (this.model.isDisposed()) {
+      return;
+    }
+
+    if (procedures === null) {
+      return;
+    }
+
+    const byControl = new Map<string, { name: string; line: number }[]>();
+    for (const procedure of procedures) {
+      if (procedure.kind === "Enum" || procedure.kind === "Type") {
+        continue;
+      }
+      const at = procedure.name.lastIndexOf("_");
+      if (at <= 0) {
+        continue;
+      }
+
+      const control = procedure.name.slice(0, at).toLowerCase();
+      byControl.set(control, [
+        ...(byControl.get(control) ?? []),
+        { name: procedure.name, line: procedure.line },
+      ]);
+    }
+
+    this.handlerLines.clear();
+
+    const byLine = new Map<number, { name: string; line: number }[]>();
+    for (const loc of this.index.ensure().values()) {
+      const isForm = loc.tagName.toLowerCase() === "form";
+      const found = [
+        ...(byControl.get(loc.name.toLowerCase()) ?? []),
+        ...(isForm ? (byControl.get("userform") ?? []) : []),
+      ];
+      if (found.length === 0) {
+        continue;
+      }
+      let existing = byLine.get(loc.line);
+      if (!existing) {
+        existing = [];
+        byLine.set(loc.line, existing);
+      }
+      for (const h of found) {
+        if (!existing.some((e) => e.name === h.name)) {
+          existing.push(h);
+        }
+      }
+    }
+
+    const marks: monaco.editor.IModelDeltaDecoration[] = [];
+    for (const [lineNum, found] of byLine) {
+      if (lineNum < 1 || lineNum > this.model.getLineCount()) {
+        continue;
+      }
+      this.handlerLines.set(lineNum, found);
+      const column = this.model.getLineMaxColumn(lineNum);
+      marks.push({
+        range: new monaco.Range(lineNum, column, lineNum, column),
+        options: {
+          after: {
+            content:
+              `${found.length > 1 ? "Events" : "Event"}: ` +
+              found.map((one) => one.name).join(", "),
+            inlineClassName: "designer-handler-mark",
+            cursorStops: monaco.editor.InjectedTextCursorStops.None,
+          },
+          showIfCollapsed: true,
+        },
+      });
+    }
+
+    this.handlerMarks = this.editor.deltaDecorations(this.handlerMarks, marks);
+  }
+
+  /** Highlights the selected control's block in the markup editor and optionally moves the caret. */
+  revealInMarkup(name: string, moveCaret = true): void {
+    const block = blockOf(this.model, this.index, name);
+    if (!block) {
+      return;
+    }
+
+    this.blockMarks = this.editor.deltaDecorations(
+      this.blockMarks,
+      name === ""
+        ? []
+        : [
+            {
+              range: new monaco.Range(
+                block.from,
+                1,
+                block.to,
+                this.model.getLineMaxColumn(block.to),
+              ),
+              options: {
+                isWholeLine: true,
+                className: "designer-block-mark",
+                overviewRuler: {
+                  color: "rgba(100, 160, 255, 0.5)",
+                  position: monaco.editor.OverviewRulerLane.Left,
+                },
+              },
+            },
+          ],
+    );
+
+    if (!moveCaret) {
+      return;
+    }
+
+    this.editor.setPosition({
+      lineNumber: block.from,
+      column: this.model.getLineMaxColumn(block.from),
+    });
+    this.editor.revealLineInCenterIfOutsideViewport(block.from);
+  }
+
+  dispose(): void {
+    this.renameControlDialog?.dismiss();
+    this.renameControlDialog = null;
+  }
+}

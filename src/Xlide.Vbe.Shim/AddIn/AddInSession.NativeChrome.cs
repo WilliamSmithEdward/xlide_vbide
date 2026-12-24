@@ -370,9 +370,10 @@ internal sealed partial class AddInSession
         _pageShowsLight
             ?? _settings.Theme switch
             {
-                "light" or ProductSettings.LightColorTheme => true,
+                "light" => true,
                 "system" or ProductSettings.ContrastFollowsWindows => WindowsAppsUseLightTheme(),
-                // Dark, and every other color theme: they are dark (#265).
+                var theme when ProductSettings.LightColorThemes.Contains(theme, StringComparer.Ordinal) => true,
+                // Dark, and every other dark color theme (#265, #510).
                 _ => false
             };
 

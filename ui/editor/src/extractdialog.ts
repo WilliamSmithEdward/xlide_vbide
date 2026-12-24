@@ -139,7 +139,7 @@ export function openExtractDialog(
     } catch {
       answer = {
         signature: null,
-        refused: "The extraction could not be sent, so nothing changed.",
+        refused: uiT("ui.vbide.extract.sendFailed"),
       };
     }
 

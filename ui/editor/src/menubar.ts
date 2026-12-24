@@ -9,6 +9,8 @@
  */
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 
@@ -323,7 +325,7 @@ export class Menubar {
     if (level.items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "menu-empty";
-      empty.textContent = "(empty)";
+      empty.textContent = uiT("ui.vbide.common.emptyMenu");
       level.dropdown.appendChild(empty);
       this.position(level);
       return;

@@ -14,6 +14,7 @@
     min-width: 0;
     overflow: auto;
     padding: 4px 0;
+    font-size: var(--tool-pane-font-size, 12px);
   }
 
   @slot splitter {
@@ -99,7 +100,7 @@
     flex: 1;
     overflow: auto;
     font-family: $font.mono;
-    font-size: 12px;
+    font-size: var(--tool-pane-font-size, 12px);
   }
 
   .scm-diff-head {

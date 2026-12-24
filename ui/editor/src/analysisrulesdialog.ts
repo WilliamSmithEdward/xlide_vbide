@@ -154,7 +154,7 @@ export function openAnalysisRulesDialog(
       tick.type = "checkbox";
       tick.id = `analysis-rule-${rule.code}`;
       tick.checked = overrides.get(rule.code) !== "off";
-      tick.title = "Unticked: this rule reports nothing on this machine";
+      tick.title = uiT("ui.vbide.rules.untickedTooltip");
       tick.addEventListener("change", () => {
         if (tick.checked) {
           overrides.delete(rule.code);
@@ -170,7 +170,7 @@ export function openAnalysisRulesDialog(
       tick.type = "checkbox";
       tick.id = `analysis-rule-${rule.code}`;
       tick.checked = overrides.get(rule.code) === "warning";
-      tick.title = "Ticked: reported as a warning instead of an error, on this machine";
+      tick.title = uiT("ui.vbide.rules.tickedWarningTooltip");
       tick.addEventListener("change", () => {
         if (tick.checked) {
           overrides.set(rule.code, "warning");

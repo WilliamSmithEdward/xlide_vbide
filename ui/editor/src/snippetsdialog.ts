@@ -407,7 +407,7 @@ export function openSnippetsDialog(closed: () => void): void {
     const asked = openModal({
       backdropId: "snippet-delete-backdrop",
       cardId: "snippet-delete-card",
-      label: "Delete snippet",
+      label: uiT("ui.vbide.snippets.deleteTitle"),
       role: "alertdialog",
       closed: () => {
         if (!confirmed) {
@@ -423,22 +423,22 @@ export function openSnippetsDialog(closed: () => void): void {
 
     const question = document.createElement("div");
     question.className = "modal-title";
-    question.textContent = `Delete the snippet ${leaving.keyword}?`;
+    question.textContent = uiT("ui.vbide.snippets.deleteQuestion", { keyword: leaving.keyword });
     const detail = document.createElement("div");
     detail.className = "modal-detail";
-    detail.textContent = "Its code is removed from your snippets. This cannot be undone.";
+    detail.textContent = uiT("ui.vbide.snippets.deleteDetail");
     const answers = document.createElement("div");
     answers.className = "modal-buttons";
     const keep = document.createElement("button");
     keep.type = "button";
     keep.className = "modal-button";
-    keep.textContent = "Cancel";
+    keep.textContent = uiT("ui.vbide.common.cancel");
     keep.addEventListener("click", asked.dismiss);
     const go = document.createElement("button");
     go.type = "button";
     go.id = "snippet-delete-confirm";
     go.className = "modal-button danger";
-    go.textContent = "Delete";
+    go.textContent = uiT("ui.vbide.themes.delete");
     go.addEventListener("click", () => {
       confirmed = true;
       asked.dismiss();

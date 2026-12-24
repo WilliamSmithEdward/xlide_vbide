@@ -674,10 +674,12 @@
     font-style: italic;
   }
 
-  .hotkeys-reset-btn {
+  .hotkeys-reset-btn,
+  .hotkeys-pin-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex: 0 0 auto;
     width: 24px;
     height: 24px;
     padding: 0;
@@ -685,13 +687,116 @@
     border-radius: $radius.sm;
     background: transparent;
     color: inherit;
-    opacity: 0.72;
+    opacity: 0.6;
     cursor: pointer;
   }
 
-  .hotkeys-reset-btn:hover {
+  .hotkeys-reset-btn:hover,
+  .hotkeys-pin-btn:hover {
     opacity: 1;
     background: $color.toolbar-hover;
+  }
+
+  .hotkeys-reset-btn:focus-visible,
+  .hotkeys-pin-btn:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .hotkeys-pin-btn.pinned {
+    opacity: 1;
+    color: $color.accent;
+  }
+
+  /* Quick Reference cheat sheet tab (#508): compact 2-column card layout. */
+  .hotkeys-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  .hotkeys-quick-section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: rgba(128, 128, 128, 0.04);
+    overflow: hidden;
+  }
+
+  .hotkeys-quick-section.pinned {
+    grid-column: 1 / -1;
+    border-color: $color.accent;
+  }
+
+  .hotkeys-quick-section.pinned .hotkeys-quick-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+
+  .hotkeys-quick-head {
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    opacity: 0.78;
+    background: rgba(128, 128, 128, 0.08);
+    border-bottom: 1px solid $color.widget-border;
+    @include xl-truncate-rules();
+  }
+
+  .hotkeys-quick-rows {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 0;
+  }
+
+  .hotkeys-quick-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 8px 4px 10px;
+  }
+
+  .hotkeys-quick-item:hover {
+    background: rgba(128, 128, 128, 0.08);
+  }
+
+  .hotkeys-quick-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+    @include xl-truncate-rules();
+  }
+
+  .hotkeys-quick-right {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .hotkeys-quick-kbd {
+    padding: 2px 6px;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    font-family: $font.code;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 560px) {
+    .hotkeys-quick-grid,
+    .hotkeys-quick-section.pinned .hotkeys-quick-rows {
+      grid-template-columns: 1fr;
+    }
   }
 
   .hotkeys-empty {

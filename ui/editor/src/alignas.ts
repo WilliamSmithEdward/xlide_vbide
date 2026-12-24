@@ -435,3 +435,128 @@ export function alignAsBlockAtLine(
     text: alignedLines.slice(firstChanged, lastChanged + 1).join(eol),
   };
 }
+
+export interface OffsetTextEdit {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/**
+ * Applies `edits` (character offsets into `source`) and, if any touched or inserted line belongs
+ * to an alignable `As` declaration block, aligns that contiguous block and returns a minimal
+ * offset-based edit producing the combined result in one atomic undo step (#505).
+ *
+ * Returns `edits` unchanged when no touched declaration block needs alignment.
+ */
+export function alignAsInTextEdits(
+  source: string,
+  edits: readonly OffsetTextEdit[],
+  options: Pick<AlignAsOptions, "declarationColumn" | "columnStep"> = {},
+): readonly OffsetTextEdit[] {
+  if (edits.length === 0) {
+    return edits;
+  }
+
+  // Sort edits in ascending offset order without mutating caller input; reject overlapping edits.
+  const ordered = [...edits].sort((a, b) => a.start - b.start || a.end - b.end);
+  for (let i = 1; i < ordered.length; i++) {
+    if (ordered[i]!.start < ordered[i - 1]!.end) {
+      return edits;
+    }
+  }
+
+  let afterEdits = "";
+  let cursor = 0;
+  const touchedSpans: { start: number; end: number }[] = [];
+  for (const edit of ordered) {
+    const start = Math.max(0, Math.min(source.length, edit.start));
+    const end = Math.max(start, Math.min(source.length, edit.end));
+    afterEdits += source.slice(cursor, start);
+    const outStart = afterEdits.length;
+    afterEdits += edit.text;
+    touchedSpans.push({ start: outStart, end: afterEdits.length });
+    cursor = end;
+  }
+  afterEdits += source.slice(cursor);
+
+  // Fast exit when neither the inserted text nor the resulting text mentions `As`.
+  if (!/\bAs\b/i.test(afterEdits)) {
+    return edits;
+  }
+
+  // Map each touched offset span in `afterEdits` to 1-based line numbers.
+  const lineStarts: number[] = [0];
+  for (let i = 0; i < afterEdits.length; i++) {
+    if (afterEdits[i] === "\n") {
+      lineStarts.push(i + 1);
+    }
+  }
+  const lineAt = (offset: number): number => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid]! <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo + 1;
+  };
+
+  const touchedLines = new Set<number>();
+  for (const span of touchedSpans) {
+    const firstLine = lineAt(span.start);
+    const lastOffset = span.end > span.start ? span.end - 1 : span.start;
+    const lastLine = lineAt(lastOffset);
+    for (let ln = firstLine; ln <= lastLine; ln++) {
+      touchedLines.add(ln);
+    }
+  }
+
+  let aligned = afterEdits;
+  const eol = aligned.includes("\r\n") ? "\r\n" : "\n";
+  for (const lineNumber of touchedLines) {
+    const patch = alignAsBlockAtLine(aligned, lineNumber, options);
+    if (!patch) {
+      continue;
+    }
+    const lines = aligned.split(/\r?\n/);
+    lines.splice(
+      patch.startLine - 1,
+      patch.endLine - patch.startLine + 1,
+      ...patch.text.split(/\r?\n/),
+    );
+    aligned = lines.join(eol);
+  }
+
+  if (aligned === afterEdits) {
+    return edits;
+  }
+
+  // Collapse the combined edit + alignment into a single minimal diff span against `source`.
+  const maxPrefix = Math.min(source.length, aligned.length);
+  let prefix = 0;
+  while (prefix < maxPrefix && source.charCodeAt(prefix) === aligned.charCodeAt(prefix)) {
+    prefix++;
+  }
+  let suffix = 0;
+  const maxSuffix = Math.min(source.length - prefix, aligned.length - prefix);
+  while (
+    suffix < maxSuffix &&
+    source.charCodeAt(source.length - 1 - suffix) ===
+      aligned.charCodeAt(aligned.length - 1 - suffix)
+  ) {
+    suffix++;
+  }
+
+  return [
+    {
+      start: prefix,
+      end: source.length - suffix,
+      text: aligned.slice(prefix, aligned.length - suffix),
+    },
+  ];
+}

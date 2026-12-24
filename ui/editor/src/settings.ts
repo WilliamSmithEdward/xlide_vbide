@@ -20,6 +20,9 @@ export { CUSTOM_THEME_PREFIX, isCustomThemeSetting };
 
 export type ThemeSetting = string;
 
+/** How PERSONAL.XLSB is shown in the Project Explorer and UI surface (#514). */
+export type PersonalWorkbookMode = "noChange" | "pinToBottom" | "hidden";
+
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
   return (
@@ -93,6 +96,11 @@ export interface EditorSettings {
    * divide the code text by the same factor, so the code keeps the size its own zoom gives it.
    */
   uiFontSize: number;
+  /**
+   * Separate text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems,
+   * Tests, Changes, Source Control, Tags, Bookmarks) (#506). 0 means follow uiFontSize.
+   */
+  toolPaneFontSize: number;
   /** Ask GitHub for the newest release when the editor opens, once per Office session. */
   updateCheckOnStart: boolean;
   /** The minimap at the right of every code editor (#283). One switch for every group. */
@@ -119,6 +127,8 @@ export interface EditorSettings {
   editorHideTabProblemBadges: boolean;
   /** Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree (#470). */
   explorerPinPersonalToBottom: boolean;
+  /** How PERSONAL.XLSB is shown in the Explorer and UI surface (#514). */
+  explorerPersonalWorkbookMode: PersonalWorkbookMode;
   /** Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). */
   immediateFreeEditMode: boolean;
   /** When Smart Enter closes a For loop, inserts plain Next instead of Next <var> (#472). */
@@ -244,6 +254,11 @@ export const DEFAULT_UI_FONT_SIZE = 12;
 export const MIN_UI_FONT_SIZE = 9;
 export const MAX_UI_FONT_SIZE = 20;
 
+/** The tool pane text size range (0 means follow uiFontSize, #506). */
+export const DEFAULT_TOOL_PANE_FONT_SIZE = 0;
+export const MIN_TOOL_PANE_FONT_SIZE = 9;
+export const MAX_TOOL_PANE_FONT_SIZE = 24;
+
 /** The code text's size at 100%: what the editor was fixed at before there was a setting. */
 const EDITOR_FONT_PIXELS_AT_100 = 13;
 
@@ -293,6 +308,23 @@ export function interfaceScale(settings: EditorSettings): number {
   return settings.uiFontSize / DEFAULT_UI_FONT_SIZE;
 }
 
+/**
+ * The target screen pixel size for bottom tool panes (#506): the explicit setting when set, or
+ * uiFontSize when 0 so existing ui.fontSize users see no surprise change.
+ */
+export function effectiveToolPaneFontSize(settings: EditorSettings): number {
+  return settings.toolPaneFontSize > 0 ? settings.toolPaneFontSize : settings.uiFontSize;
+}
+
+/**
+ * CSS pixels for bottom tool panes, divided by the host page zoom so tool panes render at their
+ * chosen size independently of uiFontSize (#506).
+ */
+export function toolPaneFontPixels(settings: EditorSettings): number {
+  const pixels = effectiveToolPaneFontSize(settings) / interfaceScale(settings);
+  return Math.round(pixels * 1000) / 1000;
+}
+
 /** What ships: the companion editor's own defaults. */
 export const DEFAULT_SETTINGS: EditorSettings = {
   blockLayout: "comfy",
@@ -314,6 +346,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   installedMonospaceFonts: [],
   editorZoom: DEFAULT_EDITOR_ZOOM,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
+  toolPaneFontSize: DEFAULT_TOOL_PANE_FONT_SIZE,
   updateCheckOnStart: true,
   minimap: true,
   ignoredProjects: [],
@@ -328,6 +361,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   explorerHideProblemBadges: false,
   editorHideTabProblemBadges: false,
   explorerPinPersonalToBottom: true,
+  explorerPersonalWorkbookMode: "pinToBottom",
   immediateFreeEditMode: false,
   smartEnterOmitNextVariable: false,
   smartEnterAutoOnErrorGoto0: false,
@@ -415,6 +449,13 @@ export function applySettings(next: IncomingSettings): void {
         Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE,
       ),
     ),
+    toolPaneFontSize: (() => {
+      const raw = Math.round(next.toolPaneFontSize ?? DEFAULT_TOOL_PANE_FONT_SIZE);
+      if (!Number.isFinite(raw) || raw <= 0) {
+        return DEFAULT_TOOL_PANE_FONT_SIZE;
+      }
+      return Math.min(MAX_TOOL_PANE_FONT_SIZE, Math.max(MIN_TOOL_PANE_FONT_SIZE, raw));
+    })(),
     updateCheckOnStart: next.updateCheckOnStart !== false,
     minimap: next.minimap !== false,
     ignoredProjects: Array.isArray(next.ignoredProjects)
@@ -458,10 +499,30 @@ export function applySettings(next: IncomingSettings): void {
       next.editorHideTabProblemBadges !== undefined
         ? next.editorHideTabProblemBadges === true
         : current.editorHideTabProblemBadges,
-    explorerPinPersonalToBottom:
-      next.explorerPinPersonalToBottom !== undefined
-        ? next.explorerPinPersonalToBottom !== false
-        : current.explorerPinPersonalToBottom,
+    ...(() => {
+      const normalizeMode = (raw: unknown): PersonalWorkbookMode | null => {
+        if (typeof raw !== "string") {
+          return null;
+        }
+        const lower = raw.trim().toLowerCase();
+        if (lower === "nochange") return "noChange";
+        if (lower === "pintobottom") return "pinToBottom";
+        if (lower === "hidden") return "hidden";
+        return null;
+      };
+      const explicitMode = normalizeMode(next.explorerPersonalWorkbookMode);
+      const mode: PersonalWorkbookMode =
+        explicitMode ??
+        (next.explorerPinPersonalToBottom !== undefined
+          ? next.explorerPinPersonalToBottom !== false
+            ? "pinToBottom"
+            : "noChange"
+          : current.explorerPersonalWorkbookMode);
+      return {
+        explorerPersonalWorkbookMode: mode,
+        explorerPinPersonalToBottom: mode === "pinToBottom",
+      };
+    })(),
     immediateFreeEditMode:
       next.immediateFreeEditMode !== undefined
         ? next.immediateFreeEditMode === true

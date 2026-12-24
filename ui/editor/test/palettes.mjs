@@ -69,7 +69,7 @@ try {
     PALETTES.length,
     "no two themes share a name",
   );
-  for (const group of ["color", "pair", "contrast"]) {
+  for (const group of ["color", "community", "pair", "contrast"]) {
     const labels = PALETTES.filter((p) => p.group === group).map((p) => p.label);
     const sorted = [...labels].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
     assert.deepEqual(labels, sorted, `themes in '${group}' category must be sorted A-Z by label`);
@@ -280,6 +280,21 @@ try {
     [...listed[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]),
     PALETTES.map((palette) => palette.id),
     "the host keeps exactly the themes the page has, in the page's order",
+  );
+
+  const listedLight = /LightColorThemes =\s*\[([^\]]*)\]/.exec(host);
+  assert.ok(listedLight, "ProductSettings.cs lists the light color themes");
+  const lightIds = listedLight[1]
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) =>
+      part === "LightColorTheme" ? "high-contrast-light" : part.replace(/^"|"$/g, ""),
+    );
+  assert.deepEqual(
+    lightIds,
+    PALETTES.filter((palette) => palette.light === true).map((palette) => palette.id),
+    "the host light theme list matches every light palette in order",
   );
 
   // THE INSTRUMENT CAN FAIL. A theme whose quiet text is its ground is refused by the same

@@ -43,7 +43,10 @@ internal sealed partial class AddInSession
         Panel,
 
         /// <summary>A Locals class-member read. Its value belongs in Locals, not the log.</summary>
-        Locals
+        Locals,
+
+        /// <summary>A Break-Mode hover data-tip read. Silent, break-mode-only, never logged.</summary>
+        Hover
     }
 
     /// <summary>
@@ -230,7 +233,7 @@ internal sealed partial class AddInSession
          */
         bool StoppedByUs() => ScratchBreakStanding() || (_immediateLeftItStopped && _inBreak);
 
-        if (StoppedByUs())
+        if (caller != ImmediateCaller.Hover && StoppedByUs())
         {
             Log.Info("immediate: the editor is stopped by something this product ran, clearing it");
 
@@ -242,7 +245,7 @@ internal sealed partial class AddInSession
 
                 Log.Warn($"immediate: {stuck}");
 
-                if (caller != ImmediateCaller.Locals)
+                if (caller is not (ImmediateCaller.Locals or ImmediateCaller.Hover))
                     surface.RunOnHostThread(() => surface.ShowImmediateResult(stuck, true));
 
                 return new ImmediateAnswer(false, stuck, true);
@@ -450,7 +453,7 @@ internal sealed partial class AddInSession
             _immediateLeftItStopped = false;
         }
 
-        if (ticket.Answered && caller != ImmediateCaller.Locals)
+        if (ticket.Answered && caller is not (ImmediateCaller.Locals or ImmediateCaller.Hover))
         {
             var said = outcome;
             surface.RunOnHostThread(() => surface.ShowImmediateResult(said, failed));

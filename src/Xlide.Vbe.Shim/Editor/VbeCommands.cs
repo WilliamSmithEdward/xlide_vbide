@@ -482,6 +482,7 @@ internal static class VbeCommands
         "clearAllBreakpoints" => Command.ClearAllBreakpoints,
         "references" => Command.References,
         "projectProperties" => Command.ProjectProperties,
+        "nativeVbeOptions" => Command.Options,
         _ => 0
     };
 

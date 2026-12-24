@@ -389,7 +389,7 @@ export function registerHostActions(
   const registerRemainingActions = (): void => {
     addAction({
       id: "xlide.suppressFinding",
-      label: "Suppress Finding Here (inline comment)",
+      label: uiT("ui.vbide.action.suppressFindingHere"),
       // Its own group, not "1_xlide": Monaco draws its dividers BETWEEN groups, so a distinct id
       // is what puts a line above and below the suppression pair (the owner, 2026-08-27).
       contextMenuGroupId: "1_xlide_suppress",
@@ -414,7 +414,7 @@ export function registerHostActions(
 
     addAction({
       id: "xlide.turnOffRule",
-      label: "Turn Off This Rule on This Machine",
+      label: uiT("ui.vbide.action.turnOffRuleMachine"),
       contextMenuGroupId: "1_xlide_suppress",
       contextMenuOrder: 2,
       precondition: "xlideRuleOffableAtCursor",
@@ -432,7 +432,7 @@ export function registerHostActions(
     // because "Cursor Undo" is not what a VBA developer is looking for.
     addAction({
       id: "xlide.lastPosition",
-      label: "Last Position",
+      label: uiT("ui.vbide.hotkeys.cmd.lastPosition"),
       contextMenuGroupId: "1_xlide",
       contextMenuOrder: 2,
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.F2],
@@ -470,7 +470,7 @@ export function registerHostActions(
     // api and for the toolbar, and Ctrl+Z now REACHES it.
     addAction({
       id: "xlide.undoRename",
-      label: "Undo Rename",
+      label: uiT("ui.vbide.action.undoRename"),
       run: async () => {
         await bridge.undoRename();
       },
@@ -481,7 +481,7 @@ export function registerHostActions(
     // that means one thing on the key and another on the button is worse than either.
     addAction({
       id: "xlide.undo",
-      label: "Undo",
+      label: uiT("ui.vbide.edit.undo"),
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ],
       run: (target) => {
         bridge.undoOnSurface(target as monaco.editor.IStandaloneCodeEditor);
@@ -499,7 +499,7 @@ export function registerHostActions(
     // looks, and the VBE has no lightbulb at all.
     addAction({
       id: "xlide.extractMethod",
-      label: "Extract Method...",
+      label: uiT("ui.vbide.action.extractMethod"),
       contextMenuGroupId: "1_modification",
       contextMenuOrder: 1.5,
       precondition: "editorLangId == vba && editorHasSelection",
@@ -555,7 +555,7 @@ export function registerHostActions(
 
     addAction({
       id: "xlide.implementInterface",
-      label: "Implement Interface",
+      label: uiT("ui.vbide.action.implementInterface"),
       contextMenuGroupId: "1_modification",
       contextMenuOrder: 1.6,
       precondition: "editorLangId == vba",
@@ -575,7 +575,7 @@ export function registerHostActions(
     // Introduce Parameter, beside the rest. The caret on the local is the ask.
     addAction({
       id: "xlide.introduceParameter",
-      label: "Introduce Parameter",
+      label: uiT("ui.vbide.action.introduceParameter"),
       contextMenuGroupId: "1_modification",
       contextMenuOrder: 1.57,
       precondition: "editorLangId == vba",
@@ -584,7 +584,7 @@ export function registerHostActions(
         const at = target.getPosition();
         const word = model && at ? model.getWordAtPosition(at) : null;
         if (!model || !at || !word) {
-          bridge.shell?.notify("Put the caret on a local variable's name to make it a parameter.");
+          bridge.shell?.notify(uiT("ui.vbide.refactor.caretParameter"));
           return;
         }
 
@@ -597,7 +597,7 @@ export function registerHostActions(
 
     addAction({
       id: "xlide.moveToModule",
-      label: "Move to Module...",
+      label: uiT("ui.vbide.action.moveToModule"),
       contextMenuGroupId: "1_modification",
       contextMenuOrder: 1.58,
       precondition: "editorLangId == vba",
@@ -614,7 +614,7 @@ export function registerHostActions(
 
     addAction({
       id: "xlide.inlineVariable",
-      label: "Inline Variable",
+      label: uiT("ui.vbide.action.inlineVariable"),
       contextMenuGroupId: "1_modification",
       contextMenuOrder: 1.56,
       precondition: "editorLangId == vba",
@@ -623,7 +623,7 @@ export function registerHostActions(
         const at = target.getPosition();
         const word = model && at ? model.getWordAtPosition(at) : null;
         if (!model || !at || !word) {
-          bridge.shell?.notify("Put the caret on a local variable's name to inline it.");
+          bridge.shell?.notify(uiT("ui.vbide.refactor.caretInline"));
           return;
         }
 
@@ -636,7 +636,7 @@ export function registerHostActions(
 
     addAction({
       id: "xlide.extractVariable",
-      label: "Extract Variable...",
+      label: uiT("ui.vbide.action.extractVariable"),
       contextMenuGroupId: "1_modification",
       contextMenuOrder: 1.55,
       precondition: "editorLangId == vba && editorHasSelection",
@@ -657,7 +657,7 @@ export function registerHostActions(
 
     addAction({
       id: "xlide.encapsulateField",
-      label: "Encapsulate Field",
+      label: uiT("ui.vbide.action.encapsulateField"),
       contextMenuGroupId: "1_modification",
       contextMenuOrder: 1.7,
       precondition: "editorLangId == vba",
@@ -667,16 +667,14 @@ export function registerHostActions(
         if (named) {
           beginEncapsulateField(bridge, named);
         } else {
-          bridge.shell?.notify(
-            "Put the caret on a Public variable's declaration to encapsulate it.",
-          );
+          bridge.shell?.notify(uiT("ui.vbide.refactor.caretEncapsulate"));
         }
       },
     });
 
     addAction({
       id: "xlide.findAllReferences",
-      label: "Find All References",
+      label: uiT("ui.vbide.hotkeys.cmd.findAllReferences"),
       contextMenuGroupId: "navigation",
       contextMenuOrder: 1.35,
       keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
@@ -690,63 +688,63 @@ export function registerHostActions(
 
     addAction({
       id: "xlide.powerQuery.openExplorer",
-      label: "Power Query: Open Explorer & Editor",
+      label: uiT("ui.vbide.pq.cmd.openWorkbench"),
       precondition: "xlideHostIsExcel",
       run: () => pqActions.openPowerQueryExplorer(),
     });
 
     addAction({
       id: "xlide.powerQuery.newQuery",
-      label: "Power Query: New Query...",
+      label: uiT("ui.vbide.pq.cmd.newQuery"),
       precondition: "xlideHostIsExcel",
       run: () => pqActions.newPowerQuery(),
     });
 
     addAction({
       id: "xlide.powerQuery.refreshAll",
-      label: "Power Query: Refresh All Queries",
+      label: uiT("ui.vbide.pq.cmd.refreshAll"),
       precondition: "xlideHostIsExcel",
       run: () => pqActions.refreshAllPowerQueries(),
     });
 
     addAction({
       id: "xlide.powerQuery.reload",
-      label: "Power Query: Reload from Excel",
+      label: uiT("ui.vbide.pq.cmd.reloadFromExcel"),
       precondition: "xlideHostIsExcel",
       run: () => pqActions.reloadPowerQueryList(),
     });
 
     addAction({
       id: "xlide.powerQuery.apply",
-      label: "Power Query: Apply Current Query",
+      label: uiT("ui.vbide.pq.cmd.applyCurrent"),
       precondition: "xlideIsPowerQuery",
       run: () => pqActions.applyCurrentPowerQuery(),
     });
 
     addAction({
       id: "xlide.powerQuery.discard",
-      label: "Power Query: Discard Unapplied Changes",
+      label: uiT("ui.vbide.pq.cmd.discardCurrent"),
       precondition: "xlideIsPowerQuery",
       run: () => pqActions.discardCurrentPowerQuery(),
     });
 
     addAction({
       id: "xlide.powerQuery.refreshCurrent",
-      label: "Power Query: Refresh Current Query",
+      label: uiT("ui.vbide.pq.cmd.refreshCurrent"),
       precondition: "xlideIsPowerQuery",
       run: () => pqActions.refreshCurrentPowerQuery(),
     });
 
     addAction({
       id: "xlide.powerQuery.togglePreview",
-      label: "Power Query: Toggle Live Preview",
+      label: uiT("ui.vbide.pq.cmd.toggleLivePreview"),
       precondition: "xlideIsPowerQuery",
       run: () => pqActions.togglePowerQueryPreview(),
     });
 
     addAction({
       id: "xlide.powerQuery.format",
-      label: "Power Query: Format M Formula",
+      label: uiT("ui.vbide.pq.cmd.formatMFormula"),
       precondition: "xlideIsPowerQuery",
       run: (target) => pqActions.formatCurrentPowerQuery(target),
     });

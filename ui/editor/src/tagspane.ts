@@ -272,9 +272,9 @@ export class TagsPane {
         const item = this.drawnRows[index];
         if (item) {
           menu.push(
-            { label: "Go To", run: () => this.goTo(index) },
+            { label: uiT("ui.vbide.common.goTo"), run: () => this.goTo(index) },
             {
-              label: "Copy Tag Text",
+              label: uiT("ui.vbide.tags.copyTagText"),
               run: () => {
                 const badge = formatTagBadge(item);
                 const full = item.text.length > 0 ? `'${badge} ${item.text}` : `'${badge}`;
@@ -282,7 +282,7 @@ export class TagsPane {
               },
             },
             {
-              label: "Copy Location",
+              label: uiT("ui.vbide.common.copyLocation"),
               run: () => {
                 void navigator.clipboard?.writeText(`${item.module}:${item.line}`).catch(() => {});
               },
@@ -296,8 +296,8 @@ export class TagsPane {
           menu.push({});
         }
         menu.push(
-          { label: "Expand All", run: () => this.expandAll() },
-          { label: "Collapse All", run: () => this.collapseAll() },
+          { label: uiT("ui.vbide.common.expandAll"), run: () => this.expandAll() },
+          { label: uiT("ui.vbide.common.collapseAll"), run: () => this.collapseAll() },
         );
       }
 

@@ -17,6 +17,8 @@
  * down. The dialog does not compute a new order, it asks for one move.
  */
 
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
 import { openModal } from "./modal.js";
 
 export interface TabOrderControl {
@@ -85,7 +87,7 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
 
   const heading = document.createElement("h2");
   heading.className = "modal-title";
-  heading.textContent = "Tab Order";
+  heading.textContent = uiT("ui.vbide.taborder.title");
 
   /*
    * "IN TAB ORDER", not "in the order Tab reaches them", which is what this said until the owner
@@ -118,17 +120,17 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
   const up = document.createElement("button");
   up.type = "button";
   up.className = "modal-button";
-  up.textContent = "Move Up";
+  up.textContent = uiT("ui.vbide.taborder.moveUp");
 
   const down = document.createElement("button");
   down.type = "button";
   down.className = "modal-button";
-  down.textContent = "Move Down";
+  down.textContent = uiT("ui.vbide.taborder.moveDown");
 
   const close = document.createElement("button");
   close.type = "button";
   close.className = "modal-button primary";
-  close.textContent = "Close";
+  close.textContent = uiT("ui.vbide.settings.closeAria");
 
   /*
    * DRAGGING A ROW WHERE IT GOES, which is the gesture a list like this asks for: the whole

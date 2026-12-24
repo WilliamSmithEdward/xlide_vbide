@@ -292,9 +292,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
         metaParts.push("PQ");
       }
       if (entry.isActive) {
-        metaParts.push("Active");
+        metaParts.push(uiT("ui.vbide.quickopen.active"));
       } else if (entry.isOpen) {
-        metaParts.push("Open");
+        metaParts.push(uiT("ui.vbide.quickopen.open"));
       }
       if (entry.loadTarget) {
         metaParts.push(entry.loadTarget);

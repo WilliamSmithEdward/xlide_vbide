@@ -47,4 +47,47 @@ public class AnsiTextTests
 
         Assert.Equal(bytes, fallback.GetBytes(fallback.GetString(bytes)));
     }
+
+    [Fact]
+    public void DecodeUtf8OrAnsiReadsUtf8WithAndWithoutBom()
+    {
+        var japanese = AnsiText.For(932);
+        var source = "Attribute VB_Name = \"Module1\"\r\n' 日本語コメント\r\n";
+
+        var utf8NoBom = new System.Text.UTF8Encoding(false).GetBytes(source);
+        var decodedNoBom = AnsiText.DecodeUtf8OrAnsi(utf8NoBom, japanese, out var wasUnicodeNoBom);
+        Assert.True(wasUnicodeNoBom);
+        Assert.Equal(source, decodedNoBom);
+
+        var utf8WithBom = new System.Text.UTF8Encoding(true)
+            .GetPreamble()
+            .Concat(utf8NoBom)
+            .ToArray();
+        var decodedWithBom = AnsiText.DecodeUtf8OrAnsi(utf8WithBom, japanese, out var wasUnicodeWithBom);
+        Assert.True(wasUnicodeWithBom);
+        Assert.Equal(source, decodedWithBom);
+    }
+
+    [Fact]
+    public void DecodeUtf8OrAnsiFallsBackToAnsiForNativeVbeExports()
+    {
+        var japanese = AnsiText.For(932);
+        var source = "Attribute VB_Name = \"UserForm1\"\r\n' テスト\r\n";
+        var shiftJisBytes = japanese.GetBytes(source);
+
+        var decoded = AnsiText.DecodeUtf8OrAnsi(shiftJisBytes, japanese, out var wasUnicode);
+        Assert.False(wasUnicode);
+        Assert.Equal(source, decoded);
+    }
+
+    [Fact]
+    public void DecodeUtf8OrAnsiTreatsPureAsciiAsNonUnicode()
+    {
+        var western = AnsiText.For(1252);
+        var asciiBytes = System.Text.Encoding.ASCII.GetBytes("Option Explicit\r\n");
+
+        var decoded = AnsiText.DecodeUtf8OrAnsi(asciiBytes, western, out var wasUnicode);
+        Assert.False(wasUnicode);
+        Assert.Equal("Option Explicit\r\n", decoded);
+    }
 }

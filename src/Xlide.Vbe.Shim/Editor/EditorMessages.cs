@@ -330,6 +330,8 @@ public sealed record SetSettingsMessage(
     [property: JsonPropertyName("editorZoom")] int EditorZoom = 100,
     /// <summary>The size of the text outside the code, in pixels.</summary>
     [property: JsonPropertyName("uiFontSize")] int UiFontSize = 12,
+    /// <summary>Separate font size for bottom tool panes in pixels, or 0 to follow uiFontSize (#506).</summary>
+    [property: JsonPropertyName("toolPaneFontSize")] int ToolPaneFontSize = 0,
     /// <summary>Whether the code editors show the minimap.</summary>
     [property: JsonPropertyName("minimap")] bool Minimap = true,
     /// <summary>Projects ignored by linting, Problems, and Tests (#344).</summary>
@@ -358,6 +360,8 @@ public sealed record SetSettingsMessage(
     [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
     /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
     [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true,
+    /// <summary>How PERSONAL.XLSB is shown: "noChange", "pinToBottom", or "hidden" (#514).</summary>
+    [property: JsonPropertyName("explorerPersonalWorkbookMode")] string ExplorerPersonalWorkbookMode = "pinToBottom",
     /// <summary>Hides diagnostic problem count badges on editor tabs (#470).</summary>
     [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false,
     /// <summary>Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).</summary>
@@ -868,7 +872,9 @@ public sealed record SurfaceHoverPayload(
     [property: JsonPropertyName("details")] string[] Details,
     [property: JsonPropertyName("documentation")] string? Documentation,
     [property: JsonPropertyName("start")] int Start,
-    [property: JsonPropertyName("end")] int End
+    [property: JsonPropertyName("end")] int End,
+    [property: JsonPropertyName("liveExpression")] string? LiveExpression = null,
+    [property: JsonPropertyName("liveValue")] string? LiveValue = null
 );
 
 /// <summary>The answer to one hover request; a null hover means nothing under the cursor.</summary>

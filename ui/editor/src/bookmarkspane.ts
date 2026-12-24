@@ -131,7 +131,7 @@ export class BookmarksPane {
         { label: uiT("ui.vbide.margin.removeBookmark"), run: () => this.removeAt(i) },
         {},
         {
-          label: "Copy Location",
+          label: uiT("ui.vbide.common.copyLocation"),
           enabled: entry !== undefined,
           run: () => {
             if (entry) {
@@ -140,7 +140,7 @@ export class BookmarksPane {
           },
         },
         {
-          label: "Copy Line Text",
+          label: uiT("ui.vbide.bookmarks.copyLineText"),
           enabled: entry !== undefined && entry.text.trim().length > 0,
           run: () => {
             if (entry) {
@@ -152,8 +152,8 @@ export class BookmarksPane {
         // The bar's button and this are one command: narrowed to a file, both clear that file.
         {
           label: this.scope.showsEverything()
-            ? "Clear All Bookmarks"
-            : "Clear This File's Bookmarks",
+            ? uiT("ui.vbide.bookmarks.clearAll")
+            : uiT("ui.vbide.bookmarks.clearFile"),
           run: () => this.clearShown(),
         },
       ]);
