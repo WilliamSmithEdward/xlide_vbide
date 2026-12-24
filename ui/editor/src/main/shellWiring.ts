@@ -1,0 +1,653 @@
+import * as monaco from "monaco-editor/editor/editor.api.js";
+import type { Blame } from "../blame.js";
+import type { Bookmarks } from "../bookmarks.js";
+import { BookmarksPane } from "../bookmarkspane.js";
+import type { EditorBridge } from "../bridge.js";
+import { ChangesPane } from "../changespane.js";
+import { installDevSurface } from "../devsurface.js";
+import { POWER_QUERY_FACE, namesTheSameProject, type DocumentStore } from "../documents.js";
+import { uiT } from "../i18n.js";
+import { languageDialogSnapshot } from "../languagedialog.js";
+import type { Lenses } from "../lenses.js";
+import { referencesAt, showReferencesAt } from "../mainRefactorings.js";
+import { getModelMParse } from "../powerquery/mLanguage.js";
+import { ScmPane } from "../scmpane.js";
+import type { SearchWidget } from "../searchwidget.js";
+import { currentSettings, type EditorSettings } from "../settings.js";
+import type { Shell } from "../shell.js";
+import { openSponsorDialog } from "../sponsordialog.js";
+import { TagsPane } from "../tagspane.js";
+import { TestsPane } from "../testspane.js";
+import { openUpdateDialog, pressUpdateButton } from "../updatedialog.js";
+import type { VimModeController } from "../vimmode.js";
+import type { Workspace } from "../workspace.js";
+import { toExplorerOutline, type PowerQueryRuntime } from "./powerQueryRuntime.js";
+import type { VbaCodeActionsRegistration } from "./vbaCodeActions.js";
+import type { VbaLanguageProvidersResult } from "./vbaLanguageProviders.js";
+import type { ViewsAndChangesController } from "./viewsAndChanges.js";
+
+export interface DragHandlers {
+  dragProjectFromTree(project: string, start: PointerEvent, became: () => void): void;
+  dragFromTree(
+    payload: {
+      module: string;
+      project?: string;
+      kind?: number;
+      line?: number;
+      member?: string;
+      face?: string;
+    },
+    start: PointerEvent,
+    became: () => void,
+  ): void;
+}
+
+export function installTreeDragHandlers(deps: {
+  bridge: EditorBridge;
+  workspace: Workspace;
+  getShell: () => Shell | undefined;
+  pqRuntime: PowerQueryRuntime;
+}): DragHandlers {
+  const { bridge, workspace, getShell, pqRuntime } = deps;
+
+  const buildProjectCopyTarget = (
+    moduleName: string,
+    sourceProject: string | undefined,
+    kind: number | undefined,
+    line: number | undefined,
+  ) => {
+    const canCopyToProject = line === undefined && (kind === 1 || kind === 2 || kind === 3);
+    if (!canCopyToProject) {
+      return undefined;
+    }
+    const targetProj = sourceProject ?? null;
+    let hoveredCopyTarget: string | null = null;
+    return {
+      hover: (x: number, y: number): string | null => {
+        hoveredCopyTarget = getShell()?.highlightProjectDropTarget(x, y, targetProj) ?? null;
+        return hoveredCopyTarget ? `Copy ${moduleName} -> ${hoveredCopyTarget}` : null;
+      },
+      drop: (): boolean => {
+        if (!hoveredCopyTarget) {
+          return false;
+        }
+        const dest = hoveredCopyTarget;
+        hoveredCopyTarget = null;
+        bridge.copyComponentToProject(moduleName, sourceProject, dest);
+        return true;
+      },
+      clear: (): void => {
+        hoveredCopyTarget = null;
+        getShell()?.clearProjectDropTarget();
+      },
+    };
+  };
+
+  let resumedProjectMapGhost: HTMLElement | null = null;
+  const clearResumedProjectMapGhost = (): void => {
+    resumedProjectMapGhost?.remove();
+    resumedProjectMapGhost = null;
+  };
+
+  bridge.onResumeDocumentDrag = (payload) => {
+    if (payload.isProjectMap) {
+      if (payload.phase === "start") {
+        clearResumedProjectMapGhost();
+        resumedProjectMapGhost = document.createElement("div");
+        resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
+        resumedProjectMapGhost.dataset.sf = "xl-drag-ghost";
+        resumedProjectMapGhost.textContent = `${payload.project ?? ""} (Reference map)`;
+        resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
+        document.body.appendChild(resumedProjectMapGhost);
+      } else if (payload.phase === "move") {
+        if (resumedProjectMapGhost) {
+          resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
+        }
+      } else {
+        clearResumedProjectMapGhost();
+      }
+      return;
+    }
+
+    clearResumedProjectMapGhost();
+    if (payload.phase === "start") {
+      const customTarget = buildProjectCopyTarget(
+        payload.module,
+        payload.project,
+        payload.kind,
+        payload.line,
+      );
+      workspace.resumeDocumentDrag(
+        { module: payload.module, project: payload.project ?? null },
+        payload.member ? `${payload.module} - ${payload.member}` : payload.module,
+        payload.clientX,
+        payload.clientY,
+        {
+          ...(customTarget ? { customTarget } : {}),
+          open:
+            payload.line === undefined
+              ? () => bridge.activateModule(payload.module, payload.project)
+              : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+        },
+      );
+    } else if (payload.phase === "move") {
+      workspace.updateResumedDrag(payload.clientX, payload.clientY);
+    } else if (payload.phase === "drop") {
+      workspace.completeResumedDrag(payload.clientX, payload.clientY);
+    } else {
+      workspace.cancelResumedDrag();
+    }
+  };
+
+  return {
+    dragProjectFromTree: (project, start, became) => {
+      if (start.button !== 0) {
+        return;
+      }
+      let moved = false;
+      let ghost: HTMLElement | null = null;
+      const cleanup = (): void => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
+        window.removeEventListener("blur", cleanup);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
+        ghost?.remove();
+        ghost = null;
+      };
+      const triggerExport = (): void => {
+        if (!moved) {
+          moved = true;
+          became();
+        }
+        cleanup();
+        bridge.dragProjectReferenceMap(project);
+      };
+      const onMove = (ev: PointerEvent): void => {
+        if (ev.pointerId !== start.pointerId) return;
+        if ((ev.buttons & 1) === 0) {
+          cleanup();
+          return;
+        }
+        if (
+          !moved &&
+          Math.abs(ev.clientX - start.clientX) < 5 &&
+          Math.abs(ev.clientY - start.clientY) < 5
+        ) {
+          return;
+        }
+        if (
+          ev.clientX <= 0 ||
+          ev.clientY <= 0 ||
+          ev.clientX >= window.innerWidth ||
+          ev.clientY >= window.innerHeight
+        ) {
+          triggerExport();
+          return;
+        }
+        if (!moved) {
+          moved = true;
+          became();
+          ghost = document.createElement("div");
+          ghost.className = "drag-ghost drag-ghost-copy";
+          ghost.dataset.sf = "xl-drag-ghost";
+          ghost.textContent = `${project} (Reference map)`;
+          document.body.appendChild(ghost);
+        }
+        if (ghost) {
+          ghost.style.transform = `translate3d(${ev.clientX + 12}px, ${ev.clientY + 12}px, 0)`;
+        }
+      };
+      const onLeave = (ev: PointerEvent): void => {
+        if (ev.pointerId !== start.pointerId || (ev.buttons & 1) === 0) return;
+        triggerExport();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
+      window.addEventListener("blur", cleanup);
+      document.documentElement.addEventListener("pointerleave", onLeave);
+    },
+    dragFromTree: (payload, start, became) => {
+      const isPq = payload.face === POWER_QUERY_FACE;
+      const targetProj =
+        isPq && payload.project
+          ? pqRuntime.store.canonicalProject(payload.project)
+          : (payload.project ?? null);
+      const customTarget = isPq
+        ? undefined
+        : buildProjectCopyTarget(payload.module, payload.project, payload.kind, payload.line);
+      workspace.beginDocumentDrag(
+        {
+          module: payload.module,
+          project: targetProj,
+          ...(isPq ? { face: POWER_QUERY_FACE } : {}),
+        },
+        payload.member
+          ? `${payload.module} - ${payload.member}`
+          : isPq
+            ? `${payload.module} [PQ]`
+            : payload.module,
+        start,
+        {
+          became,
+          ...(customTarget ? { customTarget } : {}),
+          ...(!isPq
+            ? {
+                leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
+                  bridge.dragExportComponent(
+                    payload.module,
+                    payload.project,
+                    shiftKey,
+                    payload.line,
+                    payload.member,
+                  ),
+              }
+            : {}),
+          open: isPq
+            ? () => {
+                if (targetProj) {
+                  pqRuntime.openCodeTab(targetProj, payload.module, payload.line);
+                }
+              }
+            : payload.line === undefined
+              ? () => bridge.activateModule(payload.module, payload.project)
+              : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+        },
+      );
+    },
+  };
+}
+
+export interface OutlineController {
+  refreshNow(force?: boolean): void;
+  scheduleRefresh(): void;
+  setActive(module: string | null, project: string | null, face: string | null): void;
+  handleDocumentTextChanged(module: string, project: string | null | undefined): void;
+}
+
+export function createOutlineController(deps: {
+  bridge: EditorBridge;
+  documents: DocumentStore;
+  getWorkspace: () => Workspace | undefined;
+  getShell: () => Shell | undefined;
+  pqRuntime: PowerQueryRuntime;
+}): OutlineController {
+  const { bridge, documents, getWorkspace, getShell, pqRuntime } = deps;
+
+  let outlineSeq = 0;
+  let outlineRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let outlineModule: string | null = null;
+  let outlineProject: string | null = null;
+  let outlineFace: string | null = null;
+
+  const refreshNow = (force = false): void => {
+    const shell = getShell();
+    clearTimeout(outlineRefreshTimer);
+    const mod = outlineModule;
+    const proj = outlineProject;
+    const face = outlineFace;
+    if (!mod) {
+      shell?.setOutline(null, null, [], undefined, null);
+      return;
+    }
+    if (!force && !shell?.isOutlineVisible()) {
+      return;
+    }
+    if (face === POWER_QUERY_FACE) {
+      const model = documents.get(mod, proj, POWER_QUERY_FACE);
+      if (model) {
+        const analysis = getModelMParse(model);
+        const pos = getWorkspace()?.activeEditor().getPosition();
+        shell?.setOutline(
+          mod,
+          proj,
+          toExplorerOutline(analysis.outline),
+          pos?.lineNumber,
+          POWER_QUERY_FACE,
+        );
+      } else if (proj) {
+        const analysis = pqRuntime.store.getAnalysis(proj, mod);
+        shell?.setOutline(
+          mod,
+          proj,
+          toExplorerOutline(analysis.outline),
+          undefined,
+          POWER_QUERY_FACE,
+        );
+      } else {
+        shell?.setOutline(mod, proj, [], undefined, POWER_QUERY_FACE);
+      }
+      return;
+    }
+    const seq = ++outlineSeq;
+    void bridge.requestOutlineSymbols(mod, proj ?? undefined).then((symbols) => {
+      if (
+        seq !== outlineSeq ||
+        mod !== outlineModule ||
+        proj !== outlineProject ||
+        face !== outlineFace ||
+        !symbols
+      ) {
+        return;
+      }
+      const pos = getWorkspace()?.activeEditor().getPosition();
+      getShell()?.setOutline(mod, proj, symbols, pos?.lineNumber, null);
+    });
+  };
+
+  const scheduleRefresh = (): void => {
+    if (!getShell()?.isOutlineVisible()) {
+      return;
+    }
+    clearTimeout(outlineRefreshTimer);
+    outlineRefreshTimer = setTimeout(() => refreshNow(false), 250);
+  };
+
+  return {
+    refreshNow,
+    scheduleRefresh,
+    setActive: (module, project, face) => {
+      outlineModule = module;
+      outlineProject = project;
+      outlineFace = face;
+      refreshNow(false);
+    },
+    handleDocumentTextChanged: (module, project) => {
+      if (
+        outlineModule &&
+        outlineFace !== POWER_QUERY_FACE &&
+        module.toLowerCase() === outlineModule.toLowerCase() &&
+        ((!project && !outlineProject) || namesTheSameProject(project ?? "", outlineProject ?? ""))
+      ) {
+        scheduleRefresh();
+      }
+    },
+  };
+}
+
+export interface PanesBundle {
+  testsPane: TestsPane;
+  bookmarksPane: BookmarksPane;
+  tagsPane: TagsPane;
+  changesPane: ChangesPane;
+  scmPane: ScmPane;
+}
+
+export function wireToolPanes(deps: {
+  bridge: EditorBridge;
+  workspace: Workspace;
+  shell: Shell;
+  bookmarks: Bookmarks;
+  blame: Blame;
+  lenses: Lenses;
+  views: ViewsAndChangesController;
+  pqRuntime: PowerQueryRuntime;
+  outline: OutlineController;
+}): PanesBundle {
+  const { bridge, workspace, shell, bookmarks, blame, lenses, views, pqRuntime, outline } = deps;
+
+  // The Tests pane: a projection of the host's setTests message, its gestures posted back
+  // through the same channel the xlide api's tests route drives - one brain, two doors.
+  const testsPane = new TestsPane(document.querySelector("#tests") as HTMLElement, {
+    act: (action, test, file, tags, outcomes) =>
+      bridge.testsAction(action, test, file, tags, outcomes),
+    // The file goes with the module: two open files can each hold an InvoiceTests, and a
+    // navigation that named only the module would open whichever answered first.
+    navigate: (module, line, file) => bridge.navigate(module, line, 1, true, file),
+  });
+  bridge.testsChanged = (tests) => {
+    testsPane.update(tests);
+    // Which procedures are tests is the runner's list, so a Run lens follows it.
+    lenses.testsMoved();
+  };
+
+  // The Bookmarks pane: every module's marks, drawn from the store whenever one moves.
+  const bookmarksPane = new BookmarksPane(
+    document.querySelector("#bookmarks") as HTMLElement,
+    bookmarks,
+    {
+      navigate: (module, line, project) =>
+        bridge.navigate(module, line, 1, false, project ?? undefined),
+      projectName: (key) =>
+        shell.currentProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
+      files: () =>
+        shell
+          .currentProjects()
+          .map((one) => one.name)
+          .filter((name) => name.length > 0),
+      badge: (count) => shell.setTabBadge("bookmarks", uiT("ui.vbide.pane.bookmarks"), count),
+      focusEditor: () => workspace.activeEditor().focus(),
+    },
+  );
+
+  // The Tags pane: structured comment tags across open non-ignored projects (#352).
+  const tagsPane = new TagsPane(document.querySelector("#tags") as HTMLElement, {
+    navigate: (module, line, column, project) =>
+      bridge.navigate(module, line, column, false, project ?? undefined),
+    request: (refresh) => bridge.requestTags(refresh),
+    files: () =>
+      shell
+        .currentProjects()
+        .filter((one) => !one.ignored)
+        .map((one) => one.name)
+        .filter((name) => name.length > 0),
+    badge: (count) => shell.setTabBadge("tags", uiT("ui.vbide.pane.tags"), count),
+    focusEditor: () => workspace.activeEditor().focus(),
+  });
+  bridge.tagsChanged = (tags) => tagsPane.update(tags);
+
+  const changesPane = new ChangesPane(
+    document.querySelector("#changes") as HTMLElement,
+    (args) => bridge.requestChanges(args),
+    // The tree's own list of open files, and the one being looked at as the one to start on.
+    // A file that closes leaves this list, which is what makes its changes drop out of the pane.
+    () => ({
+      names: shell.currentProjects().map((one) => one.name),
+      current: workspace.activeDocument()?.project ?? null,
+    }),
+    views.highlightChanges,
+  );
+
+  // The host's tap on the shoulder when it records a change. It does NOT make the pane re-read -
+  // the pane's counts are whole-text comparisons and are never taken on the write path - it only
+  // lets the pane say that what it is showing has been overtaken.
+  bridge.changesStamped = (stamp) => changesPane.stamped(stamp);
+
+  // The Source Control pane: the same pull shape as the Changes pane, over git. Its Blame
+  // button presses the editor layer's own toggle for the module on screen, so the button and
+  // the context menu item and the api's act are one action.
+  const scmPane = new ScmPane(
+    document.querySelector("#scm") as HTMLElement,
+    (args, body) => bridge.requestScm(args, body),
+    () => ({
+      names: shell.currentProjects().map((one) => one.name),
+      current: workspace.activeDocument()?.project ?? null,
+    }),
+    {
+      toggle: () => {
+        const model = workspace.activeEditor().getModel();
+        return model ? blame.toggle(model) : false;
+      },
+      on: () => {
+        const model = workspace.activeEditor().getModel();
+        return model ? blame.blameOn(model).on : false;
+      },
+    },
+  );
+  blame.onChanged = () => scmPane.blameChanged();
+  blame.onError = (message) => scmPane.blameFailed(message);
+
+  // The host's tap when the folder or the repository moved: a save exported, a commit landed,
+  // a branch changed, a file was edited from outside. The pane and the blame layer follow a
+  // moment later; neither is re-read on the write path.
+  bridge.scmStamped = (stamp) => {
+    scmPane.stamped(stamp);
+    blame.stamped();
+  };
+
+  // Both panes' Current Module scope follows the same tab, and the shell is where every road
+  // to a changed active module already meets - the host's own setActive and the workspace's
+  // tab activation both land there. The Blame button follows the tab too, since it says whether
+  // blame is on for the module NOW on screen.
+  shell.activeModuleChanged = (module, project, face) => {
+    outline.setActive(module, project, face ?? null);
+    const vbaMod = face === POWER_QUERY_FACE ? null : module;
+    const vbaProj = face === POWER_QUERY_FACE ? null : project;
+    testsPane.setActiveModule(vbaMod, vbaProj);
+    tagsPane.setActiveModule(vbaMod, vbaProj);
+    scmPane.blameChanged();
+  };
+
+  let lastPqProjectsKey: string | null = null;
+  // Single-assignment callbacks: a third subscriber chains rather than replaces.
+  shell.projectsChanged = () => {
+    changesPane.filesChanged();
+    scmPane.filesChanged();
+    tagsPane.filesChanged();
+    const open = shell.currentProjects();
+    const pqProjectsKey = open
+      .map((p) => p.name.toLowerCase())
+      .sort()
+      .join("\0");
+    if (
+      lastPqProjectsKey === null ||
+      ((pqRuntime.store.isSupported() || !pqRuntime.store.getSnapshot().host) &&
+        pqProjectsKey !== lastPqProjectsKey)
+    ) {
+      lastPqProjectsKey = pqProjectsKey;
+      void pqRuntime.refreshList();
+    }
+    // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
+    const moduleExists = (projectKey: string, module: string): boolean => {
+      const project = open.find((one) => namesTheSameProject(one.name, projectKey));
+      return (
+        project !== undefined &&
+        (project.locked === true ||
+          project.components.some((one) => one.name.toLowerCase() === module.toLowerCase()))
+      );
+    };
+    bookmarks.prune(moduleExists);
+    blame.prune(moduleExists);
+    bridge.pruneMarkers(moduleExists);
+    bookmarksPane.render();
+  };
+
+  // Asked once at boot, so a pane restored open by the saved layout holds its state - the
+  // support chip included - without waiting for a run, a press, or the first analysis pass
+  // to land (the owner: "doesn't show until test is run"). A boot before any project is open
+  // answers nothing, and auto-rediscovery corrects the picture at the first pass.
+  bridge.testsAction("refresh");
+  bridge.requestTags(false);
+
+  return { testsPane, bookmarksPane, tagsPane, changesPane, scmPane };
+}
+
+export function wireDevSurface(deps: {
+  workspace: Workspace;
+  shell: Shell;
+  bridge: EditorBridge;
+  codeActions: VbaCodeActionsRegistration;
+  views: ViewsAndChangesController;
+  searchWidget: SearchWidget;
+  bookmarks: Bookmarks;
+  panes: PanesBundle;
+  pqRuntime: PowerQueryRuntime;
+  blame: Blame;
+  lenses: Lenses;
+  vimMode: VimModeController;
+  providers: VbaLanguageProvidersResult;
+  openLanguagePicker: () => void;
+}): void {
+  const {
+    workspace,
+    shell,
+    bridge,
+    codeActions,
+    views,
+    searchWidget,
+    bookmarks,
+    panes,
+    pqRuntime,
+    blame,
+    lenses,
+    vimMode,
+    providers,
+    openLanguagePicker,
+  } = deps;
+
+  // And the surface itself, as data and as actions: the xlide api's `ui` and `act` routes. See
+  // devsurface.ts for why this is a module rather than a script written fresh per question.
+  installDevSurface({
+    workspace,
+    explorer: shell.explorerTree(),
+    bridge,
+    problemFixes: codeActions.problemQuickFixes,
+    designer: {
+      viewFor: views.designerViewByModule,
+      saveDirty: views.saveDirtyDesigners,
+    },
+    search: searchWidget,
+    bookmarks,
+    bookmarksPane: panes.bookmarksPane,
+    tagsPane: panes.tagsPane,
+    powerQuery: pqRuntime.devSurfaceAdapter(),
+    blame,
+    lenses,
+    vim: vimMode,
+    providers: {
+      hover: providers.hoverProvider,
+      completion: providers.completionProvider,
+      signature: providers.signatureProvider,
+      codeAction: codeActions.codeActionProvider,
+      definition: providers.definitionProvider,
+      rename: providers.renameProvider,
+    },
+    referencesAt: async ({ line, column }) => {
+      const editor = workspace.activeEditor();
+      const model = editor.getModel();
+      return model ? referencesAt(bridge, model, new monaco.Position(line, column)) : null;
+    },
+    openReferences: async ({ line, column }) => {
+      const editor = workspace.activeEditor();
+      const model = editor.getModel();
+      return model ? showReferencesAt(bridge, model, new monaco.Position(line, column)) : false;
+    },
+    panes: shell.paneVisibility(),
+    openSettings: () => bridge.openSettings?.(),
+    openLanguageDialog: () => openLanguagePicker(),
+    languageDialogState: () => languageDialogSnapshot(),
+    statusNotice: () => shell.currentNotice(),
+    statusPosition: () => shell.currentPosition(),
+    statusModule: () => shell.currentModule(),
+    statusProcedure: () => shell.currentProcedure(),
+    pressToolbar: (id) => shell.pressToolbarCommand(id),
+    toolbarCommands: () => shell.toolbarCommandsShown(),
+    openToolbarGroup: (name) => shell.openToolbarGroup(name),
+    properties: () => shell.propertiesShown(),
+    editProperty: (name, value) => shell.editPropertyByName(name, value),
+    openSponsors: () =>
+      openSponsorDialog({ openExternal: (url) => bridge.openExternal(url) }, () =>
+        workspace.activeEditor().focus(),
+      ),
+    updateDialog: (button) => {
+      if (button !== undefined) {
+        return pressUpdateButton(button);
+      }
+
+      openUpdateDialog({ check: true }, () => workspace.activeEditor().focus());
+      return { did: true, detail: "update dialog opened, asking the host to check" };
+    },
+    // The same call every control in the settings dialog makes: one field, posted to the host
+    // from the page. Not the host's settings route, which never passes through the page.
+    changeSetting: (key, value) => {
+      const settings = currentSettings();
+      if (!Object.hasOwn(settings, key)) {
+        return false;
+      }
+
+      bridge.changeSetting(key as keyof EditorSettings, value as never);
+      return true;
+    },
+  });
+}

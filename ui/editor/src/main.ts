@@ -63,129 +63,41 @@ import "monaco-editor/features/wordHighlighter/register.js";
 import "monaco-editor/features/wordOperations/register.js";
 import "monaco-editor/features/wordPartOperations/register.js";
 
-// Not a contribution but the registry the right-click menu is built from, and the expression the
-// menu asks before drawing an entry. Reached directly because one entry the editor registers
-// unconditionally has to be moved rather than merely not registered - see foldPeekIntoTheMenu.
-
 import "virtual:starfall.css";
 import "./monaco-bridge.css";
-import {
-  EditorBridge,
-  MARKER_OWNER,
-  demoTransport,
-  webView2Transport,
-  type HostCodeAction,
-  type HostHoverPayload,
-  type HostRefactorCandidate,
-} from "./bridge.js";
-import {
-  completionRangeAt,
-  foldPeekIntoTheMenu,
-  installMarginMenu,
-  linePrefixIsInComment,
-  registerHostActions,
-  shouldSkipAutoTrigger,
-  toSuggestion,
-  withdrawBlockCommentActions,
-} from "./mainEditorActions.js";
-import {
-  SEMANTIC_TOKEN_MODIFIERS,
-  SEMANTIC_TOKEN_TYPES,
-  SUPPRESSION_DIRECTIVE_CODE,
-  beginEncapsulateField,
-  beginExtractMethod,
-  beginExtractVariable,
-  beginImplementInterface,
-  beginInlineVariable,
-  beginIntroduceParameter,
-  beginMoveToModule,
-  emptyRangeAt,
-  extractRange,
-  fieldOn,
-  getTurnOffableCodes,
-  implementsOn,
-  modifierBits,
-  offeredTargets,
-  procedureOn,
-  referencesAt,
-  refreshRuleKeys,
-  renameSummary,
-  setTurnOffableCodes,
-  showReferencesAt,
-  toEditorLocations,
-} from "./mainRefactorings.js";
-import { showContextMenu } from "./contextmenu.js";
-import { installDevSurface, reportSemanticMisfits } from "./devsurface.js";
-import { tokensFitTheText } from "./semanticfit.js";
-import { openReferencesDialog } from "./referencesdialog.js";
-import { isQuickOpenOpen, openQuickOpenDialog } from "./quickopen.js";
-import { pqQueryGlyphClass } from "./membericons.js";
+import { Blame } from "./blame.js";
+import { Bookmarks } from "./bookmarks.js";
+import { EditorBridge, demoTransport, webView2Transport } from "./bridge.js";
+import { CodeBar } from "./codebar.js";
 import {
   DocumentStore,
   POWER_QUERY_FACE,
   docKeyOf,
-  historyShortOf,
-  historyUriOf,
   isDesignFace,
   isHistoryFace,
   isPowerQueryFace,
   namesTheSameProject,
-  type DocumentId,
 } from "./documents.js";
-import { openModal } from "./modal.js";
-import type { ExplorerProcedure } from "./explorer.js";
-import {
-  POWER_QUERY_LANGUAGE_ID,
-  applyPowerQueryMarkers,
-  getModelMParse,
-  registerPowerQueryLanguage,
-  setPowerQueryLanguageCallbacks,
-} from "./powerquery/mLanguage.js";
-import {
-  adaptUpstreamPqDiagnostics,
-  type UpstreamPqDiagnostic,
-  type UpstreamPqGraphCycle,
-} from "./powerquery/pqDiagnosticsProvider.js";
-import { formatMDocument } from "./powerquery/mFormat.js";
-import { computeLineStarts, positionToOffset } from "./powerquery/mLexer.js";
-import {
-  computeRelatedQueryRewrites,
-  computeWorkbookLineage,
-  findQueryReferences,
-  rewriteQueryReferences,
-} from "./powerquery/mLineage.js";
-import {
-  collectLocalBindingReferences,
-  resolveIdentifierAtOffset,
-  type MOutlineItem,
-} from "./powerquery/mParser.js";
-import { unquoteMIdentifier } from "./powerquery/mCatalog.js";
-import { PqCodeBar } from "./powerquery/pqbar.js";
-import {
-  confirmDeletePowerQuery,
-  createPowerQueryModal,
-  type PowerQueryLoadPayload,
-} from "./powerquery/pqmodal.js";
-import {
-  pqAnalyzeFromUpstream,
-  pqCatalog,
-  pqFormat,
-  pqLineage,
-  pqOutline,
-  pqReferences,
-  pqRewriteReferences,
-} from "./powerquery/pqApi.js";
-import type { PreviewRequestOptions } from "./powerquery/pqpreview.js";
-import {
-  PowerQueryStore,
-  loadTargetBadge,
-  type PowerQueryListReply,
-  type PowerQueryMutationReply,
-  type PowerQueryPreviewReply,
-} from "./powerquery/pqStore.js";
-import { DesignerView } from "./designerview.js";
-import { SearchWidget } from "./searchwidget.js";
+import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { registerFormatting } from "./format.js";
+import { loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
+import { Lenses } from "./lenses.js";
+import {
+  installMarginMenu,
+  registerHostActions,
+  withdrawBlockCommentActions,
+} from "./mainEditorActions.js";
+import {
+  SUPPRESSION_DIRECTIVE_CODE,
+  getTurnOffableCodes,
+  showReferencesAt,
+} from "./mainRefactorings.js";
+import { bootObjectBrowserPage } from "./objectbrowser.js";
+import { installOverflowTips } from "./overflowtips.js";
+import { registerPowerQueryLanguage } from "./powerquery/mLanguage.js";
+import { PqCodeBar } from "./powerquery/pqbar.js";
+import { SearchWidget } from "./searchwidget.js";
 import {
   currentSettings,
   editorFontFamilyCss,
@@ -194,60 +106,33 @@ import {
   toolPaneFontPixels,
   type EditorSettings,
 } from "./settings.js";
-import { Lenses } from "./lenses.js";
-import { openPanesMenu, openSettingsDialog } from "./settingsdialog.js";
-import { loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
-import "./i18nCatalog.js";
-import { languageDialogSnapshot, openLanguageDialog } from "./languagedialog.js";
-import { translateStaticShellDom } from "./staticDomI18n.js";
-import { openAnalysisRulesDialog } from "./analysisrulesdialog.js";
-import { registerSnippetCompletion } from "./snippetcompletion.js";
-import { openSnippetsDialog } from "./snippetsdialog.js";
-
-/**
- * The rule codes the analyzer permits turning off machine-wide, once the catalog has answered;
- * null is "not known yet", never "none". Shared between the lightbulb, the editor context menu's
- * precondition, and the problems pane's menu, so all three offer the same truth.
- */
-import { ChangesPane } from "./changespane.js";
-import { ScmPane } from "./scmpane.js";
-import { Blame } from "./blame.js";
-import { openSyncDialog } from "./syncdialog.js";
-import { openAgentDialog } from "./agentdialog.js";
-import { openHelpDialog } from "./helpdialog.js";
-import { openReferenceMapDialog } from "./referencemapdialog.js";
-import { alignAsInTextEdits } from "./alignas.js";
-import { openThemeDialog } from "./themedialog.js";
-import {
-  canRunCustomHotkeyInImmediate,
-  effectiveHotkeyFor,
-  findCustomHotkeyCommand,
-  findDisplacedDefaultHotkey,
-  hotkeyFromKeyboardEvent,
-  isHotkeysRecording,
-  openHotkeysDialog,
-  toggleQuickReferenceHotkeys,
-} from "./hotkeys.js";
-import { COMMANDS } from "./toolbar.js";
-import { openSponsorDialog } from "./sponsordialog.js";
-import { installUpdateHandlers, openUpdateDialog, pressUpdateButton } from "./updatedialog.js";
-import { Bookmarks } from "./bookmarks.js";
-import { BookmarksPane } from "./bookmarkspane.js";
-import { TagsPane } from "./tagspane.js";
-import { bootObjectBrowserPage } from "./objectbrowser.js";
 import { Shell } from "./shell.js";
-import { registerTestDirectiveCompletion } from "./testdirectives.js";
-import { TestsPane } from "./testspane.js";
+import { translateStaticShellDom } from "./staticDomI18n.js";
 import { defineThemes, preferredTheme, watchPreferredTheme } from "./theme.js";
 import { installTypingAutomation, type TypingAutomationHandle } from "./typing.js";
-import { VimModeController } from "./vimmode.js";
-import { installOverflowTips } from "./overflowtips.js";
-import { addZoomActions, installEditorZoom } from "./editorzoom.js";
-import { Workspace } from "./workspace.js";
+import { installUpdateHandlers } from "./updatedialog.js";
 import { VBA_LANGUAGE_ID, registerVba } from "./vba.js";
-import { isImmediateModel } from "./immediateentry.js";
-import { CodeBar } from "./codebar.js";
-import { hasOpenModal } from "./modal.js";
+import { VimModeController } from "./vimmode.js";
+import { Workspace } from "./workspace.js";
+import {
+  installContextMenuBackstop,
+  installGlobalHotkeys,
+  installMonacoKeybindingRules,
+} from "./main/inputAndHotkeys.js";
+import { createModalsAndDialogs, installErrorForwarding } from "./main/modalsAndDialogs.js";
+import { createPowerQueryMenus } from "./main/powerQueryMenus.js";
+import { createPowerQueryRuntime } from "./main/powerQueryRuntime.js";
+import {
+  createOutlineController,
+  installTreeDragHandlers,
+  wireDevSurface,
+  wireToolPanes,
+  type OutlineController,
+  type PanesBundle,
+} from "./main/shellWiring.js";
+import { registerVbaCodeActions } from "./main/vbaCodeActions.js";
+import { registerVbaLanguageProviders } from "./main/vbaLanguageProviders.js";
+import { createViewsAndChanges } from "./main/viewsAndChanges.js";
 
 // Stamped by the build; reported to the host so the log names the running bundle.
 declare const __XLIDE_BUILD__: string;
@@ -267,22 +152,6 @@ globalThis.MonacoEnvironment = {
 // decides whether the surface is worth putting over a pane at all.
 const scriptMs = performance.now();
 
-/**
- * The semantic-token legend, which is the extension's own. An index into these lists is what
- * crosses to the editor, so the order is a contract with the theme rather than a preference:
- * theme.ts colours a token by matching its type and modifiers against its rule scopes.
- */
-// `function` is appended rather than sorted in: an index into this list is the wire format,
-// so appending is what keeps every already-painted token meaning what it meant.
-// `enumMember` (2026-08-19): a resolved host constant - xlLandscape, wdOrientPortrait,
-// acNormal - painted the tint the companion renders them in (xlide_vscode#35).
-
-/**
- * Where each URI the editor was handed came from, so the opener below can name a module to the
- * host the way the host spelled it. A URI has to lowercase the project to be a stable identity;
- * the host wants its own spelling back. Bounded by the project: one entry per module ever
- * offered as a target.
- */
 function boot(): void {
   translateStaticShellDom();
   const editorArea = document.getElementById("editor-area");
@@ -298,57 +167,16 @@ function boot(): void {
     brandVersion.textContent = __XLIDE_VERSION__;
   }
 
-  // A page exception is invisible without a DevTools client attached, which is exactly the
-  // situation during a live test: the surface misbehaves, the shim log says nothing, and the
-  // developer is left describing symptoms. Both failure channels are forwarded to the host,
-  // where they land in the log beside everything else that happened at that moment. Errors
-  // only - never ordinary console noise, which would drown the log it is trying to help.
-  //
-  // BOUNDED, because this ships to users. The host log collapses consecutive IDENTICAL lines
-  // but not ones that vary, and every forwarded error is also a message across the bridge
-  // handled on the host's user interface thread - so a fault thrown once per animation frame
-  // with a changing value in its text would flood the log and push the editor around while
-  // doing it. The first errors are the ones that explain a session anyway: the first failure
-  // usually causes the rest.
-  const errorBudget = 20;
-  let errorsForwarded = 0;
-  let lastReported = "";
+  /* eslint-disable prefer-const */
+  let bridge: EditorBridge | undefined;
+  let searchWidget: SearchWidget;
+  let workspace: Workspace;
+  let shell: Shell | undefined;
+  let panes: PanesBundle | undefined;
+  let outline: OutlineController | undefined;
+  /* eslint-enable prefer-const */
 
-  const reportToHost = (what: string, detail: string) => {
-    const line = `page error: ${what}: ${detail}`;
-
-    // A repeat costs nothing and buys nothing; it must not spend the budget either.
-    if (line === lastReported || errorsForwarded > errorBudget) {
-      return;
-    }
-
-    lastReported = line;
-    errorsForwarded += 1;
-
-    try {
-      bridge?.trace(
-        errorsForwarded > errorBudget
-          ? `page error: too many page errors this session; the rest are in DevTools only`
-          : line,
-      );
-    } catch {
-      // The bridge may not exist yet; a page that fails before it is built is a page that
-      // never reached ready, which the loader already reports.
-    }
-  };
-
-  window.addEventListener("error", (event) => {
-    const where = event.filename ? ` (${event.filename}:${event.lineno}:${event.colno})` : "";
-    reportToHost("uncaught", `${event.message}${where}\n${event.error?.stack ?? ""}`.trim());
-  });
-
-  window.addEventListener("unhandledrejection", (event) => {
-    const reason = event.reason;
-    reportToHost(
-      "unhandled rejection",
-      reason instanceof Error ? `${reason.message}\n${reason.stack ?? ""}`.trim() : String(reason),
-    );
-  });
+  installErrorForwarding(() => bridge);
 
   registerVba();
   registerPowerQueryLanguage();
@@ -489,6 +317,77 @@ function boot(): void {
   applyExplorerBadgeVisibility(currentSettings().explorerHideProblemBadges);
   applyTabBadgeVisibility(currentSettings().editorHideTabProblemBadges);
 
+  // Bridge, workspace, and shell reference each other, so they are built in dependency
+  // order and stitched by assignment: the bridge first (it only needs the transport), the
+  // workspace next (its editor factory wires each new editor into everything), the search
+  // widget on the workspace's active editor, and the shell last - its toolbar keeps only
+  // the commands that resolve as actions at build time, so every per-editor action must be
+  // registered before it looks. Nothing host-driven runs before bridge.start().
+  const activeBridge = new EditorBridge(transport ?? demoTransport(), documents);
+  bridge = activeBridge;
+
+  // The lenses: Run test and Debug test above a test, a count of uses above every procedure.
+  // Built here, ahead of the panes and providers, because three of them tell it when to look
+  // again: the runner's list, the analysis, and the developer's switch.
+  const lenses = new Lenses({
+    enabled: () => currentSettings().codeLens,
+    idOf: (model) => documents.idOf(model),
+    procedures: (model) => activeBridge.proceduresIn(model),
+    tests: () => activeBridge.tests(),
+    countReferences: (model, offset) => activeBridge.requestReferenceCount(model, offset),
+    runTest: (id, file) => activeBridge.testsAction("runOne", id, file),
+    debugTest: (id, file) => activeBridge.testsAction("debug", id, file),
+    showReferences: (model, position) =>
+      void showReferencesAt(activeBridge, model, position, documents.idOf(model)),
+  });
+
+  // The blame layer asks the source control brain through the same channel the pane does, and
+  // paints only documents the store owns - a history tab's model is nobody's document.
+  const blame = new Blame(
+    (args) => activeBridge.requestScm(args),
+    (model) => documents.idOf(model),
+  );
+
+  // Vim mode (#173), on the group editors and only on them: the Immediate line, a designer's
+  // markup and a past version's tab keep the plain keys. The developer's switch, read as the
+  // host's settings arrive and on every change after.
+  const typingOf = new WeakMap<monaco.editor.IStandaloneCodeEditor, TypingAutomationHandle>();
+  const pqContextRefreshers = new Set<() => void>();
+
+  const pqRuntime = createPowerQueryRuntime({
+    bridge: activeBridge,
+    documents,
+    pqContextRefreshers,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+    refreshOutlineNow: (force) => outline?.refreshNow(force),
+    scheduleOutlineRefresh: () => outline?.scheduleRefresh(),
+  });
+
+  const pqMenus = createPowerQueryMenus({
+    documents,
+    pqRuntime,
+    pqContextRefreshers,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+  });
+
+  const views = createViewsAndChanges({
+    bridge: activeBridge,
+    editorOptions,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+    hasAnyDirtyPqDrafts: () => pqRuntime.store.hasAnyDirtyDrafts(),
+  });
+
+  const modals = createModalsAndDialogs({
+    bridge: activeBridge,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+    pqRuntime,
+    saveDirtyDesigners: views.saveDirtyDesigners,
+  });
+
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
     const nextFontCss = editorFontFamilyCss(next);
@@ -520,41 +419,17 @@ function boot(): void {
         guides: guidesOption,
       });
     }
-    for (const view of historyViews.values()) {
-      view.editor.updateOptions({
-        fontFamily: nextFontCss,
-        fontSize: editorFontPixels(next),
-        minimap: { enabled: next.minimap },
-        guides: guidesOption,
-      });
-    }
+    views.updateHistoryEditorOptions({
+      fontFamily: nextFontCss,
+      fontSize: editorFontPixels(next),
+      minimap: { enabled: next.minimap },
+      guides: guidesOption,
+    });
     if (fontChanged) {
       monaco.editor.remeasureFonts();
     }
   });
 
-  // Bridge, workspace, and shell reference each other, so they are built in dependency
-  // order and stitched by assignment: the bridge first (it only needs the transport), the
-  // workspace next (its editor factory wires each new editor into everything), the search
-  // widget on the workspace's active editor, and the shell last - its toolbar keeps only
-  // the commands that resolve as actions at build time, so every per-editor action must be
-  // registered before it looks. Nothing host-driven runs before bridge.start().
-  const bridge = new EditorBridge(transport ?? demoTransport(), documents);
-
-  // The lenses: Run test and Debug test above a test, a count of uses above every procedure.
-  // Built here, ahead of the panes and providers, because three of them tell it when to look
-  // again: the runner's list, the analysis, and the developer's switch.
-  const lenses = new Lenses({
-    enabled: () => currentSettings().codeLens,
-    idOf: (model) => documents.idOf(model),
-    procedures: (model) => bridge.proceduresIn(model),
-    tests: () => bridge.tests(),
-    countReferences: (model, offset) => bridge.requestReferenceCount(model, offset),
-    runTest: (id, file) => bridge.testsAction("runOne", id, file),
-    debugTest: (id, file) => bridge.testsAction("debug", id, file),
-    showReferences: (model, position) =>
-      void showReferencesAt(bridge, model, position, documents.idOf(model)),
-  });
   onSettingsApplied((next) => {
     editorOptions.codeLens = next.codeLens;
     for (const editor of workspace.editors()) {
@@ -563,98 +438,19 @@ function boot(): void {
     lenses.switched();
   });
 
-  // The blame layer asks the source control brain through the same channel the pane does, and
-  // paints only documents the store owns - a history tab's model is nobody's document.
-  const blame = new Blame(
-    (args) => bridge.requestScm(args),
-    (model) => documents.idOf(model),
-  );
-
-  // Declared before the workspace: its constructor announces the first active group, and the
-  // callback below must find an undefined shell, not a const still in its dead zone.
-  /* eslint-disable prefer-const */
-  let searchWidget: SearchWidget;
-  let workspace: Workspace;
-  let shell: Shell | undefined;
-  let testsPane: TestsPane | undefined;
-  let changesPane: ChangesPane | undefined;
-  let scmPane: ScmPane | undefined;
-  let tagsPane: TagsPane | undefined;
-  /* eslint-enable prefer-const */
-
-  // Vim mode (#173), on the group editors and only on them: the Immediate line, a designer's
-  // markup and a past version's tab keep the plain keys. The developer's switch, read as the
-  // host's settings arrive and on every change after.
-  const typingOf = new WeakMap<monaco.editor.IStandaloneCodeEditor, TypingAutomationHandle>();
-  const pqContextRefreshers = new Set<() => void>();
   const vimMode = new VimModeController(document.getElementById("status-vim") as HTMLElement, {
     save: () => {
-      bridge.runCommand({ id: "save", target: "host", icon: "", label: "Save" });
+      activeBridge.runCommand({ id: "save", target: "host", icon: "", label: "Save" });
     },
     closeTab: (save) => workspace.closeActive(save ? "save" : undefined),
-    undo: (editor) => bridge.undoOnSurface(editor),
+    undo: (editor) => activeBridge.undoOnSurface(editor),
     automated: (editor) =>
-      bridge.isApplyingHostEdit ||
-      suppressPqCodeEcho ||
+      activeBridge.isApplyingHostEdit ||
+      pqRuntime.isSuppressingCodeEcho() ||
       typingOf.get(editor)?.isApplying() === true,
     activeEditor: () => workspace.activeEditor(),
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
-
-  const openSettings = (): void => {
-    openSettingsDialog(
-      (key, value) => bridge.changeSetting(key, value),
-      () => workspace.activeEditor().focus(),
-      () => {
-        bridge.resetAllSettings();
-        shell?.restorePaneDefaultsNow();
-      },
-      () =>
-        bridge.runCommand({
-          id: "nativeVbeOptions",
-          target: "host",
-          icon: "",
-          label: "Native VBE Options",
-        }),
-    );
-  };
-
-  const openHotkeys = (): void => {
-    openHotkeysDialog(
-      (next) => bridge.changeSetting("editorKeybindings", next),
-      () => workspace.activeEditor().focus(),
-      (active) => bridge.setHotkeyRecording(active),
-    );
-  };
-
-  const toggleQuickReference = (): void => {
-    toggleQuickReferenceHotkeys(
-      (next) => bridge.changeSetting("editorKeybindings", next),
-      () => workspace.activeEditor().focus(),
-      (active) => bridge.setHotkeyRecording(active),
-    );
-  };
-
-  const openReferenceMap = (initialProject?: string): void => {
-    const unlocked = shell?.unlockedProjects() ?? [];
-    const activeProject =
-      initialProject ?? workspace.activeDocument()?.project ?? unlocked[0] ?? null;
-    openReferenceMapDialog({
-      projects: unlocked,
-      initialProject: activeProject,
-      requestMap: (proj) => bridge.requestReferenceMap(proj),
-      saveFile: (proj, ext, content) => bridge.saveReferenceMap(proj, ext, content),
-      closed: () => workspace.activeEditor().focus(),
-    });
-  };
-
-  const openThemes = (): void => {
-    openThemeDialog({
-      saveSettings: (patch) => bridge.changeSettings(patch),
-      restoreTheme: () => bridge.applyTheme(currentSettings().theme, { report: false }),
-      closed: () => workspace.activeEditor().focus(),
-    });
-  };
 
   let lastToolbarTraySignature = "";
   onSettingsApplied((next) => {
@@ -665,276 +461,25 @@ function boot(): void {
     }
   });
 
-  const openLanguagePicker = (showDontShowAgain = false): void => {
-    openLanguageDialog(
-      {
-        apply: (language, dontShowAgain) => {
-          bridge.changeSettings({ language, languageWelcomeDismissed: dontShowAgain });
-        },
-        updateDismissed: (dontShowAgain) => {
-          bridge.changeSetting("languageWelcomeDismissed", dontShowAgain);
-        },
-        openExternal: (url) => bridge.openExternal(url),
-        closed: () => workspace?.activeEditor().focus(),
-      },
-      { showDontShowAgain },
-    );
-  };
-
-  const openQuickOpen = (): void => {
-    if (!shell) {
-      return;
-    }
-    const snap = workspace.snapshot();
-    const activeDoc = workspace.activeDocument();
-    const recent: Array<{ module: string; project?: string | null; active?: boolean }> = [];
-    const pqOpenRank = new Map<string, { rank: number; active: boolean }>();
-    let rankIdx = 0;
-    for (const group of snap.groups) {
-      for (const tab of group.tabs) {
-        const isActive =
-          activeDoc !== null &&
-          (activeDoc.face ?? "") === (tab.face ?? "") &&
-          activeDoc.module.toLowerCase() === tab.module.toLowerCase() &&
-          (activeDoc.project ?? "").toLowerCase() === (tab.project ?? "").toLowerCase();
-        if (isPowerQueryFace(tab)) {
-          const key = `${(tab.project ?? "").toLowerCase()}\0${tab.module.toLowerCase()}`;
-          if (!pqOpenRank.has(key)) {
-            pqOpenRank.set(key, { rank: rankIdx++, active: isActive });
-          }
-          continue;
-        }
-        if (tab.face) {
-          continue;
-        }
-        recent.push({ module: tab.module, project: tab.project ?? null, active: isActive });
-        rankIdx++;
-      }
-    }
-    // Place non-active open tabs first so Ctrl+P + Enter acts as a quick switch, with active right after.
-    recent.sort((a, b) => Number(a.active === true) - Number(b.active === true));
-
-    const powerQueries = (): Array<{
-      project: string;
-      name: string;
-      group?: string;
-      description?: string;
-      loadTarget?: string;
-      iconClass?: string;
-      isOpen?: boolean;
-      isActive?: boolean;
-      openRank?: number;
-    }> => {
-      if (!pqStore.isSupported()) return [];
-      const list: Array<{
-        project: string;
-        name: string;
-        group?: string;
-        description?: string;
-        loadTarget?: string;
-        iconClass?: string;
-        isOpen?: boolean;
-        isActive?: boolean;
-        openRank?: number;
-      }> = [];
-      for (const wb of pqStore.getSnapshot().workbooks) {
-        if (!wb.supported) continue;
-        const groupNameById = new Map(wb.groups.map((g) => [g.id, g.name]));
-        for (const q of wb.queries) {
-          const key = `${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`;
-          const match = pqOpenRank.get(key);
-          const group = q.groupId ? groupNameById.get(q.groupId) : undefined;
-          const analysis = pqStore.getAnalysis(wb.display, q.name);
-          list.push({
-            project: wb.display,
-            name: q.name,
-            ...(group ? { group } : {}),
-            ...(q.description ? { description: q.description } : {}),
-            loadTarget: loadTargetBadge(q.connection),
-            iconClass: pqQueryGlyphClass(q.isParameterQuery, analysis.queryKind),
-            isOpen: match !== undefined,
-            isActive: match?.active === true,
-            openRank: match
-              ? match.active
-                ? match.rank + 1000
-                : match.rank
-              : Number.MAX_SAFE_INTEGER,
-          });
-        }
-      }
-      return list;
-    };
-
-    openQuickOpenDialog({
-      projects: () => shell?.currentProjects() ?? [],
-      recent: () => recent,
-      powerQueries,
-      open: (module, project) => bridge.activateModule(module, project),
-      openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
-      openPowerQuery: (project, queryName, modal) => {
-        if (modal) {
-          pqModal.open({ project, queryName });
-        } else {
-          openPowerQueryCodeTab(project, queryName);
-        }
-      },
-      closed: () => workspace.activeEditor().focus(),
-    });
-  };
-
   /** Everything a new group's editor gets, the moment the workspace creates it. */
   const wireEditor = (editor: monaco.editor.IStandaloneCodeEditor): void => {
-    bridge.attachEditor(editor);
+    activeBridge.attachEditor(editor);
     searchWidget.registerOn(editor);
-    typingOf.set(editor, installTypingAutomation(editor, bridge));
+    typingOf.set(editor, installTypingAutomation(editor, activeBridge));
     bookmarks.attach(editor);
     blame.attach(editor);
-    registerHostActions(editor, bridge, {
-      findPowerQueryReferences: (target) => {
-        const m = target.getModel();
-        const pos = target.getPosition();
-        if (!m || !pos || m.getLanguageId() !== "powerquery") return false;
-        const docId = documents.idOf(m);
-        const proj = docId?.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "";
-        const word = unquoteMIdentifier(m.getWordAtPosition(pos)?.word ?? "");
-        if (!word) return true;
-
-        // Check local let-step / parameter bindings first so a local symbol sharing a name with
-        // a workbook query resolves to its lexical scope instead of cross-query matches.
-        if (docId) {
-          const offset = m.getOffsetAt(pos);
-          const analysis = getModelMParse(m);
-          const binding = resolveIdentifierAtOffset(analysis, offset);
-          if (binding && binding.name !== "_") {
-            const lines = m.getLinesContent();
-            const refs = collectLocalBindingReferences(analysis, binding);
-            const hits = [binding.token, ...refs.map((r) => r.token)].map((tok) => ({
-              module: docId.module,
-              project: proj,
-              line: tok.startLine,
-              column: tok.startColumn,
-              length: tok.end - tok.start,
-              preview: (lines[tok.startLine - 1] ?? "").trim(),
-            }));
-            openReferencesDialog(binding.name, hits, {
-              navigate: (mod, line, col) => openPowerQueryCodeTab(proj, mod, line, col),
-            });
-            return true;
-          }
-        }
-
-        const wb = pqStore.findWorkbook(proj);
-        if (wb) {
-          const matches = findQueryReferences(
-            wb.queries.map((q) => ({
-              name: q.name,
-              formula: pqStore.getEffectiveFormula(proj, q.name),
-            })),
-            word,
-          );
-          if (matches.length > 0) {
-            openReferencesDialog(
-              word,
-              matches.map((r) => ({
-                module: r.queryName,
-                project: proj,
-                line: r.line,
-                column: r.column,
-                length: r.end - r.start,
-                preview: r.preview,
-              })),
-              { navigate: (mod, line, col) => openPowerQueryCodeTab(proj, mod, line, col) },
-            );
-            return true;
-          }
-        }
-        return true;
-      },
-      openPowerQueryExplorer: () => {
-        if (!pqStore.isSupported()) {
-          shell?.notify("Power Query is only available in Microsoft Excel.");
-          return;
-        }
-        const activeDoc = workspace.activeDocument();
-        pqModal.open({
-          project: activeDoc?.project ?? undefined,
-          queryName: activeDoc && isPowerQueryFace(activeDoc) ? activeDoc.module : undefined,
-        });
-      },
-      refreshAllPowerQueries: () => {
-        if (!pqStore.isSupported()) {
-          shell?.notify("Power Query is only available in Microsoft Excel.");
-          return;
-        }
-        const proj =
-          workspace.activeDocument()?.project ?? pqStore.getSnapshot().workbooks[0]?.display;
-        if (!proj) return;
-        void refreshPowerQueryWithNotice(proj);
-      },
-      applyCurrentPowerQuery: () => {
-        const active = workspace.activeDocument();
-        if (!active || !isPowerQueryFace(active) || !active.project) return;
-        if (!pqStore.isDirty(active.project, active.module)) {
-          shell?.notify(`No unapplied changes in '${active.module}'.`);
-          return;
-        }
-        void applyPowerQueryTabDraft(active.project, active.module, false);
-      },
-      discardCurrentPowerQuery: () => {
-        const active = workspace.activeDocument();
-        if (!active || !isPowerQueryFace(active) || !active.project) return;
-        discardPowerQueryDraft(active.project, active.module);
-      },
-      refreshCurrentPowerQuery: () => {
-        const active = workspace.activeDocument();
-        if (!active || !isPowerQueryFace(active) || !active.project) return;
-        void refreshPowerQueryWithNotice(active.project, active.module);
-      },
-      togglePowerQueryPreview: () => {
-        workspace.activePqBar()?.togglePreview();
-      },
-      formatCurrentPowerQuery: (target) => {
-        const m = target.getModel();
-        if (!m || m.getLanguageId() !== POWER_QUERY_LANGUAGE_ID) return;
-        const formatted = formatMDocument(
-          m.getValue(),
-          " ".repeat(currentSettings().formatIndentSize),
-          m.getEOL(),
-        );
-        if (formatted !== m.getValue()) {
-          m.pushEditOperations([], [{ range: m.getFullModelRange(), text: formatted }], () => null);
-        }
-      },
-      newPowerQuery: () => {
-        if (!pqStore.isSupported()) {
-          shell?.notify("Power Query is only available in Microsoft Excel.");
-          return;
-        }
-        const proj =
-          workspace.activeDocument()?.project ?? pqStore.getSnapshot().workbooks[0]?.display;
-        if (!proj) return;
-        promptNewPowerQuery(proj);
-      },
-      reloadPowerQueryList: () => {
-        if (!pqStore.isSupported()) return;
-        void refreshPowerQueryList().then(() =>
-          shell?.notify("Reloaded Power Query list from Excel."),
-        );
-      },
-      isPowerQueryHost: () => pqStore.isSupported(),
-      registerHostContextRefresher: (fn) => {
-        pqContextRefreshers.add(fn);
-        return () => pqContextRefreshers.delete(fn);
-      },
-      openLanguagePicker,
-    });
+    registerHostActions(
+      editor,
+      activeBridge,
+      pqMenus.editorActionHandlers(modals.openLanguagePicker),
+    );
     addZoomActions(editor);
     // The setting, flipped from the editor. Posted like the dialog's switch: every group follows
     // when the host's echo lands, and the settings file keeps it for the next session.
     const minimapAction = editor.addAction({
       id: "xlide.toggleMinimap",
       label: uiT("ui.vbide.action.toggleMinimap"),
-      run: () => bridge.changeSetting("minimap", !currentSettings().minimap),
+      run: () => activeBridge.changeSetting("minimap", !currentSettings().minimap),
     });
     const wordWrapAction = editor.addAction({
       id: "xlide.toggleWordWrap",
@@ -954,7 +499,7 @@ function boot(): void {
     const quickOpenAction = editor.addAction({
       id: "xlide.quickOpen",
       label: uiT("ui.vbide.action.goToModuleOrPq"),
-      run: () => openQuickOpen(),
+      run: () => modals.openQuickOpen(),
     });
     const copyLineRefAction = editor.addAction({
       id: "xlide.copyLineReference",
@@ -984,22 +529,27 @@ function boot(): void {
       quickOpenAction.dispose();
       copyLineRefAction.dispose();
     });
-    installMarginMenu(editor, bridge, documents, () => (shell?.currentProjects().length ?? 0) > 1);
+    installMarginMenu(
+      editor,
+      activeBridge,
+      documents,
+      () => (shell?.currentProjects().length ?? 0) > 1,
+    );
     vimMode.attach(editor);
   };
 
   installEditorZoom({
     status: document.getElementById("status-zoom") as HTMLElement,
     editorArea,
-    post: (zoom) => bridge.changeSetting("editorZoom", zoom),
+    post: (zoom) => activeBridge.changeSetting("editorZoom", zoom),
     focusBack: () => workspace.activeEditor().focus(),
   });
 
   searchWidget = new SearchWidget(() => workspace.activeEditor(), {
     search: (query, matchCase, wholeWord, regex, codeOnly, scope) =>
-      bridge.requestSearch(query, matchCase, wholeWord, regex, codeOnly, scope),
+      activeBridge.requestSearch(query, matchCase, wholeWord, regex, codeOnly, scope),
     replaceAll: (query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, replacement) =>
-      bridge.requestReplaceAll(
+      activeBridge.requestReplaceAll(
         query,
         matchCase,
         wholeWord,
@@ -1010,995 +560,11 @@ function boot(): void {
         replacement,
       ),
     navigate: (module, line, column, selectLine, project) => {
-      bridge.navigate(module, line, column, selectLine, project);
+      activeBridge.navigate(module, line, column, selectLine, project);
     },
     activeModuleName: () => workspace.activeDocument()?.module ?? "",
   });
-  bridge.searchWidget = searchWidget;
-
-  // The designer views, one per form, living as long as their tab does. The workspace mounts
-  // a view's root into whichever group shows its tab; membership comes back from the host's
-  // list through designerRetain, which is what disposes a view - a move between groups never
-  // touches the host's list, so a move can never be mistaken for a close.
-  const designerViews = new Map<string, DesignerView>();
-
-  /**
-   * Applies and saves every designer document holding unwritten edits, answering who was
-   * saved and who refused. The two consumers are sync's export flush - the dialog's wrapper
-   * here and the xlide api's pre-step through the designerSaveDirty act - so both doors ship
-   * what is on screen, never the last save (decision 15's sibling rule; the Run command keeps
-   * the same one).
-   */
-  const saveDirtyDesigners = async (): Promise<{ saved: string[]; refused: string[] }> => {
-    const saved: string[] = [];
-    const refused: string[] = [];
-    for (const view of designerViews.values()) {
-      if (!view.isDirty()) {
-        continue;
-      }
-
-      const outcome = await view.saveNow();
-      if (outcome !== null && !outcome.ok) {
-        refused.push(`${view.id.module}: ${outcome.refused ?? "The form could not be updated."}`);
-      } else {
-        saved.push(view.id.module);
-      }
-    }
-
-    return { saved, refused };
-  };
-
-  const designerViewFor = (id: DocumentId): DesignerView => {
-    const key = docKeyOf(id.module, id.project, id.face);
-    let view = designerViews.get(key);
-    if (!view) {
-      view = new DesignerView(id, {
-        request: () => bridge.requestFormMarkup(id.module, id.project ?? null),
-        watch: (listener) => bridge.onFormMarkup(id.module, id.project ?? null, listener),
-        apply: (markup) => bridge.applyFormMarkup(id.module, id.project ?? null, markup),
-        watchApplied: (listener) =>
-          bridge.onFormMarkupApplied(id.module, id.project ?? null, listener),
-        dirtyChanged: (dirty) => workspace?.setFaceDirty(id, dirty),
-        lint: (markup) => bridge.lintFormMarkup(id.module, id.project ?? null, markup),
-        watchLint: (listener) => bridge.onFormMarkupLint(id.module, id.project ?? null, listener),
-        // The language's own vocabulary, not this form's: the module travels only so the host
-        // can describe the Form itself from a live one.
-        requestVocabulary: () => bridge.requestFormMarkupVocabulary(id.module, id.project ?? null),
-        watchVocabulary: (listener) => bridge.onFormMarkupVocabulary(listener),
-        // The RAW File Save - "saveOnly" skips the host's designer branch, which is what
-        // asked this view to apply in the first place; "save" here would loop forever. F5
-        // comes back through "runOnly", the launch alone: the native editor never saves on
-        // Run, and the save that used to ride here raised Save As over a never-saved
-        // project, wedged it behind the modal form, and cancelling that dialog after the
-        // form closed could take the host down (the owner, 2026-08-27).
-        saveOrRun: (run) => {
-          if (!run && pqStore.hasAnyDirtyDrafts()) {
-            bridge.powerQueryApplySaveRequested?.("", null);
-            return;
-          }
-          bridge.runCommand({
-            id: run ? "runOnly" : "saveOnly",
-            target: "host",
-            icon: "",
-            label: run ? "Run" : "Save",
-          });
-        },
-        watchApplySave: (listener) =>
-          bridge.onDesignerApplySave(id.module, id.project ?? null, listener),
-        eventStub: (control) => {
-          // The gesture ends IN the code half, focused on the Sub (the owner, 2026-08-19).
-          // Marked BEFORE the request, and the reveal happens when the host's own caret
-          // arrives with the stub's real line - a placeholder navigate raced that caret and
-          // whoever landed last won (measured: 5ms apart, either order).
-          bridge.expectStubReveal(id.module, id.project ?? null);
-          bridge.designerEventStub(id.module, id.project ?? null, control);
-        },
-        selection: (control) => bridge.designerSelection(id.module, id.project ?? null, control),
-        zorder: (control, front) =>
-          bridge.designerZOrder(id.module, id.project ?? null, control, front),
-        viewCode: () => bridge.activateModule(id.module, id.project ?? undefined),
-        setProperty: (control, property, value) =>
-          bridge.designerSetProperty(id.module, id.project ?? null, control, property, value),
-        // One setting posted from the page, which is the call every control in the settings
-        // dialog makes: the grid's switch on the canvas is one more of them.
-        changeSetting: (key, value) =>
-          bridge.changeSetting(key as keyof EditorSettings, value as never),
-        // Read at CALL time, not captured: `shell` is built after the views' factory is
-        // declared, so binding it here would bind the undefined it holds now.
-        handlers: () => bridge.requestOutline(id.module, id.project ?? undefined),
-        // The handler is in this form's OWN code half, so the navigation names the same module.
-        // It lands on the code face because a navigation takes the slot from a designer tab -
-        // which is the fix that made clicking a Sub in the tree work at all.
-        openHandler: (line) => bridge.navigate(id.module, line, 1, true, id.project ?? undefined),
-        autoSize: (control) =>
-          bridge.requestDesignerAutoSize(id.module, id.project ?? null, control),
-        notify: (text) => {
-          shell?.notify(text);
-        },
-      });
-      designerViews.set(key, view);
-    }
-    return view;
-  };
-
-  /*
-   * A PAST VERSION'S TAB: a module's text at a commit, read-only, in an editor of its own.
-   *
-   * Host-listed with the face `history:<short>`, the way a designer tab is listed with `design`,
-   * so the strip, the `ui` route and the host agree about it and it survives every republish.
-   * The body is built on demand the first time the tab is shown and disposed when the host's
-   * list drops it, through the same retain callback the designer views use.
-   *
-   * NOT through wireEditor. That would attach breakpoint toggling, typing automation, bookmarks,
-   * host actions and the margin menu to text that is not the module's - and the model wears a
-   * scheme of its own so that nothing else in the page mistakes it for the live document.
-   */
-  interface HistoryView {
-    root: HTMLElement;
-    editor: monaco.editor.IStandaloneCodeEditor;
-    model: monaco.editor.ITextModel;
-    shown(): void;
-    layout(): void;
-    dispose(): void;
-  }
-
-  const historyViews = new Map<string, HistoryView>();
-
-  const historyViewFor = (id: DocumentId): HistoryView => {
-    const key = docKeyOf(id.module, id.project, id.face);
-    let view = historyViews.get(key);
-    if (view) {
-      return view;
-    }
-
-    const short = historyShortOf(id.face);
-    const root = document.createElement("div");
-    root.className = "history-view";
-    root.dataset.module = id.module;
-    root.dataset.project = id.project ?? "";
-    root.dataset.short = short;
-
-    const host = document.createElement("div");
-    host.className = "history-editor";
-    root.appendChild(host);
-
-    const model = monaco.editor.createModel(
-      "",
-      VBA_LANGUAGE_ID,
-      historyUriOf(id.module, id.project, short),
-    );
-    const editor = monaco.editor.create(host, {
-      ...editorOptions,
-      model,
-      readOnly: true,
-      domReadOnly: true,
-      readOnlyMessage: {
-        value: `${id.module} @ ${short} is a past version. Restore it from the Source Control pane.`,
-      },
-      glyphMargin: false,
-    });
-    addZoomActions(editor);
-
-    // The text arrives from the host, which reads it out of the repository; until it does, the
-    // tab is an empty read-only editor rather than a spinner nobody asked for.
-    void bridge
-      .requestScm({
-        action: "show",
-        module: id.module,
-        ref: short,
-        ...(id.project ? { project: id.project } : {}),
-      })
-      .then((answer) => {
-        if (model.isDisposed()) {
-          return;
-        }
-
-        const text = typeof answer.text === "string" ? answer.text : null;
-        model.setValue(
-          text ??
-            `' ${typeof answer.error === "string" ? answer.error : "This version could not be loaded."}`,
-        );
-      });
-
-    view = {
-      root,
-      editor,
-      model,
-      shown: () => editor.layout(),
-      layout: () => editor.layout(),
-      dispose: () => {
-        editor.dispose();
-        model.dispose();
-        root.remove();
-      },
-    };
-    historyViews.set(key, view);
-    return view;
-  };
-
-  const pqStore = new PowerQueryStore();
-  const pqDiagTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const pqEngineQuerySeq = new Map<string, number>();
-  const pqWatchedDispose = new WeakSet<monaco.editor.ITextModel>();
-  const pqModelLastId = new WeakMap<
-    monaco.editor.ITextModel,
-    { project: string; module: string }
-  >();
-  let pqRefreshSeq = 0;
-  let pqEngineBatchSeq = 0;
-  let lastPqBadgeKey = "";
-  let lastPqProjectsKey: string | null = null;
-  let suppressPqCodeEcho = false;
-  let pendingPqJump: { project: string; queryName: string; line: number; column: number } | null =
-    null;
-
-  const bumpPqEngineQuerySeq = (key: string): number => {
-    if (pqEngineQuerySeq.size >= 512 && !pqEngineQuerySeq.has(key)) {
-      const oldest = pqEngineQuerySeq.keys().next().value;
-      if (oldest !== undefined) pqEngineQuerySeq.delete(oldest);
-    }
-    const seq = (pqEngineQuerySeq.get(key) ?? 0) + 1;
-    pqEngineQuerySeq.set(key, seq);
-    return seq;
-  };
-
-  const clearPqDiagTimer = (project: string, queryName: string): void => {
-    const canonProj = pqStore.canonicalProject(project);
-    const timerKey = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
-    const prev = pqDiagTimers.get(timerKey);
-    if (prev !== undefined) {
-      clearTimeout(prev);
-      pqDiagTimers.delete(timerKey);
-    }
-    // Invalidate any in-flight engine analysis for this query so stale responses cannot resurrect findings.
-    bumpPqEngineQuerySeq(timerKey);
-  };
-
-  const toExplorerOutline = (items: readonly MOutlineItem[]): ExplorerProcedure[] =>
-    items.map((item) => ({
-      name: item.name,
-      kind: item.kind,
-      line: item.line,
-      endLine: item.endLine,
-      detail: item.isResultStep
-        ? item.operation
-          ? `${item.operation} (in)`
-          : "in"
-        : item.operation || item.detail,
-      ...(item.children.length > 0 ? { children: toExplorerOutline(item.children) } : {}),
-    }));
-
-  const pushPowerQueryFindingsToShell = (): void => {
-    const all = pqStore.allDiagnostics();
-    shell?.setPowerQueryFindings(
-      all.map(({ project, queryName, diagnostic }) => ({
-        project,
-        module: queryName,
-        face: POWER_QUERY_FACE,
-        line: diagnostic.startLine,
-        column: diagnostic.startColumn,
-        severity: diagnostic.severity,
-        code: diagnostic.code,
-        message: diagnostic.message,
-      })),
-    );
-    const counts = new Map<string, number>();
-    for (const item of all) {
-      const k = `${item.project.toLowerCase()}\0${item.queryName.toLowerCase()}`;
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    }
-    const badgeKey = [...counts.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([k, v]) => `${k}=${v}`)
-      .join("|");
-    if (badgeKey !== lastPqBadgeKey) {
-      lastPqBadgeKey = badgeKey;
-      workspace?.redrawTabs();
-    }
-  };
-
-  const applyTextMinimal = (model: monaco.editor.ITextModel, nextText: string): void => {
-    if (model.getValue() === nextText) return;
-    suppressPqCodeEcho = true;
-    try {
-      model.pushStackElement();
-      model.pushEditOperations(
-        [],
-        [{ range: model.getFullModelRange(), text: nextText }],
-        () => null,
-      );
-      model.pushStackElement();
-    } finally {
-      suppressPqCodeEcho = false;
-    }
-  };
-
-  const syncPowerQueryAvailable = (): void => {
-    shell?.setPowerQueryAvailable(pqStore.isSupported());
-    pqContextRefreshers.forEach((refresh) => refresh());
-  };
-
-  const syncCleanOpenPqModelsFromSnapshot = (snap: PowerQueryListReply): void => {
-    let activePqUpdated = false;
-    const activeDoc = workspace?.activeDocument();
-    const existingKeys = new Set<string>();
-    for (const wb of snap.workbooks) {
-      for (const q of wb.queries) {
-        existingKeys.add(`${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`);
-        const m = documents.get(q.name, wb.display, POWER_QUERY_FACE);
-        if (!m) continue;
-        const isDirty = pqStore.isDirty(wb.display, q.name);
-        if (!isDirty && m.getValue() !== q.formula) {
-          applyTextMinimal(m, q.formula);
-          if (
-            activeDoc &&
-            isPowerQueryFace(activeDoc) &&
-            activeDoc.module.toLowerCase() === q.name.toLowerCase() &&
-            (!activeDoc.project || namesTheSameProject(activeDoc.project, wb.display))
-          ) {
-            activePqUpdated = true;
-          }
-        }
-        // Apply current upstream diagnostics as Monaco markers on open PQ tabs.
-        applyPowerQueryMarkers(m, pqStore.getDiagnostics(wb.display, q.name));
-      }
-    }
-
-    // Close open Power Query tabs whose query was deleted externally in Excel.
-    if (snap.ok && snap.supported && workspace) {
-      for (const group of workspace.snapshot().groups) {
-        for (const tab of group.tabs) {
-          if (!isPowerQueryFace(tab)) continue;
-          const proj = pqStore.canonicalProject(tab.project ?? "");
-          const key = `${proj.toLowerCase()}\0${tab.module.toLowerCase()}`;
-          if (!existingKeys.has(key)) {
-            if (proj) {
-              clearPqDiagTimer(proj, tab.module);
-              pqStore.clearDraft(proj, tab.module);
-            }
-            if (
-              pendingPqJump &&
-              pendingPqJump.queryName.toLowerCase() === tab.module.toLowerCase() &&
-              (!tab.project || namesTheSameProject(tab.project, pendingPqJump.project))
-            ) {
-              pendingPqJump = null;
-            }
-            bridge.closeModule(tab.module, tab.project ?? undefined, "discard", POWER_QUERY_FACE);
-          }
-        }
-      }
-    }
-
-    pushPowerQueryFindingsToShell();
-    if (activePqUpdated) {
-      refreshOutlineNow(false);
-    }
-  };
-
-  const analyzePowerQueryWithEngine = (
-    project: string,
-    queryName: string,
-    formula: string,
-  ): void => {
-    const canonProj = pqStore.canonicalProject(project);
-    if (!canonProj) return;
-    const key = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
-    const pendingTimer = pqDiagTimers.get(key);
-    if (pendingTimer !== undefined) {
-      clearTimeout(pendingTimer);
-      pqDiagTimers.delete(key);
-    }
-    const seq = bumpPqEngineQuerySeq(key);
-
-    // Build the workbook dependency graph in O(Q) from cached external refs so single-query edits
-    // preserve cross-query cycles without re-running full-workbook cycle DFS on every keystroke.
-    const wb = pqStore.findWorkbook(canonProj);
-    let graph: { name: string; dependencies: string[] }[] | undefined;
-    if (wb && wb.queries.length > 0) {
-      const lowerName = queryName.toLowerCase();
-      const canonByLower = new Map<string, string>();
-      for (const q of wb.queries) {
-        canonByLower.set(q.name.toLowerCase(), q.name);
-      }
-      graph = wb.queries.map((q) => {
-        const effectiveFormula =
-          q.name.toLowerCase() === lowerName
-            ? formula
-            : pqStore.getEffectiveFormula(wb.display, q.name);
-        const deps = new Set<string>();
-        for (const ref of pqStore.getExternalRefs(wb.display, q.name, effectiveFormula)) {
-          const target = canonByLower.get(ref.toLowerCase());
-          if (target !== undefined) {
-            deps.add(target);
-          }
-        }
-        return { name: q.name, dependencies: [...deps] };
-      });
-    }
-
-    void bridge
-      .requestPowerQuery(
-        { action: "engineAnalyze" },
-        JSON.stringify(graph ? { formula, graph } : { formula }),
-      )
-      .then((raw) => {
-        if (pqEngineQuerySeq.get(key) !== seq) return;
-        if (!pqStore.findQuery(canonProj, queryName)) return;
-        const upstream = Array.isArray(raw?.diagnostics)
-          ? (raw.diagnostics as UpstreamPqDiagnostic[])
-          : null;
-        if (!upstream) return;
-        const cycles = Array.isArray(raw?.cycles) ? (raw.cycles as UpstreamPqGraphCycle[]) : [];
-        const adapted = adaptUpstreamPqDiagnostics(formula, upstream, cycles, queryName);
-        pqStore.setDiagnostics(canonProj, queryName, adapted, formula);
-        const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
-        if (existing && !existing.isDisposed() && existing.getValue() === formula) {
-          applyPowerQueryMarkers(existing, adapted);
-        }
-        pushPowerQueryFindingsToShell();
-      });
-  };
-
-  const schedulePqAnalyzeDebounced = (
-    canonProj: string,
-    queryName: string,
-    resolveFormula: () => string | null,
-    refreshOutline = false,
-  ): void => {
-    const timerKey = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
-    const prevTimer = pqDiagTimers.get(timerKey);
-    if (prevTimer !== undefined) {
-      clearTimeout(prevTimer);
-    }
-    bumpPqEngineQuerySeq(timerKey);
-    pqDiagTimers.set(
-      timerKey,
-      setTimeout(() => {
-        pqDiagTimers.delete(timerKey);
-        const nextFormula = resolveFormula();
-        if (nextFormula === null) return;
-        analyzePowerQueryWithEngine(canonProj, queryName, nextFormula);
-        if (refreshOutline) {
-          scheduleOutlineRefresh();
-        }
-      }, 180),
-    );
-  };
-
-  const analyzeWorkbookPowerQueriesWithEngine = (snap: PowerQueryListReply): void => {
-    if (!snap.ok || !snap.supported || snap.workbooks.length === 0) return;
-    const batchSeq = ++pqEngineBatchSeq;
-    for (const wb of snap.workbooks) {
-      if (wb.queries.length === 0) continue;
-      const queries = wb.queries.map((q) => ({
-        name: q.name,
-        formula: pqStore.getEffectiveFormula(wb.display, q.name),
-      }));
-      const seqSnapshot = new Map<string, number>();
-      for (const item of queries) {
-        const key = `${wb.display.toLowerCase()}\0${item.name.toLowerCase()}`;
-        seqSnapshot.set(key, pqEngineQuerySeq.get(key) ?? 0);
-      }
-      const lineage = computeWorkbookLineage(queries);
-      const graph = queries.map((q) => ({
-        name: q.name,
-        dependencies: [...(lineage.get(q.name)?.upstream ?? [])],
-      }));
-      void bridge
-        .requestPowerQuery({ action: "engineAnalyze" }, JSON.stringify({ queries, graph }))
-        .then((raw) => {
-          if (batchSeq !== pqEngineBatchSeq) return;
-          const byQuery = raw?.byQuery as Record<string, UpstreamPqDiagnostic[]> | undefined;
-          if (!byQuery || typeof byQuery !== "object") return;
-          const cycles = Array.isArray(raw?.cycles) ? (raw.cycles as UpstreamPqGraphCycle[]) : [];
-          for (const item of queries) {
-            const key = `${wb.display.toLowerCase()}\0${item.name.toLowerCase()}`;
-            if ((pqEngineQuerySeq.get(key) ?? 0) !== seqSnapshot.get(key)) continue;
-            if (!pqStore.findQuery(wb.display, item.name)) continue;
-            const upstream = Array.isArray(byQuery[item.name]) ? byQuery[item.name]! : [];
-            const adapted = adaptUpstreamPqDiagnostics(item.formula, upstream, cycles, item.name);
-            pqStore.setDiagnostics(wb.display, item.name, adapted, item.formula);
-            const existing = documents.get(item.name, wb.display, POWER_QUERY_FACE);
-            if (existing && !existing.isDisposed() && existing.getValue() === item.formula) {
-              applyPowerQueryMarkers(existing, adapted);
-            }
-          }
-          pushPowerQueryFindingsToShell();
-        });
-    }
-  };
-
-  const refreshPowerQueryList = async (): Promise<void> => {
-    const seq = ++pqRefreshSeq;
-    const raw = await bridge.requestPowerQuery({ action: "list" });
-    if (seq !== pqRefreshSeq) return;
-    const reply = raw as unknown as PowerQueryListReply;
-    if (reply && typeof reply.ok === "boolean" && Array.isArray(reply.workbooks)) {
-      pqStore.setSnapshot(reply);
-      syncPowerQueryAvailable();
-      syncCleanOpenPqModelsFromSnapshot(reply);
-      analyzeWorkbookPowerQueriesWithEngine(reply);
-    }
-  };
-
-  const applyMutationReply = (raw: Record<string, unknown>): PowerQueryMutationReply => {
-    const reply = raw as unknown as PowerQueryMutationReply;
-    if (reply?.state && Array.isArray(reply.state.workbooks)) {
-      pqStore.setSnapshot(reply.state);
-      syncPowerQueryAvailable();
-      syncCleanOpenPqModelsFromSnapshot(reply.state);
-      analyzeWorkbookPowerQueriesWithEngine(reply.state);
-    }
-    return reply ?? { ok: false, action: "unknown", refusal: "Unexpected Power Query response." };
-  };
-
-  const pqCreateQuery = async (
-    project: string,
-    name: string,
-    formula: string,
-    description: string,
-  ): Promise<PowerQueryMutationReply> => {
-    const raw = await bridge.requestPowerQuery(
-      { action: "create", project },
-      JSON.stringify({ name, formula, description }),
-    );
-    return applyMutationReply(raw);
-  };
-
-  const pqUpdateQuery = async (
-    project: string,
-    queryName: string,
-    payload: {
-      formula?: string;
-      description?: string;
-      newName?: string;
-      relatedUpdates?: { name: string; formula: string }[];
-    },
-  ): Promise<PowerQueryMutationReply> => {
-    const raw = await bridge.requestPowerQuery(
-      { action: "update", project, name: queryName },
-      JSON.stringify({ name: queryName, ...payload }),
-    );
-    return applyMutationReply(raw);
-  };
-
-  const pqDeleteQuery = async (
-    project: string,
-    queryName: string,
-    deleteConnection: boolean,
-  ): Promise<PowerQueryMutationReply> => {
-    const raw = await bridge.requestPowerQuery(
-      {
-        action: "delete",
-        project,
-        name: queryName,
-        deleteConnection: deleteConnection ? "1" : "0",
-      },
-      JSON.stringify({ name: queryName, deleteConnection }),
-    );
-    const reply = applyMutationReply(raw);
-    if (reply.ok) {
-      const canonProj = pqStore.canonicalProject(project);
-      clearPqDiagTimer(canonProj, queryName);
-      pqStore.clearDraft(canonProj, queryName);
-      if (
-        pendingPqJump &&
-        pendingPqJump.queryName.toLowerCase() === queryName.toLowerCase() &&
-        namesTheSameProject(pendingPqJump.project, canonProj)
-      ) {
-        pendingPqJump = null;
-      }
-      pushPowerQueryFindingsToShell();
-    }
-    return reply;
-  };
-
-  const pqRefreshQuery = async (
-    project: string,
-    queryName: string,
-  ): Promise<PowerQueryMutationReply> => {
-    const raw = await bridge.requestPowerQuery({ action: "refresh", project, name: queryName });
-    const reply = applyMutationReply(raw);
-    if (reply.ok) pqStore.invalidatePreview(project, queryName);
-    return reply;
-  };
-
-  const pqRefreshAll = async (project: string): Promise<PowerQueryMutationReply> => {
-    const raw = await bridge.requestPowerQuery({ action: "refreshAll", project });
-    const reply = applyMutationReply(raw);
-    if (reply.ok) pqStore.invalidatePreview(project);
-    return reply;
-  };
-
-  async function refreshPowerQueryWithNotice(project: string, queryName?: string): Promise<void> {
-    if (queryName !== undefined) {
-      shell?.notify(`Refreshing Power Query '${queryName}'...`);
-      const reply = await pqRefreshQuery(project, queryName);
-      shell?.notify(
-        reply.ok
-          ? (reply.detail ?? `Refreshed '${queryName}'.`)
-          : (reply.refusal ?? "Refresh failed."),
-      );
-      return;
-    }
-    shell?.notify(`Refreshing all queries in ${project}...`);
-    const reply = await pqRefreshAll(project);
-    shell?.notify(
-      reply.ok
-        ? (reply.detail ?? "Refreshed all queries.")
-        : (reply.refusal ?? "RefreshAll failed."),
-    );
-  }
-
-  const pqLoadQuery = async (
-    project: string,
-    queryName: string,
-    payload: PowerQueryLoadPayload,
-  ): Promise<PowerQueryMutationReply> => {
-    const raw = await bridge.requestPowerQuery(
-      { action: "load", project, name: queryName, target: payload.target },
-      JSON.stringify({ name: queryName, ...payload }),
-    );
-    const reply = applyMutationReply(raw);
-    if (reply.ok) pqStore.invalidatePreview(project, queryName);
-    return reply;
-  };
-
-  const pqPreviewQuery = async (
-    project: string,
-    queryName: string,
-    opts: PreviewRequestOptions & { readonly formula?: string },
-  ): Promise<PowerQueryPreviewReply> => {
-    const raw = await bridge.requestPowerQuery(
-      {
-        action: "preview",
-        project,
-        name: queryName,
-        mode: opts.mode,
-        maxRows: opts.maxRows,
-        ...(opts.step ? { step: opts.step } : {}),
-      },
-      JSON.stringify({
-        name: queryName,
-        mode: opts.mode,
-        maxRows: opts.maxRows,
-        ...(opts.step ? { step: opts.step } : {}),
-        ...(opts.formula !== undefined ? { formula: opts.formula } : {}),
-        ...(opts.drillPath.length > 0 ? { drillPath: opts.drillPath } : {}),
-      }),
-    );
-    return raw as unknown as PowerQueryPreviewReply;
-  };
-
-  const syncOpenCodeModel = (
-    project: string,
-    queryName: string,
-    formula: string,
-    skipAnalyze = false,
-  ): void => {
-    const canonProj = pqStore.canonicalProject(project);
-    const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
-    if (existing) {
-      const changed = existing.getValue() !== formula;
-      if (changed) {
-        applyTextMinimal(existing, formula);
-      }
-      applyPowerQueryMarkers(existing, pqStore.getDiagnostics(canonProj, queryName));
-      if (!skipAnalyze) {
-        if (changed) {
-          schedulePqAnalyzeDebounced(canonProj, queryName, () =>
-            existing.isDisposed() ? null : existing.getValue(),
-          );
-        } else {
-          analyzePowerQueryWithEngine(canonProj, queryName, formula);
-        }
-      }
-      const activeDoc = workspace?.activeDocument();
-      if (
-        activeDoc &&
-        isPowerQueryFace(activeDoc) &&
-        activeDoc.module.toLowerCase() === queryName.toLowerCase() &&
-        (!activeDoc.project || namesTheSameProject(activeDoc.project, canonProj))
-      ) {
-        refreshOutlineNow(false);
-      }
-    } else if (!skipAnalyze) {
-      analyzePowerQueryWithEngine(canonProj, queryName, formula);
-    }
-    const dirty = pqStore.isDirty(canonProj, queryName);
-    workspace?.setFaceDirty(
-      { module: queryName, project: canonProj, face: POWER_QUERY_FACE },
-      dirty,
-    );
-  };
-
-  const discardPowerQueryDraft = (project: string, queryName: string): void => {
-    const canonProj = pqStore.canonicalProject(project);
-    const found = pqStore.findQuery(canonProj, queryName);
-    if (!found) return;
-    if (!pqStore.isDirty(canonProj, queryName)) {
-      shell?.notify(`No unapplied changes in '${queryName}'.`);
-      return;
-    }
-    clearPqDiagTimer(canonProj, queryName);
-    pqStore.clearDraft(canonProj, queryName);
-    syncOpenCodeModel(canonProj, queryName, found.query.formula);
-    shell?.notify(`Discarded unapplied changes in '${queryName}'.`);
-  };
-
-  const ensurePowerQueryModel = (id: DocumentId): monaco.editor.ITextModel | null => {
-    if (!isPowerQueryFace(id)) return null;
-    const project = pqStore.canonicalProject(
-      id.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "",
-    );
-    const formula = pqStore.getEffectiveFormula(project, id.module);
-    const model = documents.openPowerQuery(id.module, project || id.project, formula);
-    if (project) {
-      pqModelLastId.set(model, { project, module: id.module });
-    }
-    if (!pqWatchedDispose.has(model)) {
-      pqWatchedDispose.add(model);
-      model.onWillDispose(() => {
-        const currentId = documents.idOf(model) ?? pqModelLastId.get(model);
-        const currentProj = pqStore.canonicalProject(currentId?.project ?? "");
-        if (currentId && currentProj) {
-          clearPqDiagTimer(currentProj, currentId.module);
-        }
-      });
-    }
-    if (project) {
-      const existingDiags = pqStore.getDiagnostics(project, id.module);
-      applyPowerQueryMarkers(model, existingDiags);
-      if (existingDiags.length === 0 || pqStore.isDirty(project, id.module)) {
-        analyzePowerQueryWithEngine(project, id.module, formula);
-      }
-      workspace?.setFaceDirty(id, pqStore.isDirty(project, id.module));
-      pushPowerQueryFindingsToShell();
-    }
-    return model;
-  };
-
-  const applyPendingPqJumpIfActive = (
-    id: DocumentId | null | undefined,
-    editor: monaco.editor.IStandaloneCodeEditor,
-  ): void => {
-    if (!pendingPqJump || !id || !isPowerQueryFace(id)) return;
-    if (
-      id.module.toLowerCase() === pendingPqJump.queryName.toLowerCase() &&
-      (!id.project || namesTheSameProject(id.project, pendingPqJump.project))
-    ) {
-      const { line, column } = pendingPqJump;
-      pendingPqJump = null;
-      editor.revealLineInCenter(line);
-      editor.setPosition({ lineNumber: line, column: Math.max(1, column) });
-      editor.focus();
-    }
-  };
-
-  const openPowerQueryCodeTab = (
-    project: string,
-    queryName: string,
-    line?: number,
-    column = 1,
-  ): void => {
-    const canonProj = pqStore.canonicalProject(project);
-    const id: DocumentId = { module: queryName, project: canonProj, face: POWER_QUERY_FACE };
-    ensurePowerQueryModel(id);
-
-    const active = workspace?.activeDocument();
-    if (
-      active &&
-      isPowerQueryFace(active) &&
-      active.module.toLowerCase() === queryName.toLowerCase() &&
-      (!active.project || namesTheSameProject(active.project, canonProj))
-    ) {
-      if (line && line > 0) {
-        const ed = workspace.activeEditor();
-        ed.revealLineInCenter(line);
-        ed.setPosition({ lineNumber: line, column: Math.max(1, column) });
-        ed.focus();
-      }
-      return;
-    }
-
-    pendingPqJump = line && line > 0 ? { project: canonProj, queryName, line, column } : null;
-    void bridge
-      .requestPowerQuery({ action: "open", project: canonProj, name: queryName })
-      .then((raw) => {
-        const reply = raw as { ok?: boolean; refusal?: string };
-        if (reply && reply.ok === false) {
-          if (
-            pendingPqJump &&
-            pendingPqJump.queryName.toLowerCase() === queryName.toLowerCase() &&
-            namesTheSameProject(pendingPqJump.project, canonProj)
-          ) {
-            pendingPqJump = null;
-          }
-          if (reply.refusal) {
-            shell?.notify(reply.refusal);
-          }
-          return;
-        }
-        applyPendingPqJumpIfActive(workspace?.activeDocument(), workspace.activeEditor());
-      });
-  };
-
-  let pqApplyQueue: Promise<unknown> = Promise.resolve();
-  const serializePqApply = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = pqApplyQueue.then(work, work);
-    pqApplyQueue = next.catch(() => undefined);
-    return next;
-  };
-
-  const applyPowerQueryTabDraft = (
-    project: string,
-    queryName: string,
-    thenSaveWorkbook: boolean,
-  ): Promise<boolean> =>
-    serializePqApply(async () => {
-      const canonProj = pqStore.canonicalProject(project);
-      const model = documents.get(queryName, canonProj, POWER_QUERY_FACE);
-      const hadOpenTab = model !== null;
-      const formula = model ? model.getValue() : pqStore.getEffectiveFormula(canonProj, queryName);
-      const draft = pqStore.getDraft(canonProj, queryName);
-      const requestedName = draft?.name?.trim();
-      const isRename = Boolean(requestedName && requestedName !== queryName);
-
-      let relatedUpdates: { name: string; formula: string }[] | undefined;
-      if (isRename && requestedName) {
-        const wb = pqStore.findWorkbook(canonProj);
-        relatedUpdates = computeRelatedQueryRewrites(
-          (wb?.queries ?? []).map((other) => ({
-            name: other.name,
-            formula: pqStore.getEffectiveFormula(canonProj, other.name),
-          })),
-          queryName,
-          requestedName,
-        );
-      }
-
-      const selfRewritten =
-        isRename && requestedName
-          ? rewriteQueryReferences(formula, queryName, requestedName)
-          : null;
-      const finalFormula =
-        selfRewritten && selfRewritten.count > 0 ? selfRewritten.formula : formula;
-
-      const reply = await pqUpdateQuery(canonProj, queryName, {
-        formula: finalFormula,
-        ...(draft ? { description: draft.description } : {}),
-        ...(isRename && requestedName ? { newName: requestedName } : {}),
-        ...(relatedUpdates && relatedUpdates.length > 0 ? { relatedUpdates } : {}),
-      });
-      if (!reply.ok) {
-        shell?.notify(reply.refusal ?? `Could not apply '${queryName}'.`);
-        return false;
-      }
-
-      const targetName = isRename && requestedName ? requestedName : queryName;
-      const editedWhileSaving =
-        model !== null && !model.isDisposed() && model.getValue() !== formula;
-
-      clearPqDiagTimer(canonProj, queryName);
-      pqStore.clearDraft(canonProj, queryName);
-      workspace.setFaceDirty(
-        { module: queryName, project: canonProj, face: POWER_QUERY_FACE },
-        false,
-      );
-      if (relatedUpdates) {
-        for (const dep of relatedUpdates) {
-          pqStore.clearDraft(canonProj, dep.name);
-          syncOpenCodeModel(canonProj, dep.name, dep.formula);
-        }
-      }
-      if (isRename && requestedName) {
-        if (hadOpenTab) {
-          openPowerQueryCodeTab(canonProj, requestedName);
-        }
-        if (editedWhileSaving && model && !model.isDisposed()) {
-          const liveFormula = model.getValue();
-          const stillDirty = pqStore.setDraft(canonProj, requestedName, liveFormula);
-          syncOpenCodeModel(canonProj, requestedName, liveFormula);
-          workspace.setFaceDirty(
-            { module: requestedName, project: canonProj, face: POWER_QUERY_FACE },
-            stillDirty,
-          );
-        } else {
-          syncOpenCodeModel(canonProj, requestedName, finalFormula);
-        }
-      } else if (editedWhileSaving && model && !model.isDisposed()) {
-        const liveFormula = model.getValue();
-        const stillDirty = pqStore.setDraft(canonProj, targetName, liveFormula);
-        workspace.setFaceDirty(
-          { module: targetName, project: canonProj, face: POWER_QUERY_FACE },
-          stillDirty,
-        );
-        analyzePowerQueryWithEngine(canonProj, targetName, liveFormula);
-      } else {
-        syncOpenCodeModel(canonProj, queryName, finalFormula);
-      }
-      shell?.notify(reply.detail ?? `Applied '${targetName}'.`);
-      if (thenSaveWorkbook) {
-        bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
-      }
-      return true;
-    });
-
-  const pqModal = createPowerQueryModal({
-    store: pqStore,
-    refreshList: refreshPowerQueryList,
-    createQuery: pqCreateQuery,
-    updateQuery: pqUpdateQuery,
-    deleteQuery: pqDeleteQuery,
-    refreshQuery: pqRefreshQuery,
-    refreshAll: pqRefreshAll,
-    loadQuery: pqLoadQuery,
-    previewQuery: pqPreviewQuery,
-    openInCodeTab: openPowerQueryCodeTab,
-    syncOpenCodeModel,
-    setCodeTabDirty: (project, queryName, dirty) => {
-      const canonProj = pqStore.canonicalProject(project);
-      workspace?.setFaceDirty(
-        { module: queryName, project: canonProj, face: POWER_QUERY_FACE },
-        dirty,
-      );
-    },
-    analyzeQuery: (project, queryName, formula) =>
-      analyzePowerQueryWithEngine(project, queryName, formula),
-    notifyModalState: (open) => bridge.notifyPowerQueryModalState(open),
-  });
-
-  // Shared Power Query M intelligence surface for the xlide-api powerquery route
-  // (one brain between the Monaco editor, modal workbench, and external API callers).
-  (globalThis as Record<string, unknown>).xlidePowerQuery = {
-    analyzeFromUpstream: pqAnalyzeFromUpstream,
-    outline: pqOutline,
-    lineage: pqLineage,
-    references: pqReferences,
-    rewriteReferences: pqRewriteReferences,
-    format: pqFormat,
-    catalog: pqCatalog,
-    openModal: (project?: string, queryName?: string) => pqModal.open({ project, queryName }),
-    closeModal: () => {
-      const wasOpen = pqModal.isOpen();
-      pqModal.close();
-      return wasOpen;
-    },
-    modalState: () => pqModal.state(),
-  };
-
-  setPowerQueryLanguageCallbacks({
-    resolveContext: (model) => {
-      const modalCtx = pqModal.resolveModalContext(model);
-      if (modalCtx) {
-        const wb = pqStore.findWorkbook(modalCtx.project);
-        return {
-          project: modalCtx.project,
-          queryName: modalCtx.queryName,
-          workbookQueries: wb?.queries ?? [],
-        };
-      }
-      const docId = documents.idOf(model);
-      if (docId && isPowerQueryFace(docId)) {
-        const wb = pqStore.findWorkbook(docId.project);
-        return {
-          project: wb?.display ?? docId.project ?? "",
-          queryName: docId.module,
-          workbookQueries: wb?.queries ?? [],
-        };
-      }
-      return null;
-    },
-    navigateToQuery: (project, queryName) => {
-      if (pqModal.isOpen()) {
-        pqModal.selectQuery(project, queryName);
-      } else {
-        openPowerQueryCodeTab(project, queryName);
-      }
-    },
-    getColumnsForQuery: (project, queryName) => pqStore.getSchemaColumns(project, queryName),
-    getEffectiveFormula: (project, queryName) => pqStore.getEffectiveFormula(project, queryName),
-  });
+  activeBridge.searchWidget = searchWidget;
 
   workspace = new Workspace(editorArea, emptyView, documents, {
     createEditor: (groupBody) => {
@@ -2007,43 +573,46 @@ function boot(): void {
       return editor;
     },
     activate: (id, fallback) =>
-      bridge.activateModule(id.module, id.project ?? undefined, id.face, fallback),
-    hideTabProblemBadges: () => bridge.changeSetting("editorHideTabProblemBadges", true),
+      activeBridge.activateModule(id.module, id.project ?? undefined, id.face, fallback),
+    hideTabProblemBadges: () => activeBridge.changeSetting("editorHideTabProblemBadges", true),
     // The native code window's Object and Procedure lists over each editor (#101).
     codeBar: (editor) =>
       new CodeBar(editor, {
-        objects: (id, text) => bridge.requestCodeObjects(id.module, id.project ?? undefined, text),
+        objects: (id, text) =>
+          activeBridge.requestCodeObjects(id.module, id.project ?? undefined, text),
         eventHandler: (id, object, event) =>
-          bridge.goToEventHandler(id.module, id.project ?? null, object, event),
+          activeBridge.goToEventHandler(id.module, id.project ?? null, object, event),
       }),
     pqBar: (editor) =>
-      new PqCodeBar(editor, pqStore, {
+      new PqCodeBar(editor, pqRuntime.store, {
         applyQuery: (project, queryName) =>
-          applyPowerQueryTabDraft(project, queryName, false).then(() => undefined),
-        discardQuery: (project, queryName) => discardPowerQueryDraft(project, queryName),
-        refreshQuery: (project, queryName) => refreshPowerQueryWithNotice(project, queryName),
+          pqRuntime.applyTabDraft(project, queryName, false).then(() => undefined),
+        discardQuery: (project, queryName) => pqRuntime.discardDraft(project, queryName),
+        refreshQuery: (project, queryName) => pqRuntime.refreshWithNotice(project, queryName),
         openModal: (project, queryName, tab) =>
-          pqModal.open({ project, queryName, inspectorTab: tab }),
+          pqRuntime.modal.open({ project, queryName, inspectorTab: tab }),
         onStatus: (text) => shell?.notify(text),
-        previewQuery: pqPreviewQuery,
+        previewQuery: pqRuntime.previewQuery,
       }),
-    ensurePowerQueryModel,
+    ensurePowerQueryModel: pqRuntime.ensureModel,
     powerQueryProblemCount: (id) => {
       if (!id.project) return 0;
-      return pqStore.getDiagnostics(id.project, id.module).length;
+      return pqRuntime.store.getDiagnostics(id.project, id.module).length;
     },
     isFaceDirty: (id) => {
       if (isPowerQueryFace(id) && id.project) {
-        return pqStore.isDirty(id.project, id.module);
+        return pqRuntime.store.isDirty(id.project, id.module);
       }
       if (isDesignFace(id)) {
-        return designerViews.get(docKeyOf(id.module, id.project, id.face))?.isDirty() ?? false;
+        return (
+          views.designerViews.get(docKeyOf(id.module, id.project, id.face))?.isDirty() ?? false
+        );
       }
       return false;
     },
     canReopenTab: (id) => {
       if (isPowerQueryFace(id)) {
-        return pqStore.findQuery(id.project, id.module) !== undefined;
+        return pqRuntime.store.findQuery(id.project, id.module) !== undefined;
       }
       const projects = shell?.currentProjects() ?? [];
       if (projects.length === 0) return true;
@@ -2069,13 +638,13 @@ function boot(): void {
      */
     close: (id, action) => {
       const view = isDesignFace(id)
-        ? designerViews.get(docKeyOf(id.module, id.project, id.face))
+        ? views.designerViews.get(docKeyOf(id.module, id.project, id.face))
         : undefined;
       if (view && view.isDirty()) {
         if (action === "save") {
           void view.saveNow().then((outcome) => {
             if (outcome === null || outcome.ok) {
-              bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
+              activeBridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
             }
           });
           return;
@@ -2092,7 +661,7 @@ function boot(): void {
                 }
               }
 
-              bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
+              activeBridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
             },
             id.face,
           );
@@ -2100,67 +669,11 @@ function boot(): void {
         }
       }
 
-      if (isPowerQueryFace(id) && id.project) {
-        if (
-          pendingPqJump &&
-          pendingPqJump.queryName.toLowerCase() === id.module.toLowerCase() &&
-          namesTheSameProject(pendingPqJump.project, id.project)
-        ) {
-          pendingPqJump = null;
-        }
-        if (pqStore.isDirty(id.project, id.module)) {
-          if (action === "save") {
-            void applyPowerQueryTabDraft(id.project, id.module, false).then((ok) => {
-              if (ok) {
-                bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-              }
-            });
-            return;
-          }
-          if (action === "discard") {
-            clearPqDiagTimer(id.project, id.module);
-            pqStore.clearDraft(id.project, id.module);
-            const saved = pqStore.findQuery(id.project, id.module);
-            if (saved) {
-              analyzePowerQueryWithEngine(
-                saved.workbook.display,
-                saved.query.name,
-                saved.query.formula,
-              );
-            }
-            pushPowerQueryFindingsToShell();
-            bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-            return;
-          }
-          shell?.confirmClose(
-            id.module,
-            id.project,
-            async (chosen) => {
-              if (chosen === "save") {
-                const ok = await applyPowerQueryTabDraft(id.project!, id.module, false);
-                if (!ok) return;
-              } else {
-                clearPqDiagTimer(id.project!, id.module);
-                pqStore.clearDraft(id.project!, id.module);
-                const saved = pqStore.findQuery(id.project!, id.module);
-                if (saved) {
-                  analyzePowerQueryWithEngine(
-                    saved.workbook.display,
-                    saved.query.name,
-                    saved.query.formula,
-                  );
-                }
-                pushPowerQueryFindingsToShell();
-              }
-              bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-            },
-            id.face,
-          );
-          return;
-        }
+      if (pqRuntime.handleTabClose(id, action)) {
+        return;
       }
 
-      bridge.closeModule(id.module, id.project ?? undefined, action, id.face);
+      activeBridge.closeModule(id.module, id.project ?? undefined, action, id.face);
     },
     activeChanged: (id, editor) => {
       // The search widget floats over the active group and searches its editor.
@@ -2172,481 +685,72 @@ function boot(): void {
       const isPq = Boolean(id && isPowerQueryFace(id));
       shell?.setActiveModule(id?.module ?? null, id?.project ?? null, id?.face ?? null);
       if (isPq && id) {
-        applyPendingPqJumpIfActive(id, editor);
+        pqRuntime.applyPendingJumpIfActive(id, editor);
       }
       // The procedure readout follows the editor that now has the caret, and so does the host.
-      bridge.announceCaret(true);
+      activeBridge.announceCaret(true);
     },
-    layoutChanged: () => layoutAllViews(),
-    designerBody: (id) => (isDesignFace(id) ? designerViewFor(id).root : null),
-    designerShown: (body) => {
-      for (const view of designerViews.values()) {
-        if (view.root === body) {
-          view.shown();
-          return;
-        }
-      }
-      for (const view of historyViews.values()) {
-        if (view.root === body) {
-          view.shown();
-          return;
-        }
-      }
-    },
-    // One membership signal for both kinds of page-built body: the keys carry the face, so a
-    // designer's and a history tab's never collide, and each map keeps only what is still open.
-    designerRetain: (openKeys) => {
-      for (const [key, view] of [...designerViews]) {
-        if (!openKeys.has(key)) {
-          designerViews.delete(key);
-          view.dispose();
-        }
-      }
-      for (const [key, view] of [...historyViews]) {
-        if (!openKeys.has(key)) {
-          historyViews.delete(key);
-          view.dispose();
-        }
-      }
-    },
-    designerCommand: (id, command) => {
-      const view = designerViews.get(docKeyOf(id.module, id.project, id.face));
-      if (!view) {
-        return false;
-      }
-      if (command === "undo") {
-        view.undo();
-      } else {
-        view.redo();
-      }
-      return true;
-    },
-    historyBody: (id) => (isHistoryFace(id) ? historyViewFor(id).root : null),
+    layoutChanged: () => views.layoutAllViews(),
+    designerBody: (id) => (isDesignFace(id) ? views.designerViewFor(id).root : null),
+    designerShown: views.showViewBody,
+    designerRetain: views.retainViews,
+    designerCommand: views.runDesignerCommand,
+    historyBody: (id) => (isHistoryFace(id) ? views.historyViewFor(id).root : null),
   });
-  bridge.workspace = workspace;
+  activeBridge.workspace = workspace;
 
   const createMs = performance.now();
 
-  // Automatic layout rides ResizeObserver and tracks the window live; the settle here is
-  // only the safety net for a final frame the observer missed. It waits for the resize to
-  // pause - running it per event doubled every layout of a drag, which read as latency and
-  // churn (2026-08-05) - and a measure that finds nothing changed costs nothing.
-  //
-  // The live-resize class is the minimap's peace: its canvas repaints a frame behind the
-  // layout that moved it, so during a drag its blocks were alternately stale, clipped, and
-  // redrawn - a flicker at the right edge. Faded out while events stream and back in at
-  // the settle, the same deliberate quiet native apps keep during a live resize.
-  function layoutAllViews(): void {
-    workspace?.editors().forEach((editor) => editor.layout());
-    designerViews.forEach((view) => view.layout());
-    historyViews.forEach((view) => view.layout());
-  }
-
-  let resizeSettled: ReturnType<typeof setTimeout> | undefined;
-  window.addEventListener("resize", () => {
-    document.body.classList.add("live-resize");
-    clearTimeout(resizeSettled);
-    resizeSettled = setTimeout(() => {
-      layoutAllViews();
-      document.body.classList.remove("live-resize");
-    }, 150);
+  const codeActions = registerVbaCodeActions({
+    bridge: activeBridge,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+    pqRuntime,
   });
 
-  const analysisRulesAccess = {
-    fetch: () => bridge.requestAnalysisRules(),
-    set: (code: string, severity: string) => bridge.setRuleSeverity(code, severity),
-  };
-  const openAnalysisRules = (focusCode?: string): void =>
-    openAnalysisRulesDialog(analysisRulesAccess, () => workspace.activeEditor().focus(), focusCode);
-
-  /**
-   * A finding's quick fixes, from the host, for a module whose text the page holds: what the
-   * lightbulb would show at the squiggle, each with the act of applying it. A host-performed fix
-   * posts its command; a text fix edits the module's model, the same road the lightbulb's edit
-   * takes, so the host hears it as typing. Null for a module the page has no model for.
-   */
-  const problemQuickFixes = async (
-    module: string,
-    project: string | null,
-    line: number,
-    column: number,
-    face?: string,
-  ): Promise<{ title: string; run: () => void }[] | null> => {
-    if (face === POWER_QUERY_FACE) {
-      const canonProj = pqStore.canonicalProject(
-        project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "",
-      );
-      if (!canonProj) return [];
-      const openModel = documents.get(module, canonProj, POWER_QUERY_FACE);
-      const openVersion = openModel && !openModel.isDisposed() ? openModel.getVersionId() : null;
-      const closedFormula =
-        openVersion === null ? pqStore.getEffectiveFormula(canonProj, module) : null;
-      const diags = pqStore
-        .getDiagnostics(canonProj, module)
-        .filter(
-          (d) =>
-            d.fixTitle &&
-            d.fixReplacement !== undefined &&
-            d.startLine <= line &&
-            d.endLine >= line &&
-            (d.startLine !== d.endLine ||
-              (d.startColumn <= column && d.endColumn >= column) ||
-              d.startColumn === column),
-        );
-      return diags.map((d) => ({
-        title: d.fixTitle!,
-        run: () => {
-          const range = d.fixRange ?? {
-            startLine: d.startLine,
-            startColumn: d.startColumn,
-            endLine: d.endLine,
-            endColumn: d.endColumn,
-          };
-          const existing = documents.get(module, canonProj, POWER_QUERY_FACE);
-          if (openVersion !== null) {
-            if (
-              !existing ||
-              existing.isDisposed() ||
-              existing !== openModel ||
-              existing.getVersionId() !== openVersion
-            ) {
-              shell?.notify(
-                "The query changed before the fix could be applied. Right-click again.",
-              );
-              return;
-            }
-            existing.pushStackElement();
-            existing.pushEditOperations(
-              [],
-              [
-                {
-                  range: new monaco.Range(
-                    range.startLine,
-                    range.startColumn,
-                    range.endLine,
-                    range.endColumn,
-                  ),
-                  text: d.fixReplacement!,
-                },
-              ],
-              () => null,
-            );
-            existing.pushStackElement();
-            return;
-          }
-          // Apply edit to draft when the query is not open in a code tab (respecting mixed \r\n / \n line endings).
-          const current = pqStore.getEffectiveFormula(canonProj, module);
-          if (closedFormula !== null && current !== closedFormula) {
-            shell?.notify("The query changed before the fix could be applied. Right-click again.");
-            return;
-          }
-          const lineStarts = computeLineStarts(current);
-          const startOff = positionToOffset(
-            lineStarts,
-            range.startLine,
-            range.startColumn,
-            current.length,
-          );
-          const endOff = positionToOffset(
-            lineStarts,
-            range.endLine,
-            range.endColumn,
-            current.length,
-          );
-          const updated = current.slice(0, startOff) + d.fixReplacement! + current.slice(endOff);
-          if (existing && !existing.isDisposed()) {
-            applyTextMinimal(existing, updated);
-          }
-          const dirty = pqStore.setDraft(canonProj, module, updated);
-          workspace?.setFaceDirty({ module, project: canonProj, face: POWER_QUERY_FACE }, dirty);
-          analyzePowerQueryWithEngine(canonProj, module, updated);
-          pushPowerQueryFindingsToShell();
-          shell?.notify(`Applied quick fix in '${module}' (unapplied draft).`);
-        },
-      }));
-    }
-    const model = bridge.modelForLocation({ module, project, line, column, length: 0 });
-    if (!model) {
-      return null;
-    }
-    if (line < 1 || line > model.getLineCount()) {
-      return [];
-    }
-    const version = model.getVersionId();
-    const word = model.getWordAtPosition({ lineNumber: line, column });
-    const start = model.getOffsetAt({ lineNumber: line, column: word?.startColumn ?? column });
-    const end = model.getOffsetAt({ lineNumber: line, column: word?.endColumn ?? column });
-    // A fix the engine's dry run withheld is not an entry in this menu either (#187).
-    const offered = (await bridge.requestCodeActions(start, end, { module, project })).filter(
-      (action) => !action.refused,
-    );
-    if (model.isDisposed() || model.getVersionId() !== version) {
-      return [];
-    }
-    return offered.map((action) => ({
-      title: action.title,
-      run: () => {
-        if (action.command) {
-          bridge.hostAction(action.command, action.arguments ?? []);
-          return;
-        }
-        if (model.isDisposed() || model.getVersionId() !== version) {
-          shell?.notify("The module changed before the fix could be applied. Right-click again.");
-          return;
-        }
-        const editsToApply = currentSettings().autoAlignAsKeywords
-          ? alignAsInTextEdits(model.getValue(), action.edits)
-          : action.edits;
-        model.pushEditOperations(
-          [],
-          editsToApply.map((edit) => ({
-            range: monaco.Range.fromPositions(
-              model.getPositionAt(edit.start),
-              model.getPositionAt(edit.end),
-            ),
-            text: edit.text,
-          })),
-          () => null,
-        );
-      },
-    }));
-  };
+  const dragHandlers = installTreeDragHandlers({
+    bridge: activeBridge,
+    workspace,
+    getShell: () => shell,
+    pqRuntime,
+  });
 
   let quickFixAtSeq = 0;
   let quickFixAtTimer: number | undefined;
 
-  const buildProjectCopyTarget = (
-    moduleName: string,
-    sourceProject: string | undefined,
-    kind: number | undefined,
-    line: number | undefined,
-  ) => {
-    const canCopyToProject = line === undefined && (kind === 1 || kind === 2 || kind === 3);
-    if (!canCopyToProject) {
-      return undefined;
-    }
-    const targetProj = sourceProject ?? null;
-    let hoveredCopyTarget: string | null = null;
-    return {
-      hover: (x: number, y: number): string | null => {
-        hoveredCopyTarget = shell?.highlightProjectDropTarget(x, y, targetProj) ?? null;
-        return hoveredCopyTarget ? `Copy ${moduleName} -> ${hoveredCopyTarget}` : null;
-      },
-      drop: (): boolean => {
-        if (!hoveredCopyTarget) {
-          return false;
-        }
-        const dest = hoveredCopyTarget;
-        hoveredCopyTarget = null;
-        bridge.copyComponentToProject(moduleName, sourceProject, dest);
-        return true;
-      },
-      clear: (): void => {
-        hoveredCopyTarget = null;
-        shell?.clearProjectDropTarget();
-      },
-    };
-  };
-
-  let resumedProjectMapGhost: HTMLElement | null = null;
-  const clearResumedProjectMapGhost = (): void => {
-    resumedProjectMapGhost?.remove();
-    resumedProjectMapGhost = null;
-  };
-
-  bridge.onResumeDocumentDrag = (payload) => {
-    if (payload.isProjectMap) {
-      if (payload.phase === "start") {
-        clearResumedProjectMapGhost();
-        resumedProjectMapGhost = document.createElement("div");
-        resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
-        resumedProjectMapGhost.dataset.sf = "xl-drag-ghost";
-        resumedProjectMapGhost.textContent = `${payload.project ?? ""} (Reference map)`;
-        resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
-        document.body.appendChild(resumedProjectMapGhost);
-      } else if (payload.phase === "move") {
-        if (resumedProjectMapGhost) {
-          resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
-        }
-      } else {
-        clearResumedProjectMapGhost();
-      }
-      return;
-    }
-
-    clearResumedProjectMapGhost();
-    if (payload.phase === "start") {
-      const customTarget = buildProjectCopyTarget(
-        payload.module,
-        payload.project,
-        payload.kind,
-        payload.line,
-      );
-      workspace.resumeDocumentDrag(
-        { module: payload.module, project: payload.project ?? null },
-        payload.member ? `${payload.module} - ${payload.member}` : payload.module,
-        payload.clientX,
-        payload.clientY,
-        {
-          ...(customTarget ? { customTarget } : {}),
-          open:
-            payload.line === undefined
-              ? () => bridge.activateModule(payload.module, payload.project)
-              : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
-        },
-      );
-    } else if (payload.phase === "move") {
-      workspace.updateResumedDrag(payload.clientX, payload.clientY);
-    } else if (payload.phase === "drop") {
-      workspace.completeResumedDrag(payload.clientX, payload.clientY);
-    } else {
-      workspace.cancelResumedDrag();
-    }
-  };
-
   shell = new Shell(document.body, {
-    activateModule: (name, project) => bridge.activateModule(name, project),
+    activateModule: (name, project) => activeBridge.activateModule(name, project),
     // The layout is a setting: the same one-field post the dialog makes, echoed back.
-    changeView: (view) => bridge.changeSetting("explorerView", view),
-    changeSort: (sort) => bridge.changeSetting("explorerSort", sort),
-    hideExplorerProblemBadges: () => bridge.changeSetting("explorerHideProblemBadges", true),
-    toggleImmediateFreeEdit: (enabled) => bridge.changeSetting("immediateFreeEditMode", enabled),
-    openDesigner: (name, project) => bridge.activateModule(name, project, "design"),
+    changeView: (view) => activeBridge.changeSetting("explorerView", view),
+    changeSort: (sort) => activeBridge.changeSetting("explorerSort", sort),
+    hideExplorerProblemBadges: () => activeBridge.changeSetting("explorerHideProblemBadges", true),
+    toggleImmediateFreeEdit: (enabled) =>
+      activeBridge.changeSetting("immediateFreeEditMode", enabled),
+    openDesigner: (name, project) => activeBridge.activateModule(name, project, "design"),
     navigate: (module, line, column, selectLine, project, face) => {
       if (face === POWER_QUERY_FACE) {
-        const pqMatch = pqStore.findQuery(project ?? workspace.activeDocument()?.project, module);
+        const pqMatch = pqRuntime.store.findQuery(
+          project ?? workspace.activeDocument()?.project,
+          module,
+        );
         if (pqMatch) {
-          openPowerQueryCodeTab(pqMatch.workbook.display, pqMatch.query.name, line, column);
+          pqRuntime.openCodeTab(pqMatch.workbook.display, pqMatch.query.name, line, column);
           return;
         }
         return;
       }
-      bridge.navigate(module, line, column, selectLine, project);
+      activeBridge.navigate(module, line, column, selectLine, project);
     },
     // The drop ends in the same state the row's own click ends in - the module's activate, or
     // the procedure's navigate with its line - with only the PLACEMENT added: the workspace
     // remembers the group and index the drop chose and the arriving tab lands there.
-    openReferenceMap: (project) => openReferenceMap(project),
-    dragProjectFromTree: (project, start, became) => {
-      if (start.button !== 0) {
-        return;
-      }
-      let moved = false;
-      let ghost: HTMLElement | null = null;
-      const cleanup = (): void => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", cleanup);
-        window.removeEventListener("pointercancel", cleanup);
-        window.removeEventListener("blur", cleanup);
-        document.documentElement.removeEventListener("pointerleave", onLeave);
-        ghost?.remove();
-        ghost = null;
-      };
-      const triggerExport = (): void => {
-        if (!moved) {
-          moved = true;
-          became();
-        }
-        cleanup();
-        bridge.dragProjectReferenceMap(project);
-      };
-      const onMove = (ev: PointerEvent): void => {
-        if (ev.pointerId !== start.pointerId) return;
-        if ((ev.buttons & 1) === 0) {
-          cleanup();
-          return;
-        }
-        if (
-          !moved &&
-          Math.abs(ev.clientX - start.clientX) < 5 &&
-          Math.abs(ev.clientY - start.clientY) < 5
-        ) {
-          return;
-        }
-        if (
-          ev.clientX <= 0 ||
-          ev.clientY <= 0 ||
-          ev.clientX >= window.innerWidth ||
-          ev.clientY >= window.innerHeight
-        ) {
-          triggerExport();
-          return;
-        }
-        if (!moved) {
-          moved = true;
-          became();
-          ghost = document.createElement("div");
-          ghost.className = "drag-ghost drag-ghost-copy";
-          ghost.dataset.sf = "xl-drag-ghost";
-          ghost.textContent = `${project} (Reference map)`;
-          document.body.appendChild(ghost);
-        }
-        if (ghost) {
-          ghost.style.transform = `translate3d(${ev.clientX + 12}px, ${ev.clientY + 12}px, 0)`;
-        }
-      };
-      const onLeave = (ev: PointerEvent): void => {
-        if (ev.pointerId !== start.pointerId || (ev.buttons & 1) === 0) return;
-        triggerExport();
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", cleanup);
-      window.addEventListener("pointercancel", cleanup);
-      window.addEventListener("blur", cleanup);
-      document.documentElement.addEventListener("pointerleave", onLeave);
-    },
-    dragFromTree: (payload, start, became) => {
-      const isPq = payload.face === POWER_QUERY_FACE;
-      const targetProj =
-        isPq && payload.project
-          ? pqStore.canonicalProject(payload.project)
-          : (payload.project ?? null);
-      const customTarget = isPq
-        ? undefined
-        : buildProjectCopyTarget(payload.module, payload.project, payload.kind, payload.line);
-      workspace.beginDocumentDrag(
-        {
-          module: payload.module,
-          project: targetProj,
-          ...(isPq ? { face: POWER_QUERY_FACE } : {}),
-        },
-        payload.member
-          ? `${payload.module} - ${payload.member}`
-          : isPq
-            ? `${payload.module} [PQ]`
-            : payload.module,
-        start,
-        {
-          became,
-          ...(customTarget ? { customTarget } : {}),
-          ...(!isPq
-            ? {
-                leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
-                  bridge.dragExportComponent(
-                    payload.module,
-                    payload.project,
-                    shiftKey,
-                    payload.line,
-                    payload.member,
-                  ),
-              }
-            : {}),
-          open: isPq
-            ? () => {
-                if (targetProj) {
-                  openPowerQueryCodeTab(targetProj, payload.module, payload.line);
-                }
-              }
-            : payload.line === undefined
-              ? () => bridge.activateModule(payload.module, payload.project)
-              : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
-        },
-      );
-    },
-    layoutChanged: () => layoutAllViews(),
+    openReferenceMap: (project) => modals.openReferenceMap(project),
+    dragProjectFromTree: dragHandlers.dragProjectFromTree,
+    dragFromTree: dragHandlers.dragFromTree,
+    layoutChanged: () => views.layoutAllViews(),
     suppressFinding: (module, project, line, code) =>
-      bridge.suppressFinding(module, project, line, code),
-    quickFixesFor: problemQuickFixes,
+      activeBridge.suppressFinding(module, project, line, code),
+    quickFixesFor: codeActions.problemQuickFixes,
     quickFixAt: (module, project, line, column, face) => {
       const seq = ++quickFixAtSeq;
       if (quickFixAtTimer !== undefined) {
@@ -2656,15 +760,19 @@ function boot(): void {
       // Go there, and once the editor is showing that line, open its own quick-fix menu.
       let resolveWanted: () => monaco.editor.ITextModel | null;
       if (face === POWER_QUERY_FACE) {
-        const pqMatch = pqStore.findQuery(project ?? workspace.activeDocument()?.project, module);
+        const pqMatch = pqRuntime.store.findQuery(
+          project ?? workspace.activeDocument()?.project,
+          module,
+        );
         if (!pqMatch) return;
         const canonProj = pqMatch.workbook.display;
         const queryName = pqMatch.query.name;
-        openPowerQueryCodeTab(canonProj, queryName, line, column);
+        pqRuntime.openCodeTab(canonProj, queryName, line, column);
         resolveWanted = () => documents.get(queryName, canonProj, POWER_QUERY_FACE);
       } else {
-        bridge.navigate(module, line, column, false, project ?? undefined);
-        resolveWanted = () => bridge.modelForLocation({ module, project, line, column, length: 0 });
+        activeBridge.navigate(module, line, column, false, project ?? undefined);
+        resolveWanted = () =>
+          activeBridge.modelForLocation({ module, project, line, column, length: 0 });
       }
       const until = Date.now() + 3000;
       const tick = (): void => {
@@ -2683,182 +791,19 @@ function boot(): void {
       };
       quickFixAtTimer = window.setTimeout(tick, 50);
     },
-    turnOffRule: (code) => bridge.setRuleSeverity(code, "off"),
+    turnOffRule: (code) => activeBridge.setRuleSeverity(code, "off"),
     canTurnOffRule: (code) => getTurnOffableCodes()?.has(code) ?? false,
     canSuppressRule: (code) => code !== SUPPRESSION_DIRECTIVE_CODE,
-    openAnalysisRules,
-    command: (command) => {
-      // The settings dialog is the page's own, not a Monaco action and not the host's.
-      if (command.id === "openSettings") {
-        openSettings();
-        return;
-      }
-
-      if (command.id === "openLanguagePicker") {
-        openLanguagePicker();
-        return;
-      }
-
-      // The agent card: the api's own switch, and the address it hands out. Its own dialog rather
-      // than a settings row, because turning it on is opening a door rather than setting a taste.
-      if (command.id === "openAnalysisRules") {
-        openAnalysisRules();
-        return;
-      }
-
-      if (command.id === "openSnippets") {
-        openSnippetsDialog(() => workspace.activeEditor().focus());
-        return;
-      }
-
-      if (command.id === "openPowerQuery") {
-        if (!pqStore.isSupported()) {
-          void refreshPowerQueryList().then(() => {
-            if (!pqStore.isSupported()) {
-              shell?.notify(
-                pqStore.getSnapshot().refusal ?? "Power Query is only available in Excel.",
-              );
-              return;
-            }
-            const activeDoc = workspace.activeDocument();
-            pqModal.open({
-              project: activeDoc?.project ?? undefined,
-              queryName: activeDoc && isPowerQueryFace(activeDoc) ? activeDoc.module : undefined,
-            });
-          });
-          return;
-        }
-        const activeDoc = workspace.activeDocument();
-        pqModal.open({
-          project: activeDoc?.project ?? undefined,
-          queryName: activeDoc && isPowerQueryFace(activeDoc) ? activeDoc.module : undefined,
-        });
-        return;
-      }
-
-      if (command.id === "openAgent") {
-        openAgentDialog(
-          (args) => bridge.requestApi(args),
-          () => workspace.activeEditor().focus(),
-        );
-        return;
-      }
-
-      // The Panes menu: its own dropdown under its own toolbar button, beside settings
-      // (developer, 2026-08-06). Showing and hiding a pane is done while working, not
-      // visited once like a preference.
-      if (command.id === "openSync") {
-        openSyncDialog(
-          async (args, body) => {
-            // EXPORT FLUSHES THE DESIGNERS FIRST (the owner, 2026-08-19): the document is the
-            // transaction log and the form only catches up on a save, so an export that
-            // skipped the save shipped the LAST save - the same bug Run had, fixed the same
-            // way. A document that refuses to apply stops the export and says why, exactly
-            // as it stops a run; exporting the stale form instead would be shipping a lie.
-            if (args.direction === "export") {
-              const flushed = await saveDirtyDesigners();
-              if (flushed.refused.length > 0) {
-                return {
-                  error:
-                    "The export did not run. These forms could not be applied first: " +
-                    flushed.refused.join("; "),
-                } as never;
-              }
-            }
-            return bridge.requestSync(args, body);
-          },
-          () => workspace.activeEditor().focus(),
-          // WHICH PROJECTS ARE OPEN, so the dialog can be pointed at one explicitly and say so
-          // in every request. The tree's own list, and the project of the document being looked
-          // at as the one to start on - which is the answer to "which file am I working on" that
-          // the developer would give.
-          {
-            names: (shell?.currentProjects() ?? []).map((one) => one.name),
-            current: workspace.activeDocument()?.project ?? null,
-          },
-        );
-        return;
-      }
-      if (command.id === "openHotkeys") {
-        openHotkeys();
-        return;
-      }
-
-      if (command.id === "openThemes") {
-        openThemes();
-        return;
-      }
-
-      if (command.id === "openReferenceMap") {
-        openReferenceMap();
-        return;
-      }
-
-      if (command.id === "openHelp") {
-        openHelpDialog(() => workspace.activeEditor().focus(), { openHotkeys });
-        return;
-      }
-
-      // Check for updates: the card opens asking, and the host answers into it. The host does
-      // the asking, the judging and the installing; the page only draws where it stands.
-      if (command.id === "checkUpdates") {
-        openUpdateDialog({ check: true }, () => workspace.activeEditor().focus());
-        return;
-      }
-
-      // Beside About, because it answers the question About raises. The addresses are opened by
-      // the HOST: this page is not allowed to navigate anywhere, and the host will only open the
-      // three it holds.
-      if (command.id === "openSponsor") {
-        openSponsorDialog({ openExternal: (url) => bridge.openExternal(url) }, () =>
-          workspace.activeEditor().focus(),
-        );
-        return;
-      }
-
-      if (command.id === "openPanes") {
-        const button = document.querySelector<HTMLElement>('#toolbar [data-command="openPanes"]');
-        if (button && shell) {
-          openPanesMenu(shell.paneVisibility(), button);
-        }
-        return;
-      }
-      if (command.id === "restorePaneDefaults") {
-        shell?.confirmRestorePaneDefaults();
-        return;
-      }
-
-      bridge.runCommand(command);
-    },
-    // Undo and redo are built in rather than registered, so they never resolve as actions and
-    // would be dropped by a check that only knows about registered ones. The settings dialog
-    // and the Panes menu are the page's own and always exist.
-    commandAvailable: (command) =>
-      command.id === "undo" ||
-      command.id === "redo" ||
-      command.id === "openSettings" ||
-      command.id === "openLanguagePicker" ||
-      command.id === "openPanes" ||
-      command.id === "openHotkeys" ||
-      command.id === "openThemes" ||
-      command.id === "openHelp" ||
-      command.id === "openSponsor" ||
-      command.id === "openSync" ||
-      command.id === "openPowerQuery" ||
-      command.id === "openAgent" ||
-      command.id === "restorePaneDefaults" ||
-      command.id === "checkUpdates" ||
-      command.id === "openAnalysisRules" ||
-      command.id === "openSnippets" ||
-      command.id === "openReferenceMap" ||
-      workspace.activeEditor().getAction(command.id) !== null,
-    pinnedCommandsChanged: (next) => bridge.changeSetting("toolbarPinnedCommands", next),
-    evaluate: (text) => bridge.evaluate(text),
+    openAnalysisRules: modals.openAnalysisRules,
+    command: modals.runShellCommand,
+    commandAvailable: modals.isShellCommandAvailable,
+    pinnedCommandsChanged: (next) => activeBridge.changeSetting("toolbarPinnedCommands", next),
+    evaluate: (text) => activeBridge.evaluate(text),
     toggleLocal: (index, expression, depth, context) =>
-      bridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
-    panelChanged: (name, open) => bridge.panelChanged(name, open),
-    menuRequest: (path) => bridge.requestMenu(path),
-    menuExecute: (path) => bridge.executeMenu(path),
+      activeBridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
+    panelChanged: (name, open) => activeBridge.panelChanged(name, open),
+    menuRequest: (path) => activeBridge.requestMenu(path),
+    menuExecute: (path) => activeBridge.executeMenu(path),
     menuClosed: () => workspace.activeEditor().focus(),
     /*
      * A ROW ON A FORM'S OWN TAB EDITS THE DOCUMENT; everything else still writes the component.
@@ -2881,43 +826,43 @@ function boot(): void {
       const active = workspace.activeDocument();
       const view =
         active && isDesignFace(active)
-          ? designerViews.get(docKeyOf(active.module, active.project, active.face))
+          ? views.designerViews.get(docKeyOf(active.module, active.project, active.face))
           : undefined;
       if (view && view.spells(component, name) && view.writeProperty(component, name, value)) {
         return;
       }
 
-      bridge.editProperty(component, name, value);
+      activeBridge.editProperty(component, name, value);
     },
-    pickPicture: (component, name) => bridge.pickPicture(component, name),
-    selectComponent: (name, project) => bridge.selectComponent(name, project),
+    pickPicture: (component, name) => activeBridge.pickPicture(component, name),
+    selectComponent: (name, project) => activeBridge.selectComponent(name, project),
     renameModule: (name, project, newName) => {
-      void bridge.requestModuleRename(name, project, newName).then((answer) => {
-        bridge.shell?.notify(
+      void activeBridge.requestModuleRename(name, project, newName).then((answer) => {
+        activeBridge.shell?.notify(
           answer.refused ??
             `Renamed ${name} to ${newName}: ${answer.replaced} mention${answer.replaced === 1 ? "" : "s"}` +
               ` in ${answer.modules.length} module${answer.modules.length === 1 ? "" : "s"}.`,
         );
       });
     },
-    closeModule: (name, project, action) => bridge.closeModule(name, project, action),
-    insertComponent: (kind, project) => bridge.insertComponent(kind, project),
+    closeModule: (name, project, action) => activeBridge.closeModule(name, project, action),
+    insertComponent: (kind, project) => activeBridge.insertComponent(kind, project),
     removeComponent: (name, project, exportFirst) =>
-      bridge.removeComponent(name, project, exportFirst),
-    exportComponent: (name, project) => bridge.exportComponent(name, project),
-    requestOutline: (module, project) => bridge.requestOutline(module, project),
-    trace: (text) => bridge.trace(text),
+      activeBridge.removeComponent(name, project, exportFirst),
+    exportComponent: (name, project) => activeBridge.exportComponent(name, project),
+    requestOutline: (module, project) => activeBridge.requestOutline(module, project),
+    trace: (text) => activeBridge.trace(text),
     testsShown: () => {
-      if (testsPane) {
-        testsPane.shown();
+      if (panes) {
+        panes.testsPane.shown();
       } else {
-        bridge.testsAction("show");
+        activeBridge.testsAction("show");
       }
     },
-    changesShown: () => changesPane?.shown(),
-    scmShown: () => scmPane?.shown(),
-    tagsShown: () => tagsPane?.shown(),
-    outlineShown: () => refreshOutlineNow(true),
+    changesShown: () => panes?.changesPane.shown(),
+    scmShown: () => panes?.scmPane.shown(),
+    tagsShown: () => panes?.tagsPane.shown(),
+    outlineShown: () => outline?.refreshNow(true),
     focusEditor: () => workspace.activeEditor().focus(),
     goToLine: () => {
       const ed = workspace.activeEditor();
@@ -2925,2508 +870,88 @@ function boot(): void {
       ed.trigger("statusBar", "editor.action.gotoLine", null);
     },
   });
-  bridge.shell = shell;
+  activeBridge.shell = shell;
 
-  // The Tests pane: a projection of the host's setTests message, its gestures posted back
-  // through the same channel the xlide api's tests route drives - one brain, two doors.
-  testsPane = new TestsPane(document.querySelector("#tests") as HTMLElement, {
-    act: (action, test, file, tags, outcomes) =>
-      bridge.testsAction(action, test, file, tags, outcomes),
-    // The file goes with the module: two open files can each hold an InvoiceTests, and a
-    // navigation that named only the module would open whichever answered first.
-    navigate: (module, line, file) => bridge.navigate(module, line, 1, true, file),
+  outline = createOutlineController({
+    bridge: activeBridge,
+    documents,
+    getWorkspace: () => workspace,
+    getShell: () => shell,
+    pqRuntime,
   });
-  bridge.testsChanged = (tests) => {
-    testsPane?.update(tests);
-    // Which procedures are tests is the runner's list, so a Run lens follows it.
-    lenses.testsMoved();
-  };
 
-  // The Bookmarks pane: every module's marks, drawn from the store whenever one moves.
-  const bookmarksPane = new BookmarksPane(
-    document.querySelector("#bookmarks") as HTMLElement,
+  panes = wireToolPanes({
+    bridge: activeBridge,
+    workspace,
+    shell,
     bookmarks,
-    {
-      navigate: (module, line, project) =>
-        bridge.navigate(module, line, 1, false, project ?? undefined),
-      projectName: (key) =>
-        shell?.currentProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
-      files: () =>
-        (shell?.currentProjects() ?? []).map((one) => one.name).filter((name) => name.length > 0),
-      badge: (count) => shell?.setTabBadge("bookmarks", uiT("ui.vbide.pane.bookmarks"), count),
-      focusEditor: () => workspace.activeEditor().focus(),
-    },
-  );
-
-  // The Tags pane: structured comment tags across open non-ignored projects (#352).
-  tagsPane = new TagsPane(document.querySelector("#tags") as HTMLElement, {
-    navigate: (module, line, column, project) =>
-      bridge.navigate(module, line, column, false, project ?? undefined),
-    request: (refresh) => bridge.requestTags(refresh),
-    files: () =>
-      (shell?.currentProjects() ?? [])
-        .filter((one) => !one.ignored)
-        .map((one) => one.name)
-        .filter((name) => name.length > 0),
-    badge: (count) => shell?.setTabBadge("tags", uiT("ui.vbide.pane.tags"), count),
-    focusEditor: () => workspace.activeEditor().focus(),
-  });
-  bridge.tagsChanged = (tags) => tagsPane?.update(tags);
-
-  // The Changes pane: the change log, read when the pane is looked at and at no other time.
-  // Its request goes through the same channel the xlide api's `changes` route answers, so the
-  // pane and a driver are reading one reply rather than two shapes that can drift.
-  /*
-   * THE PANE'S WAY INTO THE EDITOR: a summary row's click opens the module and paints its
-   * since-accept changes on the lines themselves - green where lines arrived or changed, a red
-   * top edge where lines left. Lives here because monaco lives here; the pane only asks.
-   *
-   * The decorations belong to ONE module at a time - painting a second module takes the first
-   * one's paint away, so the highlights read as "what I just asked about" rather than slowly
-   * wallpapering every open tab. They ride the model, so they move with edits and go with the
-   * tab; a repaint is one summary-row click away.
-   */
-  let changePaint: {
-    model: monaco.editor.ITextModel;
-    ids: string[];
-    editor: monaco.editor.IStandaloneCodeEditor | null;
-    zones: string[];
-    disposables: monaco.IDisposable[];
-  } | null = null;
-  const takeDownPaint = (): void => {
-    if (!changePaint) {
-      return;
-    }
-
-    const current = changePaint;
-    changePaint = null;
-
-    for (const disposable of current.disposables) {
-      disposable.dispose();
-    }
-
-    if (!current.model.isDisposed()) {
-      current.model.deltaDecorations(current.ids, []);
-    }
-
-    const ghosts = current.zones;
-    if (ghosts.length > 0 && current.editor !== null) {
-      try {
-        current.editor.changeViewZones((zoner) => {
-          for (const id of ghosts) {
-            zoner.removeZone(id);
-          }
-        });
-      } catch {
-        // An editor torn down since takes its zones with it.
-      }
-    }
-  };
-
-  let changePaintSeq = 0;
-
-  const highlightChanges = async (
-    module: string,
-    project: string | null,
-    reveal: boolean,
-  ): Promise<{ added: number; removed: number } | null> => {
-    const seq = ++changePaintSeq;
-    const answer = await bridge.requestChanges({
-      action: "diff",
-      since: "accept",
-      module,
-      ...(project ? { project } : {}),
-    });
-    if (seq !== changePaintSeq) {
-      return null;
-    }
-
-    const rows =
-      (answer.rows as
-        | {
-            leftNumber: number | null;
-            rightNumber: number | null;
-            left: string | null;
-            kind: string;
-          }[]
-        | undefined) ?? [];
-
-    if (reveal) {
-      bridge.navigate(module, 1, 1, false, project ?? undefined);
-    }
-
-    // The model may still be opening when revealing; the navigate above is what asks for it.
-    // Waited on rather than assumed, and bounded: a module that never arrives answers null,
-    // not a hang. A quiet repaint takes whichever open model carries the module and NAVIGATES
-    // NOWHERE - a module no longer open just takes its old paint down.
-    const arrived = await new Promise<monaco.editor.ITextModel | null>((settle) => {
-      const began = Date.now();
-      const look = (): void => {
-        if (seq !== changePaintSeq) {
-          settle(null);
-          return;
-        }
-
-        const model = reveal
-          ? workspace.activeEditor().getModel()
-          : bridge.documents.get(module, project);
-        const identity = model ? bridge.documents.idOf(model) : null;
-        if (
-          model &&
-          identity &&
-          identity.module.toLowerCase() === module.toLowerCase() &&
-          (!project || namesTheSameProject(identity.project, project))
-        ) {
-          settle(model);
-          return;
-        }
-
-        if (!reveal || Date.now() - began > 5000) {
-          settle(null);
-          return;
-        }
-
-        setTimeout(look, 50);
-      };
-      look();
-    });
-
-    if (seq !== changePaintSeq) {
-      return null;
-    }
-
-    if (!arrived || arrived.isDisposed()) {
-      takeDownPaint();
-      return null;
-    }
-
-    const paint: monaco.editor.IModelDeltaDecoration[] = [];
-    // A deleted line's CONTENT, not just a mark where it was (the owner, 2026-08-30: "possible
-    // to show phantom lines that were removed?"). Consecutive deletions share one ghost block,
-    // anchored after the last line that still exists above them.
-    const phantoms: { after: number; lines: { number: number | null; text: string }[] }[] = [];
-    let added = 0;
-    let removed = 0;
-    let lastRight = 0;
-    for (const row of rows) {
-      if ((row.kind === "added" || row.kind === "changed") && row.rightNumber) {
-        added += 1;
-        paint.push({
-          range: new monaco.Range(row.rightNumber, 1, row.rightNumber, 1),
-          options: {
-            isWholeLine: true,
-            className: "changes-line-added",
-            // The scrollbar carries the map: a change out of sight is still findable.
-            overviewRuler: {
-              color: "rgba(63, 185, 80, 0.7)",
-              position: monaco.editor.OverviewRulerLane.Left,
-            },
-          },
-        });
-      }
-
-      if (row.kind === "removed" || row.kind === "changed") {
-        removed += 1;
-        if (row.kind === "removed") {
-          const ghost = { number: row.leftNumber, text: row.left ?? "" };
-          const last = phantoms[phantoms.length - 1];
-          if (last && last.after === lastRight) {
-            last.lines.push(ghost);
-          } else {
-            phantoms.push({ after: lastRight, lines: [ghost] });
-          }
-        }
-      }
-
-      if (row.rightNumber !== null && row.rightNumber > 0) {
-        lastRight = row.rightNumber;
-      }
-    }
-
-    const showing = monaco.editor.getEditors().find((one) => one.getModel() === arrived) as
-      monaco.editor.IStandaloneCodeEditor | undefined;
-    takeDownPaint();
-
-    // Zones are per EDITOR, and a background tab's model has none showing it: painting its
-    // ghosts onto whichever editor is active would float deleted lines into another module.
-    // Decorations ride the model and wait for their tab; the ghosts wait for a paint that can
-    // see its editor.
-    const zoneIds: string[] = [];
-    if (showing) {
-      // The ghost lines follow the conventions inline diffs have settled on: the deleted text
-      // readable at full strength on a red tint - not struck through, not greyed, because the
-      // point is READING what left - with the OLD line number in the gutter where a line number
-      // goes, in the editor's own measured type, aligned to the content edge. aria-hidden,
-      // because it is a picture of absent text: the accessible reading is the diff pane's rows.
-      const viewLine = showing.getDomNode()?.querySelector(".view-line");
-      const typeface = viewLine ? getComputedStyle(viewLine).font : "";
-      const layout = showing.getLayoutInfo();
-      showing.changeViewZones((zoner) => {
-        for (const ghost of phantoms) {
-          const dom = document.createElement("div");
-          dom.className = "changes-phantom";
-          dom.setAttribute("aria-hidden", "true");
-          if (typeface) {
-            dom.style.font = typeface;
-          }
-
-          for (const line of ghost.lines) {
-            const row = document.createElement("div");
-            row.className = "changes-phantom-line";
-
-            const number = document.createElement("span");
-            number.className = "changes-phantom-number";
-            number.style.width = `${Math.max(layout.contentLeft - 8, 0)}px`;
-            number.textContent = line.number === null ? "" : String(line.number);
-
-            const text = document.createElement("span");
-            text.className = "changes-phantom-text";
-            text.textContent = line.text.length > 0 ? line.text : " ";
-
-            row.append(number, text);
-            dom.appendChild(row);
-          }
-
-          zoneIds.push(
-            zoner.addZone({
-              afterLineNumber: ghost.after,
-              heightInLines: ghost.lines.length,
-              domNode: dom,
-            }),
-          );
-
-          // The scrollbar's red mark for the deletion, carried by a zero-width decoration on the
-          // line the ghost hangs from, so removals register on the map like additions do.
-          const anchor = Math.min(Math.max(ghost.after, 1), arrived.getLineCount());
-          paint.push({
-            range: new monaco.Range(anchor, 1, anchor, 1),
-            options: {
-              overviewRuler: {
-                color: "rgba(248, 81, 73, 0.7)",
-                position: monaco.editor.OverviewRulerLane.Left,
-              },
-            },
-          });
-        }
-      });
-    }
-
-    const disposables: monaco.IDisposable[] = [arrived.onWillDispose(() => takeDownPaint())];
-    if (showing) {
-      disposables.push(
-        showing.onDidChangeModel(() => {
-          if (showing.getModel() !== arrived) {
-            takeDownPaint();
-          }
-        }),
-        showing.onDidDispose(() => takeDownPaint()),
-      );
-    }
-    changePaint = {
-      model: arrived,
-      ids: arrived.deltaDecorations([], paint),
-      editor: showing ?? null,
-      zones: zoneIds,
-      disposables,
-    };
-    return { added, removed };
-  };
-
-  changesPane = new ChangesPane(
-    document.querySelector("#changes") as HTMLElement,
-    (args) => bridge.requestChanges(args),
-    // The tree's own list of open files, and the one being looked at as the one to start on.
-    // A file that closes leaves this list, which is what makes its changes drop out of the pane.
-    () => ({
-      names: (shell?.currentProjects() ?? []).map((one) => one.name),
-      current: workspace.activeDocument()?.project ?? null,
-    }),
-    highlightChanges,
-  );
-
-  // The host's tap on the shoulder when it records a change. It does NOT make the pane re-read -
-  // the pane's counts are whole-text comparisons and are never taken on the write path - it only
-  // lets the pane say that what it is showing has been overtaken.
-  bridge.changesStamped = (stamp) => changesPane?.stamped(stamp);
-
-  // The Source Control pane: the same pull shape as the Changes pane, over git. Its Blame
-  // button presses the editor layer's own toggle for the module on screen, so the button and
-  // the context menu item and the api's act are one action.
-  scmPane = new ScmPane(
-    document.querySelector("#scm") as HTMLElement,
-    (args, body) => bridge.requestScm(args, body),
-    () => ({
-      names: (shell?.currentProjects() ?? []).map((one) => one.name),
-      current: workspace.activeDocument()?.project ?? null,
-    }),
-    {
-      toggle: () => {
-        const model = workspace.activeEditor().getModel();
-        return model ? blame.toggle(model) : false;
-      },
-      on: () => {
-        const model = workspace.activeEditor().getModel();
-        return model ? blame.blameOn(model).on : false;
-      },
-    },
-  );
-  blame.onChanged = () => scmPane?.blameChanged();
-  blame.onError = (message) => scmPane?.blameFailed(message);
-
-  // The host's tap when the folder or the repository moved: a save exported, a commit landed,
-  // a branch changed, a file was edited from outside. The pane and the blame layer follow a
-  // moment later; neither is re-read on the write path.
-  bridge.scmStamped = (stamp) => {
-    scmPane?.stamped(stamp);
-    blame.stamped();
-  };
-
-  bridge.powerQueryStamped = (stamp) => {
-    if (stamp <= pqStore.getLastStamp()) return;
-    void refreshPowerQueryList();
-  };
-
-  let lastReportedPqDirty = false;
-  pqStore.onChanged((reason) => {
-    if (reason !== "draft" && reason !== "snapshot") return;
-    const dirty = pqStore.hasAnyDirtyDrafts();
-    if (dirty !== lastReportedPqDirty) {
-      lastReportedPqDirty = dirty;
-      bridge.notifyPowerQueryDirtyState(dirty);
-    }
+    blame,
+    lenses,
+    views,
+    pqRuntime,
+    outline,
   });
 
-  let pqSaveInFlight = false;
-  bridge.powerQueryApplySaveRequested = (_queryName, requestedProject) => {
-    if (pqSaveInFlight) {
-      return;
-    }
-    pqSaveInFlight = true;
-    void (async () => {
-      try {
-        const modalProject = pqModal.isOpen() ? pqModal.state().project : null;
-        if (pqModal.isOpen()) {
-          const modalOk = await pqModal.applyCurrent();
-          if (!modalOk) return;
-        }
-        // Wait for any in-flight Apply button write before inspecting remaining dirty drafts.
-        await pqApplyQueue;
-        const targetProject =
-          modalProject ?? requestedProject ?? workspace.activeDocument()?.project ?? null;
-        const dirtyDrafts = pqStore
-          .listDirtyDrafts()
-          .filter((item) => !targetProject || namesTheSameProject(item.project, targetProject));
-        for (const item of dirtyDrafts) {
-          const ok = await applyPowerQueryTabDraft(item.project, item.queryName, false);
-          if (!ok) return;
-        }
-        bridge.runCommand({
-          id: "saveOnly",
-          target: "host",
-          icon: "",
-          label: "Save",
-          ...(targetProject ? { project: targetProject } : {}),
-        });
-      } finally {
-        pqSaveInFlight = false;
-      }
-    })();
+  pqRuntime.wireBridgeAndFocusHandlers();
+  pqMenus.registerExplorerMenus(shell);
+
+  activeBridge.onDocumentTextChanged = (module, project) => {
+    outline?.handleDocumentTextChanged(module, project);
   };
 
-  // Pick up external Power Query edits (e.g. from Excel's native Power Query Editor) when VBE regains focus.
-  // Defer past the focusing click gesture (250ms) so the refresh never races with a click on a tree item.
-  let lastPqFocusRefresh = 0;
-  let pqFocusRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  window.addEventListener("focus", () => {
-    if (!pqStore.isSupported() || pqModal.isOpen()) return;
-    const now = Date.now();
-    if (now - lastPqFocusRefresh < 2500) return;
-    lastPqFocusRefresh = now;
-    clearTimeout(pqFocusRefreshTimer);
-    pqFocusRefreshTimer = setTimeout(() => {
-      if (!pqStore.isSupported() || pqModal.isOpen()) return;
-      void refreshPowerQueryList();
-    }, 250);
+  installContextMenuBackstop((message) => shell?.notify(message));
+  installGlobalHotkeys({
+    bridge: activeBridge,
+    workspace,
+    getShell: () => shell,
+    openSettings: modals.openSettings,
+    openHotkeys: modals.openHotkeys,
+    toggleQuickReference: modals.toggleQuickReference,
+    openThemes: modals.openThemes,
+    openReferenceMap: modals.openReferenceMap,
+    openLanguagePicker: modals.openLanguagePicker,
+    openAnalysisRules: modals.openAnalysisRules,
+    openQuickOpen: modals.openQuickOpen,
   });
-
-  bridge.onEngineReady = () => {
-    if (pqStore.isSupported()) {
-      analyzeWorkbookPowerQueriesWithEngine(pqStore.getSnapshot());
-    }
-  };
-
-  bridge.onPowerQueryTextChanged = (queryName, project, model) => {
-    if (suppressPqCodeEcho) return;
-    const proj = pqStore.canonicalProject(
-      project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "",
-    );
-    if (!proj) return;
-    const dirty = pqStore.setDraft(proj, queryName, model.getValue());
-    workspace.setFaceDirty({ module: queryName, project: proj, face: POWER_QUERY_FACE }, dirty);
-    schedulePqAnalyzeDebounced(
-      proj,
-      queryName,
-      () => (model.isDisposed() ? null : model.getValue()),
-      true,
-    );
-  };
-
-  const openQuickPqPrompt = (
-    title: string,
-    label: string,
-    initialValue: string,
-    confirmText: string,
-    onSubmit: (value: string) => Promise<void>,
-  ): void => {
-    const dlg = openModal({ backdropId: "pq-prompt-backdrop", cardId: "pq-prompt", label: title });
-    const head = document.createElement("div");
-    head.className = "modal-head";
-    const h = document.createElement("h2");
-    h.className = "modal-title";
-    h.textContent = title;
-    head.appendChild(h);
-
-    const body = document.createElement("div");
-    body.className = "pq-prompt-body";
-    const lbl = document.createElement("label");
-    lbl.textContent = label;
-    lbl.htmlFor = "pq-prompt-input";
-    const input = document.createElement("input");
-    input.id = "pq-prompt-input";
-    input.type = "text";
-    input.className = "modal-text-input";
-    input.value = initialValue;
-    body.append(lbl, input);
-
-    const buttons = document.createElement("div");
-    buttons.className = "modal-buttons";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "modal-button";
-    cancel.textContent = "Cancel";
-    cancel.addEventListener("click", () => dlg.dismiss());
-    const ok = document.createElement("button");
-    ok.type = "button";
-    ok.className = "modal-button primary";
-    ok.textContent = confirmText;
-    const submit = async (): Promise<void> => {
-      dlg.dismiss();
-      try {
-        await onSubmit(input.value);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        shell?.notify(`Power Query action failed: ${message}`);
-      }
-    };
-    ok.addEventListener("click", () => {
-      void submit();
-    });
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        void submit();
-      }
-    });
-    buttons.append(cancel, ok);
-    dlg.card.append(head, body, buttons);
-    input.focus();
-    input.select();
-  };
-
-  const uniquePqName = (project: string, base: string): string => {
-    const wb = pqStore.findWorkbook(project);
-    const existing = new Set((wb?.queries ?? []).map((q) => q.name.toLowerCase()));
-    if (!existing.has(base.toLowerCase())) return base;
-    const stem = base.replace(/\d+$/, "");
-    let n = 1;
-    while (existing.has(`${stem}${n}`.toLowerCase())) n++;
-    return `${stem}${n}`;
-  };
-
-  const promptNewPowerQuery = (project: string): void => {
-    const defName = uniquePqName(project, "Query1");
-    openQuickPqPrompt("New Power Query", "Query name", defName, "Create", async (raw) => {
-      const name = raw.trim();
-      if (!name) return;
-      const reply = await pqCreateQuery(
-        project,
-        name,
-        'let\r\n    Source = ""\r\nin\r\n    Source',
-        "",
-      );
-      shell?.notify(
-        reply.ok ? (reply.detail ?? `Created '${name}'.`) : (reply.refusal ?? "Create failed."),
-      );
-      if (reply.ok) openPowerQueryCodeTab(project, name);
-    });
-  };
-
-  shell.setPowerQueryStore(pqStore, {
-    openCode: (project, queryName, line) => openPowerQueryCodeTab(project, queryName, line),
-    openModal: (project, queryName) => pqModal.open({ project, queryName }),
-    newQuery: (project) => promptNewPowerQuery(project),
-    sectionContext: (project, x, y) => {
-      showContextMenu(x, y, [
-        {
-          label: uiT("ui.vbide.pq.menu.openWorkbench"),
-          run: () => pqModal.open({ project }),
-        },
-        {},
-        {
-          label: uiT("ui.vbide.pq.menu.newBlankQuery"),
-          run: () => {
-            const defName = uniquePqName(project, "Query1");
-            openQuickPqPrompt("New Power Query", "Query name", defName, "Create", async (raw) => {
-              const name = raw.trim();
-              if (!name) return;
-              const reply = await pqCreateQuery(
-                project,
-                name,
-                'let\r\n    Source = ""\r\nin\r\n    Source',
-                "",
-              );
-              shell?.notify(
-                reply.ok
-                  ? (reply.detail ?? `Created '${name}'.`)
-                  : (reply.refusal ?? "Create failed."),
-              );
-              if (reply.ok) openPowerQueryCodeTab(project, name);
-            });
-          },
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.newParameter"),
-          run: () => {
-            const defName = uniquePqName(project, "Param1");
-            openQuickPqPrompt(
-              "New Power Query Parameter",
-              "Parameter name",
-              defName,
-              "Create",
-              async (raw) => {
-                const name = raw.trim();
-                if (!name) return;
-                const formula =
-                  '"Value" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]';
-                const reply = await pqCreateQuery(project, name, formula, "Power Query parameter.");
-                shell?.notify(
-                  reply.ok
-                    ? (reply.detail ?? `Created '${name}'.`)
-                    : (reply.refusal ?? "Create failed."),
-                );
-                if (reply.ok) openPowerQueryCodeTab(project, name);
-              },
-            );
-          },
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.newFunction"),
-          run: () => {
-            const defName = uniquePqName(project, "fnCustom1");
-            openQuickPqPrompt(
-              "New Power Query Function",
-              "Function name",
-              defName,
-              "Create",
-              async (raw) => {
-                const name = raw.trim();
-                if (!name) return;
-                const formula =
-                  "(input as text) as text =>\r\nlet\r\n    Result = Text.Trim(input)\r\nin\r\n    Result";
-                const reply = await pqCreateQuery(
-                  project,
-                  name,
-                  formula,
-                  "Custom Power Query M function.",
-                );
-                shell?.notify(
-                  reply.ok
-                    ? (reply.detail ?? `Created '${name}'.`)
-                    : (reply.refusal ?? "Create failed."),
-                );
-                if (reply.ok) openPowerQueryCodeTab(project, name);
-              },
-            );
-          },
-        },
-        {},
-        {
-          label: uiT("ui.vbide.pq.menu.refreshAll"),
-          run: () => {
-            void refreshPowerQueryWithNotice(project);
-          },
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.reloadFromExcel"),
-          run: () => {
-            void refreshPowerQueryList();
-          },
-        },
-      ]);
-    },
-    queryContext: (project, queryName, x, y) => {
-      const found = pqStore.findQuery(project, queryName);
-      showContextMenu(x, y, [
-        {
-          label: uiT("ui.vbide.pq.menu.openInCodeView"),
-          run: () => openPowerQueryCodeTab(project, queryName),
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.openInWorkbench"),
-          run: () => pqModal.open({ project, queryName }),
-        },
-        {},
-        {
-          label: uiT("ui.vbide.pq.menu.refreshQuery"),
-          run: () => {
-            void refreshPowerQueryWithNotice(project, queryName);
-          },
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.renameQuery"),
-          run: () => {
-            openQuickPqPrompt(
-              "Rename Power Query",
-              "New name (references in other queries will be updated)",
-              queryName,
-              "Rename",
-              async (raw) => {
-                const newName = raw.trim();
-                if (!newName || newName === queryName) return;
-                const wb = pqStore.findWorkbook(project);
-                const draft = pqStore.getDraft(project, queryName);
-                const currentFormula = pqStore.getEffectiveFormula(project, queryName);
-                const selfRewritten = rewriteQueryReferences(currentFormula, queryName, newName);
-                const formulaToSave =
-                  selfRewritten.count > 0 ? selfRewritten.formula : currentFormula;
-
-                const relatedUpdates = computeRelatedQueryRewrites(
-                  (wb?.queries ?? []).map((other) => ({
-                    name: other.name,
-                    formula: pqStore.getEffectiveFormula(project, other.name),
-                  })),
-                  queryName,
-                  newName,
-                );
-                const canonProj = pqStore.canonicalProject(project);
-                const hadOpenTab = documents.get(queryName, canonProj, POWER_QUERY_FACE) !== null;
-                const reply = await pqUpdateQuery(canonProj, queryName, {
-                  newName,
-                  ...(draft?.dirty || selfRewritten.count > 0 ? { formula: formulaToSave } : {}),
-                  ...(draft ? { description: draft.description } : {}),
-                  ...(relatedUpdates.length > 0 ? { relatedUpdates } : {}),
-                });
-                if (reply.ok) {
-                  clearPqDiagTimer(canonProj, queryName);
-                  pqStore.clearDraft(canonProj, queryName);
-                  for (const dep of relatedUpdates) {
-                    clearPqDiagTimer(canonProj, dep.name);
-                    pqStore.clearDraft(canonProj, dep.name);
-                    syncOpenCodeModel(canonProj, dep.name, dep.formula);
-                  }
-                  syncOpenCodeModel(canonProj, newName, formulaToSave);
-                  if (hadOpenTab && newName !== queryName) {
-                    openPowerQueryCodeTab(canonProj, newName);
-                  }
-                }
-                shell?.notify(
-                  reply.ok
-                    ? (reply.detail ?? `Renamed '${queryName}' to '${newName}'.`)
-                    : (reply.refusal ?? "Rename failed."),
-                );
-              },
-            );
-          },
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.editDescription"),
-          run: () => {
-            openQuickPqPrompt(
-              "Query Description",
-              `Description for ${queryName}`,
-              found?.query.description ?? "",
-              "Save",
-              async (desc) => {
-                const reply = await pqUpdateQuery(project, queryName, { description: desc });
-                shell?.notify(
-                  reply.ok
-                    ? `Updated description for '${queryName}'.`
-                    : (reply.refusal ?? "Update failed."),
-                );
-              },
-            );
-          },
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.duplicateQuery"),
-          run: () => {
-            const copyName = uniquePqName(project, `${queryName}_Copy`);
-            const formula = pqStore.getEffectiveFormula(project, queryName);
-            void pqCreateQuery(project, copyName, formula, found?.query.description ?? "").then(
-              (reply) => {
-                shell?.notify(
-                  reply.ok
-                    ? `Duplicated '${queryName}' as '${copyName}'.`
-                    : (reply.refusal ?? "Duplicate failed."),
-                );
-                if (reply.ok) openPowerQueryCodeTab(project, copyName);
-              },
-            );
-          },
-        },
-        {
-          label: uiT("ui.vbide.pq.menu.copyMFormula"),
-          run: () => {
-            void navigator.clipboard
-              ?.writeText(pqStore.getEffectiveFormula(project, queryName))
-              .catch(() => {});
-            shell?.notify(`Copied M formula for '${queryName}'.`);
-          },
-        },
-        {
-          label: uiT("ui.vbide.hotkeys.cmd.findAllReferences"),
-          run: () => {
-            const wb = pqStore.findWorkbook(project);
-            if (!wb) return;
-            const refs = findQueryReferences(
-              wb.queries.map((q) => ({
-                name: q.name,
-                formula: pqStore.getEffectiveFormula(project, q.name),
-              })),
-              queryName,
-            );
-            openReferencesDialog(
-              queryName,
-              refs.map((r) => ({
-                module: r.queryName,
-                project,
-                line: r.line,
-                column: r.column,
-                length: r.end - r.start,
-                preview: r.preview,
-              })),
-              { navigate: (mod, line) => openPowerQueryCodeTab(project, mod, line) },
-            );
-          },
-        },
-        {},
-        {
-          label: uiT("ui.vbide.pq.menu.deleteQuery"),
-          run: () => {
-            void confirmDeletePowerQuery(pqStore, project, queryName).then((choice) => {
-              if (!choice.confirmed) return;
-              void pqDeleteQuery(project, queryName, choice.deleteConnection).then((reply) => {
-                shell?.notify(
-                  reply.ok
-                    ? (reply.detail ?? `Deleted '${queryName}'.`)
-                    : (reply.refusal ?? "Delete failed."),
-                );
-              });
-            });
-          },
-        },
-      ]);
-    },
-  });
-
-  let outlineSeq = 0;
-  let outlineRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  let outlineModule: string | null = null;
-  let outlineProject: string | null = null;
-  let outlineFace: string | null = null;
-
-  function refreshOutlineNow(force = false): void {
-    clearTimeout(outlineRefreshTimer);
-    const mod = outlineModule;
-    const proj = outlineProject;
-    const face = outlineFace;
-    if (!mod) {
-      shell?.setOutline(null, null, [], undefined, null);
-      return;
-    }
-    if (!force && !shell?.isOutlineVisible()) {
-      return;
-    }
-    if (face === POWER_QUERY_FACE) {
-      const model = documents.get(mod, proj, POWER_QUERY_FACE);
-      if (model) {
-        const analysis = getModelMParse(model);
-        const pos = workspace.activeEditor().getPosition();
-        shell?.setOutline(
-          mod,
-          proj,
-          toExplorerOutline(analysis.outline),
-          pos?.lineNumber,
-          POWER_QUERY_FACE,
-        );
-      } else if (proj) {
-        const analysis = pqStore.getAnalysis(proj, mod);
-        shell?.setOutline(
-          mod,
-          proj,
-          toExplorerOutline(analysis.outline),
-          undefined,
-          POWER_QUERY_FACE,
-        );
-      } else {
-        shell?.setOutline(mod, proj, [], undefined, POWER_QUERY_FACE);
-      }
-      return;
-    }
-    const seq = ++outlineSeq;
-    void bridge.requestOutlineSymbols(mod, proj ?? undefined).then((symbols) => {
-      if (
-        seq !== outlineSeq ||
-        mod !== outlineModule ||
-        proj !== outlineProject ||
-        face !== outlineFace ||
-        !symbols
-      ) {
-        return;
-      }
-      const pos = workspace.activeEditor().getPosition();
-      shell?.setOutline(mod, proj, symbols, pos?.lineNumber, null);
-    });
-  }
-
-  function scheduleOutlineRefresh(): void {
-    if (!shell?.isOutlineVisible()) {
-      return;
-    }
-    clearTimeout(outlineRefreshTimer);
-    outlineRefreshTimer = setTimeout(() => refreshOutlineNow(false), 250);
-  }
-
-  // Both panes' Current Module scope follows the same tab, and the shell is where every road
-  // to a changed active module already meets - the host's own setActive and the workspace's
-  // tab activation both land there. The Blame button follows the tab too, since it says whether
-  // blame is on for the module NOW on screen.
-  shell.activeModuleChanged = (module, project, face) => {
-    outlineModule = module;
-    outlineProject = project;
-    outlineFace = face ?? null;
-    refreshOutlineNow(false);
-    const vbaMod = face === POWER_QUERY_FACE ? null : module;
-    const vbaProj = face === POWER_QUERY_FACE ? null : project;
-    testsPane?.setActiveModule(vbaMod, vbaProj);
-    tagsPane?.setActiveModule(vbaMod, vbaProj);
-    scmPane?.blameChanged();
-  };
-  // Single-assignment callbacks: a third subscriber chains rather than replaces.
-  shell.projectsChanged = () => {
-    changesPane?.filesChanged();
-    scmPane?.filesChanged();
-    tagsPane?.filesChanged();
-    const open = shell?.currentProjects() ?? [];
-    const pqProjectsKey = open
-      .map((p) => p.name.toLowerCase())
-      .sort()
-      .join("\0");
-    if (
-      lastPqProjectsKey === null ||
-      ((pqStore.isSupported() || !pqStore.getSnapshot().host) &&
-        pqProjectsKey !== lastPqProjectsKey)
-    ) {
-      lastPqProjectsKey = pqProjectsKey;
-      void refreshPowerQueryList();
-    }
-    // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
-    const moduleExists = (projectKey: string, module: string): boolean => {
-      const project = open.find((one) => namesTheSameProject(one.name, projectKey));
-      return (
-        project !== undefined &&
-        (project.locked === true ||
-          project.components.some((one) => one.name.toLowerCase() === module.toLowerCase()))
-      );
-    };
-    bookmarks.prune(moduleExists);
-    blame.prune(moduleExists);
-    bridge.pruneMarkers(moduleExists);
-    bookmarksPane.render();
-  };
-
-  // Asked once at boot, so a pane restored open by the saved layout holds its state - the
-  // support chip included - without waiting for a run, a press, or the first analysis pass
-  // to land (the owner: "doesn't show until test is run"). A boot before any project is open
-  // answers nothing, and auto-rediscovery corrects the picture at the first pass.
-  bridge.testsAction("refresh");
-  bridge.requestTags(false);
-
-  // Ctrl+W closes the active group's active tab from anywhere in the surface. The host's key
-  /*
-   * NO SURFACE FALLS THROUGH TO THE BROWSER'S OWN CONTEXT MENU.
-   *
-   * This page is an EDITOR, and the menu the host would otherwise show offers Back, Refresh,
-   * Save as, Print, Send tab to your devices and Inspect. Refresh and Back throw the developer
-   * out of what they were doing; the rest are meaningless here. It surfaced on the empty end of a
-   * tab strip (the owner, 2026-08-18) and the same hole was open on every surface that had not
-   * thought to write a handler - a panel's background, a status bar, the gap between two docks.
-   *
-   * ONE BACKSTOP RATHER THAN A HANDLER PER SURFACE. Every place with something to offer already
-   * calls preventDefault and shows its own menu, and this runs after them on the way up; it does
-   * not replace them, it catches everything they do not claim. A surface that grows a menu later
-   * needs nothing from here.
-   *
-   * A TEXT FIELD IS NOT AN EXCEPTION, though it was for one build. The thought was that the
-   * browser's menu at least carries Cut, Copy and Paste - and then the owner right-clicked a
-   * Properties value and got Emoji, IMPORT PASSWORDS, Writing direction, Send tab to your devices
-   * and Inspect above them. A password importer in a VBA editor is not a convenience. So the
-   * field gets the four items it actually needs, ours, and nothing else.
-   *
-   * Paste is the only one that cannot be done with `execCommand`, which browsers block for
-   * reading: it goes through `navigator.clipboard.readText`, measured working in this host before
-   * being offered, and says so rather than failing silently if it is ever refused. The text is
-   * put in through `setRangeText` and an `input` event, because the row's own listener is what
-   * commits a property edit - inserting the characters without it would show a value the model
-   * never heard about.
-   *
-   * Monaco is a real exception and needs nothing: it brings its own menu and claims the event
-   * before this ever runs.
-   */
-  const NON_TEXT_INPUT_TYPES = new Set([
-    "checkbox",
-    "radio",
-    "button",
-    "submit",
-    "reset",
-    "range",
-    "color",
-    "file",
-    "hidden",
-    "image",
-  ]);
-  const supportsSelectionRange = (field: HTMLInputElement | HTMLTextAreaElement): boolean =>
-    field instanceof HTMLTextAreaElement || (field.type !== "number" && field.type !== "email");
-
-  document.addEventListener("contextmenu", (event) => {
-    if (event.defaultPrevented) {
-      return;
-    }
-
-    const field = (event.target as HTMLElement | null)?.closest<
-      HTMLInputElement | HTMLTextAreaElement
-    >("input, textarea");
-    // Read-only text fields (such as the agent prompt preview) keep the native Copy/Select All menu.
-    if (field && !field.disabled && field.readOnly) {
-      return;
-    }
-
-    event.preventDefault();
-    if (!field || field.disabled) {
-      return;
-    }
-    if (field instanceof HTMLInputElement && NON_TEXT_INPUT_TYPES.has(field.type.toLowerCase())) {
-      return;
-    }
-
-    const canSelectRange = supportsSelectionRange(field);
-    const has = canSelectRange
-      ? field.selectionStart !== field.selectionEnd
-      : (window.getSelection()?.toString().length ?? 0) > 0 || field.value.length > 0;
-    const run = (command: string): void => {
-      field.focus();
-      document.execCommand(command);
-    };
-
-    showContextMenu(event.clientX, event.clientY, [
-      {
-        label: uiT("ui.vbide.edit.undo"),
-        run: () => {
-          run("undo");
-        },
-      },
-      {},
-      {
-        label: uiT("ui.vbide.edit.cut"),
-        enabled: has,
-        run: () => {
-          run("cut");
-        },
-      },
-      {
-        label: uiT("ui.vbide.edit.copy"),
-        enabled: has,
-        run: () => {
-          run("copy");
-        },
-      },
-      {
-        label: uiT("ui.vbide.edit.paste"),
-        run: () => {
-          field.focus();
-          navigator.clipboard.readText().then(
-            (text) => {
-              if (canSelectRange) {
-                const from = field.selectionStart ?? field.value.length;
-                const to = field.selectionEnd ?? from;
-                field.setRangeText(text, from, to, "end");
-              } else if (!document.execCommand("insertText", false, text)) {
-                field.value = text;
-              }
-              field.dispatchEvent(new Event("input", { bubbles: true }));
-            },
-            () => {
-              shell?.notify("Paste from the menu is blocked here. Use Ctrl+V.");
-            },
-          );
-        },
-      },
-      {},
-      {
-        label: uiT("ui.vbide.edit.selectAll"),
-        run: () => {
-          run("selectAll");
-        },
-      },
-    ]);
-  });
-
-  const runCustomHotkeyCommand = (commandId: string): boolean => {
-    const toolbarCmd = COMMANDS.find((cmd) => cmd.id === commandId);
-    if (toolbarCmd) {
-      if (toolbarCmd.id === "openSettings") {
-        openSettings();
-        return true;
-      }
-      if (toolbarCmd.id === "openHotkeys") {
-        openHotkeys();
-        return true;
-      }
-      if (toolbarCmd.id === "openThemes") {
-        openThemes();
-        return true;
-      }
-      if (toolbarCmd.id === "openReferenceMap") {
-        openReferenceMap();
-        return true;
-      }
-      if (toolbarCmd.id === "openHelp") {
-        openHelpDialog(() => workspace.activeEditor().focus(), { openHotkeys });
-        return true;
-      }
-      if (toolbarCmd.id === "openLanguagePicker") {
-        openLanguagePicker();
-        return true;
-      }
-      if (toolbarCmd.id === "openAnalysisRules") {
-        openAnalysisRules();
-        return true;
-      }
-      if (toolbarCmd.id === "openSnippets") {
-        shell?.pressToolbarCommand("openSnippets");
-        return true;
-      }
-      if (
-        toolbarCmd.id === "openSync" ||
-        toolbarCmd.id === "openPowerQuery" ||
-        toolbarCmd.id === "openAgent"
-      ) {
-        shell?.pressToolbarCommand(toolbarCmd.id);
-        return true;
-      }
-      bridge.runCommand(toolbarCmd);
-      return true;
-    }
-
-    switch (commandId) {
-      case "openCheatSheet":
-        toggleQuickReference();
-        return true;
-      case "xlide.quickOpen":
-        if (shell) openQuickOpen();
-        return true;
-      case "xlide.reopenClosedTab": {
-        const last = workspace.popClosedTab();
-        if (last) workspace.handlers.activate(last);
-        return true;
-      }
-      case "xlide.splitEditor":
-        workspace.splitActive("right");
-        return true;
-      case "xlide.pane.explorer":
-        shell?.showExplorer();
-        return true;
-      case "xlide.pane.immediate":
-        shell?.toggleImmediateFocus();
-        return true;
-      case "xlide.pane.properties":
-        shell?.revealProperties();
-        return true;
-      case "xlide.outline":
-        shell?.showOutline(true);
-        return true;
-      case "xlide.search.project":
-        workspace.activeEditor().getAction("xlide.search.project")?.run();
-        return true;
-      case "xlide.findReferences":
-        workspace.activeEditor().getAction("xlide.findAllReferences")?.run();
-        return true;
-      case "cursorUndo":
-        workspace.activeEditor().trigger("xlide", "cursorUndo", null);
-        return true;
-      default: {
-        const action = workspace.activeEditor().getAction(commandId);
-        if (action) {
-          void action.run();
-          return true;
-        }
-        return false;
-      }
-    }
-  };
-
-  // hook claims it first when it is listening; this is the page's own answer for every moment
-  // it is not, so the shortcut never depends on which corner of the surface has focus.
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      // Quick Reference cheat sheet toggle (#508): works when no modal is open OR when the
-      // Keyboard Shortcuts modal itself is open (unless actively recording a new keystroke).
-      const cheatSheetKey = effectiveHotkeyFor(
-        "openCheatSheet",
-        currentSettings().editorKeybindings,
-      );
-      if (
-        cheatSheetKey.length > 0 &&
-        !isHotkeysRecording() &&
-        hotkeyFromKeyboardEvent(event) === cheatSheetKey &&
-        (!hasOpenModal() || document.getElementById("hotkeys-backdrop") !== null)
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleQuickReference();
-        return;
-      }
-
-      // Custom keybindings (#477): checked before built-in shortcuts when no modal is open and
-      // focus is not inside a standalone non-Monaco input/select/textarea.
-      if (!hasOpenModal()) {
-        const target = event.target as HTMLElement | null;
-        const inStandaloneInput =
-          target instanceof HTMLElement &&
-          !target.closest(".monaco-editor") &&
-          (target.tagName === "INPUT" ||
-            target.tagName === "TEXTAREA" ||
-            target.tagName === "SELECT" ||
-            target.isContentEditable);
-        const inImmediatePanel =
-          target instanceof HTMLElement && target.closest("#immediate") !== null;
-        const keybindings = currentSettings().editorKeybindings;
-        const customId = findCustomHotkeyCommand(event, keybindings);
-        if (customId !== null) {
-          const allowInImmediate = inImmediatePanel && canRunCustomHotkeyInImmediate(customId);
-          if ((!inStandaloneInput || allowInImmediate) && runCustomHotkeyCommand(customId)) {
-            event.preventDefault();
-            event.stopPropagation();
-            return;
-          }
-        }
-
-        // Suppress default keys that the user explicitly remapped away or cleared so Monaco,
-        // shell shortcuts, or Chromium built-ins (Find Next / Reload) do not keep firing on them.
-        const displacedId = findDisplacedDefaultHotkey(event, keybindings);
-        if (
-          displacedId !== null &&
-          (!inStandaloneInput || (inImmediatePanel && canRunCustomHotkeyInImmediate(displacedId)))
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-      }
-
-      // Ctrl+P opens/toggles Quick Open and always blocks the browser's Print dialog, even when a
-      // modal is open. Stop propagation so Monaco's bubble-phase keybinding service never double-fires.
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (
-          shell &&
-          (!hasOpenModal() || isQuickOpenOpen()) &&
-          effectiveHotkeyFor("xlide.quickOpen", currentSettings().editorKeybindings) === "Ctrl+P"
-        ) {
-          openQuickOpen();
-        }
-        return;
-      }
-
-      if (hasOpenModal() || !event.ctrlKey || event.altKey) {
-        return;
-      }
-
-      // Ctrl+Shift+T reopens the most recently closed tab (skipping deleted PQ queries and modules).
-      if (event.shiftKey && event.code === "KeyT") {
-        const last = workspace.popClosedTab();
-        if (last) {
-          event.preventDefault();
-          workspace.handlers.activate(last);
-        }
-        return;
-      }
-
-      if (event.shiftKey) {
-        return;
-      }
-
-      // Ctrl+\ splits, the studio's own key for it.
-      if (event.code === "Backslash") {
-        event.preventDefault();
-        workspace.splitActive("right");
-        return;
-      }
-
-      if (event.code !== "KeyW" && event.code !== "F4") {
-        return;
-      }
-
-      event.preventDefault();
-      workspace.closeActive();
-    },
-    { capture: true },
-  );
 
   // Reachable from a devtools console, which is how the page half of a host defect gets isolated
   // from the transport half.
-  (globalThis as { xlideBridge?: EditorBridge }).xlideBridge = bridge;
+  (globalThis as { xlideBridge?: EditorBridge }).xlideBridge = activeBridge;
 
   // Back from Excel: a sheet tab renamed there shows in the explorer now (#98). Once per return.
-  window.addEventListener("focus", () => bridge.surfaceFocused());
+  window.addEventListener("focus", () => activeBridge.surfaceFocused());
 
   // Tools > Options routes here from the host: the native Options dialog is superseded, and
   // the product's settings are where the choices that matter live.
-  bridge.openSettings = () => openSettings();
+  activeBridge.openSettings = () => modals.openSettings();
 
   // The update dialog's one way out: its buttons post to the host through here.
-  installUpdateHandlers({ act: (action) => bridge.update(action) });
+  installUpdateHandlers({ act: (action) => activeBridge.update(action) });
 
-  // Completions come from the host's engine: the analyzer that verified the Excel object model
-  // decides what a receiver offers, and the page only renders the answer. Triggered on the dot
-  // for member access, and by ordinary typing for identifiers and keywords.
-  //
-  // Engine requests are offset-only against the HOST-ACTIVE module (decision 12), so every
-  // provider answers only for its model. A background group's model gets no engine answers -
-  // honest, where an answer computed against the wrong module's text would not be.
-  const completionProvider: monaco.languages.CompletionItemProvider = {
-    triggerCharacters: [".", ",", "(", "=", " ", "+"],
-    provideCompletionItems: async (model, position, context, token) => {
-      const immediate = isImmediateModel(model);
-      if (!immediate && model !== bridge.hostActiveModel()) {
-        return { suggestions: [] };
-      }
-
-      const triggerCharacter =
-        context.triggerKind === monaco.languages.CompletionTriggerKind.TriggerCharacter
-          ? context.triggerCharacter
-          : undefined;
-      if (triggerCharacter) {
-        const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-        if (shouldSkipAutoTrigger(linePrefix, triggerCharacter)) {
-          return { suggestions: [] };
-        }
-      }
-
-      const version = model.getVersionId();
-      // The Immediate entry line is answered in the scope it will run in (#97).
-      const items = immediate
-        ? await bridge.requestImmediateCompletions(
-            model.getValue(),
-            model.getOffsetAt(position),
-            triggerCharacter,
-          )
-        : await bridge.requestCompletions(model.getOffsetAt(position), triggerCharacter);
-      if (token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version) {
-        return { suggestions: [] };
-      }
-      const range = completionRangeAt(model, position);
-
-      // A completion that cannot be typed is not a completion - `_CodeName` under ThisWorkbook
-      // inserted a line the VBE refuses outright (the owner, 2026-08-30). The page filtered on
-      // the leading underscore for one day; xlide_vscode#56 then gave the model the type
-      // library's own hidden attribute and the analyzer's completion declines those members
-      // itself, so the convention-keyed stopgap retired in favour of the real mechanism. The
-      // behaviour stays pinned in language-features.mjs: if the upstream filter ever loses its
-      // data, the gate goes red rather than the menu going wrong.
-      return { suggestions: items.map((item) => toSuggestion(item, range)) };
-    },
-  };
-
-  monaco.languages.registerCompletionItemProvider(VBA_LANGUAGE_ID, completionProvider);
-  registerTestDirectiveCompletion(VBA_LANGUAGE_ID);
-  // The developer's own snippets (#256), offered beside whatever the engine answers.
-  registerSnippetCompletion(VBA_LANGUAGE_ID, isImmediateModel);
-
-  // Client-side 32-entry LRU hover cache keyed by (uri, model version, analysis epoch).
-  // Cleared whenever analysis semantics move so repeated hovers over the same symbol answer in 0ms.
-  const HOVER_CACHE_MAX = 32;
-  let hoverAnalysisEpoch = 0;
-  interface HoverCacheEntry {
-    key: string;
-    start: number;
-    end: number;
-    hover: HostHoverPayload;
-  }
-  const hoverCache: HoverCacheEntry[] = [];
-  const lookupHoverCache = (key: string, offset: number): HostHoverPayload | undefined => {
-    for (let i = 0; i < hoverCache.length; i++) {
-      const entry = hoverCache[i]!;
-      // Half-open [start, end) matching Monaco's exclusive end offset so adjacent operators/dots
-      // at offset === entry.end never inherit the preceding token's hover.
-      if (entry.key === key && offset >= entry.start && offset < entry.end) {
-        if (i > 0) {
-          hoverCache.splice(i, 1);
-          hoverCache.unshift(entry);
-        }
-        return entry.hover;
-      }
-    }
-    return undefined;
-  };
-  const storeHoverCache = (key: string, hover: HostHoverPayload): void => {
-    if (hover.end <= hover.start) {
-      return;
-    }
-    hoverCache.unshift({ key, start: hover.start, end: hover.end, hover });
-    if (hoverCache.length > HOVER_CACHE_MAX) {
-      hoverCache.length = HOVER_CACHE_MAX;
-    }
-  };
-
-  // Hovers come from the same engine: the identifier under the cursor described by its
-  // declaration line, its origin, and its documentation. The signature renders as VBA code, the
-  // way the extension renders it.
-  const hoverProvider: monaco.languages.HoverProvider = {
-    provideHover: async (model, position, token) => {
-      if (token.isCancellationRequested) {
-        return null;
-      }
-
-      if (isImmediateModel(model)) {
-        // Quick info on the entry line, from the scope the line will run in (#97). The span is
-        // the host's, mapped back into the line.
-        const version = model.getVersionId();
-        const hover = await bridge.requestImmediateHover(
-          model.getValue(),
-          model.getOffsetAt(position),
-        );
-        if (
-          !hover ||
-          model.isDisposed() ||
-          token.isCancellationRequested ||
-          model.getVersionId() !== version
-        ) {
-          return null;
-        }
-        const start = model.getPositionAt(hover.start);
-        const end = model.getPositionAt(hover.end);
-        const contents: monaco.IMarkdownString[] = [
-          { value: "```vba\n" + hover.signature + "\n```" },
-        ];
-        if (hover.details.length > 0) {
-          contents.push({ value: hover.details.join("  \n") });
-        }
-        if (hover.documentation) {
-          contents.push({ value: hover.documentation });
-        }
-        return {
-          range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column),
-          contents,
-        };
-      }
-
-      if (model !== bridge.hostActiveModel()) {
-        return null;
-      }
-
-      // What the debugger says this is worth, when execution is stopped in this module.
-      //
-      // First in the hover and answered even when the analyzer has nothing: while stopped, the
-      // value is the thing being looked for, and a local has no declaration the analyzer would
-      // describe anyway. This is the reading the Locals panel is already showing, asked about
-      // one name instead of all of them.
-      const word = model.getWordAtPosition(position);
-      const live = word ? bridge.localValue(model, word.word) : null;
-
-      // Client-side pre-gate: when the cursor is not on an identifier and there is no live debug
-      // value, only lines with `@` (attribute/comment annotations) or `"` (macro-name strings) can
-      // resolve a hover. Skip IPC on blank lines, operators, and ordinary punctuation.
-      if (!word && !live) {
-        const lineText = model.getLineContent(position.lineNumber);
-        if (!lineText.includes("@") && !lineText.includes('"')) {
-          return null;
-        }
-      }
-
-      const offset = model.getOffsetAt(position);
-      const version = model.getVersionId();
-      const inBreak = bridge.isInBreakMode();
-      const cacheKey = `${model.uri.toString()}@${version}#${hoverAnalysisEpoch}`;
-      // Skip the static hover cache during Break Mode so stepping (F8) always queries fresh
-      // runtime values from the host (which caches per-step internally).
-      const cached = inBreak ? undefined : lookupHoverCache(cacheKey, offset);
-      let hover: HostHoverPayload | null;
-      if (cached !== undefined) {
-        hover = cached;
-      } else {
-        hover = await bridge.requestHover(offset);
-        if (
-          model.isDisposed() ||
-          token.isCancellationRequested ||
-          model.getVersionId() !== version ||
-          model !== bridge.hostActiveModel()
-        ) {
-          return null;
-        }
-        // Only cache non-null static answers outside Break Mode that match the current model
-        // version and analysis epoch (never poison the cache with null or step-specific values).
-        const nowKey = `${model.uri.toString()}@${model.getVersionId()}#${hoverAnalysisEpoch}`;
-        if (!inBreak && hover && !hover.liveValue && nowKey === cacheKey) {
-          storeHoverCache(cacheKey, hover);
-        }
-      }
-
-      if (!hover) {
-        return live && word
-          ? {
-              range: new monaco.Range(
-                position.lineNumber,
-                word.startColumn,
-                position.lineNumber,
-                word.endColumn,
-              ),
-              contents: [{ value: "```vba\n" + word.word + " = " + live.value + "\n```" }],
-            }
-          : null;
-      }
-
-      const start = model.getPositionAt(hover.start);
-      const end = model.getPositionAt(hover.end);
-      const contents: monaco.IMarkdownString[] = [];
-
-      const liveExpr = hover.liveValue
-        ? (hover.liveExpression ?? word?.word ?? "")
-        : (word?.word ?? "");
-      const liveVal = hover.liveValue ?? live?.value ?? null;
-      if (liveVal !== null && liveExpr.length > 0) {
-        contents.push({ value: "```vba\n" + liveExpr + " = " + liveVal + "\n```" });
-      }
-
-      if (hover.signature.length > 0) {
-        contents.push({ value: "```vba\n" + hover.signature + "\n```" });
-      }
-
-      if (hover.details.length > 0) {
-        contents.push({ value: hover.details.join("  \n") });
-      }
-
-      if (hover.documentation) {
-        contents.push({ value: hover.documentation });
-      }
-
-      if (contents.length === 0) {
-        return null;
-      }
-
-      return {
-        range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column),
-        contents,
-      };
-    },
-  };
-
-  monaco.languages.registerHoverProvider(VBA_LANGUAGE_ID, hoverProvider);
-
-  // Quick fixes. Every fix answers a finding, so the squiggles already on screen say whether
-  // there can be any: no marker touching the range means no round trip, which matters because
-  // the lightbulb asks again every time the caret settles.
-  const TURN_OFF_RULE_COMMAND = "xlide.analysis.turnOffRule";
-  const EXTRACT_METHOD_COMMAND = "xlide.refactor.extractMethod";
-  const IMPLEMENT_INTERFACE_COMMAND = "xlide.refactor.implementInterface";
-  const ENCAPSULATE_FIELD_COMMAND = "xlide.refactor.encapsulateField";
-  const EXTRACT_VARIABLE_COMMAND = "xlide.refactor.extractVariable";
-  const INLINE_VARIABLE_COMMAND = "xlide.refactor.inlineVariable";
-  const MOVE_TO_MODULE_COMMAND = "xlide.refactor.moveToModule";
-  const INTRODUCE_PARAMETER_COMMAND = "xlide.refactor.introduceParameter";
-  /** A fix the host performs: the action's `command` and `arguments`, posted back as `hostAction`. */
-  const HOST_ACTION_COMMAND = "xlide.hostAction";
-
-  /** The codes the analyzer permits turning off, fetched once - a build-time table. */
-  let offRulesMemo: Promise<Set<string>> | null = null;
-  const offRules = (): Promise<Set<string>> => {
-    offRulesMemo ??= bridge
-      .requestAnalysisRules()
-      .then((answer) => {
-        if (!answer) {
-          // "Not yet" rather than "none": the next lightbulb asks again.
-          offRulesMemo = null;
-          return new Set<string>();
-        }
-
-        const set = new Set(
-          (answer.rules ?? [])
-            .filter((rule) => (rule.allowed ?? []).includes("off"))
-            .map((rule) => rule.code),
-        );
-
-        // The SYNCHRONOUS copy, for the menus. A context menu builds its items in one tick and a
-        // Monaco precondition is read in one tick; neither can await, so they read this and it
-        // fills shortly after boot. Until then the machine-wide entries stay hidden, which errs
-        // the right way - a menu item that appears late beats one that appears and cannot apply.
-        setTurnOffableCodes(set);
-        refreshRuleKeys.forEach((refresh) => refresh());
-        return set;
-      })
-      .catch(() => {
-        offRulesMemo = null;
-        return new Set<string>();
-      });
-    return offRulesMemo;
-  };
-
-  /** One refactoring a caret or a selection could mean, and the entry it becomes if it applies. */
-  type RefactorOffer = { candidate: HostRefactorCandidate; action: monaco.languages.CodeAction };
-
-  /** A refactoring the lightbulb asked about and did not offer, with the planner's own reason. */
-  type Withheld = { title: string; refused: string };
-
-  /**
-   * What the lightbulb shows, and beside it what it decided against. Monaco reads `actions`; the
-   * dev surface's `quickFixes` act reads `withheld` as well, so the api can tell an absence that
-   * was decided from a round trip that never came back.
-   */
-  type LightbulbList = monaco.languages.CodeActionList & { withheld: Withheld[] };
-
-  /** Every candidate's reason when the host sends no verdicts at all. */
-  const UNANSWERED = "The host did not answer, so nothing was offered that might not apply.";
-
-  const codeActionProvider: monaco.languages.CodeActionProvider = {
-    provideCodeActions: async (model, range): Promise<LightbulbList> => {
-      const none: LightbulbList = { actions: [], withheld: [], dispose: () => {} };
-      if (model !== bridge.hostActiveModel()) {
-        return none;
-      }
-      const version = model.getVersionId();
-
-      // FROM THE EDITOR'S SELECTION, not from the range this was asked over. Monaco hands a
-      // provider the word or the line under a bare caret, so reading the argument offers
-      // "Extract method..." in every lightbulb on the surface - beside the fix for the squiggle
-      // the developer opened it for, proposing to extract a line they had not selected.
-      const editor = workspace.activeEditor();
-      const selection = editor.getSelection();
-      const onEditor = selection !== null && model === editor.getModel();
-      const selected = onEditor ? extractRange(selection) : null;
-
-      // An `Implements` line is its own affordance: the one place a developer looks when they
-      // want the members that line commits them to. A declaration line is the same for the
-      // variable it declares.
-      const promised = implementsOn(model, range.startLineNumber);
-      const declaredField = promised ? null : fieldOn(model, range.startLineNumber);
-
-      const markers = monaco.editor
-        .getModelMarkers({ resource: model.uri, owner: MARKER_OWNER })
-        .filter((marker) => monaco.Range.areIntersectingOrTouching(marker, range));
-
-      /*
-       * THE REFACTORINGS THE CARET COULD MEAN, each one a QUESTION rather than an entry.
-       *
-       * The shape rules below decide only what to ask: a word under the caret could be a local
-       * to inline or to make a parameter, a procedure's header line a procedure to move, a
-       * selection an expression or statements to extract. Whether any of them would go through
-       * is the engine's answer - each refactoring's own planner, run and thrown away - asked in
-       * one round trip before anything is offered. The bulb used to offer every one of them on
-       * shape alone and let the refusal arrive after the choice, so it lit on `End Function` to
-       * offer inlining a keyword (the owner's screenshot, 2026-09-10).
-       *
-       * The right-click menu still offers them wherever the caret is and still answers a refusal
-       * in words. That is the place to ask why not; the lightbulb is the place that speaks only
-       * when it can help.
-       */
-      const offers: RefactorOffer[] = [];
-
-      // A selection within ONE line is an expression to name; a selection of whole lines is
-      // statements to lift. Both are asked about where both could apply, and the titles say
-      // which.
-      if (onEditor && !selection.isEmpty()) {
-        const from = model.getOffsetAt(selection.getStartPosition());
-        const to = model.getOffsetAt(selection.getEndPosition());
-        if (to > from) {
-          offers.push({
-            candidate: { kind: "extractVariable", startOffset: from, endOffset: to },
-            action: {
-              title: uiT("ui.vbide.action.extractVariable"),
-              kind: "refactor.extract.constant",
-              command: {
-                id: EXTRACT_VARIABLE_COMMAND,
-                title: uiT("ui.vbide.action.extractVariable"),
-                arguments: [from, to],
-              },
-            },
-          });
-        }
-      }
-
-      if (selected) {
-        offers.push({
-          candidate: {
-            kind: "extractMethod",
-            startLine: selected.startLine,
-            endLine: selected.endLine,
-          },
-          action: {
-            title: uiT("ui.vbide.action.extractMethod"),
-            kind: "refactor.extract.function",
-            command: {
-              id: EXTRACT_METHOD_COMMAND,
-              title: uiT("ui.vbide.action.extractMethod"),
-              arguments: [selected.startLine, selected.endLine],
-            },
-          },
-        });
-      }
-
-      if (promised) {
-        offers.push({
-          candidate: { kind: "implementInterface", interfaceName: promised },
-          action: {
-            title: uiT("ui.vbide.lightbulb.implementMembers", { iface: promised }),
-            kind: "refactor.rewrite",
-            command: {
-              id: IMPLEMENT_INTERFACE_COMMAND,
-              title: uiT("ui.vbide.action.implementInterface"),
-              arguments: [promised],
-            },
-          },
-        });
-      }
-
-      // A caret on a name, which is where inlining a local or making it a parameter is asked for.
-      if (onEditor && selection.isEmpty()) {
-        const word = model.getWordAtPosition(selection.getStartPosition());
-        if (word && !promised && !declaredField) {
-          const offset = model.getOffsetAt({
-            lineNumber: selection.startLineNumber,
-            column: word.startColumn,
-          });
-          offers.push({
-            candidate: { kind: "introduceParameter", offset },
-            action: {
-              title: uiT("ui.vbide.lightbulb.makeParameter", { name: word.word }),
-              kind: "refactor.rewrite",
-              command: {
-                id: INTRODUCE_PARAMETER_COMMAND,
-                title: uiT("ui.vbide.action.introduceParameter"),
-                arguments: [offset],
-              },
-            },
-          });
-          offers.push({
-            candidate: { kind: "inlineVariable", offset },
-            action: {
-              title: uiT("ui.vbide.lightbulb.inlineVariable", { name: word.word }),
-              kind: "refactor.inline",
-              command: {
-                id: INLINE_VARIABLE_COMMAND,
-                title: uiT("ui.vbide.action.inlineVariable"),
-                arguments: [offset],
-              },
-            },
-          });
-        }
-      }
-
-      // A procedure's own header line, the way a declaration line answers for its variable and an
-      // `Implements` line for its members. Offered from anywhere inside a procedure, the move lit
-      // the bulb on every line of every procedure that could go, which says nothing about the
-      // line the caret is on. The right-click menu still reaches it from anywhere inside.
-      if (onEditor && procedureOn(model, selection.startLineNumber) !== null) {
-        const offset = model.getOffsetAt(selection.getStartPosition());
-        offers.push({
-          candidate: { kind: "moveToModule", offset },
-          action: {
-            title: uiT("ui.vbide.action.moveToModule"),
-            kind: "refactor.move",
-            command: {
-              id: MOVE_TO_MODULE_COMMAND,
-              title: uiT("ui.vbide.action.moveToModule"),
-              arguments: [offset],
-            },
-          },
-        });
-      }
-
-      if (declaredField) {
-        offers.push({
-          candidate: { kind: "encapsulateField", fieldName: declaredField },
-          action: {
-            title: uiT("ui.vbide.lightbulb.encapsulateField", { name: declaredField }),
-            kind: "refactor.rewrite",
-            command: {
-              id: ENCAPSULATE_FIELD_COMMAND,
-              title: uiT("ui.vbide.action.encapsulateField"),
-              arguments: [declaredField],
-            },
-          },
-        });
-      }
-
-      // Nothing to fix AND nothing to ask about. The early out is what keeps a caret move from
-      // costing a host round trip.
-      if (markers.length === 0 && offers.length === 0) {
-        return none;
-      }
-
-      // Both questions at once: the fixes for what is flagged here, and the refactorings' verdicts.
-      const [answered, verdicts] = await Promise.all([
-        markers.length === 0
-          ? Promise.resolve<HostCodeAction[]>([])
-          : bridge.requestCodeActions(
-              model.getOffsetAt(range.getStartPosition()),
-              model.getOffsetAt(range.getEndPosition()),
-            ),
-        offers.length === 0
-          ? Promise.resolve<(string | null)[] | null>([])
-          : bridge.requestRefactorings(offers.map((one) => one.candidate)),
-      ]);
-
-      // Discard stale offsets if the model was edited, switched, or disposed while awaiting.
-      if (
-        model.isDisposed() ||
-        model.getVersionId() !== version ||
-        model !== bridge.hostActiveModel()
-      ) {
-        return none;
-      }
-
-      /*
-       * A FIX THE ENGINE TRIED AND WOULD NOT STAND BEHIND is withheld, like a refactoring its
-       * planner refuses (#187). The engine applies each fix to a copy of the text and analyses
-       * the copy; one that leaves an error the module does not have arrives with the reason
-       * instead of being dropped, so the absence has an account the api can read.
-       */
-      const offered = answered.filter((action) => !action.refused);
-      const refusedFixes: Withheld[] = answered
-        .filter((action) => !!action.refused)
-        .map((action) => ({ title: action.title, refused: action.refused as string }));
-
-      const actions: monaco.languages.CodeAction[] = offered.map((action) => {
-        const start = model.getPositionAt(action.start);
-        const end = model.getPositionAt(action.end);
-        // The finding this fix answers, so the menu groups it under the right squiggle and the
-        // marker's own "fix this" affordance finds it.
-        const answered = markers.filter(
-          (marker) =>
-            marker.code === action.code &&
-            marker.startLineNumber === start.lineNumber &&
-            marker.startColumn === start.column &&
-            marker.endLineNumber === end.lineNumber &&
-            marker.endColumn === end.column,
-        );
-
-        // A HOST-PERFORMED fix carries a command and no edits: choosing it posts the command
-        // back rather than editing the model. Applying annotations to a module's attributes is
-        // one - it re-imports the module, which is not a text edit anybody could apply here.
-        if (action.command) {
-          return {
-            title: action.title,
-            kind: "quickfix",
-            isPreferred: action.isPreferred,
-            ...(answered.length > 0 ? { diagnostics: answered } : {}),
-            command: {
-              id: HOST_ACTION_COMMAND,
-              title: action.title,
-              arguments: [action.command, action.arguments ?? []],
-            },
-          };
-        }
-
-        const editsToApply = currentSettings().autoAlignAsKeywords
-          ? alignAsInTextEdits(model.getValue(), action.edits)
-          : action.edits;
-        return {
-          title: action.title,
-          kind: "quickfix",
-          isPreferred: action.isPreferred,
-          ...(answered.length > 0 ? { diagnostics: answered } : {}),
-          edit: {
-            edits: editsToApply.map((edit) => ({
-              resource: model.uri,
-              versionId: version,
-              textEdit: {
-                range: monaco.Range.fromPositions(
-                  model.getPositionAt(edit.start),
-                  model.getPositionAt(edit.end),
-                ),
-                text: edit.text,
-              },
-            })),
-          },
-        };
-      });
-
-      // THE VERDICTS, by position. What the engine would carry out is offered, after the fixes and
-      // in the order the shapes were read; what it would refuse is withheld with the planner's own
-      // words; and an unanswered request withholds everything, because an entry nobody vouched
-      // for is the thing this exists to stop.
-      const withheld: Withheld[] = [...refusedFixes];
-      offers.forEach((offer, at) => {
-        const verdict = verdicts === null || at >= verdicts.length ? UNANSWERED : verdicts[at];
-        if (verdict === null) {
-          actions.push(offer.action);
-        } else {
-          withheld.push({ title: offer.action.title, refused: verdict ?? UNANSWERED });
-        }
-      });
-
-      /*
-       * BESIDE the engine's edits, the machine-wide switch - a command, not an edit, because
-       * turning a rule off everywhere changes a settings file and not this module's text.
-       *
-       * Offered only where the analyzer PERMITS off, read from the same catalog the rules modal
-       * renders: an entry that the engine would silently ignore is an entry that teaches people
-       * the menu lies. The catalog is fetched once and remembered - it is a build-time table.
-       */
-      if (markers.length > 0) {
-        const turnOffable = await offRules();
-        if (
-          model.isDisposed() ||
-          model.getVersionId() !== version ||
-          model !== bridge.hostActiveModel()
-        ) {
-          return none;
-        }
-        bridge.trace(
-          `quickFixes: ${markers.length} marker(s), codes ` +
-            markers.map((m) => JSON.stringify(m.code)).join(",") +
-            `; offable ${turnOffable.size}`,
-        );
-        const offeredCodes = new Set<string>();
-        for (const marker of markers) {
-          const code = typeof marker.code === "string" ? marker.code : (marker.code?.value ?? "");
-          if (code.length === 0 || offeredCodes.has(code) || !turnOffable.has(code)) {
-            continue;
-          }
-
-          offeredCodes.add(code);
-          actions.push({
-            title: uiT("ui.vbide.lightbulb.turnOffRule", { code }),
-            kind: "quickfix",
-            diagnostics: [marker],
-            command: {
-              id: TURN_OFF_RULE_COMMAND,
-              title: uiT("ui.vbide.action.turnOffRuleMachine"),
-              arguments: [code],
-            },
-          });
-        }
-      }
-
-      return { actions, withheld, dispose: () => {} };
-    },
-  };
-
-  // The command the lightbulb's machine-wide entry runs. Registered once, page-wide: Monaco
-  // routes a code action's `command` through its command service, and an unregistered id is a
-  // menu item that silently does nothing.
-  monaco.editor.registerCommand(
-    HOST_ACTION_COMMAND,
-    (_accessor, command: string, args: (string | null)[]) => {
-      bridge.hostAction(command, args ?? []);
-    },
-  );
-  monaco.editor.registerCommand(TURN_OFF_RULE_COMMAND, (_accessor, code: string) => {
-    bridge.setRuleSeverity(code, "off");
+  const providers = registerVbaLanguageProviders({
+    bridge: activeBridge,
+    lenses,
+    scheduleOutlineRefresh: () => outline?.scheduleRefresh(),
   });
 
-  monaco.editor.registerCommand(
-    EXTRACT_METHOD_COMMAND,
-    (_accessor, startLine: number, endLine: number) => {
-      beginExtractMethod(bridge, startLine, endLine);
-    },
-  );
-
-  monaco.editor.registerCommand(IMPLEMENT_INTERFACE_COMMAND, (_accessor, interfaceName: string) => {
-    beginImplementInterface(bridge, interfaceName);
-  });
-
-  monaco.editor.registerCommand(ENCAPSULATE_FIELD_COMMAND, (_accessor, fieldName: string) => {
-    beginEncapsulateField(bridge, fieldName);
-  });
-
-  monaco.editor.registerCommand(EXTRACT_VARIABLE_COMMAND, (_accessor, from: number, to: number) => {
-    beginExtractVariable(bridge, from, to);
-  });
-
-  monaco.editor.registerCommand(INLINE_VARIABLE_COMMAND, (_accessor, offset: number) => {
-    beginInlineVariable(bridge, offset);
-  });
-
-  monaco.editor.registerCommand(MOVE_TO_MODULE_COMMAND, (_accessor, offset: number) => {
-    beginMoveToModule(bridge, offset);
-  });
-
-  monaco.editor.registerCommand(INTRODUCE_PARAMETER_COMMAND, (_accessor, offset: number) => {
-    beginIntroduceParameter(bridge, offset);
-  });
-
-  monaco.languages.registerCodeActionProvider(VBA_LANGUAGE_ID, codeActionProvider, {
-    // Declared, not decorative: the editor gates Ctrl+. and Shift+Alt+. on a context key built
-    // from exactly this list, so a provider that omits it draws a lightbulb nobody can open from
-    // the keyboard. The refactoring is named here for the same reason: without it, Extract
-    // method is a menu entry with no key to reach it by.
-    providedCodeActionKinds: [
-      "quickfix",
-      "refactor.extract.function",
-      "refactor.extract.constant",
-      "refactor.rewrite",
-      "refactor.inline",
-      "refactor.move",
-    ],
-  });
-
-  // Go to definition, across the modules of one project and never past it.
-  //
-  // Nothing but an answer comes out of here. Every command that asks - F12, Ctrl+click, Shift+F2,
-  // and Peek Definition - comes through this one provider, and it cannot tell which is asking, so
-  // acting on the answer here means acting the same way for all of them. Peek asked and was
-  // taken to the definition instead (the developer, 2026-08-07). Going anywhere is the opener's
-  // job, below.
-  const definitionProvider: monaco.languages.DefinitionProvider = {
-    provideDefinition: async (model, position) => {
-      if (model !== bridge.hostActiveModel()) {
-        return null;
-      }
-
-      const found = await bridge.requestNavigation(model.getOffsetAt(position), false);
-
-      // The text is fetched before the answer is given, for any module the page does not already
-      // hold. Peek draws each result by resolving it to a MODEL, and the page holds a module's
-      // text once it has been ACTIVATED - not because its pane is open - so peeking into a module
-      // nobody had opened drew an empty window (2026-08-07). Asked for without activating
-      // anything, which is what makes a peek a peek.
-      await Promise.all(
-        found
-          .filter((location) => !bridge.modelForLocation(location))
-          .map((location) => bridge.ensureDocument(location.module, location.project ?? null)),
-      );
-
-      return toEditorLocations(bridge, found);
-    },
-  };
-
-  monaco.languages.registerDefinitionProvider(VBA_LANGUAGE_ID, definitionProvider);
-
-  // And where a location in another module is opened.
-  //
-  // The standalone editor's own open handler answers only for the model already attached to the
-  // editor that asked; for every other document it returns null and the jump silently does not
-  // happen. This is the seam the editor offers for exactly that, and the host fills it: the host
-  // owns the modules, including the ones with no tab, so it opens the module, brings its group
-  // forward and places the caret - the same path the tree and the references list already take.
-  //
-  // The answer MUST be true. Anything else is read as "not handled" and falls through to the
-  // built-in handler, which then fails, so a navigation that worked reads as one that did nothing.
-  monaco.editor.registerEditorOpener({
-    openCodeEditor: (source, resource, selectionOrPosition) => {
-      // The asking editor's own model stays the editor's business: moving within one module is a
-      // move, and routing it through the host would make it a round trip that ends where it began.
-      if (source.getModel()?.uri.toString() === resource.toString()) {
-        return false;
-      }
-
-      const target = offeredTargets.get(resource.toString());
-      if (!target) {
-        return false;
-      }
-
-      const at =
-        selectionOrPosition === undefined
-          ? { lineNumber: target.line, column: target.column }
-          : "lineNumber" in selectionOrPosition
-            ? { lineNumber: selectionOrPosition.lineNumber, column: selectionOrPosition.column }
-            : {
-                lineNumber: selectionOrPosition.startLineNumber,
-                column: selectionOrPosition.startColumn,
-              };
-
-      bridge.navigate(target.module, at.lineNumber, at.column, false, target.project ?? undefined);
-      return true;
-    },
-  });
-
-  // No reference provider is registered, deliberately.
-  //
-  // Registering one buys the editor's own Go to References and Peek References, and both draw
-  // their results by resolving each one to a MODEL - which this surface only has for modules with
-  // a tab open. So the use in a module nobody has opened, the one worth being shown, is the one
-  // they cannot draw: the editor's window showed 3 of the 4 uses xlide's list showed (the
-  // developer, 2026-08-06). Find All References below answers the same question over the same
-  // engine answers, and renders the line the host sends, so an unopened module lists like any
-  // other.
-  //
-  // Leaving the provider unregistered is also what takes those two commands off the right-click
-  // menu and off Shift+F12: both are gated on there being a reference provider at all, so the
-  // menu has no entry to duplicate and the key is free for xlide's (the developer, 2026-08-07).
-
-  // Rename, across every module of the project that uses the symbol, whether its tab is open or
-  // not (the developer, 2026-08-06).
-  //
-  // The HOST does the renaming, so this returns no edits. A module with no tab has no model to
-  // edit, and those are exactly the ones a rename must not miss - so the work goes where the
-  // modules are, and the open tabs are refreshed by the ordinary document sync that follows.
-  const renameProvider: monaco.languages.RenameProvider = {
-    resolveRenameLocation: (
-      model,
-      position,
-    ): monaco.languages.RenameLocation & monaco.languages.Rejection => {
-      if (model !== bridge.hostActiveModel()) {
-        bridge.traceNotHostActive("rename", model);
-        return {
-          range: emptyRangeAt(position),
-          text: "",
-          rejectReason: "Rename works in the module the editor is showing.",
-        };
-      }
-
-      const word = model.getWordAtPosition(position);
-      if (!word) {
-        return {
-          range: emptyRangeAt(position),
-          text: "",
-          rejectReason: "There is no symbol here to rename.",
-        };
-      }
-
-      return {
-        range: new monaco.Range(
-          position.lineNumber,
-          word.startColumn,
-          position.lineNumber,
-          word.endColumn,
-        ),
-        text: word.word,
-      };
-    },
-    provideRenameEdits: async (model, position, newName) => {
-      if (model !== bridge.hostActiveModel()) {
-        bridge.traceNotHostActive("rename", model);
-        return { edits: [], rejectReason: "Rename works in the module the editor is showing." };
-      }
-
-      const answer = await bridge.requestRename(model.getOffsetAt(position), newName);
-      if (answer.refused) {
-        return { edits: [], rejectReason: answer.refused };
-      }
-
-      bridge.shell?.notify(renameSummary(answer, newName));
-      return { edits: [] };
-    },
-  };
-
-  monaco.languages.registerRenameProvider(VBA_LANGUAGE_ID, renameProvider);
-
-  // The lenses' provider and the three commands a lens can carry. See lenses.ts.
-  lenses.install(VBA_LANGUAGE_ID);
-
-  // Semantic colouring, over the grammar rather than instead of it. The grammar already paints
-  // the project's words from the lists project/open hands it; what it cannot do is tell a class
-  // from an enum from a user-defined type, tell a host global from a local that shadows its
-  // name, or know that a form's designer declares controls whose method calls should paint as
-  // calls (xlide_vscode#20). Those need the analysis, and this is where it arrives.
-  //
-  // AND WHERE IT REFRESHES. Monaco re-queries tokens on edits and on this event, nothing else -
-  // so a query that raced the project seed painted a form's control methods plain and STAYED
-  // that way in an untouched module (caught 2026-08-19: NameBox.SetFocus blue while its hover
-  // said "TextBox method"; reloading painted it). Diagnostics arriving is the analysis saying
-  // something moved, debounced so a pass burst costs one re-query of the visible models.
-  /** Token sets turned away for describing some other text. Read through the dev surface. */
-  let semanticMisfits = 0;
-  reportSemanticMisfits(() => semanticMisfits);
-
-  const semanticRefresh = new monaco.Emitter<void>();
-  let semanticRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  bridge.semanticsMayHaveMoved = () => {
-    // A use added or taken away anywhere in the project changes a count here, and the analysis
-    // moving is the only word of it this page gets.
-    hoverAnalysisEpoch++;
-    hoverCache.length = 0;
-    lenses.analysisMoved();
-    scheduleOutlineRefresh();
-    clearTimeout(semanticRefreshTimer);
-    semanticRefreshTimer = setTimeout(() => semanticRefresh.fire(), 250);
-  };
-  bridge.onDocumentTextChanged = (module, project) => {
-    if (
-      outlineModule &&
-      outlineFace !== POWER_QUERY_FACE &&
-      module.toLowerCase() === outlineModule.toLowerCase() &&
-      ((!project && !outlineProject) || namesTheSameProject(project ?? "", outlineProject ?? ""))
-    ) {
-      scheduleOutlineRefresh();
-    }
-  };
-  monaco.languages.registerDocumentSemanticTokensProvider(VBA_LANGUAGE_ID, {
-    onDidChange: semanticRefresh.event,
-    getLegend: () => ({
-      tokenTypes: SEMANTIC_TOKEN_TYPES,
-      tokenModifiers: SEMANTIC_TOKEN_MODIFIERS,
-    }),
-    provideDocumentSemanticTokens: async (model) => {
-      // THE OFFSETS ARE ABSOLUTE, AND THE TEXT UNDER THEM CAN MOVE.
-      //
-      // A token is a character range into the text the ANALYSER was given, and it is mapped here
-      // against the model as it stands. Those are the same text almost always and not always: the
-      // page holds an edit until typing stops before writing it to the module, and an agent
-      // writing through the api moves the module while the analysis of the previous version is
-      // still in flight. When they differ, every offset lands somewhere that means nothing - and
-      // it does not look like an error, it looks like the colours have come apart. The owner
-      // caught it mid-write and called it exactly that: "colors are glitched". Measured on the
-      // spot: a comment painted as five spans in two colours, breaking at "Idemp|otent" and
-      // "the ol|d on|e", the fragments in the colour of a type.
-      const askedAt = model.getVersionId();
-      const tokens = await bridge.requestSemanticTokens(model, (candidate) =>
-        tokensFitTheText(
-          {
-            positionAt: (offset) => model.getPositionAt(offset),
-            lineAt: (lineNumber) => model.getLineContent(lineNumber),
-          },
-          candidate,
-        ),
-      );
-      if (!tokens || model.isDisposed()) {
-        // Null keeps what is already painted. Returning an empty set would strip the colouring
-        // from a module whose analysis merely took too long.
-        return null;
-      }
-
-      if (model.getVersionId() !== askedAt) {
-        // The text moved out from under the answer. Monaco re-queries on the edit that moved it,
-        // so the right colouring is already on its way; painting this one first would put the
-        // wrong colours on screen for exactly as long as it takes to be corrected.
-        return null;
-      }
-
-      const fits = tokensFitTheText(
-        {
-          positionAt: (offset) => model.getPositionAt(offset),
-          lineAt: (lineNumber) => model.getLineContent(lineNumber),
-        },
-        tokens,
-      );
-
-      if (!fits) {
-        semanticMisfits += 1;
-        return null;
-      }
-
-      // The editor's wire format: five numbers per token, each row relative to the row before.
-      const data = new Uint32Array(tokens.length * 5);
-      let previousLine = 1;
-      let previousColumn = 1;
-      let at = 0;
-
-      for (const token of tokens) {
-        const start = model.getPositionAt(token.start);
-        const end = model.getPositionAt(token.end);
-        if (end.lineNumber !== start.lineNumber) {
-          // A token the editor cannot express: its rows are single-line by construction.
-          continue;
-        }
-
-        const typeIndex = SEMANTIC_TOKEN_TYPES.indexOf(token.type);
-        if (typeIndex < 0) {
-          continue;
-        }
-
-        data[at++] = start.lineNumber - previousLine;
-        data[at++] =
-          start.lineNumber === previousLine ? start.column - previousColumn : start.column - 1;
-        data[at++] = end.column - start.column;
-        data[at++] = typeIndex;
-        data[at++] = modifierBits(token.modifiers);
-
-        previousLine = start.lineNumber;
-        previousColumn = start.column;
-      }
-
-      return { data: data.subarray(0, at) };
-    },
-    releaseDocumentSemanticTokens: () => {},
-  });
-
-  // Call tips, triggered the way the extension triggers them: the opening paren, the comma, and
-  // the space, because VBA calls procedures without parentheses too.
-  const signatureProvider: monaco.languages.SignatureHelpProvider = {
-    signatureHelpTriggerCharacters: ["(", ",", " "],
-    signatureHelpRetriggerCharacters: [",", "=", " "],
-    provideSignatureHelp: async (model, position, token) => {
-      const immediate = isImmediateModel(model);
-      if (!immediate && model !== bridge.hostActiveModel()) {
-        return null;
-      }
-
-      const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-      if (linePrefix.trim().length === 0 || linePrefixIsInComment(linePrefix)) {
-        return null;
-      }
-
-      const version = model.getVersionId();
-      const info = immediate
-        ? await bridge.requestImmediateSignatureHelp(model.getValue(), model.getOffsetAt(position))
-        : await bridge.requestSignatureHelp(model.getOffsetAt(position));
-      if (
-        !info ||
-        token.isCancellationRequested ||
-        model.isDisposed() ||
-        model.getVersionId() !== version
-      ) {
-        return null;
-      }
-
-      const docParts: string[] = [];
-      if (info.details && info.details.length > 0) {
-        docParts.push(info.details.join("  \n"));
-      }
-      if (info.documentation) {
-        docParts.push(info.documentation);
-      }
-      const combinedDoc = docParts.join("\n\n");
-
-      const signature: monaco.languages.SignatureInformation = {
-        label: info.label,
-        parameters: info.parameters.map((parameter) => ({
-          label: parameter.label,
-          ...(parameter.documentation ? { documentation: { value: parameter.documentation } } : {}),
-        })),
-        ...(combinedDoc ? { documentation: { value: combinedDoc } } : {}),
-      };
-
-      return {
-        value: {
-          signatures: [signature],
-          activeSignature: 0,
-          activeParameter: info.activeParameter,
-        },
-        dispose: () => {},
-      };
-    },
-  };
-
-  monaco.languages.registerSignatureHelpProvider(VBA_LANGUAGE_ID, signatureProvider);
-
-  // And the surface itself, as data and as actions: the xlide api's `ui` and `act` routes. See
-  // devsurface.ts for why this is a module rather than a script written fresh per question.
-  installDevSurface({
+  wireDevSurface({
     workspace,
-    explorer: shell.explorerTree(),
-    bridge,
-    problemFixes: problemQuickFixes,
-    designer: {
-      viewFor: (module, project) => {
-        for (const view of designerViews.values()) {
-          if (
-            view.id.module.toLowerCase() === module.toLowerCase() &&
-            (project === null || namesTheSameProject(view.id.project, project))
-          ) {
-            return view;
-          }
-        }
-        return null;
-      },
-      saveDirty: saveDirtyDesigners,
-    },
-    search: searchWidget,
+    shell,
+    bridge: activeBridge,
+    codeActions,
+    views,
+    searchWidget,
     bookmarks,
-    bookmarksPane,
-    tagsPane,
-    powerQuery: {
-      state: () => {
-        const snap = pqStore.getSnapshot();
-        const modalState = pqModal.state();
-        const activeDoc = workspace.activeDocument();
-        const activeTab =
-          activeDoc && isPowerQueryFace(activeDoc)
-            ? {
-                project: activeDoc.project ?? null,
-                queryName: activeDoc.module,
-                dirty: activeDoc.project
-                  ? pqStore.isDirty(activeDoc.project, activeDoc.module)
-                  : false,
-              }
-            : null;
-        return {
-          supported: pqStore.isSupported(),
-          stamp: snap.stamp,
-          modalOpen: modalState.open,
-          modalProject: modalState.project,
-          modalQuery: modalState.queryName,
-          activeTab,
-          workbooks: snap.workbooks.map((wb) => ({
-            display: wb.display,
-            queryCount: wb.queries.length,
-            dirtyCount: wb.queries.filter((q) => pqStore.isDirty(wb.display, q.name)).length,
-          })),
-        };
-      },
-      openModal: (project, queryName) => pqModal.open({ project, queryName }),
-      closeModal: () => {
-        if (!pqModal.isOpen()) return false;
-        pqModal.close();
-        return true;
-      },
-      openCode: (project, queryName, line) => openPowerQueryCodeTab(project, queryName, line),
-      applyTab: (project, queryName) => applyPowerQueryTabDraft(project, queryName, false),
-      refreshList: refreshPowerQueryList,
-      preview: (
-        project: string,
-        queryName: string,
-        opts?: Partial<PreviewRequestOptions> & { formula?: string },
-      ) =>
-        pqPreviewQuery(project, queryName, {
-          mode: opts?.mode ?? "auto",
-          maxRows: opts?.maxRows ?? 100,
-          step: opts?.step ?? null,
-          drillPath: opts?.drillPath ?? [],
-          ...(opts?.formula !== undefined ? { formula: opts.formula } : {}),
-        }),
-      load: (project: string, queryName: string, payload: PowerQueryLoadPayload) =>
-        pqLoadQuery(project, queryName, payload),
-    },
+    panes,
+    pqRuntime,
     blame,
     lenses,
-    vim: vimMode,
-    providers: {
-      hover: hoverProvider,
-      completion: completionProvider,
-      signature: signatureProvider,
-      codeAction: codeActionProvider,
-      definition: definitionProvider,
-      rename: renameProvider,
-    },
-    referencesAt: async ({ line, column }) => {
-      const editor = workspace.activeEditor();
-      const model = editor.getModel();
-      return model ? referencesAt(bridge, model, new monaco.Position(line, column)) : null;
-    },
-    openReferences: async ({ line, column }) => {
-      const editor = workspace.activeEditor();
-      const model = editor.getModel();
-      return model ? showReferencesAt(bridge, model, new monaco.Position(line, column)) : false;
-    },
-    panes: shell.paneVisibility(),
-    openSettings: () => bridge.openSettings?.(),
-    openLanguageDialog: () => openLanguagePicker(),
-    languageDialogState: () => languageDialogSnapshot(),
-    statusNotice: () => shell.currentNotice(),
-    statusPosition: () => shell.currentPosition(),
-    statusModule: () => shell.currentModule(),
-    statusProcedure: () => shell.currentProcedure(),
-    pressToolbar: (id) => shell.pressToolbarCommand(id),
-    toolbarCommands: () => shell.toolbarCommandsShown(),
-    openToolbarGroup: (name) => shell.openToolbarGroup(name),
-    properties: () => shell.propertiesShown(),
-    editProperty: (name, value) => shell.editPropertyByName(name, value),
-    openSponsors: () =>
-      openSponsorDialog({ openExternal: (url) => bridge.openExternal(url) }, () =>
-        workspace.activeEditor().focus(),
-      ),
-    updateDialog: (button) => {
-      if (button !== undefined) {
-        return pressUpdateButton(button);
-      }
-
-      openUpdateDialog({ check: true }, () => workspace.activeEditor().focus());
-      return { did: true, detail: "update dialog opened, asking the host to check" };
-    },
-    // The same call every control in the settings dialog makes: one field, posted to the host
-    // from the page. Not the host's settings route, which never passes through the page.
-    changeSetting: (key, value) => {
-      const settings = currentSettings();
-      if (!Object.hasOwn(settings, key)) {
-        return false;
-      }
-
-      bridge.changeSetting(key as keyof EditorSettings, value as never);
-      return true;
-    },
+    vimMode,
+    providers,
+    openLanguagePicker: modals.openLanguagePicker,
   });
 
-  // Once, not per editor: the menu registry is the editor's, and every editor draws from it.
-  foldPeekIntoTheMenu();
-
-  // Shift+F2 is what a VBA developer's hands already do, so it names the editor's OWN Go to
-  // Definition rather than an xlide action that forwards to it. A forwarding action would appear
-  // in the command palette as a second Go to Definition - two entries, two keys, one thing - which
-  // is the shape this menu has been getting rid of all morning. A rule adds the key and nothing
-  // else, and the palette keeps one entry.
-  monaco.editor.addKeybindingRule({
-    keybinding: monaco.KeyMod.Shift | monaco.KeyCode.F2,
-    command: "editor.action.revealDefinition",
-  });
-
-  // KEYS THE HOST TAKES BEFORE THE PAGE SEES THEM, unbound here so the menus stop promising them.
-  // F2 is the Object Browser and F8 / Shift+F8 are Step Into and Step Over, claimed in the
-  // browser's accelerator hook as the native editor's; the editor's own defaults put Rename on F2,
-  // Change All Occurrences on Ctrl+F2 (which the hook reads as F2 too) and the next and previous
-  // problem on F8 and Shift+F8, and the context menu and palette drew those keys beside commands
-  // that could never receive them (#90). Rename moves to Ctrl+Shift+R, the key a generation of
-  // VBA developers learned for it, taken off Refactor, whose menu stays one Ctrl+. away.
-  monaco.editor.addKeybindingRules([
-    { keybinding: monaco.KeyCode.F2, command: "-editor.action.rename" },
-    {
-      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyR,
-      command: "-editor.action.refactor",
-    },
-    {
-      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyR,
-      command: "editor.action.rename",
-    },
-    { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.F2, command: "-editor.action.changeAll" },
-    { keybinding: monaco.KeyCode.F8, command: "-editor.action.marker.nextInFiles" },
-    {
-      keybinding: monaco.KeyMod.Shift | monaco.KeyCode.F8,
-      command: "-editor.action.marker.prevInFiles",
-    },
-    { keybinding: monaco.KeyMod.Alt | monaco.KeyCode.F8, command: "editor.action.marker.next" },
-    {
-      keybinding: monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.F8,
-      command: "editor.action.marker.prev",
-    },
-
-    // THE NATIVE EDITOR'S OTHER KEYS, where the editor's own defaults did something else (the
-    // owner, 2026-10-09: "change those to match native"). Ctrl+G, Ctrl+R, F4 and Ctrl+L are
-    // answered in registerHostActions; Ctrl+Y, F7 and Shift+F7 by actions of their own below.
-    // Here the defaults come off those keys, and the native IntelliSense keys go to the editor's
-    // own popups: Ctrl+I quick info, Ctrl+J and Ctrl+Shift+J the member and constant lists, which
-    // are one completion list here, and Ctrl+Shift+I parameter info. Redo keeps Ctrl+Shift+Z.
-    { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG, command: "-editor.action.gotoLine" },
-    {
-      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyG,
-      command: "editor.action.gotoLine",
-    },
-    { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY, command: "-redo" },
-    { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL, command: "-expandLineSelection" },
-    { keybinding: monaco.KeyCode.F7, command: "-editor.action.wordHighlight.next" },
-    {
-      keybinding: monaco.KeyMod.Shift | monaco.KeyCode.F7,
-      command: "-editor.action.wordHighlight.prev",
-    },
-    {
-      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyI,
-      command: "-editor.action.triggerSuggest",
-    },
-    { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyI, command: "editor.action.showHover" },
-    {
-      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyJ,
-      command: "editor.action.triggerSuggest",
-    },
-    {
-      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyJ,
-      command: "editor.action.triggerSuggest",
-    },
-    {
-      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyI,
-      command: "editor.action.triggerParameterHints",
-    },
-  ]);
+  installMonacoKeybindingRules();
 
   // The theme follows the Theme setting, and under "system" Windows' app mode as it changes
   // (#114). Applied once now, from the settings the page holds before the host's arrive.
@@ -5439,16 +964,16 @@ function boot(): void {
     );
   };
   applyToolPaneFontSize(currentSettings());
-  bridge.applyTheme(currentSettings().theme, { report: false });
+  activeBridge.applyTheme(currentSettings().theme, { report: false });
   onSettingsApplied((next) => {
     settingsArrived = true;
     applyToolPaneFontSize(next);
-    bridge.applyTheme(next.theme);
+    activeBridge.applyTheme(next.theme);
     void loadAndApplyUiLanguage(next.language || "en");
     if (!welcomeChecked) {
       welcomeChecked = true;
       if (!next.languageWelcomeDismissed && !next.suppressLanguageWelcome) {
-        openLanguagePicker(true);
+        modals.openLanguagePicker(true);
       }
     }
   });
@@ -5456,43 +981,10 @@ function boot(): void {
     shell?.refreshLocalization();
     workspace.refreshLocalization();
     lenses.switched();
-    if (pqStore.isSupported()) {
-      const snap = pqStore.getSnapshot();
-      analyzeWorkbookPowerQueriesWithEngine(snap);
-      const reanalyzed = new Set<string>();
-      for (const wb of snap.workbooks) {
-        for (const q of wb.queries) {
-          if (pqStore.isDirty(wb.display, q.name)) {
-            const key = `${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`;
-            reanalyzed.add(key);
-            analyzePowerQueryWithEngine(
-              wb.display,
-              q.name,
-              pqStore.getEffectiveFormula(wb.display, q.name),
-            );
-          }
-        }
-      }
-      for (const group of workspace.snapshot().groups) {
-        for (const tab of group.tabs) {
-          if (isPowerQueryFace(tab) && tab.project && pqStore.isDirty(tab.project, tab.module)) {
-            const canonProj = pqStore.canonicalProject(tab.project);
-            const key = `${canonProj.toLowerCase()}\0${tab.module.toLowerCase()}`;
-            if (!reanalyzed.has(key)) {
-              reanalyzed.add(key);
-              analyzePowerQueryWithEngine(
-                canonProj,
-                tab.module,
-                pqStore.getEffectiveFormula(canonProj, tab.module),
-              );
-            }
-          }
-        }
-      }
-    }
+    pqRuntime.reanalyzeOnLanguageChange();
   });
   watchPreferredTheme(() =>
-    bridge.applyTheme(currentSettings().theme, { report: settingsArrived }),
+    activeBridge.applyTheme(currentSettings().theme, { report: settingsArrived }),
   );
 
   if (!transport) {
@@ -5509,7 +1001,7 @@ function boot(): void {
   const navigationEntry = performance.getEntriesByType("navigation")[0] as
     PerformanceNavigationTiming | undefined;
 
-  bridge.start({
+  activeBridge.start({
     scriptMs: Math.round(scriptMs),
     createMs: Math.round(createMs - scriptMs),
     totalMs: Math.round(performance.now()),
@@ -5527,7 +1019,7 @@ function boot(): void {
   // After ready, so the reply cannot arrive before the host considers the page up. The bar needs
   // its top-level items before anything is clicked: they carry the Alt accelerators.
   shell.requestMenus();
-  void offRules();
+  void codeActions.offRules();
 }
 
 // One bundle, two documents: the editor surface, and the Object Browser palette the host
