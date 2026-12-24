@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "열려 있음",
   "ui.vbide.refactor.caretParameter": "매개 변수로 만들 지역 변수 이름 위에 커서를 놓으세요.",
   "ui.vbide.refactor.caretInline": "인라인할 지역 변수 이름 위에 커서를 놓으세요.",
-  "ui.vbide.refactor.caretEncapsulate": "캡슐화할 Public 변수 선언 위에 커서를 놓으세요."
+  "ui.vbide.refactor.caretEncapsulate": "캡슐화할 Public 변수 선언 위에 커서를 놓으세요.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "기본 VBE 옵션...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "기본 VBE 옵션 대화 상자 열기 (오류 트래핑, 요청 시 컴파일, 백그라운드 컴파일, 상태 손실 전 알림)"
 }

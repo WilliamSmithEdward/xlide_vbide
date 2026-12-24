@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "Открыт",
   "ui.vbide.refactor.caretParameter": "Поместите курсор на имя локальной переменной, чтобы сделать её параметром.",
   "ui.vbide.refactor.caretInline": "Поместите курсор на имя локальной переменной, чтобы встроить её.",
-  "ui.vbide.refactor.caretEncapsulate": "Поместите курсор на объявление переменной Public, чтобы инкапсулировать её."
+  "ui.vbide.refactor.caretEncapsulate": "Поместите курсор на объявление переменной Public, чтобы инкапсулировать её.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Параметры встроенного VBE...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Открыть параметры встроенного VBE (Перехват ошибок, Компиляция по требованию, Фоновая компиляция, Уведомлять перед потерей состояния)"
 }

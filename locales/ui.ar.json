@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "مفتوح",
   "ui.vbide.refactor.caretParameter": "ضع مؤشر الكتابة على اسم متغير محلي لجعله معاملًا.",
   "ui.vbide.refactor.caretInline": "ضع مؤشر الكتابة على اسم متغير محلي لتضمينه.",
-  "ui.vbide.refactor.caretEncapsulate": "ضع مؤشر الكتابة على تصريح متغير Public لتغليفه."
+  "ui.vbide.refactor.caretEncapsulate": "ضع مؤشر الكتابة على تصريح متغير Public لتغليفه.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "خيارات VBE الأصلية...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "فتح خيارات VBE الأصلية (اصطياد الأخطاء، الترجمة عند الطلب، الترجمة في الخلفية، الإشعار قبل فقدان الحالة)"
 }

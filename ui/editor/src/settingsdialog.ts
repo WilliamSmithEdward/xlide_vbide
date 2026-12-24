@@ -492,6 +492,7 @@ export function openSettingsDialog(
   update: <K extends keyof EditorSettings>(key: K, value: EditorSettings[K]) => void,
   closed: () => void,
   onResetAll?: () => void,
+  onOpenNativeOptions?: () => void,
 ): void {
   if (document.getElementById("settings-backdrop")) {
     (
@@ -523,6 +524,19 @@ export function openSettingsDialog(
 
   const headActions = document.createElement("div");
   headActions.className = "settings-head-actions";
+
+  let nativeOptionsBtn: HTMLButtonElement | null = null;
+  if (onOpenNativeOptions) {
+    nativeOptionsBtn = document.createElement("button");
+    nativeOptionsBtn.type = "button";
+    nativeOptionsBtn.id = "settings-native-options";
+    nativeOptionsBtn.className = "settings-reset-all-btn";
+    nativeOptionsBtn.addEventListener("click", () => {
+      dismiss();
+      onOpenNativeOptions();
+    });
+    headActions.appendChild(nativeOptionsBtn);
+  }
 
   let resetAllBtn: HTMLButtonElement | null = null;
   if (onResetAll) {
@@ -684,6 +698,10 @@ export function openSettingsDialog(
   const syncHeaderCopy = (): void => {
     card.setAttribute("aria-label", uiT("ui.vbide.settings.title"));
     title.textContent = uiT("ui.vbide.settings.title");
+    if (nativeOptionsBtn) {
+      nativeOptionsBtn.textContent = uiT("ui.vbide.toolbar.cmd.nativeVbeOptions");
+      nativeOptionsBtn.title = uiT("ui.vbide.settings.nativeVbeOptions.tooltip");
+    }
     if (resetAllBtn) {
       resetAllBtn.textContent = uiT("ui.vbide.settings.resetAll.button");
       resetAllBtn.title = uiT("ui.vbide.settings.resetAll.button");

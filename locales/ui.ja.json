@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "開いている",
   "ui.vbide.refactor.caretParameter": "パラメーターにするローカル変数名にキャレットを置いてください。",
   "ui.vbide.refactor.caretInline": "インライン化するローカル変数名にキャレットを置いてください。",
-  "ui.vbide.refactor.caretEncapsulate": "カプセル化する Public 変数の宣言にキャレットを置いてください。"
+  "ui.vbide.refactor.caretEncapsulate": "カプセル化する Public 変数の宣言にキャレットを置いてください。",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "標準 VBE オプション...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "標準 VBE のオプションダイアログを開く（エラー処理、オンデマンド コンパイル、バックグラウンド コンパイル、状態がリセットされる前に通知）"
 }

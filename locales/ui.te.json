@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "తెరిచిన",
   "ui.vbide.refactor.caretParameter": "పారామీటర్గా చేయడానికి కర్సర్ను లోకల్ వేరియబుల్ పేరుపై ఉంచండి.",
   "ui.vbide.refactor.caretInline": "ఇన్ లైన్ చేయడానికి కర్సర్ను లోకల్ వేరియబుల్ పేరుపై ఉంచండి.",
-  "ui.vbide.refactor.caretEncapsulate": "ఎన్క్యాప్సులేట్ చేయడానికి కర్సర్ను Public వేరియబుల్ డిక్లరేషన్ పై ఉంచండి."
+  "ui.vbide.refactor.caretEncapsulate": "ఎన్క్యాప్సులేట్ చేయడానికి కర్సర్ను Public వేరియబుల్ డిక్లరేషన్ పై ఉంచండి.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "నేటివ్ VBE ఎంపికలు...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "నేటివ్ VBE ఎంపికలను తెరవండి (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

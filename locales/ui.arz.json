@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "مفتوح",
   "ui.vbide.refactor.caretParameter": "حط المؤشر على اسم متغير محلي عشان تخليه معامل.",
   "ui.vbide.refactor.caretInline": "حط المؤشر على اسم متغير محلي عشان تضمّنه.",
-  "ui.vbide.refactor.caretEncapsulate": "حط المؤشر على تعريف متغير Public عشان تغلفه."
+  "ui.vbide.refactor.caretEncapsulate": "حط المؤشر على تعريف متغير Public عشان تغلفه.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "خيارات VBE الأصلية...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "فتح خيارات VBE الأصلية (Error Trapping وCompile On Demand وBackground Compile وNotify Before State Loss)"
 }

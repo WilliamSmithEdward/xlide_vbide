@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "Open",
   "ui.vbide.refactor.caretParameter": "Put di caret ontop local variable name to make am parameter.",
   "ui.vbide.refactor.caretInline": "Put di caret ontop local variable name to inline am.",
-  "ui.vbide.refactor.caretEncapsulate": "Put di caret ontop Public variable declaration to encapsulate am."
+  "ui.vbide.refactor.caretEncapsulate": "Put di caret ontop Public variable declaration to encapsulate am.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Native VBE Options...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Open native VBE Options (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

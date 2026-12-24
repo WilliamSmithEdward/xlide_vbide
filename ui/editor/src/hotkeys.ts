@@ -846,6 +846,14 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     editable: true,
   },
   {
+    id: "nativeVbeOptions",
+    category: "panels",
+    defaultKeys: "",
+    label: "Native VBE Options...",
+    labelKey: "ui.vbide.toolbar.cmd.nativeVbeOptions",
+    editable: true,
+  },
+  {
     id: "switchToNativeVbe",
     category: "panels",
     defaultKeys: "",

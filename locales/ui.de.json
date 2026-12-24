@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "Geöffnet",
   "ui.vbide.refactor.caretParameter": "Setzen Sie den Cursor auf den Namen einer lokalen Variablen, um sie zu einem Parameter zu machen.",
   "ui.vbide.refactor.caretInline": "Setzen Sie den Cursor auf den Namen einer lokalen Variablen, um sie inline einzufügen.",
-  "ui.vbide.refactor.caretEncapsulate": "Setzen Sie den Cursor auf die Deklaration einer Public-Variablen, um sie zu kapseln."
+  "ui.vbide.refactor.caretEncapsulate": "Setzen Sie den Cursor auf die Deklaration einer Public-Variablen, um sie zu kapseln.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Native VBE-Optionen...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Native VBE-Optionen öffnen (Fehlerbehandlung, Kompilieren bei Bedarf, Kompilieren im Hintergrund, Vor Zustandsverlust benachrichtigen)"
 }

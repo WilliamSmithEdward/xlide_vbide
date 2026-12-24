@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "A buɗe",
   "ui.vbide.refactor.caretParameter": "Sanya alamar rubutu a kan sunan mabambanci na gida don mai da shi siffar aiki.",
   "ui.vbide.refactor.caretInline": "Sanya alamar rubutu a kan sunan mabambanci na gida don saka shi a cikin layi.",
-  "ui.vbide.refactor.caretEncapsulate": "Sanya alamar rubutu a kan bayanin mabambanci na Public don rufe shi."
+  "ui.vbide.refactor.caretEncapsulate": "Sanya alamar rubutu a kan bayanin mabambanci na Public don rufe shi.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Zaɓuɓɓukan VBE na asali...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Buɗe zaɓuɓɓukan VBE na asali (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

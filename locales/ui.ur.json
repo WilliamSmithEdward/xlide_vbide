@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "کھلا",
   "ui.vbide.refactor.caretParameter": "کسی مقامی متغیر کو پیرامیٹر بنانے کے لیے کرسر اس کے نام پر رکھیں۔",
   "ui.vbide.refactor.caretInline": "کسی مقامی متغیر کو ان لائن کرنے کے لیے کرسر اس کے نام پر رکھیں۔",
-  "ui.vbide.refactor.caretEncapsulate": "کسی Public متغیر کو انکیپسولیٹ کرنے کے لیے کرسر اس کے ڈیکلریشن پر رکھیں۔"
+  "ui.vbide.refactor.caretEncapsulate": "کسی Public متغیر کو انکیپسولیٹ کرنے کے لیے کرسر اس کے ڈیکلریشن پر رکھیں۔",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "نیٹو VBE اختیارات...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "نیٹو VBE اختیارات کھولیں (Error Trapping، Compile On Demand، Background Compile، Notify Before State Loss)"
 }

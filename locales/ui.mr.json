@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "उघडे",
   "ui.vbide.refactor.caretParameter": "पॅरामीटर बनवण्यासाठी कर्सर लोकल व्हेरिएबलच्या नावावर ठेवा.",
   "ui.vbide.refactor.caretInline": "इनलाइन करण्यासाठी कर्सर लोकल व्हेरिएबलच्या नावावर ठेवा.",
-  "ui.vbide.refactor.caretEncapsulate": "एनकॅप्सुलेट करण्यासाठी कर्सर Public व्हेरिएबलच्या घोषणेवर ठेवा."
+  "ui.vbide.refactor.caretEncapsulate": "एनकॅप्सुलेट करण्यासाठी कर्सर Public व्हेरिएबलच्या घोषणेवर ठेवा.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "नेटिव्ह VBE पर्याय...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "नेटिव्ह VBE पर्याय उघडा (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

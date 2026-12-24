@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "Imefunguliwa",
   "ui.vbide.refactor.caretParameter": "Weka kielekezi kwenye jina la kigeu cha ndani ili kukifanya kuwa kigezo.",
   "ui.vbide.refactor.caretInline": "Weka kielekezi kwenye jina la kigeu cha ndani ili kukiweka ndani ya mstari.",
-  "ui.vbide.refactor.caretEncapsulate": "Weka kielekezi kwenye tangazo la kigeu cha Public ili kukifunga."
+  "ui.vbide.refactor.caretEncapsulate": "Weka kielekezi kwenye tangazo la kigeu cha Public ili kukifunga.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Chaguo za VBE Asilia...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Fungua Chaguo za VBE asilia (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

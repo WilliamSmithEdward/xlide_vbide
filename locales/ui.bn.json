@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "খোলা",
   "ui.vbide.refactor.caretParameter": "প্যারামিটার বানাতে কার্সরটি একটি লোকাল ভ্যারিয়েবলের নামের ওপর রাখুন।",
   "ui.vbide.refactor.caretInline": "ইনলাইন করতে কার্সরটি একটি লোকাল ভ্যারিয়েবলের নামের ওপর রাখুন।",
-  "ui.vbide.refactor.caretEncapsulate": "এনক্যাপসুলেট করতে কার্সরটি একটি Public ভ্যারিয়েবলের ঘোষণার ওপর রাখুন।"
+  "ui.vbide.refactor.caretEncapsulate": "এনক্যাপসুলেট করতে কার্সরটি একটি Public ভ্যারিয়েবলের ঘোষণার ওপর রাখুন।",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "নেটিভ VBE অপশন...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "নেটিভ VBE অপশন খুলুন (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

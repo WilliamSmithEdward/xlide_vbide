@@ -795,6 +795,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.color.breakpoint": "Breakpoint",
   "ui.vbide.themes.color.indentGuide": "Indent guide",
   "ui.vbide.themes.color.indentGuideActive": "Active indent guide",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Native VBE Options...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip":
+    "Open native VBE Options (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Switch to native VBE",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window",
   "ui.vbide.immediate.nativeOpenBanner":

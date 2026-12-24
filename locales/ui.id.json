@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "Terbuka",
   "ui.vbide.refactor.caretParameter": "Letakkan kursor pada nama variabel lokal untuk menjadikannya parameter.",
   "ui.vbide.refactor.caretInline": "Letakkan kursor pada nama variabel lokal untuk menyebariskannya.",
-  "ui.vbide.refactor.caretEncapsulate": "Letakkan kursor pada deklarasi variabel Public untuk mengenkapsulasinya."
+  "ui.vbide.refactor.caretEncapsulate": "Letakkan kursor pada deklarasi variabel Public untuk mengenkapsulasinya.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Opsi VBE Asli...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Buka Opsi VBE asli (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

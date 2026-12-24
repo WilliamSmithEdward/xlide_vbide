@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "已開啟",
   "ui.vbide.refactor.caretParameter": "請將游標放在區域變數名稱上，以將其設為參數。",
   "ui.vbide.refactor.caretInline": "請將游標放在區域變數名稱上，以將其內嵌。",
-  "ui.vbide.refactor.caretEncapsulate": "請將游標放在 Public 變數的宣告處，以將其封裝。"
+  "ui.vbide.refactor.caretEncapsulate": "請將游標放在 Public 變數的宣告處，以將其封裝。",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "原生 VBE 選項...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "開啟原生 VBE 選項（錯誤捕捉、隨選編譯、背景編譯、狀態遺失前通知）"
 }

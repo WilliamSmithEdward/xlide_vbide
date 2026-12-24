@@ -609,6 +609,13 @@ function boot(): void {
         bridge.resetAllSettings();
         shell?.restorePaneDefaultsNow();
       },
+      () =>
+        bridge.runCommand({
+          id: "nativeVbeOptions",
+          target: "host",
+          icon: "",
+          label: "Native VBE Options",
+        }),
     );
   };
 

@@ -814,5 +814,7 @@
   "ui.vbide.quickopen.open": "Đang mở",
   "ui.vbide.refactor.caretParameter": "Hãy đặt con trỏ vào tên của một biến cục bộ để chuyển nó thành tham số.",
   "ui.vbide.refactor.caretInline": "Hãy đặt con trỏ vào tên của một biến cục bộ để nội tuyến nó.",
-  "ui.vbide.refactor.caretEncapsulate": "Hãy đặt con trỏ vào phần khai báo của một biến Public để đóng gói nó."
+  "ui.vbide.refactor.caretEncapsulate": "Hãy đặt con trỏ vào phần khai báo của một biến Public để đóng gói nó.",
+  "ui.vbide.toolbar.cmd.nativeVbeOptions": "Tùy chọn VBE gốc...",
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Mở Tùy chọn VBE gốc (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
 }

@@ -490,6 +490,14 @@ export const COMMANDS: ToolbarCommand[] = [
     group: "more",
   },
   {
+    id: "nativeVbeOptions",
+    target: "host",
+    icon: "sliders",
+    label: "Native VBE Options...",
+    labelKey: "ui.vbide.toolbar.cmd.nativeVbeOptions",
+    group: "more",
+  },
+  {
     id: "switchToNativeVbe",
     target: "host",
     icon: "window",
