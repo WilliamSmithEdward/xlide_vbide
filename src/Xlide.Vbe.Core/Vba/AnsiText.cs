@@ -21,6 +21,10 @@ namespace Xlide.Vbe.Core.Vba;
 public static class AnsiText
 {
     private static readonly object Gate = new();
+    private static readonly UTF8Encoding StrictUtf8 = new(
+        encoderShouldEmitUTF8Identifier: false,
+        throwOnInvalidBytes: true
+    );
     private static bool registered;
 
     /// <summary>The encoding for a Windows code page, or Latin-1 when it is zero or unknown here.</summary>
@@ -54,5 +58,68 @@ public static class AnsiText
         {
             return Encoding.Latin1;
         }
+    }
+
+    /// <summary>
+    /// Decodes a VBA source file that may be UTF-8 (with or without BOM), UTF-16 (with BOM),
+    /// or encoded in the supplied Windows ANSI code page. Strict UTF-8 is tried first so valid
+    /// UTF-8 files from Git or VS Code never mojibake, while legacy ANSI exports from VBE
+    /// (such as Shift-JIS CP932 or Windows-1252) fall back cleanly to <paramref name="ansi"/>
+    /// instead of producing U+FFFD replacement characters.
+    /// </summary>
+    public static string DecodeUtf8OrAnsi(ReadOnlySpan<byte> bytes, Encoding ansi, out bool wasUnicode)
+    {
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+        {
+            wasUnicode = true;
+            return Encoding.UTF8.GetString(bytes[3..]);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            wasUnicode = true;
+            return Encoding.Unicode.GetString(bytes[2..]);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            wasUnicode = true;
+            return Encoding.BigEndianUnicode.GetString(bytes[2..]);
+        }
+
+        try
+        {
+            var decoded = StrictUtf8.GetString(bytes);
+            wasUnicode = ContainsNonAscii(bytes);
+            return decoded;
+        }
+
+        catch (DecoderFallbackException)
+        {
+            wasUnicode = false;
+            return ansi.GetString(bytes);
+        }
+    }
+
+    /// <summary>
+    /// Reads a text file from disk using <see cref="DecodeUtf8OrAnsi"/>.
+    /// </summary>
+    public static string ReadText(string path, Encoding ansi)
+    {
+        var bytes = System.IO.File.ReadAllBytes(path);
+        return DecodeUtf8OrAnsi(bytes, ansi, out _);
+    }
+
+    private static bool ContainsNonAscii(ReadOnlySpan<byte> bytes)
+    {
+        foreach (var b in bytes)
+        {
+            if (b >= 0x80)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

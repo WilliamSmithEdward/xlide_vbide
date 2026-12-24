@@ -233,7 +233,8 @@ internal static class ModuleSyncService
                     try
                     {
                         var diskPath = Path.Combine(folder, relPath.Replace('/', Path.DirectorySeparatorChar));
-                        return new RepoFile(relPath, File.ReadAllText(diskPath, FileEncoding));
+                        var ansi = AnsiText.For((int)Interop.Win32.GetACP());
+                        return new RepoFile(relPath, AnsiText.ReadText(diskPath, ansi));
                     }
 
                     catch (Exception ex)
@@ -1070,11 +1071,30 @@ internal static class ModuleSyncService
 
         var staging = Path.Combine(Path.GetTempPath(), $"xlide-import-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
+        var sanitizedAny = false;
+        string? decodedFormText = null;
 
         try
         {
             var imported = Path.Combine(staging, $"{item.ModuleName}.frm");
-            File.Copy(source, imported);
+            var ansi = AnsiText.For((int)Interop.Win32.GetACP());
+            var rawBytes = File.ReadAllBytes(source);
+            var decoded = AnsiText.DecodeUtf8OrAnsi(rawBytes, ansi, out var wasUnicode);
+
+            if (wasUnicode)
+            {
+                // A UTF-8/UTF-16 .frm file (e.g. edited in VS Code or pulled from Git) must be
+                // converted to the machine's active Windows ANSI code page before VBComponents.Import,
+                // because VBE always decodes imported files as ANSI rather than UTF-8.
+                decodedFormText = decoded;
+                var importText = BuildAnsiImportableSource(decoded, item.ModuleName, ansi, out sanitizedAny);
+                File.WriteAllText(imported, importText, ansi);
+            }
+
+            else
+            {
+                File.Copy(source, imported);
+            }
 
             if (ModuleSync.SidecarNamedBy(item.PayloadSource) is { Length: > 0 } named)
             {
@@ -1128,6 +1148,11 @@ internal static class ModuleSyncService
             return $"the editor imported {item.FileName} but no form named {item.ModuleName} appeared";
         }
 
+        if (sanitizedAny && decodedFormText is not null)
+        {
+            RestoreUnicodeCodeLines(made, ModuleSync.BodyForImport(decodedFormText));
+        }
+
         FormDesignService.KeepDesignerDown(made);
         return null;
     }
@@ -1138,8 +1163,11 @@ internal static class ModuleSyncService
     {
         try
         {
-            var lines = File
-                .ReadAllLines(path, FileEncoding)
+            var ansi = AnsiText.For((int)Interop.Win32.GetACP());
+            var text = AnsiText.ReadText(path, ansi);
+            var lines = ModuleSync
+                .NormaliseEol(text)
+                .Split('\n')
                 .Select(line => line.Trim())
                 .Where(line => line.Length > 0)
                 .Take(4);
