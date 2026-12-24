@@ -23,7 +23,7 @@
 
 @template xl-panel-list {
   @block layout {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     overflow-y: auto;
     min-height: 0;
 

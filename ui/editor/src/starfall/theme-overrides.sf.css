@@ -245,12 +245,6 @@
 
   /* Wave 3 QoL styles */
 
-  #explorer-views {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-
   .explorer-views-top {
     display: flex;
     align-items: center;
