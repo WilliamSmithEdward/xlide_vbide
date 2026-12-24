@@ -6,6 +6,9 @@ import { BreakpointStore } from "../breakpoints.js";
 import { BreakpointsPane } from "../breakpointspane.js";
 import { CallStackStore } from "../callstack.js";
 import { CallStackPane } from "../callstackpane.js";
+import { CallHierarchyPane } from "../callhierarchypane.js";
+import { ProfilerPane } from "../profilerpane.js";
+import { createProductivityTools } from "../productivityTools.js";
 import type { EditorBridge } from "../bridge.js";
 import { ChangesPane } from "../changespane.js";
 import { installDevSurface } from "../devsurface.js";
@@ -488,6 +491,54 @@ export function wireToolPanes(deps: {
   bridge.breakContextChanged = (stopped, context, line) => {
     callStackStore.setFromBreakContext(stopped, context, line);
   };
+
+  // Interactive Call Hierarchy & Procedure Profiler panes + productivity tools controller.
+  let productivityApi: ReturnType<typeof createProductivityTools> | null = null;
+  const callHierarchyPane = new CallHierarchyPane(
+    document.querySelector("#callhierarchy") as HTMLElement,
+    {
+      navigate: (module, line, project) =>
+        bridge.navigate(module, line, 1, false, project ?? undefined),
+      getModules: () => productivityApi?.collectModules() ?? [],
+      badge: (count) =>
+        shell.setTabBadge("callhierarchy", uiT("ui.vbide.pane.callhierarchy"), count),
+      focusEditor: () => workspace.activeEditor().focus(),
+    },
+  );
+  const profilerPane = new ProfilerPane(document.querySelector("#profiler") as HTMLElement, {
+    runProfile: async () => {
+      await productivityApi?.profileActiveProcedure();
+    },
+    navigateToProcedure: (module, procedure) => {
+      const targetDoc = bridge.documents
+        .all()
+        .find((d) => d.module.toLowerCase() === module.toLowerCase());
+      let line = 1;
+      const targetModel = targetDoc
+        ? bridge.documents.get(targetDoc.module, targetDoc.project, targetDoc.face)
+        : null;
+      if (targetModel && !targetModel.isDisposed()) {
+        const lines = targetModel.getValue().split(/\r?\n/);
+        const re = new RegExp(
+          `^\\s*(?:(?:Public|Private|Friend)\\s+)?(?:Static\\s+)?(?:Sub|Function|Property\\s+(?:Get|Let|Set))\\s+${procedure.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+          "i",
+        );
+        const idx = lines.findIndex((l: string) => re.test(l));
+        if (idx >= 0) line = idx + 1;
+      }
+      bridge.navigate(module, line, 1, false, targetDoc?.project ?? undefined);
+    },
+    badge: (count) => shell.setTabBadge("profiler", uiT("ui.vbide.pane.profiler"), count),
+    focusEditor: () => workspace.activeEditor().focus(),
+  });
+  productivityApi = createProductivityTools({
+    bridge,
+    workspace,
+    shell,
+    callHierarchyPane,
+    profilerPane,
+  });
+  bridge.productivity = productivityApi;
 
   // The Tags pane: structured comment tags across open non-ignored projects (#352).
   const tagsPane = new TagsPane(document.querySelector("#tags") as HTMLElement, {

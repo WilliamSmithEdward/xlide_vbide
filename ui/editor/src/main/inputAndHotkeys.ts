@@ -254,10 +254,29 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       case "xlide.pane.callstack":
         shell?.showPane("callstack");
         return true;
+      case "xlide.pane.callhierarchy":
+        shell?.showPane("callhierarchy");
+        return true;
+      case "xlide.pane.profiler":
+        shell?.showPane("profiler");
+        return true;
+      case "xlide.showCallHierarchy":
+        bridge.productivity?.showCallHierarchy();
+        return true;
+      case "xlide.moduleDependencyGraph":
+        bridge.productivity?.openDependencyGraph();
+        return true;
+      case "xlide.profileProcedure":
+        void bridge.productivity?.profileActiveProcedure();
+        return true;
       case "xlide.workbookHealth":
-        shell?.openWorkbookHealth((module, line, project) =>
-          bridge.navigate(module, line, 1, false, project ?? undefined),
-        );
+        if (bridge.productivity) {
+          bridge.productivity.openWorkbookHealth();
+        } else {
+          shell?.openWorkbookHealth((module, line, project) =>
+            bridge.navigate(module, line, 1, false, project ?? undefined),
+          );
+        }
         return true;
       case "xlide.pane.properties":
         shell?.revealProperties();

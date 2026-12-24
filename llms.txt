@@ -168,6 +168,11 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `xlide.pane.immediate` | panels | `(unbound)` | Immediate Window | `ui.vbide.action.immediateWindow` |
 | `xlide.pane.breakpoints` | panels | `(unbound)` | Breakpoints pane | `ui.vbide.hotkeys.cmd.paneBreakpoints` |
 | `xlide.pane.callstack` | panels | `(unbound)` | Call Stack pane | `ui.vbide.hotkeys.cmd.paneCallStack` |
+| `xlide.pane.callhierarchy` | panels | `(unbound)` | Call Hierarchy pane | `ui.vbide.hotkeys.cmd.paneCallHierarchy` |
+| `xlide.pane.profiler` | panels | `(unbound)` | Profiler pane | `ui.vbide.hotkeys.cmd.paneProfiler` |
+| `xlide.showCallHierarchy` | navigation | `(unbound)` | Show Call Hierarchy | `ui.vbide.action.showCallHierarchy` |
+| `xlide.moduleDependencyGraph` | panels | `(unbound)` | Module Dependency Graph | `ui.vbide.depgraph.title` |
+| `xlide.profileProcedure` | debug | `(unbound)` | Profile Procedure | `ui.vbide.action.profileProcedure` |
 | `xlide.workbookHealth` | panels | `(unbound)` | Workbook health audit | `ui.vbide.health.title` |
 | `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate output (in entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
 | `openSync` | panels | `(unbound)` | Import and export modules | `ui.vbide.toolbar.cmd.openSync` |

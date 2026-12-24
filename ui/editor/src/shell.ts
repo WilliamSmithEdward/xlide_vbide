@@ -414,6 +414,14 @@ export class Shell {
       seat("callstack", uiT("ui.vbide.pane.callstack"), [
         root.querySelector("#callstack") as HTMLElement,
       ]),
+      // Interactive Call Hierarchy (Incoming/Outgoing callers), drawn by callhierarchypane.ts.
+      seat("callhierarchy", uiT("ui.vbide.pane.callhierarchy"), [
+        root.querySelector("#callhierarchy") as HTMLElement,
+      ]),
+      // Built-in Procedure Profiler hotspots pane, drawn by profilerpane.ts.
+      seat("profiler", uiT("ui.vbide.pane.profiler"), [
+        root.querySelector("#profiler") as HTMLElement,
+      ]),
     ];
 
     const dockOf = (side: string) => root.querySelector(`#dock-${side}`) as HTMLElement;
@@ -649,8 +657,18 @@ export class Shell {
     this.docks.reveal(name);
   }
 
+  private immediateInterceptor: ((text: string) => boolean) | null = null;
+
+  /** Installs or clears an interceptor for structured Immediate output lines (used by Profiler). */
+  setImmediateInterceptor(fn: ((text: string) => boolean) | null): void {
+    this.immediateInterceptor = fn;
+  }
+
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
+    if (kind === "result" && this.immediateInterceptor?.(text)) {
+      return;
+    }
     const shown = kind === "failed" ? localizeHostMessage(text, uiT) : text;
     this.immediatePanel.append(shown, kind);
   }
@@ -658,6 +676,10 @@ export class Shell {
   /** Opens the Workbook Health & Dead-Code Audit modal using live projects and Monaco markers. */
   openWorkbookHealth(
     navigate: (module: string, line: number, project: string | null) => void,
+    extras?: {
+      fixMissingOptionExplicit?: () => number;
+      openDepGraph?: () => void;
+    },
   ): void {
     const markers = monaco.editor.getModelMarkers({});
     const problems: HealthProblemInput[] = markers.map((m) => {
@@ -681,7 +703,13 @@ export class Shell {
       };
     });
     const report = computeWorkbookHealth(this.currentProjects(), problems);
-    openWorkbookHealthDialog(report, { navigate });
+    openWorkbookHealthDialog(report, {
+      navigate,
+      ...(extras?.fixMissingOptionExplicit
+        ? { fixMissingOptionExplicit: extras.fixMissingOptionExplicit }
+        : {}),
+      ...(extras?.openDepGraph ? { openDepGraph: extras.openDepGraph } : {}),
+    });
   }
 
   /** True while keyboard focus is inside the Immediate pane (#471). */
@@ -1135,6 +1163,8 @@ export class Shell {
       bookmarks: uiT("ui.vbide.pane.bookmarks"),
       breakpoints: uiT("ui.vbide.pane.breakpoints"),
       callstack: uiT("ui.vbide.pane.callstack"),
+      callhierarchy: uiT("ui.vbide.pane.callhierarchy"),
+      profiler: uiT("ui.vbide.pane.profiler"),
     });
     this.rebuildToolbar();
 

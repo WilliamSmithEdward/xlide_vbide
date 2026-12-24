@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { CodeTagItem } from "./codetags.js";
 import { DocumentStore, docKeyOf, isPowerQueryFace, type DocumentId } from "./documents.js";
 import type { ProcedureRange } from "./procedureat.js";
+import type { ProductivityToolsApi } from "./productivityTools.js";
 import type { ReferenceMapData } from "./referencemap.js";
 import type { SearchWidget } from "./searchwidget.js";
 import type { EditorSettings } from "./settings.js";
@@ -159,6 +160,9 @@ export class EditorBridge {
   /** Break-mode context updated; the Call Stack pane updates its active frame. */
   breakContextChanged:
     ((stopped: boolean, context: string | null, line: number | null) => void) | null = null;
+
+  /** High-level VBA productivity tools (Call Hierarchy, Dependency Graph, Profiler, Health). */
+  productivity?: ProductivityToolsApi;
 
   /** Called by the host to drive an internal drag after an external OLE drag re-enters the XLIDE window. */
   onResumeDocumentDrag?: (payload: ResumeDocumentDragPayload) => void;

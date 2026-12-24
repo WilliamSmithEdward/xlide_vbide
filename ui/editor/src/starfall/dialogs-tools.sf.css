@@ -703,4 +703,181 @@
     color: $color.muted;
     white-space: normal;
   }
+
+  /* ---- Module Dependency Graph modal ----------------------------------------------------------- */
+
+  #depgraph-card {
+    width: min(740px, calc(100vw - 32px));
+    max-height: min(640px, calc(100vh - 32px));
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .depgraph-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .depgraph-filter {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+
+  .depgraph-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .depgraph-stage {
+    flex: 1 1 0;
+    min-height: 260px;
+    overflow: auto;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.editor-bg;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .depgraph-svg {
+    width: 100%;
+    height: auto;
+    max-height: 460px;
+    display: block;
+  }
+
+  .depgraph-edge {
+    stroke: $color.muted;
+    stroke-width: 1.4;
+    opacity: 0.7;
+  }
+
+  .depgraph-edge-cycle {
+    stroke: $color.danger;
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+    opacity: 0.95;
+  }
+
+  .depgraph-arrow {
+    fill: $color.muted;
+  }
+
+  .depgraph-arrow-cycle {
+    fill: $color.danger;
+  }
+
+  .depgraph-node {
+    cursor: pointer;
+  }
+
+  .depgraph-node rect {
+    fill: $color.surface-2;
+    stroke: $color.border;
+    stroke-width: 1.25;
+  }
+
+  .depgraph-node:hover rect,
+  .depgraph-node:focus-visible rect {
+    stroke: $color.accent;
+    stroke-width: 2;
+  }
+
+  .depgraph-node-hub rect {
+    stroke: $color.info;
+    stroke-width: 1.75;
+  }
+
+  .depgraph-node-cycle rect {
+    stroke: $color.danger;
+    stroke-width: 2;
+  }
+
+  .depgraph-node-isolated rect {
+    stroke-dasharray: 4 2;
+    opacity: 0.75;
+  }
+
+  .depgraph-node text {
+    fill: $color.text;
+    font-size: 11px;
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  .health-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* ---- Call Hierarchy & Profiler panes --------------------------------------------------------- */
+
+  .ch-twist {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    cursor: pointer;
+    opacity: 0.8;
+  }
+
+  .ch-icon-cycle {
+    color: $color.danger;
+  }
+
+  .ch-icon-entry {
+    color: $color.success;
+  }
+
+  .profiler-row {
+    gap: 10px;
+  }
+
+  .profiler-name {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .profiler-metric {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: $color.muted;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .profiler-ms {
+    min-width: 68px;
+    text-align: right;
+    color: $color.text;
+  }
+
+  .profiler-bar-wrap {
+    flex: 0 0 72px;
+    height: 6px;
+    border-radius: $radius.pill;
+    background: $color.border-subtle;
+    overflow: hidden;
+  }
+
+  .profiler-bar {
+    display: block;
+    height: 100%;
+    background: $color.accent;
+    border-radius: $radius.pill;
+  }
 }

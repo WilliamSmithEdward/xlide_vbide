@@ -11,6 +11,8 @@ import type { WorkbookHealthReport } from "./workbookhealth.js";
 
 export interface WorkbookHealthDialogHost {
   navigate(module: string, line: number, project: string | null): void;
+  fixMissingOptionExplicit?: () => number;
+  openDepGraph?: () => void;
 }
 
 export function openWorkbookHealthDialog(
@@ -134,6 +136,30 @@ export function openWorkbookHealthDialog(
 
   const footer = document.createElement("div");
   footer.className = "modal-buttons";
+  if (host.openDepGraph) {
+    const depBtn = document.createElement("button");
+    depBtn.type = "button";
+    depBtn.id = "health-depgraph";
+    depBtn.className = "modal-button";
+    depBtn.textContent = uiT("ui.vbide.depgraph.title");
+    depBtn.addEventListener("click", () => {
+      dismiss();
+      host.openDepGraph?.();
+    });
+    footer.appendChild(depBtn);
+  }
+  if (report.missingOptionExplicitCount > 0 && host.fixMissingOptionExplicit) {
+    const fixBtn = document.createElement("button");
+    fixBtn.type = "button";
+    fixBtn.id = "health-fix-oe";
+    fixBtn.className = "modal-button";
+    fixBtn.textContent = uiT("ui.vbide.health.fixOptionExplicit");
+    fixBtn.addEventListener("click", () => {
+      host.fixMissingOptionExplicit?.();
+      dismiss();
+    });
+    footer.appendChild(fixBtn);
+  }
   const doneBtn = document.createElement("button");
   doneBtn.type = "button";
   doneBtn.className = "modal-button primary";

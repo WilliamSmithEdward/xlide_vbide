@@ -595,6 +595,73 @@
             aria-label="Call Stack"
           ></div>
         </div>
+        <div id="callhierarchy" data-sf="xl-panel">
+          <div
+            id="callhierarchy-actions"
+            data-sf="xl-panel-bar wide-end gap-lg"
+            role="toolbar"
+            aria-label="Call Hierarchy"
+          >
+            <button
+              id="callhierarchy-incoming"
+              type="button"
+              aria-pressed="true"
+              title="Show Incoming Calls"
+            >
+              <span class="codicon codicon-call-incoming" aria-hidden="true"></span
+              ><span>Incoming</span>
+            </button>
+            <button
+              id="callhierarchy-outgoing"
+              type="button"
+              aria-pressed="false"
+              title="Show Outgoing Calls"
+            >
+              <span class="codicon codicon-call-outgoing" aria-hidden="true"></span
+              ><span>Outgoing</span>
+            </button>
+            <button
+              id="callhierarchy-refresh"
+              type="button"
+              title="Refresh Call Hierarchy"
+              aria-label="Refresh Call Hierarchy"
+            >
+              <span class="codicon codicon-refresh" aria-hidden="true"></span>
+            </button>
+            <span id="callhierarchy-summary" data-sf="@summary" aria-live="polite"></span>
+          </div>
+          <div
+            id="callhierarchy-list"
+            data-sf="xl-panel-list tool"
+            role="tree"
+            aria-label="Call Hierarchy"
+          ></div>
+        </div>
+        <div id="profiler" data-sf="xl-panel">
+          <div
+            id="profiler-actions"
+            data-sf="xl-panel-bar wide-end gap-lg"
+            role="toolbar"
+            aria-label="Profiler"
+          >
+            <button id="profiler-run" type="button" title="Profile current procedure">
+              <span class="codicon codicon-play" aria-hidden="true"></span><span>Profile</span>
+            </button>
+            <button id="profiler-copy" type="button" disabled title="Copy Markdown report">
+              <span class="codicon codicon-copy" aria-hidden="true"></span><span>Copy</span>
+            </button>
+            <button id="profiler-clear" type="button" disabled title="Clear profiler results">
+              <span class="codicon codicon-clear-all" aria-hidden="true"></span><span>Clear</span>
+            </button>
+            <span id="profiler-summary" data-sf="@summary" aria-live="polite"></span>
+          </div>
+          <div
+            id="profiler-list"
+            data-sf="xl-panel-list tool"
+            role="list"
+            aria-label="Profiler"
+          ></div>
+        </div>
       </div>
       <div id="status" data-sf="xl-statusbar">
         <span id="status-debug" data-sf="@debug" hidden></span

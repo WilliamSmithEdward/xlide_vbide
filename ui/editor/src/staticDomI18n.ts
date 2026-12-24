@@ -228,5 +228,21 @@ export function translateStaticShellDom(): void {
   setAttr("#callstack-native", "title", "ui.vbide.callstack.openNativeTitle");
   setText("#callstack-native > span:last-child", "ui.vbide.callstack.openNative");
   setAttr("#callstack-list", "aria-label", "ui.vbide.pane.callstack");
+  setAttr("#callhierarchy-actions", "aria-label", "ui.vbide.pane.callhierarchy");
+  setAttr("#callhierarchy-incoming", "title", "ui.vbide.callhierarchy.incomingTitle");
+  setText("#callhierarchy-incoming > span:last-child", "ui.vbide.callhierarchy.incoming");
+  setAttr("#callhierarchy-outgoing", "title", "ui.vbide.callhierarchy.outgoingTitle");
+  setText("#callhierarchy-outgoing > span:last-child", "ui.vbide.callhierarchy.outgoing");
+  setAttr("#callhierarchy-refresh", "title", "ui.vbide.callhierarchy.refresh");
+  setAttr("#callhierarchy-refresh", "aria-label", "ui.vbide.callhierarchy.refresh");
+  setAttr("#callhierarchy-list", "aria-label", "ui.vbide.pane.callhierarchy");
+  setAttr("#profiler-actions", "aria-label", "ui.vbide.pane.profiler");
+  setAttr("#profiler-run", "title", "ui.vbide.profiler.runTitle");
+  setText("#profiler-run > span:last-child", "ui.vbide.profiler.run");
+  setAttr("#profiler-copy", "title", "ui.vbide.profiler.copyTitle");
+  setText("#profiler-copy > span:last-child", "ui.vbide.profiler.copy");
+  setAttr("#profiler-clear", "title", "ui.vbide.profiler.clearTitle");
+  setText("#profiler-clear > span:last-child", "ui.vbide.profiler.clear");
+  setAttr("#profiler-list", "aria-label", "ui.vbide.pane.profiler");
   setAttr("#status-zoom", "aria-label", "ui.vbide.shell.codeZoomAria");
 }

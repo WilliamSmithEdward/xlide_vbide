@@ -143,6 +143,111 @@ try {
     JSON.stringify(healthModal),
   );
 
+  // 2d. Call Hierarchy pane opens and builds Incoming/Outgoing trees for a live procedure.
+  const chResult = await api.ask(`(() => {
+    const shown = window.xlideBridge.productivity?.showCallHierarchy('Helper', 'DemoProductivity', 'incoming');
+    const rows = [...document.querySelectorAll('#callhierarchy-list .ch-row')].map((el) => el.textContent?.trim() || '');
+    return { shown: Boolean(shown), count: rows.length, rows };
+  })()`);
+  check(
+    "Call Hierarchy pane opens and renders live tree for Helper.DemoProductivity",
+    Boolean(chResult?.shown && chResult.count >= 1 && chResult.rows.some((r) => r.includes("DemoProductivity"))),
+    JSON.stringify(chResult),
+  );
+
+  // 2e. Module Dependency Graph modal opens with SVG nodes and >=16px padding, then closes cleanly.
+  const depResult = await api.ask(`(() => {
+    window.xlideBridge.productivity?.openDependencyGraph();
+    const card = document.getElementById('depgraph-card');
+    if (!card) return { ok: false, reason: 'missing #depgraph-card' };
+    const cs = getComputedStyle(card);
+    const padL = cs.paddingLeft;
+    const padT = cs.paddingTop;
+    const nodes = card.querySelectorAll('.depgraph-node').length;
+    const hasSvg = Boolean(card.querySelector('.depgraph-svg'));
+    document.getElementById('depgraph-close')?.click();
+    return {
+      ok: hasSvg && nodes >= 1 && parseFloat(padL) >= 16 && parseFloat(padT) >= 16,
+      nodes,
+      hasSvg,
+      padL,
+      padT,
+    };
+  })()`);
+  check(
+    "Module Dependency Graph modal renders SVG nodes with >=16px padding",
+    Boolean(depResult?.ok),
+    JSON.stringify(depResult),
+  );
+
+  // 2f. Smart VBA Refactorings: Wrap Error Handler, Generate Class Properties, and Fix Option Explicit.
+  const refactorResult = await api.ask(`(async () => {
+    const e = window.xlideBridge.workspace.activeEditor();
+    const m = e.getModel();
+    const backup = m.getValue();
+    try {
+      m.setValue([
+        'Private mAmount As Long',
+        'Public Sub DemoRefactor()',
+        '    Debug.Print mAmount',
+        'End Sub',
+      ].join('\\r\\n'));
+      // 1) Fix missing Option Explicit
+      const oeFixed = window.xlideBridge.productivity?.fixMissingOptionExplicit() ?? 0;
+      const afterOE = m.getValue();
+      // 2) Generate Property Get/Let from Private mAmount As Long (now line 2)
+      e.setPosition({ lineNumber: 2, column: 1 });
+      e.setSelection({ startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1 });
+      await e.getAction('xlide.generateClassProperties')?.run();
+      const afterProps = m.getValue();
+      // 3) Wrap DemoRefactor in Error Handler (now line 4)
+      e.setPosition({ lineNumber: 4, column: 1 });
+      await e.getAction('xlide.wrapErrorHandler')?.run();
+      const afterWrap = m.getValue();
+      return {
+        oeOk: oeFixed >= 1 && afterOE.startsWith('Option Explicit'),
+        propsOk: afterProps.includes('Public Property Get Amount() As Long') && afterProps.includes('Public Property Let Amount('),
+        wrapOk: afterWrap.includes('On Error GoTo ErrHandler') && afterWrap.includes('CleanExit:'),
+      };
+    } finally {
+      m.setValue(backup);
+    }
+  })()`);
+  check(
+    "Smart VBA Refactorings apply Option Explicit, Property Get/Let, and Error Handler in live editor",
+    Boolean(refactorResult?.oeOk && refactorResult?.propsOk && refactorResult?.wrapOk),
+    JSON.stringify(refactorResult),
+  );
+
+  // 2g. Built-In Procedure Profiler instruments, runs live in Excel, displays hotspots, and restores cleanly.
+  const profModule = [
+    "Option Explicit",
+    "",
+    "Public Sub DemoProfiler()",
+    "    Dim i As Long, s As Long",
+    "    For i = 1 To 500",
+    "        s = s + i",
+    "    Next i",
+    "End Sub",
+  ].join("\r\n");
+  await api.writeModule(MODULE, profModule, project.projectId);
+  await wait(300);
+  const profResult = await api.ask(`(async () => {
+    const samples = await window.xlideBridge.productivity.profileActiveProcedure('DemoProfiler');
+    const rows = [...document.querySelectorAll('#profiler-list .profiler-row')].map((el) => el.textContent?.trim() || '');
+    const textAfter = window.xlideBridge.workspace.activeEditor().getModel().getValue();
+    return {
+      sampleCount: samples.length,
+      rows,
+      restoredClean: !textAfter.includes('[XLIDE_PROF]') && !textAfter.includes('xlProfT0_'),
+    };
+  })()`);
+  check(
+    "Procedure Profiler captures live Excel timings and restores original module cleanly",
+    Boolean(profResult?.sampleCount >= 1 && profResult?.rows?.some((r) => r.includes("DemoProfiler")) && profResult?.restoredClean),
+    JSON.stringify(profResult),
+  );
+
   // 3. Localized Japanese Bookmarks, Breakpoints, Tags, and Tests panes render cleanly in Excel.
   await api.act("settings", { key: "language", value: "ja" });
   const jaReady = await (async () => {
