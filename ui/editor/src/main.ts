@@ -4532,11 +4532,11 @@ function boot(): void {
           offers.push({
             candidate: { kind: "extractVariable", startOffset: from, endOffset: to },
             action: {
-              title: "Extract variable...",
+              title: uiT("ui.vbide.action.extractVariable"),
               kind: "refactor.extract.constant",
               command: {
                 id: EXTRACT_VARIABLE_COMMAND,
-                title: "Extract variable",
+                title: uiT("ui.vbide.action.extractVariable"),
                 arguments: [from, to],
               },
             },
@@ -4552,11 +4552,11 @@ function boot(): void {
             endLine: selected.endLine,
           },
           action: {
-            title: "Extract method...",
+            title: uiT("ui.vbide.action.extractMethod"),
             kind: "refactor.extract.function",
             command: {
               id: EXTRACT_METHOD_COMMAND,
-              title: "Extract method",
+              title: uiT("ui.vbide.action.extractMethod"),
               arguments: [selected.startLine, selected.endLine],
             },
           },
@@ -4567,11 +4567,11 @@ function boot(): void {
         offers.push({
           candidate: { kind: "implementInterface", interfaceName: promised },
           action: {
-            title: `Implement members of ${promised}`,
+            title: uiT("ui.vbide.lightbulb.implementMembers", { iface: promised }),
             kind: "refactor.rewrite",
             command: {
               id: IMPLEMENT_INTERFACE_COMMAND,
-              title: "Implement interface",
+              title: uiT("ui.vbide.action.implementInterface"),
               arguments: [promised],
             },
           },
@@ -4589,11 +4589,11 @@ function boot(): void {
           offers.push({
             candidate: { kind: "introduceParameter", offset },
             action: {
-              title: `Make '${word.word}' a parameter`,
+              title: uiT("ui.vbide.lightbulb.makeParameter", { name: word.word }),
               kind: "refactor.rewrite",
               command: {
                 id: INTRODUCE_PARAMETER_COMMAND,
-                title: "Introduce parameter",
+                title: uiT("ui.vbide.action.introduceParameter"),
                 arguments: [offset],
               },
             },
@@ -4601,11 +4601,11 @@ function boot(): void {
           offers.push({
             candidate: { kind: "inlineVariable", offset },
             action: {
-              title: `Inline '${word.word}'`,
+              title: uiT("ui.vbide.lightbulb.inlineVariable", { name: word.word }),
               kind: "refactor.inline",
               command: {
                 id: INLINE_VARIABLE_COMMAND,
-                title: "Inline variable",
+                title: uiT("ui.vbide.action.inlineVariable"),
                 arguments: [offset],
               },
             },
@@ -4622,9 +4622,13 @@ function boot(): void {
         offers.push({
           candidate: { kind: "moveToModule", offset },
           action: {
-            title: "Move to module...",
+            title: uiT("ui.vbide.action.moveToModule"),
             kind: "refactor.move",
-            command: { id: MOVE_TO_MODULE_COMMAND, title: "Move to module", arguments: [offset] },
+            command: {
+              id: MOVE_TO_MODULE_COMMAND,
+              title: uiT("ui.vbide.action.moveToModule"),
+              arguments: [offset],
+            },
           },
         });
       }
@@ -4633,11 +4637,11 @@ function boot(): void {
         offers.push({
           candidate: { kind: "encapsulateField", fieldName: declaredField },
           action: {
-            title: `Encapsulate '${declaredField}' in a property`,
+            title: uiT("ui.vbide.lightbulb.encapsulateField", { name: declaredField }),
             kind: "refactor.rewrite",
             command: {
               id: ENCAPSULATE_FIELD_COMMAND,
-              title: "Encapsulate field",
+              title: uiT("ui.vbide.action.encapsulateField"),
               arguments: [declaredField],
             },
           },
@@ -4783,10 +4787,14 @@ function boot(): void {
 
           offeredCodes.add(code);
           actions.push({
-            title: `Turn off '${code}' on this machine`,
+            title: uiT("ui.vbide.lightbulb.turnOffRule", { code }),
             kind: "quickfix",
             diagnostics: [marker],
-            command: { id: TURN_OFF_RULE_COMMAND, title: "Turn off rule", arguments: [code] },
+            command: {
+              id: TURN_OFF_RULE_COMMAND,
+              title: uiT("ui.vbide.action.turnOffRuleMachine"),
+              arguments: [code],
+            },
           });
         }
       }

@@ -685,20 +685,20 @@ export class SearchWidget {
           event.preventDefault();
           showContextMenu(event.clientX, event.clientY, [
             {
-              label: "Copy Line",
+              label: uiT("ui.vbide.common.copyLine"),
               run: () => {
                 void navigator.clipboard?.writeText(item.preview.trim()).catch(() => {});
               },
             },
             {
-              label: "Copy Module:Line",
+              label: uiT("ui.vbide.search.copyModuleLine"),
               run: () => {
                 void navigator.clipboard?.writeText(`${item.module}:${item.line}`).catch(() => {});
               },
             },
             {},
             {
-              label: "Copy All Matches",
+              label: uiT("ui.vbide.search.copyAllMatches"),
               run: () => {
                 const all = copyAllLines
                   ? copyAllLines()
@@ -1213,37 +1213,37 @@ export class SearchWidget {
     const disposables: monaco.IDisposable[] = [
       editor.addAction({
         id: "xlide.search.open",
-        label: "Find",
+        label: uiT("ui.vbide.search.action.find"),
         keybindings: [KeyMod.CtrlCmd | KeyCode.KeyF],
         run: () => this.open({ autoScope: true }),
       }),
       editor.addAction({
         id: "xlide.search.replace",
-        label: "Replace",
+        label: uiT("ui.vbide.search.action.replace"),
         keybindings: [KeyMod.CtrlCmd | KeyCode.KeyH],
         run: () => this.open({ autoScope: true, withReplace: true }),
       }),
       editor.addAction({
         id: "xlide.search.inSelection",
-        label: "Find in Selection",
+        label: uiT("ui.vbide.search.action.findInSelection"),
         keybindings: [KeyMod.Alt | KeyCode.KeyL],
         run: () => this.toggleSubScope("selection"),
       }),
       editor.addAction({
         id: "xlide.search.inProcedure",
-        label: "Find in Current Procedure",
+        label: uiT("ui.vbide.search.action.findInProcedure"),
         keybindings: [KeyMod.Alt | KeyCode.KeyU],
         run: () => this.toggleSubScope("procedure"),
       }),
       editor.addAction({
         id: "xlide.search.project",
-        label: "Search Project",
+        label: uiT("ui.vbide.search.action.searchProject"),
         keybindings: [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF],
         run: () => this.open({ scope: "project" }),
       }),
       editor.addAction({
         id: "xlide.search.next",
-        label: "Find Next",
+        label: uiT("ui.vbide.search.action.findNext"),
         keybindings: [KeyCode.F3],
         run: () => {
           if (this.ensureOpenForCycle()) {
@@ -1253,7 +1253,7 @@ export class SearchWidget {
       }),
       editor.addAction({
         id: "xlide.search.previous",
-        label: "Find Previous",
+        label: uiT("ui.vbide.search.action.findPrevious"),
         keybindings: [KeyMod.Shift | KeyCode.F3],
         run: () => {
           if (this.ensureOpenForCycle()) {
@@ -1265,7 +1265,7 @@ export class SearchWidget {
       // editor disposes; editor.addCommand leaks its rule in the global keybinding registry.
       editor.addAction({
         id: "xlide.search.close",
-        label: "Close Find",
+        label: uiT("ui.vbide.search.action.closeFind"),
         keybindings: [KeyCode.Escape],
         precondition: "xlideSearchOpen",
         run: () => this.close(),

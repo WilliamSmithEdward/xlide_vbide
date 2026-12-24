@@ -584,7 +584,7 @@ export function registerHostActions(
         const at = target.getPosition();
         const word = model && at ? model.getWordAtPosition(at) : null;
         if (!model || !at || !word) {
-          bridge.shell?.notify("Put the caret on a local variable's name to make it a parameter.");
+          bridge.shell?.notify(uiT("ui.vbide.refactor.caretParameter"));
           return;
         }
 
@@ -623,7 +623,7 @@ export function registerHostActions(
         const at = target.getPosition();
         const word = model && at ? model.getWordAtPosition(at) : null;
         if (!model || !at || !word) {
-          bridge.shell?.notify("Put the caret on a local variable's name to inline it.");
+          bridge.shell?.notify(uiT("ui.vbide.refactor.caretInline"));
           return;
         }
 
@@ -667,9 +667,7 @@ export function registerHostActions(
         if (named) {
           beginEncapsulateField(bridge, named);
         } else {
-          bridge.shell?.notify(
-            "Put the caret on a Public variable's declaration to encapsulate it.",
-          );
+          bridge.shell?.notify(uiT("ui.vbide.refactor.caretEncapsulate"));
         }
       },
     });

@@ -422,13 +422,13 @@ export class Shell {
       event.preventDefault();
       showContextMenu(event.clientX, event.clientY, [
         {
-          label: "Copy Value",
+          label: uiT("ui.vbide.props.copyValue"),
           run: () => {
             void navigator.clipboard?.writeText(prop.value).catch(() => {});
           },
         },
         {
-          label: "Copy Name = Value",
+          label: uiT("ui.vbide.props.copyNameValue"),
           run: () => {
             void navigator.clipboard?.writeText(`${prop.name} = ${prop.value}`).catch(() => {});
           },
@@ -906,7 +906,7 @@ export class Shell {
         this.immediateLog.contains(window.getSelection()?.anchorNode ?? null)
       ) {
         items.push({
-          label: "Copy Selection",
+          label: uiT("ui.vbide.common.copySelection"),
           run: () => {
             void navigator.clipboard?.writeText(selected).catch(() => {});
           },
@@ -914,7 +914,7 @@ export class Shell {
       }
       if (lineText) {
         items.push({
-          label: "Copy Line",
+          label: uiT("ui.vbide.common.copyLine"),
           run: () => {
             void navigator.clipboard?.writeText(lineText).catch(() => {});
           },
@@ -922,7 +922,7 @@ export class Shell {
       }
       if (allText) {
         items.push({
-          label: "Copy All",
+          label: uiT("ui.vbide.common.copyAll"),
           run: () => {
             void navigator.clipboard?.writeText(allText).catch(() => {});
           },
@@ -931,7 +931,10 @@ export class Shell {
       if (items.length > 0) {
         items.push({});
       }
-      items.push({ label: "Clear", run: () => this.immediateLog.replaceChildren() });
+      items.push({
+        label: uiT("ui.vbide.common.clear"),
+        run: () => this.immediateLog.replaceChildren(),
+      });
       showContextMenu(event.clientX, event.clientY, items);
     });
 
@@ -3328,7 +3331,7 @@ export class Shell {
     const { card, dismiss } = openModal({
       backdropId: "remove-confirm-backdrop",
       cardId: "remove-confirm-card",
-      label: "Remove component",
+      label: uiT("ui.vbide.remove.dialogLabel"),
       role: "alertdialog",
       closed: () => {
         if (action === "remove") {
@@ -3345,15 +3348,15 @@ export class Shell {
     const title = document.createElement("div");
     title.id = "remove-confirm-title";
     title.className = "modal-title";
-    title.textContent = `Remove ${name}?`;
+    title.textContent = uiT("ui.vbide.remove.title", { name });
 
     const detail = document.createElement("div");
     detail.id = "remove-confirm-detail";
     detail.className = "modal-detail";
-    detail.textContent =
-      `The ${kindWord(kind)} and all of its code will be deleted` +
-      `${project ? ` from ${project}` : ""}. This cannot be undone. ` +
-      "Export it first if you want to keep a copy.";
+    detail.textContent = uiT("ui.vbide.remove.detail", {
+      kind: kindWord(kind),
+      fromProject: project ? ` (${project})` : "",
+    });
 
     const buttons = document.createElement("div");
     buttons.id = "remove-confirm-buttons";
@@ -3378,9 +3381,9 @@ export class Shell {
       return control;
     };
 
-    button("Remove", "remove", true);
-    button("Export and Remove", "exportAndRemove", false);
-    const cancel = button("Cancel", "cancel", false);
+    button(uiT("ui.vbide.remove.confirm"), "remove", true);
+    button(uiT("ui.vbide.remove.exportAndRemove"), "exportAndRemove", false);
+    const cancel = button(uiT("ui.vbide.common.cancel"), "cancel", false);
 
     card.append(title, detail, buttons);
     cancel.focus();
@@ -3493,25 +3496,24 @@ export class Shell {
     const { card, dismiss } = openModal({
       backdropId: "rename-module-backdrop",
       cardId: "rename-module-card",
-      label: `Rename ${name}`,
+      label: uiT("ui.vbide.rename.title", { name }),
       role: "dialog",
       closed: () => this.handlers.menuClosed(),
     });
 
     const title = document.createElement("h2");
     title.className = "modal-title";
-    title.textContent = `Rename ${name}`;
+    title.textContent = uiT("ui.vbide.rename.title", { name });
 
     const detail = document.createElement("p");
     detail.className = "modal-detail";
-    detail.textContent =
-      "Enter a new VBA identifier for this module. References across the project will be updated.";
+    detail.textContent = uiT("ui.vbide.rename.detail");
 
     const input = document.createElement("input");
     input.type = "text";
     input.className = "modal-text-input";
     input.value = name;
-    input.setAttribute("aria-label", "New module name");
+    input.setAttribute("aria-label", uiT("ui.vbide.rename.inputAria"));
 
     const buttons = document.createElement("div");
     buttons.className = "modal-buttons";
@@ -3528,13 +3530,13 @@ export class Shell {
     const ok = document.createElement("button");
     ok.type = "button";
     ok.className = "modal-button primary";
-    ok.textContent = "Rename";
+    ok.textContent = uiT("ui.vbide.themes.rename");
     ok.addEventListener("click", commit);
 
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "modal-button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = uiT("ui.vbide.common.cancel");
     cancel.addEventListener("click", () => dismiss());
 
     input.addEventListener("keydown", (event) => {
