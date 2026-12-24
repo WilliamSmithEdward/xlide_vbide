@@ -352,10 +352,11 @@ public sealed record ProductSettings
         "horizon-dark", "kanagawa-lotus", "kanagawa-wave", "material-palenight", "night-owl", "night-owl-light",
         "one-dark-classic", "one-dark-pro", "one-light", "poimandres", "primer-dark", "primer-light", "rose-pine",
         "rose-pine-dawn", "shades-of-purple", "solarized-light", "synthwave-neon", "tokyo-night", "tokyo-night-light",
-        "vesper", "winter-blue", "winter-light", "aqua-orange", "black-gold", "black-orange", "black-silver", "blue-gold", "blue-red",
-        "brown-gold", "brown-orange", "burgundy-gold", "crimson-silver", "forest-white", "green-gold", "navy-lime",
-        "navy-orange", "navy-red", "navy-silver", "purple-black", "purple-gold", "red-gold", "teal-gold", "teal-silver",
-        "high-contrast-dark", "high-contrast-light"
+        "vesper", "winter-blue", "winter-light", "aqua-orange", "black-gold", "black-orange", "black-red",
+        "black-silver", "blue-gold", "blue-red", "blue-silver", "blue-white", "brown-gold", "brown-orange",
+        "burgundy-gold", "crimson-silver", "forest-white", "green-gold", "navy-cyan", "navy-lime", "navy-orange",
+        "navy-red", "navy-silver", "pewter-red", "powder-blue-gold", "purple-black", "purple-gold", "red-gold",
+        "red-white", "sky-blue-black", "teal-gold", "teal-silver", "high-contrast-dark", "high-contrast-light"
     ];
 
     /// <summary>The high-contrast color theme whose ground is light.</summary>
