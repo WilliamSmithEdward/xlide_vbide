@@ -74,4 +74,59 @@ public class ImmediateTranscriptTests
         var breakOut = ImmediateTranscript.Output("? x 'tag\r\n出力1\r\n\r\n\0\u0195\0", "'tag");
         Assert.Equal("出力1", breakOut);
     }
+
+    [Fact]
+    public void TruncatesDbcsTrailingGarbageAcrossChunkedReads()
+    {
+        var chunk1Clean = new string('あ', 400) + "\r\n";
+        var chunk2Clean = new string('い', 350) + "\r\n\r\n";
+        // Simulate DBCS byte-sized BSTRs exceeding FastPathLimit with trailing garbage after NUL.
+        var initialRaw = chunk1Clean + "\0" + new string('\u0195', 700);
+        var chunks = new[]
+        {
+            chunk1Clean + "\0\u0195\0garbage",
+            chunk2Clean + "\0\0trailing"
+        };
+        var index = 0;
+        var cursor = new FakeDbcsChunkCursor(chunks, () => index, v => index = v);
+
+        var result = ImmediateChunkReader.ReadAll(initialRaw, () => cursor);
+
+        Assert.Equal(chunk1Clean + chunk2Clean + "\0", result);
+    }
+
+    private sealed class FakeDbcsChunkCursor(
+        string[] chunks,
+        Func<int> getIndex,
+        Action<int> setIndex
+    ) : IImmediateTextCursor
+    {
+        public bool TryExtendEnd(int units, out int moved)
+        {
+            moved = units;
+            return getIndex() < chunks.Length;
+        }
+
+        public bool TryGetText(out string text)
+        {
+            text = chunks[getIndex()];
+            return true;
+        }
+
+        public bool TryCompareEndToDocumentEnd(out int compared)
+        {
+            compared = getIndex() >= chunks.Length - 1 ? 0 : -1;
+            return true;
+        }
+
+        public bool TryStepStartBackOne() => false;
+
+        public bool TryAdvanceStartToEnd()
+        {
+            setIndex(getIndex() + 1);
+            return true;
+        }
+
+        public void Dispose() { }
+    }
 }

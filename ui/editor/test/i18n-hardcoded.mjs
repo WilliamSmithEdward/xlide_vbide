@@ -31,7 +31,7 @@ const EXCLUDED_REL_PREFIXES = [
   "powerquery/mCatalogData.ts",
 ];
 
-const DOM_PROP_SINKS = new Set(["textContent", "innerText", "title", "placeholder"]);
+const DOM_PROP_SINKS = new Set(["textContent", "innerText", "title", "placeholder", "ariaLabel"]);
 const DOM_ATTR_SINKS = new Set(["aria-label", "title", "placeholder"]);
 
 // Technical tokens, acronyms, key chords, and symbol names that remain untranslated across locales.
@@ -184,6 +184,16 @@ function scanFile(fullPath, relPath) {
       DOM_ATTR_SINKS.has(node.arguments[0].text)
     ) {
       record(node, `setAttribute(${node.arguments[0].text})`, node.arguments[1]);
+    }
+
+    // 3. document.createTextNode(...)
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "createTextNode" &&
+      node.arguments.length >= 1
+    ) {
+      record(node, "createTextNode", node.arguments[0]);
     }
 
     ts.forEachChild(node, visit);

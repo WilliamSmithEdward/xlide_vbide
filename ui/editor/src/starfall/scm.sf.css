@@ -59,6 +59,7 @@
 
   /* What the last action said. Empty most of the time, and takes no room then. */
   #scm-notice {
+    flex: 0 0 auto;
     padding: 4px 10px;
     font-size: 12px;
     opacity: 0.8;
@@ -76,6 +77,7 @@
   /* The message box: the sync dialog's input dressing, grown by the developer when a message
   runs long. It hides itself with the rows when there is no repository to commit to. */
   #scm-message {
+    flex: 0 0 auto;
     margin: 4px 10px;
     padding: 4px 6px;
     resize: vertical;
@@ -97,7 +99,8 @@
   }
 
   #scm-diff {
-    flex: 1;
+    flex: 1 1 0;
+    min-height: 0;
     overflow: auto;
     font-family: $font.mono;
     font-size: var(--tool-pane-font-size, 12px);

@@ -109,6 +109,89 @@ try {
   };
   assert.equal(mod.indentComfyPaddingLines(compactRaw, "\r\n"), compactRaw);
   console.log("ok   indentComfyPaddingLines indents empty padding lines in comfy blocks (#524)");
+
+  // 6. VBA indentationRules keep consecutive Select Case / If / #If clauses aligned (#524)
+  const vbaCompiled = path.join(scratch, "vba.mjs");
+  await build({
+    entryPoints: [path.join(root, "src/vba.ts")],
+    outfile: vbaCompiled,
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    tsconfig: path.join(root, "tsconfig.json"),
+    logLevel: "silent",
+    plugins: [
+      {
+        name: "stub-monaco",
+        setup(b) {
+          b.onResolve({ filter: /^monaco-editor/ }, () => ({
+            path: "monaco-stub",
+            namespace: "stub",
+          }));
+          b.onResolve({ filter: /^xlide-spec\/vbaSourceScan$/ }, () => ({
+            path: "spec-stub",
+            namespace: "stub",
+          }));
+          b.onLoad({ filter: /^monaco-stub$/, namespace: "stub" }, () => ({
+            contents: "export const languages = { IndentAction: { Indent: 1 } };",
+            loader: "js",
+          }));
+          b.onLoad({ filter: /^spec-stub$/, namespace: "stub" }, () => ({
+            contents: 'export const VBA_IDENTIFIER_PATTERN = "[A-Za-z_][A-Za-z0-9_]*";',
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+  const vbaMod = await import(pathToFileURL(vbaCompiled).href);
+  const { increaseIndentPattern, decreaseIndentPattern } =
+    vbaMod.vbaLanguageConfiguration.indentationRules;
+
+  for (const line of [
+    "    Select Case x",
+    "    Case 1",
+    "    Case 1, 2 ' comment",
+    "    Case Else",
+    "    If x > 0 Then",
+    "    ElseIf x < 0 Then",
+    "    Else",
+    "    Else ' fallback",
+    "    #If VBA7 Then",
+    "    #ElseIf Win64 Then",
+    "    #Else",
+  ]) {
+    assert.equal(
+      increaseIndentPattern.test(line),
+      true,
+      `expected increaseIndentPattern to match: ${line}`,
+    );
+  }
+  for (const line of [
+    "    Case 1",
+    "    Case Else",
+    "    End Select",
+    "    ElseIf x < 0 Then",
+    "    Else",
+    "    End If",
+    "    EndIf",
+    "    #ElseIf Win64 Then",
+    "    #Else",
+    "    #End If",
+    "    #EndIf",
+  ]) {
+    assert.equal(
+      decreaseIndentPattern.test(line),
+      true,
+      `expected decreaseIndentPattern to match: ${line}`,
+    );
+  }
+  // Ensure single-line If and identifier-prefixed names do not falsely trigger.
+  assert.equal(increaseIndentPattern.test("    If x > 0 Then y = 1"), false);
+  assert.equal(decreaseIndentPattern.test("    EndIfCount = 1"), false);
+  console.log(
+    "ok   vbaLanguageConfiguration indentationRules keep consecutive Case/Else/ElseIf/#Else clauses aligned (#524)",
+  );
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
