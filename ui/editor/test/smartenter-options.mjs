@@ -91,6 +91,24 @@ try {
   console.log(
     "ok   buildOnErrorGoto0Insertion preserves indentation and inserts blank line + On Error GoTo 0",
   );
+
+  // 5. Comfy Smart Enter padding lines keep body indentation (#524)
+  const comfyRaw = {
+    replacementText: "\r\n        \r\n\r\n    End If",
+    bodyText: "        ",
+    bodyLineOffset: 1,
+  };
+  const comfyIndented = mod.indentComfyPaddingLines(comfyRaw, "\r\n");
+  assert.equal(comfyIndented.replacementText, "        \r\n        \r\n        \r\n    End If");
+  assert.equal(comfyIndented.bodyLineOffset, 1);
+
+  const compactRaw = {
+    replacementText: "        \r\n    End If",
+    bodyText: "        ",
+    bodyLineOffset: 0,
+  };
+  assert.equal(mod.indentComfyPaddingLines(compactRaw, "\r\n"), compactRaw);
+  console.log("ok   indentComfyPaddingLines indents empty padding lines in comfy blocks (#524)");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

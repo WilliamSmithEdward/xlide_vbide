@@ -1,4 +1,4 @@
-import type { VbaSmartBlockOpener } from "xlide-spec/vbaSmartEnter";
+import type { VbaSmartBlockInsertion, VbaSmartBlockOpener } from "xlide-spec/vbaSmartEnter";
 
 /**
  * Optionally strips the loop iterator variable from an auto-inserted `Next <var>` closer (#472).
@@ -67,4 +67,27 @@ export function buildOnErrorGoto0Insertion(
     bodyText: indent,
     bodyLineOffset: 0,
   };
+}
+
+/**
+ * Keeps empty padding lines inside a "comfy" Smart Enter block indented to the body indentation
+ * so navigating up/down inside the block does not strand the caret at column 1 (#524).
+ */
+export function indentComfyPaddingLines(
+  insertion: VbaSmartBlockInsertion,
+  eol: string,
+): VbaSmartBlockInsertion {
+  const bodyIndent = /^[ \t]*/.exec(insertion.bodyText)?.[0] ?? "";
+  if (bodyIndent.length === 0 || insertion.bodyLineOffset <= 0) {
+    return insertion;
+  }
+  const lines = insertion.replacementText.split(eol);
+  let changed = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i] === "") {
+      lines[i] = bodyIndent;
+      changed = true;
+    }
+  }
+  return changed ? { ...insertion, replacementText: lines.join(eol) } : insertion;
 }

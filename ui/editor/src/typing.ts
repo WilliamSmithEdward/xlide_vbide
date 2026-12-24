@@ -30,6 +30,7 @@ import { alignAsBlockAtLine } from "./alignas.js";
 import {
   applyNextVariableOption,
   buildOnErrorGoto0Insertion,
+  indentComfyPaddingLines,
   isOnErrorGoto0Ahead,
   isOnErrorResumeNextLine,
 } from "./smartenteroptions.js";
@@ -601,7 +602,7 @@ class TypingAutomation {
     strippedLines[openerLineNumber - 1] = strippedOpener;
     const closedAhead = isSmartBlockClosedAhead(strippedLines, openerLineNumber - 1, opener);
 
-    const insertion = smartBlockInsertion(normalized, bodyLine, opener, {
+    const rawInsertion = smartBlockInsertion(normalized, bodyLine, opener, {
       eol: model.getEOL(),
       insertCloser: !closedAhead,
       layout: currentSettings().blockLayout,
@@ -614,6 +615,7 @@ class TypingAutomation {
       // after `If ... Then` gave a tab, in the same file, from the same key (2026-08-08).
       indentUnit: indentUnitOf(),
     });
+    const insertion = indentComfyPaddingLines(rawInsertion, model.getEOL());
 
     const headerOperations: monaco.editor.IIdentifiedSingleEditOperation[] = headerEdit
       ? [

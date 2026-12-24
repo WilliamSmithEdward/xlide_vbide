@@ -789,8 +789,12 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
         "|^[ \\t]*While[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
         "|^[ \\t]*With[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
         "|^[ \\t]*Select[ \\t]+Case[ \\t]+\\S.*[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*Case\\b.+$" +
+        "|^[ \\t]*Else(?:[ \\t]*'.*)?$" +
+        "|^[ \\t]*ElseIf[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$" +
         "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]" +
-        "|^[ \\t]*#[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$",
+        "|^[ \\t]*#[ \\t]*(?:If|ElseIf)[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$" +
+        "|^[ \\t]*#[ \\t]*Else(?:[ \\t]*'.*)?$",
       // `u` so the \p{L} in the rules above is a letter rather than a literal 'p{L}', which
       // would match nothing and quietly stop the rule firing for every loop, ASCII included.
       "iu",
@@ -802,7 +806,7 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
     // (upstream #88, 2026-09-23). `\b` keeps a name like `EndIfCount` from outdenting.
     decreaseIndentPattern: new RegExp(
       "^[ \\t]*(?:End[ \\t]+(?:Sub|Function|Property|If|With|Select|Type|Enum)" +
-        "|EndIf\\b|#[ \\t]*End[ \\t]*If\\b|Next\\b|Loop\\b|Wend\\b|Else\\b|ElseIf\\b|Case\\b)",
+        "|EndIf\\b|#[ \\t]*End[ \\t]*If\\b|#[ \\t]*Else(?:If)?\\b|Next\\b|Loop\\b|Wend\\b|Else\\b|ElseIf\\b|Case\\b)",
       "i",
     ),
   },
@@ -856,7 +860,11 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*#[ \t]*If[ \t]+\S.+\bThen[ \t]*(?:'.*)?$/i,
+      beforeText: /^[ \t]*#[ \t]*(?:If|ElseIf)[ \t]+\S.+\bThen[ \t]*(?:'.*)?$/i,
+      action: { indentAction: monaco.languages.IndentAction.Indent },
+    },
+    {
+      beforeText: /^[ \t]*#[ \t]*Else(?:[ \t]*'.*)?$/i,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
