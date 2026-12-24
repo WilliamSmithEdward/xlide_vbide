@@ -1,5 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isPowerQueryFace } from "../documents.js";
+import { computeInlineValues } from "../inlinevalues.js";
+import { readUiPreference, watchUiPreference, writeUiPreference } from "../preferences.js";
 import type { Shell } from "../shell.js";
 import type { ToolbarCommand } from "../toolbar.js";
 import type { Workspace } from "../workspace.js";
@@ -34,6 +36,8 @@ export class BridgeDebugger {
   /** The line the execution-point arrow was pressed on, while it may be being dragged. */
   private arrowDragFrom: number | null = null;
   private breakpointDecor: { model: monaco.editor.ITextModel; ids: string[] } | null = null;
+  private inlineValuesDecor: { model: monaco.editor.ITextModel; ids: string[] } | null = null;
+  private inlineValuesEnabled = readUiPreference("debugInlineValues") !== "false";
 
   /** Lines that already carry a breakpoint, so the hover dot is not drawn over a real one. */
   private breakpointLines = new Set<number>();
@@ -50,6 +54,10 @@ export class BridgeDebugger {
 
   constructor(hooks: DebugHooks) {
     this.hooks = hooks;
+    watchUiPreference("debugInlineValues", (value) => {
+      this.inlineValuesEnabled = value !== "false";
+      this.refreshInlineValues();
+    });
   }
 
   onModelClosing(model: monaco.editor.ITextModel): void {
@@ -58,6 +66,9 @@ export class BridgeDebugger {
     }
     if (this.breakpointDecor?.model === model) {
       this.breakpointDecor = null;
+    }
+    if (this.inlineValuesDecor?.model === model) {
+      this.inlineValuesDecor = null;
     }
   }
 
@@ -77,6 +88,20 @@ export class BridgeDebugger {
     return this.stoppedLocals.length;
   }
 
+  inlineValuesActive(): boolean {
+    return this.inlineValuesEnabled;
+  }
+
+  setInlineValuesEnabled(enabled: boolean): void {
+    this.inlineValuesEnabled = enabled;
+    writeUiPreference("debugInlineValues", enabled ? "true" : "false");
+    this.refreshInlineValues();
+  }
+
+  inlineValueCount(): number {
+    return this.inlineValuesDecor?.ids.length ?? 0;
+  }
+
   setLocals(
     stopped: boolean,
     context: string | null,
@@ -86,6 +111,7 @@ export class BridgeDebugger {
     // is the same reading answering a different question.
     this.stoppedLocals = stopped ? rows : [];
     this.hooks.getShell()?.setLocals(stopped, context, rows);
+    this.refreshInlineValues();
   }
 
   setDebugState(mode: string): void {
@@ -98,6 +124,7 @@ export class BridgeDebugger {
       this.stoppedLocals = [];
     }
     this.hooks.getShell()?.setDebugMode(mode);
+    this.refreshInlineValues();
   }
 
   /**
@@ -480,6 +507,45 @@ export class BridgeDebugger {
             },
           ],
     );
+    this.refreshInlineValues();
+  }
+
+  /**
+   * Renders subtle end-of-line ghost-text variable values for the active procedure while paused
+   * in Break Mode, powered by the cached Locals snapshot with zero extra COM round-trips.
+   */
+  refreshInlineValues(): void {
+    const model = this.hooks.hostActiveModel();
+    const currentLine = this.currentLineDrawn();
+    if (
+      !this.inlineValuesEnabled ||
+      this.debugMode !== "break" ||
+      !model ||
+      model.isDisposed() ||
+      currentLine === null ||
+      this.stoppedLocals.length === 0
+    ) {
+      this.inlineValuesDecor = this.applyModelDecor(this.inlineValuesDecor, null, []);
+      return;
+    }
+
+    const specs = computeInlineValues(model.getLinesContent(), currentLine, this.stoppedLocals);
+    const decorations: monaco.editor.IModelDeltaDecoration[] = specs.map((spec) => {
+      const col = model.getLineMaxColumn(spec.lineNumber);
+      return {
+        range: new monaco.Range(spec.lineNumber, col, spec.lineNumber, col),
+        options: {
+          after: {
+            content: spec.text,
+            inlineClassName: "xlide-inline-value",
+            cursorStops: monaco.editor.InjectedTextCursorStops.None,
+          },
+          hoverMessage: { value: "```vba\n" + spec.hoverTitle + "\n```" },
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        },
+      };
+    });
+    this.inlineValuesDecor = this.applyModelDecor(this.inlineValuesDecor, model, decorations);
   }
 
   setBreakpoints(lines: number[]): void {
