@@ -172,6 +172,167 @@ export function snippets(): readonly Snippet[] {
   return current;
 }
 
+/** Curated built-in VBA productivity snippets offered alongside user-defined snippets. */
+export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
+  {
+    keyword: "errhandler",
+    description: "Standard On Error GoTo ErrHandler scaffold",
+    body: [
+      "On Error GoTo ErrHandler",
+      "",
+      "${1:' Body}",
+      "",
+      "CleanExit:",
+      "    Exit ${2|Sub,Function|}",
+      "",
+      "ErrHandler:",
+      '    Debug.Print "Error " & Err.Number & ": " & Err.Description',
+      "    Resume CleanExit",
+      "$0",
+    ].join("\n"),
+  },
+  {
+    keyword: "perfguard",
+    description: "Excel performance guard (ScreenUpdating, Calculation, EnableEvents)",
+    body: [
+      "Dim prevUpdating As Boolean: prevUpdating = Application.ScreenUpdating",
+      "Dim prevEvents As Boolean: prevEvents = Application.EnableEvents",
+      "Dim prevCalc As XlCalculation: prevCalc = Application.Calculation",
+      "On Error GoTo CleanExit",
+      "Application.ScreenUpdating = False",
+      "Application.EnableEvents = False",
+      "Application.Calculation = xlCalculationManual",
+      "",
+      "${1:' Fast work here}",
+      "",
+      "CleanExit:",
+      "    Application.Calculation = prevCalc",
+      "    Application.EnableEvents = prevEvents",
+      "    Application.ScreenUpdating = prevUpdating",
+      "$0",
+    ].join("\n"),
+  },
+  {
+    keyword: "propgetlet",
+    description: "Value property (Private field + Property Get/Let)",
+    body: [
+      "Private m${1:Name} As ${2:String}",
+      "",
+      "Public Property Get ${1:Name}() As ${2:String}",
+      "    ${1:Name} = m${1:Name}",
+      "End Property",
+      "",
+      "Public Property Let ${1:Name}(ByVal value As ${2:String})",
+      "    m${1:Name} = value",
+      "End Property$0",
+    ].join("\n"),
+  },
+  {
+    keyword: "propgetset",
+    description: "Object property (Private field + Property Get/Set)",
+    body: [
+      "Private m${1:Item} As ${2:Object}",
+      "",
+      "Public Property Get ${1:Item}() As ${2:Object}",
+      "    Set ${1:Item} = m${1:Item}",
+      "End Property",
+      "",
+      "Public Property Set ${1:Item}(ByVal value As ${2:Object})",
+      "    Set m${1:Item} = value",
+      "End Property$0",
+    ].join("\n"),
+  },
+  {
+    keyword: "dict",
+    description: "Late-bound Scripting.Dictionary loop",
+    body: [
+      "Dim ${1:dict} As Object",
+      'Set ${1:dict} = CreateObject("Scripting.Dictionary")',
+      "Dim ${2:key} As Variant",
+      "For Each ${2:key} In ${1:dict}.Keys",
+      "    ${3:Debug.Print ${2:key}, ${1:dict}(${2:key})}",
+      "Next ${2:key}$0",
+    ].join("\n"),
+  },
+  {
+    keyword: "fso",
+    description: "Late-bound Scripting.FileSystemObject scaffold",
+    body: [
+      "Dim ${1:fso} As Object",
+      'Set ${1:fso} = CreateObject("Scripting.FileSystemObject")',
+      "If ${1:fso}.FileExists(${2:filePath}) Then",
+      "    $0",
+      "End If",
+    ].join("\n"),
+  },
+  {
+    keyword: "adodb",
+    description: "Late-bound ADODB Connection and Recordset query",
+    body: [
+      'Dim conn As Object: Set conn = CreateObject("ADODB.Connection")',
+      'Dim rs As Object: Set rs = CreateObject("ADODB.Recordset")',
+      "conn.Open ${1:connString}",
+      "rs.Open ${2:sql}, conn",
+      "Do While Not rs.EOF",
+      "    ${3:' Process rs.Fields(0).Value}",
+      "    rs.MoveNext",
+      "Loop",
+      "rs.Close: conn.Close$0",
+    ].join("\n"),
+  },
+  {
+    keyword: "lastrow",
+    description: "Excel last non-empty row in a column",
+    body: 'Dim ${1:lastRow} As Long\n${1:lastRow} = ${2:ws}.Cells(${2:ws}.Rows.Count, ${3:"A"}).End(xlUp).Row$0',
+  },
+];
+
+let builtinsEnabled = readBuiltinFlag();
+
+function readBuiltinFlag(): boolean {
+  try {
+    return readUiPreference("builtinSnippets") !== "false";
+  } catch {
+    return true;
+  }
+}
+
+watchUiPreference("builtinSnippets", (stored) => {
+  builtinsEnabled = stored !== "false";
+});
+
+/** Whether curated built-in VBA productivity snippets are offered in completion. */
+export function builtinSnippetsEnabled(): boolean {
+  return builtinsEnabled;
+}
+
+/** Enables or disables built-in VBA productivity snippets for this user. */
+export function setBuiltinSnippetsEnabled(enabled: boolean): void {
+  builtinsEnabled = enabled;
+  writeUiPreference("builtinSnippets", enabled ? "true" : "false");
+}
+
+/**
+ * Merges user snippets with built-in VBA snippets (when enabled). User snippets always take
+ * precedence over any built-in snippet sharing the same keyword (case-insensitive).
+ */
+export function effectiveSnippets(
+  userSnippets: readonly Snippet[] = current,
+  includeBuiltins = builtinsEnabled,
+): Snippet[] {
+  if (!includeBuiltins) {
+    return userSnippets.map((s) => ({ ...s }));
+  }
+  const seen = new Set(userSnippets.map((s) => s.keyword.toLowerCase()));
+  const merged = userSnippets.map((s) => ({ ...s }));
+  for (const builtin of BUILTIN_VBA_SNIPPETS) {
+    if (!seen.has(builtin.keyword.toLowerCase())) {
+      merged.push({ ...builtin });
+    }
+  }
+  return merged;
+}
+
 /** Replaces the list and saves it for this user. */
 export function saveSnippets(next: readonly Snippet[]): void {
   current = next.map((snippet) => ({ ...snippet }));
