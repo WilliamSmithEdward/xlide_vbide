@@ -267,6 +267,63 @@ const DRIVE = `(async () => {
       pqStartsCollapsed && expandedLocalized && recollapsed,
       JSON.stringify({ pqStartsCollapsed, expandedEmptyText, recollapsed, powerQuery: state().explorer?.powerQuery }));
 
+    // Runtime DOM sweep under Japanese (#523): ensure visible workbench chrome (toolbar,
+    // explorer header, dock tabs, status bar, problems filter bar) contains no unlocalized
+    // multi-word English prose outside preserved technical tokens.
+    const findUntranslatedEnglishChrome = () => {
+      const preserved = new Set([
+        'xlide', 'vba', 'vbe', 'git', 'utf-8', 'utf-16', 'crlf', 'lf', 'json', 'xml', 'csv',
+        'com', 'pq', 'm', 'ok', 'vim', 'normal', 'insert', 'visual', 'replace', 'command',
+        'power', 'query', 'userform', 'excel', 'word', 'access', 'office', 'windows', 'github',
+        'monaco', 'starfallcss', 'ctrl', 'alt', 'shift', 'meta', 'tab', 'enter', 'esc', 'space',
+        'ln', 'col', 'spaces', 'v1',
+      ]);
+      const isEnglishPhrase = (raw) => {
+        const text = (raw || '').replace(/\\s+/g, ' ').trim();
+        if (text.length < 3 || /[\\u3040-\\u30FF\\u4E00-\\u9FFF]/.test(text)) return false;
+        const words = text
+          .replace(/[^A-Za-z0-9\\-+]/g, ' ')
+          .split(/\\s+/)
+          .filter((w) => /^[A-Za-z]{2,}$/.test(w) && !preserved.has(w.toLowerCase()));
+        return words.length >= 2;
+      };
+      const roots = [
+        document.getElementById('toolbar'),
+        document.getElementById('explorer-views'),
+        document.getElementById('status'),
+        document.getElementById('problems-filters'),
+        ...document.querySelectorAll('.dock-tabs'),
+      ].filter(Boolean);
+      const leaks = [];
+      for (const root of roots) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let el = root;
+        while (el) {
+          if (el instanceof HTMLElement && !el.hidden && el.getClientRects().length > 0 && !el.closest('#brand')) {
+            for (const attr of ['placeholder', 'aria-label', 'title']) {
+              const v = el.getAttribute(attr);
+              if (v && isEnglishPhrase(v)) {
+                leaks.push((el.id || el.className || el.tagName) + '[' + attr + ']=' + v.slice(0, 60));
+              }
+            }
+            for (const child of el.childNodes) {
+              if (child.nodeType === Node.TEXT_NODE && isEnglishPhrase(child.nodeValue || '')) {
+                leaks.push((el.id || el.className || el.tagName) + ':' + (child.nodeValue || '').trim().slice(0, 60));
+              }
+            }
+          }
+          el = walker.nextNode();
+        }
+      }
+      return leaks;
+    };
+    const jaChromeLeaks = findUntranslatedEnglishChrome();
+    check(
+      'Japanese workbench chrome contains zero unlocalized multi-word English prose (#523)',
+      jaChromeLeaks.length === 0,
+      jaChromeLeaks.slice(0, 10).join('; ') || null,
+    );
+
     // ---- 2. Full 24-language visual & UI/UX audit across main editor surfaces ----
     act('search', { withReplace: 1, query: 'total', scope: 'module' });
 
