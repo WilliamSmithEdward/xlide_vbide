@@ -52,6 +52,19 @@ public static class ImmediateChunkReader
     public const int MaxTotalLength = 1024 * 1024;
 
     /// <summary>
+    /// Truncates a UIA <c>GetText</c> BSTR at the first NUL character (<c>'\0'</c>).
+    /// On DBCS Windows locales (such as Japanese CP932), VBE7 sizes the returned BSTR using the
+    /// ANSI/DBCS byte length rather than the UTF-16 character count, leaving trailing garbage chars
+    /// after the terminating NUL (#522).
+    /// </summary>
+    public static string TruncateAtNul(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var nul = text.IndexOf('\0');
+        return nul >= 0 ? text[..nul] : text;
+    }
+
+    /// <summary>
     /// Returns <paramref name="initialRaw"/> directly when it is safely below VBE7's truncation
     /// threshold; otherwise reads the whole document via <paramref name="createCursor"/>,
     /// recovering from VBE7's empty-chunk line-break boundary bug and rejecting incomplete reads.
@@ -63,7 +76,8 @@ public static class ImmediateChunkReader
 
         if (initialRaw.Length < FastPathLimit)
         {
-            return initialRaw;
+            var nul = initialRaw.IndexOf('\0');
+            return nul >= 0 && nul + 1 < initialRaw.Length ? initialRaw[..(nul + 1)] : initialRaw;
         }
 
         using var cursor = createCursor();
@@ -73,7 +87,7 @@ public static class ImmediateChunkReader
             return null;
         }
 
-        var minExpectedLength = initialRaw.TrimEnd('\0').Length;
+        var minExpectedLength = TruncateAtNul(initialRaw).Length;
         var all = new StringBuilder(Math.Max(initialRaw.Length, ChunkUnits));
         var isFirstChunk = true;
 
@@ -99,7 +113,7 @@ public static class ImmediateChunkReader
             // "" out-of-process) once the next chunk's Start is copied from that endpoint. Stepping
             // Start back one character unit lands on the omitted \r\n and recovers the entire chunk
             // losslessly without duplication (#458).
-            var trimmed = rawPart.TrimEnd('\0');
+            var trimmed = TruncateAtNul(rawPart);
 
             if (trimmed.Length == 0)
             {
@@ -108,7 +122,7 @@ public static class ImmediateChunkReader
                     return null;
                 }
 
-                trimmed = recovered.TrimEnd('\0');
+                trimmed = TruncateAtNul(recovered);
             }
 
             isFirstChunk = false;

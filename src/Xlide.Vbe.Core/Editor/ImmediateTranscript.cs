@@ -91,6 +91,16 @@ public static class ImmediateTranscript
 
         var output = transcript[(at + marker.Length + 2)..];
 
+        // On DBCS locales (e.g. Japanese CP932), VBE7's UIA GetText can leave trailing garbage
+        // characters after the terminating NUL (#522). Truncate right after the first NUL before
+        // checking the canonical "\r\n\0" caret-line terminator.
+        var nul = output.IndexOf('\0');
+
+        if (nul >= 0 && nul + 1 < output.Length)
+        {
+            output = output[..(nul + 1)];
+        }
+
         // The accessibility provider appends the blank caret line and a NUL, including when
         // the printed value is empty. Remove that furniture, then one output line terminator.
         if (!output.EndsWith("\r\n\0", StringComparison.Ordinal))

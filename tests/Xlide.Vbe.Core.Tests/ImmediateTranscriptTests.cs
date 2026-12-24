@@ -50,4 +50,28 @@ public class ImmediateTranscriptTests
     [InlineData("? expression 'tag\r\npartial")]
     public void MissingOrIncompleteOutputIsNotReportedAsSuccess(string? text) =>
         Assert.Null(ImmediateTranscript.Output(text, "'tag"));
+
+    [Fact]
+    public void TruncatesDbcsTrailingGarbageAfterFirstNulInFastPathAndOutput()
+    {
+        // Reproduces #522: on Japanese CP932, VBE7 sizes the UIA GetText BSTR by DBCS byte
+        // length instead of UTF-16 char count, leaving trailing garbage chars after the first NUL.
+        const string poll1Raw = "abc1\r\nabc2\r\nabc3\r\n出力1\r\n\r\n\0\u0195\0";
+        const string poll2Raw = "abc1\r\nabc2\r\nabc3\r\n出力1\r\n出力2\r\n\r\n\0\0\0c\0";
+
+        var read1 = ImmediateChunkReader.ReadAll(poll1Raw, () => null);
+        var read2 = ImmediateChunkReader.ReadAll(poll2Raw, () => null);
+
+        Assert.Equal("abc1\r\nabc2\r\nabc3\r\n出力1\r\n\r\n\0", read1);
+        Assert.Equal("abc1\r\nabc2\r\nabc3\r\n出力1\r\n出力2\r\n\r\n\0", read2);
+
+        var norm1 = read1![..^3];
+        var norm2 = read2![..^3];
+        Assert.Equal("出力1\r\n", ImmediateTranscript.Added("abc1\r\nabc2\r\nabc3\r\n", norm1));
+        Assert.Equal("出力2\r\n", ImmediateTranscript.Added(norm1, norm2));
+
+        // Break-mode ImmediateTranscript.Output also handles raw DBCS BSTRs with garbage after NUL.
+        var breakOut = ImmediateTranscript.Output("? x 'tag\r\n出力1\r\n\r\n\0\u0195\0", "'tag");
+        Assert.Equal("出力1", breakOut);
+    }
 }
