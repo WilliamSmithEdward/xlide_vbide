@@ -313,8 +313,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       else if (max === g) h = ((b - r) / d + 2) / 6;
       else h = ((r - g) / d + 4) / 6;
     }
-    const nextL = Math.min(0.42, 0.18 + l * 0.68);
-    const nextS = s > 0.06 ? Math.min(1, s * 1.18) : s;
+    const nextL = Math.min(0.5, 0.26 + l * 0.72);
+    const nextS = s > 0.06 ? Math.min(1, s * 1.28) : s;
     const q = nextL < 0.5 ? nextL * (1 + nextS) : nextL + nextS - nextL * nextS;
     const p = 2 * nextL - q;
     const hue2rgb = (t: number): number => {
