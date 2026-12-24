@@ -130,7 +130,7 @@ export function openSnippetsDialog(closed: () => void): void {
   );
   code.rows = 10;
   code.wrap = "off";
-  code.title = "Tab indents. Shift+Tab leaves the box.";
+  code.title = uiT("ui.vbide.snippets.codeTitle");
 
   const problem = document.createElement("div");
   problem.id = "snippet-problem";

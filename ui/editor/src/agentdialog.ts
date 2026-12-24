@@ -16,6 +16,8 @@
  * a settings list three screens away.
  */
 
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 /** How the card reaches the host. One function, because there is only one kind of request. */
@@ -216,7 +218,7 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   const { card, dismiss } = openModal({
     backdropId: "agent-backdrop",
     cardId: "agent-card",
-    label: "Work with an agent",
+    label: uiT("ui.vbide.agent.title"),
     closed: () => {
       window.clearTimeout(copiedTimer);
       copiedTimer = 0;
@@ -231,13 +233,13 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
 
   const title = document.createElement("h2");
   title.id = "agent-title";
-  title.textContent = "Work with an agent";
+  title.textContent = uiT("ui.vbide.agent.title");
 
   const close = document.createElement("button");
   close.type = "button";
   close.id = "agent-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
   close.addEventListener("click", () => dismiss());
 
@@ -256,7 +258,7 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   const toggleLabel = document.createElement("label");
   toggleLabel.htmlFor = "agent-toggle";
   toggleLabel.id = "agent-toggle-label";
-  toggleLabel.textContent = "Let agents reach this editor";
+  toggleLabel.textContent = uiT("ui.vbide.agent.toggleLabel");
 
   const lit = document.createElement("span");
   lit.id = "agent-lit";
@@ -274,7 +276,7 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   const pasteLabel = document.createElement("label");
   pasteLabel.htmlFor = "agent-text";
   pasteLabel.id = "agent-paste-label";
-  pasteLabel.textContent = "Paste this to your agent";
+  pasteLabel.textContent = uiT("ui.vbide.agent.pasteLabel");
 
   const copy = document.createElement("button");
   copy.type = "button";
@@ -285,7 +287,7 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   copyIcon.setAttribute("aria-hidden", "true");
   const copyWord = document.createElement("span");
   copyWord.id = "agent-copy-word";
-  copyWord.textContent = "Copy";
+  copyWord.textContent = uiT("ui.vbide.sponsor.copy");
   copy.append(copyIcon, copyWord);
 
   const pasteHead = document.createElement("div");
@@ -313,23 +315,19 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   const draw = (): void => {
     toggle.checked = state.on;
     toggle.disabled = busy;
-    lit.textContent = state.on ? "on" : "off";
+    lit.textContent = state.on ? uiT("ui.vbide.agent.stateOn") : uiT("ui.vbide.agent.stateOff");
     lit.className = state.on ? "agent-lit-on" : "agent-lit-off";
 
     consequence.textContent = state.on
-      ? "A program on this machine that has your token can read, write and run code in the open" +
-        " projects, exactly as this editor can. It stays on until you turn it off, including" +
-        " after a restart."
-      : "Off, nothing outside this editor can reach your projects. Turning it on opens a door on" +
-        " this machine only - no network - and writes a token to a file under your profile." +
-        " Anything running as you can read that file.";
+      ? uiT("ui.vbide.agent.consequenceOn")
+      : uiT("ui.vbide.agent.consequenceOff");
 
     const script = instructionsFor(state);
     text.value =
       script ||
       (state.error
-        ? `The agent settings could not be read: ${state.error}`
-        : "Turn the switch on to get the text to give your agent.");
+        ? uiT("ui.vbide.agent.errorReading", { error: state.error })
+        : uiT("ui.vbide.agent.turnOnPrompt"));
     text.disabled = !state.on;
     copy.disabled = !state.on || busy;
     paste.classList.toggle("agent-paste-shut", !state.on);
@@ -344,14 +342,14 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
     window.clearTimeout(copiedTimer);
     copiedTimer = 0;
     copied = false;
-    copyWord.textContent = "Copy";
+    copyWord.textContent = uiT("ui.vbide.sponsor.copy");
     busy = true;
     draw();
     try {
       const answer = await ask({ action });
       state = { ...BLANK, ...(answer as unknown as ApiState) };
     } catch {
-      state = { ...state, error: "No response." };
+      state = { ...state, error: uiT("ui.vbide.agent.noResponse") };
     } finally {
       busy = false;
       if (card.isConnected) {
@@ -393,9 +391,9 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
 
     copied = done;
     said.textContent = done
-      ? "Copied. Paste it into your agent's chat."
-      : "Could not reach the clipboard - select the text and copy it yourself.";
-    copyWord.textContent = done ? "Copied" : "Copy";
+      ? uiT("ui.vbide.agent.copiedStatus")
+      : uiT("ui.vbide.agent.copyFailedStatus");
+    copyWord.textContent = done ? uiT("ui.vbide.sponsor.copied") : uiT("ui.vbide.sponsor.copy");
 
     window.clearTimeout(copiedTimer);
     copiedTimer = window.setTimeout(() => {
@@ -407,7 +405,7 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       if (!state.error) {
         said.textContent = "";
       }
-      copyWord.textContent = "Copy";
+      copyWord.textContent = uiT("ui.vbide.sponsor.copy");
     }, 4000);
   };
 

@@ -173,7 +173,10 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   const list = document.createElement("div");
   list.id = "quickopen-list";
   list.setAttribute("role", "listbox");
-  list.setAttribute("aria-label", hasPq ? "Modules and Power Queries" : "Modules");
+  list.setAttribute(
+    "aria-label",
+    hasPq ? uiT("ui.vbide.quickopen.listAriaWithPq") : uiT("ui.vbide.quickopen.listAria"),
+  );
 
   const hint = document.createElement("div");
   hint.id = "quickopen-hint";

@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
+import { uiT } from "../../i18n.js";
 import { memberGlyphElement, pqQueryGlyphClass } from "../../membericons.js";
 import { applyPowerQueryMarkers, getModelMParse } from "../mLanguage.js";
 import { computeWorkbookLineage } from "../mLineage.js";
@@ -61,9 +62,9 @@ export function renderDiagnosticsBar(opts: {
     parts.push(`${infos.length} info`);
   }
   summary.textContent =
-    ordered.length === 0 ? "No Power Query M syntax or semantic issues" : parts.join(", ");
+    ordered.length === 0 ? uiT("ui.vbide.pq.inspector.noIssues") : parts.join(", ");
   summary.disabled = ordered.length === 0;
-  summary.title = ordered.length > 0 ? "Click to cycle through diagnostics" : "";
+  summary.title = ordered.length > 0 ? uiT("ui.vbide.pq.inspector.cycleDiagnostics") : "";
   summary.addEventListener("click", () => {
     if (ordered.length === 0 || !editor) return;
     if (cursor.navigatedOnce) {
@@ -84,7 +85,11 @@ export function renderDiagnosticsBar(opts: {
     const preview = document.createElement("span");
     preview.className = "pq-diag-first";
     const idxNote = ordered.length > 1 ? `[${cursor.index + 1}/${ordered.length}] ` : "";
-    preview.textContent = `${idxNote}Ln ${activeDiag.startLine}: ${activeDiag.message}`;
+    preview.textContent = uiT("ui.vbide.pq.inspector.diagLine", {
+      prefix: idxNote,
+      line: activeDiag.startLine,
+      message: activeDiag.message,
+    });
     frag.appendChild(preview);
   }
   diagFooter.replaceChildren(frag);
@@ -130,8 +135,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   if (!wb || !q || !model) {
     const empty = document.createElement("div");
     empty.className = "pq-empty-note";
-    empty.textContent =
-      "Select a query to inspect its applied steps, dependencies, and load target.";
+    empty.textContent = uiT("ui.vbide.pq.inspector.emptySelect");
     inspectorBody.replaceChildren(empty);
     return;
   }
@@ -146,7 +150,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
     if (analysis.outline.length === 0) {
       const empty = document.createElement("div");
       empty.className = "pq-empty-note";
-      empty.textContent = "Single expression (no let ... in steps).";
+      empty.textContent = uiT("ui.vbide.pq.inspector.singleExpression");
       frag.appendChild(empty);
     } else {
       const topSteps = analysis.outline;
@@ -176,8 +180,8 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
         detailSpan.className = "pq-step-detail";
         detailSpan.textContent = item.isResultStep
           ? item.operation
-            ? `${item.operation} · in`
-            : "in"
+            ? uiT("ui.vbide.pq.inspector.stepResultOp", { operation: item.operation })
+            : uiT("ui.vbide.pq.inspector.stepResultIn")
           : item.operation || item.detail || item.kind;
 
         btn.append(glyph, nameSpan, detailSpan);
@@ -198,9 +202,12 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
           eyeBtn.className =
             "pq-step-preview-btn codicon codicon-eye" + (isPreviewing ? " active" : "");
           eyeBtn.title = isPreviewing
-            ? `Return from step '${item.name}' to final query output`
-            : `Preview real data at step '${item.name}'`;
-          eyeBtn.setAttribute("aria-label", `Preview step ${item.name}`);
+            ? uiT("ui.vbide.pq.inspector.returnFromStepTitle", { step: item.name })
+            : uiT("ui.vbide.pq.inspector.previewStepTitle", { step: item.name });
+          eyeBtn.setAttribute(
+            "aria-label",
+            uiT("ui.vbide.pq.inspector.previewStepAria", { step: item.name }),
+          );
           eyeBtn.setAttribute("aria-pressed", String(isPreviewing));
           eyeBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
@@ -242,7 +249,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   if (lineage.circular) {
     const warn = document.createElement("div");
     warn.className = "pq-lineage-warn";
-    warn.textContent = "Circular query reference detected in this dependency chain.";
+    warn.textContent = uiT("ui.vbide.pq.inspector.circularRef");
     frag.appendChild(warn);
   }
 
@@ -295,7 +302,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   // Load Destination controls (`action=load`)
   const loadHead = document.createElement("div");
   loadHead.className = "pq-inspector-heading";
-  loadHead.textContent = "Load Destination";
+  loadHead.textContent = uiT("ui.vbide.pq.inspector.loadDestination");
   frag.appendChild(loadHead);
 
   const loadForm = document.createElement("div");
@@ -303,7 +310,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
 
   const targetSelect = document.createElement("select");
   targetSelect.className = "pq-load-select";
-  targetSelect.setAttribute("aria-label", "Load destination");
+  targetSelect.setAttribute("aria-label", uiT("ui.vbide.pq.inspector.loadDestAria"));
   for (const [val, label] of [
     ["connectionOnly", "Connection only"],
     ["worksheet", "Worksheet table"],
@@ -328,14 +335,14 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   const sheetInput = document.createElement("input");
   sheetInput.type = "text";
   sheetInput.className = "modal-text-input pq-load-input";
-  sheetInput.placeholder = "Sheet (optional)";
-  sheetInput.setAttribute("aria-label", "Destination worksheet name");
+  sheetInput.placeholder = uiT("ui.vbide.pq.inspector.sheetPlaceholder");
+  sheetInput.setAttribute("aria-label", uiT("ui.vbide.pq.inspector.destSheetAria"));
   const cellInput = document.createElement("input");
   cellInput.type = "text";
   cellInput.className = "modal-text-input pq-load-cell";
   cellInput.placeholder = "A1";
   cellInput.value = "A1";
-  cellInput.setAttribute("aria-label", "Destination cell address");
+  cellInput.setAttribute("aria-label", uiT("ui.vbide.pq.inspector.destCellAria"));
   sheetRow.append(sheetInput, cellInput);
 
   const syncSheetRow = (): void => {
@@ -349,7 +356,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   const loadApplyBtn = document.createElement("button");
   loadApplyBtn.type = "button";
   loadApplyBtn.className = "modal-button pq-load-btn";
-  loadApplyBtn.textContent = "Apply Load Target";
+  loadApplyBtn.textContent = uiT("ui.vbide.pq.inspector.applyLoadTarget");
   loadApplyBtn.addEventListener("click", () => {
     const target = targetSelect.value as PowerQueryLoadPayload["target"];
     const sheet = sheetInput.value.trim();
@@ -366,7 +373,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
 
   const connHead = document.createElement("div");
   connHead.className = "pq-inspector-heading";
-  connHead.textContent = "Connection Details";
+  connHead.textContent = uiT("ui.vbide.pq.inspector.connectionDetails");
   frag.appendChild(connHead);
 
   const rows: [string, string][] = [

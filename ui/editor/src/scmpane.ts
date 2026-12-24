@@ -14,6 +14,7 @@
  */
 
 import type { OpenFiles } from "./changespane.js";
+import { uiT } from "./i18n.js";
 import { ScmListSplitter, installBranchSelect } from "./scm/controls.js";
 import { ScmDiffController } from "./scm/diff.js";
 import { ScmModals } from "./scm/modals.js";
@@ -524,13 +525,13 @@ export class ScmPane {
     const message = this.message.value.trim();
     const ticked = this.tickedModules();
     if (!message) {
-      this.setNotice("Type a commit message first.", true);
+      this.setNotice(uiT("ui.vbide.scm.commitMessageRequired"), true);
       this.message.focus();
       return;
     }
 
     if (ticked.length === 0) {
-      this.setNotice("Tick at least one row to commit.", true);
+      this.setNotice(uiT("ui.vbide.scm.commitRowRequired"), true);
       return;
     }
 
@@ -709,14 +710,25 @@ export class ScmPane {
             },
           }
         : undefined;
-    fragment.appendChild(renderSection("Changes", state.rows.length, state.covers, toggleAction));
+    fragment.appendChild(
+      renderSection(
+        uiT("ui.vbide.scm.sectionChanges"),
+        state.rows.length,
+        state.covers,
+        toggleAction,
+        "changes",
+      ),
+    );
 
     if (state.rows.length === 0) {
       const clean = document.createElement("div");
       clean.className = "scm-empty";
       clean.textContent = state.lastCommit
-        ? `Nothing to commit. Last commit ${state.lastCommit.short}: ${state.lastCommit.subject}`
-        : "Nothing to commit.";
+        ? uiT("ui.vbide.scm.nothingToCommitLast", {
+            short: state.lastCommit.short,
+            subject: state.lastCommit.subject,
+          })
+        : uiT("ui.vbide.scm.nothingToCommit");
       fragment.appendChild(clean);
     }
     for (const row of state.rows) {
@@ -742,10 +754,11 @@ export class ScmPane {
     if (state.outside.length > 0) {
       fragment.appendChild(
         renderSection(
-          "Folder",
+          uiT("ui.vbide.scm.sectionFolder"),
           state.outside.length,
-          "Modules whose file in the folder differs from the live text: a checkout, a pull, or an " +
-            "edit in another editor. Import reads them into the project; Export overwrites them.",
+          uiT("ui.vbide.scm.sectionFolderHint"),
+          undefined,
+          "folder",
         ),
       );
       for (const row of state.outside) {
@@ -753,11 +766,19 @@ export class ScmPane {
       }
     }
 
-    fragment.appendChild(renderSection("History", this.commits.length, ""));
+    fragment.appendChild(
+      renderSection(
+        uiT("ui.vbide.scm.sectionHistory"),
+        this.commits.length,
+        "",
+        undefined,
+        "history",
+      ),
+    );
     if (this.commits.length === 0) {
       const none = document.createElement("div");
       none.className = "scm-empty";
-      none.textContent = "No commits touch this folder yet.";
+      none.textContent = uiT("ui.vbide.scm.noCommitsYet");
       fragment.appendChild(none);
     }
     for (const commit of this.commits) {
@@ -783,7 +804,7 @@ export class ScmPane {
     if (this.commits.length >= LOG_LIMIT) {
       const more = document.createElement("div");
       more.className = "scm-empty";
-      more.textContent = `Showing the newest ${LOG_LIMIT} commits.`;
+      more.textContent = uiT("ui.vbide.scm.showingNewestCommits", { limit: LOG_LIMIT });
       fragment.appendChild(more);
     }
 
@@ -809,8 +830,12 @@ export class ScmPane {
       return;
     }
     const allSelected = this.allChangesSelected();
-    toggle.textContent = allSelected ? "None" : "All";
-    toggle.title = allSelected ? "Uncheck all changed modules" : "Check all changed modules";
+    toggle.textContent = allSelected
+      ? uiT("ui.vbide.scm.selectNone")
+      : uiT("ui.vbide.scm.selectAll");
+    toggle.title = allSelected
+      ? uiT("ui.vbide.scm.uncheckAllTitle")
+      : uiT("ui.vbide.scm.checkAllTitle");
   }
 
   /** The pane as the dev surface reads and drives it. */

@@ -1,3 +1,4 @@
+import { uiT } from "../../i18n.js";
 import { formatMIdentifier } from "../mCatalog.js";
 import type {
   PowerQueryDrillStep,
@@ -58,8 +59,10 @@ export function populatePreviewCell(
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pq-cell-pill error";
-      btn.textContent = `Error: ${tag.reason ?? "Error"}`;
-      btn.title = tag.message ?? "Evaluation error";
+      btn.textContent = uiT("ui.vbide.pq.preview.errorCell", {
+        reason: tag.reason ?? uiT("ui.vbide.pq.preview.errorFallback"),
+      });
+      btn.title = tag.message ?? uiT("ui.vbide.pq.preview.evalErrorTitle");
       btn.addEventListener("click", () => {
         handlers.onInspectError({
           reason: tag.reason ?? "Error",
@@ -77,7 +80,7 @@ export function populatePreviewCell(
       btn.type = "button";
       btn.className = "pq-cell-pill nested";
       btn.textContent = formatCellText(cell);
-      btn.title = "Click to drill into nested value";
+      btn.title = uiT("ui.vbide.pq.preview.drillNestedTitle");
       btn.addEventListener("click", () => {
         handlers.onDrill(drillHop);
       });
@@ -128,8 +131,8 @@ export function renderPreviewCrumbs(opts: {
   rootBtn.type = "button";
   rootBtn.className = "pq-crumb-btn";
   rootBtn.textContent = activeStep
-    ? `${queryLabel || "Query"} (${activeStep})`
-    : queryLabel || "Root";
+    ? `${queryLabel || uiT("ui.vbide.pq.preview.crumbQuery")} (${activeStep})`
+    : queryLabel || uiT("ui.vbide.pq.preview.crumbRoot");
   rootBtn.addEventListener("click", () => opts.onResetRoot());
   frag.appendChild(rootBtn);
 
@@ -146,7 +149,10 @@ export function renderPreviewCrumbs(opts: {
     btn.textContent =
       hop.label ??
       (hop.kind === "cell"
-        ? `Row ${(hop.row ?? 0) + 1} · [${hop.column ?? ""}]`
+        ? uiT("ui.vbide.pq.preview.crumbRowCol", {
+            row: (hop.row ?? 0) + 1,
+            column: hop.column ?? "",
+          })
         : hop.kind === "field"
           ? `[${hop.field ?? ""}]`
           : `{${hop.index ?? 0}}`);
@@ -191,7 +197,9 @@ export function renderPreviewProfileBar(opts: {
   nameEl.textContent = col.name;
   const typeEl = document.createElement("span");
   typeEl.className = "pq-pill";
-  typeEl.textContent = `${col.typeName}${col.nullable ? " (nullable)" : ""}`;
+  typeEl.textContent = col.nullable
+    ? uiT("ui.vbide.pq.preview.typeNullable", { typeName: col.typeName })
+    : col.typeName;
 
   const metrics = document.createElement("span");
   metrics.className = "pq-profile-metrics";
@@ -210,7 +218,7 @@ export function renderPreviewProfileBar(opts: {
   const close = document.createElement("button");
   close.type = "button";
   close.className = "pq-icon-btn codicon codicon-close";
-  close.setAttribute("aria-label", "Close column profile");
+  close.setAttribute("aria-label", uiT("ui.vbide.pq.preview.closeProfileAria"));
   close.addEventListener("click", () => opts.onClose());
 
   head.append(nameEl, typeEl, metrics, close);
@@ -227,8 +235,8 @@ export function renderPreviewProfileBar(opts: {
         opts.filterQuery.trim().toLowerCase() === item.label.trim().toLowerCase();
       chip.className = "pq-profile-chip" + (activeFilter ? " active" : "");
       chip.title = activeFilter
-        ? `Clear filter for "${item.label}"`
-        : `Filter rows by "${item.label}"`;
+        ? uiT("ui.vbide.pq.preview.clearValueFilterTitle", { value: item.label })
+        : uiT("ui.vbide.pq.preview.filterByValueTitle", { value: item.label });
       const bar = document.createElement("span");
       bar.className = "pq-profile-bar-fill";
       bar.style.width = `${Math.max(8, Math.round((item.count / maxCount) * 100))}%`;
@@ -266,7 +274,7 @@ export function renderPreviewErrorInspectBar(opts: {
   const close = document.createElement("button");
   close.type = "button";
   close.className = "pq-icon-btn codicon codicon-close";
-  close.setAttribute("aria-label", "Dismiss error detail");
+  close.setAttribute("aria-label", uiT("ui.vbide.pq.preview.dismissErrorAria"));
   close.addEventListener("click", () => opts.onDismiss());
   errorInspectBar.replaceChildren(text, close);
 }
@@ -306,7 +314,7 @@ export function renderPreviewTable(ctx: TableRenderContext): void {
   if (cols.length === 0) {
     const empty = document.createElement("div");
     empty.className = "pq-preview-empty";
-    empty.textContent = "Empty table (0 columns).";
+    empty.textContent = uiT("ui.vbide.pq.preview.emptyTable");
     ctx.bodyEl.replaceChildren(empty);
     return;
   }
@@ -377,7 +385,9 @@ export function renderPreviewTable(ctx: TableRenderContext): void {
     const typeBadge = document.createElement("span");
     typeBadge.className = `pq-type-glyph tone-${glyph.tone}`;
     typeBadge.textContent = glyph.label;
-    typeBadge.title = `${col.typeName}${col.nullable ? " (nullable)" : ""}`;
+    typeBadge.title = col.nullable
+      ? uiT("ui.vbide.pq.preview.typeNullable", { typeName: col.typeName })
+      : col.typeName;
 
     const nameEl = document.createElement("span");
     nameEl.className = "pq-colhead-name";
@@ -424,7 +434,13 @@ export function renderPreviewTable(ctx: TableRenderContext): void {
         qBar.appendChild(seg);
       }
     }
-    th.title = `${col.name} (${col.typeName}): ${quality.valid} valid, ${quality.empty} empty, ${quality.errors} errors (click for profile, Shift+click to sort)`;
+    th.title = uiT("ui.vbide.pq.preview.colQualityTitle", {
+      name: col.name,
+      typeName: col.typeName,
+      valid: quality.valid,
+      empty: quality.empty,
+      errors: quality.errors,
+    });
 
     th.append(topRow, qBar);
     th.addEventListener("click", (ev) => ctx.onToggleProfile(cIdx, ev.shiftKey));
@@ -447,7 +463,9 @@ export function renderPreviewTable(ctx: TableRenderContext): void {
     const td = document.createElement("td");
     td.colSpan = displayColIndices.length + 1;
     td.className = "pq-grid-empty-row";
-    td.textContent = needle ? `No preview rows matching "${ctx.filterQuery}".` : "0 rows returned.";
+    td.textContent = needle
+      ? uiT("ui.vbide.pq.preview.noRowsMatching", { query: ctx.filterQuery })
+      : uiT("ui.vbide.pq.preview.zeroRows");
     tr.appendChild(td);
     tbody.appendChild(tr);
   } else {
@@ -513,8 +531,8 @@ export function renderPreviewRecord(opts: {
     td.colSpan = 3;
     td.className = "pq-grid-empty-row";
     td.textContent = needle
-      ? `No fields matching "${opts.filterQuery}".`
-      : "Empty record (0 fields).";
+      ? uiT("ui.vbide.pq.preview.noFieldsMatching", { query: opts.filterQuery })
+      : uiT("ui.vbide.pq.preview.emptyRecord");
     tr.appendChild(td);
     tbody.appendChild(tr);
   } else {
@@ -569,7 +587,9 @@ export function renderPreviewList(opts: {
     const td = document.createElement("td");
     td.colSpan = 3;
     td.className = "pq-grid-empty-row";
-    td.textContent = needle ? `No items matching "${opts.filterQuery}".` : "Empty list (0 items).";
+    td.textContent = needle
+      ? uiT("ui.vbide.pq.preview.noItemsMatching", { query: opts.filterQuery })
+      : uiT("ui.vbide.pq.preview.emptyList");
     tr.appendChild(td);
     tbody.appendChild(tr);
   } else {
@@ -608,7 +628,10 @@ export function renderPreviewFunction(bodyEl: HTMLElement, r: PowerQueryPreviewR
   const paramText = params
     .map((p) => `${p.optional ? "optional " : ""}${formatMIdentifier(p.name)} as ${p.typeName}`)
     .join(", ");
-  sig.textContent = `(${paramText}) as ${info?.returnType ?? "any"}`;
+  sig.textContent = uiT("ui.vbide.pq.preview.fnSignature", {
+    params: paramText,
+    returnType: info?.returnType ?? uiT("ui.vbide.pq.preview.typeAny"),
+  });
   card.appendChild(sig);
   if (info?.documentation?.description) {
     const desc = document.createElement("div");

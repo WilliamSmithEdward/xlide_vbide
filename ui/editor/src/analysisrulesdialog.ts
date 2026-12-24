@@ -130,7 +130,11 @@ export function openAnalysisRulesDialog(
 
     const description = document.createElement("div");
     description.className = "settings-description";
-    description.textContent = `${rule.code} · ${rule.category} · default ${rule.defaultSeverity}`;
+    description.textContent = uiT("ui.vbide.rules.ruleMeta", {
+      code: rule.code,
+      category: rule.category,
+      severity: rule.defaultSeverity,
+    });
 
     text.append(label, description);
     row.appendChild(text);

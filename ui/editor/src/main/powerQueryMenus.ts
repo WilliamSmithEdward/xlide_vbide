@@ -83,7 +83,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "modal-button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = uiT("ui.vbide.common.cancel");
     cancel.addEventListener("click", () => dlg.dismiss());
     const ok = document.createElement("button");
     ok.type = "button";

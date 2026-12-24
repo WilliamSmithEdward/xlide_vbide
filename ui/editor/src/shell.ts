@@ -994,7 +994,7 @@ export class Shell {
     const baseTip = uiT("ui.vbide.status.goToLine");
     this.statusPosition.title =
       rawColumn !== undefined && rawColumn !== column
-        ? `${baseTip} (Col ${column} / Char ${rawColumn})`
+        ? uiT("ui.vbide.shell.statusPositionRawColTitle", { baseTip, column, rawColumn })
         : baseTip;
   }
 
@@ -1008,7 +1008,11 @@ export class Shell {
     this.lastPqCaretHasQuery = false;
     this.lastPqCaretStepName = null;
     this.statusProcedure.textContent =
-      module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
+      module === null
+        ? ""
+        : procedure === null
+          ? uiT("ui.vbide.shell.declarations")
+          : describeProcedure(procedure);
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setPowerQueryCaret(null, null, 1, null);
     this.explorer.setCaret(module, project, line, procedure?.name ?? null);
@@ -1032,7 +1036,7 @@ export class Shell {
         ? ""
         : stepName
           ? uiT("ui.vbide.status.pqStep", { step: stepName })
-          : "Power Query M";
+          : uiT("ui.vbide.shell.powerQueryM");
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setCaret(null, null, 1, null);
     this.explorer.setPowerQueryCaret(project, queryName, stepLine, stepName);
@@ -1102,7 +1106,7 @@ export class Shell {
     if (this.lastPqCaretHasQuery && !this.statusProcedure.hidden) {
       this.statusProcedure.textContent = this.lastPqCaretStepName
         ? uiT("ui.vbide.status.pqStep", { step: this.lastPqCaretStepName })
-        : "Power Query M";
+        : uiT("ui.vbide.shell.powerQueryM");
     }
 
     this.problemsPanel.refreshLocalization();

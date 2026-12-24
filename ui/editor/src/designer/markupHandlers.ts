@@ -9,6 +9,7 @@ import { SHORT_KIND, TOOL_ICON, type DesignerViewDeps } from "../designerTypes.j
 import type { DocumentId } from "../documents.js";
 import { installEdgeScroll, type EdgeScroll } from "../edgescroll.js";
 import { TOOLBOX } from "../formmarkuplang.js";
+import { uiT } from "../i18n.js";
 import { installSplitterDrag } from "../livedrag.js";
 import type { ControlHeaderLocation } from "../markupblock.js";
 import { openModal } from "../modal.js";
@@ -57,8 +58,8 @@ export function buildDesignerChrome(opts: {
   const splitter = document.createElement("div");
   splitter.className = "designer-splitter";
   splitter.setAttribute("role", "separator");
-  splitter.setAttribute("aria-label", "Resize markup and form; double-click to switch the split");
-  splitter.title = "Drag to resize; double-click to switch between stacked and side-by-side";
+  splitter.setAttribute("aria-label", uiT("ui.vbide.designer.splitterAria"));
+  splitter.title = uiT("ui.vbide.designer.splitterTitle");
   splitter.tabIndex = 0;
 
   const grip = document.createElement("div");
@@ -101,14 +102,14 @@ export function buildDesignerChrome(opts: {
   const toolbox = document.createElement("div");
   toolbox.className = "designer-toolbox-strip";
   toolbox.setAttribute("role", "toolbar");
-  toolbox.setAttribute("aria-label", "Controls to drag onto the form");
+  toolbox.setAttribute("aria-label", uiT("ui.vbide.designer.toolboxAria"));
   toolboxRow.appendChild(toolbox);
   for (const tool of TOOLBOX) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "designer-tool";
     button.dataset.kind = tool.kind;
-    button.title = `Drag a ${tool.kind} onto the form`;
+    button.title = uiT("ui.vbide.designer.dragControlTitle", { kind: tool.kind });
     const glyph = document.createElement("span");
     glyph.className = "designer-tool-glyph";
     glyph.innerHTML =
@@ -152,8 +153,8 @@ export function buildDesignerChrome(opts: {
   const tabOrder = document.createElement("button");
   tabOrder.type = "button";
   tabOrder.className = "designer-taborder";
-  tabOrder.title = "The order the Tab key reaches the controls in";
-  tabOrder.setAttribute("aria-label", "Tab order");
+  tabOrder.title = uiT("ui.vbide.designer.tabOrderTitle");
+  tabOrder.setAttribute("aria-label", uiT("ui.vbide.designer.tabOrderAria"));
   tabOrder.innerHTML =
     '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" ' +
     'fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" ' +
@@ -172,7 +173,7 @@ export function buildDesignerChrome(opts: {
   const zoomButton = document.createElement("button");
   zoomButton.type = "button";
   zoomButton.className = "designer-zoom";
-  zoomButton.title = "How large the form is drawn";
+  zoomButton.title = uiT("ui.vbide.designer.zoomTitle");
   zoomButton.textContent = "100%";
   zoomButton.addEventListener("click", (event) => {
     const box = zoomButton.getBoundingClientRect();
@@ -403,7 +404,7 @@ export class MarkupAnnotationsController {
     const modal = openModal({
       backdropId: "designer-rename-backdrop",
       cardId: "designer-rename-card",
-      label: `Rename ${name}`,
+      label: uiT("ui.vbide.designer.renameControlTitle", { name }),
       role: "dialog",
       closed: () => {
         if (this.renameControlDialog === modal) {
@@ -416,12 +417,12 @@ export class MarkupAnnotationsController {
 
     const title = document.createElement("h2");
     title.className = "modal-title";
-    title.textContent = `Rename ${name}`;
+    title.textContent = uiT("ui.vbide.designer.renameControlTitle", { name });
 
     const field = document.createElement("label");
     field.className = "designer-rename-field";
     const fieldLabel = document.createElement("span");
-    fieldLabel.textContent = "New control name";
+    fieldLabel.textContent = uiT("ui.vbide.designer.newControlNameLabel");
     const input = document.createElement("input");
     input.type = "text";
     input.className = "modal-input";
@@ -435,7 +436,7 @@ export class MarkupAnnotationsController {
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "modal-button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = uiT("ui.vbide.common.cancel");
     cancel.addEventListener("click", () => dismiss());
 
     const submit = (): void => {
@@ -452,7 +453,7 @@ export class MarkupAnnotationsController {
     const ok = document.createElement("button");
     ok.type = "button";
     ok.className = "modal-button primary";
-    ok.textContent = "Rename";
+    ok.textContent = uiT("ui.vbide.designer.renameButton");
     ok.addEventListener("click", submit);
 
     input.addEventListener("keydown", (e) => {

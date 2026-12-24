@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { DocumentId } from "../documents.js";
 import { isPowerQueryFace } from "../documents.js";
+import { uiT } from "../i18n.js";
 import { installSplitterDrag } from "../livedrag.js";
 import { pqQueryGlyphClass } from "../membericons.js";
 import { currentSettings } from "../settings.js";
@@ -87,7 +88,7 @@ export class PqCodeBar {
 
     this.stepSelect = document.createElement("select");
     this.stepSelect.className = "pq-codebar-steps";
-    this.stepSelect.setAttribute("aria-label", "Applied step");
+    this.stepSelect.setAttribute("aria-label", uiT("ui.vbide.pq.bar.appliedStepAria"));
     this.stepSelect.addEventListener("change", () => {
       const hit = this.stepLines.find((s) => s.key === this.stepSelect.value);
       if (hit && hit.line > 0) {
@@ -107,7 +108,7 @@ export class PqCodeBar {
     this.loadBadge = document.createElement("button");
     this.loadBadge.type = "button";
     this.loadBadge.className = "pq-codebar-badge";
-    this.loadBadge.title = "Open Load Destination and Lineage in Power Query Workbench";
+    this.loadBadge.title = uiT("ui.vbide.pq.bar.loadBadgeTitle");
     this.loadBadge.addEventListener("click", () => {
       if (this.activeId?.project) {
         this.actions.openModal(this.activeId.project, this.activeId.module, "lineage");
@@ -240,9 +241,8 @@ export class PqCodeBar {
       splitter.tabIndex = 0;
       splitter.setAttribute("role", "separator");
       splitter.setAttribute("aria-orientation", "horizontal");
-      splitter.setAttribute("aria-label", "Resize preview drawer");
-      splitter.title =
-        "Drag or use Up/Down arrows to resize preview drawer (double-click to reset)";
+      splitter.setAttribute("aria-label", uiT("ui.vbide.pq.bar.resizeDrawerAria"));
+      splitter.title = uiT("ui.vbide.pq.bar.resizeDrawerTitle");
       this.drawerSplitter = splitter;
 
       this.previewPane = new PqPreviewPane({
@@ -553,7 +553,7 @@ export class PqCodeBar {
     this.refreshBtn.disabled = this.busy;
     const label = this.applyBtn.querySelector(".pq-codebar-btn-label");
     if (label) {
-      label.textContent = dirty ? "Apply *" : "Apply";
+      label.textContent = dirty ? uiT("ui.vbide.pq.applyDirty") : uiT("ui.vbide.pq.apply");
     }
   }
 
@@ -581,7 +581,7 @@ export class PqCodeBar {
       if (nextSteps.length === 0) {
         const opt = document.createElement("option");
         opt.value = "";
-        opt.textContent = "(Expression)";
+        opt.textContent = uiT("ui.vbide.pq.bar.expression");
         frag.appendChild(opt);
       } else {
         for (const step of nextSteps) {

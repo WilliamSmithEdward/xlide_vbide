@@ -369,7 +369,13 @@ export class PropertiesPanel {
         input.type = "text";
         input.value = property.value;
         input.spellcheck = false;
-        input.setAttribute("aria-label", `${property.name} of ${this.component}`);
+        input.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.shell.propertyOfComponent", {
+            property: property.name,
+            component: this.component,
+          }),
+        );
 
         // A property whose type library NAMED its values, or a colour, gets a control beside
         // the field rather than instead of it: the field stays typeable either way (the owner,
@@ -487,7 +493,7 @@ export class PropertiesPanel {
     caret.type = "button";
     caret.className = "prop-caret";
     caret.tabIndex = -1;
-    caret.title = `Choose a value for ${property.name}`;
+    caret.title = uiT("ui.vbide.shell.choosePropertyValue", { property: property.name });
     caret.setAttribute("aria-label", caret.title);
     caret.innerHTML =
       '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">' +
@@ -740,7 +746,7 @@ export class PropertiesPanel {
     browse.type = "button";
     browse.className = "prop-browse";
     browse.textContent = "...";
-    browse.title = `Choose a picture for ${property.name}`;
+    browse.title = uiT("ui.vbide.shell.choosePropertyPicture", { property: property.name });
     browse.setAttribute("aria-label", browse.title);
     browse.addEventListener("click", () => {
       this.handlers.pickPicture(this.component, property.name);
@@ -758,7 +764,7 @@ export class PropertiesPanel {
         '<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">' +
         '<path d="M2 2l6 6M8 2l-6 6" fill="none" stroke="currentColor" stroke-width="1.4" ' +
         'stroke-linecap="round"/></svg>';
-      clear.title = `Remove the picture from ${property.name}`;
+      clear.title = uiT("ui.vbide.shell.removePropertyPicture", { property: property.name });
       clear.setAttribute("aria-label", clear.title);
       clear.addEventListener("click", () => {
         this.handlers.editProperty(this.component, property.name, "");
@@ -781,7 +787,7 @@ export class PropertiesPanel {
     swatch.className = "prop-swatch";
     swatch.style.background = property.swatch ?? "#000000";
     swatch.tabIndex = -1;
-    swatch.title = `Pick a color for ${property.name}`;
+    swatch.title = uiT("ui.vbide.shell.pickPropertyColor", { property: property.name });
     swatch.setAttribute("aria-label", swatch.title);
 
     const pick = (focusFirst: boolean): void => {

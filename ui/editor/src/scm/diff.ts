@@ -1,4 +1,5 @@
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "../diffview.js";
+import { uiT } from "../i18n.js";
 import { asString, type ScmCommit, type ScmStatus, type Showing } from "./model.js";
 
 export interface ScmDiffHost {
@@ -94,7 +95,10 @@ export class ScmDiffController {
       }
       this.draw(
         [],
-        `${module} against ${this.host.getState()?.branch || "HEAD"}`,
+        uiT("ui.vbide.scm.diffAgainstBranch", {
+          module,
+          branch: this.host.getState()?.branch || "HEAD",
+        }),
         failed instanceof Error ? failed.message : String(failed),
       );
       return;
@@ -110,7 +114,10 @@ export class ScmDiffController {
 
     this.draw(
       (answer.rows as SyncDiffLine[] | undefined) ?? [],
-      `${module} against ${this.host.getState()?.branch || "HEAD"}`,
+      uiT("ui.vbide.scm.diffAgainstBranch", {
+        module,
+        branch: this.host.getState()?.branch || "HEAD",
+      }),
       asString(answer.error) || asString(answer.detail),
     );
   }
@@ -149,7 +156,7 @@ export class ScmDiffController {
       }
       this.draw(
         [],
-        `${module} @ ${short} against the live module`,
+        uiT("ui.vbide.scm.diffAgainstLive", { module, short }),
         failed instanceof Error ? failed.message : String(failed),
       );
       return;
@@ -166,7 +173,7 @@ export class ScmDiffController {
 
     this.draw(
       (answer.rows as SyncDiffLine[] | undefined) ?? [],
-      `${module} @ ${short} against the live module`,
+      uiT("ui.vbide.scm.diffAgainstLive", { module, short }),
       asString(answer.error) || asString(answer.detail),
     );
   }
@@ -192,9 +199,9 @@ export class ScmDiffController {
         !state || state.state !== "ready"
           ? ""
           : this.showing
-            ? "Comparing..."
+            ? uiT("ui.vbide.scm.comparing")
             : state.rows.length > 0 || this.host.getCommitCount() > 0
-              ? "Pick a change to compare it with the branch head, or a commit's file to compare it with the live module."
+              ? uiT("ui.vbide.scm.diffPickHint")
               : "";
       const emptyKey = `empty:${hintText}`;
       if (
@@ -249,8 +256,8 @@ export class ScmDiffController {
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "scm-diff-copy";
-      copyBtn.title = "Copy unified diff";
-      copyBtn.setAttribute("aria-label", "Copy unified diff");
+      copyBtn.title = uiT("ui.vbide.scm.copyUnifiedDiff");
+      copyBtn.setAttribute("aria-label", uiT("ui.vbide.scm.copyUnifiedDiff"));
       copyBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
       copyBtn.addEventListener("click", () => {
         void navigator.clipboard
@@ -266,8 +273,11 @@ export class ScmDiffController {
       const open = document.createElement("button");
       open.type = "button";
       open.id = "scm-open-version";
-      open.textContent = "Open this version";
-      open.title = `${showing.module} @ ${showing.short} in a read-only tab`;
+      open.textContent = uiT("ui.vbide.scm.openThisVersion");
+      open.title = uiT("ui.vbide.scm.openVersionTitle", {
+        module: showing.module,
+        short: showing.short,
+      });
       open.addEventListener("click", () => {
         void this.host
           .askWithProject({ action: "open", module: showing.module, ref: showing.hash })
@@ -284,8 +294,11 @@ export class ScmDiffController {
       const restore = document.createElement("button");
       restore.type = "button";
       restore.id = "scm-restore";
-      restore.textContent = "Restore";
-      restore.title = `Write ${showing.module}'s text at ${showing.short} into the module`;
+      restore.textContent = uiT("ui.vbide.scm.restore");
+      restore.title = uiT("ui.vbide.scm.restoreTitle", {
+        module: showing.module,
+        short: showing.short,
+      });
       restore.addEventListener("click", () => this.host.confirmRestore(showing));
 
       head.append(open, restore);
@@ -298,7 +311,7 @@ export class ScmDiffController {
     if (rows.length === 0) {
       const hint = document.createElement("div");
       hint.className = "scm-empty";
-      hint.textContent = detail || "Nothing differs.";
+      hint.textContent = detail || uiT("ui.vbide.scm.nothingDiffers");
       body.appendChild(hint);
     } else {
       drawDiffRows(body, rows, "sync");

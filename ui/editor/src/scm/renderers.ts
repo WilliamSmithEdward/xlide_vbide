@@ -1,4 +1,5 @@
 import { showContextMenu } from "../contextmenu.js";
+import { uiT } from "../i18n.js";
 import { shortenPath } from "../pathlabel.js";
 import {
   NEW_BRANCH,
@@ -21,28 +22,28 @@ export function renderEmptyList(
   const empty = document.createElement("div");
   empty.className = "scm-empty";
   if (busy) {
-    empty.textContent = "Reading the repository...";
+    empty.textContent = uiT("ui.vbide.scm.readingRepository");
   } else if (asked) {
     // The read came back with no status - a refusal, or a host that did not answer in time.
     // Its words are in the notice; the way on is to ask again, and it is offered here rather
     // than left to a "Reading..." that nothing will ever finish.
     const said = document.createElement("span");
-    said.textContent = noticeText || "The repository could not be read.";
+    said.textContent = noticeText || uiT("ui.vbide.scm.repositoryReadFailed");
     const retry = document.createElement("button");
     retry.type = "button";
     retry.className = "panel-empty-act";
-    retry.textContent = "Retry";
+    retry.textContent = uiT("ui.vbide.scm.retry");
     retry.addEventListener("click", onRun);
     empty.append(said, " ", retry);
   } else {
     // A pane restored open by the saved layout is shown without shown() firing, and a read
     // that runs git is not something to start on a hunch: it says how to ask.
     const said = document.createElement("span");
-    said.textContent = "The repository has not been read yet.";
+    said.textContent = uiT("ui.vbide.scm.repositoryNotReadYet");
     const read = document.createElement("button");
     read.type = "button";
     read.className = "panel-empty-act";
-    read.textContent = "Read It Now";
+    read.textContent = uiT("ui.vbide.scm.readItNow");
     read.addEventListener("click", onRun);
     empty.append(said, " ", read);
   }
@@ -83,7 +84,7 @@ export function renderBranches(branchSelect: HTMLSelectElement, state: ScmStatus
     const remotes = branches.filter((one) => one.remote !== "");
     if (remotes.length > 0) {
       const group = document.createElement("optgroup");
-      group.label = "Remote";
+      group.label = uiT("ui.vbide.scm.remoteGroup");
       for (const one of remotes) {
         const option = document.createElement("option");
         option.value = `${one.remote}/${one.name}`;
@@ -96,22 +97,28 @@ export function renderBranches(branchSelect: HTMLSelectElement, state: ScmStatus
     // How a branch is made: the last entry, which asks for a name rather than being one.
     const fresh = document.createElement("option");
     fresh.value = NEW_BRANCH;
-    fresh.textContent = "New branch...";
+    fresh.textContent = uiT("ui.vbide.scm.newBranchOption");
     branchSelect.appendChild(fresh);
   }
 
   // ALWAYS, not only on a rebuild: a refused checkout leaves the options as they were and the
   // select showing the branch that was picked, which is exactly the one that is not current.
   branchSelect.value = current;
-  const behind =
-    state && state.upstream
+  branchSelect.title = !current
+    ? ""
+    : state && state.upstream
       ? state.upstreamGone
-        ? ` Its upstream ${state.upstream} is gone from the remote.`
-        : ` ${state.ahead} ahead, ${state.behind} behind ${state.upstream}.`
-      : "";
-  branchSelect.title = current
-    ? `Branch ${current}.${behind} Pick another to check it out, or make one.`
-    : "";
+        ? uiT("ui.vbide.scm.branchSelectTitleUpstreamGone", {
+            branch: current,
+            upstream: state.upstream,
+          })
+        : uiT("ui.vbide.scm.branchSelectTitleTracking", {
+            branch: current,
+            ahead: state.ahead,
+            behind: state.behind,
+            upstream: state.upstream,
+          })
+      : uiT("ui.vbide.scm.branchSelectTitle", { branch: current });
 }
 
 export function renderSection(
@@ -119,10 +126,11 @@ export function renderSection(
   count: number,
   hint: string,
   toggleAction?: { allSelected: boolean; onToggle: () => void },
+  sectionKey?: string,
 ): HTMLElement {
   const head = document.createElement("div");
   head.className = "scm-section";
-  head.dataset.section = name.toLowerCase();
+  head.dataset.section = sectionKey ?? name.toLowerCase();
   if (hint) {
     head.title = hint;
   }
@@ -139,10 +147,12 @@ export function renderSection(
     toggle.id = "scm-changes-toggle";
     toggle.type = "button";
     toggle.className = "scm-section-act";
-    toggle.textContent = toggleAction.allSelected ? "None" : "All";
+    toggle.textContent = toggleAction.allSelected
+      ? uiT("ui.vbide.scm.selectNone")
+      : uiT("ui.vbide.scm.selectAll");
     toggle.title = toggleAction.allSelected
-      ? "Uncheck all changed modules"
-      : "Check all changed modules";
+      ? uiT("ui.vbide.scm.uncheckAllTitle")
+      : uiT("ui.vbide.scm.checkAllTitle");
     toggle.addEventListener("click", (event) => {
       event.stopPropagation();
       toggleAction.onToggle();
@@ -177,7 +187,7 @@ export function renderRow(row: ScmRow, opts: RenderRowOptions): HTMLElement {
   tick.type = "checkbox";
   tick.className = "scm-tick";
   tick.checked = !opts.unticked.has(row.module.toLowerCase());
-  tick.setAttribute("aria-label", `Commit ${row.module}`);
+  tick.setAttribute("aria-label", uiT("ui.vbide.scm.commitModuleAria", { module: row.module }));
   tick.addEventListener("click", (event) => event.stopPropagation());
   tick.addEventListener("change", () => {
     opts.onToggleTick(row.module, tick.checked);
@@ -190,11 +200,15 @@ export function renderRow(row: ScmRow, opts: RenderRowOptions): HTMLElement {
   const status = document.createElement("span");
   status.className = `scm-status scm-status-${row.status}`;
   status.textContent = row.from
-    ? `renamed from ${row.from}`
+    ? uiT("ui.vbide.scm.renamedFrom", { from: row.from })
     : (STATUS_WORD[row.status] ?? row.status);
 
   entry.append(tick, name, status);
-  entry.title = `${row.module} (${row.kind}), ${row.file}. Click or press Enter to compare with the branch head`;
+  entry.title = uiT("ui.vbide.scm.rowTitle", {
+    module: row.module,
+    kind: row.kind,
+    file: row.file,
+  });
   entry.addEventListener("click", () => opts.onOpenRow(row.module));
 
   // Reachable and openable by key, as a commit's files below already are (they are buttons;
@@ -316,19 +330,19 @@ export function renderCommit(commit: ScmCommit, opts: RenderCommitOptions): HTML
     const fullMessage = commit.body ? `${commit.subject}\n\n${commit.body}` : commit.subject;
     showContextMenu(event.clientX, event.clientY, [
       {
-        label: "Copy Commit Hash",
+        label: uiT("ui.vbide.scm.copyCommitHash"),
         run: () => {
           void navigator.clipboard?.writeText(commit.hash).catch(() => {});
         },
       },
       {
-        label: "Copy Short Hash",
+        label: uiT("ui.vbide.scm.copyShortHash"),
         run: () => {
           void navigator.clipboard?.writeText(commit.short).catch(() => {});
         },
       },
       {
-        label: "Copy Commit Message",
+        label: uiT("ui.vbide.scm.copyCommitMessage"),
         run: () => {
           void navigator.clipboard?.writeText(fullMessage).catch(() => {});
         },
@@ -350,13 +364,12 @@ export function renderCommit(commit: ScmCommit, opts: RenderCommitOptions): HTML
     undo.type = "button";
     undo.id = "scm-undo";
     undo.className = "scm-undo";
-    undo.textContent = "Undo";
+    undo.textContent = uiT("ui.vbide.scm.undo");
     undo.disabled = opts.busy || state.undoBlocked !== "";
     undo.title =
       state.undoBlocked !== ""
-        ? `Cannot undo: ${state.undoBlocked}`
-        : "Take this commit back: the branch goes back one commit, its changes return to the rows, and its " +
-          "message to the box. Nothing is deleted.";
+        ? uiT("ui.vbide.scm.cannotUndoTitle", { reason: state.undoBlocked })
+        : uiT("ui.vbide.scm.undoTitle");
     undo.addEventListener("click", (event) => {
       event.stopPropagation();
       opts.onUndo();
@@ -370,7 +383,7 @@ export function renderCommit(commit: ScmCommit, opts: RenderCommitOptions): HTML
     if (commit.files.length === 0) {
       const none = document.createElement("div");
       none.className = "scm-empty scm-commit-file";
-      none.textContent = "No module files in this commit.";
+      none.textContent = uiT("ui.vbide.scm.noModuleFilesInCommit");
       box.appendChild(none);
     }
     for (const file of commit.files) {
@@ -409,7 +422,10 @@ function renderCommitFile(
   status.textContent = STATUS_WORD[file.status] ?? file.status;
 
   entry.append(name, status);
-  entry.title = `${file.file} at ${commit.short}. Click to compare with the live module`;
+  entry.title = uiT("ui.vbide.scm.commitFileTitle", {
+    file: file.file,
+    short: commit.short,
+  });
   entry.addEventListener("click", () => onOpenFile(commit, file.module || file.file));
   return entry;
 }
@@ -449,7 +465,9 @@ export function renderRemote(state: ScmStatus, opts: RenderRemoteOptions): HTMLE
     const said = document.createElement("div");
     said.className = "scm-state-text";
     said.textContent = `${state.remote}: ${state.remoteUrl}`;
-    acts.appendChild(button("scm-remote-change", "Change", opts.onStartEdit));
+    acts.appendChild(
+      button("scm-remote-change", uiT("ui.vbide.scm.remoteChange"), opts.onStartEdit),
+    );
     box.append(said, acts);
     return box;
   }
@@ -457,25 +475,28 @@ export function renderRemote(state: ScmStatus, opts: RenderRemoteOptions): HTMLE
   const text = document.createElement("div");
   text.className = "scm-state-text";
   text.textContent = attached
-    ? `Re-point ${state.remote}. The first push after that sets the upstream again.`
-    : "No remote. Paste the URL of an empty repository on GitHub or elsewhere; the first push " +
-      "sets the upstream, and git's credential manager signs you in.";
+    ? uiT("ui.vbide.scm.repointRemote", { remote: state.remote })
+    : uiT("ui.vbide.scm.noRemoteHint");
   const input = document.createElement("input");
   input.id = "scm-remote-url";
   input.type = "url";
   input.placeholder = "https://github.com/you/book.git";
   input.value = state.remoteUrl;
   const label = document.createElement("label");
-  label.append("Remote URL", input);
+  label.append(uiT("ui.vbide.scm.remoteUrlLabel"), input);
 
-  const attach = button("scm-remote-attach", attached ? "Save" : "Add remote", () => {
-    const url = input.value.trim();
-    if (!url) {
-      opts.onNotice("A remote needs a URL.", true);
-      return;
-    }
-    opts.onSubmitUrl(url);
-  });
+  const attach = button(
+    "scm-remote-attach",
+    attached ? uiT("ui.vbide.scm.save") : uiT("ui.vbide.scm.addRemote"),
+    () => {
+      const url = input.value.trim();
+      if (!url) {
+        opts.onNotice(uiT("ui.vbide.scm.remoteNeedsUrl"), true);
+        return;
+      }
+      opts.onSubmitUrl(url);
+    },
+  );
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -484,7 +505,7 @@ export function renderRemote(state: ScmStatus, opts: RenderRemoteOptions): HTMLE
   });
   acts.appendChild(attach);
   if (attached) {
-    acts.appendChild(button("scm-remote-cancel", "Cancel", opts.onCancelEdit));
+    acts.appendChild(button("scm-remote-cancel", uiT("ui.vbide.common.cancel"), opts.onCancelEdit));
   }
 
   box.append(text, label, acts);
@@ -524,32 +545,30 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
 
   switch (state.state) {
     case "noGit":
-      text.textContent =
-        "Git was not found. Install Git for Windows from git-scm.com/download/win, " +
-        "then press Refresh. Its credential manager is what signs you in to a remote.";
+      text.textContent = uiT("ui.vbide.scm.stateNoGit");
       break;
     case "noProject":
-      text.textContent = "No project is open.";
+      text.textContent = uiT("ui.vbide.scm.stateNoProject");
       break;
     case "unsaved":
-      text.textContent =
-        "Save the file first. Source control needs a saved file to keep the " +
-        "repository folder against.";
+      text.textContent = uiT("ui.vbide.scm.stateUnsaved");
       break;
     case "noFolder": {
-      text.textContent =
-        "Choose the folder this project's modules are exported to. A repository is " +
-        "initialised there, or the folder joins the repository above it.";
+      text.textContent = uiT("ui.vbide.scm.stateNoFolder");
       acts.appendChild(
-        button("scm-browse", "Choose folder", () => opts.onRun({ action: "browse" })),
+        button("scm-browse", uiT("ui.vbide.scm.chooseFolder"), () =>
+          opts.onRun({ action: "browse" }),
+        ),
       );
       const offered = state.suggestedFolder || state.folder;
       if (offered) {
         // THE DRIVE AND THE FOLDER'S OWN NAME, the middle given way: the whole path stretched the
         // button across the pane (the owner's screenshot, 2026-09-10). The tooltip keeps the
         // path whole, and so does the click - only what is drawn is shortened.
-        const use = button("scm-use-folder", `Use ${shortenPath(offered)}`, () =>
-          opts.onRun({ action: "settings", folder: offered }),
+        const use = button(
+          "scm-use-folder",
+          uiT("ui.vbide.scm.useFolder", { folder: shortenPath(offered) }),
+          () => opts.onRun({ action: "settings", folder: offered }),
         );
         use.title = offered;
         acts.appendChild(use);
@@ -557,38 +576,36 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
       break;
     }
     case "noRepository": {
-      text.textContent = `${state.folder} is not inside a git repository.`;
-      const init = button("scm-init", "Initialize", () => opts.onRun({ action: "init" }));
-      init.title =
-        "git init in the folder on a branch named main, with core.autocrlf off and a .gitignore " +
-        "for the export's lock files";
+      text.textContent = uiT("ui.vbide.scm.stateNoRepository", { folder: state.folder ?? "" });
+      const init = button("scm-init", uiT("ui.vbide.scm.initialize"), () =>
+        opts.onRun({ action: "init" }),
+      );
+      init.title = uiT("ui.vbide.scm.initializeTitle");
       acts.appendChild(init);
       break;
     }
     case "noIdentity": {
-      text.textContent =
-        "Git needs to know who commits. The name and email are written to this " +
-        "repository's configuration.";
+      text.textContent = uiT("ui.vbide.scm.stateNoIdentity");
       const name = document.createElement("input");
       name.id = "scm-identity-name";
       name.type = "text";
       name.autocomplete = "name";
       name.value = state.identity?.name ?? "";
       const nameLabel = document.createElement("label");
-      nameLabel.append("Name", name);
+      nameLabel.append(uiT("ui.vbide.scm.identityNameLabel"), name);
       const email = document.createElement("input");
       email.id = "scm-identity-email";
       email.type = "email";
       email.autocomplete = "email";
       email.value = state.identity?.email ?? "";
       const emailLabel = document.createElement("label");
-      emailLabel.append("Email", email);
+      emailLabel.append(uiT("ui.vbide.scm.identityEmailLabel"), email);
       box.append(nameLabel, emailLabel);
       const submitIdentity = (): void => {
         const askedName = name.value.trim();
         const askedEmail = email.value.trim();
         if (!askedName || !askedEmail) {
-          opts.onNotice("Both the name and the email are needed.", true);
+          opts.onNotice(uiT("ui.vbide.scm.identityRequired"), true);
           return;
         }
         opts.onRun({ action: "identity", name: askedName, email: askedEmail });
@@ -609,24 +626,24 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
           submitIdentity();
         }
       });
-      acts.appendChild(button("scm-identity-save", "Save", submitIdentity));
+      acts.appendChild(button("scm-identity-save", uiT("ui.vbide.scm.save"), submitIdentity));
       break;
     }
     case "conflicted": {
-      text.textContent =
-        "The folder has conflicts from a pull. Resolve them outside, or abort the " +
-        "merge. Import is held until the folder is clean.";
+      text.textContent = uiT("ui.vbide.scm.stateConflicted");
       for (const file of state.conflicts) {
         const line = document.createElement("div");
         line.className = "scm-conflict";
         line.textContent = file;
         box.appendChild(line);
       }
-      acts.appendChild(button("scm-abort", "Abort", () => opts.onRun({ action: "abort" })));
+      acts.appendChild(
+        button("scm-abort", uiT("ui.vbide.scm.abort"), () => opts.onRun({ action: "abort" })),
+      );
       break;
     }
     default:
-      text.textContent = state.detail || `Source control is ${state.state}.`;
+      text.textContent = state.detail || uiT("ui.vbide.scm.stateUnknown", { state: state.state });
       break;
   }
 

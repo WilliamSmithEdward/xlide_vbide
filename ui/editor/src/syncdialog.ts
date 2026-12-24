@@ -13,6 +13,8 @@
  */
 
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 interface SyncItem {
@@ -95,14 +97,14 @@ let liveDialog: SyncDialogProbe | null = null;
 export const syncDialogProbe = (): SyncDialogProbe | null => liveDialog;
 
 /** The word each status is drawn with, and the tone it is drawn in. */
-const STATUS_TONE: Record<string, { label: string; tone: string }> = {
-  "will-create": { label: "new", tone: "create" },
-  "will-write": { label: "overwrite", tone: "write" },
-  "will-update": { label: "update", tone: "write" },
-  "will-remove": { label: "delete", tone: "remove" },
-  "skipping-import": { label: "skipped", tone: "muted" },
-  "read-error": { label: "unreadable", tone: "error" },
-  unchanged: { label: "same", tone: "muted" },
+const STATUS_TONE: Record<string, { labelKey: string; tone: string }> = {
+  "will-create": { labelKey: "ui.vbide.sync.statusNew", tone: "create" },
+  "will-write": { labelKey: "ui.vbide.sync.statusOverwrite", tone: "write" },
+  "will-update": { labelKey: "ui.vbide.sync.statusUpdate", tone: "write" },
+  "will-remove": { labelKey: "ui.vbide.sync.statusDelete", tone: "remove" },
+  "skipping-import": { labelKey: "ui.vbide.sync.statusSkipped", tone: "muted" },
+  "read-error": { labelKey: "ui.vbide.sync.statusUnreadable", tone: "error" },
+  unchanged: { labelKey: "ui.vbide.sync.statusSame", tone: "muted" },
 };
 
 /**
@@ -152,7 +154,7 @@ export function openSyncDialog(
   const { card, dismiss } = openModal({
     backdropId: "sync-backdrop",
     cardId: "sync-card",
-    label: "Import and export modules",
+    label: uiT("ui.vbide.toolbar.cmd.openSync"),
     closed: () => {
       disposed = true;
       liveDialog = null;
@@ -170,13 +172,13 @@ export function openSyncDialog(
   const title = document.createElement("span");
   title.id = "sync-title";
   title.dataset.sf = "@title";
-  title.textContent = "Import and export";
+  title.textContent = uiT("ui.vbide.sync.title");
 
   const close = document.createElement("button");
   close.type = "button";
   close.id = "sync-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
   head.append(title, close);
@@ -185,7 +187,7 @@ export function openSyncDialog(
   const directions = document.createElement("div");
   directions.className = "sync-directions";
   directions.setAttribute("role", "radiogroup");
-  directions.setAttribute("aria-label", "Direction");
+  directions.setAttribute("aria-label", uiT("ui.vbide.sync.directionAria"));
 
   const makeDirection = (
     value: "export" | "import",
@@ -224,8 +226,18 @@ export function openSyncDialog(
     return button;
   };
 
-  const exportButton = makeDirection("export", "export", "Export", "Project to folder");
-  const importButton = makeDirection("import", "cloud-download", "Import", "Folder to project");
+  const exportButton = makeDirection(
+    "export",
+    "export",
+    uiT("ui.vbide.shell.scmExport"),
+    uiT("ui.vbide.sync.exportHint"),
+  );
+  const importButton = makeDirection(
+    "import",
+    "cloud-download",
+    uiT("ui.vbide.shell.scmImport"),
+    uiT("ui.vbide.sync.importHint"),
+  );
   directions.addEventListener("keydown", (event) => {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
@@ -252,7 +264,7 @@ export function openSyncDialog(
 
   const projectLabel = document.createElement("label");
   projectLabel.className = "sync-row-label";
-  projectLabel.textContent = "Project";
+  projectLabel.textContent = uiT("ui.vbide.refmap.project");
   projectLabel.htmlFor = "sync-project";
 
   const projectSelect = document.createElement("select");
@@ -276,7 +288,7 @@ export function openSyncDialog(
 
   const projectHint = document.createElement("span");
   projectHint.className = "sync-row-hint";
-  projectHint.textContent = "The project to import into or export from.";
+  projectHint.textContent = uiT("ui.vbide.sync.projectHint");
 
   projectSelect.addEventListener("change", () => {
     project = projectSelect.value;
@@ -298,7 +310,7 @@ export function openSyncDialog(
 
   const folderLabel = document.createElement("label");
   folderLabel.className = "sync-row-label";
-  folderLabel.textContent = "Folder";
+  folderLabel.textContent = uiT("ui.vbide.sync.folderLabel");
   folderLabel.htmlFor = "sync-folder";
 
   const folderInput = document.createElement("input");
@@ -306,7 +318,7 @@ export function openSyncDialog(
   folderInput.type = "text";
   folderInput.className = "sync-folder";
   folderInput.spellcheck = false;
-  folderInput.placeholder = "Choose a folder to keep the .bas and .cls files in";
+  folderInput.placeholder = uiT("ui.vbide.sync.folderPlaceholder");
   folderInput.addEventListener("change", () => {
     folder = folderInput.value.trim();
     void refresh();
@@ -322,7 +334,7 @@ export function openSyncDialog(
   const browse = document.createElement("button");
   browse.type = "button";
   browse.className = "sync-button";
-  browse.textContent = "Browse...";
+  browse.textContent = uiT("ui.vbide.sync.browse");
   browse.addEventListener("click", () => void chooseFolder());
 
   folderRow.append(folderLabel, folderInput, browse);
@@ -333,7 +345,7 @@ export function openSyncDialog(
 
   const modeLabel = document.createElement("label");
   modeLabel.className = "sync-row-label";
-  modeLabel.textContent = "Missing";
+  modeLabel.textContent = uiT("ui.vbide.sync.missingLabel");
   modeLabel.htmlFor = "sync-mode";
 
   const modeSelect = document.createElement("select");
@@ -380,15 +392,15 @@ export function openSyncDialog(
 
   const layoutLabel = document.createElement("label");
   layoutLabel.className = "sync-row-label";
-  layoutLabel.textContent = "Layout";
+  layoutLabel.textContent = uiT("ui.vbide.sync.layoutLabel");
   layoutLabel.htmlFor = "sync-layout";
 
   const layoutSelect = document.createElement("select");
   layoutSelect.id = "sync-layout";
   layoutSelect.className = "sync-mode";
   for (const choice of [
-    { value: "folders", label: "Folders (@Folder)" },
-    { value: "flat", label: "Flat" },
+    { value: "folders", label: uiT("ui.vbide.sync.layoutFolders") },
+    { value: "flat", label: uiT("ui.vbide.sync.layoutFlat") },
   ]) {
     const option = document.createElement("option");
     option.value = choice.value;
@@ -403,8 +415,8 @@ export function openSyncDialog(
   const drawLayoutHint = (): void => {
     layoutHint.textContent =
       layoutSelect.value === "flat"
-        ? "Every module file stays directly in the sync root folder."
-        : "Modules with Rubberduck '@Folder annotations are placed in matching subfolders.";
+        ? uiT("ui.vbide.sync.layoutFlatHint")
+        : uiT("ui.vbide.sync.layoutFoldersHint");
   };
   drawLayoutHint();
 
@@ -431,8 +443,8 @@ export function openSyncDialog(
   filterInput.id = "sync-filter";
   filterInput.type = "search";
   filterInput.className = "modal-text-input";
-  filterInput.placeholder = "Filter modules...";
-  filterInput.setAttribute("aria-label", "Filter modules");
+  filterInput.placeholder = uiT("ui.vbide.explorer.filterPlaceholder");
+  filterInput.setAttribute("aria-label", uiT("ui.vbide.sync.filterAria"));
   filterInput.dataset.escapeClear = "true";
 
   const visibleItems = (): SyncItem[] => {
@@ -453,7 +465,7 @@ export function openSyncDialog(
   const selectAll = document.createElement("button");
   selectAll.type = "button";
   selectAll.className = "sync-link";
-  selectAll.textContent = "All";
+  selectAll.textContent = uiT("ui.vbide.settings.cat.all");
   selectAll.addEventListener("click", () => {
     for (const item of visibleItems()) {
       if (actionable(item)) {
@@ -467,7 +479,7 @@ export function openSyncDialog(
   const selectNone = document.createElement("button");
   selectNone.type = "button";
   selectNone.className = "sync-link";
-  selectNone.textContent = "None";
+  selectNone.textContent = uiT("ui.vbide.sync.none");
   selectNone.addEventListener("click", () => {
     for (const item of visibleItems()) {
       ticked.delete(item.id);
@@ -495,7 +507,7 @@ export function openSyncDialog(
   const list = document.createElement("div");
   list.id = "sync-list";
   list.setAttribute("role", "listbox");
-  list.setAttribute("aria-label", "Modules");
+  list.setAttribute("aria-label", uiT("ui.vbide.sync.modulesAria"));
 
   // A LISTBOX HAS TO BEHAVE LIKE ONE.
   //
@@ -589,17 +601,15 @@ export function openSyncDialog(
     drawDiff();
   });
   const headerText = document.createElement("span");
-  headerText.textContent = "Attributes";
+  headerText.textContent = uiT("ui.vbide.sync.attributes");
   headerToggle.append(headerCheck, headerText);
-  headerToggle.title =
-    "The VERSION and Attribute lines a file carries. They are what makes an exported file come back " +
-    "as the same kind of module, and they are rarely edited by hand, so they are hidden by default.";
+  headerToggle.title = uiT("ui.vbide.sync.attributesTooltip");
 
   const copyDiffBtn = document.createElement("button");
   copyDiffBtn.type = "button";
   copyDiffBtn.className = "sync-copy-diff";
-  copyDiffBtn.title = "Copy unified diff";
-  copyDiffBtn.setAttribute("aria-label", "Copy unified diff");
+  copyDiffBtn.title = uiT("ui.vbide.sync.copyUnifiedDiff");
+  copyDiffBtn.setAttribute("aria-label", uiT("ui.vbide.sync.copyUnifiedDiff"));
   copyDiffBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
   copyDiffBtn.disabled = true;
   copyDiffBtn.addEventListener("click", () => {
@@ -632,13 +642,13 @@ export function openSyncDialog(
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "sync-button";
-  cancel.textContent = "Close";
+  cancel.textContent = uiT("ui.vbide.tabs.menuClose");
   cancel.addEventListener("click", () => dismiss());
 
   const apply = document.createElement("button");
   apply.type = "button";
   apply.className = "sync-button sync-primary";
-  apply.textContent = "Apply";
+  apply.textContent = uiT("ui.vbide.sync.apply");
   apply.addEventListener("click", () => void applyPlan());
 
   foot.append(status, cancel, apply);
@@ -667,12 +677,12 @@ export function openSyncDialog(
     const choices =
       direction === "export"
         ? [
-            { value: "exportAll", label: "Keep them" },
-            { value: "trueUp", label: "Delete them" },
+            { value: "exportAll", label: uiT("ui.vbide.sync.modeKeep") },
+            { value: "trueUp", label: uiT("ui.vbide.sync.modeDelete") },
           ]
         : [
-            { value: "updateOnly", label: "Keep them" },
-            { value: "trueUpStandardClass", label: "Delete them" },
+            { value: "updateOnly", label: uiT("ui.vbide.sync.modeKeep") },
+            { value: "trueUpStandardClass", label: uiT("ui.vbide.sync.modeDelete") },
           ];
 
     for (const choice of choices) {
@@ -688,7 +698,9 @@ export function openSyncDialog(
     // PLURAL, because this is a rule about a class of things and not about one file. "A file with
     // no module" reads as though the dialog has one in mind and is asking what to do with it.
     modeLabel.textContent =
-      direction === "export" ? "Files with no module" : "Modules with no file";
+      direction === "export"
+        ? uiT("ui.vbide.sync.filesWithNoModule")
+        : uiT("ui.vbide.sync.modulesWithNoFile");
 
     drawModeHint();
   }
@@ -707,13 +719,11 @@ export function openSyncDialog(
     modeHint.textContent =
       direction === "export"
         ? deleting
-          ? "Files in the folder that no longer match a module are deleted, so the folder ends up " +
-            "matching the project exactly."
-          : "Files in the folder that no longer match a module are left where they are."
+          ? uiT("ui.vbide.sync.hintExportDelete")
+          : uiT("ui.vbide.sync.hintExportKeep")
         : deleting
-          ? "Modules with no file are removed from the project. Only standard and class modules are " +
-            "ever removed; sheets, document modules and forms are always left alone."
-          : "Modules with no file are left in the project.";
+          ? uiT("ui.vbide.sync.hintImportDelete")
+          : uiT("ui.vbide.sync.hintImportKeep");
   }
 
   function drawList(): void {
@@ -727,13 +737,13 @@ export function openSyncDialog(
       empty.className = "sync-empty";
       empty.textContent =
         direction === "export"
-          ? "This project has no modules to export."
-          : "There are no .bas or .cls files in this folder.";
+          ? uiT("ui.vbide.sync.emptyExport")
+          : uiT("ui.vbide.sync.emptyImport");
       fragment.appendChild(empty);
     } else if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "sync-empty";
-      empty.textContent = `No modules matching "${filterInput.value.trim()}".`;
+      empty.textContent = uiT("ui.vbide.explorer.noMatches", { query: filterInput.value.trim() });
       fragment.appendChild(empty);
     }
 
@@ -777,10 +787,10 @@ export function openSyncDialog(
       text.append(name, detail);
 
       const chip = document.createElement("span");
-      const tone = STATUS_TONE[item.status] ?? { label: item.status, tone: "muted" };
+      const tone = STATUS_TONE[item.status];
       chip.className = "sync-chip";
-      chip.dataset.tone = tone.tone;
-      chip.textContent = tone.label;
+      chip.dataset.tone = tone?.tone ?? "muted";
+      chip.textContent = tone ? uiT(tone.labelKey) : item.status;
 
       row.append(tick, text, chip);
 
@@ -838,8 +848,14 @@ export function openSyncDialog(
     const willAct = allItems.filter((item) => ticked.has(item.id)).length;
     counts.textContent =
       shown.length !== allItems.length
-        ? `${shown.length} of ${allItems.length} modules, ${willAct} selected`
-        : `${allItems.length} module${allItems.length === 1 ? "" : "s"}, ${willAct} selected`;
+        ? uiT("ui.vbide.sync.countsFiltered", {
+            shown: shown.length,
+            total: allItems.length,
+            selected: willAct,
+          })
+        : allItems.length === 1
+          ? uiT("ui.vbide.sync.countsOne", { selected: willAct })
+          : uiT("ui.vbide.sync.countsMany", { total: allItems.length, selected: willAct });
     apply.disabled = busy || willAct === 0;
   }
 
@@ -853,7 +869,7 @@ export function openSyncDialog(
       copyDiffBtn.disabled = true;
       const hint = document.createElement("div");
       hint.className = "sync-empty";
-      hint.textContent = "Choose a module to see what would change.";
+      hint.textContent = uiT("ui.vbide.sync.chooseModuleHint");
       diff.appendChild(hint);
       return;
     }
@@ -866,7 +882,7 @@ export function openSyncDialog(
     if (lines.length === 0) {
       const hint = document.createElement("div");
       hint.className = "sync-empty";
-      hint.textContent = "Nothing on either side.";
+      hint.textContent = uiT("ui.vbide.sync.nothingEitherSide");
       diff.appendChild(hint);
       return;
     }
@@ -915,7 +931,7 @@ export function openSyncDialog(
     busy = true;
     wanted = false;
     apply.disabled = true;
-    say("Working out what would change...");
+    say(uiT("ui.vbide.sync.planning"));
 
     let answer: Record<string, unknown>;
     try {
@@ -951,7 +967,7 @@ export function openSyncDialog(
       selectedId = null;
       // No plan, so no project's name over the empty list: the last plan's stayed in the title
       // after a change of project whose own plan failed.
-      title.textContent = "Import and export";
+      title.textContent = uiT("ui.vbide.sync.title");
       drawList();
       drawDiff();
       say(answer.error, "error");
@@ -966,7 +982,7 @@ export function openSyncDialog(
       layoutSelect.value = folderLayout;
       drawLayoutHint();
     }
-    title.textContent = `Import and export: ${plan.project}`;
+    title.textContent = uiT("ui.vbide.sync.titleProject", { project: plan.project });
 
     // The plan's own ticks are the starting point, and they are re-read on every refresh: a row
     // that has become "unchanged" since the last look should not stay ticked from before.
@@ -987,8 +1003,8 @@ export function openSyncDialog(
     const willAct = plan.items.filter((item) => ticked.has(item.id)).length;
     say(
       willAct === 0
-        ? "Everything already matches."
-        : `${willAct} of ${plan.items.length} would change.`,
+        ? uiT("ui.vbide.sync.everythingMatches")
+        : uiT("ui.vbide.sync.wouldChange", { count: willAct, total: plan.items.length }),
     );
     drawWarnings();
 
@@ -1006,10 +1022,11 @@ export function openSyncDialog(
     const askedProject = project;
     const previousStatus = status.textContent ?? "";
     const previousTone = (status.dataset.tone as "" | "error" | "good" | undefined) ?? "";
+    const waitingMsg = uiT("ui.vbide.sync.waitingFolder");
     busy = true;
     apply.disabled = true;
     setApplyingControls(true);
-    say("Waiting for a folder...");
+    say(waitingMsg);
     let answer: Record<string, unknown>;
     try {
       answer = await request({ action: "browse", direction, ...(folder ? { folder } : {}) });
@@ -1050,7 +1067,7 @@ export function openSyncDialog(
       await refresh();
     } else {
       apply.disabled = !plan || ticked.size === 0;
-      if (status.textContent === "Waiting for a folder...") {
+      if (status.textContent === waitingMsg) {
         say(previousStatus, previousTone);
       }
     }
@@ -1072,7 +1089,7 @@ export function openSyncDialog(
         backdropId: "sync-folder-mismatch-backdrop",
         cardId: "sync-folder-mismatch-card",
         role: "alertdialog",
-        label: "Adjust @Folder annotations on import",
+        label: uiT("ui.vbide.sync.mismatchDialogLabel"),
         closed: () => {
           if (!settled) {
             settled = true;
@@ -1083,27 +1100,31 @@ export function openSyncDialog(
 
       const heading = document.createElement("div");
       heading.className = "sync-mismatch-title";
-      heading.textContent = "Update '@Folder annotations to match disk folders?";
+      heading.textContent = uiT("ui.vbide.sync.mismatchTitle");
 
       const summary = document.createElement("div");
       summary.className = "sync-mismatch-body";
       summary.textContent =
         mismatched.length === 1
-          ? "1 selected module sits in a different subfolder on disk than its '@Folder annotation declares."
-          : `${mismatched.length} selected modules sit in different subfolders on disk than their '@Folder annotations declare.`;
+          ? uiT("ui.vbide.sync.mismatchSummaryOne")
+          : uiT("ui.vbide.sync.mismatchSummaryMany", { count: mismatched.length });
 
       const examples = document.createElement("ul");
       examples.className = "sync-mismatch-list";
       for (const item of mismatched.slice(0, 5)) {
         const li = document.createElement("li");
-        const disk = item.diskFolder ?? "(root)";
-        const ann = item.annotatedFolder ?? "(none)";
-        li.textContent = `${item.module}: disk ${disk} vs annotation ${ann}`;
+        const disk = item.diskFolder ?? uiT("ui.vbide.sync.mismatchRoot");
+        const ann = item.annotatedFolder ?? uiT("ui.vbide.sync.mismatchNone");
+        li.textContent = uiT("ui.vbide.sync.mismatchItem", {
+          module: item.module,
+          disk,
+          annotation: ann,
+        });
         examples.appendChild(li);
       }
       if (mismatched.length > 5) {
         const more = document.createElement("li");
-        more.textContent = `...and ${mismatched.length - 5} more`;
+        more.textContent = uiT("ui.vbide.sync.mismatchMore", { count: mismatched.length - 5 });
         examples.appendChild(more);
       }
 
@@ -1113,19 +1134,19 @@ export function openSyncDialog(
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
       cancelBtn.className = "sync-button";
-      cancelBtn.textContent = "Cancel";
+      cancelBtn.textContent = uiT("ui.vbide.common.cancel");
       cancelBtn.addEventListener("click", () => finish("cancel"));
 
       const keepBtn = document.createElement("button");
       keepBtn.type = "button";
       keepBtn.className = "sync-button";
-      keepBtn.textContent = "Keep As-Is";
+      keepBtn.textContent = uiT("ui.vbide.sync.mismatchKeep");
       keepBtn.addEventListener("click", () => finish("keep"));
 
       const adjustBtn = document.createElement("button");
       adjustBtn.type = "button";
       adjustBtn.className = "sync-button sync-primary";
-      adjustBtn.textContent = "Adjust @Folder";
+      adjustBtn.textContent = uiT("ui.vbide.sync.mismatchAdjust");
       adjustBtn.addEventListener("click", () => finish("adjust"));
 
       actions.append(cancelBtn, keepBtn, adjustBtn);
@@ -1164,7 +1185,11 @@ export function openSyncDialog(
     busy = true;
     apply.disabled = true;
     setApplyingControls(true);
-    say(direction === "export" ? "Writing the folder..." : "Writing the project...");
+    say(
+      direction === "export"
+        ? uiT("ui.vbide.sync.writingFolder")
+        : uiT("ui.vbide.sync.writingProject"),
+    );
 
     let answer: Record<string, unknown>;
     try {

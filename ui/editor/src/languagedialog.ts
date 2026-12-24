@@ -14,8 +14,10 @@ import {
   normalizeXlideLanguage,
   resolveInitialPopupLanguage,
   textDirectionForLanguage,
+  uiT,
   type XlideLanguage,
 } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 import { currentSettings } from "./settings.js";
 
@@ -207,7 +209,7 @@ export function openLanguageDialog(
     card.dir = dir;
     card.setAttribute("aria-label", copy.title);
     title.textContent = copy.title;
-    closeX.title = `${copy.closeButton} (Esc)`;
+    closeX.title = uiT("ui.vbide.lang.closeEsc", { close: copy.closeButton });
     closeX.setAttribute("aria-label", copy.closeButton);
     bannerBefore.textContent = copy.bannerBefore;
     bannerLink.textContent = copy.bannerLinkText;

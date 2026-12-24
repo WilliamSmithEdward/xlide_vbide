@@ -98,7 +98,9 @@ export function installTreeDragHandlers(deps: {
         resumedProjectMapGhost = document.createElement("div");
         resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
         resumedProjectMapGhost.dataset.sf = "xl-drag-ghost";
-        resumedProjectMapGhost.textContent = `${payload.project ?? ""} (Reference map)`;
+        resumedProjectMapGhost.textContent = uiT("ui.vbide.shell.referenceMapDragGhost", {
+          project: payload.project ?? "",
+        });
         resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
         document.body.appendChild(resumedProjectMapGhost);
       } else if (payload.phase === "move") {
@@ -193,7 +195,7 @@ export function installTreeDragHandlers(deps: {
           ghost = document.createElement("div");
           ghost.className = "drag-ghost drag-ghost-copy";
           ghost.dataset.sf = "xl-drag-ghost";
-          ghost.textContent = `${project} (Reference map)`;
+          ghost.textContent = uiT("ui.vbide.shell.referenceMapDragGhost", { project });
           document.body.appendChild(ghost);
         }
         if (ghost) {

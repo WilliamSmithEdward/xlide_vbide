@@ -499,11 +499,23 @@ export class ExplorerPowerQuerySection {
       badge.className = "tree-badge";
       badge.textContent = String(issueCount);
       const parts: string[] = [];
-      if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
-      if (warnCount > 0) parts.push(`${warnCount} warning${warnCount === 1 ? "" : "s"}`);
+      if (errCount > 0) {
+        parts.push(
+          errCount === 1
+            ? uiT("ui.vbide.explorer.pqDiagErrorOne")
+            : uiT("ui.vbide.explorer.pqDiagErrorMany", { count: errCount }),
+        );
+      }
+      if (warnCount > 0) {
+        parts.push(
+          warnCount === 1
+            ? uiT("ui.vbide.explorer.pqDiagWarningOne")
+            : uiT("ui.vbide.explorer.pqDiagWarningMany", { count: warnCount }),
+        );
+      }
       const infoCount = issueCount - errCount - warnCount;
-      if (infoCount > 0) parts.push(`${infoCount} info`);
-      badge.title = `Power Query: ${parts.join(", ")}`;
+      if (infoCount > 0) parts.push(uiT("ui.vbide.explorer.pqDiagInfo", { count: infoCount }));
+      badge.title = uiT("ui.vbide.explorer.pqDiagTitle", { summary: parts.join(", ") });
       row.appendChild(badge);
     }
     row.appendChild(loadEl);

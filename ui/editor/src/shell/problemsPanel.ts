@@ -727,9 +727,10 @@ export class ProblemsPanel {
       const more = document.createElement("div");
       more.className = "panel-more";
       more.dataset.sf = "xl-panel-more";
-      more.textContent =
-        `${sorted.length.toLocaleString()} problems here. ` +
-        `Showing the first ${drawn.length.toLocaleString()} - narrow by file or module to see the rest.`;
+      more.textContent = uiT("ui.vbide.shell.problemsOverflow", {
+        total: sorted.length.toLocaleString(),
+        shown: drawn.length.toLocaleString(),
+      });
       fragment.appendChild(more);
     }
 
