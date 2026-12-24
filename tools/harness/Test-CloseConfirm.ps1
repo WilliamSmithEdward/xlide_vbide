@@ -48,7 +48,7 @@ function Test-Seam {
     Write-Output "seam: ok - $Label"
 }
 
-Test-Seam 'page shell asks and dedupes' (Join-Path $repo 'ui\editor\src\shell.ts') @(
+Test-Seam 'page shell asks and dedupes' (Join-Path $repo 'ui\editor\src\shell\modalsAndMenus.ts') @(
     'confirmClose\(', 'askedCloseConfirm', 'close-confirm-backdrop')
 Test-Seam 'bridge carries the question and the answer' (Join-Path $repo 'ui\editor\src\bridge*.ts') @(
     'type: "confirmClose"', 'action\?: string')
