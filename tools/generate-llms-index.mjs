@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const checkOnly = process.argv.includes("--check");
+const ifChanged = process.argv.includes("--if-changed");
 
 function readUtf8(relPath) {
   return fs.readFileSync(path.join(root, relPath), "utf8");
@@ -252,6 +253,13 @@ if (checkOnly) {
   }
   console.log("ok   llms.txt is up to date with source of truth");
   process.exit(0);
+}
+
+if (ifChanged && fs.existsSync(targetPath)) {
+  const existing = fs.readFileSync(targetPath, "utf8").replace(/\r\n/g, "\n");
+  if (existing === generated) {
+    process.exit(0);
+  }
 }
 
 fs.writeFileSync(targetPath, generated, "utf8");

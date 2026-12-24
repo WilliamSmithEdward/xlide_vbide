@@ -6,7 +6,7 @@ import { build } from "esbuild";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { access, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { compileStarfall } from "starfallcss";
 
@@ -373,6 +373,15 @@ async function main() {
 
   const warnings = results.flatMap((result) => result.warnings);
   console.log(`warnings: ${warnings.length}`);
+
+  // Keep repo-root llms.txt automatically refreshed on local builds without touching CI checks.
+  if (!process.env.CI) {
+    const { execFileSync } = await import("node:child_process");
+    const generator = path.resolve(root, "../../tools/generate-llms-index.mjs");
+    if (existsSync(generator)) {
+      execFileSync(process.execPath, [generator, "--if-changed"], { stdio: "inherit" });
+    }
+  }
 }
 
 main().catch((error) => {
