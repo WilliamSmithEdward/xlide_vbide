@@ -926,12 +926,12 @@ function boot(): void {
     // when the host's echo lands, and the settings file keeps it for the next session.
     const minimapAction = editor.addAction({
       id: "xlide.toggleMinimap",
-      label: "Toggle Minimap",
+      label: uiT("ui.vbide.action.toggleMinimap"),
       run: () => bridge.changeSetting("minimap", !currentSettings().minimap),
     });
     const wordWrapAction = editor.addAction({
       id: "xlide.toggleWordWrap",
-      label: "Toggle Word Wrap",
+      label: uiT("ui.vbide.hotkeys.cmd.toggleWordWrap"),
       keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
       run: () => {
         const next = editorOptions.wordWrap === "on" ? "off" : "on";
@@ -946,12 +946,12 @@ function boot(): void {
     });
     const quickOpenAction = editor.addAction({
       id: "xlide.quickOpen",
-      label: "Go to Module or Power Query...",
+      label: uiT("ui.vbide.action.goToModuleOrPq"),
       run: () => openQuickOpen(),
     });
     const copyLineRefAction = editor.addAction({
       id: "xlide.copyLineReference",
-      label: "Copy Line Reference",
+      label: uiT("ui.vbide.margin.copyLineReference"),
       run: (ed) => {
         const model = ed.getModel();
         const pos = ed.getPosition();
@@ -3460,10 +3460,13 @@ function boot(): void {
     newQuery: (project) => promptNewPowerQuery(project),
     sectionContext: (project, x, y) => {
       showContextMenu(x, y, [
-        { label: "Open Power Query Explorer & Editor...", run: () => pqModal.open({ project }) },
+        {
+          label: uiT("ui.vbide.pq.menu.openWorkbench"),
+          run: () => pqModal.open({ project }),
+        },
         {},
         {
-          label: "New Blank Query...",
+          label: uiT("ui.vbide.pq.menu.newBlankQuery"),
           run: () => {
             const defName = uniquePqName(project, "Query1");
             openQuickPqPrompt("New Power Query", "Query name", defName, "Create", async (raw) => {
@@ -3485,7 +3488,7 @@ function boot(): void {
           },
         },
         {
-          label: "New Parameter...",
+          label: uiT("ui.vbide.pq.menu.newParameter"),
           run: () => {
             const defName = uniquePqName(project, "Param1");
             openQuickPqPrompt(
@@ -3510,7 +3513,7 @@ function boot(): void {
           },
         },
         {
-          label: "New Function...",
+          label: uiT("ui.vbide.pq.menu.newFunction"),
           run: () => {
             const defName = uniquePqName(project, "fnCustom1");
             openQuickPqPrompt(
@@ -3541,13 +3544,13 @@ function boot(): void {
         },
         {},
         {
-          label: "Refresh All Queries",
+          label: uiT("ui.vbide.pq.menu.refreshAll"),
           run: () => {
             void refreshPowerQueryWithNotice(project);
           },
         },
         {
-          label: "Reload from Excel",
+          label: uiT("ui.vbide.pq.menu.reloadFromExcel"),
           run: () => {
             void refreshPowerQueryList();
           },
@@ -3557,20 +3560,23 @@ function boot(): void {
     queryContext: (project, queryName, x, y) => {
       const found = pqStore.findQuery(project, queryName);
       showContextMenu(x, y, [
-        { label: "Open in Code View", run: () => openPowerQueryCodeTab(project, queryName) },
         {
-          label: "Open in Power Query Workbench...",
+          label: uiT("ui.vbide.pq.menu.openInCodeView"),
+          run: () => openPowerQueryCodeTab(project, queryName),
+        },
+        {
+          label: uiT("ui.vbide.pq.menu.openInWorkbench"),
           run: () => pqModal.open({ project, queryName }),
         },
         {},
         {
-          label: "Refresh Query",
+          label: uiT("ui.vbide.pq.menu.refreshQuery"),
           run: () => {
             void refreshPowerQueryWithNotice(project, queryName);
           },
         },
         {
-          label: "Rename Query...",
+          label: uiT("ui.vbide.pq.menu.renameQuery"),
           run: () => {
             openQuickPqPrompt(
               "Rename Power Query",
@@ -3626,7 +3632,7 @@ function boot(): void {
           },
         },
         {
-          label: "Edit Description...",
+          label: uiT("ui.vbide.pq.menu.editDescription"),
           run: () => {
             openQuickPqPrompt(
               "Query Description",
@@ -3645,7 +3651,7 @@ function boot(): void {
           },
         },
         {
-          label: "Duplicate Query",
+          label: uiT("ui.vbide.pq.menu.duplicateQuery"),
           run: () => {
             const copyName = uniquePqName(project, `${queryName}_Copy`);
             const formula = pqStore.getEffectiveFormula(project, queryName);
@@ -3662,7 +3668,7 @@ function boot(): void {
           },
         },
         {
-          label: "Copy M Formula",
+          label: uiT("ui.vbide.pq.menu.copyMFormula"),
           run: () => {
             void navigator.clipboard
               ?.writeText(pqStore.getEffectiveFormula(project, queryName))
@@ -3671,7 +3677,7 @@ function boot(): void {
           },
         },
         {
-          label: "Find All References",
+          label: uiT("ui.vbide.hotkeys.cmd.findAllReferences"),
           run: () => {
             const wb = pqStore.findWorkbook(project);
             if (!wb) return;
@@ -3698,7 +3704,7 @@ function boot(): void {
         },
         {},
         {
-          label: "Delete Query...",
+          label: uiT("ui.vbide.pq.menu.deleteQuery"),
           run: () => {
             void confirmDeletePowerQuery(pqStore, project, queryName).then((choice) => {
               if (!choice.confirmed) return;

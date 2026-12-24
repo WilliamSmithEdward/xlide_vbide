@@ -3397,12 +3397,21 @@ export class Shell {
   private projectMenu(project: string, x: number, y: number): void {
     const ignored = this.explorer.isProjectIgnored(project);
     const ignoreItem: ContextMenuItem = ignored
-      ? { label: "Stop Ignoring Project", run: () => this.hostCommand("unignoreProject", project) }
-      : { label: "Ignore Project", run: () => this.hostCommand("ignoreProject", project) };
+      ? {
+          label: uiT("ui.vbide.explorer.stopIgnoringProject"),
+          run: () => this.hostCommand("unignoreProject", project),
+        }
+      : {
+          label: uiT("ui.vbide.explorer.ignoreProject"),
+          run: () => this.hostCommand("ignoreProject", project),
+        };
 
     if (this.explorer.isProjectLocked(project)) {
       showContextMenu(x, y, [
-        { label: "Unlock project...", run: () => this.hostCommand("unlockProject", project) },
+        {
+          label: uiT("ui.vbide.explorer.unlockProject"),
+          run: () => this.hostCommand("unlockProject", project),
+        },
         {},
         ignoreItem,
       ]);
@@ -3411,8 +3420,14 @@ export class Shell {
     showContextMenu(x, y, [
       ...this.newComponentItems(project),
       {},
-      { label: "References...", run: () => this.hostCommand("references", project) },
-      { label: "Project Properties...", run: () => this.hostCommand("projectProperties", project) },
+      {
+        label: uiT("ui.vbide.explorer.references"),
+        run: () => this.hostCommand("references", project),
+      },
+      {
+        label: uiT("ui.vbide.explorer.projectProperties"),
+        run: () => this.hostCommand("projectProperties", project),
+      },
       {
         label: uiT("ui.vbide.toolbar.cmd.openReferenceMap"),
         run: () => this.handlers.openReferenceMap?.(project),
@@ -3429,15 +3444,24 @@ export class Shell {
    */
   private newComponentItems(project?: string): ContextMenuItem[] {
     const items: ContextMenuItem[] = [
-      { label: "New Module", run: () => this.handlers.insertComponent(1, project) },
-      { label: "New Class Module", run: () => this.handlers.insertComponent(2, project) },
+      {
+        label: uiT("ui.vbide.explorer.newModule"),
+        run: () => this.handlers.insertComponent(1, project),
+      },
+      {
+        label: uiT("ui.vbide.explorer.newClassModule"),
+        run: () => this.handlers.insertComponent(2, project),
+      },
     ];
 
     // Access VBA has no UserForms - its own VBE offers no Insert > UserForm - so the item
     // only exists where MSForms does. The host rides setProjects; the shim refuses kind 3
     // there as well, so hiding this is courtesy, not the guard.
     if (this.hostApp !== "access") {
-      items.push({ label: "New UserForm", run: () => this.handlers.insertComponent(3, project) });
+      items.push({
+        label: uiT("ui.vbide.explorer.newUserForm"),
+        run: () => this.handlers.insertComponent(3, project),
+      });
     }
 
     return items;
