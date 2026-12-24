@@ -457,6 +457,10 @@
     overflow: hidden;
   }
 
+  #hotkeys-card.is-quickref {
+    width: min(860px, 94vw);
+  }
+
   #hotkeys-head {
     display: flex;
     align-items: center;
