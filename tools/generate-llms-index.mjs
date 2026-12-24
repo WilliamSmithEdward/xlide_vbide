@@ -152,6 +152,10 @@ function extractLocalePacks() {
   return files.map((f) => f.replace(/^ui\./, "").replace(/\.json$/, ""));
 }
 
+function escapeMdCell(text) {
+  return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
+}
+
 function generate() {
   const version = extractVersion();
   const canonical = extractCanonicalMessages();
@@ -208,8 +212,7 @@ function generate() {
     `| Key | Type | Default | Description |`,
     `| --- | --- | --- | --- |`,
     ...settings.map(
-      (s) =>
-        `| \`${s.key}\` | \`${s.type}\` | \`${s.defVal}\` | ${s.summary.replace(/\|/g, "\\|")} |`,
+      (s) => `| \`${s.key}\` | \`${s.type}\` | \`${s.defVal}\` | ${escapeMdCell(s.summary)} |`,
     ),
     ``,
     `## Commands, Default Shortcuts & Locale Keys`,
@@ -220,7 +223,7 @@ function generate() {
     `| --- | --- | --- | --- | --- |`,
     ...hotkeys.map(
       (h) =>
-        `| \`${h.id}\` | ${h.category} | \`${h.defaultKey}\` | ${h.label.replace(/\|/g, "\\|")} | \`${h.labelKey}\` |`,
+        `| \`${h.id}\` | ${h.category} | \`${h.defaultKey}\` | ${escapeMdCell(h.label)} | \`${h.labelKey}\` |`,
     ),
     ``,
     `## Known Intentional Differences & Limitations`,
