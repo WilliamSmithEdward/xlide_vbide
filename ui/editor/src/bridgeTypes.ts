@@ -722,6 +722,8 @@ export interface HostHoverPayload {
   documentation?: string | null;
   start: number;
   end: number;
+  liveExpression?: string | null;
+  liveValue?: string | null;
 }
 
 /** One completion from the host's engine. The kind is the analyzer's own vocabulary. */

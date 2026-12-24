@@ -278,6 +278,7 @@ internal sealed partial class AddInSession
                     // stale enough to mislead.
                     _ghostReaders?.ClearReadings();
                     ClearClassLocalExpansions();
+                    ClearBreakHoverCache();
 
                     // Reset ended the stopped run. A refused edit kept its only copy in the
                     // surface, so write it now that VBA accepts it again.
@@ -447,6 +448,7 @@ internal sealed partial class AddInSession
                 if (!SameStop(stopKey, _lastStopFollowed))
                 {
                     _lastStopFollowed = stopKey;
+                    ClearBreakHoverCache();
                     var column = Math.Max(1, selection[1]);
                     _editorSurface?.Select(name!, DisplayFromProjectId(stoppedIn), line, column, line, column);
                 }

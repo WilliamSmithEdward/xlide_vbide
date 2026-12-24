@@ -1900,6 +1900,12 @@ export class EditorBridge {
    * looks current and is not.
    */
   private stoppedLocals: { expression: string; value: string; kind: string; depth?: number }[] = [];
+  private debugMode = "design";
+
+  /** Whether the host debugger is currently paused in Break Mode. */
+  isInBreakMode(): boolean {
+    return this.debugMode === "break";
+  }
 
   /**
    * What the debugger says this name is worth right now, or null when nothing is stopped, the
@@ -2613,6 +2619,7 @@ export class EditorBridge {
         this.shell?.setWatches(message.stopped, message.rows ?? []);
         return;
       case "setDebugState":
+        this.debugMode = message.mode;
         // Leaving break mode drops the values immediately, without waiting for a locals push to
         // say so. Reset produced no such push, so a hover went on reporting `label = "twin"`
         // from a frame that no longer existed: a reading that looks current and is not is worse

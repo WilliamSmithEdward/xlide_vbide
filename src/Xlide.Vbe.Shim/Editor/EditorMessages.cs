@@ -872,7 +872,9 @@ public sealed record SurfaceHoverPayload(
     [property: JsonPropertyName("details")] string[] Details,
     [property: JsonPropertyName("documentation")] string? Documentation,
     [property: JsonPropertyName("start")] int Start,
-    [property: JsonPropertyName("end")] int End
+    [property: JsonPropertyName("end")] int End,
+    [property: JsonPropertyName("liveExpression")] string? LiveExpression = null,
+    [property: JsonPropertyName("liveValue")] string? LiveValue = null
 );
 
 /// <summary>The answer to one hover request; a null hover means nothing under the cursor.</summary>

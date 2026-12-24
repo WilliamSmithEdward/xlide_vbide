@@ -4358,8 +4358,11 @@ function boot(): void {
 
       const offset = model.getOffsetAt(position);
       const version = model.getVersionId();
+      const inBreak = bridge.isInBreakMode();
       const cacheKey = `${model.uri.toString()}@${version}#${hoverAnalysisEpoch}`;
-      const cached = lookupHoverCache(cacheKey, offset);
+      // Skip the static hover cache during Break Mode so stepping (F8) always queries fresh
+      // runtime values from the host (which caches per-step internally).
+      const cached = inBreak ? undefined : lookupHoverCache(cacheKey, offset);
       let hover: HostHoverPayload | null;
       if (cached !== undefined) {
         hover = cached;
@@ -4373,10 +4376,10 @@ function boot(): void {
         ) {
           return null;
         }
-        // Only cache non-null answers that match the current model version and analysis epoch
-        // (never poison the cache with null from a timeout or superseded hover).
+        // Only cache non-null static answers outside Break Mode that match the current model
+        // version and analysis epoch (never poison the cache with null or step-specific values).
         const nowKey = `${model.uri.toString()}@${model.getVersionId()}#${hoverAnalysisEpoch}`;
-        if (hover && nowKey === cacheKey) {
+        if (!inBreak && hover && !hover.liveValue && nowKey === cacheKey) {
           storeHoverCache(cacheKey, hover);
         }
       }
@@ -4399,11 +4402,17 @@ function boot(): void {
       const end = model.getPositionAt(hover.end);
       const contents: monaco.IMarkdownString[] = [];
 
-      if (live && word) {
-        contents.push({ value: "```vba\n" + word.word + " = " + live.value + "\n```" });
+      const liveExpr = hover.liveValue
+        ? (hover.liveExpression ?? word?.word ?? "")
+        : (word?.word ?? "");
+      const liveVal = hover.liveValue ?? live?.value ?? null;
+      if (liveVal !== null && liveExpr.length > 0) {
+        contents.push({ value: "```vba\n" + liveExpr + " = " + liveVal + "\n```" });
       }
 
-      contents.push({ value: "```vba\n" + hover.signature + "\n```" });
+      if (hover.signature.length > 0) {
+        contents.push({ value: "```vba\n" + hover.signature + "\n```" });
+      }
 
       if (hover.details.length > 0) {
         contents.push({ value: hover.details.join("  \n") });
@@ -4411,6 +4420,10 @@ function boot(): void {
 
       if (hover.documentation) {
         contents.push({ value: hover.documentation });
+      }
+
+      if (contents.length === 0) {
+        return null;
       }
 
       return {
