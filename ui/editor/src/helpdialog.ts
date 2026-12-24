@@ -6,9 +6,11 @@
  * asking go and read a registry key.
  */
 
-import { uiT } from "./i18n.js";
+import { buildAiHelpContext } from "./aihelp.js";
+import { getActiveUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
+import { currentSettings } from "./settings.js";
 import { describeUpdateState, openUpdateDialog } from "./updatedialog.js";
 
 declare const __XLIDE_BUILD__: string;
@@ -182,6 +184,34 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
     keysDetail.appendChild(openKeysBtn);
     facts.append(keysTerm, keysDetail);
   }
+
+  const aiTerm = document.createElement("dt");
+  aiTerm.textContent = uiT("ui.vbide.help.aiHelpTitle");
+  const aiDetail = document.createElement("dd");
+  const copyAiBtn = document.createElement("button");
+  copyAiBtn.type = "button";
+  copyAiBtn.id = "help-copy-ai-context";
+  copyAiBtn.className = "help-copy";
+  copyAiBtn.textContent = uiT("ui.vbide.help.copyAiContext");
+  copyAiBtn.addEventListener("click", () => {
+    const prompt = buildAiHelpContext({
+      version: __XLIDE_VERSION__,
+      buildNumber: __XLIDE_BUILD_NUMBER__,
+      uiLanguage: getActiveUiLanguage(),
+      settings: currentSettings(),
+    });
+    void navigator.clipboard?.writeText(prompt).then(
+      () => {
+        copyAiBtn.textContent = uiT("ui.vbide.sponsor.copied");
+        window.setTimeout(() => (copyAiBtn.textContent = uiT("ui.vbide.help.copyAiContext")), 1200);
+      },
+      () => {
+        copyAiBtn.textContent = "Press Ctrl+C";
+      },
+    );
+  });
+  aiDetail.appendChild(copyAiBtn);
+  facts.append(aiTerm, aiDetail);
 
   const foot = document.createElement("div");
   foot.id = "help-foot";

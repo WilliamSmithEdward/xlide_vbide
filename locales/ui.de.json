@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Erstellt",
   "ui.vbide.help.checkUpdates": "Nach Updates suchen",
   "ui.vbide.help.copyDiagnostics": "Diagnosedaten kopieren",
+  "ui.vbide.help.aiHelpTitle": "KI-Hilfe",
+  "ui.vbide.help.copyAiContext": "Kontext für KI-Hilfe kopieren",
   "ui.vbide.help.devBuild": "Entwicklungsbuild",
   "ui.vbide.help.filterShortcuts": "Tastenkombinationen filtern...",
   "ui.vbide.help.keysTitle": "Wichtige Tastenkombinationen",

@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Compilé le",
   "ui.vbide.help.checkUpdates": "Rechercher des mises à jour",
   "ui.vbide.help.copyDiagnostics": "Copier les diagnostics",
+  "ui.vbide.help.aiHelpTitle": "Aide IA",
+  "ui.vbide.help.copyAiContext": "Copier le contexte pour l'aide IA",
   "ui.vbide.help.devBuild": "version de développement",
   "ui.vbide.help.filterShortcuts": "Filtrer les raccourcis...",
   "ui.vbide.help.keysTitle": "Raccourcis utiles",

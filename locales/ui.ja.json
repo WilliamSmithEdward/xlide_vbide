@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "ビルド日時",
   "ui.vbide.help.checkUpdates": "更新プログラムを確認",
   "ui.vbide.help.copyDiagnostics": "診断情報をコピー",
+  "ui.vbide.help.aiHelpTitle": "AI ヘルプ",
+  "ui.vbide.help.copyAiContext": "AI 質問用コンテキストをコピー",
   "ui.vbide.help.devBuild": "開発ビルド",
   "ui.vbide.help.filterShortcuts": "ショートカットをフィルター...",
   "ui.vbide.help.keysTitle": "覚えておくと便利なショートカット",

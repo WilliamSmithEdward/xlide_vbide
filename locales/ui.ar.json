@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "تاريخ البناء",
   "ui.vbide.help.checkUpdates": "التحقق من وجود تحديثات",
   "ui.vbide.help.copyDiagnostics": "نسخ بيانات التشخيص",
+  "ui.vbide.help.aiHelpTitle": "مساعدة الذكاء الاصطناعي",
+  "ui.vbide.help.copyAiContext": "نسخ السياق لمساعدة الذكاء الاصطناعي",
   "ui.vbide.help.devBuild": "بناء تطويري",
   "ui.vbide.help.filterShortcuts": "تصفية الاختصارات...",
   "ui.vbide.help.keysTitle": "اختصارات جديرة بالمعرفة",

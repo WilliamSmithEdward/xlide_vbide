@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Dibuat",
   "ui.vbide.help.checkUpdates": "Periksa pembaruan",
   "ui.vbide.help.copyDiagnostics": "Salin diagnostik",
+  "ui.vbide.help.aiHelpTitle": "Bantuan AI",
+  "ui.vbide.help.copyAiContext": "Salin konteks untuk bantuan AI",
   "ui.vbide.help.devBuild": "build pengembangan",
   "ui.vbide.help.filterShortcuts": "Filter pintasan...",
   "ui.vbide.help.keysTitle": "Pintasan penting untuk diketahui",

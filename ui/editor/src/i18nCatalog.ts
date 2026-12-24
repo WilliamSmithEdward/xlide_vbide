@@ -650,6 +650,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.help.keysTitle": "Keys worth knowing",
   "ui.vbide.help.filterShortcuts": "Filter shortcuts...",
   "ui.vbide.help.copyDiagnostics": "Copy diagnostics",
+  "ui.vbide.help.aiHelpTitle": "AI help",
+  "ui.vbide.help.copyAiContext": "Copy context for AI help",
   "ui.vbide.sponsor.blurb":
     "VBA has always treated me well. It is how I first grew professional as a programmer, and xlide is what I wish it had come with. If it has been useful, here is where to say so.",
   "ui.vbide.sponsor.copy": "Copy",

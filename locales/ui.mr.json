@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "तयार केले",
   "ui.vbide.help.checkUpdates": "अपडेट्स तपासा",
   "ui.vbide.help.copyDiagnostics": "डायग्नोस्टिक्स कॉपी करा",
+  "ui.vbide.help.aiHelpTitle": "AI मदत",
+  "ui.vbide.help.copyAiContext": "AI मदतीसाठी संदर्भ कॉपी करा",
   "ui.vbide.help.devBuild": "डेव्हलपमेंट बिल्ड",
   "ui.vbide.help.filterShortcuts": "शॉर्टकट्स फिल्टर करा...",
   "ui.vbide.help.keysTitle": "माहित असाव्यात अशा कीज",

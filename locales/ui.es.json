@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Compilado",
   "ui.vbide.help.checkUpdates": "Buscar actualizaciones",
   "ui.vbide.help.copyDiagnostics": "Copiar diagnóstico",
+  "ui.vbide.help.aiHelpTitle": "Ayuda con IA",
+  "ui.vbide.help.copyAiContext": "Copiar contexto para ayuda con IA",
   "ui.vbide.help.devBuild": "compilación de desarrollo",
   "ui.vbide.help.filterShortcuts": "Filtrar atajos...",
   "ui.vbide.help.keysTitle": "Atajos recomendados",

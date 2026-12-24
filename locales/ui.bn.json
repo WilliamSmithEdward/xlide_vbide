@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "নির্মিত",
   "ui.vbide.help.checkUpdates": "আপডেট পরীক্ষা করুন",
   "ui.vbide.help.copyDiagnostics": "ডায়াগনস্টিকস কপি করুন",
+  "ui.vbide.help.aiHelpTitle": "AI সহায়তা",
+  "ui.vbide.help.copyAiContext": "AI সহায়তার জন্য প্রসঙ্গ কপি করুন",
   "ui.vbide.help.devBuild": "ডেভেলপমেন্ট বিল্ড",
   "ui.vbide.help.filterShortcuts": "শর্টকাট ফিল্টার করুন...",
   "ui.vbide.help.keysTitle": "জেনে রাখার মতো কীসমূহ",

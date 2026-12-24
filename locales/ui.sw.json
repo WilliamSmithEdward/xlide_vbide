@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Iliundwa",
   "ui.vbide.help.checkUpdates": "Angalia masasisho",
   "ui.vbide.help.copyDiagnostics": "Nakili uchunguzi",
+  "ui.vbide.help.aiHelpTitle": "Msaada wa AI",
+  "ui.vbide.help.copyAiContext": "Nakili muktadha kwa msaada wa AI",
   "ui.vbide.help.devBuild": "toleo la utengenezaji",
   "ui.vbide.help.filterShortcuts": "Chuja mikato...",
   "ui.vbide.help.keysTitle": "Vitufe muhimu kujua",

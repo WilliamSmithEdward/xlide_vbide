@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Ngày dựng",
   "ui.vbide.help.checkUpdates": "Kiểm tra cập nhật",
   "ui.vbide.help.copyDiagnostics": "Sao chép chẩn đoán",
+  "ui.vbide.help.aiHelpTitle": "Trợ giúp AI",
+  "ui.vbide.help.copyAiContext": "Sao chép ngữ cảnh cho trợ giúp AI",
   "ui.vbide.help.devBuild": "bản dựng phát triển",
   "ui.vbide.help.filterShortcuts": "Lọc phím tắt...",
   "ui.vbide.help.keysTitle": "Phím tắt hữu ích",

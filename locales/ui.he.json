@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "נבנה",
   "ui.vbide.help.checkUpdates": "בדיקת עדכונים",
   "ui.vbide.help.copyDiagnostics": "העתק נתוני אבחון",
+  "ui.vbide.help.aiHelpTitle": "עזרת בינה מלאכותית",
+  "ui.vbide.help.copyAiContext": "העתק הקשר לעזרת בינה מלאכותית",
   "ui.vbide.help.devBuild": "גרסת פיתוח",
   "ui.vbide.help.filterShortcuts": "סינון קיצורים...",
   "ui.vbide.help.keysTitle": "קיצורים שכדאי להכיר",

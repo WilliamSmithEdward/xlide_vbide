@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "When e build",
   "ui.vbide.help.checkUpdates": "Check weda new update dey",
   "ui.vbide.help.copyDiagnostics": "Copy diagnostics",
+  "ui.vbide.help.aiHelpTitle": "AI help",
+  "ui.vbide.help.copyAiContext": "Copy context for AI help",
   "ui.vbide.help.devBuild": "development build",
   "ui.vbide.help.filterShortcuts": "Filter shortcuts...",
   "ui.vbide.help.keysTitle": "Shortcut keys wey good to sabi",

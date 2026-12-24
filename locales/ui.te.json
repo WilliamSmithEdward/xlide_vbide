@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "నిర్మించబడింది",
   "ui.vbide.help.checkUpdates": "అప్ డేట్ల కోసం తనిఖీ చేయి",
   "ui.vbide.help.copyDiagnostics": "డయాగ్నస్టిక్స్ కాపీ చేయి",
+  "ui.vbide.help.aiHelpTitle": "AI సహాయం",
+  "ui.vbide.help.copyAiContext": "AI సహాయం కోసం సందర్భాన్ని కాపీ చేయండి",
   "ui.vbide.help.devBuild": "డెవలప్ మెంట్ బిల్డ్",
   "ui.vbide.help.filterShortcuts": "షార్ట్ కట్లను ఫిల్టర్ చేయి...",
   "ui.vbide.help.keysTitle": "తెలుసుకోవలసిన కీలు",

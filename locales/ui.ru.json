@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Дата сборки",
   "ui.vbide.help.checkUpdates": "Проверить обновления",
   "ui.vbide.help.copyDiagnostics": "Копировать диагностику",
+  "ui.vbide.help.aiHelpTitle": "Помощь ИИ",
+  "ui.vbide.help.copyAiContext": "Копировать контекст для помощи ИИ",
   "ui.vbide.help.devBuild": "сборка для разработки",
   "ui.vbide.help.filterShortcuts": "Фильтр сочетаний...",
   "ui.vbide.help.keysTitle": "Полезные сочетания клавиш",

@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "Compilato",
   "ui.vbide.help.checkUpdates": "Controlla aggiornamenti",
   "ui.vbide.help.copyDiagnostics": "Copia diagnostica",
+  "ui.vbide.help.aiHelpTitle": "Aiuto IA",
+  "ui.vbide.help.copyAiContext": "Copia contesto per aiuto IA",
   "ui.vbide.help.devBuild": "build di sviluppo",
   "ui.vbide.help.filterShortcuts": "Filtra scorciatoie...",
   "ui.vbide.help.keysTitle": "Scorciatoie utili",

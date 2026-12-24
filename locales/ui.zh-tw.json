@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "建置時間",
   "ui.vbide.help.checkUpdates": "檢查更新",
   "ui.vbide.help.copyDiagnostics": "複製診斷資訊",
+  "ui.vbide.help.aiHelpTitle": "AI 說明",
+  "ui.vbide.help.copyAiContext": "複製用於 AI 說明的內容",
   "ui.vbide.help.devBuild": "開發組建",
   "ui.vbide.help.filterShortcuts": "篩選快速鍵...",
   "ui.vbide.help.keysTitle": "實用快速鍵",

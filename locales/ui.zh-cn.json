@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "构建时间",
   "ui.vbide.help.checkUpdates": "检查更新",
   "ui.vbide.help.copyDiagnostics": "复制诊断信息",
+  "ui.vbide.help.aiHelpTitle": "AI 帮助",
+  "ui.vbide.help.copyAiContext": "复制用于 AI 帮助的上下文",
   "ui.vbide.help.devBuild": "开发构建",
   "ui.vbide.help.filterShortcuts": "筛选快捷键...",
   "ui.vbide.help.keysTitle": "常用快捷键",

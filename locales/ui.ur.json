@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "تعمیر شدہ",
   "ui.vbide.help.checkUpdates": "اپ ڈیٹس چیک کریں",
   "ui.vbide.help.copyDiagnostics": "تشخیصی معلومات کاپی کریں",
+  "ui.vbide.help.aiHelpTitle": "AI مدد",
+  "ui.vbide.help.copyAiContext": "AI مدد کے لیے سیاق کاپی کریں",
   "ui.vbide.help.devBuild": "ترقیاتی بلڈ",
   "ui.vbide.help.filterShortcuts": "شارٹ کٹس فلٹر کریں...",
   "ui.vbide.help.keysTitle": "جاننے کے لائق شارٹ کٹس",

@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "빌드 시각",
   "ui.vbide.help.checkUpdates": "업데이트 확인",
   "ui.vbide.help.copyDiagnostics": "진단 정보 복사",
+  "ui.vbide.help.aiHelpTitle": "AI 도움말",
+  "ui.vbide.help.copyAiContext": "AI 도움말용 컨텍스트 복사",
   "ui.vbide.help.devBuild": "개발 빌드",
   "ui.vbide.help.filterShortcuts": "단축키 필터...",
   "ui.vbide.help.keysTitle": "알아두면 유용한 단축키",

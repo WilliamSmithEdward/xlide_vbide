@@ -80,6 +80,8 @@
   "ui.vbide.help.built": "निर्मित",
   "ui.vbide.help.checkUpdates": "अपडेट की जाँच करें",
   "ui.vbide.help.copyDiagnostics": "डायग्नोस्टिक्स कॉपी करें",
+  "ui.vbide.help.aiHelpTitle": "AI सहायता",
+  "ui.vbide.help.copyAiContext": "AI सहायता के लिए संदर्भ कॉपी करें",
   "ui.vbide.help.devBuild": "डेवलपमेंट बिल्ड",
   "ui.vbide.help.filterShortcuts": "शॉर्टकट फ़िल्टर करें...",
   "ui.vbide.help.keysTitle": "जानने योग्य कुंजियाँ",
