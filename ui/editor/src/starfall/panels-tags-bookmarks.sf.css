@@ -39,6 +39,7 @@
   }
 
   #locals-context {
+    flex: 0 0 auto;
     padding: 3px 10px;
     font-family: $font.code;
     font-size: var(--tool-pane-font-size, 12px);

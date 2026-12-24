@@ -234,6 +234,51 @@ const DRIVE = `(async () => {
     JSON.stringify({ ch: changesPane?.dataset.sf, scm: scmPane?.dataset.sf, chAct: changesActions?.dataset.sf, scmAct: scmActions?.dataset.sf }),
   );
 
+  // 4h. Verify Explorer top controls (#explorer-views) and sibling panel headers never collapse when lists overflow (#525).
+  const explorerViews = document.getElementById('explorer-views');
+  const explorerFilter = document.getElementById('explorer-filter');
+  const sidebarTree = document.getElementById('sidebar-tree');
+  if (explorerViews && explorerFilter && sidebarTree) {
+    const filler = document.createElement('div');
+    filler.style.height = '4000px';
+    filler.style.flex = '0 0 auto';
+    sidebarTree.appendChild(filler);
+    try {
+      const viewsCs = getComputedStyle(explorerViews);
+      const viewsRect = explorerViews.getBoundingClientRect();
+      const filterRect = explorerFilter.getBoundingClientRect();
+      check(
+        'Explorer top controls stay unclipped when tree overflows (#525)',
+        viewsCs.flexShrink === '0' && viewsRect.height >= 44 && filterRect.height >= 20,
+        JSON.stringify({ flexShrink: viewsCs.flexShrink, viewsH: viewsRect.height, filterH: filterRect.height }),
+      );
+    } finally {
+      filler.remove();
+    }
+  } else {
+    check('Explorer top controls exist (#525)', false, 'missing explorer DOM nodes');
+  }
+  const nonShrinkingHeaders = [
+    'problems-filters',
+    'locals-context',
+    'immediate-native-banner',
+    'scm-notice',
+    'scm-message',
+  ];
+  const headerShrinkBad = nonShrinkingHeaders
+    .map((id) => {
+      const el = document.getElementById(id);
+      return el ? { id, flexShrink: getComputedStyle(el).flexShrink } : { id, flexShrink: 'missing' };
+    })
+    .filter((entry) => entry.flexShrink !== '0');
+  const testsListCs = getComputedStyle(document.getElementById('tests-list'));
+  const scmDiffCs = getComputedStyle(document.getElementById('scm-diff'));
+  check(
+    'Panel header/banner siblings keep flex-shrink: 0 and scroll lists keep min-height: 0 (#525)',
+    headerShrinkBad.length === 0 && testsListCs.minHeight === '0px' && scmDiffCs.minHeight === '0px',
+    JSON.stringify({ headerShrinkBad, testsMinH: testsListCs.minHeight, scmDiffMinH: scmDiffCs.minHeight }),
+  );
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

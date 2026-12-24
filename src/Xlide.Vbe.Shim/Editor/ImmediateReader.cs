@@ -218,7 +218,17 @@ internal sealed class ImmediateReader : IDisposable
             return null;
         }
 
-        return text.EndsWith("\r\n\0", StringComparison.Ordinal) ? text[..^3] : text.TrimEnd('\0');
+        // On DBCS locales (e.g. Japanese CP932), VBE7's UIA GetText sizes the BSTR by DBCS byte
+        // length rather than UTF-16 char count, leaving garbage chars after the first NUL (#522).
+        var nul = text.IndexOf('\0');
+
+        if (nul >= 0)
+        {
+            var beforeNul = text[..nul];
+            return beforeNul.EndsWith("\r\n", StringComparison.Ordinal) ? beforeNul[..^2] : beforeNul;
+        }
+
+        return text;
     }
 
     /// <summary>The end of a reading with every non-printable made visible, for the log.</summary>

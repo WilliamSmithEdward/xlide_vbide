@@ -30,6 +30,7 @@ import { alignAsBlockAtLine } from "./alignas.js";
 import {
   applyNextVariableOption,
   buildOnErrorGoto0Insertion,
+  indentComfyPaddingLines,
   isOnErrorGoto0Ahead,
   isOnErrorResumeNextLine,
 } from "./smartenteroptions.js";
@@ -160,6 +161,9 @@ function closerKind(line: string): string | null {
   const text = line.trim().toLowerCase().replace(/\s+/g, " ");
   if (text === "endif") {
     return "end if";
+  }
+  if (/^#\s*end\s*if\b/.test(text)) {
+    return "#end if";
   }
   const end = /^end (if|select|with|sub|function|property|type|enum)\b/.exec(text);
   if (end) {
@@ -601,7 +605,7 @@ class TypingAutomation {
     strippedLines[openerLineNumber - 1] = strippedOpener;
     const closedAhead = isSmartBlockClosedAhead(strippedLines, openerLineNumber - 1, opener);
 
-    const insertion = smartBlockInsertion(normalized, bodyLine, opener, {
+    const rawInsertion = smartBlockInsertion(normalized, bodyLine, opener, {
       eol: model.getEOL(),
       insertCloser: !closedAhead,
       layout: currentSettings().blockLayout,
@@ -614,6 +618,7 @@ class TypingAutomation {
       // after `If ... Then` gave a tab, in the same file, from the same key (2026-08-08).
       indentUnit: indentUnitOf(),
     });
+    const insertion = indentComfyPaddingLines(rawInsertion, model.getEOL());
 
     const headerOperations: monaco.editor.IIdentifiedSingleEditOperation[] = headerEdit
       ? [
@@ -698,7 +703,9 @@ class TypingAutomation {
     // Preserve extra text typed on the closer (such as Loop Until/While conditions, Next var, or
     // trailing comments); only substitute the canonical auto-inserted bare closer when equivalent.
     const keptLine =
-      normalizedTyped === bareCloser || (bareCloser === "end if" && normalizedTyped === "endif")
+      normalizedTyped === bareCloser ||
+      (bareCloser === "end if" && normalizedTyped === "endif") ||
+      (bareCloser === "#end if" && /^#\s*end\s*if$/.test(normalizedTyped))
         ? closerText
         : `${indent}${typedRaw}`;
     const caret = this.editor.getModel() === model ? this.editor.getPosition() : null;

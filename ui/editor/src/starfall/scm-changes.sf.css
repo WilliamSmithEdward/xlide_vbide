@@ -4,7 +4,8 @@
   @block layout {
     display: grid;
     grid-template-columns: minmax(220px, 1fr) 2fr;
-    flex: 1;
+    flex: 1 1 0;
+    min-height: 0;
     overflow: hidden;
   }
 
