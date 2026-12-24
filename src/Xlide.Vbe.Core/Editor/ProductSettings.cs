@@ -365,7 +365,8 @@ public sealed record ProductSettings
     /// <summary>All built-in color themes whose ground is light (#510).</summary>
     public static readonly IReadOnlyList<string> LightColorThemes = [
         "ayu-light", "catppuccin-latte", "everforest-light", "gruvbox-light", "kanagawa-lotus", "night-owl-light",
-        "one-light", "primer-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "winter-light", LightColorTheme
+        "one-light", "primer-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "winter-light",
+        LightColorTheme
     ];
 
     /// <summary>The high contrast choice that follows Windows' app mode.</summary>
