@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Thu phóng trình soạn thảo",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Ẩn các huy hiệu đếm sự cố màu đỏ trên các hàng của Trình khám phá trong khi vẫn giữ khung Sự cố hoạt động.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Ẩn huy hiệu sự cố trong Trình khám phá",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Luôn xếp PERSONAL.XLSB ở cuối cây dự án Trình khám phá để các sổ làm việc đang dùng ở trên cùng.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Ghim PERSONAL.XLSB xuống cuối",
   "ui.vbide.settings.filterAria": "Lọc cài đặt",
   "ui.vbide.settings.gridSize.description": "Khoảng cách lưới của trình thiết kế, tính bằng point.",
   "ui.vbide.settings.gridSize.label": "Kích thước lưới",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Hãy đặt con trỏ vào tên của một biến cục bộ để nội tuyến nó.",
   "ui.vbide.refactor.caretEncapsulate": "Hãy đặt con trỏ vào phần khai báo của một biến Public để đóng gói nó.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Tùy chọn VBE gốc...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Mở Tùy chọn VBE gốc (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Mở Tùy chọn VBE gốc (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB trong Explorer",
+  "ui.vbide.settings.personalWorkbookMode.description": "Chọn cách hiển thị PERSONAL.XLSB trong Project Explorer: thứ tự bình thường, ghim xuống cuối và tự thu gọn, hoặc ẩn hoàn toàn khỏi giao diện.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Không thay đổi",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Ghim xuống cuối",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Ẩn"
 }

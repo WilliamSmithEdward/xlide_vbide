@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "এডিটর জুম",
   "ui.vbide.settings.explorerHideProblemBadges.description": "সমস্যা প্যান সক্রিয় রেখে এক্সপ্লোরার সারিতে লাল সমস্যার সংখ্যার ব্যাজ লুকান।",
   "ui.vbide.settings.explorerHideProblemBadges.label": "এক্সপ্লোরারে সমস্যার ব্যাজ লুকান",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "সক্রিয় ওয়ার্কবুকগুলো উপরে রাখতে এক্সপ্লোরার প্রজেক্ট ট্রির নিচে সবসময় PERSONAL.XLSB দেখান।",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "PERSONAL.XLSB নিচে পিন করুন",
   "ui.vbide.settings.filterAria": "সেটিংস ফিল্টার করুন",
   "ui.vbide.settings.gridSize.description": "ডিজাইনারের গ্রিডের ব্যবধান, পয়েন্টে।",
   "ui.vbide.settings.gridSize.label": "গ্রিডের আকার",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "ইনলাইন করতে কার্সরটি একটি লোকাল ভ্যারিয়েবলের নামের ওপর রাখুন।",
   "ui.vbide.refactor.caretEncapsulate": "এনক্যাপসুলেট করতে কার্সরটি একটি Public ভ্যারিয়েবলের ঘোষণার ওপর রাখুন।",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "নেটিভ VBE অপশন...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "নেটিভ VBE অপশন খুলুন (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "নেটিভ VBE অপশন খুলুন (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "এক্সপ্লোরারে PERSONAL.XLSB",
+  "ui.vbide.settings.personalWorkbookMode.description": "প্রজেক্ট এক্সপ্লোরারে PERSONAL.XLSB কীভাবে দেখাবে তা নির্বাচন করুন: স্বাভাবিক ক্রম, নিচে পিন ও স্বয়ংক্রিয়ভাবে সংকুচিত, অথবা সম্পূর্ণ লুকানো।",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "কোনো পরিবর্তন নয়",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "নিচে পিন করুন",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "লুকানো"
 }

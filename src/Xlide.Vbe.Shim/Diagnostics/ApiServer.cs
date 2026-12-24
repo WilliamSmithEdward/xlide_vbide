@@ -1520,6 +1520,8 @@ public sealed record DebugSettingsReply(
     [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
     /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
     [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true,
+    /// <summary>How PERSONAL.XLSB is shown: "noChange", "pinToBottom", or "hidden" (#514).</summary>
+    [property: JsonPropertyName("explorerPersonalWorkbookMode")] string ExplorerPersonalWorkbookMode = "pinToBottom",
     /// <summary>Hides diagnostic problem count badges on editor tabs (#470).</summary>
     [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false,
     /// <summary>Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).</summary>

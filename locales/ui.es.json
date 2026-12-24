@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Zoom del editor",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Oculta las insignias rojas de recuento de problemas en las filas del Explorador manteniendo activo el panel Problemas.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Ocultar insignias de problemas en el Explorador",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Muestra siempre PERSONAL.XLSB al final del árbol de proyectos del Explorador para que los libros activos queden arriba.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Fijar PERSONAL.XLSB al final",
   "ui.vbide.settings.filterAria": "Filtrar configuración",
   "ui.vbide.settings.gridSize.description": "El espaciado de la cuadrícula del diseñador, en puntos.",
   "ui.vbide.settings.gridSize.label": "Tamaño de cuadrícula",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Coloca el cursor sobre el nombre de una variable local para integrarla en línea.",
   "ui.vbide.refactor.caretEncapsulate": "Coloca el cursor sobre la declaración de una variable Public para encapsularla.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Opciones nativas de VBE...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Abrir Opciones nativas de VBE (Interrupción de errores, Compilar a petición, Compilación en segundo plano, Notificar antes de perder el estado)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Abrir Opciones nativas de VBE (Interrupción de errores, Compilar a petición, Compilación en segundo plano, Notificar antes de perder el estado)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB en el Explorador",
+  "ui.vbide.settings.personalWorkbookMode.description": "Controla cómo aparece PERSONAL.XLSB en el Explorador de proyectos: orden normal, fijado al final y contraído automáticamente, u oculto por completo.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Sin cambios",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Fijar al final",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Oculto"
 }

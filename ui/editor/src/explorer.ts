@@ -34,7 +34,12 @@
  * wears a mark, so where the developer is reads off the tree as well as off the status bar.
  */
 
-import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
+import {
+  currentSettings,
+  onSettingsApplied,
+  type EditorSettings,
+  type PersonalWorkbookMode,
+} from "./settings.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import {
@@ -321,7 +326,7 @@ export class Explorer {
 
   /** The member order last drawn, for the same reason. */
   private drawnSort: ExplorerSort = currentSettings().explorerSort;
-  private drawnPinPersonal: boolean = currentSettings().explorerPinPersonalToBottom;
+  private drawnPersonalMode: PersonalWorkbookMode = currentSettings().explorerPersonalWorkbookMode;
 
   /** The member-order picker in the header, kept to follow the setting's echo. */
   private sortSelect: HTMLSelectElement | null = null;
@@ -495,10 +500,22 @@ export class Explorer {
       if (
         settings.explorerView !== this.drawnView ||
         settings.explorerSort !== this.drawnSort ||
-        settings.explorerPinPersonalToBottom !== this.drawnPinPersonal
+        settings.explorerPersonalWorkbookMode !== this.drawnPersonalMode
       ) {
+        const modeChanged = settings.explorerPersonalWorkbookMode !== this.drawnPersonalMode;
         this.drawnSort = settings.explorerSort;
-        this.drawnPinPersonal = settings.explorerPinPersonalToBottom;
+        this.drawnPersonalMode = settings.explorerPersonalWorkbookMode;
+        if (
+          modeChanged &&
+          settings.explorerPersonalWorkbookMode === "pinToBottom" &&
+          this.projects.some((p) => !isPersonalWorkbook(p))
+        ) {
+          for (const project of this.projects) {
+            if (isPersonalWorkbook(project)) {
+              this.expandedProjects.set(project.name, false);
+            }
+          }
+        }
         if (this.sortSelect) {
           this.sortSelect.value = settings.explorerSort;
         }
@@ -1315,9 +1332,11 @@ export class Explorer {
     return targetProject;
   }
 
-  /** Names of all currently open unlocked projects in display order (#494). */
+  /** Names of all currently open unlocked projects in display order (#494, #514). */
   unlockedProjects(): string[] {
-    return this.projects.filter((p) => !p.locked).map((p) => p.name);
+    return orderExplorerProjects(this.projects, currentSettings().explorerPersonalWorkbookMode)
+      .filter((p) => !p.locked)
+      .map((p) => p.name);
   }
 
   /** Clears any active inter-project drop highlight in the Explorer (#493). */
@@ -1362,9 +1381,9 @@ export class Explorer {
     return item?.dataset.inProject || undefined;
   }
 
-  /** The workspace as last published, for whoever else browses it (the Object Browser). */
+  /** The workspace as last published, respecting PERSONAL.XLSB visibility (#514). */
   snapshot(): ExplorerProject[] {
-    return this.projects;
+    return orderExplorerProjects(this.projects, currentSettings().explorerPersonalWorkbookMode);
   }
 
   setProjects(projects: ExplorerProject[]): void {
@@ -1413,12 +1432,23 @@ export class Explorer {
       }
     }
 
-    // The first project opens itself so modules are visible without a click.
-    const first = projects[0];
+    // The first visible project opens itself so modules are visible without a click.
+    // When PERSONAL.XLSB is pinned to bottom alongside other workbooks (#514), auto-collapse it
+    // on initial load so it stays out of the way until explicitly expanded.
+    const personalMode = currentSettings().explorerPersonalWorkbookMode;
+    const ordered = orderExplorerProjects(projects, personalMode);
+    const first = ordered[0];
     if (!this.firstProjectsSeen && first) {
       this.firstProjectsSeen = true;
       if (!this.expandedProjects.has(first.name)) {
         this.expandedProjects.set(first.name, true);
+      }
+      if (personalMode === "pinToBottom" && ordered.some((p) => !isPersonalWorkbook(p))) {
+        for (const project of ordered) {
+          if (isPersonalWorkbook(project)) {
+            this.expandedProjects.set(project.name, false);
+          }
+        }
       }
     }
 
@@ -2197,7 +2227,7 @@ export class Explorer {
     let matchedAny = false;
     const orderedProjects = orderExplorerProjects(
       this.projects,
-      currentSettings().explorerPinPersonalToBottom,
+      currentSettings().explorerPersonalWorkbookMode,
     );
     for (const project of orderedProjects) {
       if (needle.length > 0) {
@@ -3149,13 +3179,20 @@ export function isPersonalWorkbook(project: Pick<ExplorerProject, "name">): bool
 }
 
 /**
- * Returns projects in display order, optionally pinning PERSONAL.XLSB stably to the bottom (#470).
+ * Returns projects in display order according to the PERSONAL.XLSB mode (#470, #514):
+ * - `"hidden"`: removes PERSONAL.XLSB completely from the list.
+ * - `"pinToBottom"` (or legacy `true`): stably pins PERSONAL.XLSB to the bottom.
+ * - `"noChange"` (or legacy `false`): preserves original order.
  */
 export function orderExplorerProjects<T extends Pick<ExplorerProject, "name">>(
   projects: readonly T[],
-  pinPersonalToBottom: boolean,
+  mode: PersonalWorkbookMode | boolean,
 ): T[] {
-  if (!pinPersonalToBottom || projects.length <= 1) {
+  if (mode === "hidden") {
+    return projects.filter((project) => !isPersonalWorkbook(project));
+  }
+  const pinToBottom = mode === true || mode === "pinToBottom";
+  if (!pinToBottom || projects.length <= 1) {
     return [...projects];
   }
   const regular: T[] = [];

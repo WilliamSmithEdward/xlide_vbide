@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "편집기 확대/축소",
   "ui.vbide.settings.explorerHideProblemBadges.description": "문제 창을 유지하면서 탐색기 행의 빨간색 문제 수 배지를 숨깁니다.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "탐색기에서 문제 배지 숨기기",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "활성 통합 문서가 위에 표시되도록 탐색기 프로젝트 트리의 맨 아래에 PERSONAL.XLSB를 항상 배치합니다.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "PERSONAL.XLSB를 맨 아래에 고정",
   "ui.vbide.settings.filterAria": "설정 필터",
   "ui.vbide.settings.gridSize.description": "디자이너의 포인트 단위 격자 간격입니다.",
   "ui.vbide.settings.gridSize.label": "격자 크기",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "인라인할 지역 변수 이름 위에 커서를 놓으세요.",
   "ui.vbide.refactor.caretEncapsulate": "캡슐화할 Public 변수 선언 위에 커서를 놓으세요.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "기본 VBE 옵션...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "기본 VBE 옵션 대화 상자 열기 (오류 트래핑, 요청 시 컴파일, 백그라운드 컴파일, 상태 손실 전 알림)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "기본 VBE 옵션 대화 상자 열기 (오류 트래핑, 요청 시 컴파일, 백그라운드 컴파일, 상태 손실 전 알림)",
+  "ui.vbide.settings.personalWorkbookMode.label": "탐색기의 PERSONAL.XLSB",
+  "ui.vbide.settings.personalWorkbookMode.description": "프로젝트 탐색기에서 PERSONAL.XLSB를 표시하는 방법을 선택합니다(기본 순서, 하단에 고정하고 자동 접기, 또는 완전히 숨기기).",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "변경 없음",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "하단에 고정",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "숨김"
 }

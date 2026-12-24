@@ -41,7 +41,12 @@ const SETTINGS_CATEGORIES: readonly { id: SettingsCategory | "all"; labelKey: st
 
 type SettingRowDefinition =
   | {
-      key: "language" | "editorFontFamily" | "indentGuideStyle" | "blockLayout";
+      key:
+        | "language"
+        | "editorFontFamily"
+        | "indentGuideStyle"
+        | "blockLayout"
+        | "explorerPersonalWorkbookMode";
       category: SettingsCategory;
       kind: "choice";
       label: string;
@@ -58,7 +63,6 @@ type SettingRowDefinition =
         | "treeFollowsEditor"
         | "explorerHideProblemBadges"
         | "editorHideTabProblemBadges"
-        | "explorerPinPersonalToBottom"
         | "immediateFreeEditMode"
         | "smartEnterOmitNextVariable"
         | "smartEnterAutoOnErrorGoto0"
@@ -284,11 +288,16 @@ function buildOptions(): SettingRowDefinition[] {
       description: uiT("ui.vbide.settings.treeFollows.description"),
     },
     {
-      key: "explorerPinPersonalToBottom",
+      key: "explorerPersonalWorkbookMode",
       category: "explorer",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.explorerPinPersonalToBottom.label"),
-      description: uiT("ui.vbide.settings.explorerPinPersonalToBottom.description"),
+      kind: "choice",
+      label: uiT("ui.vbide.settings.personalWorkbookMode.label"),
+      description: uiT("ui.vbide.settings.personalWorkbookMode.description"),
+      choices: [
+        { value: "noChange", label: uiT("ui.vbide.settings.personalWorkbookMode.noChange") },
+        { value: "pinToBottom", label: uiT("ui.vbide.settings.personalWorkbookMode.pinToBottom") },
+        { value: "hidden", label: uiT("ui.vbide.settings.personalWorkbookMode.hidden") },
+      ],
     },
     {
       key: "explorerHideProblemBadges",

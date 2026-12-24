@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Zoom editor",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Sembunyikan lencana jumlah masalah berwarna merah pada baris Explorer sambil tetap menjaga panel Masalah aktif.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Sembunyikan lencana masalah di Explorer",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Selalu tampilkan PERSONAL.XLSB di bagian bawah pohon proyek Explorer agar buku kerja aktif tetap di atas.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Sematkan PERSONAL.XLSB di bawah",
   "ui.vbide.settings.filterAria": "Filter pengaturan",
   "ui.vbide.settings.gridSize.description": "Jarak kisi desainer, dalam poin.",
   "ui.vbide.settings.gridSize.label": "Ukuran kisi",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Letakkan kursor pada nama variabel lokal untuk menyebariskannya.",
   "ui.vbide.refactor.caretEncapsulate": "Letakkan kursor pada deklarasi variabel Public untuk mengenkapsulasinya.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Opsi VBE Asli...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Buka Opsi VBE asli (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Buka Opsi VBE asli (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB di Explorer",
+  "ui.vbide.settings.personalWorkbookMode.description": "Atur tampilan PERSONAL.XLSB di Project Explorer: urutan normal, sematkan di bawah dan ciutkan otomatis, atau sembunyikan sepenuhnya dari antarmuka.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Tanpa perubahan",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Sematkan di bawah",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Tersembunyi"
 }

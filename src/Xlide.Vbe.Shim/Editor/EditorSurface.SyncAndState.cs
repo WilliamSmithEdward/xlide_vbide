@@ -1048,6 +1048,7 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.IndentGuideStyle,
                     settings.ExplorerHideProblemBadges,
                     settings.ExplorerPinPersonalToBottom,
+                    settings.ExplorerPersonalWorkbookMode ?? "pinToBottom",
                     settings.EditorHideTabProblemBadges,
                     settings.ImmediateFreeEditMode,
                     settings.SmartEnterOmitNextVariable,

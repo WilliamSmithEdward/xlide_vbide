@@ -223,6 +223,25 @@ public class ProductSettingsTests
         Assert.Equal(16, ProductSettings.Parse(written).ToolPaneFontSize);
     }
 
+    [Theory]
+    [InlineData("{}", "pinToBottom", true)]
+    [InlineData("{ \"explorer.pinPersonalToBottom\": false }", "noChange", false)]
+    [InlineData("{ \"explorer.personalWorkbookMode\": \"noChange\" }", "noChange", false)]
+    [InlineData("{ \"explorer.personalWorkbookMode\": \"pinToBottom\" }", "pinToBottom", true)]
+    [InlineData("{ \"explorer.personalWorkbookMode\": \"hidden\" }", "hidden", false)]
+    [InlineData("{ \"explorer.personalWorkbookMode\": \"HIDDEN\" }", "hidden", false)]
+    public void PersonalWorkbookModeNormalizesAndMigratesLegacyFlag(
+        string json,
+        string expectedMode,
+        bool expectedLegacyPin
+    )
+    {
+        var settings = ProductSettings.Parse(json);
+
+        Assert.Equal(expectedMode, settings.ExplorerPersonalWorkbookMode);
+        Assert.Equal(expectedLegacyPin, settings.ExplorerPinPersonalToBottom);
+    }
+
     [Fact]
     public void TheEditorZoomRoundTrips()
     {

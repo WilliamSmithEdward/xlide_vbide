@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "ఎడిటర్ జూమ్",
   "ui.vbide.settings.explorerHideProblemBadges.description": "సమస్యల ప్యాన్ను సక్రియంగా ఉంచుతూ ఎక్స్ప్లోరర్ వరుసలపై ఎరుపు సమస్యల సంఖ్య బ్యాడ్జ్లను దాచు.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "ఎక్స్ప్లోరర్లో సమస్య బ్యాడ్జ్లను దాచు",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "సక్రియ వర్క్బుక్లు పైన ఉండేలా ఎక్స్ప్లోరర్ ప్రాజెక్ట్ ట్రీ దిగువన ఎల్లప్పుడూ PERSONAL.XLSB ను చూపు.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "PERSONAL.XLSB ను దిగువన పిన్ చేయి",
   "ui.vbide.settings.filterAria": "సెట్టింగులను ఫిల్టర్ చేయి",
   "ui.vbide.settings.gridSize.description": "డిజైనర్ గ్రిడ్ అంతరం, పాయింట్లలో.",
   "ui.vbide.settings.gridSize.label": "గ్రిడ్ పరిమాణం",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "ఇన్ లైన్ చేయడానికి కర్సర్ను లోకల్ వేరియబుల్ పేరుపై ఉంచండి.",
   "ui.vbide.refactor.caretEncapsulate": "ఎన్క్యాప్సులేట్ చేయడానికి కర్సర్ను Public వేరియబుల్ డిక్లరేషన్ పై ఉంచండి.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "నేటివ్ VBE ఎంపికలు...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "నేటివ్ VBE ఎంపికలను తెరవండి (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "నేటివ్ VBE ఎంపికలను తెరవండి (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "ఎక్స్ప్లోరర్లో PERSONAL.XLSB",
+  "ui.vbide.settings.personalWorkbookMode.description": "ప్రాజెక్ట్ ఎక్స్ప్లోరర్లో PERSONAL.XLSB ఎలా కనిపించాలో ఎంచుకోండి: సాధారణ క్రమం, దిగువన పిన్ చేసి ఆటోమేటిక్గా కుదించడం, లేదా పూర్తిగా దాచడం.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "మార్పు లేదు",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "దిగువన పిన్ చేయండి",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "దాచబడింది"
 }

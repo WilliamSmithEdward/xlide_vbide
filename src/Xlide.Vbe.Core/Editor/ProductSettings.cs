@@ -241,10 +241,20 @@ public sealed record ProductSettings
     public bool AutoAlignAsKeywords { get; set; }
 
     /// <summary>
-    /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
+    /// Legacy boolean flag for pinning PERSONAL.XLSB to the bottom of the Explorer tree (#470).
+    /// Superseded by <see cref="ExplorerPersonalWorkbookMode"/> (#514) and kept synchronized for
+    /// backward compatibility.
     /// </summary>
     [JsonPropertyName("explorer.pinPersonalToBottom")]
     public bool ExplorerPinPersonalToBottom { get; set; } = true;
+
+    /// <summary>
+    /// Controls how PERSONAL.XLSB appears in the Explorer and UI surface (#514):
+    /// "noChange" (normal order and expansion), "pinToBottom" (pinned at the bottom and
+    /// auto-collapsed), or "hidden" (completely hidden from the surface).
+    /// </summary>
+    [JsonPropertyName("explorer.personalWorkbookMode")]
+    public string ExplorerPersonalWorkbookMode { get; set; } = "pinToBottom";
 
     /// <summary>
     /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)
@@ -568,6 +578,10 @@ public sealed record ProductSettings
     public ProductSettings Normalized()
     {
         var normalizedCustomThemes = NormalizeCustomThemes(CustomThemes);
+        var normalizedPersonalMode = NormalizePersonalWorkbookMode(
+            ExplorerPersonalWorkbookMode,
+            ExplorerPinPersonalToBottom
+        );
         return this with
         {
             // Lower-cased and sorted so the file is stable under hand edits and diffs read clean.
@@ -633,6 +647,12 @@ public sealed record ProductSettings
                 "visibility" => "visibility",
                 _ => "code"
             },
+            ExplorerPersonalWorkbookMode = normalizedPersonalMode,
+            ExplorerPinPersonalToBottom = string.Equals(
+                normalizedPersonalMode,
+                "pinToBottom",
+                StringComparison.Ordinal
+            ),
             Language = NormalizeLanguage(Language)
         };
     }
@@ -652,7 +672,24 @@ public sealed record ProductSettings
         try
         {
             var parsed = JsonSerializer.Deserialize(json, ProductSettingsContext.Default.ProductSettings);
-            return parsed?.Normalized() ?? Default;
+
+            if (parsed is null)
+            {
+                return Default;
+            }
+
+            if (
+                !json.Contains("\"explorer.personalWorkbookMode\"", StringComparison.Ordinal)
+                && json.Contains("\"explorer.pinPersonalToBottom\"", StringComparison.Ordinal)
+            )
+            {
+                parsed = parsed with
+                {
+                    ExplorerPersonalWorkbookMode = parsed.ExplorerPinPersonalToBottom ? "pinToBottom" : "noChange"
+                };
+            }
+
+            return parsed.Normalized();
         }
 
         catch (JsonException)
@@ -863,6 +900,16 @@ public sealed record ProductSettings
     }
 
     /// <summary>Normalizes <see cref="IndentGuideStyle"/> to one of "solid", "dashed", "dotted", or "off".</summary>
+    public static string NormalizePersonalWorkbookMode(string? mode, bool legacyPinToBottom) => mode
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "nochange" => "noChange",
+        "pintobottom" => "pinToBottom",
+        "hidden" => "hidden",
+        _ => legacyPinToBottom ? "pinToBottom" : "noChange"
+    };
+
     public static string NormalizeIndentGuideStyle(string? value) => value
         ?.Trim()
         .ToLowerInvariant() switch

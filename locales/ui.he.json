@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "זום עורך",
   "ui.vbide.settings.explorerHideProblemBadges.description": "הסתר את תגי ספירת הבעיות האדומים בשורות הסייר תוך השארת חלונית הבעיות פעילה.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "הסתר תגי בעיות בסייר",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "הצג תמיד את PERSONAL.XLSB בתחתית עץ הפרויקטים בסייר כך שחוברות עבודה פעילות יישארו למעלה.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "הצמד את PERSONAL.XLSB לתחתית",
   "ui.vbide.settings.filterAria": "סינון הגדרות",
   "ui.vbide.settings.gridSize.description": "מרווח הרשת של המעצב, בנקודות.",
   "ui.vbide.settings.gridSize.label": "גודל רשת",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "הצב את הסמן על שמו של משתנה מקומי כדי להטמיע אותו.",
   "ui.vbide.refactor.caretEncapsulate": "הצב את הסמן על ההצהרה של משתנה Public כדי לכמוס אותו.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "אפשרויות VBE מקוריות...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "פתח אפשרויות VBE מקוריות (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "פתח אפשרויות VBE מקוריות (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB בסייר הפרויקטים",
+  "ui.vbide.settings.personalWorkbookMode.description": "בחר כיצד PERSONAL.XLSB יופיע בסייר הפרויקטים: סדר רגיל, מוצמד לתחתית ומכווץ אוטומטית, או מוסתר לחלוטין מהממשק.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "ללא שינוי",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "הצמד לתחתית",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "מוסתר"
 }

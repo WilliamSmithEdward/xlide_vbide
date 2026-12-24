@@ -830,13 +830,23 @@ internal sealed partial class EditorSurface : IDisposable
                             && hideBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? hideBadgesValue.GetBoolean()
                             : held.ExplorerHideProblemBadges;
-                        var explorerPinPersonalToBottom = document.RootElement.TryGetProperty(
+                        var hasPinPersonal = document.RootElement.TryGetProperty(
                             "explorerPinPersonalToBottom",
                             out var pinPersonalValue
                         )
-                            && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False;
+                        var explorerPinPersonalToBottom = hasPinPersonal
                             ? pinPersonalValue.GetBoolean()
                             : held.ExplorerPinPersonalToBottom;
+                        var explorerPersonalWorkbookMode = document.RootElement.TryGetProperty(
+                            "explorerPersonalWorkbookMode",
+                            out var personalModeValue
+                        )
+                            && personalModeValue.ValueKind == JsonValueKind.String
+                            ? personalModeValue.GetString() ?? held.ExplorerPersonalWorkbookMode
+                            : hasPinPersonal
+                                ? (explorerPinPersonalToBottom ? "pinToBottom" : "noChange")
+                                : held.ExplorerPersonalWorkbookMode;
                         var editorHideTabProblemBadges = document.RootElement.TryGetProperty(
                             "editorHideTabProblemBadges",
                             out var hideTabBadgesValue
@@ -932,6 +942,7 @@ internal sealed partial class EditorSurface : IDisposable
                                 IndentGuideStyle = indentGuideStyle,
                                 ExplorerHideProblemBadges = explorerHideProblemBadges,
                                 ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
+                                ExplorerPersonalWorkbookMode = explorerPersonalWorkbookMode,
                                 EditorHideTabProblemBadges = editorHideTabProblemBadges,
                                 ImmediateFreeEditMode = immediateFreeEditMode,
                                 SmartEnterOmitNextVariable = smartEnterOmitNextVariable,

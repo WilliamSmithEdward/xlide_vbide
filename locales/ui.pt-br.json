@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Zoom do editor",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Oculta os selos vermelhos de contagem de problemas nas linhas do Explorador mantendo o painel Problemas ativo.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Ocultar selos de problemas no Explorador",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Sempre lista PERSONAL.XLSB na parte inferior da árvore de projetos do Explorador para manter as pastas de trabalho ativas no topo.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Fixar PERSONAL.XLSB no final",
   "ui.vbide.settings.filterAria": "Filtrar configurações",
   "ui.vbide.settings.gridSize.description": "O espaçamento da grade do designer, em pontos.",
   "ui.vbide.settings.gridSize.label": "Tamanho da grade",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Posicione o cursor sobre o nome de uma variável local para incorporá-la em linha.",
   "ui.vbide.refactor.caretEncapsulate": "Posicione o cursor sobre a declaração de uma variável Public para encapsulá-la.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Opções nativas do VBE...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Abrir Opções nativas do VBE (Interceptação de erros, Compilar sob demanda, Compilação em segundo plano, Notificar antes da perda de estado)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Abrir Opções nativas do VBE (Interceptação de erros, Compilar sob demanda, Compilação em segundo plano, Notificar antes da perda de estado)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB no Explorador",
+  "ui.vbide.settings.personalWorkbookMode.description": "Controla como PERSONAL.XLSB aparece no Explorador de projetos: ordem normal, fixado na parte inferior e recolhido automaticamente, ou totalmente oculto.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Sem alteração",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Fixar na parte inferior",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Oculto"
 }

@@ -831,9 +831,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.immediate.freeEditToggle": "Toggle free-edit single-buffer mode",
   "ui.vbide.immediate.freeEditHint": "Enter: run line · Ctrl+Enter: new line",
   "ui.vbide.immediate.copyAll": "Copy all Immediate output",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Pin PERSONAL.XLSB to bottom",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description":
-    "Always list PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top.",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB in Explorer",
+  "ui.vbide.settings.personalWorkbookMode.description":
+    "Control how PERSONAL.XLSB appears in the Project Explorer: keep normal order, pin to the bottom and auto-collapse, or hide it completely from the surface.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "No Change",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Pin to Bottom",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Hidden",
   "ui.vbide.toolbar.tray.aria": "Custom toolbar",
   "ui.vbide.toolbar.tray.add": "Add command to toolbar",
   "ui.vbide.toolbar.tray.pickerTitle": "Add commands to toolbar",

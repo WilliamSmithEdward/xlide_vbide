@@ -135,6 +135,18 @@ try {
   console.log(
     "ok   applySettings normalizes toolPaneFontSize and toolPaneFontPixels adjusts for interfaceScale (#506)",
   );
+  settings.applySettings({ explorerPersonalWorkbookMode: "hidden" });
+  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "hidden");
+  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
+  settings.applySettings({ explorerPersonalWorkbookMode: "noChange" });
+  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "noChange");
+  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
+  settings.applySettings({ explorerPersonalWorkbookMode: "pinToBottom" });
+  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "pinToBottom");
+  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
+  console.log(
+    "ok   applySettings normalizes explorerPersonalWorkbookMode (noChange/pinToBottom/hidden) and keeps legacy pin flag synced (#514)",
+  );
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

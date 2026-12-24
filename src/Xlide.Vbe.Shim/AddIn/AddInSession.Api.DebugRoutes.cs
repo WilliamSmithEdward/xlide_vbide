@@ -1516,6 +1516,16 @@ internal sealed partial class AddInSession
                                 "explorerPinPersonalToBottom",
                                 settings.ExplorerPinPersonalToBottom
                             ),
+                            ExplorerPersonalWorkbookMode = request.Query.TryGetValue(
+                                "explorerPersonalWorkbookMode",
+                                out var personalMode
+                            )
+                                ? personalMode
+                                : request.Query.ContainsKey("explorerPinPersonalToBottom")
+                                    ? (Flag("explorerPinPersonalToBottom", settings.ExplorerPinPersonalToBottom)
+                                        ? "pinToBottom"
+                                        : "noChange")
+                                    : settings.ExplorerPersonalWorkbookMode,
                             EditorHideTabProblemBadges = Flag(
                                 "editorHideTabProblemBadges",
                                 settings.EditorHideTabProblemBadges
@@ -1600,6 +1610,7 @@ internal sealed partial class AddInSession
                             settings.IndentGuideStyle,
                             settings.ExplorerHideProblemBadges,
                             settings.ExplorerPinPersonalToBottom,
+                            settings.ExplorerPersonalWorkbookMode ?? "pinToBottom",
                             settings.EditorHideTabProblemBadges,
                             settings.ImmediateFreeEditMode,
                             settings.SmartEnterOmitNextVariable,

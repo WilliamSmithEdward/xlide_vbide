@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Ukuzaji wa kihariri",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Ficha beji nyekundu za idadi ya matatizo kwenye safu za Kivinjari huku kidirisha cha Matatizo kikiendelea kufanya kazi.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Ficha beji za matatizo katika Kivinjari",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Orodhesha PERSONAL.XLSB chini ya mti wa miradi ya Kivinjari kila wakati ili vitabu vya kazi vinavyotumika vibaki juu.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Bandika PERSONAL.XLSB chini",
   "ui.vbide.settings.filterAria": "Chuja mipangilio",
   "ui.vbide.settings.gridSize.description": "Nafasi ya gridi ya kiundaji, kwa pointi.",
   "ui.vbide.settings.gridSize.label": "Ukubwa wa gridi",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Weka kielekezi kwenye jina la kigeu cha ndani ili kukiweka ndani ya mstari.",
   "ui.vbide.refactor.caretEncapsulate": "Weka kielekezi kwenye tangazo la kigeu cha Public ili kukifunga.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Chaguo za VBE Asilia...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Fungua Chaguo za VBE asilia (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Fungua Chaguo za VBE asilia (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB katika Explorer",
+  "ui.vbide.settings.personalWorkbookMode.description": "Dhibiti jinsi PERSONAL.XLSB inavyoonekana katika Project Explorer: mpangilio wa kawaida, bandika chini na kunja kiotomatiki, au ficha kabisa.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Hakuna mabadiliko",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Bandika chini",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Imefichwa"
 }

@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "エディターのズーム",
   "ui.vbide.settings.explorerHideProblemBadges.description": "問題ペインを有効にしたまま、エクスプローラー行の赤い問題件数バッジを非表示にします。",
   "ui.vbide.settings.explorerHideProblemBadges.label": "エクスプローラーの問題バッジを非表示",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "作業中のブックを上部に保つため、PERSONAL.XLSB をエクスプローラーのプロジェクトツリーの最下部に配置します。",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "PERSONAL.XLSB を最下部に固定",
   "ui.vbide.settings.filterAria": "設定をフィルター",
   "ui.vbide.settings.gridSize.description": "デザイナーのグリッド間隔 (ポイント単位) です。",
   "ui.vbide.settings.gridSize.label": "グリッド サイズ",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "インライン化するローカル変数名にキャレットを置いてください。",
   "ui.vbide.refactor.caretEncapsulate": "カプセル化する Public 変数の宣言にキャレットを置いてください。",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "標準 VBE オプション...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "標準 VBE のオプションダイアログを開く（エラー処理、オンデマンド コンパイル、バックグラウンド コンパイル、状態がリセットされる前に通知）"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "標準 VBE のオプションダイアログを開く（エラー処理、オンデマンド コンパイル、バックグラウンド コンパイル、状態がリセットされる前に通知）",
+  "ui.vbide.settings.personalWorkbookMode.label": "エクスプローラーでの PERSONAL.XLSB",
+  "ui.vbide.settings.personalWorkbookMode.description": "プロジェクト エクスプローラーでの PERSONAL.XLSB の表示方法を選択します（通常どおり、下部に固定して自動折りたたみ、または完全に非表示）。",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "変更しない",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "下部に固定",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "非表示"
 }

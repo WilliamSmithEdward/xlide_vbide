@@ -20,6 +20,9 @@ export { CUSTOM_THEME_PREFIX, isCustomThemeSetting };
 
 export type ThemeSetting = string;
 
+/** How PERSONAL.XLSB is shown in the Project Explorer and UI surface (#514). */
+export type PersonalWorkbookMode = "noChange" | "pinToBottom" | "hidden";
+
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
   return (
@@ -124,6 +127,8 @@ export interface EditorSettings {
   editorHideTabProblemBadges: boolean;
   /** Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree (#470). */
   explorerPinPersonalToBottom: boolean;
+  /** How PERSONAL.XLSB is shown in the Explorer and UI surface (#514). */
+  explorerPersonalWorkbookMode: PersonalWorkbookMode;
   /** Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). */
   immediateFreeEditMode: boolean;
   /** When Smart Enter closes a For loop, inserts plain Next instead of Next <var> (#472). */
@@ -356,6 +361,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   explorerHideProblemBadges: false,
   editorHideTabProblemBadges: false,
   explorerPinPersonalToBottom: true,
+  explorerPersonalWorkbookMode: "pinToBottom",
   immediateFreeEditMode: false,
   smartEnterOmitNextVariable: false,
   smartEnterAutoOnErrorGoto0: false,
@@ -493,10 +499,30 @@ export function applySettings(next: IncomingSettings): void {
       next.editorHideTabProblemBadges !== undefined
         ? next.editorHideTabProblemBadges === true
         : current.editorHideTabProblemBadges,
-    explorerPinPersonalToBottom:
-      next.explorerPinPersonalToBottom !== undefined
-        ? next.explorerPinPersonalToBottom !== false
-        : current.explorerPinPersonalToBottom,
+    ...(() => {
+      const normalizeMode = (raw: unknown): PersonalWorkbookMode | null => {
+        if (typeof raw !== "string") {
+          return null;
+        }
+        const lower = raw.trim().toLowerCase();
+        if (lower === "nochange") return "noChange";
+        if (lower === "pintobottom") return "pinToBottom";
+        if (lower === "hidden") return "hidden";
+        return null;
+      };
+      const explicitMode = normalizeMode(next.explorerPersonalWorkbookMode);
+      const mode: PersonalWorkbookMode =
+        explicitMode ??
+        (next.explorerPinPersonalToBottom !== undefined
+          ? next.explorerPinPersonalToBottom !== false
+            ? "pinToBottom"
+            : "noChange"
+          : current.explorerPersonalWorkbookMode);
+      return {
+        explorerPersonalWorkbookMode: mode,
+        explorerPinPersonalToBottom: mode === "pinToBottom",
+      };
+    })(),
     immediateFreeEditMode:
       next.immediateFreeEditMode !== undefined
         ? next.immediateFreeEditMode === true

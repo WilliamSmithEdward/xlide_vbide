@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Масштаб редактора",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Скрывает красные значки количества проблем в строках проводника, оставляя панель «Проблемы» активной.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Скрывать значки проблем в проводнике",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Всегда размещать PERSONAL.XLSB внизу дерева проектов проводника, чтобы активные книги оставались сверху.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Закрепить PERSONAL.XLSB внизу",
   "ui.vbide.settings.filterAria": "Фильтр настроек",
   "ui.vbide.settings.gridSize.description": "Шаг сетки в конструкторе форм, в пунктах.",
   "ui.vbide.settings.gridSize.label": "Шаг сетки",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Поместите курсор на имя локальной переменной, чтобы встроить её.",
   "ui.vbide.refactor.caretEncapsulate": "Поместите курсор на объявление переменной Public, чтобы инкапсулировать её.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Параметры встроенного VBE...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Открыть параметры встроенного VBE (Перехват ошибок, Компиляция по требованию, Фоновая компиляция, Уведомлять перед потерей состояния)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Открыть параметры встроенного VBE (Перехват ошибок, Компиляция по требованию, Фоновая компиляция, Уведомлять перед потерей состояния)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB в обозревателе",
+  "ui.vbide.settings.personalWorkbookMode.description": "Определяет отображение PERSONAL.XLSB в обозревателе проектов: обычный порядок, закрепление внизу с автоматическим сворачиванием или полное скрытие.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Без изменений",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Закрепить внизу",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Скрыто"
 }

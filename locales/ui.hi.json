@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "एडिटर ज़ूम",
   "ui.vbide.settings.explorerHideProblemBadges.description": "समस्याएँ पैन को सक्रिय रखते हुए एक्सप्लोरर पंक्तियों पर लाल समस्या गणना बैज छिपाएँ।",
   "ui.vbide.settings.explorerHideProblemBadges.label": "एक्सप्लोरर में समस्या बैज छिपाएँ",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "एक्सप्लोरर प्रोजेक्ट ट्री में PERSONAL.XLSB को हमेशा नीचे रखें ताकि सक्रिय वर्कबुक ऊपर रहें।",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "PERSONAL.XLSB को नीचे पिन करें",
   "ui.vbide.settings.filterAria": "सेटिंग्स फ़िल्टर करें",
   "ui.vbide.settings.gridSize.description": "डिज़ाइनर की ग्रिड स्पेसिंग, पॉइंट में।",
   "ui.vbide.settings.gridSize.label": "ग्रिड का आकार",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "इनलाइन करने के लिए कर्सर को किसी लोकल वेरिएबल के नाम पर रखें।",
   "ui.vbide.refactor.caretEncapsulate": "एनकैप्सुलेट करने के लिए कर्सर को किसी Public वेरिएबल की घोषणा पर रखें।",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "नेटिव VBE विकल्प...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "नेटिव VBE विकल्प खोलें (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "नेटिव VBE विकल्प खोलें (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "एक्सप्लोरर में PERSONAL.XLSB",
+  "ui.vbide.settings.personalWorkbookMode.description": "चुनें कि प्रोजेक्ट एक्सप्लोरर में PERSONAL.XLSB कैसे दिखे: सामान्य क्रम, नीचे पिन और स्वतः संकुचित, या इंटरफ़ेस से पूरी तरह छिपा हुआ।",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "कोई बदलाव नहीं",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "नीचे पिन करें",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "छिपा हुआ"
 }

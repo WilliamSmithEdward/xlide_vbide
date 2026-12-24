@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Zoom dell'editor",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Nasconde i badge rossi con il conteggio dei problemi sulle righe di Esplora mantenendo attivo il riquadro Problemi.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Nascondi badge dei problemi in Esplora",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Elenca sempre PERSONAL.XLSB in fondo all'albero dei progetti di Esplora così le cartelle di lavoro attive restano in alto.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Fissa PERSONAL.XLSB in fondo",
   "ui.vbide.settings.filterAria": "Filtra impostazioni",
   "ui.vbide.settings.gridSize.description": "La spaziatura della griglia del designer, in punti.",
   "ui.vbide.settings.gridSize.label": "Dimensione griglia",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Posiziona il cursore sul nome di una variabile locale per incorporarla in linea.",
   "ui.vbide.refactor.caretEncapsulate": "Posiziona il cursore sulla dichiarazione di una variabile Public per incapsularla.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Opzioni VBE native...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Apri le Opzioni VBE native (Interruzione errori, Compila su richiesta, Compilazione in background, Avvisa prima della perdita di stato)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Apri le Opzioni VBE native (Interruzione errori, Compila su richiesta, Compilazione in background, Avvisa prima della perdita di stato)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB in Esplora progetti",
+  "ui.vbide.settings.personalWorkbookMode.description": "Controlla come appare PERSONAL.XLSB in Esplora progetti: ordine normale, fissato in basso e compresso automaticamente, oppure nascosto completamente.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Nessuna modifica",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Fissa in basso",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Nascosto"
 }

@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Zuƙowar edita",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Ɓoye jajayen alamomin adadin matsala a layukan Explorer yayin da bangaren Matsaloli ke ci gaba da aiki.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Ɓoye alamomin matsala a Explorer",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Koyaushe a sanya PERSONAL.XLSB a ƙasan itacen Explorer domin littattafan aiki su kasance a sama.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "Sanya PERSONAL.XLSB a ƙasa",
   "ui.vbide.settings.filterAria": "Tace saituna",
   "ui.vbide.settings.gridSize.description": "Tazarar ragar mai zana, a ma'aunin maki (points).",
   "ui.vbide.settings.gridSize.label": "Girman raga",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Sanya alamar rubutu a kan sunan mabambanci na gida don saka shi a cikin layi.",
   "ui.vbide.refactor.caretEncapsulate": "Sanya alamar rubutu a kan bayanin mabambanci na Public don rufe shi.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Zaɓuɓɓukan VBE na asali...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Buɗe zaɓuɓɓukan VBE na asali (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Buɗe zaɓuɓɓukan VBE na asali (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB a cikin Explorer",
+  "ui.vbide.settings.personalWorkbookMode.description": "Sarrafa yadda PERSONAL.XLSB zai bayyana a cikin Project Explorer: tsari na yau da kullum, liƙa a ƙasa kuma a ninke kai tsaye, ko ɓoye gaba ɗaya.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Babu canji",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Liƙa a ƙasa",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "A ɓoye"
 }

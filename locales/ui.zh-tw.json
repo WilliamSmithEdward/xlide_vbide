@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "編輯器縮放",
   "ui.vbide.settings.explorerHideProblemBadges.description": "隱藏檔案總管列上的紅色問題計數徽章，同時保持「問題」窗格正常運作。",
   "ui.vbide.settings.explorerHideProblemBadges.label": "在檔案總管中隱藏問題徽章",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "一律將 PERSONAL.XLSB 顯示在檔案總管專案樹底部，讓使用中的活頁簿保持在上方。",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "將 PERSONAL.XLSB 釘選在底部",
   "ui.vbide.settings.filterAria": "篩選設定",
   "ui.vbide.settings.gridSize.description": "設計工具的格線間距 (單位: 點)。",
   "ui.vbide.settings.gridSize.label": "格線大小",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "請將游標放在區域變數名稱上，以將其內嵌。",
   "ui.vbide.refactor.caretEncapsulate": "請將游標放在 Public 變數的宣告處，以將其封裝。",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "原生 VBE 選項...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "開啟原生 VBE 選項（錯誤捕捉、隨選編譯、背景編譯、狀態遺失前通知）"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "開啟原生 VBE 選項（錯誤捕捉、隨選編譯、背景編譯、狀態遺失前通知）",
+  "ui.vbide.settings.personalWorkbookMode.label": "總管中的 PERSONAL.XLSB",
+  "ui.vbide.settings.personalWorkbookMode.description": "控制 PERSONAL.XLSB 在專案總管中的顯示方式：維持預設順序、釘選到底部並自動摺疊，或從介面完全隱藏。",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "不變更",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "釘選到底部",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "隱藏"
 }

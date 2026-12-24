@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "تكبير المحرر",
   "ui.vbide.settings.explorerHideProblemBadges.description": "إخفاء شارات عدد المشكلات الحمراء في صفوف المستكشف مع إبقاء جزء المشكلات نشطًا.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "إخفاء شارات المشكلات في المستكشف",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "عرض PERSONAL.XLSB دائمًا في أسفل شجرة مشاريع المستكشف لتبقى المصنفات النشطة في الأعلى.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "تثبيت PERSONAL.XLSB في الأسفل",
   "ui.vbide.settings.filterAria": "تصفية الإعدادات",
   "ui.vbide.settings.gridSize.description": "تباعد شبكة المصمم بالنقاط.",
   "ui.vbide.settings.gridSize.label": "حجم الشبكة",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "ضع مؤشر الكتابة على اسم متغير محلي لتضمينه.",
   "ui.vbide.refactor.caretEncapsulate": "ضع مؤشر الكتابة على تصريح متغير Public لتغليفه.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "خيارات VBE الأصلية...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "فتح خيارات VBE الأصلية (اصطياد الأخطاء، الترجمة عند الطلب، الترجمة في الخلفية، الإشعار قبل فقدان الحالة)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "فتح خيارات VBE الأصلية (اصطياد الأخطاء، الترجمة عند الطلب، الترجمة في الخلفية، الإشعار قبل فقدان الحالة)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB في المستكشف",
+  "ui.vbide.settings.personalWorkbookMode.description": "التحكم في كيفية ظهور PERSONAL.XLSB في مستكشف المشروع: الترتيب العادي، أو التثبيت في الأسفل مع الطي التلقائي، أو الإخفاء التام من الواجهة.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "بدون تغيير",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "تثبيت في الأسفل",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "مخفي"
 }

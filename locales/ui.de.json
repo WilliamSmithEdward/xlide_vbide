@@ -323,8 +323,6 @@
   "ui.vbide.settings.editorZoom.label": "Editor-Zoom",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Blendet die roten Problemzähler-Badges in Explorer-Zeilen aus, während der Bereich „Probleme“ aktiv bleibt.",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Problem-Badges im Explorer ausblenden",
-  "ui.vbide.settings.explorerPinPersonalToBottom.description": "Sortiert PERSONAL.XLSB im Explorer-Projektbaum immer nach unten, damit aktive Arbeitsmappen oben bleiben.",
-  "ui.vbide.settings.explorerPinPersonalToBottom.label": "PERSONAL.XLSB unten anheften",
   "ui.vbide.settings.filterAria": "Einstellungen filtern",
   "ui.vbide.settings.gridSize.description": "Der Rasterabstand im Designer in Punkt.",
   "ui.vbide.settings.gridSize.label": "Rastergröße",
@@ -816,5 +814,10 @@
   "ui.vbide.refactor.caretInline": "Setzen Sie den Cursor auf den Namen einer lokalen Variablen, um sie inline einzufügen.",
   "ui.vbide.refactor.caretEncapsulate": "Setzen Sie den Cursor auf die Deklaration einer Public-Variablen, um sie zu kapseln.",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Native VBE-Optionen...",
-  "ui.vbide.settings.nativeVbeOptions.tooltip": "Native VBE-Optionen öffnen (Fehlerbehandlung, Kompilieren bei Bedarf, Kompilieren im Hintergrund, Vor Zustandsverlust benachrichtigen)"
+  "ui.vbide.settings.nativeVbeOptions.tooltip": "Native VBE-Optionen öffnen (Fehlerbehandlung, Kompilieren bei Bedarf, Kompilieren im Hintergrund, Vor Zustandsverlust benachrichtigen)",
+  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB im Explorer",
+  "ui.vbide.settings.personalWorkbookMode.description": "Legt fest, wie PERSONAL.XLSB im Projekt-Explorer angezeigt wird: normale Reihenfolge, unten angeheftet und automatisch eingeklappt oder vollständig ausgeblendet.",
+  "ui.vbide.settings.personalWorkbookMode.noChange": "Keine Änderung",
+  "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Unten anheften",
+  "ui.vbide.settings.personalWorkbookMode.hidden": "Ausgeblendet"
 }
