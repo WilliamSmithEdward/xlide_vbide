@@ -170,6 +170,15 @@ export const PALETTES: readonly Palette[] = [
     light: true,
   },
   {
+    id: "ayu-mirage",
+    label: "Ayu Mirage",
+    group: "community",
+    ground: "#1f2430",
+    accent: "#ffa759",
+    second: "#ffd580",
+    third: "#73d0ff",
+  },
+  {
     id: "catppuccin-latte",
     label: "Catppuccin Latte",
     group: "community",
@@ -178,6 +187,15 @@ export const PALETTES: readonly Palette[] = [
     second: "#1e66f5",
     third: "#df8e1d",
     light: true,
+  },
+  {
+    id: "catppuccin-macchiato",
+    label: "Catppuccin Macchiato",
+    group: "community",
+    ground: "#24273a",
+    accent: "#c6a0f6",
+    second: "#8aadf4",
+    third: "#eed49f",
   },
   {
     id: "catppuccin-mocha",
@@ -189,10 +207,19 @@ export const PALETTES: readonly Palette[] = [
     third: "#f9e2af",
   },
   {
+    id: "cobalt-blue",
+    label: "Cobalt Blue",
+    group: "community",
+    ground: "#152e42",
+    accent: "#ff9d00",
+    second: "#ffc600",
+    third: "#ff68b8",
+  },
+  {
     id: "everforest-dark",
     label: "Everforest Dark",
     group: "community",
-    ground: "#1e2326",
+    ground: "#272e33",
     accent: "#e67e80",
     second: "#a7c080",
     third: "#dbbc7f",
@@ -211,7 +238,7 @@ export const PALETTES: readonly Palette[] = [
     id: "gruvbox-dark",
     label: "Gruvbox Dark",
     group: "community",
-    ground: "#1d2021",
+    ground: "#282828",
     accent: "#fb4934",
     second: "#b8bb26",
     third: "#fabd2f",
@@ -227,6 +254,15 @@ export const PALETTES: readonly Palette[] = [
     light: true,
   },
   {
+    id: "horizon-dark",
+    label: "Horizon Dark",
+    group: "community",
+    ground: "#1c1e26",
+    accent: "#e95678",
+    second: "#25b2bc",
+    third: "#fab795",
+  },
+  {
     id: "kanagawa-lotus",
     label: "Kanagawa Lotus",
     group: "community",
@@ -240,10 +276,19 @@ export const PALETTES: readonly Palette[] = [
     id: "kanagawa-wave",
     label: "Kanagawa Wave",
     group: "community",
-    ground: "#1b1b24",
+    ground: "#1f1f28",
     accent: "#957fb8",
     second: "#7e9cd8",
     third: "#7aa89f",
+  },
+  {
+    id: "material-palenight",
+    label: "Material Palenight",
+    group: "community",
+    ground: "#292d3e",
+    accent: "#c792ea",
+    second: "#82aaff",
+    third: "#ffcb6b",
   },
   {
     id: "night-owl",
@@ -277,10 +322,29 @@ export const PALETTES: readonly Palette[] = [
     id: "one-dark-pro",
     label: "One Dark Pro",
     group: "community",
-    ground: "#21252b",
+    ground: "#282c34",
     accent: "#c678dd",
     second: "#61afef",
     third: "#e5c07b",
+  },
+  {
+    id: "one-light",
+    label: "One Light",
+    group: "community",
+    ground: "#fafafa",
+    accent: "#a626a4",
+    second: "#4078f2",
+    third: "#c18401",
+    light: true,
+  },
+  {
+    id: "poimandres",
+    label: "Poimandres",
+    group: "community",
+    ground: "#1b1e28",
+    accent: "#5de4c7",
+    second: "#add7ff",
+    third: "#e4f0fb",
   },
   {
     id: "primer-dark",
@@ -321,6 +385,15 @@ export const PALETTES: readonly Palette[] = [
     light: true,
   },
   {
+    id: "shades-of-purple",
+    label: "Shades of Purple",
+    group: "community",
+    ground: "#211f40",
+    accent: "#ff9d00",
+    second: "#fad000",
+    third: "#9effff",
+  },
+  {
     id: "solarized-light",
     label: "Solarized Light",
     group: "community",
@@ -334,7 +407,7 @@ export const PALETTES: readonly Palette[] = [
     id: "synthwave-neon",
     label: "SynthWave Neon",
     group: "community",
-    ground: "#22192e",
+    ground: "#262335",
     accent: "#ff7edb",
     second: "#36f9f6",
     third: "#fede5d",
@@ -353,10 +426,19 @@ export const PALETTES: readonly Palette[] = [
     label: "Tokyo Night Light",
     group: "community",
     ground: "#f5f6fa",
-    accent: "#5a4a78",
-    second: "#34548a",
+    accent: "#5a3e8e",
+    second: "#2959aa",
     third: "#0f4b6e",
     light: true,
+  },
+  {
+    id: "vesper",
+    label: "Vesper",
+    group: "community",
+    ground: "#101010",
+    accent: "#ffc799",
+    second: "#99ffe4",
+    third: "#a0a0a0",
   },
   {
     id: "winter-blue",
@@ -637,8 +719,9 @@ function ratio(a: Rgb, b: Rgb): number {
  * lightened on a dark ground, darkened on a light one.
  */
 function readable(colour: Rgb, ground: Rgb, least: number, far: Rgb = WHITE): Rgb {
+  const quantizedGround = parse(hex(ground));
   let shown = colour;
-  for (let step = 0; step < 80 && ratio(shown, ground) < least; step++) {
+  for (let step = 0; step < 80 && ratio(parse(hex(shown)), quantizedGround) < least; step++) {
     shown = mix(shown, far, 0.04);
   }
 

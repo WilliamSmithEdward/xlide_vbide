@@ -347,11 +347,12 @@ public sealed record ProductSettings
     /// </summary>
     public static readonly IReadOnlyList<string> ColorThemes = [
         "dracula", "ember", "forest", "harbor", "midnight", "monokai", "nord", "one-dark", "orchid", "royal-blue",
-        "solarized-dark", "ayu-dark", "ayu-light", "catppuccin-latte", "catppuccin-mocha", "everforest-dark",
-        "everforest-light", "gruvbox-dark", "gruvbox-light", "kanagawa-lotus", "kanagawa-wave", "night-owl",
-        "night-owl-light", "one-dark-classic", "one-dark-pro", "primer-dark", "primer-light", "rose-pine",
-        "rose-pine-dawn", "solarized-light", "synthwave-neon", "tokyo-night", "tokyo-night-light", "winter-blue",
-        "winter-light", "aqua-orange", "black-gold", "black-orange", "black-silver", "blue-gold", "blue-red",
+        "solarized-dark", "ayu-dark", "ayu-light", "ayu-mirage", "catppuccin-latte", "catppuccin-macchiato",
+        "catppuccin-mocha", "cobalt-blue", "everforest-dark", "everforest-light", "gruvbox-dark", "gruvbox-light",
+        "horizon-dark", "kanagawa-lotus", "kanagawa-wave", "material-palenight", "night-owl", "night-owl-light",
+        "one-dark-classic", "one-dark-pro", "one-light", "poimandres", "primer-dark", "primer-light", "rose-pine",
+        "rose-pine-dawn", "shades-of-purple", "solarized-light", "synthwave-neon", "tokyo-night", "tokyo-night-light",
+        "vesper", "winter-blue", "winter-light", "aqua-orange", "black-gold", "black-orange", "black-silver", "blue-gold", "blue-red",
         "brown-gold", "brown-orange", "burgundy-gold", "crimson-silver", "forest-white", "green-gold", "navy-lime",
         "navy-orange", "navy-red", "navy-silver", "purple-black", "purple-gold", "red-gold", "teal-gold", "teal-silver",
         "high-contrast-dark", "high-contrast-light"
@@ -363,7 +364,7 @@ public sealed record ProductSettings
     /// <summary>All built-in color themes whose ground is light (#510).</summary>
     public static readonly IReadOnlyList<string> LightColorThemes = [
         "ayu-light", "catppuccin-latte", "everforest-light", "gruvbox-light", "kanagawa-lotus", "night-owl-light",
-        "primer-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "winter-light", LightColorTheme
+        "one-light", "primer-light", "rose-pine-dawn", "solarized-light", "tokyo-night-light", "winter-light", LightColorTheme
     ];
 
     /// <summary>The high contrast choice that follows Windows' app mode.</summary>
