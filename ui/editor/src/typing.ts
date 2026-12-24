@@ -162,6 +162,9 @@ function closerKind(line: string): string | null {
   if (text === "endif") {
     return "end if";
   }
+  if (/^#\s*end\s*if\b/.test(text)) {
+    return "#end if";
+  }
   const end = /^end (if|select|with|sub|function|property|type|enum)\b/.exec(text);
   if (end) {
     return `end ${end[1]}`;
@@ -700,7 +703,9 @@ class TypingAutomation {
     // Preserve extra text typed on the closer (such as Loop Until/While conditions, Next var, or
     // trailing comments); only substitute the canonical auto-inserted bare closer when equivalent.
     const keptLine =
-      normalizedTyped === bareCloser || (bareCloser === "end if" && normalizedTyped === "endif")
+      normalizedTyped === bareCloser ||
+      (bareCloser === "end if" && normalizedTyped === "endif") ||
+      (bareCloser === "#end if" && /^#\s*end\s*if$/.test(normalizedTyped))
         ? closerText
         : `${indent}${typedRaw}`;
     const caret = this.editor.getModel() === model ? this.editor.getPosition() : null;
