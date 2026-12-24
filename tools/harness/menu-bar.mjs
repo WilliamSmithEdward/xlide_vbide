@@ -184,7 +184,7 @@ for (const [group, ids] of Object.entries({
     "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument", "xlide.alignAs"],
   folding: ["editor.foldAll", "editor.unfoldAll"],
   // Language picker (#438), Code snippets (#256), Reference map, Native VBE / Immediate, and Analyzer Rules under the gear face.
-  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "restorePaneDefaults", "switchToNativeVbe", "toggleNativeImmediate", "checkUpdates", "openHelp", "openSponsor"],
+  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "restorePaneDefaults", "nativeVbeOptions", "switchToNativeVbe", "toggleNativeImmediate", "checkUpdates", "openHelp", "openSponsor"],
 })) {
   const under = listed.filter((one) => one.group === group).map((one) => one.id);
   check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());
