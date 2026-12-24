@@ -1386,5 +1386,9 @@
   "ui.vbide.shell.propertyOfComponent": "{property} de {component}",
   "ui.vbide.shell.referenceMapDragGhost": "{project} (Mapa de referências)",
   "ui.vbide.shell.removePropertyPicture": "Remover a imagem de {property}",
-  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Col {column} / Car {rawColumn})"
+  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Col {column} / Car {rawColumn})",
+  "ui.vbide.settings.debugInlineValues.label": "Valores de variáveis embutidos no modo de interrupção",
+  "ui.vbide.settings.debugInlineValues.description": "Mostra os valores das variáveis locais ativas no fim das linhas enquanto pausado ou executando passo a passo (F8).",
+  "ui.vbide.snippets.includeBuiltins": "Incluir snippets integrados de produtividade VBA",
+  "ui.vbide.hotkeys.cmd.paneBreakpoints": "Painel de pontos de interrupção"
 }

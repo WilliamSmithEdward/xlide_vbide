@@ -165,6 +165,7 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `xlide.viewObject` | panels | `(unbound)` | View Object | `ui.vbide.action.viewObject` |
 | `xlide.pane.explorer` | panels | `(unbound)` | Project Explorer | `ui.vbide.action.projectExplorer` |
 | `xlide.pane.immediate` | panels | `(unbound)` | Immediate Window | `ui.vbide.action.immediateWindow` |
+| `xlide.pane.breakpoints` | panels | `(unbound)` | Breakpoints pane | `ui.vbide.hotkeys.cmd.paneBreakpoints` |
 | `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate output (in entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
 | `openSync` | panels | `(unbound)` | Import and export modules | `ui.vbide.toolbar.cmd.openSync` |
 | `openPowerQuery` | panels | `(unbound)` | Power Query Explorer & Editor | `ui.vbide.toolbar.cmd.openPowerQuery` |

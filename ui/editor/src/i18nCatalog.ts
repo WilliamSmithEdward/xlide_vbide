@@ -125,6 +125,11 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.breakpoints.summary": "{count} breakpoint(s)",
   "ui.vbide.breakpoints.goToLine": "Go to line",
   "ui.vbide.breakpoints.remove": "Remove breakpoint",
+  "ui.vbide.settings.debugInlineValues.label": "Inline variable values in Break Mode",
+  "ui.vbide.settings.debugInlineValues.description":
+    "Shows active local variable values at the end of lines while paused or stepping (F8).",
+  "ui.vbide.snippets.includeBuiltins": "Include built-in VBA productivity snippets",
+  "ui.vbide.hotkeys.cmd.paneBreakpoints": "Breakpoints pane",
   "ui.vbide.common.showAll": "Show All",
   "ui.vbide.bookmarks.summary": "{count} bookmark(s)",
   "ui.vbide.bookmarks.empty":

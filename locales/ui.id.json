@@ -1386,5 +1386,9 @@
   "ui.vbide.shell.propertyOfComponent": "{property} dari {component}",
   "ui.vbide.shell.referenceMapDragGhost": "{project} (Peta referensi)",
   "ui.vbide.shell.removePropertyPicture": "Hapus gambar dari {property}",
-  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Kol {column} / Kar {rawColumn})"
+  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Kol {column} / Kar {rawColumn})",
+  "ui.vbide.settings.debugInlineValues.label": "Nilai variabel sebaris dalam mode jeda",
+  "ui.vbide.settings.debugInlineValues.description": "Menampilkan nilai variabel lokal aktif di akhir baris saat dijeda atau berjalan langkah demi langkah (F8).",
+  "ui.vbide.snippets.includeBuiltins": "Sertakan cuplikan produktivitas VBA bawaan",
+  "ui.vbide.hotkeys.cmd.paneBreakpoints": "Panel Titik Henti"
 }

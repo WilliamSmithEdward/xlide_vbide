@@ -750,6 +750,14 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     editable: true,
   },
   {
+    id: "xlide.pane.breakpoints",
+    category: "panels",
+    defaultKeys: "",
+    label: "Breakpoints pane",
+    labelKey: "ui.vbide.hotkeys.cmd.paneBreakpoints",
+    editable: true,
+  },
+  {
     id: "ref.clearImmediate",
     category: "panels",
     defaultKeys: "Ctrl+K",

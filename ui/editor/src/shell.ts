@@ -637,6 +637,10 @@ export class Shell {
     this.propertiesPanel.focusFirstInput();
   }
 
+  showPane(name: string): void {
+    this.docks.reveal(name);
+  }
+
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
     this.immediatePanel.append(text, kind);

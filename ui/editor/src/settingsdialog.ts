@@ -9,6 +9,7 @@ import "./i18nCatalog.js";
 import { XLIDE_LANGUAGE_OPTIONS, getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { openModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
+import { readUiPreference, writeUiPreference } from "./preferences.js";
 import {
   currentSettings,
   effectiveToolPaneFontSize,
@@ -75,6 +76,14 @@ type SettingRowDefinition =
         | "updateCheckOnStart";
       category: SettingsCategory;
       kind: "toggle";
+      label: string;
+      description: string;
+      detail?: string;
+    }
+  | {
+      key: "debugInlineValues";
+      category: SettingsCategory;
+      kind: "prefToggle";
       label: string;
       description: string;
       detail?: string;
@@ -262,6 +271,13 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.immediateFreeEditMode.label"),
       description: uiT("ui.vbide.settings.immediateFreeEditMode.description"),
+    },
+    {
+      key: "debugInlineValues",
+      category: "editor",
+      kind: "prefToggle",
+      label: uiT("ui.vbide.settings.debugInlineValues.label"),
+      description: uiT("ui.vbide.settings.debugInlineValues.description"),
     },
     {
       key: "vimMode",
@@ -1007,6 +1023,19 @@ export function openSettingsDialog(
         field.value = String(readNumber());
       });
       control = field;
+    } else if (option.kind === "prefToggle") {
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.id = `setting-${option.key}`;
+
+      toggle.addEventListener("change", () => {
+        writeUiPreference(option.key, toggle.checked ? "true" : "false");
+      });
+
+      refreshers.push(() => {
+        toggle.checked = readUiPreference(option.key) !== "false";
+      });
+      control = toggle;
     } else {
       const toggle = document.createElement("input");
       toggle.type = "checkbox";

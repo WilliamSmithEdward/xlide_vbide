@@ -248,6 +248,9 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       case "xlide.pane.immediate":
         shell?.toggleImmediateFocus();
         return true;
+      case "xlide.pane.breakpoints":
+        shell?.showPane("breakpoints");
+        return true;
       case "xlide.pane.properties":
         shell?.revealProperties();
         return true;

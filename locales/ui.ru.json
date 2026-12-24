@@ -1386,5 +1386,9 @@
   "ui.vbide.shell.propertyOfComponent": "{property} компонента {component}",
   "ui.vbide.shell.referenceMapDragGhost": "{project} (Карта ссылок)",
   "ui.vbide.shell.removePropertyPicture": "Удалить изображение из {property}",
-  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Стлб {column} / Симв {rawColumn})"
+  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Стлб {column} / Симв {rawColumn})",
+  "ui.vbide.settings.debugInlineValues.label": "Встроенные значения переменных в режиме останова",
+  "ui.vbide.settings.debugInlineValues.description": "Показывает значения активных локальных переменных в конце строк при приостановке или пошаговом выполнении (F8).",
+  "ui.vbide.snippets.includeBuiltins": "Включить встроенные фрагменты VBA для повышения продуктивности",
+  "ui.vbide.hotkeys.cmd.paneBreakpoints": "Панель точек останова"
 }

@@ -1386,5 +1386,9 @@
   "ui.vbide.shell.propertyOfComponent": "{property} của {component}",
   "ui.vbide.shell.referenceMapDragGhost": "{project} (Bản đồ tham chiếu)",
   "ui.vbide.shell.removePropertyPicture": "Xóa hình ảnh khỏi {property}",
-  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Cột {column} / Ký tự {rawColumn})"
+  "ui.vbide.shell.statusPositionRawColTitle": "{baseTip} (Cột {column} / Ký tự {rawColumn})",
+  "ui.vbide.settings.debugInlineValues.label": "Giá trị biến nội tuyến ở chế độ ngắt",
+  "ui.vbide.settings.debugInlineValues.description": "Hiển thị giá trị các biến cục bộ đang hoạt động ở cuối dòng khi đang tạm dừng hoặc chạy từng bước (F8).",
+  "ui.vbide.snippets.includeBuiltins": "Bao gồm các đoạn mã mẫu nâng cao năng suất VBA tích hợp",
+  "ui.vbide.hotkeys.cmd.paneBreakpoints": "Bảng Điểm ngắt"
 }
