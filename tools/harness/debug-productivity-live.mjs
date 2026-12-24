@@ -76,12 +76,15 @@ try {
           .filter((d) => d.options.after?.inlineClassName === 'xlide-inline-value')
           .map((d) => ({ line: d.range.startLineNumber, content: d.options.after.content }))
       : [];
+    const csRows = [...document.querySelectorAll('#callstack-list .bookmark-row')]
+      .map((r) => r.textContent?.trim() || '');
     b.handle({ type: 'setDebugState', mode: 'design' });
     b.handle({ type: 'setCurrentLine', line: null });
     const afterLeave = model
       ? model.getAllDecorations().filter((d) => d.options.after?.inlineClassName === 'xlide-inline-value').length
       : -1;
-    return { afters, afterLeave };
+    const csAfterLeave = document.querySelectorAll('#callstack-list .bookmark-row').length;
+    return { afters, afterLeave, csRows, csAfterLeave };
   })()`);
   check(
     "Break-Mode renders .xlide-inline-value decorations for active locals and clears on resume",
@@ -91,6 +94,53 @@ try {
       ) &&
       inlineCheck.afterLeave === 0,
     JSON.stringify(inlineCheck),
+  );
+  check(
+    "Call Stack pane displays active Break-Mode frame and clears on resume",
+    Array.isArray(inlineCheck?.csRows) &&
+      inlineCheck.csRows.some((r) => r.includes("Helper:5") && r.includes("DemoProductivity")) &&
+      inlineCheck.csAfterLeave === 0,
+    JSON.stringify({ csRows: inlineCheck?.csRows, csAfterLeave: inlineCheck?.csAfterLeave }),
+  );
+
+  // 2b. Procedure doc-comment generator inserts Summary / @param above Sub header.
+  const docResult = await api.ask(`(async () => {
+    const e = window.xlideBridge.workspace.activeEditor();
+    e.setPosition({ lineNumber: 4, column: 1 });
+    await e.getAction('xlide.generateDocComment')?.run();
+    return e.getModel().getValue();
+  })()`);
+  check(
+    "Generate procedure doc comment inserts Summary and @param above DemoProductivity",
+    typeof docResult === "string" &&
+      docResult.includes("' Summary: DemoProductivity") &&
+      docResult.includes("' @param total (Long)"),
+    String(docResult).slice(0, 160),
+  );
+
+  // 2c. Workbook health audit modal opens cleanly with >=14px insets and closes cleanly.
+  const healthModal = await api.ask(`(() => {
+    window.xlideBridge.shell.openWorkbookHealth(() => {});
+    const card = document.getElementById('health-card');
+    if (!card) return { ok: false, reason: 'missing #health-card' };
+    const r = card.getBoundingClientRect();
+    const cs = getComputedStyle(card);
+    const padL = cs.paddingLeft;
+    const padT = cs.paddingTop;
+    const kpis = card.querySelectorAll('.health-kpi').length;
+    document.getElementById('health-close')?.click();
+    return {
+      ok: kpis === 5 && parseFloat(padL) >= 16 && parseFloat(padT) >= 16 && r.width > 200,
+      kpis,
+      padL,
+      padT,
+      w: Math.round(r.width),
+    };
+  })()`);
+  check(
+    "Workbook health audit modal opens with 5 KPI tiles and >=16px padding",
+    Boolean(healthModal?.ok),
+    JSON.stringify(healthModal),
   );
 
   // 3. Localized Japanese Bookmarks, Breakpoints, Tags, and Tests panes render cleanly in Excel.

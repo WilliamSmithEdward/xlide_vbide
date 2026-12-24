@@ -251,6 +251,14 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       case "xlide.pane.breakpoints":
         shell?.showPane("breakpoints");
         return true;
+      case "xlide.pane.callstack":
+        shell?.showPane("callstack");
+        return true;
+      case "xlide.workbookHealth":
+        shell?.openWorkbookHealth((module, line, project) =>
+          bridge.navigate(module, line, 1, false, project ?? undefined),
+        );
+        return true;
       case "xlide.pane.properties":
         shell?.revealProperties();
         return true;

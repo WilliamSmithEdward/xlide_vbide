@@ -156,6 +156,10 @@ export class EditorBridge {
       ) => void)
     | null = null;
 
+  /** Break-mode context updated; the Call Stack pane updates its active frame. */
+  breakContextChanged:
+    ((stopped: boolean, context: string | null, line: number | null) => void) | null = null;
+
   /** Called by the host to drive an internal drag after an external OLE drag re-enters the XLIDE window. */
   onResumeDocumentDrag?: (payload: ResumeDocumentDragPayload) => void;
 
@@ -244,6 +248,9 @@ export class EditorBridge {
         if (this.hostActive) {
           this.breakpointsChanged?.(this.hostActive.project, this.hostActive.module, lines, model);
         }
+      },
+      onBreakContextChanged: (stopped, context, line) => {
+        this.breakContextChanged?.(stopped, context, line);
       },
     });
 

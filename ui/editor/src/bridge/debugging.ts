@@ -17,6 +17,7 @@ export interface DebugHooks {
   onSelectionChanged(): void;
   runCommand(command: ToolbarCommand): void;
   onBreakpointsChanged?(lines: number[], model: monaco.editor.ITextModel | null): void;
+  onBreakContextChanged?(stopped: boolean, context: string | null, line: number | null): void;
 }
 
 /**
@@ -112,6 +113,7 @@ export class BridgeDebugger {
     // is the same reading answering a different question.
     this.stoppedLocals = stopped ? rows : [];
     this.hooks.getShell()?.setLocals(stopped, context, rows);
+    this.hooks.onBreakContextChanged?.(stopped, context, this.currentLineDrawn());
     this.refreshInlineValues();
   }
 
@@ -123,6 +125,7 @@ export class BridgeDebugger {
     // than none at all (2026-08-07).
     if (mode !== "break") {
       this.stoppedLocals = [];
+      this.hooks.onBreakContextChanged?.(false, null, null);
     }
     this.hooks.getShell()?.setDebugMode(mode);
     this.refreshInlineValues();

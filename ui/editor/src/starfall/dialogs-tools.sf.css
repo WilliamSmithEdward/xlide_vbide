@@ -566,4 +566,141 @@
   so a removed line looks the same in every place this product shows one. */
 
   /* Blame is a toggle; pressed says so the way the full card's rail toggle says it. */
+
+  #health-card {
+    width: min(560px, calc(100vw - 32px));
+    max-height: min(540px, calc(100vh - 48px));
+    padding: 16px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .health-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    @include xl-truncate-rules();
+  }
+
+  /* Summary sentence wraps cleanly when narrow. */
+  .health-summary {
+    margin: 0;
+    font-size: 12px;
+    color: $color.muted;
+    white-space: normal;
+  }
+
+  .health-kpi-grid {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 8px;
+  }
+
+  .health-kpi {
+    padding: 8px 10px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.bg;
+    text-align: center;
+    min-width: 0;
+  }
+
+  .health-kpi-value {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    @include xl-truncate-rules();
+  }
+
+  .health-kpi-ok .health-kpi-value {
+    color: $color.success;
+  }
+
+  .health-kpi-warn .health-kpi-value {
+    color: $color.warning;
+  }
+
+  .health-kpi-bad .health-kpi-value {
+    color: $color.danger;
+  }
+
+  .health-kpi-label {
+    margin-top: 2px;
+    font-size: 11px;
+    color: $color.muted;
+    @include xl-truncate-rules();
+  }
+
+  .health-section-head {
+    flex: 0 0 auto;
+    margin: 2px 0 0;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color.muted;
+  }
+
+  .health-hotspots {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    padding: 4px;
+  }
+
+  .health-hotspot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: $radius.xs;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .health-hotspot-row:hover {
+    background: $color.hover;
+  }
+
+  .health-hotspot-row:focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  .health-hotspot-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  .health-hotspot-counts {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: $color.muted;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Empty message wraps cleanly. */
+  .health-empty {
+    padding: 12px 8px;
+    font-size: 12px;
+    color: $color.muted;
+    white-space: normal;
+  }
 }

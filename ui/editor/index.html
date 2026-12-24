@@ -570,6 +570,31 @@
             aria-label="Breakpoints"
           ></div>
         </div>
+        <div id="callstack" data-sf="xl-panel">
+          <div
+            id="callstack-actions"
+            data-sf="xl-panel-bar wide-end gap-lg"
+            role="toolbar"
+            aria-label="Call Stack"
+          >
+            <button
+              id="callstack-native"
+              type="button"
+              disabled
+              title="Open native VBE Call Stack dialog (Ctrl+L)"
+            >
+              <span class="codicon codicon-link-external" aria-hidden="true"></span
+              ><span>Native Call Stack</span>
+            </button>
+            <span id="callstack-summary" data-sf="@summary" aria-live="polite"></span>
+          </div>
+          <div
+            id="callstack-list"
+            data-sf="xl-panel-list tool"
+            role="list"
+            aria-label="Call Stack"
+          ></div>
+        </div>
       </div>
       <div id="status" data-sf="xl-statusbar">
         <span id="status-debug" data-sf="@debug" hidden></span

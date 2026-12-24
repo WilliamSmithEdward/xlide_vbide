@@ -302,6 +302,14 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     editable: true,
   },
   {
+    id: "xlide.generateDocComment",
+    category: "editing",
+    defaultKeys: "",
+    label: "Generate procedure doc comment",
+    labelKey: "ui.vbide.action.generateDocComment",
+    editable: true,
+  },
+  {
     id: "xlide.cutLine",
     category: "editing",
     defaultKeys: "Ctrl+Y",
@@ -755,6 +763,22 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     defaultKeys: "",
     label: "Breakpoints pane",
     labelKey: "ui.vbide.hotkeys.cmd.paneBreakpoints",
+    editable: true,
+  },
+  {
+    id: "xlide.pane.callstack",
+    category: "panels",
+    defaultKeys: "",
+    label: "Call Stack pane",
+    labelKey: "ui.vbide.hotkeys.cmd.paneCallStack",
+    editable: true,
+  },
+  {
+    id: "xlide.workbookHealth",
+    category: "panels",
+    defaultKeys: "",
+    label: "Workbook health audit",
+    labelKey: "ui.vbide.health.title",
     editable: true,
   },
   {

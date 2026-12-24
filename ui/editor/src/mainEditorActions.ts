@@ -8,6 +8,11 @@ import { DocumentStore, isPowerQueryFace } from "./documents.js";
 import { POWER_QUERY_LANGUAGE_ID } from "./powerquery/mLanguage.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { alignAsKeywords } from "./alignas.js";
+import {
+  buildProcedureDocComment,
+  hasDocCommentAbove,
+  parseProcedureAtLine,
+} from "./doccomment.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 import {
   SUPPRESSION_DIRECTIVE_CODE,
@@ -547,6 +552,39 @@ export function registerHostActions(
         model.pushEditOperations(
           target.getSelections() ?? [],
           [{ range: fullRange, text: aligned }],
+          () => target.getSelections() ?? [],
+        );
+        target.pushUndoStop();
+      },
+    });
+
+    addAction({
+      id: "xlide.generateDocComment",
+      label: uiT("ui.vbide.action.generateDocComment"),
+      contextMenuGroupId: "1_modification",
+      contextMenuOrder: 1.55,
+      precondition: "editorLangId == vba && !editorReadonly",
+      run: (target) => {
+        const model = target.getModel();
+        const pos = target.getPosition();
+        if (!model || !pos) {
+          return;
+        }
+        const lines = model.getLinesContent();
+        const proc = parseProcedureAtLine(lines, pos.lineNumber);
+        if (!proc || hasDocCommentAbove(lines, proc.headerStartLine)) {
+          return;
+        }
+        const text = buildProcedureDocComment(proc, model.getEOL());
+        target.pushUndoStop();
+        model.pushEditOperations(
+          target.getSelections() ?? [],
+          [
+            {
+              range: new monaco.Range(proc.headerStartLine, 1, proc.headerStartLine, 1),
+              text,
+            },
+          ],
           () => target.getSelections() ?? [],
         );
         target.pushUndoStop();

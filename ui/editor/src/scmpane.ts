@@ -14,6 +14,7 @@
  */
 
 import type { OpenFiles } from "./changespane.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import { uiT } from "./i18n.js";
 import { ScmListSplitter, installBranchSelect } from "./scm/controls.js";
 import { ScmDiffController } from "./scm/diff.js";
@@ -553,8 +554,9 @@ export class ScmPane {
   }
 
   private setNotice(text: string, error: boolean): void {
-    this.notice.textContent = text;
-    this.notice.classList.toggle("scm-notice-error", error && text.length > 0);
+    const shown = text.length > 0 ? localizeHostMessage(text, uiT) : "";
+    this.notice.textContent = shown;
+    this.notice.classList.toggle("scm-notice-error", error && shown.length > 0);
   }
 
   /** Which controls mean anything in this state. */

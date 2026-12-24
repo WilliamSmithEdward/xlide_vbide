@@ -224,5 +224,9 @@ export function translateStaticShellDom(): void {
   setAttr("#breakpoints-clear", "title", "ui.vbide.margin.clearAllBreakpoints");
   setText("#breakpoints-clear > span:last-child", "ui.vbide.shell.bookmarksClearAll");
   setAttr("#breakpoints-list", "aria-label", "ui.vbide.pane.breakpoints");
+  setAttr("#callstack-actions", "aria-label", "ui.vbide.pane.callstack");
+  setAttr("#callstack-native", "title", "ui.vbide.callstack.openNativeTitle");
+  setText("#callstack-native > span:last-child", "ui.vbide.callstack.openNative");
+  setAttr("#callstack-list", "aria-label", "ui.vbide.pane.callstack");
   setAttr("#status-zoom", "aria-label", "ui.vbide.shell.codeZoomAria");
 }

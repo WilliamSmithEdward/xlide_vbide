@@ -9,6 +9,7 @@
  * concept of them.
  */
 
+import * as monaco from "monaco-editor/editor/editor.api.js";
 import { showContextMenu } from "./contextmenu.js";
 import {
   Explorer,
@@ -16,6 +17,7 @@ import {
   type ExplorerProcedure,
   type ExplorerProject,
 } from "./explorer.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import type { ImmediateEntry } from "./immediateentry.js";
 import { Menubar, type MenuItem } from "./menubar.js";
@@ -39,6 +41,8 @@ import { ImmediatePanel } from "./shell/immediatePanel.js";
 import { ShellModalsAndMenus } from "./shell/modalsAndMenus.js";
 import { ProblemsPanel } from "./shell/problemsPanel.js";
 import { PropertiesPanel } from "./shell/propertiesPanel.js";
+import { computeWorkbookHealth, type HealthProblemInput } from "./workbookhealth.js";
+import { openWorkbookHealthDialog } from "./workbookhealthdialog.js";
 
 export type { ShellFinding, ShellProperty } from "./shellTypes.js";
 import type { ShellFinding, ShellHandlers, ShellProperty } from "./shellTypes.js";
@@ -406,6 +410,10 @@ export class Shell {
       seat("breakpoints", uiT("ui.vbide.pane.breakpoints"), [
         root.querySelector("#breakpoints") as HTMLElement,
       ]),
+      // Docked Break-Mode call stack, drawn by callstackpane.ts.
+      seat("callstack", uiT("ui.vbide.pane.callstack"), [
+        root.querySelector("#callstack") as HTMLElement,
+      ]),
     ];
 
     const dockOf = (side: string) => root.querySelector(`#dock-${side}`) as HTMLElement;
@@ -643,7 +651,37 @@ export class Shell {
 
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
-    this.immediatePanel.append(text, kind);
+    const shown = kind === "failed" ? localizeHostMessage(text, uiT) : text;
+    this.immediatePanel.append(shown, kind);
+  }
+
+  /** Opens the Workbook Health & Dead-Code Audit modal using live projects and Monaco markers. */
+  openWorkbookHealth(
+    navigate: (module: string, line: number, project: string | null) => void,
+  ): void {
+    const markers = monaco.editor.getModelMarkers({});
+    const problems: HealthProblemInput[] = markers.map((m) => {
+      const segs = m.resource.path.split("/").filter(Boolean);
+      const moduleName = (segs[segs.length - 1] ?? "").replace(/\.[^.]+$/, "");
+      const projectName = segs.length > 1 ? decodeURIComponent(segs[0]!) : null;
+      const severity =
+        m.severity === monaco.MarkerSeverity.Error
+          ? "error"
+          : m.severity === monaco.MarkerSeverity.Warning
+            ? "warning"
+            : "info";
+      const code = typeof m.code === "string" ? m.code : (m.code?.value ?? null);
+      return {
+        project: projectName,
+        module: moduleName,
+        line: m.startLineNumber,
+        severity,
+        code,
+        message: m.message,
+      };
+    });
+    const report = computeWorkbookHealth(this.currentProjects(), problems);
+    openWorkbookHealthDialog(report, { navigate });
   }
 
   /** True while keyboard focus is inside the Immediate pane (#471). */
@@ -1096,6 +1134,7 @@ export class Shell {
       tags: uiT("ui.vbide.pane.tags"),
       bookmarks: uiT("ui.vbide.pane.bookmarks"),
       breakpoints: uiT("ui.vbide.pane.breakpoints"),
+      callstack: uiT("ui.vbide.pane.callstack"),
     });
     this.rebuildToolbar();
 

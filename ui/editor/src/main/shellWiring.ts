@@ -4,6 +4,8 @@ import type { Bookmarks } from "../bookmarks.js";
 import { BookmarksPane } from "../bookmarkspane.js";
 import { BreakpointStore } from "../breakpoints.js";
 import { BreakpointsPane } from "../breakpointspane.js";
+import { CallStackStore } from "../callstack.js";
+import { CallStackPane } from "../callstackpane.js";
 import type { EditorBridge } from "../bridge.js";
 import { ChangesPane } from "../changespane.js";
 import { installDevSurface } from "../devsurface.js";
@@ -374,6 +376,7 @@ export interface PanesBundle {
   testsPane: TestsPane;
   bookmarksPane: BookmarksPane;
   breakpointsPane: BreakpointsPane;
+  callStackPane: CallStackPane;
   tagsPane: TagsPane;
   changesPane: ChangesPane;
   scmPane: ScmPane;
@@ -459,6 +462,31 @@ export function wireToolPanes(deps: {
         ? model.getLineContent(line)
         : "",
     );
+  };
+
+  // Docked Call Stack pane: displays active Break-Mode stack frames with click-to-jump.
+  const callStackStore = new CallStackStore();
+  const callStackPane = new CallStackPane(
+    document.querySelector("#callstack") as HTMLElement,
+    callStackStore,
+    {
+      navigate: (module, line, project) =>
+        bridge.navigate(module, line, 1, false, project ?? undefined),
+      openNativeCallStack: () => {
+        bridge.runCommand({
+          id: "callStack",
+          label: "",
+          icon: "",
+          group: "stopped",
+          target: "host",
+        });
+      },
+      badge: (count) => shell.setTabBadge("callstack", uiT("ui.vbide.pane.callstack"), count),
+      focusEditor: () => workspace.activeEditor().focus(),
+    },
+  );
+  bridge.breakContextChanged = (stopped, context, line) => {
+    callStackStore.setFromBreakContext(stopped, context, line);
   };
 
   // The Tags pane: structured comment tags across open non-ignored projects (#352).
@@ -582,7 +610,15 @@ export function wireToolPanes(deps: {
   bridge.testsAction("refresh");
   bridge.requestTags(false);
 
-  return { testsPane, bookmarksPane, breakpointsPane, tagsPane, changesPane, scmPane };
+  return {
+    testsPane,
+    bookmarksPane,
+    breakpointsPane,
+    callStackPane,
+    tagsPane,
+    changesPane,
+    scmPane,
+  };
 }
 
 export function wireDevSurface(deps: {

@@ -130,6 +130,40 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Shows active local variable values at the end of lines while paused or stepping (F8).",
   "ui.vbide.snippets.includeBuiltins": "Include built-in VBA productivity snippets",
   "ui.vbide.hotkeys.cmd.paneBreakpoints": "Breakpoints pane",
+  "ui.vbide.action.generateDocComment": "Generate procedure doc comment",
+  "ui.vbide.pane.callstack": "Call Stack",
+  "ui.vbide.hotkeys.cmd.paneCallStack": "Call Stack pane",
+  "ui.vbide.callstack.openNative": "Native Call Stack",
+  "ui.vbide.callstack.openNativeTitle": "Open native VBE Call Stack dialog (Ctrl+L)",
+  "ui.vbide.callstack.summary": "{count} frame(s)",
+  "ui.vbide.callstack.emptyIdle":
+    "Not paused. Pause execution (F8 or a breakpoint) to inspect the Call Stack.",
+  "ui.vbide.callstack.emptyStopped": "No active stack frames reported.",
+  "ui.vbide.health.title": "Workbook health audit",
+  "ui.vbide.health.summary":
+    "{projects} project(s), {modules} module(s), {procedures} procedure(s) analyzed.",
+  "ui.vbide.health.score": "Health score",
+  "ui.vbide.health.errors": "Errors",
+  "ui.vbide.health.warnings": "Warnings",
+  "ui.vbide.health.unused": "Unused code",
+  "ui.vbide.health.missingOptionExplicit": "Missing Option Explicit",
+  "ui.vbide.health.hotspots": "Module hotspots",
+  "ui.vbide.health.clean": "No issues or unused code findings detected across open modules.",
+  "ui.vbide.health.hotspotCounts": "{errors}E · {warnings}W · {unused} unused",
+  "ui.vbide.host.immediate.notPaused":
+    "The debugger is no longer paused; the line was not executed.",
+  "ui.vbide.host.immediate.alreadyEvaluating": "An Immediate evaluation is already in progress.",
+  "ui.vbide.host.immediate.unavailable":
+    "The native Immediate window is unavailable. The debugger was not reset.",
+  "ui.vbide.host.immediate.caretMissing": "The native Immediate caret could not be located.",
+  "ui.vbide.host.immediate.caretPositionFailed":
+    "The native Immediate caret could not be positioned.",
+  "ui.vbide.host.immediate.lineNotAccepted":
+    "The native Immediate window did not accept the complete line; it was not executed.",
+  "ui.vbide.host.immediate.outputIncomplete":
+    "The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.",
+  "ui.vbide.host.immediate.evalFailed": "Native Immediate evaluation failed: {error}",
+  "ui.vbide.host.scm.neverSaved": "{file} has never been saved; save it first.",
   "ui.vbide.common.showAll": "Show All",
   "ui.vbide.bookmarks.summary": "{count} bookmark(s)",
   "ui.vbide.bookmarks.empty":

@@ -1,0 +1,145 @@
+/*
+ * Workbook Health & Dead-Code Audit modal: summarizes project-wide code health metrics
+ * (score, errors, warnings, unused code, missing Option Explicit) and lists top hotspot
+ * modules with click-to-jump navigation.
+ */
+
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
+import { openModal } from "./modal.js";
+import type { WorkbookHealthReport } from "./workbookhealth.js";
+
+export interface WorkbookHealthDialogHost {
+  navigate(module: string, line: number, project: string | null): void;
+}
+
+export function openWorkbookHealthDialog(
+  report: WorkbookHealthReport,
+  host: WorkbookHealthDialogHost,
+): void {
+  const { card, dismiss } = openModal({
+    backdropId: "health-backdrop",
+    cardId: "health-card",
+    label: uiT("ui.vbide.health.title"),
+  });
+
+  const head = document.createElement("div");
+  head.className = "modal-head";
+  const title = document.createElement("h2");
+  title.className = "health-title";
+  title.textContent = uiT("ui.vbide.health.title");
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.id = "health-close";
+  close.className = "toolbar-button";
+  close.dataset.sf = "xl-toolbar-btn";
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
+  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  close.addEventListener("click", () => dismiss());
+  head.append(title, close);
+
+  const summary = document.createElement("p");
+  summary.className = "health-summary";
+  summary.textContent = uiT("ui.vbide.health.summary", {
+    projects: String(report.projectCount),
+    modules: String(report.moduleCount),
+    procedures: String(report.procedureCount),
+  });
+
+  const grid = document.createElement("div");
+  grid.className = "health-kpi-grid";
+  const kpis: ReadonlyArray<[string, string, string]> = [
+    [
+      uiT("ui.vbide.health.score"),
+      `${report.score}/100`,
+      report.score >= 80 ? "ok" : report.score >= 50 ? "warn" : "bad",
+    ],
+    [
+      uiT("ui.vbide.health.errors"),
+      String(report.errorCount),
+      report.errorCount === 0 ? "ok" : "bad",
+    ],
+    [
+      uiT("ui.vbide.health.warnings"),
+      String(report.warningCount),
+      report.warningCount === 0 ? "ok" : "warn",
+    ],
+    [
+      uiT("ui.vbide.health.unused"),
+      String(report.unusedCount),
+      report.unusedCount === 0 ? "ok" : "warn",
+    ],
+    [
+      uiT("ui.vbide.health.missingOptionExplicit"),
+      String(report.missingOptionExplicitCount),
+      report.missingOptionExplicitCount === 0 ? "ok" : "warn",
+    ],
+  ];
+  for (const [label, value, tone] of kpis) {
+    const tile = document.createElement("div");
+    tile.className = `health-kpi health-kpi-${tone}`;
+    const valEl = document.createElement("div");
+    valEl.className = "health-kpi-value";
+    valEl.textContent = value;
+    const lblEl = document.createElement("div");
+    lblEl.className = "health-kpi-label";
+    lblEl.textContent = label;
+    tile.append(valEl, lblEl);
+    grid.appendChild(tile);
+  }
+
+  const heading = document.createElement("h3");
+  heading.className = "health-section-head";
+  heading.textContent = uiT("ui.vbide.health.hotspots");
+
+  const list = document.createElement("div");
+  list.id = "health-hotspots";
+  list.className = "health-hotspots";
+  list.setAttribute("role", "list");
+
+  if (report.hotspots.length === 0) {
+    const clean = document.createElement("div");
+    clean.className = "health-empty";
+    clean.textContent = uiT("ui.vbide.health.clean");
+    list.appendChild(clean);
+  } else {
+    for (const spot of report.hotspots) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "health-hotspot-row";
+      row.setAttribute("role", "listitem");
+
+      const name = document.createElement("span");
+      name.className = "health-hotspot-name";
+      name.textContent = spot.project ? `${spot.project} / ${spot.module}` : spot.module;
+
+      const counts = document.createElement("span");
+      counts.className = "health-hotspot-counts";
+      counts.textContent = uiT("ui.vbide.health.hotspotCounts", {
+        errors: String(spot.errors),
+        warnings: String(spot.warnings),
+        unused: String(spot.unused),
+      });
+
+      row.append(name, counts);
+      row.addEventListener("click", () => {
+        dismiss();
+        host.navigate(spot.module, spot.firstLine, spot.project);
+      });
+      list.appendChild(row);
+    }
+  }
+
+  const footer = document.createElement("div");
+  footer.className = "modal-buttons";
+  const doneBtn = document.createElement("button");
+  doneBtn.type = "button";
+  doneBtn.className = "modal-button primary";
+  doneBtn.textContent = uiT("ui.vbide.tabs.menuClose");
+  doneBtn.addEventListener("click", () => dismiss());
+  footer.appendChild(doneBtn);
+
+  card.append(head, summary, grid, heading, list, footer);
+}
