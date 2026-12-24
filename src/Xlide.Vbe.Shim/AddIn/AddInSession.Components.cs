@@ -811,7 +811,12 @@ internal sealed partial class AddInSession
             Directory.CreateDirectory(stagingFolder);
             var tempFile = Path.Combine(stagingFolder, $"{actualName}.{ext}");
 
-            Sync.ModuleSyncService.ExportComponentToFile(sourceComp, actualName, kind, tempFile);
+            // Native VBE Import always reads files in the system's active Windows ANSI code page
+            // (e.g., CP932 on Japanese Windows, CP936 on Simplified Chinese Windows), not UTF-8.
+            // Exporting via native VBComponent.Export writes the exact native ANSI bytes (and .frx
+            // sidecar for UserForms) so VBComponents.Import preserves non-Latin characters without
+            // mojibake (#515).
+            sourceComp.Invoke("Export", tempFile);
             destComponents.Invoke("Import", tempFile);
 
             string? importedName = null;
