@@ -68,7 +68,7 @@ function routesOf(source) {
 const sessionParts = readdirSync(join(root, "src/Xlide.Vbe.Shim/AddIn"))
   .filter((file) => file.startsWith("AddInSession") && file.endsWith(".cs"))
   .map((file) => read(`src/Xlide.Vbe.Shim/AddIn/${file}`))
-  .join("\n");
+  .join("\n// __AUDIT_FILE_BOUNDARY__\n");
 
 const routes = routesOf(sessionParts);
 if (routes.length === 0) {
@@ -219,6 +219,12 @@ function handlerBlocks(source) {
     // pattern demanding a colon or a `when` on this line silently fails to open a new block and
     // hands that route's argument reads to whichever case came before it. It did: five false gaps
     // on the first run, all of them arguments belonging to a case this had skipped.
+    if (/^\s*(?:default\s*:|\/\/ __AUDIT_FILE_BOUNDARY__)/.test(line)) {
+      if (current) { blocks.set(current, (blocks.get(current) ?? "") + text.join("\n")); }
+      current = null;
+      text = [];
+      continue;
+    }
     const opened = line.match(/^\s*case "([a-z/]+)"\s*(?::|when\b|$)/);
     if (opened) {
       if (current) { blocks.set(current, (blocks.get(current) ?? "") + text.join("\n")); }
