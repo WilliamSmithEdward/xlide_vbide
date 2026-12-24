@@ -119,6 +119,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.pane.scm": "Source Control",
   "ui.vbide.pane.tags": "Tags",
   "ui.vbide.pane.bookmarks": "Bookmarks",
+  "ui.vbide.pane.breakpoints": "Breakpoints",
+  "ui.vbide.breakpoints.empty":
+    "No breakpoints set. Press F9 or click the editor gutter to add one.",
+  "ui.vbide.breakpoints.summary": "{count} breakpoint(s)",
+  "ui.vbide.breakpoints.goToLine": "Go to line",
+  "ui.vbide.breakpoints.remove": "Remove breakpoint",
   "ui.vbide.pane.closeNamed": "Close {title}",
   "ui.vbide.pane.closeOtherPanes": "Close Other Panes",
   "ui.vbide.pane.alwaysShown": "{title} (always shown)",

@@ -146,6 +146,16 @@ export class EditorBridge {
   /** Project-wide comment tags arrived; the Tags pane repaints from them. */
   tagsChanged: ((tags: CodeTagItem[]) => void) | null = null;
 
+  /** Active module's breakpoints arrived; the Breakpoints pane updates its project-wide store. */
+  breakpointsChanged:
+    | ((
+        project: string | null,
+        module: string,
+        lines: number[],
+        model: monaco.editor.ITextModel | null,
+      ) => void)
+    | null = null;
+
   /** Called by the host to drive an internal drag after an external OLE drag re-enters the XLIDE window. */
   onResumeDocumentDrag?: (payload: ResumeDocumentDragPayload) => void;
 
@@ -230,6 +240,11 @@ export class EditorBridge {
       hostActiveModel: () => this.hostActiveModel(),
       onSelectionChanged: () => this.announceCaret(true),
       runCommand: (command) => this.runCommand(command),
+      onBreakpointsChanged: (lines, model) => {
+        if (this.hostActive) {
+          this.breakpointsChanged?.(this.hostActive.project, this.hostActive.module, lines, model);
+        }
+      },
     });
 
     this.docSync = new BridgeDocumentSync({

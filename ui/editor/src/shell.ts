@@ -402,6 +402,10 @@ export class Shell {
       seat("bookmarks", uiT("ui.vbide.pane.bookmarks"), [
         root.querySelector("#bookmarks") as HTMLElement,
       ]),
+      // Project-wide breakpoints list, drawn by breakpointspane.ts from the session store.
+      seat("breakpoints", uiT("ui.vbide.pane.breakpoints"), [
+        root.querySelector("#breakpoints") as HTMLElement,
+      ]),
     ];
 
     const dockOf = (side: string) => root.querySelector(`#dock-${side}`) as HTMLElement;
@@ -1083,6 +1087,7 @@ export class Shell {
       scm: uiT("ui.vbide.pane.scm"),
       tags: uiT("ui.vbide.pane.tags"),
       bookmarks: uiT("ui.vbide.pane.bookmarks"),
+      breakpoints: uiT("ui.vbide.pane.breakpoints"),
     });
     this.rebuildToolbar();
 

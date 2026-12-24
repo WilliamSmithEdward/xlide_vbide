@@ -2,6 +2,8 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { Blame } from "../blame.js";
 import type { Bookmarks } from "../bookmarks.js";
 import { BookmarksPane } from "../bookmarkspane.js";
+import { BreakpointStore } from "../breakpoints.js";
+import { BreakpointsPane } from "../breakpointspane.js";
 import type { EditorBridge } from "../bridge.js";
 import { ChangesPane } from "../changespane.js";
 import { installDevSurface } from "../devsurface.js";
@@ -369,6 +371,7 @@ export function createOutlineController(deps: {
 export interface PanesBundle {
   testsPane: TestsPane;
   bookmarksPane: BookmarksPane;
+  breakpointsPane: BreakpointsPane;
   tagsPane: TagsPane;
   changesPane: ChangesPane;
   scmPane: ScmPane;
@@ -420,6 +423,41 @@ export function wireToolPanes(deps: {
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
+
+  // Project-wide Breakpoints pane: tracks active breakpoints across visited modules.
+  const breakpointStore = new BreakpointStore();
+  const breakpointsPane = new BreakpointsPane(
+    document.querySelector("#breakpoints") as HTMLElement,
+    breakpointStore,
+    {
+      navigate: (module, line, project) =>
+        bridge.navigate(module, line, 1, false, project ?? undefined),
+      remove: (module, line, project) => {
+        breakpointStore.removeOne(project, module, line);
+        bridge.navigate(module, line, 1, false, project ?? undefined);
+        bridge.toggleBreakpoint(line);
+      },
+      clearAll: () => {
+        breakpointStore.clearAll();
+        bridge.runCommand({
+          id: "clearAllBreakpoints",
+          label: "",
+          icon: "",
+          group: "debug",
+          target: "host",
+        });
+      },
+      badge: (count) => shell.setTabBadge("breakpoints", uiT("ui.vbide.pane.breakpoints"), count),
+      focusEditor: () => workspace.activeEditor().focus(),
+    },
+  );
+  bridge.breakpointsChanged = (project, module, lines, model) => {
+    breakpointStore.setForModule(project, module, lines, (line) =>
+      model && !model.isDisposed() && line >= 1 && line <= model.getLineCount()
+        ? model.getLineContent(line)
+        : "",
+    );
+  };
 
   // The Tags pane: structured comment tags across open non-ignored projects (#352).
   const tagsPane = new TagsPane(document.querySelector("#tags") as HTMLElement, {
@@ -528,9 +566,11 @@ export function wireToolPanes(deps: {
       );
     };
     bookmarks.prune(moduleExists);
+    breakpointStore.prune((project, module) => moduleExists(project ?? "", module));
     blame.prune(moduleExists);
     bridge.pruneMarkers(moduleExists);
     bookmarksPane.render();
+    breakpointsPane.render();
   };
 
   // Asked once at boot, so a pane restored open by the saved layout holds its state - the
@@ -540,7 +580,7 @@ export function wireToolPanes(deps: {
   bridge.testsAction("refresh");
   bridge.requestTags(false);
 
-  return { testsPane, bookmarksPane, tagsPane, changesPane, scmPane };
+  return { testsPane, bookmarksPane, breakpointsPane, tagsPane, changesPane, scmPane };
 }
 
 export function wireDevSurface(deps: {

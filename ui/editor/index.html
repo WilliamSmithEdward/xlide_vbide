@@ -546,6 +546,30 @@
             aria-label="Bookmarks"
           ></div>
         </div>
+        <div id="breakpoints" data-sf="xl-panel">
+          <div
+            id="breakpoints-actions"
+            data-sf="xl-panel-bar wide-end gap-lg"
+            role="toolbar"
+            aria-label="Breakpoints"
+          >
+            <button
+              id="breakpoints-clear"
+              type="button"
+              title="Clear all breakpoints (Ctrl+Shift+F9)"
+            >
+              <span class="codicon codicon-clear-all" aria-hidden="true"></span
+              ><span>Clear All</span>
+            </button>
+            <span id="breakpoints-summary" data-sf="@summary" aria-live="polite"></span>
+          </div>
+          <div
+            id="breakpoints-list"
+            data-sf="xl-panel-list tool"
+            role="list"
+            aria-label="Breakpoints"
+          ></div>
+        </div>
       </div>
       <div id="status" data-sf="xl-statusbar">
         <span id="status-debug" data-sf="@debug" hidden></span

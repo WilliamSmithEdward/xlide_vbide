@@ -220,5 +220,9 @@ export function translateStaticShellDom(): void {
 
   setAttr("#bookmarks-actions", "aria-label", "ui.vbide.pane.bookmarks");
   setAttr("#bookmarks-list", "aria-label", "ui.vbide.pane.bookmarks");
+  setAttr("#breakpoints-actions", "aria-label", "ui.vbide.pane.breakpoints");
+  setAttr("#breakpoints-clear", "title", "ui.vbide.margin.clearAllBreakpoints");
+  setText("#breakpoints-clear > span:last-child", "ui.vbide.shell.bookmarksClearAll");
+  setAttr("#breakpoints-list", "aria-label", "ui.vbide.pane.breakpoints");
   setAttr("#status-zoom", "aria-label", "ui.vbide.shell.codeZoomAria");
 }

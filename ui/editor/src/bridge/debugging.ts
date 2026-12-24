@@ -16,6 +16,7 @@ export interface DebugHooks {
   hostActiveModel(): monaco.editor.ITextModel | null;
   onSelectionChanged(): void;
   runCommand(command: ToolbarCommand): void;
+  onBreakpointsChanged?(lines: number[], model: monaco.editor.ITextModel | null): void;
 }
 
 /**
@@ -552,9 +553,10 @@ export class BridgeDebugger {
     const sorted = [...new Set(lines)].sort((a, b) => a - b);
     this.breakpointLines = new Set(sorted);
 
+    const model = this.hooks.hostActiveModel();
     this.breakpointDecor = this.applyModelDecor(
       this.breakpointDecor,
-      this.hooks.hostActiveModel(),
+      model,
       sorted.map((line) => ({
         range: new monaco.Range(line, 1, line, 1),
         options: {
@@ -569,5 +571,6 @@ export class BridgeDebugger {
         },
       })),
     );
+    this.hooks.onBreakpointsChanged?.(sorted, model);
   }
 }
