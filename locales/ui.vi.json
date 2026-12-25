@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Biểu thức chính quy không hợp lệ: {error}",
   "ui.vbide.projreplace.summary": "{matches} dòng trên {modules} mô-đun",
   "ui.vbide.projreplace.noMatches": "Không có dòng khớp nào trong các mô-đun VBA đang mở.",
-  "ui.vbide.projreplace.appliedNotice": "Đã thay thế {count} dòng trên toàn dự án."
+  "ui.vbide.projreplace.appliedNotice": "Đã thay thế {count} dòng trên toàn dự án.",
+  "ui.vbide.depgraph.hideIsolated": "Ẩn mô-đun cô lập",
+  "ui.vbide.depgraph.layoutLayered": "Phân tầng",
+  "ui.vbide.depgraph.layoutCircular": "Hình tròn",
+  "ui.vbide.depgraph.zoomIn": "Phóng to",
+  "ui.vbide.depgraph.zoomOut": "Thu nhỏ",
+  "ui.vbide.depgraph.zoomFit": "Vừa khung",
+  "ui.vbide.depgraph.openModule": "Mở {module}"
 }

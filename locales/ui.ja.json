@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "無効な Regex: {error}",
   "ui.vbide.projreplace.summary": "{modules} 個のモジュール内の {matches} 行",
   "ui.vbide.projreplace.noMatches": "開いている VBA モジュールに一致する行がありません。",
-  "ui.vbide.projreplace.appliedNotice": "プロジェクト全体で {count} 行を置換しました。"
+  "ui.vbide.projreplace.appliedNotice": "プロジェクト全体で {count} 行を置換しました。",
+  "ui.vbide.depgraph.hideIsolated": "孤立モジュールを非表示",
+  "ui.vbide.depgraph.layoutLayered": "階層レイアウト",
+  "ui.vbide.depgraph.layoutCircular": "円形レイアウト",
+  "ui.vbide.depgraph.zoomIn": "拡大",
+  "ui.vbide.depgraph.zoomOut": "縮小",
+  "ui.vbide.depgraph.zoomFit": "全体表示",
+  "ui.vbide.depgraph.openModule": "{module} を開く"
 }

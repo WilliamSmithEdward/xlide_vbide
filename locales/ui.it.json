@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Regex non valida: {error}",
   "ui.vbide.projreplace.summary": "{matches} riga/e in {modules} modulo/i",
   "ui.vbide.projreplace.noMatches": "Nessuna riga corrispondente nei moduli VBA aperti.",
-  "ui.vbide.projreplace.appliedNotice": "Sostituite {count} riga/e in tutto il progetto."
+  "ui.vbide.projreplace.appliedNotice": "Sostituite {count} riga/e in tutto il progetto.",
+  "ui.vbide.depgraph.hideIsolated": "Nascondi isolati",
+  "ui.vbide.depgraph.layoutLayered": "A livelli",
+  "ui.vbide.depgraph.layoutCircular": "Circolare",
+  "ui.vbide.depgraph.zoomIn": "Ingrandisci",
+  "ui.vbide.depgraph.zoomOut": "Riduci",
+  "ui.vbide.depgraph.zoomFit": "Adatta",
+  "ui.vbide.depgraph.openModule": "Apri {module}"
 }

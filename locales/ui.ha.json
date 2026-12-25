@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Regex mara inganci: {error}",
   "ui.vbide.projreplace.summary": "layi {matches} a cikin module {modules}",
   "ui.vbide.projreplace.noMatches": "Babu layukan da suka dace a cikin buɗaɗɗun modules na VBA.",
-  "ui.vbide.projreplace.appliedNotice": "An sauya layi {count} a duk aikin."
+  "ui.vbide.projreplace.appliedNotice": "An sauya layi {count} a duk aikin.",
+  "ui.vbide.depgraph.hideIsolated": "Boye ware",
+  "ui.vbide.depgraph.layoutLayered": "Mataki-mataki",
+  "ui.vbide.depgraph.layoutCircular": "Da'ira",
+  "ui.vbide.depgraph.zoomIn": "Zuƙo kusa",
+  "ui.vbide.depgraph.zoomOut": "Nisanta",
+  "ui.vbide.depgraph.zoomFit": "Daidaita",
+  "ui.vbide.depgraph.openModule": "Buɗe {module}"
 }

@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "غلط ریگولر ایکسپریشن: {error}",
   "ui.vbide.projreplace.summary": "{modules} ماڈیول(ز) میں {matches} سطر(یں)",
   "ui.vbide.projreplace.noMatches": "کھلے VBA ماڈیولز میں کوئی مماثل سطر نہیں ملی۔",
-  "ui.vbide.projreplace.appliedNotice": "پورے پروجیکٹ میں {count} سطر(یں) تبدیل کر دی گئیں۔"
+  "ui.vbide.projreplace.appliedNotice": "پورے پروجیکٹ میں {count} سطر(یں) تبدیل کر دی گئیں۔",
+  "ui.vbide.depgraph.hideIsolated": "الگ ماڈیول چھپائیں",
+  "ui.vbide.depgraph.layoutLayered": "تہہ دار",
+  "ui.vbide.depgraph.layoutCircular": "گول",
+  "ui.vbide.depgraph.zoomIn": "زوم ان",
+  "ui.vbide.depgraph.zoomOut": "زوم آؤٹ",
+  "ui.vbide.depgraph.zoomFit": "فٹ",
+  "ui.vbide.depgraph.openModule": "{module} کھولیں"
 }

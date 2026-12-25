@@ -2,8 +2,8 @@
   /* ---- Module Dependency Graph modal ----------------------------------------------------------- */
 
   #depgraph-card {
-    width: min(740px, calc(100vw - 32px));
-    max-height: min(640px, calc(100vh - 32px));
+    width: min(960px, calc(100vw - 32px));
+    max-height: min(740px, calc(100vh - 32px));
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -14,13 +14,13 @@
   .depgraph-controls {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
 
   .depgraph-filter {
-    flex: 1 1 180px;
-    min-width: 0;
+    flex: 1 1 160px;
+    min-width: 120px;
   }
 
   .depgraph-check {
@@ -34,22 +34,42 @@
 
   .depgraph-stage {
     flex: 1 1 0;
-    min-height: 260px;
+    min-height: 280px;
     overflow: auto;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
     background: $color.editor-bg;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px;
+    padding: 12px;
+    cursor: grab;
+  }
+
+  .depgraph-stage:active {
+    cursor: grabbing;
   }
 
   .depgraph-svg {
-    width: 100%;
-    height: auto;
-    max-height: 460px;
     display: block;
+    margin: auto;
+  }
+
+  .depgraph-dimmed {
+    opacity: 0.16;
+  }
+
+  .depgraph-node-focused rect {
+    stroke: $color.accent;
+    stroke-width: 2.5;
+  }
+
+  .depgraph-foot {
+    align-items: center;
+  }
+
+  .depgraph-focus-info {
+    flex: 1 1 auto;
+    font-size: 12px;
+    color: $color.muted;
+    @include xl-truncate-rules();
   }
 
   .depgraph-edge {

@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Regex tidak valid: {error}",
   "ui.vbide.projreplace.summary": "{matches} baris di {modules} modul",
   "ui.vbide.projreplace.noMatches": "Tidak ada baris yang cocok di modul VBA yang terbuka.",
-  "ui.vbide.projreplace.appliedNotice": "Mengganti {count} baris di seluruh proyek."
+  "ui.vbide.projreplace.appliedNotice": "Mengganti {count} baris di seluruh proyek.",
+  "ui.vbide.depgraph.hideIsolated": "Sembunyikan terisolasi",
+  "ui.vbide.depgraph.layoutLayered": "Berlapis",
+  "ui.vbide.depgraph.layoutCircular": "Melingkar",
+  "ui.vbide.depgraph.zoomIn": "Perbesar",
+  "ui.vbide.depgraph.zoomOut": "Perkecil",
+  "ui.vbide.depgraph.zoomFit": "Sesuaikan",
+  "ui.vbide.depgraph.openModule": "Buka {module}"
 }

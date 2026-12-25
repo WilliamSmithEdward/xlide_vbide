@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Regex invalide : {error}",
   "ui.vbide.projreplace.summary": "{matches} ligne(s) dans {modules} module(s)",
   "ui.vbide.projreplace.noMatches": "Aucune ligne correspondante dans les modules VBA ouverts.",
-  "ui.vbide.projreplace.appliedNotice": "{count} ligne(s) remplacée(s) dans le projet."
+  "ui.vbide.projreplace.appliedNotice": "{count} ligne(s) remplacée(s) dans le projet.",
+  "ui.vbide.depgraph.hideIsolated": "Masquer les isolés",
+  "ui.vbide.depgraph.layoutLayered": "Hiérarchique",
+  "ui.vbide.depgraph.layoutCircular": "Circulaire",
+  "ui.vbide.depgraph.zoomIn": "Zoom avant",
+  "ui.vbide.depgraph.zoomOut": "Zoom arrière",
+  "ui.vbide.depgraph.zoomFit": "Ajuster",
+  "ui.vbide.depgraph.openModule": "Ouvrir {module}"
 }

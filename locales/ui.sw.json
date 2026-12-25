@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Usemi wa kawaida si sahihi: {error}",
   "ui.vbide.projreplace.summary": "Mistari {matches} katika moduli {modules}",
   "ui.vbide.projreplace.noMatches": "Hakuna mistari inayolingana katika moduli za VBA zilizofunguliwa.",
-  "ui.vbide.projreplace.appliedNotice": "Mistari {count} imebadilishwa katika mradi mzima."
+  "ui.vbide.projreplace.appliedNotice": "Mistari {count} imebadilishwa katika mradi mzima.",
+  "ui.vbide.depgraph.hideIsolated": "Ficha zilizotengwa",
+  "ui.vbide.depgraph.layoutLayered": "Kwa tabaka",
+  "ui.vbide.depgraph.layoutCircular": "Mduara",
+  "ui.vbide.depgraph.zoomIn": "Kuza",
+  "ui.vbide.depgraph.zoomOut": "Punguza",
+  "ui.vbide.depgraph.zoomFit": "Toshea",
+  "ui.vbide.depgraph.openModule": "Fungua {module}"
 }

@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "잘못된 정규식: {error}",
   "ui.vbide.projreplace.summary": "{modules}개 모듈에서 {matches}줄",
   "ui.vbide.projreplace.noMatches": "열린 VBA 모듈에 일치하는 줄이 없습니다.",
-  "ui.vbide.projreplace.appliedNotice": "프로젝트 전체에서 {count}줄을 바꿨습니다."
+  "ui.vbide.projreplace.appliedNotice": "프로젝트 전체에서 {count}줄을 바꿨습니다.",
+  "ui.vbide.depgraph.hideIsolated": "고립 모듈 숨기기",
+  "ui.vbide.depgraph.layoutLayered": "계층형",
+  "ui.vbide.depgraph.layoutCircular": "원형",
+  "ui.vbide.depgraph.zoomIn": "확대",
+  "ui.vbide.depgraph.zoomOut": "축소",
+  "ui.vbide.depgraph.zoomFit": "맞춤",
+  "ui.vbide.depgraph.openModule": "{module} 열기"
 }

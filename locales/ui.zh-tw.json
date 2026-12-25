@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "無效的規則運算式: {error}",
   "ui.vbide.projreplace.summary": "{modules} 個模組中共 {matches} 行",
   "ui.vbide.projreplace.noMatches": "開啟的 VBA 模組中沒有相符的行。",
-  "ui.vbide.projreplace.appliedNotice": "已在整個專案中取代 {count} 行。"
+  "ui.vbide.projreplace.appliedNotice": "已在整個專案中取代 {count} 行。",
+  "ui.vbide.depgraph.hideIsolated": "隱藏孤立模組",
+  "ui.vbide.depgraph.layoutLayered": "分層版面",
+  "ui.vbide.depgraph.layoutCircular": "環形版面",
+  "ui.vbide.depgraph.zoomIn": "放大",
+  "ui.vbide.depgraph.zoomOut": "縮小",
+  "ui.vbide.depgraph.zoomFit": "符合視窗",
+  "ui.vbide.depgraph.openModule": "開啟 {module}"
 }

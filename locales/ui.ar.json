@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Regex غير صالح: {error}",
   "ui.vbide.projreplace.summary": "{matches} سطر عبر {modules} وحدة نمطية",
   "ui.vbide.projreplace.noMatches": "لا توجد أسطر مطابقة في وحدات VBA النمطية المفتوحة.",
-  "ui.vbide.projreplace.appliedNotice": "تم استبدال {count} سطر عبر المشروع."
+  "ui.vbide.projreplace.appliedNotice": "تم استبدال {count} سطر عبر المشروع.",
+  "ui.vbide.depgraph.hideIsolated": "إخفاء المعزولة",
+  "ui.vbide.depgraph.layoutLayered": "طبقي",
+  "ui.vbide.depgraph.layoutCircular": "دائري",
+  "ui.vbide.depgraph.zoomIn": "تكبير",
+  "ui.vbide.depgraph.zoomOut": "تصغير",
+  "ui.vbide.depgraph.zoomFit": "ملاءمة",
+  "ui.vbide.depgraph.openModule": "فتح {module}"
 }

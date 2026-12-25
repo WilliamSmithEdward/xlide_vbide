@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Regex no válida: {error}",
   "ui.vbide.projreplace.summary": "{matches} línea(s) en {modules} módulo(s)",
   "ui.vbide.projreplace.noMatches": "No hay líneas coincidentes en los módulos VBA abiertos.",
-  "ui.vbide.projreplace.appliedNotice": "Se reemplazaron {count} línea(s) en el proyecto."
+  "ui.vbide.projreplace.appliedNotice": "Se reemplazaron {count} línea(s) en el proyecto.",
+  "ui.vbide.depgraph.hideIsolated": "Ocultar aislados",
+  "ui.vbide.depgraph.layoutLayered": "En capas",
+  "ui.vbide.depgraph.layoutCircular": "Circular",
+  "ui.vbide.depgraph.zoomIn": "Acercar",
+  "ui.vbide.depgraph.zoomOut": "Alejar",
+  "ui.vbide.depgraph.zoomFit": "Ajustar",
+  "ui.vbide.depgraph.openModule": "Abrir {module}"
 }

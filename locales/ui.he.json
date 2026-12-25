@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Regex לא חוקי: {error}",
   "ui.vbide.projreplace.summary": "{matches} שורות ב-{modules} מודולים",
   "ui.vbide.projreplace.noMatches": "אין שורות תואמות במודולי ה-VBA הפתוחים.",
-  "ui.vbide.projreplace.appliedNotice": "הוחלפו {count} שורות בכל הפרויקט."
+  "ui.vbide.projreplace.appliedNotice": "הוחלפו {count} שורות בכל הפרויקט.",
+  "ui.vbide.depgraph.hideIsolated": "הסתר מבודדים",
+  "ui.vbide.depgraph.layoutLayered": "שכבתי",
+  "ui.vbide.depgraph.layoutCircular": "מעגלי",
+  "ui.vbide.depgraph.zoomIn": "הגדל",
+  "ui.vbide.depgraph.zoomOut": "הקטן",
+  "ui.vbide.depgraph.zoomFit": "התאם",
+  "ui.vbide.depgraph.openModule": "פתח {module}"
 }

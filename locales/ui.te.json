@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "చెల్లని రెగ్యులర్ ఎక్స్ ప్రెషన్: {error}",
   "ui.vbide.projreplace.summary": "{modules} మాడ్యూల్(ల)లో {matches} వరుస(లు)",
   "ui.vbide.projreplace.noMatches": "తెరిచిన VBA మాడ్యూల్స్ లో సరిపోలే వరుసలు లేవు.",
-  "ui.vbide.projreplace.appliedNotice": "ప్రాజెక్ట్ అంతటా {count} వరుస(లు) భర్తీ చేయబడ్డాయి."
+  "ui.vbide.projreplace.appliedNotice": "ప్రాజెక్ట్ అంతటా {count} వరుస(లు) భర్తీ చేయబడ్డాయి.",
+  "ui.vbide.depgraph.hideIsolated": "విడిగా ఉన్నవి దాచు",
+  "ui.vbide.depgraph.layoutLayered": "స్థాయిల వారీగా",
+  "ui.vbide.depgraph.layoutCircular": "వృత్తాకారం",
+  "ui.vbide.depgraph.zoomIn": "జూమ్ ఇన్",
+  "ui.vbide.depgraph.zoomOut": "జూమ్ అవుట్",
+  "ui.vbide.depgraph.zoomFit": "సరిపోల్చు",
+  "ui.vbide.depgraph.openModule": "{module} తెరువు"
 }

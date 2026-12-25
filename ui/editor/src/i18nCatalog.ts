@@ -1637,6 +1637,13 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.depgraph.copyMermaid": "Copy Mermaid",
   "ui.vbide.depgraph.copied": "Copied",
   "ui.vbide.depgraph.nodeTooltip": "{module} ({procs} procs, in: {incoming}, out: {outgoing})",
+  "ui.vbide.depgraph.hideIsolated": "Hide isolated",
+  "ui.vbide.depgraph.layoutLayered": "Layered",
+  "ui.vbide.depgraph.layoutCircular": "Circular",
+  "ui.vbide.depgraph.zoomIn": "Zoom in",
+  "ui.vbide.depgraph.zoomOut": "Zoom out",
+  "ui.vbide.depgraph.zoomFit": "Fit",
+  "ui.vbide.depgraph.openModule": "Open {module}",
   "ui.vbide.health.fixOptionExplicit": "Fix Missing Option Explicit",
   "ui.vbide.refactor.errorHandlerExists": "This procedure already has an On Error GoTo handler.",
   "ui.vbide.refactor.caretProcedure":

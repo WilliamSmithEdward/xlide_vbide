@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "无效的正则表达式: {error}",
   "ui.vbide.projreplace.summary": "{modules} 个模块中共 {matches} 行",
   "ui.vbide.projreplace.noMatches": "打开的 VBA 模块中没有匹配的行。",
-  "ui.vbide.projreplace.appliedNotice": "已在整个项目中替换 {count} 行。"
+  "ui.vbide.projreplace.appliedNotice": "已在整个项目中替换 {count} 行。",
+  "ui.vbide.depgraph.hideIsolated": "隐藏孤立模块",
+  "ui.vbide.depgraph.layoutLayered": "分层布局",
+  "ui.vbide.depgraph.layoutCircular": "环形布局",
+  "ui.vbide.depgraph.zoomIn": "放大",
+  "ui.vbide.depgraph.zoomOut": "缩小",
+  "ui.vbide.depgraph.zoomFit": "适应窗口",
+  "ui.vbide.depgraph.openModule": "打开 {module}"
 }

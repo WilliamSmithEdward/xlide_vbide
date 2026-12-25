@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "অবৈধ Regex: {error}",
   "ui.vbide.projreplace.summary": "{modules}টি মডিউলে {matches}টি লাইন",
   "ui.vbide.projreplace.noMatches": "খোলা VBA মডিউলগুলোতে কোনো মিল পাওয়া যায়নি।",
-  "ui.vbide.projreplace.appliedNotice": "প্রজেক্ট জুড়ে {count}টি লাইন প্রতিস্থাপন করা হয়েছে।"
+  "ui.vbide.projreplace.appliedNotice": "প্রজেক্ট জুড়ে {count}টি লাইন প্রতিস্থাপন করা হয়েছে।",
+  "ui.vbide.depgraph.hideIsolated": "বিচ্ছিন্ন লুকান",
+  "ui.vbide.depgraph.layoutLayered": "স্তরযুক্ত",
+  "ui.vbide.depgraph.layoutCircular": "বৃত্তাকার",
+  "ui.vbide.depgraph.zoomIn": "জুম ইন",
+  "ui.vbide.depgraph.zoomOut": "জুম আউট",
+  "ui.vbide.depgraph.zoomFit": "ফিট",
+  "ui.vbide.depgraph.openModule": "{module} খুলুন"
 }

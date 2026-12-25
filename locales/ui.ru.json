@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Некорректное регулярное выражение: {error}",
   "ui.vbide.projreplace.summary": "Строк: {matches} в модулях: {modules}",
   "ui.vbide.projreplace.noMatches": "В открытых модулях VBA совпадений не найдено.",
-  "ui.vbide.projreplace.appliedNotice": "Заменено строк в проекте: {count}."
+  "ui.vbide.projreplace.appliedNotice": "Заменено строк в проекте: {count}.",
+  "ui.vbide.depgraph.hideIsolated": "Скрыть изолированные",
+  "ui.vbide.depgraph.layoutLayered": "По слоям",
+  "ui.vbide.depgraph.layoutCircular": "По кругу",
+  "ui.vbide.depgraph.zoomIn": "Увеличить",
+  "ui.vbide.depgraph.zoomOut": "Уменьшить",
+  "ui.vbide.depgraph.zoomFit": "Вместить",
+  "ui.vbide.depgraph.openModule": "Открыть {module}"
 }

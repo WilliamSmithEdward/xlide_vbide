@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "Ungültiger Regex: {error}",
   "ui.vbide.projreplace.summary": "{matches} Zeile(n) in {modules} Modul(en)",
   "ui.vbide.projreplace.noMatches": "Keine passenden Zeilen in geöffneten VBA-Modulen.",
-  "ui.vbide.projreplace.appliedNotice": "{count} Zeile(n) projektweit ersetzt."
+  "ui.vbide.projreplace.appliedNotice": "{count} Zeile(n) projektweit ersetzt.",
+  "ui.vbide.depgraph.hideIsolated": "Isolierte ausblenden",
+  "ui.vbide.depgraph.layoutLayered": "Geschichtet",
+  "ui.vbide.depgraph.layoutCircular": "Kreisförmig",
+  "ui.vbide.depgraph.zoomIn": "Vergrößern",
+  "ui.vbide.depgraph.zoomOut": "Verkleinern",
+  "ui.vbide.depgraph.zoomFit": "Anpassen",
+  "ui.vbide.depgraph.openModule": "{module} öffnen"
 }

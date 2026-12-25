@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "अमान्य Regex: {error}",
   "ui.vbide.projreplace.summary": "{modules} मॉड्यूल में {matches} पंक्तियाँ",
   "ui.vbide.projreplace.noMatches": "खुले VBA मॉड्यूलों में कोई मेल खाने वाली पंक्ति नहीं है।",
-  "ui.vbide.projreplace.appliedNotice": "पूरे प्रोजेक्ट में {count} पंक्तियाँ बदली गईं।"
+  "ui.vbide.projreplace.appliedNotice": "पूरे प्रोजेक्ट में {count} पंक्तियाँ बदली गईं।",
+  "ui.vbide.depgraph.hideIsolated": "अलग-थलग छिपाएँ",
+  "ui.vbide.depgraph.layoutLayered": "स्तरीय",
+  "ui.vbide.depgraph.layoutCircular": "वृत्ताकार",
+  "ui.vbide.depgraph.zoomIn": "ज़ूम इन",
+  "ui.vbide.depgraph.zoomOut": "ज़ूम आउट",
+  "ui.vbide.depgraph.zoomFit": "फ़िट",
+  "ui.vbide.depgraph.openModule": "{module} खोलें"
 }

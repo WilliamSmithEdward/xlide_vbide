@@ -1506,5 +1506,12 @@
   "ui.vbide.projreplace.invalidRegex": "अवैध रेग्युलर एक्स्प्रेशन: {error}",
   "ui.vbide.projreplace.summary": "{modules} मॉड्यूल्समध्ये {matches} ओळी",
   "ui.vbide.projreplace.noMatches": "उघडलेल्या VBA मॉड्यूल्समध्ये कोणतीही जुळणारी ओळ नाही.",
-  "ui.vbide.projreplace.appliedNotice": "संपूर्ण प्रोजेक्टमध्ये {count} ओळी बदलल्या."
+  "ui.vbide.projreplace.appliedNotice": "संपूर्ण प्रोजेक्टमध्ये {count} ओळी बदलल्या.",
+  "ui.vbide.depgraph.hideIsolated": "वेगळे लपवा",
+  "ui.vbide.depgraph.layoutLayered": "स्तरीय",
+  "ui.vbide.depgraph.layoutCircular": "वर्तुळाकार",
+  "ui.vbide.depgraph.zoomIn": "झूम इन",
+  "ui.vbide.depgraph.zoomOut": "झूम आउट",
+  "ui.vbide.depgraph.zoomFit": "फिट",
+  "ui.vbide.depgraph.openModule": "{module} उघडा"
 }
