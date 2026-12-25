@@ -7,7 +7,13 @@
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { XLIDE_LANGUAGE_OPTIONS, getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
-import { openModal, registerModalBeforeOpen } from "./modal.js";
+import {
+  createModalCloseButton,
+  focusExistingModal,
+  openConfirmModal,
+  openModal,
+  registerModalBeforeOpen,
+} from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import { readUiPreference, writeUiPreference } from "./preferences.js";
 import {
@@ -519,10 +525,7 @@ export function openSettingsDialog(
   onResetAll?: () => void,
   onOpenNativeOptions?: () => void,
 ): void {
-  if (document.getElementById("settings-backdrop")) {
-    (
-      document.querySelector("#settings-card select, #settings-card input") as HTMLElement | null
-    )?.focus();
+  if (focusExistingModal("settings-backdrop", "#settings-card select, #settings-card input")) {
     return;
   }
 
@@ -570,60 +573,32 @@ export function openSettingsDialog(
     resetAllBtn.id = "settings-reset-all";
     resetAllBtn.className = "settings-reset-all-btn";
     resetAllBtn.addEventListener("click", () => {
-      if (document.getElementById("reset-all-settings-backdrop")) {
-        return;
-      }
-      let confirmed = false;
-      const { card: confirmCard, dismiss: dismissConfirm } = openModal({
+      openConfirmModal({
         backdropId: "reset-all-settings-backdrop",
         cardId: "reset-all-settings-card",
         label: uiT("ui.vbide.settings.resetAll.confirmTitle"),
-        role: "alertdialog",
-        closed: () => {
+        title: uiT("ui.vbide.settings.resetAll.confirmTitle"),
+        detail: uiT("ui.vbide.settings.resetAll.confirmDetail"),
+        defaultValue: false,
+        actions: [
+          { label: uiT("ui.vbide.confirm.cancel"), value: false, autoFocus: true },
+          { label: uiT("ui.vbide.settings.resetAll.button"), value: true, variant: "danger" },
+        ],
+        onClosed: (confirmed) => {
           if (confirmed) {
             onResetAll();
           }
           resetAllBtn?.focus();
         },
       });
-
-      const confirmTitle = document.createElement("div");
-      confirmTitle.className = "modal-title";
-      confirmTitle.textContent = uiT("ui.vbide.settings.resetAll.confirmTitle");
-
-      const confirmDetail = document.createElement("div");
-      confirmDetail.className = "modal-detail";
-      confirmDetail.textContent = uiT("ui.vbide.settings.resetAll.confirmDetail");
-
-      const confirmActions = document.createElement("div");
-      confirmActions.className = "modal-buttons";
-
-      const cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.className = "modal-button";
-      cancelBtn.textContent = uiT("ui.vbide.confirm.cancel");
-      cancelBtn.addEventListener("click", dismissConfirm);
-
-      const okBtn = document.createElement("button");
-      okBtn.type = "button";
-      okBtn.className = "modal-button danger";
-      okBtn.textContent = uiT("ui.vbide.settings.resetAll.button");
-      okBtn.addEventListener("click", () => {
-        confirmed = true;
-        dismissConfirm();
-      });
-
-      confirmActions.append(cancelBtn, okBtn);
-      confirmCard.append(confirmTitle, confirmDetail, confirmActions);
-      cancelBtn.focus();
     });
     headActions.appendChild(resetAllBtn);
   }
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "settings-close";
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  const close = createModalCloseButton({
+    id: "settings-close",
+    onClose: dismiss,
+  });
 
   headActions.appendChild(close);
   head.append(title, headActions);
@@ -1238,6 +1213,5 @@ export function openSettingsDialog(
   stopSettings = onSettingsApplied(refresh);
   stopLanguage = onDidChangeUiLanguage(refreshLanguageCopyInPlace);
 
-  close.addEventListener("click", dismiss);
   (card.querySelector("select, input") as HTMLElement | null)?.focus();
 }

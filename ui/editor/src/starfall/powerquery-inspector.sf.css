@@ -27,20 +27,24 @@
   }
 }
 
+@macro xl-pq-drawer-open-rules() {
+  display: flex;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(290px, 82%);
+  z-index: 50;
+  box-shadow: $shadow.drawer;
+}
+
 @layer sf.utilities {
   .pq-modal-body.pq-narrow .pq-modal-inspector {
     display: none;
   }
 
   .pq-modal-body.pq-narrow .pq-modal-inspector.open {
-    display: flex;
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(290px, 82%);
-    z-index: 50;
-    box-shadow: $shadow.drawer;
+    @include xl-pq-drawer-open-rules();
   }
 
   @media (max-width: 960px) {
@@ -49,14 +53,7 @@
     }
 
     .pq-modal-inspector.open {
-      display: flex;
-      position: absolute;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      width: min(290px, 82%);
-      z-index: 50;
-      box-shadow: $shadow.drawer;
+      @include xl-pq-drawer-open-rules();
     }
   }
 

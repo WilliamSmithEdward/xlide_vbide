@@ -5,7 +5,7 @@ import { loopbackUrl } from './loopback-url.mjs';
 const pid = Number(process.argv[2] ?? process.env.XLIDE_PID);
 if (!Number.isInteger(pid) || pid <= 0) throw new Error('Pass the isolated DebugFixture Excel PID.');
 const api = await open({ pid });
-const home = await api.projectHolding('Runner');
+const home = await api.projectHolding('Runner', { prefer: /DebugFixture/i });
 if (!home || !/DebugFixture/i.test(home.project)) throw new Error('Requires DebugFixture.xlsm.');
 const project = await api.project(home.project);
 const original = (await api.readModule('Runner', project.projectId)).text;

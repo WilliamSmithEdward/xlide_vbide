@@ -97,6 +97,7 @@ import { bootObjectBrowserPage } from "./objectbrowser.js";
 import { installOverflowTips } from "./overflowtips.js";
 import { registerPowerQueryLanguage } from "./powerquery/mLanguage.js";
 import { PqCodeBar } from "./powerquery/pqbar.js";
+import { readLocalCache, writeLocalCache } from "./preferences.js";
 import { SearchWidget } from "./searchwidget.js";
 import {
   currentSettings,
@@ -265,13 +266,7 @@ function boot(): void {
     // does the module it writes, so trimming it was this editor disagreeing with the thing it
     // covers.
     trimAutoWhitespace: false,
-    wordWrap: (() => {
-      try {
-        return localStorage.getItem("xlide.wordWrap") === "on" ? "on" : "off";
-      } catch {
-        return "off";
-      }
-    })(),
+    wordWrap: readLocalCache("xlide.wordWrap") === "on" ? "on" : "off",
     smoothScrolling: false,
     fixedOverflowWidgets: true,
     // Snappier hover popup (Monaco defaults to 300ms).
@@ -488,11 +483,7 @@ function boot(): void {
       run: () => {
         const next = editorOptions.wordWrap === "on" ? "off" : "on";
         editorOptions.wordWrap = next;
-        try {
-          localStorage.setItem("xlide.wordWrap", next);
-        } catch {
-          // Storage disabled; session-only toggle still applies.
-        }
+        writeLocalCache("xlide.wordWrap", next);
         workspace.forEachEditor((ed) => ed.updateOptions({ wordWrap: next }));
       },
     });

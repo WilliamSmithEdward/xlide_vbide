@@ -5,28 +5,11 @@
  *   3. Ensure Option Explicit (project-wide or single-module fix).
  */
 
-function stripStringsAndComments(line: string): string {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inString) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') i++;
-        else inString = false;
-      }
-      out += " ";
-    } else if (ch === '"') {
-      inString = true;
-      out += " ";
-    } else if (ch === "'") {
-      break;
-    } else {
-      out += ch;
-    }
-  }
-  return /^\s*Rem\b/i.test(out) ? "" : out;
-}
+import {
+  stripVbaLineStringsAndComments,
+  VBA_PROC_END_RE,
+  VBA_PROC_START_RE,
+} from "./procedureat.js";
 
 export interface RefactorTextResult {
   changed: boolean;
@@ -37,11 +20,6 @@ export interface RefactorTextResult {
 export interface WrapErrorHandlerOptions {
   guardExcelState?: boolean;
 }
-
-const PROC_HEADER_RE =
-  /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([A-Za-z_][A-Za-z0-9_]*)\b/i;
-
-const PROC_END_RE = /^\s*End\s+(Sub|Function|Property)\b/i;
 
 const VALUE_TYPES = new Set([
   "boolean",
@@ -72,19 +50,19 @@ function findEnclosingProcedure(
   let name = "";
   for (let i = Math.min(lines.length - 1, Math.max(0, line1Based - 1)); i >= 0; i--) {
     const line = lines[i] ?? "";
-    if (i < line1Based - 1 && PROC_END_RE.test(line)) {
+    if (i < line1Based - 1 && VBA_PROC_END_RE.test(line)) {
       return null;
     }
-    const m = line.match(PROC_HEADER_RE);
+    const m = line.match(VBA_PROC_START_RE);
     if (m) {
       startIdx = i;
-      const k = m[1] ?? "Sub";
+      const k = m[2] ?? "Sub";
       kind = k.toLowerCase().startsWith("property")
         ? "Property"
         : k.toLowerCase() === "function"
           ? "Function"
           : "Sub";
-      name = m[2] ?? "";
+      name = m[3] ?? "";
       break;
     }
   }
@@ -94,14 +72,14 @@ function findEnclosingProcedure(
   let headerEndIdx = startIdx;
   while (
     headerEndIdx + 1 < lines.length &&
-    /_\s*$/.test(stripStringsAndComments(lines[headerEndIdx] ?? ""))
+    /_\s*$/.test(stripVbaLineStringsAndComments(lines[headerEndIdx] ?? ""))
   ) {
     headerEndIdx++;
   }
 
   let endIdx = -1;
   for (let i = headerEndIdx + 1; i < lines.length; i++) {
-    if (PROC_END_RE.test(lines[i] ?? "")) {
+    if (VBA_PROC_END_RE.test(lines[i] ?? "")) {
       endIdx = i;
       break;
     }
@@ -126,13 +104,17 @@ export function wrapProcedureInErrorHandler(
 
   const bodyLines = lines.slice(proc.headerEndIdx + 1, proc.endIdx);
   // Idempotent: skip if an On Error GoTo handler already exists.
-  if (bodyLines.some((l) => /\bOn\s+Error\s+GoTo\s+[A-Za-z_]/i.test(stripStringsAndComments(l)))) {
+  if (
+    bodyLines.some((l) =>
+      /\bOn\s+Error\s+GoTo\s+[A-Za-z_]/i.test(stripVbaLineStringsAndComments(l)),
+    )
+  ) {
     return { changed: false, source, reason: "already-handled" };
   }
 
   const exitStmtRe = new RegExp(`\\bExit\\s+${proc.kind}\\b`, "i");
   const rewrittenBody = bodyLines.map((raw) => {
-    const cleaned = stripStringsAndComments(raw);
+    const cleaned = stripVbaLineStringsAndComments(raw);
     if (!exitStmtRe.test(cleaned)) return raw;
     return raw.replace(exitStmtRe, "GoTo CleanExit");
   });
@@ -211,7 +193,7 @@ export function generateClassProperties(
   const blocks: string[] = [];
 
   for (let i = lo; i <= hi; i++) {
-    const cleaned = stripStringsAndComments(lines[i] ?? "");
+    const cleaned = stripVbaLineStringsAndComments(lines[i] ?? "");
     const m = cleaned.match(fieldRe);
     if (!m?.[1]) continue;
     const field = m[1];
@@ -264,7 +246,7 @@ export function ensureOptionExplicit(source: string): RefactorTextResult {
   const lines = source.split(/\r?\n/);
 
   for (const raw of lines) {
-    const cleaned = stripStringsAndComments(raw);
+    const cleaned = stripVbaLineStringsAndComments(raw);
     if (/^\s*Option\s+Explicit\b/i.test(cleaned)) {
       return { changed: false, source, reason: "already-present" };
     }

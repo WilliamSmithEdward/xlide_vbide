@@ -11,6 +11,66 @@
  */
 
 import { closeContextMenu, dismissPopups, hasOpenContextMenu } from "./contextmenu.js";
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
+import {
+  mergeJsonPreference,
+  readJsonObjectPreference,
+  watchUiPreference,
+  type PreferenceKey,
+} from "./preferences.js";
+
+/** Configuration for making any `openModal` card resizable with persisted viewport-clamped geometry. */
+export interface ModalResizeConfig {
+  /** Shared preference key where `{ width, height }` are persisted across sessions. */
+  preferenceKey: PreferenceKey;
+  /** Minimum card width in px. */
+  minWidth: number;
+  /** Minimum card height in px. */
+  minHeight: number;
+  /** Optional DOM id for the corner resize handle element. */
+  handleId?: string;
+  /** Inset margin kept clear from viewport edges (defaults to 32px). */
+  viewportMargin?: number;
+}
+
+const PERSISTED_MODAL_KEYS: readonly PreferenceKey[] = [
+  "referencesDialog",
+  "depGraphDialog",
+  "projectReplaceDialog",
+  "workbookHealthDialog",
+  "moduleTemplateDialog",
+  "refMapDialog",
+];
+for (const key of PERSISTED_MODAL_KEYS) {
+  watchUiPreference(key, () => {
+    // Hydrated into preferences cache on boot; consumed lazily whenever each modal opens.
+  });
+}
+
+function loadPersistedModalSize(key: PreferenceKey): { width?: number; height?: number } {
+  const parsed = readJsonObjectPreference(key);
+  const out: { width?: number; height?: number } = {};
+  if (typeof parsed.width === "number" && Number.isFinite(parsed.width) && parsed.width > 0) {
+    out.width = parsed.width;
+  }
+  if (typeof parsed.height === "number" && Number.isFinite(parsed.height) && parsed.height > 0) {
+    out.height = parsed.height;
+  }
+  return out;
+}
+
+function savePersistedModalSize(
+  key: PreferenceKey,
+  size: { width?: number; height?: number },
+): void {
+  // Merge into existing JSON so modals that persist extra state (e.g. References `scale`) keep it.
+  if (size.width !== undefined && size.height !== undefined) {
+    mergeJsonPreference(key, { width: size.width, height: size.height });
+  } else {
+    mergeJsonPreference(key, { width: undefined, height: undefined });
+  }
+}
 
 export interface ModalOptions {
   /** The backdrop element's id, kept per dialog so its CSS overrides and probes still bind. */
@@ -24,6 +84,12 @@ export interface ModalOptions {
 
   /** "alertdialog" for a question that interrupts; "dialog" (the default) otherwise. */
   role?: "dialog" | "alertdialog";
+
+  /** Optional StarfallCSS card variant (for example "tool" for padded flex tool dialogs). */
+  variant?: "tool";
+
+  /** Makes the modal card resizable from its bottom-right corner with persisted geometry. */
+  resizable?: ModalResizeConfig;
 
   /**
    * Optional predicate checked before Escape dismisses the modal. Return false to let an
@@ -107,7 +173,10 @@ export function openModal(options: ModalOptions): OpenModal {
   const card = document.createElement("div");
   card.id = options.cardId;
   card.className = "modal-card";
-  card.dataset.sf = "xl-modal-card";
+  const cardSf = ["xl-modal-card"];
+  if (options.variant) cardSf.push(options.variant);
+  if (options.resizable) cardSf.push("resizable");
+  card.dataset.sf = cardSf.join(" ");
   card.setAttribute("role", options.role ?? "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-label", options.label);
@@ -116,6 +185,7 @@ export function openModal(options: ModalOptions): OpenModal {
   // while the card stands; restoring focus on the way out is that promise kept in reverse.
   const wasFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   let standing = true;
+  let disposeResize: (() => void) | null = null;
 
   const forceDismiss = (): void => {
     if (!standing) {
@@ -123,6 +193,8 @@ export function openModal(options: ModalOptions): OpenModal {
     }
 
     standing = false;
+    disposeResize?.();
+    disposeResize = null;
     closeContextMenu();
     const at = standingCards.lastIndexOf(card);
     const wasTop = at === standingCards.length - 1;
@@ -231,8 +303,337 @@ export function openModal(options: ModalOptions): OpenModal {
   standingCards.push(card);
   document.addEventListener("keydown", onKey, true);
 
+  if (options.resizable) {
+    const cfg = options.resizable;
+    const saved = loadPersistedModalSize(cfg.preferenceKey);
+    const resize = attachModalResizeHandle({
+      card,
+      handleId: cfg.handleId ?? `${options.cardId}-resize-handle`,
+      minWidth: cfg.minWidth,
+      minHeight: cfg.minHeight,
+      viewportMargin: cfg.viewportMargin ?? 32,
+      getSize: () => saved,
+      onResize: (width, height) => {
+        saved.width = width;
+        saved.height = height;
+      },
+      onCommit: () => savePersistedModalSize(cfg.preferenceKey, saved),
+      onReset: () => {
+        delete saved.width;
+        delete saved.height;
+        savePersistedModalSize(cfg.preferenceKey, saved);
+      },
+    });
+    disposeResize = resize.dispose;
+    card.appendChild(resize.handle);
+    resize.applySize();
+  }
+
   backdrop.appendChild(card);
   document.body.appendChild(backdrop);
 
   return { backdrop, card, dismiss, forceDismiss };
+}
+
+/**
+ * If a modal element with `elementId` is already mounted, focuses the control matching
+ * `focusSelector` (within that element, falling back to document-wide lookup) and returns the
+ * existing element so singleton dialogs can bail out in one line.
+ */
+export function focusExistingModal(elementId: string, focusSelector?: string): HTMLElement | null {
+  const existing = document.getElementById(elementId);
+  if (!existing) {
+    return null;
+  }
+  if (focusSelector) {
+    const target =
+      existing.querySelector<HTMLElement>(focusSelector) ??
+      document.querySelector<HTMLElement>(focusSelector);
+    target?.focus();
+  }
+  return existing;
+}
+
+export interface ConfirmModalAction<T> {
+  label: string;
+  value: T;
+  id?: string;
+  variant?: "primary" | "danger";
+  extraClass?: string;
+  autoFocus?: boolean;
+}
+
+export interface ConfirmModalOptions<T> {
+  backdropId: string;
+  cardId: string;
+  label: string;
+  title: string;
+  detail: string;
+  titleId?: string;
+  detailId?: string;
+  buttonsId?: string;
+  defaultValue: T;
+  actions: readonly ConfirmModalAction<T>[];
+  onClosed: (chosen: T) => void;
+}
+
+/**
+ * Opens a standard `role="alertdialog"` confirmation modal with title, detail prose, and action
+ * buttons, preserving exact DOM IDs, classes, and focus semantics. Returns `null` when a modal
+ * with `backdropId` is already mounted.
+ */
+export function openConfirmModal<T>(options: ConfirmModalOptions<T>): OpenModal | null {
+  if (document.getElementById(options.backdropId)) {
+    return null;
+  }
+
+  let chosen: T = options.defaultValue;
+  const modal = openModal({
+    backdropId: options.backdropId,
+    cardId: options.cardId,
+    label: options.label,
+    role: "alertdialog",
+    closed: () => options.onClosed(chosen),
+  });
+
+  const title = document.createElement("div");
+  if (options.titleId) title.id = options.titleId;
+  title.className = "modal-title";
+  title.textContent = options.title;
+
+  const detail = document.createElement("div");
+  if (options.detailId) detail.id = options.detailId;
+  detail.className = "modal-detail";
+  detail.textContent = options.detail;
+
+  const buttons = document.createElement("div");
+  if (options.buttonsId) buttons.id = options.buttonsId;
+  buttons.className = "modal-buttons";
+
+  let focusTarget: HTMLButtonElement | null = null;
+  for (const action of options.actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    if (action.id) button.id = action.id;
+    button.className = [action.extraClass, "modal-button", action.variant]
+      .filter(Boolean)
+      .join(" ");
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      chosen = action.value;
+      modal.dismiss();
+    });
+    buttons.appendChild(button);
+    if (action.autoFocus) {
+      focusTarget = button;
+    }
+  }
+
+  modal.card.append(title, detail, buttons);
+  focusTarget?.focus();
+  return modal;
+}
+
+/**
+ * Shared 24x24 modal close button using `.modal-close` (styled by StarfallCSS `xl-modal-card`).
+ * Keeps Escape tooltip, accessible label, and codicon rendering uniform across all dialogs.
+ */
+export function createModalCloseButton(options: {
+  id?: string;
+  onClose: () => void;
+  title?: string;
+  ariaLabel?: string;
+}): HTMLButtonElement {
+  const close = document.createElement("button");
+  close.type = "button";
+  if (options.id) {
+    close.id = options.id;
+  }
+  close.className = "modal-close";
+  close.title = options.title ?? uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", options.ariaLabel ?? uiT("ui.vbide.tabs.menuClose"));
+  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  close.addEventListener("click", options.onClose);
+  return close;
+}
+
+/**
+ * Shared header row for tool modals: a title heading paired with a 24x24 close button.
+ * Keeps title truncation, alignment, Escape tooltip, and codicon rendering uniform.
+ */
+export function createModalHeader(options: {
+  title: string;
+  closeId: string;
+  onClose: () => void;
+  titleClass?: string;
+}): { head: HTMLDivElement; title: HTMLHeadingElement; close: HTMLButtonElement } {
+  const head = document.createElement("div");
+  head.className = "modal-head";
+
+  const title = document.createElement("h2");
+  title.className = options.titleClass ?? "health-title";
+  title.textContent = options.title;
+
+  const close = createModalCloseButton({ id: options.closeId, onClose: options.onClose });
+
+  head.append(title, close);
+  return { head, title, close };
+}
+
+/** Clamps a resizable modal's width/height cleanly inside the current viewport. */
+export function clampModalSize(
+  width: number,
+  height: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  minWidth: number,
+  minHeight: number,
+  viewportMargin = 32,
+): { width: number; height: number } {
+  const maxW = Math.max(200, viewportWidth - viewportMargin);
+  const maxH = Math.max(180, viewportHeight - viewportMargin);
+  const minW = Math.min(minWidth, maxW);
+  const minH = Math.min(minHeight, maxH);
+  return {
+    width: Math.round(Math.max(minW, Math.min(width, maxW))),
+    height: Math.round(Math.max(minH, Math.min(height, maxH))),
+  };
+}
+
+export interface ModalResizeHandleOptions {
+  card: HTMLElement;
+  handleId: string;
+  minWidth: number;
+  minHeight: number;
+  viewportMargin?: number;
+  getSize: () => { width?: number; height?: number };
+  onResize: (width: number, height: number) => void;
+  onCommit: () => void;
+  onReset: () => void;
+}
+
+/**
+ * Builds an RTL-aware bottom-right corner resize grip for a centered flex modal card
+ * (2x delta keeps the corner glued to the pointer, double-click resets, window resize clamps).
+ */
+export function attachModalResizeHandle(options: ModalResizeHandleOptions): {
+  handle: HTMLDivElement;
+  applySize: () => void;
+  dispose: () => void;
+} {
+  const { card, handleId, minWidth, minHeight, getSize, onResize, onCommit, onReset } = options;
+  const margin = options.viewportMargin ?? 32;
+
+  const applySize = (): void => {
+    const size = getSize();
+    if (size.width !== undefined && size.height !== undefined) {
+      const clamped = clampModalSize(
+        size.width,
+        size.height,
+        window.innerWidth,
+        window.innerHeight,
+        minWidth,
+        minHeight,
+        margin,
+      );
+      card.style.width = `${clamped.width}px`;
+      card.style.height = `${clamped.height}px`;
+      card.style.maxWidth = `${Math.max(minWidth, window.innerWidth - margin)}px`;
+      card.style.maxHeight = `${Math.max(minHeight, window.innerHeight - margin)}px`;
+    } else {
+      card.style.removeProperty("width");
+      card.style.removeProperty("height");
+      card.style.removeProperty("max-width");
+      card.style.removeProperty("max-height");
+    }
+  };
+
+  const handle = document.createElement("div");
+  handle.id = handleId;
+  handle.dataset.sf = "xl-resize-handle";
+  handle.title = uiT("ui.vbide.references.resizeHandle");
+  handle.setAttribute("aria-hidden", "true");
+
+  handle.addEventListener("dblclick", () => {
+    onReset();
+    applySize();
+  });
+
+  let abortActiveResize: (() => void) | null = null;
+  handle.addEventListener("pointerdown", (startEvent) => {
+    if (startEvent.button !== 0) {
+      return;
+    }
+    abortActiveResize?.();
+    startEvent.preventDefault();
+    startEvent.stopPropagation();
+    const startRect = card.getBoundingClientRect();
+    const startX = startEvent.clientX;
+    const startY = startEvent.clientY;
+    const isRtl = document.documentElement.dir === "rtl";
+    const pointerId = startEvent.pointerId;
+    try {
+      handle.setPointerCapture(pointerId);
+    } catch {
+      // Fallback to window listeners below.
+    }
+
+    const onMove = (moveEvent: PointerEvent): void => {
+      if (moveEvent.pointerId !== pointerId) {
+        return;
+      }
+      const dx = (moveEvent.clientX - startX) * (isRtl ? -2 : 2);
+      const dy = (moveEvent.clientY - startY) * 2;
+      const clamped = clampModalSize(
+        startRect.width + dx,
+        startRect.height + dy,
+        window.innerWidth,
+        window.innerHeight,
+        minWidth,
+        minHeight,
+        margin,
+      );
+      onResize(clamped.width, clamped.height);
+      applySize();
+    };
+
+    const cleanupResize = (): void => {
+      try {
+        handle.releasePointerCapture(pointerId);
+      } catch {
+        // Ignore if capture was already released.
+      }
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      if (abortActiveResize === cleanupResize) {
+        abortActiveResize = null;
+      }
+    };
+
+    const onEnd = (endEvent: PointerEvent): void => {
+      if (endEvent.pointerId !== pointerId) {
+        return;
+      }
+      cleanupResize();
+      onCommit();
+    };
+
+    abortActiveResize = cleanupResize;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+  });
+
+  const onWindowResize = (): void => {
+    applySize();
+  };
+  window.addEventListener("resize", onWindowResize);
+
+  const dispose = (): void => {
+    abortActiveResize?.();
+    window.removeEventListener("resize", onWindowResize);
+  };
+
+  return { handle, applySize, dispose };
 }

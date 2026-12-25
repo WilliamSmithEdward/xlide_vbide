@@ -40,7 +40,12 @@ import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
+import {
+  parseJsonSafe,
+  readUiPreference,
+  watchUiPreference,
+  writeUiPreference,
+} from "./preferences.js";
 
 export type DockSide = "left" | "right" | "top" | "bottom";
 
@@ -480,28 +485,24 @@ export class PanelDocks {
   }
 
   private load(raw = readUiPreference("paneLayout")): Record<DockSide, Node | null> | null {
-    try {
-      if (!raw) {
-        return null;
-      }
-      const stored = JSON.parse(raw) as StoredLayout;
-      const sides = stored.sides ?? {};
-      this.closed = new Set(stored.closed ?? []);
-      for (const side of ["left", "right", "top", "bottom"] as DockSide[]) {
-        const size = stored.sizes?.[side];
-        if (typeof size === "number" && Number.isFinite(size)) {
-          this.sizes[side] = Math.max(MIN_PANE, Math.min(900, Math.round(size)));
-        }
-      }
-      return {
-        left: sides.left ?? null,
-        right: sides.right ?? null,
-        top: sides.top ?? null,
-        bottom: sides.bottom ?? null,
-      };
-    } catch {
+    const stored = parseJsonSafe<StoredLayout | null>(raw, null);
+    if (!stored || typeof stored !== "object") {
       return null;
     }
+    const sides = stored.sides ?? {};
+    this.closed = new Set(stored.closed ?? []);
+    for (const side of ["left", "right", "top", "bottom"] as DockSide[]) {
+      const size = stored.sizes?.[side];
+      if (typeof size === "number" && Number.isFinite(size)) {
+        this.sizes[side] = Math.max(MIN_PANE, Math.min(900, Math.round(size)));
+      }
+    }
+    return {
+      left: sides.left ?? null,
+      right: sides.right ?? null,
+      top: sides.top ?? null,
+      bottom: sides.bottom ?? null,
+    };
   }
 
   private persist(): void {

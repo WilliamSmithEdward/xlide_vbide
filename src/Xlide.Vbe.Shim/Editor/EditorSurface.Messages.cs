@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Engine;
 using Xlide.Vbe.Shim.Diagnostics;
@@ -18,12 +19,7 @@ internal sealed partial class EditorSurface : IDisposable
             using var document = JsonDocument.Parse(payload);
             var root = document.RootElement;
 
-            if (
-                root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("type", out var type)
-                || type.ValueKind != JsonValueKind.String
-                || type.GetString() is not { } messageType
-            )
+            if (root.GetOptionalString("type") is not { } messageType)
             {
                 return;
             }
@@ -62,11 +58,8 @@ internal sealed partial class EditorSurface : IDisposable
                 PowerQueryModalStateChanged?.Invoke(false);
                 PowerQueryDirtyStateChanged?.Invoke(false);
                 Log.Info($"editor surface: ready{DescribeTimings(root)}");
-                PageBuildStamp = root.TryGetProperty("timings", out var readyTimings)
-                    && readyTimings.ValueKind == JsonValueKind.Object
-                    && readyTimings.TryGetProperty("build", out var readyBuild)
-                    && readyBuild.ValueKind == JsonValueKind.String
-                    ? readyBuild.GetString()
+                PageBuildStamp = root.TryGetPropertyOfKind("timings", JsonValueKind.Object, out var readyTimings)
+                    ? readyTimings.GetOptionalString("build")
                     : null;
 
                 // Every live document is (re)opened before anything held is flushed: a page
@@ -90,7 +83,7 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "selectionChanged":
-                if (root.TryGetProperty("startLine", out var line) && line.TryGetInt32(out var caretLine))
+                if (root.GetOptionalInt32("startLine") is { } caretLine)
                 {
                     // Leaving an edited line settles it: the deferred pass runs now, while
                     // staying on the line keeps the engine free for the completions and
@@ -109,20 +102,9 @@ internal sealed partial class EditorSurface : IDisposable
 
                     var leftLine = caretLine != CaretLine;
                     CaretLine = caretLine;
-                    CaretColumn = root.TryGetProperty("startColumn", out var column)
-                        && column.TryGetInt32(out var caretColumn)
-                        ? caretColumn
-                        : 1;
-                    CaretEndLine = root.TryGetProperty("endLine", out var endLineProp)
-                        && endLineProp.TryGetInt32(out var endLine)
-                        && endLine >= 1
-                        ? endLine
-                        : CaretLine;
-                    CaretEndColumn = root.TryGetProperty("endColumn", out var endColProp)
-                        && endColProp.TryGetInt32(out var endCol)
-                        && endCol >= 1
-                        ? endCol
-                        : CaretColumn;
+                    CaretColumn = root.GetOptionalInt32("startColumn") ?? 1;
+                    CaretEndLine = root.GetOptionalInt32("endLine") is { } endLine and >= 1 ? endLine : CaretLine;
+                    CaretEndColumn = root.GetOptionalInt32("endColumn") is { } endCol and >= 1 ? endCol : CaretColumn;
 
                     // After the properties update, so whatever this triggers reads the
                     // caret as settled, not as it was.
@@ -160,19 +142,10 @@ internal sealed partial class EditorSurface : IDisposable
                     // only for the text this side last sent: an answer from before a later sync
                     // describes a model the page has replaced since, and a fresh ask follows that.
                     if (
-                        root.TryGetProperty("moduleName", out var resentName)
-                        && resentName.GetString() is { Length: > 0 } resentModule
-                        && _docs.TryGetValue(
-                            DocKey(
-                                resentModule,
-                                root.TryGetProperty("project", out var resentProject) ? resentProject.GetString() : null
-                            ),
-                            out var resentDoc
-                        )
-                        && root.TryGetProperty("text", out var resentText)
-                        && resentText.GetString() is { } pageText
-                        && root.TryGetProperty("seq", out var resentSeq)
-                        && resentSeq.TryGetInt32(out var pageSeq)
+                        root.GetNonEmptyString("moduleName") is { } resentModule
+                        && _docs.TryGetValue(DocKey(resentModule, root.GetOptionalString("project")), out var resentDoc)
+                        && root.GetOptionalString("text") is { } pageText
+                        && root.GetOptionalInt32("seq") is { } pageSeq
                         && pageSeq == resentDoc.Seq
                     )
                     {
@@ -197,13 +170,10 @@ internal sealed partial class EditorSurface : IDisposable
                 }
 
             case "activateModule":
-                if (
-                    root.TryGetProperty("moduleName", out var requested)
-                    && requested.GetString() is { Length: > 0 } name
-                )
+                if (root.GetNonEmptyString("moduleName") is { } name)
                 {
-                    var requestedProject = root.TryGetProperty("project", out var wanted) ? wanted.GetString() : null;
-                    var requestedFace = root.TryGetProperty("face", out var facing) ? facing.GetString() : null;
+                    var requestedProject = root.GetOptionalString("project");
+                    var requestedFace = root.GetOptionalString("face");
 
                     /*
                      * AN ANSWER TO A TAB LIST THAT HAS BEEN REPLACED IS NOT A REQUEST.
@@ -226,11 +196,7 @@ internal sealed partial class EditorSurface : IDisposable
                      * which names an active module or asks again for the one it shows. The
                      * developer's own clicks carry no answer and are always taken.
                      */
-                    if (
-                        root.TryGetProperty("answering", out var answering)
-                        && answering.TryGetInt64(out var answered)
-                        && answered < _modulesRevision
-                    )
+                    if (root.GetOptionalInt64("answering") is { } answered && answered < _modulesRevision)
                     {
                         Log.Info(
                             $"surface: activate {name} was the page's answer to tab list {answered}, "
@@ -254,7 +220,7 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "breakpointToggleRequested":
-                if (root.TryGetProperty("line", out var breakpointLine) && breakpointLine.TryGetInt32(out var toggled))
+                if (root.GetOptionalInt32("line") is { } toggled)
                 {
                     BreakpointToggleRequested?.Invoke(toggled);
                 }
@@ -275,7 +241,7 @@ internal sealed partial class EditorSurface : IDisposable
                  * to find. Recorded on the surface rather than raised as an event because the
                  * one caller is a diagnostic that has to be able to read it long afterwards.
                  */
-                if (root.TryGetProperty("text", out var errorText) && errorText.GetString() is { Length: > 0 } said)
+                if (root.GetNonEmptyString("text") is { } said)
                 {
                     // Logged in every configuration. A page that threw is worth a line in a
                     // Release log too, where there is no door to ask afterwards.
@@ -287,7 +253,7 @@ internal sealed partial class EditorSurface : IDisposable
 
             case "trace":
                 // The page's own words, in the only log support can read.
-                if (root.TryGetProperty("text", out var trace) && trace.GetString() is { Length: > 0 } traced)
+                if (root.GetNonEmptyString("text") is { } traced)
                 {
                     Log.Info($"page: {traced}");
                 }
@@ -305,15 +271,8 @@ internal sealed partial class EditorSurface : IDisposable
     {
         // The message names the document it edits (decision 12); the active one
         // stands in only for a page too old to say, which no shipped pairing is.
-        var editedDoc = root.TryGetProperty("moduleName", out var editedName)
-            && editedName.GetString() is { Length: > 0 } editedModule
-            ? (_docs.TryGetValue(
-                DocKey(
-                    editedModule,
-                    root.TryGetProperty("project", out var editedProject) ? editedProject.GetString() : null
-                ),
-                out var addressed
-            )
+        var editedDoc = root.GetNonEmptyString("moduleName") is { } editedModule
+            ? (_docs.TryGetValue(DocKey(editedModule, root.GetOptionalString("project")), out var addressed)
                 ? addressed
                 : null)
             : ActiveDoc;
@@ -336,11 +295,7 @@ internal sealed partial class EditorSurface : IDisposable
             // and others shifted, in the shadow and in the engine's mirror (#105). The
             // page adopts the sync on arrival, which discards that typing on its side
             // too, so dropping the edit here keeps the two the same.
-            if (
-                root.TryGetProperty("seq", out var seqElement)
-                && seqElement.TryGetInt32(out var editSeq)
-                && editSeq != editedDoc.Seq
-            )
+            if (root.GetOptionalInt32("seq") is { } editSeq && editSeq != editedDoc.Seq)
             {
                 Log.Warn(
                     $"surface: {editedDoc.Module}: an edit made against text {editSeq} arrived after text {editedDoc.Seq} was sent; dropped"
@@ -351,7 +306,7 @@ internal sealed partial class EditorSurface : IDisposable
             EngineTextEdit[]? parsedEdits = null;
             string? updated = null;
 
-            if (root.TryGetProperty("changes", out var changeSet) && changeSet.ValueKind == JsonValueKind.Array)
+            if (root.TryGetPropertyOfKind("changes", JsonValueKind.Array, out var changeSet))
             {
                 parsedEdits = ParseChanges(editedDoc.Text, changeSet);
                 updated = parsedEdits is null ? null : ApplyEdits(editedDoc.Text, parsedEdits);
@@ -369,11 +324,7 @@ internal sealed partial class EditorSurface : IDisposable
                 // it had just proved wrong, which every later edit, write and answer
                 // then built on until Excel was restarted (#105). The page's own text
                 // replaces it instead, and is what gets written and analysed.
-                if (
-                    root.TryGetProperty("fullLength", out var lengthElement)
-                    && lengthElement.TryGetInt32(out var expectedLength)
-                    && updated.Length != expectedLength
-                )
+                if (root.GetOptionalInt32("fullLength") is { } expectedLength && updated.Length != expectedLength)
                 {
                     Log.Error(
                         $"surface: reconstructed {updated.Length} character(s) where the page holds {expectedLength}"
@@ -397,8 +348,7 @@ internal sealed partial class EditorSurface : IDisposable
                 // hold and took the squiggle off that line until the caret was moved
                 // away (2026-08-07). The page marks its formatter's edits because the
                 // editor's change event carries no source of its own.
-                var typedByHand = !root.TryGetProperty("source", out var madeBy)
-                    || madeBy.ValueKind != JsonValueKind.String;
+                var typedByHand = root.GetOptionalString("source") is null;
                 var typedLine = typedByHand ? SingleLineTypedIn(changeSet) : null;
 
                 // A DOCUMENT UNDER AUTOSAVE IS WRITTEN WHEN THE LINE IS LEFT, as the
@@ -489,16 +439,11 @@ internal sealed partial class EditorSurface : IDisposable
         foreach (var change in changes.EnumerateArray())
         {
             if (
-                !change.TryGetProperty("startLine", out var startLineElement)
-                || !startLineElement.TryGetInt32(out var startLine)
-                || !change.TryGetProperty("startColumn", out var startColumnElement)
-                || !startColumnElement.TryGetInt32(out var startColumn)
-                || !change.TryGetProperty("endLine", out var endLineElement)
-                || !endLineElement.TryGetInt32(out var endLine)
-                || !change.TryGetProperty("endColumn", out var endColumnElement)
-                || !endColumnElement.TryGetInt32(out var endColumn)
-                || !change.TryGetProperty("text", out var replacement)
-                || replacement.GetString() is not { } inserted
+                change.GetOptionalInt32("startLine") is not { } startLine
+                || change.GetOptionalInt32("startColumn") is not { } startColumn
+                || change.GetOptionalInt32("endLine") is not { } endLine
+                || change.GetOptionalInt32("endColumn") is not { } endColumn
+                || change.GetOptionalString("text") is not { } inserted
             )
             {
                 return null;
@@ -546,14 +491,11 @@ internal sealed partial class EditorSurface : IDisposable
         foreach (var change in changes.EnumerateArray())
         {
             if (
-                !change.TryGetProperty("startLine", out var startLineElement)
-                || !startLineElement.TryGetInt32(out var startLine)
-                || !change.TryGetProperty("endLine", out var endLineElement)
-                || !endLineElement.TryGetInt32(out var endLine)
+                change.GetOptionalInt32("startLine") is not { } startLine
+                || change.GetOptionalInt32("endLine") is not { } endLine
                 || startLine != endLine
                 || (line is { } known && known != startLine)
-                || !change.TryGetProperty("text", out var replacement)
-                || replacement.GetString() is not { } inserted
+                || change.GetOptionalString("text") is not { } inserted
                 || inserted.Contains('\n', StringComparison.Ordinal)
                 || inserted.Contains('\r', StringComparison.Ordinal)
             )
@@ -576,16 +518,14 @@ internal sealed partial class EditorSurface : IDisposable
 
     private void OnNavigate(JsonElement message)
     {
-        if (!message.TryGetProperty("module", out var module) || module.GetString() is not { Length: > 0 } component)
+        if (message.GetNonEmptyString("module") is not { } component)
         {
             return;
         }
 
-        var line = message.TryGetProperty("line", out var lineValue) && lineValue.TryGetInt32(out var l) ? l : 1;
-        var column = message.TryGetProperty("column", out var columnValue) && columnValue.TryGetInt32(out var c)
-            ? c
-            : 1;
-        var project = message.TryGetProperty("project", out var projectValue) ? projectValue.GetString() : null;
+        var line = message.GetOptionalInt32("line") ?? 1;
+        var column = message.GetOptionalInt32("column") ?? 1;
+        var project = message.GetOptionalString("project");
 
         NavigateRequested?.Invoke(component, line, column, project);
     }
@@ -613,29 +553,25 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     private static string DescribeTimings(JsonElement message)
     {
-        if (!message.TryGetProperty("timings", out var timings) || timings.ValueKind != JsonValueKind.Object)
+        if (!message.TryGetPropertyOfKind("timings", JsonValueKind.Object, out var timings))
         {
             return string.Empty;
         }
 
-        var script = timings.TryGetProperty("scriptMs", out var s) && s.TryGetInt32(out var scriptMs) ? scriptMs : -1;
-        var create = timings.TryGetProperty("createMs", out var c) && c.TryGetInt32(out var createMs) ? createMs : -1;
-        var total = timings.TryGetProperty("totalMs", out var t) && t.TryGetInt32(out var totalMs) ? totalMs : -1;
-        var build = timings.TryGetProperty("build", out var b) ? b.GetString() : null;
+        var script = timings.GetOptionalInt32("scriptMs") ?? -1;
+        var create = timings.GetOptionalInt32("createMs") ?? -1;
+        var total = timings.GetOptionalInt32("totalMs") ?? -1;
+        var build = timings.GetOptionalString("build");
 
         // The split that decides where start-up work goes: fetch is the host serving bytes,
         // bundle-minus-fetch is the browser compiling them, and transfer 0 is the cache.
         var detail = string.Empty;
 
-        if (timings.TryGetProperty("fetchMs", out var f) && f.TryGetInt32(out var fetchMs))
+        if (timings.GetOptionalInt32("fetchMs") is { } fetchMs)
         {
-            var transfer = timings.TryGetProperty("transferBytes", out var tr) && tr.TryGetInt32(out var bytes)
-                ? bytes
-                : -1;
-            var html = timings.TryGetProperty("htmlMs", out var h) && h.TryGetInt32(out var htmlMs) ? htmlMs : -1;
-            var request = timings.TryGetProperty("requestStartMs", out var rq) && rq.TryGetInt32(out var requestMs)
-                ? requestMs
-                : -1;
+            var transfer = timings.GetOptionalInt32("transferBytes") ?? -1;
+            var html = timings.GetOptionalInt32("htmlMs") ?? -1;
+            var request = timings.GetOptionalInt32("requestStartMs") ?? -1;
             detail = $", html {html}ms, request {request}ms, fetch {fetchMs}ms"
                 + $", compile+run {(script >= 0 ? script - fetchMs : -1)}ms"
                 + $", transfer {(transfer == 0 ? "cache" : $"{transfer} bytes")}";

@@ -353,15 +353,10 @@
   }
 
   .toolbar-tray-search {
-    box-sizing: border-box;
+    @include xl-field-rules();
     width: calc(100% - 16px);
     margin: 8px;
     padding: 5px 8px;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
-    background: $color.input-bg;
-    color: $color.input-fg;
-    font: inherit;
   }
 
   .toolbar-tray-search:focus {
@@ -370,7 +365,7 @@
   }
 
   .toolbar-tray-picker-list {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     padding: 0 4px 4px;
@@ -493,34 +488,21 @@
   }
 
   .hotkeys-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    @include xl-pill-tabs-rules();
   }
 
   .hotkeys-tab {
+    @include xl-pill-tab-rules();
     padding: 3px 8px;
-    border: 1px solid transparent;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    opacity: 0.78;
-    font: inherit;
-    font-size: 12px;
-    @include xl-truncate-rules();
     max-width: 160px;
-    cursor: pointer;
   }
 
   .hotkeys-tab:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-pill-tab-hover-rules();
   }
 
   .hotkeys-tab.active {
-    opacity: 1;
-    border-color: $color.accent;
-    background: rgba(0, 120, 212, 0.15);
+    @include xl-pill-tab-active-rules();
   }
 
   /* Conflict warning prose wraps so the conflicting command name is never truncated. */
@@ -654,8 +636,7 @@
     background: rgba(128, 128, 128, 0.08);
     opacity: 0.88;
     cursor: not-allowed;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .hotkeys-ref-lock {

@@ -11,13 +11,7 @@
   }
 
   @slot head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 14px;
-    font-weight: 600;
-    border-bottom: 1px solid $color.widget-border;
+    @include xl-modal-bar-head-rules();
   }
 
   @slot title {
@@ -169,7 +163,8 @@
     border-right: 1px solid $color.widget-border;
   }
 
-  .sync-list-head {
+  .sync-list-head,
+  .sync-diff-head {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -295,15 +290,6 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .sync-diff-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    border-bottom: 1px solid $color.widget-border;
-    font-size: 11px;
   }
 
   .sync-diff-title {

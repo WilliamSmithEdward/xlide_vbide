@@ -88,25 +88,29 @@ Check 'an edit to a background document writes its own module' {
     # ThisWorkbook is host-active; Helper is a background document. The edit goes to
     # Helper's MODEL - the same channel every keystroke uses - and must land in
     # Helper, never in the active module.
-    $r = Page @'
+    $r = (Page @'
 (() => {
   const docs = window.xlideBridge.documents;
-  const clean = docs.all().find(d => d.module.toLowerCase() === "helper");
-  if (!clean) return "no-doc";
+  const helpers = docs.all().filter(d => d.module.toLowerCase() === "helper");
+  const clean = helpers.find(d => !/^personal\.xlsb$/i.test(d.project || "")) || helpers[0];
+  if (!clean) return JSON.stringify({ status: "no-doc" });
   const model = docs.get(clean.module, clean.project);
-  if (!model) return "no-model";
+  if (!model) return JSON.stringify({ status: "no-model" });
   model.pushEditOperations(null, [{ range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, text: "' split probe touched this\n" }], () => null);
-  return "edited";
+  return JSON.stringify({ status: "edited", project: clean.project || "" });
 })()
-'@
-    if ($r -ne 'edited') { throw "edit not applied: $r" }
+'@) | ConvertFrom-Json
+    if ($r.status -ne 'edited') { throw "edit not applied: $($r.status)" }
+    $projQuery = if ($r.project) { "&project=$([uri]::EscapeDataString($r.project))" } else { "" }
     WaitFor 'the write to land' {
-        (Invoke-RestMethod "$api/module?name=Helper" -TimeoutSec 8).text -match 'split probe touched this'
+        (Invoke-RestMethod "$api/module?name=Helper$projQuery" -TimeoutSec 8).text -match 'split probe touched this'
     }
 }
 
 Check 'the active module was not the one written' {
-    -not ((Invoke-RestMethod "$api/module?name=ThisWorkbook" -TimeoutSec 8).text -match 'split probe touched this')
+    $activeProj = Page 'document.querySelector(".tab.active") ? (document.querySelector(".tab.active").dataset.project || "") : ""'
+    $projQuery = if ($activeProj) { "&project=$([uri]::EscapeDataString($activeProj))" } else { "" }
+    -not ((Invoke-RestMethod "$api/module?name=ThisWorkbook$projQuery" -TimeoutSec 8).text -match 'split probe touched this')
 }
 
 Check 'undo reverts on the same live model' {
@@ -114,7 +118,8 @@ Check 'undo reverts on the same live model' {
     $line = Page @'
 (() => {
   const docs = window.xlideBridge.documents;
-  const clean = docs.all().find(d => d.module.toLowerCase() === "helper");
+  const helpers = docs.all().filter(d => d.module.toLowerCase() === "helper");
+  const clean = helpers.find(d => !/^personal\.xlsb$/i.test(d.project || "")) || helpers[0];
   if (!clean) return "no-doc";
   const model = docs.get(clean.module, clean.project);
   if (!model) return "no-model";

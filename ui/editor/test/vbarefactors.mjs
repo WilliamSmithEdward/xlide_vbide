@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import {
-  ensureOptionExplicit,
-  generateClassProperties,
-  wrapProcedureInErrorHandler,
-} from "../src/vbarefactors.ts";
+import { importTsModule } from "./_bundle.mjs";
+
+const { ensureOptionExplicit, generateClassProperties, wrapProcedureInErrorHandler } =
+  await importTsModule("src/vbarefactors.ts");
 
 // 1. Wrap procedure in error handler (standard)
 const sampleSub = [

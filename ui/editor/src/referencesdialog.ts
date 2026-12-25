@@ -12,10 +12,11 @@
  */
 
 import type { HostLocation } from "./bridge.js";
+import { copyWithButtonFeedback } from "./clipboard.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
-import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
+import { clampModalSize, createModalCloseButton, openModal } from "./modal.js";
+import { mergeJsonPreference, readJsonObjectPreference } from "./preferences.js";
 
 /** What the dialog needs of the world: where to go when a row is picked. */
 export interface ReferencesHandlers {
@@ -34,11 +35,6 @@ export const REFERENCES_SCALE_STEP = 0.1;
 export const REFERENCES_MIN_WIDTH = 360;
 export const REFERENCES_MIN_HEIGHT = 220;
 
-// Ensure restoreUiPreferences hydrates the native per-user referencesDialog state on load.
-watchUiPreference("referencesDialog", () => {
-  // Consumed lazily via readUiPreference whenever the References dialog opens.
-});
-
 /** Clamps a References dialog text scale factor to `[0.8, 2.0]` rounded to 0.1 increments. */
 export function clampReferencesScale(raw: number): number {
   if (!Number.isFinite(raw)) {
@@ -55,49 +51,29 @@ export function clampReferencesSize(
   viewportWidth: number,
   viewportHeight: number,
 ): { width: number; height: number } {
-  const maxW = Math.max(200, viewportWidth - 24);
-  const maxH = Math.max(180, viewportHeight - 24);
-  const minW = Math.min(REFERENCES_MIN_WIDTH, maxW);
-  const minH = Math.min(REFERENCES_MIN_HEIGHT, maxH);
-  return {
-    width: Math.round(Math.max(minW, Math.min(width, maxW))),
-    height: Math.round(Math.max(minH, Math.min(height, maxH))),
-  };
+  return clampModalSize(
+    width,
+    height,
+    viewportWidth,
+    viewportHeight,
+    REFERENCES_MIN_WIDTH,
+    REFERENCES_MIN_HEIGHT,
+    24,
+  );
 }
 
-function loadReferencesLayout(): ReferencesDialogLayout {
-  try {
-    const raw = readUiPreference("referencesDialog");
-    if (!raw) {
-      return {};
-    }
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const layout: ReferencesDialogLayout = {};
-    if (typeof parsed.width === "number" && Number.isFinite(parsed.width) && parsed.width > 0) {
-      layout.width = parsed.width;
-    }
-    if (typeof parsed.height === "number" && Number.isFinite(parsed.height) && parsed.height > 0) {
-      layout.height = parsed.height;
-    }
-    if (typeof parsed.scale === "number" && Number.isFinite(parsed.scale)) {
-      layout.scale = clampReferencesScale(parsed.scale);
-    }
-    return layout;
-  } catch {
-    return {};
+function loadReferencesScale(): number {
+  const parsed = readJsonObjectPreference("referencesDialog");
+  if (typeof parsed.scale === "number" && Number.isFinite(parsed.scale)) {
+    return clampReferencesScale(parsed.scale);
   }
+  return 1;
 }
 
-function saveReferencesLayout(layout: ReferencesDialogLayout): void {
-  const payload: ReferencesDialogLayout = {};
-  if (layout.width !== undefined && layout.height !== undefined) {
-    payload.width = layout.width;
-    payload.height = layout.height;
-  }
-  if (layout.scale !== undefined && Math.abs(layout.scale - 1) >= 0.001) {
-    payload.scale = layout.scale;
-  }
-  writeUiPreference("referencesDialog", JSON.stringify(payload));
+function saveReferencesScale(scale: number): void {
+  mergeJsonPreference("referencesDialog", {
+    scale: Math.abs(scale - 1) >= 0.001 ? scale : undefined,
+  });
 }
 
 let open: { dismiss: () => void } | null = null;
@@ -129,6 +105,13 @@ export function openReferencesDialog(
     backdropId: "references-backdrop",
     cardId: "references-card",
     label: headingText,
+    resizable: {
+      preferenceKey: "referencesDialog",
+      minWidth: REFERENCES_MIN_WIDTH,
+      minHeight: REFERENCES_MIN_HEIGHT,
+      handleId: "references-resize-handle",
+      viewportMargin: 24,
+    },
     closed: () => {
       disposeLayoutListeners();
       open = null;
@@ -136,8 +119,7 @@ export function openReferencesDialog(
   });
   open = { dismiss };
 
-  const layout = loadReferencesLayout();
-  let scale = clampReferencesScale(layout.scale ?? 1);
+  let scale = loadReferencesScale();
 
   const applyScale = (next: number, persist: boolean): void => {
     scale = clampReferencesScale(next);
@@ -147,28 +129,7 @@ export function openReferencesDialog(
     zoomInBtn.disabled = scale >= REFERENCES_MAX_SCALE - 0.001;
     zoomLabel.disabled = Math.abs(scale - 1) < 0.001;
     if (persist) {
-      layout.scale = scale;
-      saveReferencesLayout(layout);
-    }
-  };
-
-  const applySavedSize = (): void => {
-    if (layout.width !== undefined && layout.height !== undefined) {
-      const clamped = clampReferencesSize(
-        layout.width,
-        layout.height,
-        window.innerWidth,
-        window.innerHeight,
-      );
-      dialog.style.width = `${clamped.width}px`;
-      dialog.style.height = `${clamped.height}px`;
-      dialog.style.maxWidth = `${Math.max(REFERENCES_MIN_WIDTH, window.innerWidth - 24)}px`;
-      dialog.style.maxHeight = `${Math.max(REFERENCES_MIN_HEIGHT, window.innerHeight - 24)}px`;
-    } else {
-      dialog.style.width = "";
-      dialog.style.height = "";
-      dialog.style.maxWidth = "";
-      dialog.style.maxHeight = "";
+      saveReferencesScale(scale);
     }
   };
 
@@ -218,13 +179,11 @@ export function openReferencesDialog(
   copyAll.textContent = uiT("ui.vbide.references.copyAll");
   copyAll.hidden = count === 0;
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "references-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", () => closeReferencesDialog());
+  const close = createModalCloseButton({
+    id: "references-close",
+    ariaLabel: uiT("ui.vbide.settings.closeEsc"),
+    onClose: () => closeReferencesDialog(),
+  });
 
   header.append(title, zoomControls, copyAll, close);
 
@@ -346,7 +305,6 @@ export function openReferencesDialog(
     body.replaceChildren(fragment);
   };
 
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
   copyAll.addEventListener("click", () => {
     const distinctProjects = new Set(
       locations.map((loc) => (loc.project ?? "").toLowerCase()).filter(Boolean),
@@ -358,18 +316,10 @@ export function openReferencesDialog(
         return `${prefix} (${loc.line}): ${(loc.preview ?? "").trim()}`;
       })
       .join("\n");
-    void navigator.clipboard
-      ?.writeText(text)
-      .then(() => {
-        copyAll.textContent = uiT("ui.vbide.references.copied");
-        clearTimeout(copyTimer);
-        copyTimer = setTimeout(() => {
-          if (copyAll.isConnected) {
-            copyAll.textContent = uiT("ui.vbide.references.copyAll");
-          }
-        }, 1200);
-      })
-      .catch(() => {});
+    copyWithButtonFeedback(copyAll, text, {
+      copiedLabel: uiT("ui.vbide.references.copied"),
+      idleLabel: () => uiT("ui.vbide.references.copyAll"),
+    });
   });
 
   filterInput.addEventListener("input", renderBody);
@@ -424,84 +374,6 @@ export function openReferencesDialog(
     next?.focus();
   });
 
-  const resizeHandle = document.createElement("div");
-  resizeHandle.id = "references-resize-handle";
-  resizeHandle.className = "references-resize-handle";
-  resizeHandle.title = uiT("ui.vbide.references.resizeHandle");
-  resizeHandle.setAttribute("aria-hidden", "true");
-
-  resizeHandle.addEventListener("dblclick", () => {
-    delete layout.width;
-    delete layout.height;
-    saveReferencesLayout(layout);
-    applySavedSize();
-  });
-
-  let abortActiveResize: (() => void) | null = null;
-  resizeHandle.addEventListener("pointerdown", (startEvent) => {
-    if (startEvent.button !== 0) {
-      return;
-    }
-    abortActiveResize?.();
-    startEvent.preventDefault();
-    startEvent.stopPropagation();
-    const startRect = dialog.getBoundingClientRect();
-    const startX = startEvent.clientX;
-    const startY = startEvent.clientY;
-    const isRtl = document.documentElement.dir === "rtl";
-    const pointerId = startEvent.pointerId;
-    try {
-      resizeHandle.setPointerCapture(pointerId);
-    } catch {
-      // Fallback to window listeners below.
-    }
-
-    const onMove = (moveEvent: PointerEvent): void => {
-      if (moveEvent.pointerId !== pointerId) {
-        return;
-      }
-      // Card is centered in its flex backdrop, so 2x delta keeps the resize corner glued to the pointer.
-      const dx = (moveEvent.clientX - startX) * (isRtl ? -2 : 2);
-      const dy = (moveEvent.clientY - startY) * 2;
-      const clamped = clampReferencesSize(
-        startRect.width + dx,
-        startRect.height + dy,
-        window.innerWidth,
-        window.innerHeight,
-      );
-      layout.width = clamped.width;
-      layout.height = clamped.height;
-      applySavedSize();
-    };
-
-    const cleanupResize = (): void => {
-      try {
-        resizeHandle.releasePointerCapture(pointerId);
-      } catch {
-        // Ignore if capture was already released.
-      }
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onEnd);
-      window.removeEventListener("pointercancel", onEnd);
-      if (abortActiveResize === cleanupResize) {
-        abortActiveResize = null;
-      }
-    };
-
-    const onEnd = (endEvent: PointerEvent): void => {
-      if (endEvent.pointerId !== pointerId) {
-        return;
-      }
-      cleanupResize();
-      saveReferencesLayout(layout);
-    };
-
-    abortActiveResize = cleanupResize;
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onEnd);
-    window.addEventListener("pointercancel", onEnd);
-  });
-
   const onDialogKeyDown = (event: KeyboardEvent): void => {
     if (!event.ctrlKey || event.altKey) {
       return;
@@ -530,24 +402,16 @@ export function openReferencesDialog(
     applyScale(scale + (event.deltaY < 0 ? REFERENCES_SCALE_STEP : -REFERENCES_SCALE_STEP), true);
   };
 
-  const onWindowResize = (): void => {
-    applySavedSize();
-  };
-
   dialog.addEventListener("keydown", onDialogKeyDown);
   dialog.addEventListener("wheel", onDialogWheel, { passive: false });
-  window.addEventListener("resize", onWindowResize);
   disposeLayoutListeners = () => {
-    abortActiveResize?.();
     dialog.removeEventListener("keydown", onDialogKeyDown);
     dialog.removeEventListener("wheel", onDialogWheel);
-    window.removeEventListener("resize", onWindowResize);
   };
 
   renderBody();
-  dialog.append(header, filterInput, body, resizeHandle);
+  dialog.append(header, filterInput, body);
   applyScale(scale, false);
-  applySavedSize();
 
   // Focus the first row so the keyboard can walk the list immediately, and Escape has somewhere
   // to be heard from.

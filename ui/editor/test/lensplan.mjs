@@ -6,30 +6,11 @@
 // drawn editor to this plan; these fail in milliseconds rather than in Excel.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-lensplan-"));
-
-const compile = async (name) => {
-  const outfile = path.join(scratch, `${name}.mjs`);
-  await build({
-    entryPoints: [path.join(root, "src", `${name}.ts`)],
-    outfile,
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    logLevel: "silent",
-  });
-  return import(pathToFileURL(outfile).href);
-};
-
-const { planLenses, referencesTitle, RUN_TEST_TITLE, DEBUG_TEST_TITLE } = await compile("lensplan");
-const { scanProcedures, headerNameColumn } = await compile("procedureat");
+const { planLenses, referencesTitle, RUN_TEST_TITLE, DEBUG_TEST_TITLE } =
+  await importTsModule("src/lensplan.ts");
+const { scanProcedures, headerNameColumn } = await importTsModule("src/procedureat.ts");
 
 const plan = (text, tests = []) => {
   const lines = text.split(/\r\n|\r|\n/);
@@ -163,6 +144,5 @@ for (const [name, body] of checks) {
   }
 }
 
-await rm(scratch, { recursive: true, force: true });
 console.log(`${checks.length - failed}/${checks.length} passed`);
 process.exit(failed ? 1 : 0);

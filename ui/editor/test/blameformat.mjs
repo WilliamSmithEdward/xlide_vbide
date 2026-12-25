@@ -5,28 +5,10 @@
 // tolerance, so a change to either fails here in milliseconds rather than in Excel.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-blameformat-"));
-const compiled = path.join(scratch, "blameformat.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "blameformat.ts")],
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
+import { importTsModule } from "./_bundle.mjs";
 
 const { blameDate, blameHint, blameHover, blameReadingOf, shortHashOf, UNCOMMITTED_HINT } =
-  await import(pathToFileURL(compiled).href);
+  await importTsModule("src/blameformat.ts");
 
 const checks = [];
 function check(name, fn) {
@@ -166,8 +148,6 @@ for (const { name, fn } of checks) {
     console.error(`     ${error.message}`);
   }
 }
-
-await rm(scratch, { recursive: true, force: true });
 
 console.log(`${checks.length - failures}/${checks.length} passed`);
 if (failures > 0) {

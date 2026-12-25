@@ -292,7 +292,10 @@ export function createProductivityTools(deps: {
 
   const openWorkbookHealth = (): void => {
     const modules = collectModules();
-    const complexityHotspots = analyzeProjectComplexity(modules);
+    const userModules = modules.filter(
+      (m) => !/^Xlide(Assert|TestDispatch|ImmediateScratch|Run\d*)$/i.test(m.module),
+    );
+    const complexityHotspots = analyzeProjectComplexity(userModules);
     const targetProject =
       workspace.activeDocument()?.project ?? shell.currentProjects()[0]?.name ?? undefined;
     void bridge

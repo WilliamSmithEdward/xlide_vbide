@@ -7,9 +7,10 @@
  */
 
 import { buildAiHelpContext } from "./aihelp.js";
+import { copyWithButtonFeedback } from "./clipboard.js";
 import { getActiveUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { currentSettings } from "./settings.js";
 import { describeUpdateState, openUpdateDialog } from "./updatedialog.js";
 
@@ -70,9 +71,7 @@ interface HelpDialogOptions {
  * rather than stacking a second card nobody asked for.
  */
 export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions): void {
-  const existing = document.getElementById("help-card");
-  if (existing) {
-    existing.querySelector<HTMLElement>("#help-close")?.focus();
+  if (focusExistingModal("help-card", "#help-close")) {
     return;
   }
 
@@ -105,12 +104,11 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
 
   title.append(name, version);
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "help-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  const close = createModalCloseButton({
+    id: "help-close",
+    ariaLabel: uiT("ui.vbide.settings.closeEsc"),
+    onClose: dismiss,
+  });
 
   head.append(title, close);
 
@@ -200,15 +198,11 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
       uiLanguage: getActiveUiLanguage(),
       settings: currentSettings(),
     });
-    void navigator.clipboard?.writeText(prompt).then(
-      () => {
-        copyAiBtn.textContent = uiT("ui.vbide.sponsor.copied");
-        window.setTimeout(() => (copyAiBtn.textContent = uiT("ui.vbide.help.copyAiContext")), 1200);
-      },
-      () => {
-        copyAiBtn.textContent = uiT("ui.vbide.help.pressCtrlC");
-      },
-    );
+    copyWithButtonFeedback(copyAiBtn, prompt, {
+      copiedLabel: uiT("ui.vbide.sponsor.copied"),
+      idleLabel: () => uiT("ui.vbide.help.copyAiContext"),
+      failedLabel: uiT("ui.vbide.help.pressCtrlC"),
+    });
   });
   aiDetail.appendChild(copyAiBtn);
   facts.append(aiTerm, aiDetail);
@@ -233,18 +227,11 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
       ...(installPath ? [`Loaded from: ${installPath}`] : []),
       `Updates: ${updateStatus.textContent ?? "unknown"}`,
     ];
-    void navigator.clipboard?.writeText(lines.join("\n")).then(
-      () => {
-        copyDiag.textContent = uiT("ui.vbide.sponsor.copied");
-        window.setTimeout(
-          () => (copyDiag.textContent = uiT("ui.vbide.help.copyDiagnostics")),
-          1200,
-        );
-      },
-      () => {
-        copyDiag.textContent = uiT("ui.vbide.help.pressCtrlC");
-      },
-    );
+    copyWithButtonFeedback(copyDiag, lines.join("\n"), {
+      copiedLabel: uiT("ui.vbide.sponsor.copied"),
+      idleLabel: () => uiT("ui.vbide.help.copyDiagnostics"),
+      failedLabel: uiT("ui.vbide.help.pressCtrlC"),
+    });
   });
 
   const copy = document.createElement("button");
@@ -252,20 +239,15 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
   copy.className = "help-copy";
   copy.textContent = uiT("ui.vbide.sponsor.copy");
   copy.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(REPOSITORY).then(
-      () => {
-        copy.textContent = uiT("ui.vbide.sponsor.copied");
-        window.setTimeout(() => (copy.textContent = uiT("ui.vbide.sponsor.copy")), 1200);
-      },
-      () => {
-        copy.textContent = uiT("ui.vbide.help.pressCtrlC");
-      },
-    );
+    copyWithButtonFeedback(copy, REPOSITORY, {
+      copiedLabel: uiT("ui.vbide.sponsor.copied"),
+      idleLabel: () => uiT("ui.vbide.sponsor.copy"),
+      failedLabel: uiT("ui.vbide.help.pressCtrlC"),
+    });
   });
 
   foot.append(repo, copyDiag, copy);
 
   card.append(head, blurb, facts, foot);
-  close.addEventListener("click", dismiss);
   close.focus();
 }

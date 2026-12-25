@@ -15,12 +15,40 @@ import {
   type ModuleDependencyGraph,
   type ModuleDependencyNode,
 } from "./callgraph.js";
+import { copyWithButtonFeedback } from "./clipboard.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { clampModalSize, createModalHeader, openModal } from "./modal.js";
 
 export interface DepGraphDialogHost {
   navigate(module: string, line: number, project: string | null): void;
+}
+
+export const DEPGRAPH_MIN_WIDTH = 480;
+export const DEPGRAPH_MIN_HEIGHT = 360;
+
+/** Clamps a Dependency Graph modal width/height cleanly inside the current viewport. */
+export function clampDepGraphSize(
+  width: number,
+  height: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): { width: number; height: number } {
+  return clampModalSize(
+    width,
+    height,
+    viewportWidth,
+    viewportHeight,
+    DEPGRAPH_MIN_WIDTH,
+    DEPGRAPH_MIN_HEIGHT,
+    32,
+  );
+}
+
+let activeDepGraph: { dismiss: () => void } | null = null;
+
+export function closeDepGraphDialog(): void {
+  activeDepGraph?.dismiss();
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -126,9 +154,18 @@ function computeLayeredPositions(
     if (y > maxIsoY) maxIsoY = y;
   });
 
-  const maxX = Math.max(680, ...[...pos.values()].map((p) => p.x + NODE_W / 2 + 40));
+  const contentMinX = Math.min(...[...pos.values()].map((p) => p.x - NODE_W / 2));
+  const contentMaxX = Math.max(...[...pos.values()].map((p) => p.x + NODE_W / 2));
+  const contentW = contentMaxX - contentMinX;
+  const width = Math.round(Math.max(680, contentW + 80));
+  const shiftX = (width - contentW) / 2 - contentMinX;
+  if (Math.abs(shiftX) > 0.5) {
+    for (const p of pos.values()) {
+      p.x += shiftX;
+    }
+  }
   const maxY = Math.max(320, maxIsoY + NODE_H + 36);
-  return { pos, width: Math.round(maxX), height: Math.round(maxY) };
+  return { pos, width, height: Math.round(maxY) };
 }
 
 function computeCircularPositions(nodes: readonly ModuleDependencyNode[]): {
@@ -216,6 +253,7 @@ function buildGraphSvg(
   for (const [id, cls] of [
     ["dg-arrow", "depgraph-arrow"],
     ["dg-arrow-cycle", "depgraph-arrow-cycle"],
+    ["dg-arrow-focused", "depgraph-arrow-focused"],
   ] as const) {
     const marker = document.createElementNS(SVG_NS, "marker");
     marker.setAttribute("id", id);
@@ -271,17 +309,29 @@ function buildGraphSvg(
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", d);
     path.setAttribute("fill", "none");
+    path.setAttribute("data-from", edge.from);
+    path.setAttribute("data-to", edge.to);
+    if (edge.inCycle) path.setAttribute("data-cycle", "1");
+    const isFocusedEdge = hasFocus && isRelevant;
     path.setAttribute(
       "class",
       [
         "depgraph-edge",
         edge.inCycle ? "depgraph-edge-cycle" : "",
+        isFocusedEdge ? "depgraph-edge-focused" : "",
         !isRelevant ? "depgraph-dimmed" : "",
       ]
         .filter(Boolean)
         .join(" "),
     );
-    path.setAttribute("marker-end", edge.inCycle ? "url(#dg-arrow-cycle)" : "url(#dg-arrow)");
+    path.setAttribute(
+      "marker-end",
+      edge.inCycle
+        ? "url(#dg-arrow-cycle)"
+        : isFocusedEdge
+          ? "url(#dg-arrow-focused)"
+          : "url(#dg-arrow)",
+    );
 
     const title = document.createElementNS(SVG_NS, "title");
     title.textContent = `${edge.from} -> ${edge.to} (${edge.callCount})`;
@@ -306,6 +356,7 @@ function buildGraphSvg(
       .filter(Boolean)
       .join(" ");
     g.setAttribute("class", cls);
+    g.setAttribute("data-module", node.module);
     g.setAttribute("transform", `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
     g.setAttribute("tabindex", "0");
     g.setAttribute("role", "button");
@@ -318,9 +369,12 @@ function buildGraphSvg(
       handlers.onOpenModule(node);
     });
     g.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
+      if (event.key === "Enter") {
         event.preventDefault();
         handlers.onOpenModule(node);
+      } else if (event.key === " ") {
+        event.preventDefault();
+        handlers.onFocusModule(node);
       }
     });
 
@@ -353,27 +407,33 @@ function buildGraphSvg(
 }
 
 export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphDialogHost): void {
-  const { card, dismiss } = openModal({
+  closeDepGraphDialog();
+
+  const modal = openModal({
     backdropId: "depgraph-backdrop",
     cardId: "depgraph-card",
     label: uiT("ui.vbide.depgraph.title"),
+    variant: "tool",
+    resizable: {
+      preferenceKey: "depGraphDialog",
+      minWidth: DEPGRAPH_MIN_WIDTH,
+      minHeight: DEPGRAPH_MIN_HEIGHT,
+      handleId: "depgraph-resize-handle",
+    },
+    closed: () => {
+      if (activeDepGraph === modal) {
+        activeDepGraph = null;
+      }
+    },
   });
+  activeDepGraph = modal;
+  const { card, dismiss } = modal;
 
-  const head = document.createElement("div");
-  head.className = "modal-head";
-  const title = document.createElement("h2");
-  title.className = "health-title";
-  title.textContent = uiT("ui.vbide.depgraph.title");
-
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "depgraph-close";
-  close.className = "modal-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", () => dismiss());
-  head.append(title, close);
+  const { head } = createModalHeader({
+    title: uiT("ui.vbide.depgraph.title"),
+    closeId: "depgraph-close",
+    onClose: () => dismiss(),
+  });
 
   const summary = document.createElement("p");
   summary.className = "health-summary";
@@ -456,12 +516,12 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   copyMermaidBtn.className = "modal-button";
   copyMermaidBtn.textContent = uiT("ui.vbide.depgraph.copyMermaid");
   copyMermaidBtn.addEventListener("click", () => {
-    const mermaid = formatDependencyGraphMermaid(graph);
-    void navigator.clipboard?.writeText(mermaid).catch(() => {});
-    copyMermaidBtn.textContent = uiT("ui.vbide.depgraph.copied");
-    setTimeout(() => {
-      copyMermaidBtn.textContent = uiT("ui.vbide.depgraph.copyMermaid");
-    }, 1400);
+    copyWithButtonFeedback(copyMermaidBtn, formatDependencyGraphMermaid(graph), {
+      copiedLabel: uiT("ui.vbide.depgraph.copied"),
+      idleLabel: () => uiT("ui.vbide.depgraph.copyMermaid"),
+      durationMs: 1400,
+      optimistic: true,
+    });
   });
 
   controls.append(
@@ -481,31 +541,49 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
 
   // Drag-to-pan inside the scrollable stage for wide/complex graphs.
   let dragging = false;
+  let didDrag = false;
   let dragStartX = 0;
   let dragStartY = 0;
   let scrollStartX = 0;
   let scrollStartY = 0;
   stage.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest(".depgraph-node")) return;
     dragging = true;
+    didDrag = false;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     scrollStartX = stage.scrollLeft;
     scrollStartY = stage.scrollTop;
-    stage.setPointerCapture(e.pointerId);
+    try {
+      stage.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable.
+    }
   });
   stage.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    stage.scrollLeft = scrollStartX - (e.clientX - dragStartX);
-    stage.scrollTop = scrollStartY - (e.clientY - dragStartY);
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    if (!didDrag && Math.hypot(dx, dy) > 4) {
+      didDrag = true;
+    }
+    stage.scrollLeft = scrollStartX - dx;
+    stage.scrollTop = scrollStartY - dy;
   });
-  stage.addEventListener("pointerup", () => {
+  const endDrag = (): void => {
     dragging = false;
-  });
+  };
+  stage.addEventListener("pointerup", endDrag);
+  stage.addEventListener("pointercancel", endDrag);
   stage.addEventListener("click", () => {
+    if (didDrag) {
+      didDrag = false;
+      return;
+    }
     if (focusedNode) {
       focusedNode = null;
-      rerender();
+      applyFocusState();
     }
   });
 
@@ -555,40 +633,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   doneBtn.addEventListener("click", () => dismiss());
   foot.append(focusInfo, openFocusedBtn, doneBtn);
 
-  const rerender = (): void => {
-    const built = buildGraphSvg(
-      graph,
-      {
-        filter: filterInput.value,
-        cyclesOnly: cyclesBox.checked,
-        hideIsolated: isoBox.checked,
-        layout: layoutMode,
-        focusedModule: focusedNode?.module ?? null,
-      },
-      {
-        onFocusModule: (node) => {
-          focusedNode = focusedNode?.module === node.module ? null : node;
-          rerender();
-        },
-        onOpenModule: (node) => {
-          dismiss();
-          host.navigate(node.module, 1, node.project);
-        },
-      },
-    );
-    currentSvgEl = built.svg;
-    currentSvgW = built.width;
-    currentSvgH = built.height;
-    if (built.svg.querySelectorAll(".depgraph-node").length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "health-empty";
-      empty.textContent = uiT("ui.vbide.health.clean");
-      stage.replaceChildren(empty);
-    } else {
-      stage.replaceChildren(built.svg);
-      applyZoom();
-    }
-
+  const syncFooter = (): void => {
     if (focusedNode) {
       focusInfo.textContent = uiT("ui.vbide.depgraph.nodeTooltip", {
         module: focusedNode.module,
@@ -604,6 +649,103 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
       focusInfo.textContent = "";
       openFocusedBtn.hidden = true;
     }
+  };
+
+  /**
+   * Updates focus & neighborhood dimming classes in-place on the existing SVG DOM.
+   * Preserving the node elements ensures native dblclick opens the module reliably and
+   * keeps keyboard focus on the selected node instead of resetting to document.body.
+   */
+  const applyFocusState = (): void => {
+    syncFooter();
+    if (!currentSvgEl) return;
+
+    const focusedMod = focusedNode?.module ?? null;
+    const neighborSet = new Set<string>();
+    const edgeEls = [...currentSvgEl.querySelectorAll<SVGPathElement>("path.depgraph-edge")];
+    const nodeEls = [...currentSvgEl.querySelectorAll<SVGGElement>("g.depgraph-node")];
+
+    if (focusedMod) {
+      neighborSet.add(focusedMod);
+      for (const edgeEl of edgeEls) {
+        const from = edgeEl.getAttribute("data-from") ?? "";
+        const to = edgeEl.getAttribute("data-to") ?? "";
+        if (from === focusedMod) neighborSet.add(to);
+        if (to === focusedMod) neighborSet.add(from);
+      }
+    }
+    const hasFocus = focusedMod !== null;
+
+    for (const edgeEl of edgeEls) {
+      const from = edgeEl.getAttribute("data-from") ?? "";
+      const to = edgeEl.getAttribute("data-to") ?? "";
+      const inCycle = edgeEl.getAttribute("data-cycle") === "1";
+      const isRelevant = !hasFocus || from === focusedMod || to === focusedMod;
+      const isFocusedEdge = hasFocus && isRelevant;
+      edgeEl.classList.toggle("depgraph-edge-focused", isFocusedEdge);
+      edgeEl.classList.toggle("depgraph-dimmed", !isRelevant);
+      edgeEl.setAttribute(
+        "marker-end",
+        inCycle
+          ? "url(#dg-arrow-cycle)"
+          : isFocusedEdge
+            ? "url(#dg-arrow-focused)"
+            : "url(#dg-arrow)",
+      );
+    }
+
+    for (const nodeEl of nodeEls) {
+      const mod = nodeEl.getAttribute("data-module") ?? "";
+      const isFocused = focusedMod === mod;
+      const isDimmed = hasFocus && !neighborSet.has(mod);
+      nodeEl.classList.toggle("depgraph-node-focused", isFocused);
+      nodeEl.classList.toggle("depgraph-dimmed", isDimmed);
+    }
+  };
+
+  const rerender = (): void => {
+    const built = buildGraphSvg(
+      graph,
+      {
+        filter: filterInput.value,
+        cyclesOnly: cyclesBox.checked,
+        hideIsolated: isoBox.checked,
+        layout: layoutMode,
+        focusedModule: focusedNode?.module ?? null,
+      },
+      {
+        onFocusModule: (node) => {
+          focusedNode = focusedNode?.module === node.module ? null : node;
+          applyFocusState();
+        },
+        onOpenModule: (node) => {
+          dismiss();
+          host.navigate(node.module, 1, node.project);
+        },
+      },
+    );
+    currentSvgEl = built.svg;
+    currentSvgW = built.width;
+    currentSvgH = built.height;
+    const renderedNodes = built.svg.querySelectorAll<SVGGElement>("g.depgraph-node");
+    if (
+      focusedNode &&
+      ![...renderedNodes].some((el) => el.getAttribute("data-module") === focusedNode?.module)
+    ) {
+      focusedNode = null;
+    }
+    if (renderedNodes.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "health-empty";
+      empty.textContent = uiT("ui.vbide.health.clean");
+      stage.replaceChildren(empty);
+      currentSvgEl = null;
+    } else {
+      stage.replaceChildren(built.svg);
+      applyZoom();
+    }
+
+    syncFooter();
   };
 
   layoutBtn.addEventListener("click", () => {

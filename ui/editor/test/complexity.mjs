@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import {
-  analyzeModuleComplexity,
-  analyzeProjectComplexity,
-  formatComplexityReport,
-} from "../src/complexity.ts";
+import { importTsModule } from "./_bundle.mjs";
+
+const { analyzeModuleComplexity, analyzeProjectComplexity, formatComplexityReport } =
+  await importTsModule("src/complexity.ts");
 
 const complexMod = [
   "Option Explicit",

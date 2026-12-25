@@ -6,28 +6,11 @@
  *     Markdown/CSV report export.
  */
 
-function stripStringsAndComments(line: string): string {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inString) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') i++;
-        else inString = false;
-      }
-      out += " ";
-    } else if (ch === '"') {
-      inString = true;
-      out += " ";
-    } else if (ch === "'") {
-      break;
-    } else {
-      out += ch;
-    }
-  }
-  return /^\s*Rem\b/i.test(out) ? "" : out;
-}
+import {
+  stripVbaLineStringsAndComments,
+  VBA_PROC_END_RE,
+  VBA_PROC_START_RE,
+} from "./procedureat.js";
 
 export const PROFILER_PREFIX = "[XLIDE_PROF]|";
 
@@ -47,11 +30,6 @@ export interface ProfilerRow {
   pct: number;
 }
 
-const PROC_START_RE =
-  /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([A-Za-z_][A-Za-z0-9_]*)\b/i;
-
-const PROC_END_RE = /^\s*End\s+(Sub|Function|Property)\b/i;
-
 function emitStatement(moduleName: string, procName: string): string {
   const safeMod = moduleName.replace(/"/g, '""');
   const safeProc = procName.replace(/"/g, '""');
@@ -69,7 +47,7 @@ export function instrumentModuleForProfiling(source: string, moduleName: string)
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i] ?? "";
-    const cleaned = stripStringsAndComments(raw);
+    const cleaned = stripVbaLineStringsAndComments(raw);
 
     if (inContinuationHeader) {
       out.push(raw);
@@ -81,16 +59,16 @@ export function instrumentModuleForProfiling(source: string, moduleName: string)
     }
 
     if (!currentProc) {
-      const m = raw.match(PROC_START_RE);
+      const m = raw.match(VBA_PROC_START_RE);
       out.push(raw);
       if (m) {
-        const kindRaw = m[1] ?? "Sub";
+        const kindRaw = m[2] ?? "Sub";
         const kind = kindRaw.toLowerCase().startsWith("property")
           ? "Property"
           : kindRaw.toLowerCase() === "function"
             ? "Function"
             : "Sub";
-        currentProc = { name: m[2] ?? "", kind };
+        currentProc = { name: m[3] ?? "", kind };
         if (/_\s*$/.test(cleaned)) {
           inContinuationHeader = true;
         } else {
@@ -100,7 +78,7 @@ export function instrumentModuleForProfiling(source: string, moduleName: string)
       continue;
     }
 
-    if (PROC_END_RE.test(cleaned)) {
+    if (VBA_PROC_END_RE.test(cleaned)) {
       out.push(emitStatement(moduleName, currentProc.name));
       out.push(raw);
       currentProc = null;

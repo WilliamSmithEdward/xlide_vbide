@@ -11,25 +11,9 @@
 // The source is TypeScript, so it is compiled to a temporary module first.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-markerspan-"));
-const out = path.join(scratch, "markerspan.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "markerspan.ts")],
-  outfile: out,
-  bundle: true,
-  format: "esm",
-  platform: "neutral",
-});
-
-const { widenIfEmpty } = await import(pathToFileURL(out).href);
+const { widenIfEmpty } = await importTsModule("src/markerspan.ts", { platform: "neutral" });
 
 let passed = 0;
 let failed = 0;
@@ -136,8 +120,6 @@ check(
   widenIfEmpty(textOf([]), { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 }),
   { endLine: 1, endColumn: 2 },
 );
-
-await rm(scratch, { recursive: true, force: true });
 
 console.log(`\n${passed}/${passed + failed} passed`);
 process.exit(failed === 0 ? 0 : 1);

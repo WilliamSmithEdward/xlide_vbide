@@ -193,60 +193,17 @@
   pixels across, a 3px corner here and a 4px one there, three hover greys, and a focus ring on
   two of the eight. They follow the dialogs' own rules so that these win at the same
   specificity; a new dialog adds its id to the lists and nothing else. */
-  #settings-close,
-  #analysis-rules-close,
-  #snippets-close,
-  #sync-close,
-  #help-close,
-  #sponsor-close,
-  #update-close,
-  #agent-close,
-  #references-close,
-  #changes-full-close,
-  #language-welcome-close,
+  /* Every dialog close button uses .modal-close via createModalCloseButton(), styled by
+  xl-modal-card in modals.sf.css. Keep a standalone fallback for any non-card host. */
   .modal-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: $radius.md;
-    background: transparent;
-    color: inherit;
-    opacity: 0.75;
-    cursor: pointer;
+    @include xl-close-btn-rules();
   }
 
-  #settings-close:hover,
-  #analysis-rules-close:hover,
-  #snippets-close:hover,
-  #sync-close:hover,
-  #help-close:hover,
-  #sponsor-close:hover,
-  #update-close:hover,
-  #agent-close:hover,
-  #references-close:hover,
-  #changes-full-close:hover,
-  #language-welcome-close:hover,
   .modal-close:hover {
     opacity: 1;
     background: $color.toolbar-hover;
   }
 
-  #settings-close:focus-visible,
-  #analysis-rules-close:focus-visible,
-  #snippets-close:focus-visible,
-  #sync-close:focus-visible,
-  #help-close:focus-visible,
-  #sponsor-close:focus-visible,
-  #update-close:focus-visible,
-  #agent-close:focus-visible,
-  #references-close:focus-visible,
-  #changes-full-close:focus-visible,
-  #language-welcome-close:focus-visible,
   .modal-close:focus-visible {
     opacity: 1;
     @include xl-focus-ring-rules();
@@ -319,8 +276,9 @@
     width: min(760px, calc(100vw - 48px));
   }
 
-  /* An explanation, so it wraps: cut off, it would not say how a snippet is written. */
-  .snippets-about {
+  /* Explanations that wrap: cut off, they would not say how a snippet or rule scope works. */
+  .snippets-about,
+  .analysis-rules-scope {
     padding: 8px 16px 4px;
     font-size: 12px;
     color: $color.muted;
@@ -356,7 +314,7 @@
   }
 
   #snippets-list {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 96px;
     max-height: min(320px, calc(100vh - 320px));
     overflow-y: auto;
@@ -434,14 +392,8 @@
 
   .snippets-form input,
   .snippets-form textarea {
-    box-sizing: border-box;
+    @include xl-field-rules();
     width: 100%;
-    padding: 4px 8px;
-    background: $color.input-bg;
-    color: $color.input-fg;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
-    font: inherit;
   }
 
   /* Code, so it is not wrapped and is set in the code font. */
@@ -479,22 +431,10 @@
     width: min(420px, calc(100vw - 48px));
   }
 
-  .analysis-rules-scope {
-    padding: 8px 16px 4px;
-    font-size: 12px;
-    color: $color.muted;
-  }
-
   #analysis-rules-search {
+    @include xl-field-rules();
     margin: 8px 16px;
-    padding: 4px 8px;
     width: calc(100% - 32px);
-    box-sizing: border-box;
-    background: $color.input-bg;
-    color: $color.input-fg;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
-    font: inherit;
   }
 
   #analysis-rules-body {
@@ -504,12 +444,8 @@
   }
 
   .analysis-rules-category {
+    @include xl-section-heading-rules();
     margin: 10px 0 2px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: $color.muted;
   }
 
   .analysis-rule-row {
@@ -567,9 +503,23 @@
     background: #9a0d14;
   }
 
-  /* Tags is an informational catalog rather than an error count, so its badge uses the theme's accent. */
-  .panel-tab[data-panel="tags"] .tab-badge,
-  :root[data-theme="light"] .panel-tab[data-panel="tags"] .tab-badge {
+  /* Informational panes (Tags, Bookmarks, Breakpoints, Call Stack)
+  show item counts rather than errors, so their tab badges use the theme's accent instead of red. */
+  .panel-tab:is(
+      [data-panel="tags"],
+      [data-panel="bookmarks"],
+      [data-panel="breakpoints"],
+      [data-panel="callstack"]
+    )
+    .tab-badge,
+    :root[data-theme="light"]
+    .panel-tab:is(
+      [data-panel="tags"],
+      [data-panel="bookmarks"],
+      [data-panel="breakpoints"],
+      [data-panel="callstack"]
+    )
+  .tab-badge {
     background: $color.primary;
   }
 
@@ -584,10 +534,6 @@
   #health-card {
     width: min(560px, calc(100vw - 32px));
     max-height: min(540px, calc(100vh - 48px));
-    padding: 16px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
     gap: 12px;
   }
 
@@ -649,17 +595,13 @@
   }
 
   .health-section-head {
+    @include xl-section-heading-rules();
     flex: 0 0 auto;
     margin: 2px 0 0;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: $color.muted;
   }
 
   .health-hotspots {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     display: flex;
@@ -703,11 +645,7 @@
   }
 
   .health-hotspot-counts {
-    flex: 0 0 auto;
-    font-size: 11px;
-    color: $color.muted;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    @include xl-metric-rules();
   }
 
   /* Empty message wraps cleanly. */

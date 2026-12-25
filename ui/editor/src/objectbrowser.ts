@@ -870,7 +870,7 @@ export function bootObjectBrowserPage(): void {
         message.textContent = uiT("ui.vbide.objbrowser.loadFailed", { name: failedScope.name });
         const retry = document.createElement("button");
         retry.type = "button";
-        retry.className = "objbrowser-retry";
+        retry.dataset.sf = "xl-btn";
         retry.textContent = uiT("ui.vbide.objbrowser.retry");
         retry.addEventListener("click", () => adoptScope(failedScope));
         placeholder.append(message, retry);

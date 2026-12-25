@@ -3,12 +3,9 @@
 
   #depgraph-card {
     width: min(960px, calc(100vw - 32px));
-    max-height: min(740px, calc(100vh - 32px));
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    overflow: hidden;
+    height: min(640px, calc(100vh - 32px));
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 32px);
   }
 
   .depgraph-controls {
@@ -24,17 +21,12 @@
   }
 
   .depgraph-check {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    white-space: nowrap;
-    cursor: pointer;
+    @include xl-check-row-rules();
   }
 
   .depgraph-stage {
     flex: 1 1 0;
-    min-height: 280px;
+    min-height: 220px;
     overflow: auto;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
@@ -50,15 +42,6 @@
   .depgraph-svg {
     display: block;
     margin: auto;
-  }
-
-  .depgraph-dimmed {
-    opacity: 0.16;
-  }
-
-  .depgraph-node-focused rect {
-    stroke: $color.accent;
-    stroke-width: 2.5;
   }
 
   .depgraph-foot {
@@ -85,12 +68,28 @@
     opacity: 0.95;
   }
 
+  .depgraph-edge.depgraph-edge-focused {
+    stroke: $color.accent;
+    stroke-width: 2;
+    opacity: 0.95;
+  }
+
+  .depgraph-edge.depgraph-edge-cycle.depgraph-edge-focused {
+    stroke: $color.danger;
+    stroke-width: 2.4;
+    opacity: 1;
+  }
+
   .depgraph-arrow {
     fill: $color.muted;
   }
 
   .depgraph-arrow-cycle {
     fill: $color.danger;
+  }
+
+  .depgraph-arrow-focused {
+    fill: $color.accent;
   }
 
   .depgraph-node {
@@ -110,8 +109,12 @@
   }
 
   .depgraph-node-hub rect {
-    stroke: $color.info;
-    stroke-width: 1.75;
+    stroke: $color.muted;
+    stroke-width: 1.6;
+  }
+
+  .depgraph-node-hub text {
+    font-weight: 600;
   }
 
   .depgraph-node-cycle rect {
@@ -131,6 +134,25 @@
     pointer-events: none;
   }
 
+  /* Selected node rule must follow base/hub/cycle node rules so selection always wins. */
+  .depgraph-node.depgraph-node-focused rect {
+    fill: $color.selection;
+    stroke: $color.accent;
+    stroke-width: 2.5;
+  }
+
+  .depgraph-node.depgraph-node-focused text {
+    fill: $color.on-selection;
+    font-weight: 600;
+  }
+
+  /* Dimming must follow edge and node rules so non-relevant edges/nodes dim reliably. */
+  .depgraph-dimmed,
+  .depgraph-edge.depgraph-dimmed,
+  .depgraph-edge-cycle.depgraph-dimmed {
+    opacity: 0.16;
+  }
+
   .health-foot {
     display: flex;
     justify-content: flex-end;
@@ -138,6 +160,29 @@
   }
 
   /* ---- Call Hierarchy & Profiler panes --------------------------------------------------------- */
+
+  .bp-row {
+    align-items: center;
+  }
+
+  .ch-row {
+    align-items: center;
+    gap: 6px;
+    user-select: none;
+  }
+
+  .ch-loc {
+    flex: 0 1 auto;
+    min-width: 0;
+    @include xl-truncate-rules();
+  }
+
+  .ch-snippet {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: $font.mono;
+    @include xl-truncate-rules();
+  }
 
   .ch-twist {
     display: inline-flex;
@@ -159,20 +204,19 @@
   }
 
   .profiler-row {
+    align-items: center;
     gap: 10px;
+    user-select: none;
   }
 
   .profiler-name {
     flex: 1 1 auto;
     min-width: 0;
+    @include xl-truncate-rules();
   }
 
   .profiler-metric {
-    flex: 0 0 auto;
-    font-size: 11px;
-    color: $color.muted;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    @include xl-metric-rules();
   }
 
   .profiler-ms {
@@ -200,10 +244,6 @@
 
   #bp-rule-card {
     width: min(460px, calc(100vw - 32px));
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
   }
 
   .bp-rule-field {
@@ -220,10 +260,8 @@
     font-size: 10px;
     background: $color.option-active-bg;
     color: $color.option-active-fg;
-    white-space: nowrap;
     max-width: 160px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .bp-rule-pill-log {
@@ -283,23 +321,10 @@
 
   /* ---- Module Template Wizard modal ------------------------------------------------------------ */
 
-  #health-card .modal-head,
-  #depgraph-card .modal-head,
-  #template-card .modal-head,
-  #projreplace-card .modal-head,
-  #bp-rule-card .modal-head {
-    padding-bottom: 8px;
-    border-bottom: 1px solid $color.border-subtle;
-  }
-
   #template-card {
     width: min(640px, calc(100vw - 32px));
     max-height: min(640px, calc(100vh - 32px));
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
     gap: 12px;
-    overflow: hidden;
   }
 
   .template-list {
@@ -389,15 +414,14 @@
     background: $color.toolbar-hover;
   }
 
-  /* Code preview wraps only by scroll, preserves monospace formatting. */
+  /* Code preview wraps only by scroll, preserves monospace formatting, and grows with modal resize. */
   .template-preview {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 150px;
-    max-height: 240px;
     margin: 0;
     padding: 10px;
     overflow: auto;
-    resize: vertical;
+    resize: none;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
     background: $color.editor-bg;
@@ -412,11 +436,6 @@
   #projreplace-card {
     width: min(680px, calc(100vw - 32px));
     max-height: min(640px, calc(100vh - 32px));
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    overflow: hidden;
   }
 
   .projreplace-inputs {
@@ -433,7 +452,7 @@
   }
 
   .projreplace-list {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 180px;
     overflow-y: auto;
     display: flex;

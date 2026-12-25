@@ -279,6 +279,148 @@ const DRIVE = `(async () => {
     JSON.stringify({ headerShrinkBad, testsMinH: testsListCs.minHeight, scmDiffMinH: scmDiffCs.minHeight }),
   );
 
+  // 4i. Generic workbench pane parity sweep: audit EVERY [data-sf="xl-panel"] automatically so
+  //     newly added panes cannot drift in toolbar height, button labels, empty states, or rows.
+  const allPanels = [...document.querySelectorAll('[data-sf="xl-panel"]')];
+  const barFailures = [];
+  const dupBtnFailures = [];
+  const emptyFailures = [];
+  const rowFailures = [];
+  for (const panel of allPanels) {
+    const pid = panel.id || '(unnamed)';
+    const bar = panel.querySelector('[data-sf^="xl-panel-bar"]');
+    if (bar) {
+      const sfTokens = (bar.dataset.sf || '').split(/\\s+/);
+      const isCompact = sfTokens.includes('compact') || sfTokens.includes('bottom');
+      const barCs = getComputedStyle(bar);
+      if (!isCompact && parseFloat(barCs.minHeight) < 30) {
+        barFailures.push({ pid, minHeight: barCs.minHeight });
+      }
+      for (const btn of bar.querySelectorAll('button')) {
+        const text = (btn.textContent || '').replace(/\\s+/g, ' ').trim();
+        // Catch duplicated labels like "Add Add" or "Edit Edit" from broken text-node replacement.
+        if (text.length >= 4) {
+          const dupMatch = text.match(/^(.+?)\\s+\\1$/);
+          if (dupMatch) {
+            dupBtnFailures.push({ pid, id: btn.id || null, text });
+          }
+        }
+      }
+    }
+    const list = panel.querySelector('[data-sf^="xl-panel-list"]');
+    if (list) {
+      const children = [...list.children];
+      if (children.length === 1 && !children[0].matches('[role="listitem"], [role="treeitem"], [role="row"]')) {
+        const el = children[0];
+        const cs = getComputedStyle(el);
+        const padL = parseFloat(cs.paddingLeft);
+        const padT = parseFloat(cs.paddingTop);
+        const opacity = parseFloat(cs.opacity);
+        if (el.dataset.sf !== 'xl-panel-empty' || padL < 8 || padT < 8 || opacity >= 0.95) {
+          emptyFailures.push({ pid, sf: el.dataset.sf || null, cls: el.className, padL, padT, opacity });
+        }
+      }
+      for (const row of list.querySelectorAll('[role="listitem"], [role="treeitem"]')) {
+        const cs = getComputedStyle(row);
+        if (cs.display !== 'flex' || cs.cursor !== 'pointer') {
+          rowFailures.push({ pid, cls: row.className, display: cs.display, cursor: cs.cursor });
+        }
+      }
+    }
+  }
+  check(
+    'All xl-panel toolbars share uniform min-height and have no duplicated button text',
+    allPanels.length >= 6 && barFailures.length === 0 && dupBtnFailures.length === 0,
+    JSON.stringify({ panels: allPanels.length, barFailures, dupBtnFailures }),
+  );
+  check(
+    'All xl-panel-list empty states use Starfall xl-panel-empty with padding and muted opacity',
+    emptyFailures.length === 0,
+    JSON.stringify({ emptyFailures }),
+  );
+  check(
+    'All xl-panel-list interactive rows use flex layout and pointer cursor',
+    rowFailures.length === 0,
+    JSON.stringify({ rowFailures }),
+  );
+
+  // 4j. Verify shared StarfallCSS xl-modal-card tool resizable variant & xl-resize-handle resolve live.
+  const dryProbeHost = document.createElement('div');
+  dryProbeHost.style.position = 'fixed';
+  dryProbeHost.style.left = '-9999px';
+  dryProbeHost.innerHTML =
+    '<div id="sf-p-tool" data-sf="xl-modal-card tool resizable">' +
+    '<div class="modal-head"><span>Tool</span></div>' +
+    '<div id="sf-p-grip" data-sf="xl-resize-handle"></div>' +
+    '</div>';
+  document.body.appendChild(dryProbeHost);
+  try {
+    const toolCs = getComputedStyle(document.getElementById('sf-p-tool'));
+    const gripCs = getComputedStyle(document.getElementById('sf-p-grip'));
+    check(
+      'Shared xl-modal-card tool resizable variant and xl-resize-handle resolve cleanly',
+      toolCs.paddingTop === '16px'
+        && toolCs.display === 'flex'
+        && toolCs.position === 'relative'
+        && gripCs.position === 'absolute'
+        && gripCs.cursor === 'nwse-resize',
+      JSON.stringify({ pad: toolCs.paddingTop, display: toolCs.display, pos: toolCs.position, gripPos: gripCs.position, cursor: gripCs.cursor }),
+    );
+  } finally {
+    dryProbeHost.remove();
+  }
+
+  // 4k. Verify the "+" toolbar custom-command picker opens with a visible, non-collapsed command list.
+  const trayAddBtn = document.querySelector('.toolbar-tray-add');
+  if (trayAddBtn) {
+    trayAddBtn.click();
+    await sleep(60);
+    const pickerList = document.querySelector('#toolbar-tray-picker .toolbar-tray-picker-list');
+    const pickerRows = document.querySelectorAll('#toolbar-tray-picker .toolbar-tray-picker-row');
+    const listH = pickerList ? Math.round(pickerList.getBoundingClientRect().height) : 0;
+    check(
+      'Toolbar "+" command picker renders a visible, non-collapsed list of commands',
+      listH >= 120 && pickerRows.length >= 10,
+      JSON.stringify({ listH, rows: pickerRows.length }),
+    );
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await sleep(40);
+  } else {
+    check('Toolbar "+" command picker button exists', false, 'missing .toolbar-tray-add');
+  }
+
+  // 4l. Verify Find toolbar flyout uses CSS subgrid so labels never collide with the shortcut column.
+  const findGroupBtn = document.querySelector('#toolbar button[data-group="find"]');
+  if (findGroupBtn) {
+    findGroupBtn.click();
+    await sleep(60);
+    const flyout = document.querySelector('.toolbar-flyout[data-group="find"]');
+    const flyoutCs = flyout ? getComputedStyle(flyout) : null;
+    const captions = flyout ? [...flyout.querySelectorAll('.menu-caption')] : [];
+    const shortcuts = flyout ? [...flyout.querySelectorAll('.menu-shortcut')] : [];
+    const maxCapRight = captions.reduce((m, el) => Math.max(m, el.getBoundingClientRect().right), 0);
+    const minKeyLeft = shortcuts.reduce((m, el) => Math.min(m, el.getBoundingClientRect().left), Infinity);
+    const shortcutTexts = shortcuts.map((el) => (el.textContent || '').trim());
+    check(
+      'Find toolbar flyout aligns labels and shortcuts in non-overlapping subgrid columns',
+      flyoutCs?.display === 'grid'
+        && shortcuts.length === captions.length
+        && shortcuts.length >= 5
+        && shortcutTexts.includes('Ctrl+Shift+H')
+        && minKeyLeft >= maxCapRight + 16,
+      JSON.stringify({
+        display: flyoutCs?.display,
+        captions: captions.length,
+        shortcuts: shortcutTexts,
+        gapPx: Math.round(minKeyLeft - maxCapRight),
+      }),
+    );
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await sleep(40);
+  } else {
+    check('Find toolbar group button exists', false, 'missing button[data-group="find"]');
+  }
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

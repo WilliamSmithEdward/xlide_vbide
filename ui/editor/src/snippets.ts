@@ -10,7 +10,12 @@
  * that offers it is snippetcompletion.ts.
  */
 
-import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
+import {
+  parseJsonSafe,
+  readUiPreference,
+  watchUiPreference,
+  writeUiPreference,
+} from "./preferences.js";
 
 export interface Snippet {
   /** What is typed to ask for it. A VBA name: letters, digits and underscores. */
@@ -38,17 +43,7 @@ export function serialiseSnippets(snippets: readonly Snippet[]): string {
  * by hand, or written by a later version, costs the entries it got wrong and nothing else.
  */
 export function parseSnippets(stored: string | null | undefined): Snippet[] {
-  if (!stored) {
-    return [];
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stored);
-  } catch {
-    return [];
-  }
-
+  const parsed = parseJsonSafe<unknown>(stored, null);
   const items = (parsed as { items?: unknown } | null)?.items;
   if (!Array.isArray(items)) {
     return [];

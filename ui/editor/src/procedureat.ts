@@ -30,11 +30,21 @@ export interface ProcedureRange {
 }
 
 // A letter of any script, then letters, digits, marks and underscores: VBA names are not ASCII.
+export const VBA_PROC_START_RE =
+  /^\s*(?:(Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+(\p{L}[\p{L}\p{N}\p{M}_]*)\b/iu;
+export const VBA_PROC_END_RE = /^\s*End\s+(Sub|Function|Property)\b/i;
+
 const HEADER =
   /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+(\p{L}[\p{L}\p{N}\p{M}_]*)/iu;
 const END =
   /(?:^|:)\s*(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:)\s*)?End\s+(?:Sub|Function|Property)\b/iu;
 const BLANK_OR_COMMENT = /^\s*(?:'|Rem\b|$)/i;
+
+/** Strips string literals and trailing VBA comments (`'` and leading `Rem`) from a single line. */
+export function stripVbaLineStringsAndComments(line: string): string {
+  const cleaned = stripStringsAndComments(line);
+  return /^\s*Rem\b/i.test(cleaned) ? "" : cleaned;
+}
 
 /** Strips string literals and trailing VBA comments so inline `End Sub` checks ignore them. */
 function stripStringsAndComments(line: string): string {

@@ -2,25 +2,9 @@
 // under every one of them. Called rather than looked at, because the order is the whole behaviour.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-memberorder-"));
-const out = path.join(scratch, "memberorder.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "memberorder.ts")],
-  outfile: out,
-  bundle: true,
-  format: "esm",
-  platform: "neutral",
-});
-
-const { orderMembers } = await import(pathToFileURL(out).href);
+const { orderMembers } = await importTsModule("src/memberorder.ts", { platform: "neutral" });
 
 let passed = 0;
 let failed = 0;
@@ -109,6 +93,5 @@ check("the input is not reordered", JSON.stringify(module), before);
 
 check("a module with nothing in it lists nothing", orderMembers([], "kind"), []);
 
-await rm(scratch, { recursive: true, force: true });
 console.log(`\n${passed}/${passed + failed} passed`);
 process.exit(failed === 0 ? 0 : 1);

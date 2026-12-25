@@ -85,17 +85,19 @@ if (-not $Configuration) {
     }
 
     if (-not $Configuration) {
+        # Prefer Debug over Release (matching Register-DevShim.ps1): verify.ps1 publishes Release
+        # on every run, so sorting by timestamp silently flipped local machines away from the
+        # Debug dev shim.
         $published = 'Debug', 'Release' |
             ForEach-Object { [pscustomobject]@{ Name = $_; Path = (Get-ShimPath $_) } } |
-            Where-Object { Test-Path $_.Path } |
-            Sort-Object { (Get-Item $_.Path).LastWriteTime } -Descending
+            Where-Object { Test-Path $_.Path }
 
         if (-not $published) {
             throw 'No published dev shim in either configuration. Run tools\dev.ps1 -NoRun first, then this.'
         }
 
         $Configuration = $published[0].Name
-        Write-Host "==> Nothing of ours is registered; taking the most recent publish ($Configuration)" -ForegroundColor DarkGray
+        Write-Host "==> Nothing of ours is registered; selecting the dev shim ($Configuration)" -ForegroundColor DarkGray
     } else {
         Write-Host "==> Keeping the configuration already registered ($Configuration)" -ForegroundColor DarkGray
     }

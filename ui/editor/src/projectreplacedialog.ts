@@ -6,7 +6,7 @@
 
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { createModalHeader, openModal } from "./modal.js";
 import {
   applyProjectReplacePlan,
   planProjectReplace,
@@ -20,28 +20,35 @@ export interface ProjectReplaceDialogHost {
   applyReplacements(updated: readonly AppliedModuleReplacement[]): number;
 }
 
+let activeProjectReplace: { dismiss: () => void } | null = null;
+
 export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
-  const { card, dismiss } = openModal({
+  activeProjectReplace?.dismiss();
+  const modal = openModal({
     backdropId: "projreplace-backdrop",
     cardId: "projreplace-card",
     label: uiT("ui.vbide.projreplace.title"),
+    variant: "tool",
+    resizable: {
+      preferenceKey: "projectReplaceDialog",
+      minWidth: 520,
+      minHeight: 380,
+      handleId: "projreplace-resize-handle",
+    },
+    closed: () => {
+      if (activeProjectReplace === modal) {
+        activeProjectReplace = null;
+      }
+    },
   });
+  activeProjectReplace = modal;
+  const { card, dismiss } = modal;
 
-  const head = document.createElement("div");
-  head.className = "modal-head";
-  const title = document.createElement("h2");
-  title.className = "health-title";
-  title.textContent = uiT("ui.vbide.projreplace.title");
-
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "projreplace-close";
-  close.className = "modal-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", () => dismiss());
-  head.append(title, close);
+  const { head } = createModalHeader({
+    title: uiT("ui.vbide.projreplace.title"),
+    closeId: "projreplace-close",
+    onClose: () => dismiss(),
+  });
 
   const inputs = document.createElement("div");
   inputs.className = "projreplace-inputs";

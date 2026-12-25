@@ -574,12 +574,17 @@ export const COMMANDS: ToolbarCommand[] = [
 function commandLabel(command: ToolbarCommand): string {
   const base = command.labelKey ? uiT(command.labelKey) : command.label;
   const overrides = currentSettings().editorKeybindings;
-  if (!Object.prototype.hasOwnProperty.call(overrides, command.id)) {
-    return base;
+  const hasOverride = Object.prototype.hasOwnProperty.call(overrides, command.id);
+  const effectiveKey = effectiveHotkeyFor(command.id, overrides);
+  if (hasOverride) {
+    const stripped = base.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    return effectiveKey.length > 0 ? `${stripped} (${effectiveKey})` : stripped;
   }
-  const stripped = base.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  const customKey = effectiveHotkeyFor(command.id, overrides);
-  return customKey.length > 0 ? `${stripped} (${customKey})` : stripped;
+  // Surface default keybindings from hotkeys.ts when the translated label omits a "(Key)" suffix.
+  if (effectiveKey.length > 0 && !/\([^)]*\)\s*$/.test(base)) {
+    return `${base} (${effectiveKey})`;
+  }
+  return base;
 }
 
 export interface ToolbarTrayOptions {
@@ -1378,6 +1383,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   flyout.setAttribute("role", "menu");
   flyout.setAttribute("aria-label", button.getAttribute("aria-label") ?? group.name);
 
+  let hasAnyShortcut = false;
   for (const command of group.items) {
     // The strip's labels carry their key in brackets, which is how a hover teaches it; in a row the
     // key is drawn apart, the way every other menu here draws it.
@@ -1403,6 +1409,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
 
     row.append(icon, text);
     if (key) {
+      hasAnyShortcut = true;
       const shortcut = document.createElement("span");
       shortcut.className = "menu-shortcut";
       shortcut.textContent = key;
@@ -1451,6 +1458,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
     });
     flyout.appendChild(row);
   }
+  flyout.classList.toggle("has-shortcuts", hasAnyShortcut);
 
   flyout.addEventListener("pointerenter", () => window.clearTimeout(closeTimer));
   flyout.addEventListener("pointerleave", () => scheduleClose(button));

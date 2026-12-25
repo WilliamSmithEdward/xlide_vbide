@@ -85,21 +85,28 @@ function ProblemsFor([string] $module) {
 # Returned as one delimited string rather than JSON: the eval route answers with the JSON
 # encoding of the page's result, Page already decodes that once, and decoding an array a second
 # time yields one element that is the array.
-$open = @((Page "[...document.querySelectorAll('.tab')].map(t => t.dataset.module ?? t.textContent.trim()).join('\n')") -split "`n" | Where-Object { $_ })
-if ($open.Count -eq 0) { Write-Output 'RESULT: FAIL - no tabs are open to work with'; return }
+$openTabs = @((Page "JSON.stringify([...document.querySelectorAll('.tab')].map(t => ({ module: t.dataset.module ?? t.textContent.trim(), project: t.dataset.project ?? '' })).filter(t => t.module))") | ConvertFrom-Json | ForEach-Object { $_ })
+if ($openTabs.Count -eq 0) { Write-Output 'RESULT: FAIL - no tabs are open to work with'; return }
 
-$module = $open | Where-Object { (ProblemsFor $_).Count -eq 0 } | Select-Object -First 1
-if (-not $module) {
-    Write-Output "RESULT: FAIL - every open module already has problems ($($open -join ', ')); nothing to prove a clear against"
+$chosen = $openTabs | Where-Object { $_.project -notmatch '^personal\.xlsb$' -and (ProblemsFor $_.module).Count -eq 0 } | Select-Object -First 1
+if (-not $chosen) {
+    $chosen = $openTabs | Where-Object { (ProblemsFor $_.module).Count -eq 0 } | Select-Object -First 1
+}
+if (-not $chosen) {
+    Write-Output "RESULT: FAIL - every open module already has problems ($(($openTabs | ForEach-Object { $_.module }) -join ', ')); nothing to prove a clear against"
     return
 }
 
-Write-Output "module: $module (of $($open -join ', '))"
+$module = $chosen.module
+$project = $chosen.project
+$projQuery = if ($project) { "&project=$([uri]::EscapeDataString($project))" } else { "" }
+
+Write-Output "module: $module (of $(($openTabs | ForEach-Object { $_.module }) -join ', '))"
 
 # Shown, so the live analysis this probe is about actually runs for it.
-Page "(() => { const t = [...document.querySelectorAll('.tab')].find(e => e.dataset.module === '$module'); t?.click(); return !!t; })()" | Out-Null
+Page "(() => { const t = [...document.querySelectorAll('.tab')].find(e => e.dataset.module === '$module' && (!'$project' || (e.dataset.project || '') === '$project')); t?.click(); return !!t; })()" | Out-Null
 
-$original = (Invoke-RestMethod "$api/module?name=$module" -TimeoutSec 10).text
+$original = (Invoke-RestMethod "$api/module?name=$module$projQuery" -TimeoutSec 10).text
 if ($null -eq $original) { Write-Output 'RESULT: FAIL - the module text could not be read'; return }
 
 try {
@@ -119,7 +126,7 @@ try {
 
     Check 'the tab shows as unsaved' {
         WaitFor 'the dirty dot' {
-            (Page "[...document.querySelectorAll('.tab')].some(t => t.dataset.module === '$module' && t.classList.contains('dirty'))") -eq $true
+            (Page "[...document.querySelectorAll('.tab')].some(t => t.dataset.module === '$module' && (!'$project' || (t.dataset.project || '') === '$project') && t.classList.contains('dirty'))") -eq $true
         }
     }
 
@@ -128,7 +135,7 @@ try {
     # click, because a press can survive the element being rebuilt underneath it, so a synthetic
     # click does nothing at all.
     Check 'the close question is asked' {
-        Page "(() => { const t = [...document.querySelectorAll('.tab')].find(e => e.dataset.module === '$module'); const x = t?.querySelector('.tab-close'); if (!x) return 'no close box'; const o = { bubbles: true, cancelable: true, composed: true, button: 0, pointerId: 1, isPrimary: true }; x.dispatchEvent(new PointerEvent('pointerdown', o)); x.dispatchEvent(new PointerEvent('pointerup', o)); return 'pressed'; })()" | Out-Null
+        Page "(() => { const t = [...document.querySelectorAll('.tab')].find(e => e.dataset.module === '$module' && (!'$project' || (e.dataset.project || '') === '$project')); const x = t?.querySelector('.tab-close'); if (!x) return 'no close box'; const o = { bubbles: true, cancelable: true, composed: true, button: 0, pointerId: 1, isPrimary: true }; x.dispatchEvent(new PointerEvent('pointerdown', o)); x.dispatchEvent(new PointerEvent('pointerup', o)); return 'pressed'; })()" | Out-Null
         WaitFor 'the close-confirm modal' {
             (Page "!!document.getElementById('close-confirm-backdrop')") -eq $true
         }
@@ -137,7 +144,7 @@ try {
     Check "Don't Save closes the tab" {
         Page "(() => { const b = [...document.querySelectorAll('#close-confirm-backdrop button')].find(x => /don.t save/i.test(x.textContent)); b?.click(); return !!b; })()" | Out-Null
         WaitFor 'the tab to go' {
-            (Page "![...document.querySelectorAll('.tab')].some(e => e.dataset.module === '$module')") -eq $true
+            (Page "![...document.querySelectorAll('.tab')].some(e => e.dataset.module === '$module' && (!'$project' || (e.dataset.project || '') === '$project'))") -eq $true
         }
     }
 
@@ -148,7 +155,7 @@ try {
 } finally {
     # The module goes back however this ended, so a failed run does not leave broken VBA behind.
     try {
-        Invoke-RestMethod "$api/module?name=$module" -Method Post -Body $original -TimeoutSec 15 | Out-Null
+        Invoke-RestMethod "$api/module?name=$module$projQuery" -Method Post -Body $original -TimeoutSec 15 | Out-Null
         Write-Output "restored: $module"
     } catch {
         Write-Output "WARNING: $module could not be restored - $($_.Exception.Message)"

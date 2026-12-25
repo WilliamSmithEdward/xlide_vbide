@@ -14,7 +14,7 @@
  * them beside the machine-wide switch this dialog owns.
  */
 
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import type { HostAnalysisRule, HostAnalysisRules } from "./bridge.js";
@@ -34,8 +34,7 @@ export function openAnalysisRulesDialog(
   closed: () => void,
   focusCode?: string,
 ): void {
-  if (document.getElementById("analysis-rules-backdrop")) {
-    (document.querySelector("#analysis-rules-card input") as HTMLElement | null)?.focus();
+  if (focusExistingModal("analysis-rules-backdrop", "#analysis-rules-card input")) {
     return;
   }
 
@@ -53,12 +52,11 @@ export function openAnalysisRulesDialog(
   const title = document.createElement("span");
   title.textContent = uiT("ui.vbide.rules.title");
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "analysis-rules-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  const close = createModalCloseButton({
+    id: "analysis-rules-close",
+    ariaLabel: uiT("ui.vbide.settings.closeEsc"),
+    onClose: dismiss,
+  });
 
   head.append(title, close);
   card.appendChild(head);
@@ -107,8 +105,6 @@ export function openAnalysisRulesDialog(
   body.id = "analysis-rules-body";
   body.textContent = uiT("ui.vbide.rules.loading");
   card.appendChild(body);
-
-  close.addEventListener("click", dismiss);
 
   let catalog: HostAnalysisRule[] = [];
   // The standing overrides, kept current OPTIMISTICALLY as ticks change: the host validates and

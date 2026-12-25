@@ -4,10 +4,11 @@
  * modules with click-to-jump navigation.
  */
 
+import { copyWithButtonFeedback } from "./clipboard.js";
 import { formatComplexityReport, type ProcedureComplexity } from "./complexity.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { createModalHeader, openModal } from "./modal.js";
 import type { WorkbookHealthReport } from "./workbookhealth.js";
 
 export interface WorkbookHealthDialogHost {
@@ -25,23 +26,20 @@ export function openWorkbookHealthDialog(
     backdropId: "health-backdrop",
     cardId: "health-card",
     label: uiT("ui.vbide.health.title"),
+    variant: "tool",
+    resizable: {
+      preferenceKey: "workbookHealthDialog",
+      minWidth: 460,
+      minHeight: 360,
+      handleId: "health-resize-handle",
+    },
   });
 
-  const head = document.createElement("div");
-  head.className = "modal-head";
-  const title = document.createElement("h2");
-  title.className = "health-title";
-  title.textContent = uiT("ui.vbide.health.title");
-
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "health-close";
-  close.className = "modal-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", () => dismiss());
-  head.append(title, close);
+  const { head } = createModalHeader({
+    title: uiT("ui.vbide.health.title"),
+    closeId: "health-close",
+    onClose: () => dismiss(),
+  });
 
   const summary = document.createElement("p");
   summary.className = "health-summary";
@@ -185,9 +183,12 @@ export function openWorkbookHealthDialog(
     cxCopy.className = "modal-button";
     cxCopy.textContent = uiT("ui.vbide.complexity.copyReport");
     cxCopy.addEventListener("click", () => {
-      void navigator.clipboard
-        ?.writeText(formatComplexityReport(complexityRows, "markdown"))
-        .catch(() => {});
+      copyWithButtonFeedback(cxCopy, formatComplexityReport(complexityRows, "markdown"), {
+        copiedLabel: uiT("ui.vbide.depgraph.copied"),
+        idleLabel: () => uiT("ui.vbide.complexity.copyReport"),
+        durationMs: 1400,
+        optimistic: true,
+      });
     });
     cxHead.append(cxTitle, cxCopy);
 

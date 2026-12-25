@@ -16,9 +16,10 @@
  * a settings list three screens away.
  */
 
+import { writeClipboardText } from "./clipboard.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, openModal } from "./modal.js";
 
 /** How the card reaches the host. One function, because there is only one kind of request. */
 export type ApiRequest = (args: Record<string, string>) => Promise<Record<string, unknown>>;
@@ -235,13 +236,10 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   title.id = "agent-title";
   title.textContent = uiT("ui.vbide.agent.title");
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "agent-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", () => dismiss());
+  const close = createModalCloseButton({
+    id: "agent-close",
+    onClose: () => dismiss(),
+  });
 
   head.append(title, close);
 
@@ -371,19 +369,10 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       return;
     }
 
-    let done: boolean;
-    try {
-      await navigator.clipboard.writeText(script);
-      done = true;
-    } catch {
-      // The page is served over loopback, which IS a secure context, so the clipboard api is
-      // normally there - but a host that has withheld the permission would otherwise leave the
-      // button doing nothing at all, and a button that silently fails is worse than no button.
-      text.disabled = false;
-      text.select();
-      done = document.execCommand("copy");
-      text.disabled = !state.on;
-    }
+    const done = await writeClipboardText(script, {
+      fallbackInput: text,
+      restoreDisabled: !state.on,
+    });
 
     if (!card.isConnected) {
       return;

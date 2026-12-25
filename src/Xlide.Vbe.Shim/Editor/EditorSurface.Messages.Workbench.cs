@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Core.Hosting;
 
@@ -19,72 +20,52 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "hotkeyRecording":
-                if (
-                    root.TryGetProperty("active", out var recordingValue)
-                    && recordingValue.ValueKind is JsonValueKind.True or JsonValueKind.False
-                )
+                if (root.GetOptionalBoolean("active") is { } recordingActive)
                 {
-                    HotkeyRecordingChanged?.Invoke(recordingValue.GetBoolean());
+                    HotkeyRecordingChanged?.Invoke(recordingActive);
                 }
 
                 return true;
 
             case "uiStateChanged":
                 if (
-                    root.TryGetProperty("key", out var stateKey)
-                    && stateKey.ValueKind == JsonValueKind.String
-                    && stateKey.GetString() is "paneLayout"
+                    root.GetOptionalString("key") is "paneLayout"
                         or "sourceControl"
                         or "editorGroups"
                         or "snippets"
                         or "referencesDialog"
-                        && root.TryGetProperty("value", out var stateValue)
-                        && stateValue.ValueKind == JsonValueKind.String
-                        && stateValue.GetString() is { Length: <= 65536 } jsonState
+                        && root.GetOptionalString("value") is { Length: <= 65536 } jsonState
                 )
                 {
                     using var checkedState = JsonDocument.Parse(jsonState);
 
                     if (checkedState.RootElement.ValueKind == JsonValueKind.Object)
-                        UiStateChangeRequested?.Invoke(stateKey.GetString()!, jsonState);
+                    {
+                        UiStateChangeRequested?.Invoke(root.GetOptionalString("key")!, jsonState);
+                    }
                 }
 
                 return true;
 
             case "themeShown":
-                if (
-                    root.TryGetProperty("light", out var lightValue)
-                    && lightValue.ValueKind is JsonValueKind.True or JsonValueKind.False
-                )
+                if (root.GetOptionalBoolean("light") is { } isLight)
                 {
                     // The name too, since #265: "light", "dark" or a color theme's id.
-                    var named = root.TryGetProperty("theme", out var nameValue)
-                        && nameValue.ValueKind == JsonValueKind.String
-                        ? nameValue.GetString()
-                        : null;
-                    var ground = root.TryGetProperty("ground", out var groundValue)
-                        && groundValue.ValueKind == JsonValueKind.String
-                        ? groundValue.GetString()
-                        : null;
-                    ThemeShown?.Invoke(lightValue.GetBoolean(), named, ground);
+                    ThemeShown?.Invoke(isLight, root.GetOptionalString("theme"), root.GetOptionalString("ground"));
                 }
 
                 return true;
 
             case "panel":
-                if (root.TryGetProperty("name", out var panel) && panel.GetString() is { Length: > 0 } panelName)
+                if (root.GetNonEmptyString("name") is { } panelName)
                 {
-                    var open = !root.TryGetProperty("open", out var isOpen) || isOpen.ValueKind != JsonValueKind.False;
-
-                    PanelChanged?.Invoke(panelName, open);
+                    PanelChanged?.Invoke(panelName, root.GetOptionalBoolean("open") != false);
                 }
 
                 return true;
 
             case "evaluate":
-                if (
-                    root.TryGetProperty("text", out var expression) && expression.GetString() is { Length: > 0 } entered
-                )
+                if (root.GetNonEmptyString("text") is { } entered)
                 {
                     EvaluateRequested?.Invoke(entered);
                 }
@@ -92,7 +73,7 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "openExternal":
-                if (root.TryGetProperty("url", out var address) && address.GetString() is { Length: > 0 } addressAsked)
+                if (root.GetNonEmptyString("url") is { } addressAsked)
                 {
                     ExternalOpenRequested?.Invoke(addressAsked);
                 }
@@ -100,10 +81,7 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "update":
-                if (
-                    root.TryGetProperty("action", out var updateAction)
-                    && updateAction.GetString() is { Length: > 0 } updateAsked
-                )
+                if (root.GetNonEmptyString("action") is { } updateAsked)
                 {
                     UpdateActionRequested?.Invoke(updateAsked);
                 }
@@ -111,132 +89,89 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "requestDocument":
-                if (
-                    root.TryGetProperty("module", out var documentName)
-                    && documentName.GetString() is { Length: > 0 } documentAsked
-                )
+                if (root.GetNonEmptyString("module") is { } documentAsked)
                 {
-                    DocumentRequested?.Invoke(
-                        documentAsked,
-                        root.TryGetProperty("project", out var documentOwner) ? documentOwner.GetString() : null
-                    );
+                    DocumentRequested?.Invoke(documentAsked, root.GetOptionalString("project"));
                 }
 
                 return true;
 
             case "requestFormMarkup":
-                if (
-                    root.TryGetProperty("module", out var markupModule)
-                    && markupModule.GetString() is { Length: > 0 } markupAsked
-                )
+                if (root.GetNonEmptyString("module") is { } markupAsked)
                 {
-                    FormMarkupRequested?.Invoke(
-                        markupAsked,
-                        root.TryGetProperty("project", out var markupOwner) ? markupOwner.GetString() : null
-                    );
+                    FormMarkupRequested?.Invoke(markupAsked, root.GetOptionalString("project"));
                 }
 
                 return true;
 
             case "requestFormMarkupVocabulary":
-                if (
-                    root.TryGetProperty("module", out var vocabularyModule)
-                    && vocabularyModule.GetString() is { Length: > 0 } vocabularyAsked
-                )
+                if (root.GetNonEmptyString("module") is { } vocabularyAsked)
                 {
-                    FormMarkupVocabularyRequested?.Invoke(
-                        vocabularyAsked,
-                        root.TryGetProperty("project", out var vocabularyOwner) ? vocabularyOwner.GetString() : null
-                    );
+                    FormMarkupVocabularyRequested?.Invoke(vocabularyAsked, root.GetOptionalString("project"));
                 }
 
                 return true;
 
             case "lintFormMarkup":
                 if (
-                    root.TryGetProperty("module", out var lintModule)
-                    && lintModule.GetString() is { Length: > 0 } lintAsked
-                    && root.TryGetProperty("markup", out var lintBody)
-                    && lintBody.GetString() is { } lintText
+                    root.GetNonEmptyString("module") is { } lintAsked
+                    && root.GetOptionalString("markup") is { } lintText
                 )
                 {
-                    FormMarkupLintRequested?.Invoke(
-                        lintAsked,
-                        root.TryGetProperty("project", out var lintOwner) ? lintOwner.GetString() : null,
-                        lintText
-                    );
+                    FormMarkupLintRequested?.Invoke(lintAsked, root.GetOptionalString("project"), lintText);
                 }
 
                 return true;
 
             case "applyFormMarkup":
                 if (
-                    root.TryGetProperty("module", out var applyModule)
-                    && applyModule.GetString() is { Length: > 0 } applyAsked
-                    && root.TryGetProperty("markup", out var applyBody)
-                    && applyBody.GetString() is { } applyText
+                    root.GetNonEmptyString("module") is { } applyAsked
+                    && root.GetOptionalString("markup") is { } applyText
                 )
                 {
-                    FormMarkupApplyRequested?.Invoke(
-                        applyAsked,
-                        root.TryGetProperty("project", out var applyOwner) ? applyOwner.GetString() : null,
-                        applyText
-                    );
+                    FormMarkupApplyRequested?.Invoke(applyAsked, root.GetOptionalString("project"), applyText);
                 }
 
                 return true;
 
             case "testsAction":
-                if (
-                    root.TryGetProperty("action", out var testsVerb)
-                    && testsVerb.GetString() is { Length: > 0 } testsAsked
-                )
+                if (root.GetNonEmptyString("action") is { } testsAsked)
                 {
                     TestsActionRequested?.Invoke(
                         testsAsked,
-                        root.TryGetProperty("test", out var testsTarget) ? testsTarget.GetString() : null,
-                        root.TryGetProperty("file", out var testsFile) ? testsFile.GetString() : null,
-                        root.TryGetProperty("tags", out var testsTags) ? testsTags.GetString() : null,
-                        root.TryGetProperty("outcomes", out var testsOutcomes) ? testsOutcomes.GetString() : null
+                        root.GetOptionalString("test"),
+                        root.GetOptionalString("file"),
+                        root.GetOptionalString("tags"),
+                        root.GetOptionalString("outcomes")
                     );
                 }
 
                 return true;
 
             case "requestTags":
-                TagsRequested?.Invoke(
-                    root.TryGetProperty("refresh", out var tagsRefresh) && tagsRefresh.ValueKind == JsonValueKind.True
-                );
+                TagsRequested?.Invoke(root.GetBooleanFlag("refresh"));
                 return true;
 
             case "designerEventStub":
-                if (
-                    root.TryGetProperty("module", out var stubModule)
-                    && stubModule.GetString() is { Length: > 0 } stubAsked
-                )
+                if (root.GetNonEmptyString("module") is { } stubAsked)
                 {
                     DesignerEventStubRequested?.Invoke(
                         stubAsked,
-                        root.TryGetProperty("project", out var stubOwner) ? stubOwner.GetString() : null,
-                        root.TryGetProperty("control", out var stubControl) ? stubControl.GetString() : null
+                        root.GetOptionalString("project"),
+                        root.GetOptionalString("control")
                     );
                 }
 
                 return true;
 
             case "designerZOrder":
-                if (
-                    root.TryGetProperty("module", out var zModule)
-                    && zModule.GetString() is { Length: > 0 } zAsked
-                    && root.TryGetProperty("control", out var zControl)
-                    && zControl.GetString() is { Length: > 0 } zNamed
-                )
+                if (root.GetNonEmptyString("module") is { } zAsked && root.GetNonEmptyString("control") is { } zNamed)
                 {
                     DesignerZOrderRequested?.Invoke(
                         zAsked,
-                        root.TryGetProperty("project", out var zOwner) ? zOwner.GetString() : null,
+                        root.GetOptionalString("project"),
                         zNamed,
-                        root.TryGetProperty("front", out var zFront) && zFront.ValueKind == JsonValueKind.True
+                        root.GetBooleanFlag("front")
                     );
                 }
 
@@ -244,19 +179,15 @@ internal sealed partial class EditorSurface : IDisposable
 
             case "designerSetProperty":
                 if (
-                    root.TryGetProperty("module", out var setModule)
-                    && setModule.GetString() is { Length: > 0 } setAsked
-                    && root.TryGetProperty("control", out var setControl)
-                    && setControl.GetString() is { Length: > 0 } setNamed
-                    && root.TryGetProperty("property", out var setWhich)
-                    && setWhich.GetString() is { Length: > 0 } setProperty
-                    && root.TryGetProperty("value", out var setTo)
-                    && setTo.GetString() is { } setValue
+                    root.GetNonEmptyString("module") is { } setAsked
+                    && root.GetNonEmptyString("control") is { } setNamed
+                    && root.GetNonEmptyString("property") is { } setProperty
+                    && root.GetOptionalString("value") is { } setValue
                 )
                 {
                     DesignerSetPropertyRequested?.Invoke(
                         setAsked,
-                        root.TryGetProperty("project", out var setOwner) ? setOwner.GetString() : null,
+                        root.GetOptionalString("project"),
                         setNamed,
                         setProperty,
                         setValue
@@ -266,15 +197,12 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "designerSelection":
-                if (
-                    root.TryGetProperty("module", out var selModule)
-                    && selModule.GetString() is { Length: > 0 } selAsked
-                )
+                if (root.GetNonEmptyString("module") is { } selAsked)
                 {
                     DesignerSelectionRequested?.Invoke(
                         selAsked,
-                        root.TryGetProperty("project", out var selOwner) ? selOwner.GetString() : null,
-                        root.TryGetProperty("control", out var selControl) ? selControl.GetString() : null
+                        root.GetOptionalString("project"),
+                        root.GetOptionalString("control")
                     );
                 }
 
@@ -282,27 +210,25 @@ internal sealed partial class EditorSurface : IDisposable
 
             case "designerAutoSize":
                 if (
-                    root.TryGetProperty("id", out var fitId)
-                    && fitId.TryGetInt32(out var fitRequestId)
-                    && root.TryGetProperty("module", out var fitModuleElement)
-                    && fitModuleElement.GetString() is { Length: > 0 } fitModule
-                    && root.TryGetProperty("control", out var fitControlElement)
-                    && fitControlElement.GetString() is { Length: > 0 } fitControl
+                    root.GetOptionalInt32("id") is { } fitRequestId
+                    && root.GetNonEmptyString("module") is { } fitModule
+                    && root.GetNonEmptyString("control") is { } fitControl
                 )
                 {
-                    var fitProject = root.TryGetProperty("project", out var fitOwner) ? fitOwner.GetString() : null;
-                    DesignerAutoSizeRequested?.Invoke(fitRequestId, fitModule, fitProject, fitControl);
+                    DesignerAutoSizeRequested?.Invoke(
+                        fitRequestId,
+                        fitModule,
+                        root.GetOptionalString("project"),
+                        fitControl
+                    );
                 }
 
                 return true;
 
             case "command":
-                if (root.TryGetProperty("name", out var command) && command.GetString() is { Length: > 0 } commandName)
+                if (root.GetNonEmptyString("name") is { } commandName)
                 {
-                    CommandRequested?.Invoke(
-                        commandName,
-                        root.TryGetProperty("project", out var commandProject) ? commandProject.GetString() : null
-                    );
+                    CommandRequested?.Invoke(commandName, root.GetOptionalString("project"));
                 }
 
                 return true;
@@ -325,34 +251,23 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "selectComponent":
-                if (
-                    root.TryGetProperty("name", out var selected)
-                    && selected.GetString() is { Length: > 0 } selectedName
-                )
+                if (root.GetNonEmptyString("name") is { } selectedName)
                 {
                     // The project too: two workbooks each hold a Sheet1.
-                    var selectedIn = root.TryGetProperty("project", out var selectedProject)
-                        && selectedProject.ValueKind == JsonValueKind.String
-                        ? selectedProject.GetString()
-                        : null;
-                    ComponentSelected?.Invoke(selectedName, selectedIn);
+                    ComponentSelected?.Invoke(selectedName, root.GetOptionalString("project"));
                 }
 
                 return true;
 
             case "closeModule":
-                if (root.TryGetProperty("name", out var closing) && closing.GetString() is { Length: > 0 } closingName)
+                if (root.GetNonEmptyString("name") is { } closingName)
                 {
-                    var closingProject = root.TryGetProperty("project", out var closingOwner)
-                        ? closingOwner.GetString()
-                        : null;
-                    var closingAction = root.TryGetProperty("action", out var closingChoice)
-                        ? closingChoice.GetString()
-                        : null;
-                    var closingFace = root.TryGetProperty("face", out var closingFacing)
-                        ? closingFacing.GetString()
-                        : null;
-                    ModuleCloseRequested?.Invoke(closingName, closingProject, closingAction, closingFace);
+                    ModuleCloseRequested?.Invoke(
+                        closingName,
+                        root.GetOptionalString("project"),
+                        root.GetOptionalString("action"),
+                        root.GetOptionalString("face")
+                    );
                 }
 
                 return true;
@@ -362,13 +277,9 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "insertComponent":
-                if (root.TryGetProperty("kind", out var componentKind) && componentKind.TryGetInt32(out var insertKind))
+                if (root.GetOptionalInt32("kind") is { } insertKind)
                 {
-                    var targetProject = root.TryGetProperty("project", out var projectElement)
-                        ? projectElement.GetString()
-                        : null;
-
-                    ComponentInsertRequested?.Invoke(insertKind, targetProject);
+                    ComponentInsertRequested?.Invoke(insertKind, root.GetOptionalString("project"));
                 }
 
                 return true;
@@ -376,13 +287,13 @@ internal sealed partial class EditorSurface : IDisposable
             case "hostAction":
                 // A quick fix or a menu item the host performs: `command` names it and
                 // `arguments` carry what it acts on, as strings (a null is a missing one).
-                if (
-                    root.TryGetProperty("command", out var hostCommand)
-                    && hostCommand.GetString() is { Length: > 0 } hostCommandName
-                )
+                if (root.GetNonEmptyString("command") is { } hostCommandName)
                 {
-                    var hostArguments = root.TryGetProperty("arguments", out var argumentList)
-                        && argumentList.ValueKind == JsonValueKind.Array
+                    var hostArguments = root.TryGetPropertyOfKind(
+                        "arguments",
+                        JsonValueKind.Array,
+                        out var argumentList
+                    )
                         ? argumentList
                             .EnumerateArray()
                             .Select(one => one.ValueKind == JsonValueKind.String ? one.GetString() : null)
@@ -394,55 +305,38 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "removeComponent":
-                if (
-                    root.TryGetProperty("name", out var doomedName)
-                    && doomedName.GetString() is { Length: > 0 } removing
-                )
+                if (root.GetNonEmptyString("name") is { } removing)
                 {
-                    var owningProject = root.TryGetProperty("project", out var removeFrom)
-                        ? removeFrom.GetString()
-                        : null;
-                    var exportFirst = root.TryGetProperty("exportFirst", out var exportFlag)
-                        && exportFlag.ValueKind == JsonValueKind.True;
-
-                    ComponentRemoveRequested?.Invoke(removing, owningProject, exportFirst);
+                    ComponentRemoveRequested?.Invoke(
+                        removing,
+                        root.GetOptionalString("project"),
+                        root.GetBooleanFlag("exportFirst")
+                    );
                 }
 
                 return true;
 
             case "exportComponent":
-                if (
-                    root.TryGetProperty("name", out var exportNameProp)
-                    && exportNameProp.GetString() is { Length: > 0 } exportingName
-                )
+                if (root.GetNonEmptyString("name") is { } exportingName)
                 {
-                    var exportProject = root.TryGetProperty("project", out var exportProjProp)
-                        ? exportProjProp.GetString()
-                        : null;
-                    ComponentExportRequested?.Invoke(exportingName, exportProject);
+                    ComponentExportRequested?.Invoke(exportingName, root.GetOptionalString("project"));
                 }
 
                 return true;
 
             case "referenceMap":
-                if (root.TryGetProperty("id", out var refMapIdProp) && refMapIdProp.TryGetInt32(out var refMapId))
+                if (root.GetOptionalInt32("id") is { } refMapId)
                 {
-                    var refMapProj = root.TryGetProperty("project", out var refMapProjProp)
-                        ? refMapProjProp.GetString()
-                        : null;
-                    ReferenceMapRequested?.Invoke(refMapId, refMapProj);
+                    ReferenceMapRequested?.Invoke(refMapId, root.GetOptionalString("project"));
                 }
 
                 return true;
 
             case "saveReferenceMap":
                 if (
-                    root.TryGetProperty("project", out var saveMapProjProp)
-                    && saveMapProjProp.GetString() is { Length: > 0 } saveMapProj
-                    && root.TryGetProperty("ext", out var saveMapExtProp)
-                    && saveMapExtProp.GetString() is { Length: > 0 } saveMapExt
-                    && root.TryGetProperty("content", out var saveMapContentProp)
-                    && saveMapContentProp.GetString() is { } saveMapContent
+                    root.GetNonEmptyString("project") is { } saveMapProj
+                    && root.GetNonEmptyString("ext") is { } saveMapExt
+                    && root.GetOptionalString("content") is { } saveMapContent
                 )
                 {
                     SaveReferenceMapRequested?.Invoke(saveMapProj, saveMapExt, saveMapContent);
@@ -451,10 +345,7 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "dragProjectReferenceMap":
-                if (
-                    root.TryGetProperty("project", out var dragMapProjProp)
-                    && dragMapProjProp.GetString() is { Length: > 0 } dragMapProj
-                )
+                if (root.GetNonEmptyString("project") is { } dragMapProj)
                 {
                     ProjectDragReferenceMapRequested?.Invoke(dragMapProj);
                 }
@@ -463,46 +354,35 @@ internal sealed partial class EditorSurface : IDisposable
 
             case "copyComponentToProject":
                 if (
-                    root.TryGetProperty("name", out var copyCompProp)
-                    && copyCompProp.GetString() is { Length: > 0 } copyCompName
-                    && root.TryGetProperty("targetProject", out var copyTargetProp)
-                    && copyTargetProp.GetString() is { Length: > 0 } copyTargetProject
+                    root.GetNonEmptyString("name") is { } copyCompName
+                    && root.GetNonEmptyString("targetProject") is { } copyTargetProject
                 )
                 {
-                    var copySourceProject = root.TryGetProperty("sourceProject", out var copySourceProp)
-                        ? copySourceProp.GetString()
-                        : null;
-                    ComponentCopyToProjectRequested?.Invoke(copyCompName, copySourceProject, copyTargetProject);
+                    ComponentCopyToProjectRequested?.Invoke(
+                        copyCompName,
+                        root.GetOptionalString("sourceProject"),
+                        copyTargetProject
+                    );
                 }
 
                 return true;
 
             case "dragExportComponent":
-                if (
-                    root.TryGetProperty("name", out var dragExportProp)
-                    && dragExportProp.GetString() is { Length: > 0 } dragExportName
-                )
+                if (root.GetNonEmptyString("name") is { } dragExportName)
                 {
-                    var dragProject = root.TryGetProperty("project", out var dragProjProp)
-                        ? dragProjProp.GetString()
-                        : null;
-                    var dragAsText = root.TryGetProperty("asText", out var dragTextFlag)
-                        && dragTextFlag.ValueKind == JsonValueKind.True;
-                    int? dragLine = root.TryGetProperty("line", out var dragLineProp)
-                        && dragLineProp.TryGetInt32(out var parsedDragLine)
-                        ? parsedDragLine
-                        : null;
-                    var dragMember = root.TryGetProperty("member", out var dragMemberProp)
-                        && dragMemberProp.ValueKind == JsonValueKind.String
-                        ? dragMemberProp.GetString()
-                        : null;
-                    ComponentDragExportRequested?.Invoke(dragExportName, dragProject, dragAsText, dragLine, dragMember);
+                    ComponentDragExportRequested?.Invoke(
+                        dragExportName,
+                        root.GetOptionalString("project"),
+                        root.GetBooleanFlag("asText"),
+                        root.GetOptionalInt32("line"),
+                        root.GetOptionalString("member")
+                    );
                 }
 
                 return true;
 
             case "changes":
-                if (root.TryGetProperty("id", out var changesId) && changesId.TryGetInt32(out var changesRequestId))
+                if (root.GetOptionalInt32("id") is { } changesRequestId)
                 {
                     // Everything but the id is the route's own arguments, so the pane and the
                     // xlide api ask the same question in the same words.
@@ -512,7 +392,7 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "api":
-                if (root.TryGetProperty("id", out var apiId) && apiId.TryGetInt32(out var apiRequestId))
+                if (root.GetOptionalInt32("id") is { } apiRequestId)
                 {
                     ApiRequested?.Invoke(apiRequestId, UnpackRouteArguments(root));
                 }
@@ -520,40 +400,36 @@ internal sealed partial class EditorSurface : IDisposable
                 return true;
 
             case "sync":
-                if (root.TryGetProperty("id", out var syncId) && syncId.TryGetInt32(out var syncRequestId))
+                if (root.GetOptionalInt32("id") is { } syncRequestId)
                 {
                     // Everything but the id is passed through as the service's own arguments,
                     // so the dialog and the xlide api hand it identical requests.
-                    var syncArguments = UnpackRouteArguments(root, excludeBody: true);
-                    var syncBody = root.TryGetProperty("body", out var syncBodyElement)
-                        ? syncBodyElement.GetString() ?? string.Empty
-                        : string.Empty;
-                    SyncRequested?.Invoke(syncRequestId, syncArguments, syncBody);
+                    SyncRequested?.Invoke(
+                        syncRequestId,
+                        UnpackRouteArguments(root, excludeBody: true),
+                        root.GetOptionalString("body") ?? string.Empty
+                    );
                 }
 
                 return true;
 
             case "scm":
-                if (root.TryGetProperty("id", out var scmId) && scmId.TryGetInt32(out var scmRequestId))
+                if (root.GetOptionalInt32("id") is { } scmRequestId)
                 {
                     // The sync message's unpacking: every string field but the id and the
                     // body is the route's own argument, so the pane and the xlide api ask
                     // the same question in the same words.
-                    var scmArguments = UnpackRouteArguments(root, excludeBody: true);
-                    var scmBody = root.TryGetProperty("body", out var scmBodyElement)
-                        ? scmBodyElement.GetString() ?? string.Empty
-                        : string.Empty;
-                    ScmRequested?.Invoke(scmRequestId, scmArguments, scmBody);
+                    ScmRequested?.Invoke(
+                        scmRequestId,
+                        UnpackRouteArguments(root, excludeBody: true),
+                        root.GetOptionalString("body") ?? string.Empty
+                    );
                 }
 
                 return true;
 
             case "powerQuery":
-                if (
-                    root.TryGetProperty("id", out var pqId)
-                    && pqId.ValueKind == JsonValueKind.Number
-                    && pqId.TryGetInt32(out var pqRequestId)
-                )
+                if (root.GetOptionalInt32("id") is { } pqRequestId)
                 {
                     var pqArguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -584,45 +460,36 @@ internal sealed partial class EditorSurface : IDisposable
                         }
                     }
 
-                    var pqBody = root.TryGetProperty("body", out var pqBodyElement)
-                        && pqBodyElement.ValueKind == JsonValueKind.String
-                        ? pqBodyElement.GetString() ?? string.Empty
-                        : string.Empty;
-                    PowerQueryRequested?.Invoke(pqRequestId, pqArguments, pqBody);
+                    PowerQueryRequested?.Invoke(
+                        pqRequestId,
+                        pqArguments,
+                        root.GetOptionalString("body") ?? string.Empty
+                    );
                 }
 
                 return true;
 
             case "pqModalState":
-                if (
-                    root.TryGetProperty("open", out var pqModalOpenEl)
-                    && pqModalOpenEl.ValueKind is JsonValueKind.True or JsonValueKind.False
-                )
+                if (root.GetOptionalBoolean("open") is { } pqModalOpen)
                 {
-                    PowerQueryModalStateChanged?.Invoke(pqModalOpenEl.GetBoolean());
+                    PowerQueryModalStateChanged?.Invoke(pqModalOpen);
                 }
 
                 return true;
 
             case "pqDirtyState":
-                if (
-                    root.TryGetProperty("dirty", out var pqDirtyEl)
-                    && pqDirtyEl.ValueKind is JsonValueKind.True or JsonValueKind.False
-                )
+                if (root.GetOptionalBoolean("dirty") is { } pqDirty)
                 {
-                    PowerQueryDirtyStateChanged?.Invoke(pqDirtyEl.GetBoolean());
+                    PowerQueryDirtyStateChanged?.Invoke(pqDirty);
                 }
 
                 return true;
 
             case "editProperty":
                 if (
-                    root.TryGetProperty("component", out var owner)
-                    && owner.GetString() is { Length: > 0 } ownerName
-                    && root.TryGetProperty("name", out var propertyName)
-                    && propertyName.GetString() is { Length: > 0 } property
-                    && root.TryGetProperty("value", out var newValue)
-                    && newValue.GetString() is { } value
+                    root.GetNonEmptyString("component") is { } ownerName
+                    && root.GetNonEmptyString("name") is { } property
+                    && root.GetOptionalString("value") is { } value
                 )
                 {
                     PropertyEditRequested?.Invoke(ownerName, property, value);
@@ -632,10 +499,8 @@ internal sealed partial class EditorSurface : IDisposable
 
             case "pickPicture":
                 if (
-                    root.TryGetProperty("component", out var pictureOwner)
-                    && pictureOwner.GetString() is { Length: > 0 } pictureOwnerName
-                    && root.TryGetProperty("name", out var pictureProperty)
-                    && pictureProperty.GetString() is { Length: > 0 } pictureName
+                    root.GetNonEmptyString("component") is { } pictureOwnerName
+                    && root.GetNonEmptyString("name") is { } pictureName
                 )
                 {
                     PicturePickRequested?.Invoke(pictureOwnerName, pictureName);
@@ -658,132 +523,19 @@ internal sealed partial class EditorSurface : IDisposable
         // The xlide api's settings route already worked this way.
         var held = _settingsAsSent;
 
-        var layout = root.TryGetProperty("blockLayout", out var layoutValue)
-            ? layoutValue.GetString() ?? held.BlockLayout
-            : held.BlockLayout;
-        var continueComment = root.TryGetProperty("continueCommentOnNewline", out var continueValue)
-            ? continueValue.ValueKind is not JsonValueKind.False
-            : held.ContinueCommentOnNewline;
-        var mirrorSpacing = root.TryGetProperty("mirrorCommentSpacing", out var mirrorValue)
-            ? mirrorValue.ValueKind is not JsonValueKind.False
-            : held.MirrorCommentSpacing;
-        var seedExplicit = root.TryGetProperty("insertOptionExplicit", out var seedValue)
-            ? seedValue.ValueKind is not JsonValueKind.False
-            : held.InsertOptionExplicit;
-        var treeFollows = root.TryGetProperty("treeFollowsEditor", out var treeValue)
-            ? treeValue.ValueKind is not JsonValueKind.False
-            : held.TreeFollowsEditor;
-        var indentSize = root.TryGetProperty("formatIndentSize", out var indentValue)
-            && indentValue.TryGetInt32(out var asked)
-            ? asked
-            : held.FormatIndentSize;
-        var syncEngine = root.TryGetProperty("syncEngine", out var engineValue)
-            && engineValue.ValueKind == JsonValueKind.String
-            ? engineValue.GetString() ?? held.SyncEngine
-            : held.SyncEngine;
-        var snapMode = root.TryGetProperty("designerSnap", out var snapValue)
-            && snapValue.ValueKind == JsonValueKind.String
-            ? snapValue.GetString() ?? held.DesignerSnap
-            : held.DesignerSnap;
-        var gridSize = root.TryGetProperty("designerGridSize", out var gridValue)
-            && gridValue.TryGetInt32(out var gridAsked)
-            ? gridAsked
-            : held.DesignerGridSize;
-        var explorerView = root.TryGetProperty("explorerView", out var viewValue)
-            && viewValue.ValueKind == JsonValueKind.String
-            ? viewValue.GetString() ?? held.ExplorerView
-            : held.ExplorerView;
-        var explorerSort = root.TryGetProperty("explorerSort", out var sortValue)
-            && sortValue.ValueKind == JsonValueKind.String
-            ? sortValue.GetString() ?? held.ExplorerSort
-            : held.ExplorerSort;
-        var applyOnSave = root.TryGetProperty("applyAttributesOnSave", out var applyValue)
-            ? applyValue.ValueKind is not JsonValueKind.False
-            : held.ApplyAttributesOnSave;
-        var theme = root.TryGetProperty("theme", out var themeValue) && themeValue.ValueKind == JsonValueKind.String
-            ? themeValue.GetString() ?? held.Theme
-            : held.Theme;
-        var checkForUpdates = root.TryGetProperty("updateCheckOnStart", out var checkValue)
-            ? checkValue.ValueKind is not JsonValueKind.False
-            : held.UpdateCheckOnStart;
-        var codeLens = root.TryGetProperty("codeLens", out var lensValue)
-            ? lensValue.ValueKind is not JsonValueKind.False
-            : held.CodeLens;
-        // Only an outright true turns it on: the mode takes every plain key.
-        var vimMode = root.TryGetProperty("vimMode", out var vimValue)
-            ? vimValue.ValueKind is JsonValueKind.True
-            : held.VimMode;
-        var editorFontFamily = root.TryGetProperty("editorFontFamily", out var fontFamilyValue)
-            && fontFamilyValue.ValueKind == JsonValueKind.String
-            ? fontFamilyValue.GetString() ?? held.EditorFontFamily
-            : held.EditorFontFamily;
-        var editorZoom = root.TryGetProperty("editorZoom", out var zoomValue)
-            && zoomValue.TryGetInt32(out var zoomAsked)
-            ? zoomAsked
-            : held.EditorZoom;
-        var uiFontSize = root.TryGetProperty("uiFontSize", out var uiSizeValue)
-            && uiSizeValue.TryGetInt32(out var uiSizeAsked)
-            ? uiSizeAsked
-            : held.UiFontSize;
-        var toolPaneFontSize = root.TryGetProperty("toolPaneFontSize", out var toolPaneSizeValue)
-            && toolPaneSizeValue.TryGetInt32(out var toolPaneSizeAsked)
-            ? toolPaneSizeAsked
-            : held.ToolPaneFontSize;
-        var minimap = root.TryGetProperty("minimap", out var minimapValue)
-            ? minimapValue.ValueKind is not JsonValueKind.False
-            : held.Minimap;
-        var outlineAutoExpand = root.TryGetProperty("outlineAutoExpand", out var outlineExpandValue)
-            ? outlineExpandValue.ValueKind is not JsonValueKind.False
-            : held.OutlineAutoExpand;
-        var language = root.TryGetProperty("language", out var languageValue)
-            && languageValue.ValueKind == JsonValueKind.String
-            ? languageValue.GetString() ?? held.Language
-            : held.Language;
-        var languageWelcomeDismissed = root.TryGetProperty("languageWelcomeDismissed", out var welcomeValue)
-            ? welcomeValue.ValueKind is JsonValueKind.True
-            : held.LanguageWelcomeDismissed;
-        var ignoredProjects = held.IgnoredProjects;
+        var pinPersonal = root.GetOptionalBoolean("explorerPinPersonalToBottom");
+        var explorerPinPersonalToBottom = pinPersonal ?? held.ExplorerPinPersonalToBottom;
+        var explorerPersonalWorkbookMode = root.GetOptionalString("explorerPersonalWorkbookMode")
+            ?? (pinPersonal.HasValue
+                ? (explorerPinPersonalToBottom ? "pinToBottom" : "noChange")
+                : held.ExplorerPersonalWorkbookMode);
 
-        if (
-            root.TryGetProperty("ignoredProjects", out var ignoredValue)
-            && ignoredValue.ValueKind == JsonValueKind.Array
-        )
-        {
-            ignoredProjects = [];
-
-            foreach (var item in ignoredValue.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } entry)
-                {
-                    ignoredProjects.Add(entry);
-                }
-            }
-        }
-
-        var toolbarPinnedCommands = held.ToolbarPinnedCommands;
-
-        if (
-            root.TryGetProperty("toolbarPinnedCommands", out var pinnedValue)
-            && pinnedValue.ValueKind == JsonValueKind.Array
-        )
-        {
-            toolbarPinnedCommands = [];
-
-            foreach (var item in pinnedValue.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } entry)
-                {
-                    toolbarPinnedCommands.Add(entry);
-                }
-            }
-        }
+        var ignoredProjects = ReadStringList(root, "ignoredProjects") ?? held.IgnoredProjects;
+        var toolbarPinnedCommands = ReadStringList(root, "toolbarPinnedCommands") ?? held.ToolbarPinnedCommands;
 
         var editorKeybindings = held.EditorKeybindings;
 
-        if (
-            root.TryGetProperty("editorKeybindings", out var keybindingsValue)
-            && keybindingsValue.ValueKind == JsonValueKind.Object
-        )
+        if (root.TryGetPropertyOfKind("editorKeybindings", JsonValueKind.Object, out var keybindingsValue))
         {
             editorKeybindings = new(StringComparer.Ordinal);
 
@@ -796,54 +548,9 @@ internal sealed partial class EditorSurface : IDisposable
             }
         }
 
-        var indentGuideStyle = root.TryGetProperty("indentGuideStyle", out var indentGuideValue)
-            && indentGuideValue.ValueKind == JsonValueKind.String
-            ? indentGuideValue.GetString() ?? held.IndentGuideStyle
-            : held.IndentGuideStyle;
-        var explorerHideProblemBadges = root.TryGetProperty("explorerHideProblemBadges", out var hideBadgesValue)
-            && hideBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? hideBadgesValue.GetBoolean()
-            : held.ExplorerHideProblemBadges;
-        var hasPinPersonal = root.TryGetProperty("explorerPinPersonalToBottom", out var pinPersonalValue)
-            && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False;
-        var explorerPinPersonalToBottom = hasPinPersonal
-            ? pinPersonalValue.GetBoolean()
-            : held.ExplorerPinPersonalToBottom;
-        var explorerPersonalWorkbookMode = root.TryGetProperty(
-            "explorerPersonalWorkbookMode",
-            out var personalModeValue
-        )
-            && personalModeValue.ValueKind == JsonValueKind.String
-            ? personalModeValue.GetString() ?? held.ExplorerPersonalWorkbookMode
-            : hasPinPersonal
-                ? (explorerPinPersonalToBottom ? "pinToBottom" : "noChange")
-                : held.ExplorerPersonalWorkbookMode;
-        var editorHideTabProblemBadges = root.TryGetProperty("editorHideTabProblemBadges", out var hideTabBadgesValue)
-            && hideTabBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? hideTabBadgesValue.GetBoolean()
-            : held.EditorHideTabProblemBadges;
-        var immediateFreeEditMode = root.TryGetProperty("immediateFreeEditMode", out var freeEditValue)
-            && freeEditValue.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? freeEditValue.GetBoolean()
-            : held.ImmediateFreeEditMode;
-        var smartEnterOmitNextVariable = root.TryGetProperty("smartEnterOmitNextVariable", out var omitNextValue)
-            && omitNextValue.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? omitNextValue.GetBoolean()
-            : held.SmartEnterOmitNextVariable;
-        var smartEnterAutoOnErrorGoto0 = root.TryGetProperty("smartEnterAutoOnErrorGoto0", out var autoGoto0Value)
-            && autoGoto0Value.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? autoGoto0Value.GetBoolean()
-            : held.SmartEnterAutoOnErrorGoto0;
-        var autoAlignAsKeywords = root.TryGetProperty("autoAlignAsKeywords", out var autoAlignAsValue)
-            && autoAlignAsValue.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? autoAlignAsValue.GetBoolean()
-            : held.AutoAlignAsKeywords;
         var customThemes = held.CustomThemes;
 
-        if (
-            root.TryGetProperty("customThemes", out var customThemesValue)
-            && customThemesValue.ValueKind == JsonValueKind.Object
-        )
+        if (root.TryGetPropertyOfKind("customThemes", JsonValueKind.Object, out var customThemesValue))
         {
             try
             {
@@ -868,45 +575,72 @@ internal sealed partial class EditorSurface : IDisposable
         SettingsChangeRequested?.Invoke(
             (held with
             {
-                BlockLayout = layout,
-                ContinueCommentOnNewline = continueComment,
-                MirrorCommentSpacing = mirrorSpacing,
-                InsertOptionExplicit = seedExplicit,
-                TreeFollowsEditor = treeFollows,
-                FormatIndentSize = indentSize,
-                SyncEngine = syncEngine,
-                DesignerSnap = snapMode,
-                DesignerGridSize = gridSize,
-                ExplorerView = explorerView,
-                ExplorerSort = explorerSort,
-                ApplyAttributesOnSave = applyOnSave,
-                Theme = theme,
-                UpdateCheckOnStart = checkForUpdates,
-                CodeLens = codeLens,
-                VimMode = vimMode,
-                EditorFontFamily = editorFontFamily,
-                EditorZoom = editorZoom,
-                UiFontSize = uiFontSize,
-                ToolPaneFontSize = toolPaneFontSize,
-                Minimap = minimap,
+                BlockLayout = root.GetOptionalString("blockLayout") ?? held.BlockLayout,
+                ContinueCommentOnNewline = root.GetOptionalBoolean("continueCommentOnNewline")
+                    ?? held.ContinueCommentOnNewline,
+                MirrorCommentSpacing = root.GetOptionalBoolean("mirrorCommentSpacing") ?? held.MirrorCommentSpacing,
+                InsertOptionExplicit = root.GetOptionalBoolean("insertOptionExplicit") ?? held.InsertOptionExplicit,
+                TreeFollowsEditor = root.GetOptionalBoolean("treeFollowsEditor") ?? held.TreeFollowsEditor,
+                FormatIndentSize = root.GetOptionalInt32("formatIndentSize") ?? held.FormatIndentSize,
+                SyncEngine = root.GetOptionalString("syncEngine") ?? held.SyncEngine,
+                DesignerSnap = root.GetOptionalString("designerSnap") ?? held.DesignerSnap,
+                DesignerGridSize = root.GetOptionalInt32("designerGridSize") ?? held.DesignerGridSize,
+                ExplorerView = root.GetOptionalString("explorerView") ?? held.ExplorerView,
+                ExplorerSort = root.GetOptionalString("explorerSort") ?? held.ExplorerSort,
+                ApplyAttributesOnSave = root.GetOptionalBoolean("applyAttributesOnSave") ?? held.ApplyAttributesOnSave,
+                Theme = root.GetOptionalString("theme") ?? held.Theme,
+                UpdateCheckOnStart = root.GetOptionalBoolean("updateCheckOnStart") ?? held.UpdateCheckOnStart,
+                CodeLens = root.GetOptionalBoolean("codeLens") ?? held.CodeLens,
+                // Only an outright true turns it on: the mode takes every plain key.
+                VimMode = root.GetOptionalBoolean("vimMode") ?? held.VimMode,
+                EditorFontFamily = root.GetOptionalString("editorFontFamily") ?? held.EditorFontFamily,
+                EditorZoom = root.GetOptionalInt32("editorZoom") ?? held.EditorZoom,
+                UiFontSize = root.GetOptionalInt32("uiFontSize") ?? held.UiFontSize,
+                ToolPaneFontSize = root.GetOptionalInt32("toolPaneFontSize") ?? held.ToolPaneFontSize,
+                Minimap = root.GetOptionalBoolean("minimap") ?? held.Minimap,
                 IgnoredProjects = ignoredProjects,
-                OutlineAutoExpand = outlineAutoExpand,
-                Language = language,
-                LanguageWelcomeDismissed = languageWelcomeDismissed,
+                OutlineAutoExpand = root.GetOptionalBoolean("outlineAutoExpand") ?? held.OutlineAutoExpand,
+                Language = root.GetOptionalString("language") ?? held.Language,
+                LanguageWelcomeDismissed = root.GetOptionalBoolean("languageWelcomeDismissed")
+                    ?? held.LanguageWelcomeDismissed,
                 ToolbarPinnedCommands = toolbarPinnedCommands,
                 EditorKeybindings = editorKeybindings,
-                IndentGuideStyle = indentGuideStyle,
-                ExplorerHideProblemBadges = explorerHideProblemBadges,
+                IndentGuideStyle = root.GetOptionalString("indentGuideStyle") ?? held.IndentGuideStyle,
+                ExplorerHideProblemBadges = root.GetOptionalBoolean("explorerHideProblemBadges")
+                    ?? held.ExplorerHideProblemBadges,
                 ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
                 ExplorerPersonalWorkbookMode = explorerPersonalWorkbookMode,
-                EditorHideTabProblemBadges = editorHideTabProblemBadges,
-                ImmediateFreeEditMode = immediateFreeEditMode,
-                SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
-                SmartEnterAutoOnErrorGoto0 = smartEnterAutoOnErrorGoto0,
-                AutoAlignAsKeywords = autoAlignAsKeywords,
+                EditorHideTabProblemBadges = root.GetOptionalBoolean("editorHideTabProblemBadges")
+                    ?? held.EditorHideTabProblemBadges,
+                ImmediateFreeEditMode = root.GetOptionalBoolean("immediateFreeEditMode") ?? held.ImmediateFreeEditMode,
+                SmartEnterOmitNextVariable = root.GetOptionalBoolean("smartEnterOmitNextVariable")
+                    ?? held.SmartEnterOmitNextVariable,
+                SmartEnterAutoOnErrorGoto0 = root.GetOptionalBoolean("smartEnterAutoOnErrorGoto0")
+                    ?? held.SmartEnterAutoOnErrorGoto0,
+                AutoAlignAsKeywords = root.GetOptionalBoolean("autoAlignAsKeywords") ?? held.AutoAlignAsKeywords,
                 CustomThemes = customThemes
             }).Normalized()
         );
+    }
+
+    private static List<string>? ReadStringList(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetPropertyOfKind(propertyName, JsonValueKind.Array, out var array))
+        {
+            return null;
+        }
+
+        List<string> items = [];
+
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } entry)
+            {
+                items.Add(entry);
+            }
+        }
+
+        return items;
     }
 
     /// <summary>
@@ -915,7 +649,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     private static int[]? PathOf(JsonElement message)
     {
-        if (!message.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.Array)
+        if (!message.TryGetPropertyOfKind("path", JsonValueKind.Array, out var path))
         {
             return null;
         }

@@ -87,6 +87,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
+    min-height: 30px;
+    box-sizing: border-box;
     padding: 4px 10px;
     min-width: 0;
     border-bottom: 1px solid $color.border-subtle;
@@ -360,8 +362,7 @@
 
   @slot name {
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   @slot kind {
@@ -371,8 +372,7 @@
 
   @slot none {
     opacity: 0.55;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 }
 

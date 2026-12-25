@@ -425,7 +425,7 @@ export class MarkupAnnotationsController {
     fieldLabel.textContent = uiT("ui.vbide.designer.newControlNameLabel");
     const input = document.createElement("input");
     input.type = "text";
-    input.className = "modal-input";
+    input.dataset.sf = "xl-field";
     input.value = name;
     input.autocomplete = "off";
     input.spellcheck = false;

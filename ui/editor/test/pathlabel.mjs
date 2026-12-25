@@ -6,27 +6,9 @@
 // path that already fits is left exactly as it was.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-pathlabel-"));
-const compiled = path.join(scratch, "pathlabel.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "pathlabel.ts")],
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
-
-const { shortenPath } = await import(pathToFileURL(compiled).href);
+const { shortenPath } = await importTsModule("src/pathlabel.ts");
 
 const checks = [];
 function check(name, fn) {
@@ -110,6 +92,5 @@ for (const { name, fn } of checks) {
   }
 }
 
-await rm(scratch, { recursive: true, force: true });
 console.log(`${passed}/${checks.length} passed`);
 process.exit(passed === checks.length ? 0 : 1);

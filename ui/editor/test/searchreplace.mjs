@@ -4,25 +4,7 @@
 // here are the engine's cases, so a change to one side that the other does not follow fails.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-searchreplace-"));
-const compiled = path.join(scratch, "searchreplace.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "searchreplace.ts")],
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
+import { importTsModule } from "./_bundle.mjs";
 
 const {
   buildNonCodeSpans,
@@ -31,7 +13,7 @@ const {
   overlapsNonCodeSpan,
   positionAfterReplacement,
   preserveCaseReplacement,
-} = await import(pathToFileURL(compiled).href);
+} = await importTsModule("src/searchreplace.ts");
 
 let failed = 0;
 const check = (name, run) => {
@@ -201,6 +183,5 @@ check(
   },
 );
 
-await rm(scratch, { recursive: true, force: true });
 console.log(failed === 0 ? "\nsearchreplace: all passed" : `\nsearchreplace: ${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

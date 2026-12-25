@@ -11,6 +11,12 @@ export interface ComplexityModuleInput {
   source: string;
 }
 
+import {
+  stripVbaLineStringsAndComments,
+  VBA_PROC_END_RE,
+  VBA_PROC_START_RE,
+} from "./procedureat.js";
+
 export interface ProcedureComplexity {
   project: string | null;
   module: string;
@@ -23,31 +29,11 @@ export interface ProcedureComplexity {
   rating: "ok" | "warn" | "high";
 }
 
-const PROC_START_RE =
-  /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)?/i;
-const PROC_END_RE = /^\s*End\s+(?:Sub|Function|Property)\b/i;
-
-function stripLine(line: string): string {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inString) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') i++;
-        else inString = false;
-      }
-      out += " ";
-    } else if (ch === '"') {
-      inString = true;
-      out += " ";
-    } else if (ch === "'") {
-      break;
-    } else {
-      out += ch;
-    }
-  }
-  return /^\s*Rem\b/i.test(out) ? "" : out;
+function extractParams(line: string): string {
+  const open = line.indexOf("(");
+  if (open < 0) return "";
+  const close = line.lastIndexOf(")");
+  return close > open ? line.slice(open + 1, close) : line.slice(open + 1);
 }
 
 function countParams(rawParams: string): number {
@@ -83,16 +69,16 @@ export function analyzeModuleComplexity(
   } | null = null;
 
   for (let i = 0; i < lines.length; i++) {
-    const cleaned = stripLine(lines[i] ?? "");
+    const cleaned = stripVbaLineStringsAndComments(lines[i] ?? "");
     const trimmed = cleaned.trim();
 
     if (!active) {
-      const m = cleaned.match(PROC_START_RE);
-      if (m?.[1]) {
+      const m = cleaned.match(VBA_PROC_START_RE);
+      if (m?.[3]) {
         active = {
-          name: m[1],
+          name: m[3],
           line: i + 1,
-          params: countParams(m[2] ?? ""),
+          params: countParams(extractParams(cleaned)),
           loc: 1,
           complexity: 1,
           nesting: 0,
@@ -106,7 +92,7 @@ export function analyzeModuleComplexity(
       active.loc++;
     }
 
-    if (PROC_END_RE.test(cleaned)) {
+    if (VBA_PROC_END_RE.test(cleaned)) {
       const rating: ProcedureComplexity["rating"] =
         active.complexity >= 15 || active.maxNesting >= 5 || active.loc >= 120
           ? "high"

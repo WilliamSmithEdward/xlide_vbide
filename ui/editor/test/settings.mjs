@@ -1,152 +1,128 @@
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-settings-"));
-const compiled = path.join(scratch, "settings.mjs");
-await build({
-  entryPoints: [path.join(root, "src/settings.ts")],
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
+const settings = await importTsModule("src/settings.ts");
+
+assert.equal(settings.normalizeEditorFontFamily(""), "");
+assert.equal(settings.normalizeEditorFontFamily("  BIZ UDGothic  "), "BIZ UDGothic");
+assert.equal(
+  settings.normalizeEditorFontFamily('Consolas"; color: red; /*'),
+  "Consolas color: red /*",
+);
+assert.equal(settings.normalizeEditorFontFamily("A".repeat(200)).length, 128);
+assert.equal(settings.normalizeEditorFontFamily(42), "");
+console.log("ok   normalizeEditorFontFamily trims, clamps, and strips CSS delimiters");
+
+assert.equal(
+  settings.editorFontFamilyCss({ editorFontFamily: "" }),
+  settings.DEFAULT_EDITOR_FONT_FAMILY,
+);
+assert.equal(
+  settings.editorFontFamilyCss({ editorFontFamily: "BIZ UDGothic" }),
+  `"BIZ UDGothic", ${settings.DEFAULT_EDITOR_FONT_FAMILY}`,
+);
+assert.equal(
+  settings.editorFontFamilyCss({ editorFontFamily: "ＭＳ ゴシック" }),
+  `"ＭＳ ゴシック", ${settings.DEFAULT_EDITOR_FONT_FAMILY}`,
+);
+console.log("ok   editorFontFamilyCss quotes custom fonts ahead of the default fallback stack");
+
+let observed = null;
+const stop = settings.onSettingsApplied((next) => {
+  observed = next;
 });
+settings.applySettings({
+  editorFontFamily: "JetBrains Mono",
+  installedMonospaceFonts: ["BIZ UDGothic", "Consolas", "Consolas", "  ", "JetBrains Mono"],
+});
+stop();
+assert.equal(observed.editorFontFamily, "JetBrains Mono");
+assert.deepEqual(observed.installedMonospaceFonts, ["BIZ UDGothic", "Consolas", "JetBrains Mono"]);
+console.log(
+  "ok   applySettings normalizes editorFontFamily and deduplicates installedMonospaceFonts",
+);
 
-try {
-  const settings = await import(pathToFileURL(compiled).href);
+assert.deepEqual(settings.normalizePinnedCommands(["  save ", "compile", "save", "", "bad id"]), [
+  "save",
+  "compile",
+]);
+assert.deepEqual(
+  settings.normalizeKeybindings({
+    "  compile ": "Ctrl+Shift+B\n",
+    save: "",
+    "bad key": "Ctrl+X",
+  }),
+  { compile: "Ctrl+Shift+B", save: "" },
+);
+console.log(
+  "ok   normalizePinnedCommands and normalizeKeybindings preserve order and sanitize inputs",
+);
 
-  assert.equal(settings.normalizeEditorFontFamily(""), "");
-  assert.equal(settings.normalizeEditorFontFamily("  BIZ UDGothic  "), "BIZ UDGothic");
-  assert.equal(
-    settings.normalizeEditorFontFamily('Consolas"; color: red; /*'),
-    "Consolas color: red /*",
-  );
-  assert.equal(settings.normalizeEditorFontFamily("A".repeat(200)).length, 128);
-  assert.equal(settings.normalizeEditorFontFamily(42), "");
-  console.log("ok   normalizeEditorFontFamily trims, clamps, and strips CSS delimiters");
+settings.applySettings({ indentGuideStyle: "dashed" });
+assert.equal(settings.currentSettings().indentGuideStyle, "dashed");
+settings.applySettings({ indentGuideStyle: "dotted" });
+assert.equal(settings.currentSettings().indentGuideStyle, "dotted");
+settings.applySettings({ indentGuideStyle: "off" });
+assert.equal(settings.currentSettings().indentGuideStyle, "off");
+settings.applySettings({ indentGuideStyle: "unknown" });
+assert.equal(settings.currentSettings().indentGuideStyle, "solid");
+console.log("ok   applySettings normalizes indentGuideStyle across solid/dashed/dotted/off");
 
-  assert.equal(
-    settings.editorFontFamilyCss({ editorFontFamily: "" }),
-    settings.DEFAULT_EDITOR_FONT_FAMILY,
-  );
-  assert.equal(
-    settings.editorFontFamilyCss({ editorFontFamily: "BIZ UDGothic" }),
-    `"BIZ UDGothic", ${settings.DEFAULT_EDITOR_FONT_FAMILY}`,
-  );
-  assert.equal(
-    settings.editorFontFamilyCss({ editorFontFamily: "ＭＳ ゴシック" }),
-    `"ＭＳ ゴシック", ${settings.DEFAULT_EDITOR_FONT_FAMILY}`,
-  );
-  console.log("ok   editorFontFamilyCss quotes custom fonts ahead of the default fallback stack");
+settings.applySettings({
+  explorerHideProblemBadges: true,
+  editorHideTabProblemBadges: true,
+  explorerPinPersonalToBottom: true,
+});
+assert.equal(settings.currentSettings().explorerHideProblemBadges, true);
+assert.equal(settings.currentSettings().editorHideTabProblemBadges, true);
+assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
+settings.applySettings({
+  explorerHideProblemBadges: false,
+  editorHideTabProblemBadges: false,
+  explorerPinPersonalToBottom: false,
+});
+assert.equal(settings.currentSettings().explorerHideProblemBadges, false);
+assert.equal(settings.currentSettings().editorHideTabProblemBadges, false);
+assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
+console.log(
+  "ok   applySettings toggles explorerHideProblemBadges, editorHideTabProblemBadges, and explorerPinPersonalToBottom (#470)",
+);
 
-  let observed = null;
-  const stop = settings.onSettingsApplied((next) => {
-    observed = next;
-  });
-  settings.applySettings({
-    editorFontFamily: "JetBrains Mono",
-    installedMonospaceFonts: ["BIZ UDGothic", "Consolas", "Consolas", "  ", "JetBrains Mono"],
-  });
-  stop();
-  assert.equal(observed.editorFontFamily, "JetBrains Mono");
-  assert.deepEqual(observed.installedMonospaceFonts, [
-    "BIZ UDGothic",
-    "Consolas",
-    "JetBrains Mono",
-  ]);
-  console.log(
-    "ok   applySettings normalizes editorFontFamily and deduplicates installedMonospaceFonts",
-  );
+settings.applySettings({ uiFontSize: 12, toolPaneFontSize: 0 });
+assert.equal(settings.currentSettings().toolPaneFontSize, 0);
+assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 12);
+assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 12);
 
-  assert.deepEqual(settings.normalizePinnedCommands(["  save ", "compile", "save", "", "bad id"]), [
-    "save",
-    "compile",
-  ]);
-  assert.deepEqual(
-    settings.normalizeKeybindings({
-      "  compile ": "Ctrl+Shift+B\n",
-      save: "",
-      "bad key": "Ctrl+X",
-    }),
-    { compile: "Ctrl+Shift+B", save: "" },
-  );
-  console.log(
-    "ok   normalizePinnedCommands and normalizeKeybindings preserve order and sanitize inputs",
-  );
+settings.applySettings({ uiFontSize: 16, toolPaneFontSize: 0 });
+assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 16);
+assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 12);
 
-  settings.applySettings({ indentGuideStyle: "dashed" });
-  assert.equal(settings.currentSettings().indentGuideStyle, "dashed");
-  settings.applySettings({ indentGuideStyle: "dotted" });
-  assert.equal(settings.currentSettings().indentGuideStyle, "dotted");
-  settings.applySettings({ indentGuideStyle: "off" });
-  assert.equal(settings.currentSettings().indentGuideStyle, "off");
-  settings.applySettings({ indentGuideStyle: "unknown" });
-  assert.equal(settings.currentSettings().indentGuideStyle, "solid");
-  console.log("ok   applySettings normalizes indentGuideStyle across solid/dashed/dotted/off");
+settings.applySettings({ uiFontSize: 12, toolPaneFontSize: 18 });
+assert.equal(settings.currentSettings().toolPaneFontSize, 18);
+assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 18);
+assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 18);
 
-  settings.applySettings({
-    explorerHideProblemBadges: true,
-    editorHideTabProblemBadges: true,
-    explorerPinPersonalToBottom: true,
-  });
-  assert.equal(settings.currentSettings().explorerHideProblemBadges, true);
-  assert.equal(settings.currentSettings().editorHideTabProblemBadges, true);
-  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
-  settings.applySettings({
-    explorerHideProblemBadges: false,
-    editorHideTabProblemBadges: false,
-    explorerPinPersonalToBottom: false,
-  });
-  assert.equal(settings.currentSettings().explorerHideProblemBadges, false);
-  assert.equal(settings.currentSettings().editorHideTabProblemBadges, false);
-  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
-  console.log(
-    "ok   applySettings toggles explorerHideProblemBadges, editorHideTabProblemBadges, and explorerPinPersonalToBottom (#470)",
-  );
+settings.applySettings({ uiFontSize: 16, toolPaneFontSize: 12 });
+assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 9);
 
-  settings.applySettings({ uiFontSize: 12, toolPaneFontSize: 0 });
-  assert.equal(settings.currentSettings().toolPaneFontSize, 0);
-  assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 12);
-  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 12);
-
-  settings.applySettings({ uiFontSize: 16, toolPaneFontSize: 0 });
-  assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 16);
-  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 12);
-
-  settings.applySettings({ uiFontSize: 12, toolPaneFontSize: 18 });
-  assert.equal(settings.currentSettings().toolPaneFontSize, 18);
-  assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 18);
-  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 18);
-
-  settings.applySettings({ uiFontSize: 16, toolPaneFontSize: 12 });
-  assert.equal(settings.toolPaneFontPixels(settings.currentSettings()), 9);
-
-  settings.applySettings({ toolPaneFontSize: 4 });
-  assert.equal(settings.currentSettings().toolPaneFontSize, 9);
-  settings.applySettings({ toolPaneFontSize: 99 });
-  assert.equal(settings.currentSettings().toolPaneFontSize, 24);
-  settings.applySettings({ toolPaneFontSize: -2 });
-  assert.equal(settings.currentSettings().toolPaneFontSize, 0);
-  console.log(
-    "ok   applySettings normalizes toolPaneFontSize and toolPaneFontPixels adjusts for interfaceScale (#506)",
-  );
-  settings.applySettings({ explorerPersonalWorkbookMode: "hidden" });
-  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "hidden");
-  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
-  settings.applySettings({ explorerPersonalWorkbookMode: "noChange" });
-  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "noChange");
-  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
-  settings.applySettings({ explorerPersonalWorkbookMode: "pinToBottom" });
-  assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "pinToBottom");
-  assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
-  console.log(
-    "ok   applySettings normalizes explorerPersonalWorkbookMode (noChange/pinToBottom/hidden) and keeps legacy pin flag synced (#514)",
-  );
-} finally {
-  await rm(scratch, { recursive: true, force: true });
-}
+settings.applySettings({ toolPaneFontSize: 4 });
+assert.equal(settings.currentSettings().toolPaneFontSize, 9);
+settings.applySettings({ toolPaneFontSize: 99 });
+assert.equal(settings.currentSettings().toolPaneFontSize, 24);
+settings.applySettings({ toolPaneFontSize: -2 });
+assert.equal(settings.currentSettings().toolPaneFontSize, 0);
+console.log(
+  "ok   applySettings normalizes toolPaneFontSize and toolPaneFontPixels adjusts for interfaceScale (#506)",
+);
+settings.applySettings({ explorerPersonalWorkbookMode: "hidden" });
+assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "hidden");
+assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
+settings.applySettings({ explorerPersonalWorkbookMode: "noChange" });
+assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "noChange");
+assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
+settings.applySettings({ explorerPersonalWorkbookMode: "pinToBottom" });
+assert.equal(settings.currentSettings().explorerPersonalWorkbookMode, "pinToBottom");
+assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
+console.log(
+  "ok   applySettings normalizes explorerPersonalWorkbookMode (noChange/pinToBottom/hidden) and keeps legacy pin flag synced (#514)",
+);

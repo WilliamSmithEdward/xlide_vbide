@@ -9,7 +9,12 @@
 
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
+import {
+  createModalCloseButton,
+  focusExistingModal,
+  openConfirmModal,
+  openModal,
+} from "./modal.js";
 import {
   builtinSnippetsEnabled,
   saveSnippets,
@@ -23,8 +28,7 @@ const EMPTY: Snippet = { keyword: "", description: "", body: "" };
 
 /** Opens the dialog. One at a time: opening while open focuses the one that exists. */
 export function openSnippetsDialog(closed: () => void): void {
-  if (document.getElementById("snippets-backdrop")) {
-    document.querySelector<HTMLElement>("#snippets-card #snippet-keyword")?.focus();
+  if (focusExistingModal("snippets-backdrop", "#snippets-card #snippet-keyword")) {
     return;
   }
 
@@ -44,13 +48,11 @@ export function openSnippetsDialog(closed: () => void): void {
   head.className = "modal-head";
   const title = document.createElement("span");
   title.textContent = uiT("ui.vbide.snippets.title");
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "snippets-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", dismiss);
+  const close = createModalCloseButton({
+    id: "snippets-close",
+    ariaLabel: uiT("ui.vbide.settings.closeEsc"),
+    onClose: dismiss,
+  });
   head.append(title, close);
 
   const about = document.createElement("div");
@@ -419,53 +421,36 @@ export function openSnippetsDialog(closed: () => void): void {
   // Asked first: a snippet can be a good deal of typing, and nothing here brings one back.
   remove.addEventListener("click", () => {
     const leaving = items[editing];
-    if (!leaving || document.getElementById("snippet-delete-backdrop")) {
+    if (!leaving) {
       return;
     }
 
-    let confirmed = false;
-    const asked = openModal({
+    openConfirmModal({
       backdropId: "snippet-delete-backdrop",
       cardId: "snippet-delete-card",
       label: uiT("ui.vbide.snippets.deleteTitle"),
-      role: "alertdialog",
-      closed: () => {
+      title: uiT("ui.vbide.snippets.deleteQuestion", { keyword: leaving.keyword }),
+      detail: uiT("ui.vbide.snippets.deleteDetail"),
+      defaultValue: false,
+      actions: [
+        { label: uiT("ui.vbide.common.cancel"), value: false, autoFocus: true },
+        {
+          id: "snippet-delete-confirm",
+          label: uiT("ui.vbide.themes.delete"),
+          value: true,
+          variant: "danger",
+        },
+      ],
+      onClosed: (confirmed) => {
         if (!confirmed) {
           return;
         }
-
         items = items.filter((_, index) => index !== editing);
         commitSnippets();
         show(Math.min(editing, items.length - 1));
         keyword.focus();
       },
     });
-
-    const question = document.createElement("div");
-    question.className = "modal-title";
-    question.textContent = uiT("ui.vbide.snippets.deleteQuestion", { keyword: leaving.keyword });
-    const detail = document.createElement("div");
-    detail.className = "modal-detail";
-    detail.textContent = uiT("ui.vbide.snippets.deleteDetail");
-    const answers = document.createElement("div");
-    answers.className = "modal-buttons";
-    const keep = document.createElement("button");
-    keep.type = "button";
-    keep.className = "modal-button";
-    keep.textContent = uiT("ui.vbide.common.cancel");
-    keep.addEventListener("click", asked.dismiss);
-    const go = document.createElement("button");
-    go.type = "button";
-    go.id = "snippet-delete-confirm";
-    go.className = "modal-button danger";
-    go.textContent = uiT("ui.vbide.themes.delete");
-    go.addEventListener("click", () => {
-      confirmed = true;
-      asked.dismiss();
-    });
-    answers.append(keep, go);
-    asked.card.append(question, detail, answers);
-    keep.focus();
   });
 
   show(editing);

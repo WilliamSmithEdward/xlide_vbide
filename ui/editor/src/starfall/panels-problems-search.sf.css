@@ -224,10 +224,8 @@
   #watch-actions button,
   #changes-actions button,
   #scm-actions button {
-    min-width: 0;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   /* Duplicate #status-position / #status-module / #status-procedure / #status-notice rules

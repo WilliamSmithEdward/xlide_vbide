@@ -921,11 +921,33 @@ function clientFor(entry) {
     file: (action, { project, saveChanges } = {}) =>
       call(`file${query({ action, project, saveChanges })}`, { method: "POST" }),
 
-    /** The open project holding a module, by name. Null when no open project has one. */
-    async projectHolding(moduleName) {
+    /**
+     * The open project holding a module, by name. Null when no open project has one.
+     *
+     * Sorts Excel's hidden startup workbook (PERSONAL.XLSB) after normal open workbooks and
+     * prefers the currently shown project when several match, so a personal macro workbook never
+     * shadows a fixture carrying a common module name like Runner or Helper.
+     */
+    async projectHolding(moduleName, { prefer } = {}) {
       const wanted = moduleName.toLowerCase();
+      const rows = (await this.projects()).projects ?? [];
+      const isPersonal = (row) => /^personal\.xlsb$/i.test(row.project ?? "");
+      const matchesPrefer = (row) => {
+        if (!prefer) { return false; }
+        const name = row.project ?? "";
+        return prefer instanceof RegExp
+          ? prefer.test(name)
+          : name.toLowerCase().includes(String(prefer).toLowerCase());
+      };
+      const ordered = [...rows].sort((a, b) => {
+        const prefDiff = Number(matchesPrefer(b)) - Number(matchesPrefer(a));
+        if (prefDiff !== 0) { return prefDiff; }
+        const personalDiff = Number(isPersonal(a)) - Number(isPersonal(b));
+        if (personalDiff !== 0) { return personalDiff; }
+        return Number(Boolean(b.shown)) - Number(Boolean(a.shown));
+      });
 
-      for (const row of (await this.projects()).projects ?? []) {
+      for (const row of ordered) {
         const inside = await this.project(row.project).catch(() => null);
         if ((inside?.components ?? []).some((one) => (one.name ?? "").toLowerCase() === wanted)) {
           return row;

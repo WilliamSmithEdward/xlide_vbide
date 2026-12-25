@@ -32,9 +32,10 @@ param(
     # Remove the registration and exit.
     [switch] $Unregister,
 
-    # Build configuration.
+    # Build configuration. Defaults to Debug so local development stays on the dev shim with the
+    # automation API open unless Release is requested explicitly.
     [ValidateSet('Debug', 'Release')]
-    [string] $Configuration = 'Release'
+    [string] $Configuration = 'Debug'
 )
 
 Set-StrictMode -Version Latest

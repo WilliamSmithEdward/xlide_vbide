@@ -11,8 +11,9 @@
  */
 
 import { uiT } from "./i18n.js";
+import { copyWithButtonFeedback } from "./clipboard.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 
 interface SponsorLink {
   label: string;
@@ -62,9 +63,7 @@ export interface SponsorHandlers {
  * rather than stacking a second card nobody asked for.
  */
 export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void): void {
-  const existing = document.getElementById("sponsor-card");
-  if (existing) {
-    existing.querySelector<HTMLElement>("#sponsor-close")?.focus();
+  if (focusExistingModal("sponsor-card", "#sponsor-close")) {
     return;
   }
 
@@ -83,12 +82,11 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
   title.id = "sponsor-title";
   title.textContent = uiT("ui.vbide.toolbar.cmd.openSponsor");
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "sponsor-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  const close = createModalCloseButton({
+    id: "sponsor-close",
+    ariaLabel: uiT("ui.vbide.settings.closeEsc"),
+    onClose: () => dismiss(),
+  });
 
   head.append(title, close);
 
@@ -144,15 +142,11 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
     copy.className = "sponsor-copy";
     copy.textContent = uiT("ui.vbide.sponsor.copy");
     copy.addEventListener("click", () => {
-      void navigator.clipboard?.writeText(link.url).then(
-        () => {
-          copy.textContent = uiT("ui.vbide.sponsor.copied");
-          window.setTimeout(() => (copy.textContent = uiT("ui.vbide.sponsor.copy")), 1200);
-        },
-        () => {
-          copy.textContent = uiT("ui.vbide.sponsor.pressCtrlC");
-        },
-      );
+      copyWithButtonFeedback(copy, link.url, {
+        copiedLabel: uiT("ui.vbide.sponsor.copied"),
+        idleLabel: () => uiT("ui.vbide.sponsor.copy"),
+        failedLabel: uiT("ui.vbide.sponsor.pressCtrlC"),
+      });
     });
 
     row.append(open, copy);
@@ -164,6 +158,5 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
   thanks.textContent = uiT("ui.vbide.sponsor.thanks");
 
   card.append(head, blurb, list, thanks);
-  close.addEventListener("click", () => dismiss());
   card.querySelector<HTMLElement>(".sponsor-open")?.focus();
 }

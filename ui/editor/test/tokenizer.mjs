@@ -12,71 +12,14 @@
 // stubbed the way format.mjs stubs it, because the definition is a plain object.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const monarch = path.join(
-  root,
-  "node_modules",
-  "monaco-editor",
-  "esm",
-  "vs",
-  "editor",
-  "standalone",
-  "common",
-  "monarch",
-);
-
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-tokenizer-"));
-const compiled = path.join(scratch, "tokenizer.mjs");
-
-await build({
-  stdin: {
-    contents: [
-      `export { buildVbaMonarch, updateVbaLanguageFacts } from ${JSON.stringify(path.join(root, "src", "vba.ts"))};`,
-      `export { compile } from ${JSON.stringify(path.join(monarch, "monarchCompile.js"))};`,
-      `export { MonarchTokenizer } from ${JSON.stringify(path.join(monarch, "monarchLexer.js"))};`,
-      `export { __monarchRegistrations } from "monaco-editor/editor/editor.api.js";`,
-    ].join("\n"),
-    resolveDir: root,
-    sourcefile: "tokenizer-entry.ts",
-    loader: "ts",
-  },
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-  alias: { "xlide-spec": path.join(root, "vendor", "xlide-spec") },
-  plugins: [
-    {
-      name: "stub-monaco-api",
-      setup(on) {
-        // Only the API entry vba.ts imports; the monarch modules above resolve to monaco's own files.
-        on.onResolve({ filter: /^monaco-editor\/editor\/editor\.api\.js$/ }, (args) => ({
-          path: args.path,
-          namespace: "stub",
-        }));
-        on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
-          loader: "js",
-          contents: [
-            "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
-            "function stub() { return new Proxy(function () {}, handler); }",
-            "export const __monarchRegistrations = [];",
-            "const langStub = stub();",
-            "export const languages = new Proxy(langStub, { get(t, k) { if (k === 'setMonarchTokensProvider') { return (id, def) => { const entry = { id, def, isThenable: !!(def && typeof def.then === 'function'), disposed: false, order: __monarchRegistrations.length }; __monarchRegistrations.push(entry); return { dispose() { entry.disposed = true; entry.disposedAt = __monarchRegistrations.length; } }; }; } return t[k]; } });",
-            "export const editor = stub(); export const Range = stub();",
-            "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
-          ].join("\n"),
-        }));
-      },
-    },
-  ],
-});
+import {
+  editorRoot,
+  importTsSource,
+  monacoMonarchDir,
+  stubMonacoPlugin,
+  xlideSpecAlias,
+} from "./_bundle.mjs";
 
 const {
   buildVbaMonarch,
@@ -84,7 +27,32 @@ const {
   compile,
   MonarchTokenizer,
   __monarchRegistrations,
-} = await import(pathToFileURL(compiled).href);
+} = await importTsSource(
+  [
+    `export { buildVbaMonarch, updateVbaLanguageFacts } from ${JSON.stringify(path.join(editorRoot, "src", "vba.ts"))};`,
+    `export { compile } from ${JSON.stringify(path.join(monacoMonarchDir, "monarchCompile.js"))};`,
+    `export { MonarchTokenizer } from ${JSON.stringify(path.join(monacoMonarchDir, "monarchLexer.js"))};`,
+    `export { __monarchRegistrations } from "monaco-editor/editor/editor.api.js";`,
+  ].join("\n"),
+  {
+    sourcefile: "tokenizer-entry.ts",
+    alias: xlideSpecAlias,
+    plugins: [
+      stubMonacoPlugin({
+        filter: /^monaco-editor\/editor\/editor\.api\.js$/,
+        contents: [
+          "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
+          "function stub() { return new Proxy(function () {}, handler); }",
+          "export const __monarchRegistrations = [];",
+          "const langStub = stub();",
+          "export const languages = new Proxy(langStub, { get(t, k) { if (k === 'setMonarchTokensProvider') { return (id, def) => { const entry = { id, def, isThenable: !!(def && typeof def.then === 'function'), disposed: false, order: __monarchRegistrations.length }; __monarchRegistrations.push(entry); return { dispose() { entry.disposed = true; entry.disposedAt = __monarchRegistrations.length; } }; }; } return t[k]; } });",
+          "export const editor = stub(); export const Range = stub();",
+          "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
+        ].join("\n"),
+      }),
+    ],
+  },
+);
 
 const settings = { getValue: () => 20000, onDidChangeConfiguration: () => ({ dispose() {} }) };
 const tokenizer = new MonarchTokenizer(
@@ -239,8 +207,6 @@ for (const { name, fn } of checks) {
     console.error(`     ${error.message.split("\n").join("\n     ")}`);
   }
 }
-
-await rm(scratch, { recursive: true, force: true });
 
 console.log(`${checks.length - failures}/${checks.length} passed`);
 if (failures > 0) {

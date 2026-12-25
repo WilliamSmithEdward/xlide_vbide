@@ -13,12 +13,13 @@ import {
 } from "./callgraph.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { wireListKeyboardNav } from "./listnav.js";
+import { createPanelEmpty } from "./panelempty.js";
 
 export interface CallHierarchyPaneHost {
   navigate(module: string, line: number, project: string | null): void;
   getModules(): readonly CallGraphModuleInput[];
   getProjectCallGraph?: () => Promise<ProjectCallGraph>;
-  badge(count: number): void;
   focusEditor?: () => void;
 }
 
@@ -35,6 +36,7 @@ export class CallHierarchyPane {
   private readonly outgoingBtn: HTMLButtonElement;
   private readonly refreshBtn: HTMLButtonElement;
   private readonly summary: HTMLElement;
+  private readonly focusRow: (index: number) => void;
 
   private targetModule: string | null = null;
   private targetProcedure: string | null = null;
@@ -87,31 +89,28 @@ export class CallHierarchyPane {
       }
     });
 
-    this.list.addEventListener("keydown", (event) => {
-      const row = (event.target as HTMLElement).closest<HTMLElement>("[data-ch-i]");
-      if (!row) return;
-      const index = Number(row.dataset.chI);
-      const item = this.rows[index];
-      if (!item) return;
-
-      if (event.key === "Escape") {
-        this.host.focusEditor?.();
-      } else if (event.key === "Enter" || event.key === " ") {
-        this.goTo(index);
-      } else if (event.key === "ArrowRight" && item.node.children.length > 0) {
-        this.collapsedKeys.delete(item.key);
-        this.render();
-        this.focusRow(index);
-      } else if (event.key === "ArrowLeft" && item.node.children.length > 0) {
-        this.collapsedKeys.add(item.key);
-        this.render();
-        this.focusRow(index);
-      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        this.focusRow(index + (event.key === "ArrowDown" ? 1 : -1));
-      } else {
-        return;
-      }
-      event.preventDefault();
+    this.focusRow = wireListKeyboardNav(this.list, {
+      indexAttr: "data-ch-i",
+      getCount: () => this.rows.length,
+      onActivate: (index) => this.goTo(index),
+      onEscape: () => this.host.focusEditor?.(),
+      onKey: (event, index) => {
+        const item = this.rows[index];
+        if (!item || item.node.children.length === 0) return false;
+        if (event.key === "ArrowRight") {
+          this.collapsedKeys.delete(item.key);
+          this.render();
+          this.focusRow(index);
+          return true;
+        }
+        if (event.key === "ArrowLeft") {
+          this.collapsedKeys.add(item.key);
+          this.render();
+          this.focusRow(index);
+          return true;
+        }
+        return false;
+      },
     });
 
     this.render();
@@ -178,12 +177,6 @@ export class CallHierarchyPane {
     this.host.navigate(item.node.module, line, item.node.project);
   }
 
-  private focusRow(index: number): void {
-    if (this.rows.length === 0) return;
-    const clamped = Math.max(0, Math.min(index, this.rows.length - 1));
-    this.list.querySelector<HTMLElement>(`[data-ch-i="${clamped}"]`)?.focus();
-  }
-
   private flatten(node: CallHierarchyNode, depth: number, pathKey: string): void {
     const key = `${pathKey}/${node.module}:${node.procedure}:${node.callSiteLine ?? node.line}`;
     const expanded = !this.collapsedKeys.has(key);
@@ -207,14 +200,10 @@ export class CallHierarchyPane {
     }
 
     const childCount = Math.max(0, this.rows.length - 1);
-    this.host.badge(childCount);
 
     if (!this.rootNode) {
       this.summary.textContent = "";
-      const empty = document.createElement("div");
-      empty.className = "bookmarks-empty";
-      empty.textContent = uiT("ui.vbide.callhierarchy.empty");
-      this.list.replaceChildren(empty);
+      this.list.replaceChildren(createPanelEmpty(uiT("ui.vbide.callhierarchy.empty")));
       return;
     }
 
@@ -231,12 +220,12 @@ export class CallHierarchyPane {
     const fragment = document.createDocumentFragment();
     this.rows.forEach((item, index) => {
       const row = document.createElement("div");
-      row.className = "bookmark-row ch-row";
+      row.className = "row ch-row";
       row.setAttribute("role", "treeitem");
       row.setAttribute("aria-level", String(item.depth + 1));
       row.tabIndex = 0;
       row.dataset.chI = String(index);
-      row.style.paddingInlineStart = `${8 + item.depth * 14}px`;
+      row.style.paddingInlineStart = `${10 + item.depth * 14}px`;
 
       const twist = document.createElement("span");
       twist.className = "ch-twist";
@@ -247,19 +236,19 @@ export class CallHierarchyPane {
 
       const icon = document.createElement("span");
       icon.className = item.node.isCycle
-        ? "codicon codicon-sync ch-icon-cycle"
+        ? "mark codicon codicon-sync ch-icon-cycle"
         : item.node.isEntryPoint
-          ? "codicon codicon-play-circle ch-icon-entry"
-          : "codicon codicon-symbol-method";
+          ? "mark codicon codicon-play-circle ch-icon-entry"
+          : "mark codicon codicon-symbol-method";
       icon.setAttribute("aria-hidden", "true");
 
       const loc = document.createElement("span");
-      loc.className = "bookmark-location";
+      loc.className = "ch-loc";
       const lineNum = item.node.callSiteLine ?? item.node.line;
       loc.textContent = `${item.node.module}.${item.node.procedure}:${lineNum}`;
 
       const badge = document.createElement("span");
-      badge.className = "bookmark-preview";
+      badge.className = "where ch-snippet";
       if (item.node.isCycle) {
         badge.textContent = uiT("ui.vbide.callhierarchy.cycleBadge");
       } else if (item.node.isEntryPoint && item.depth > 0) {
