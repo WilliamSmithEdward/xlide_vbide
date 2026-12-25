@@ -282,9 +282,7 @@ export class ImmediatePanel {
       return;
     }
 
-    const line = document.createElement("div");
-    line.className = `immediate-line ${kind}`;
-    line.textContent = text;
+    const lines = text.split(/\r\n|\r|\n/);
 
     // Keep pinned to the bottom only when already near the bottom (or when echoing a command),
     // coalesced to one layout per frame so Debug.Print bursts do not force O(N^2) synchronous reflows.
@@ -292,7 +290,12 @@ export class ImmediatePanel {
       kind === "echo" ||
       this.scrollQueued ||
       this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight <= 24;
-    this.log.appendChild(line);
+    for (const part of lines) {
+      const line = document.createElement("div");
+      line.className = `immediate-line ${kind}`;
+      line.textContent = part;
+      this.log.appendChild(line);
+    }
     while (this.log.childElementCount > ImmediatePanel.MAX_IMMEDIATE_LINES) {
       this.log.firstElementChild?.remove();
     }
@@ -318,6 +321,18 @@ export class ImmediatePanel {
       if (!at || at === document.body || document.getElementById("immediate")?.contains(at)) {
         this.input.focus();
       }
+    }
+  }
+
+  /** Re-translates dynamic Immediate pane hints and button tooltips on UI language change. */
+  refreshLocalization(): void {
+    if (this.freeHint) {
+      this.freeHint.textContent = uiT("ui.vbide.immediate.freeEditHint");
+    }
+    if (this.modeToggle) {
+      const tip = uiT("ui.vbide.immediate.freeEditToggle");
+      this.modeToggle.title = tip;
+      this.modeToggle.setAttribute("aria-label", tip);
     }
   }
 

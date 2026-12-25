@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { importTsModule } from "./_bundle.mjs";
 
 const hotkeys = await importTsModule("src/hotkeys.ts");
@@ -205,4 +208,37 @@ assert.equal(
 );
 console.log(
   "ok   Quick Reference cheat sheet groups, Alt+/ default, and pin deduplication work cleanly (#508)",
+);
+
+// #538 regression guard: Monaco Peek Definition sets `inReferenceSearchEditor` (not only
+// `isInEmbeddedEditor`) and uses `.native-edit-context` inside `.zone-widget`/`.peekview-widget`.
+// Ensure scoped outer-editor keybindings exclude Peek Definition and verify live focus before editing.
+const here = dirname(fileURLToPath(import.meta.url));
+const typingSrc = readFileSync(resolve(here, "../src/typing.ts"), "utf8");
+assert.ok(
+  typingSrc.includes("!inReferenceSearchEditor && !isInEmbeddedEditor"),
+  "typing.ts Tab/Backspace keybinding rules must exclude Peek Definition (inReferenceSearchEditor)",
+);
+assert.ok(
+  (typingSrc.match(/!inReferenceSearchEditor && !isInEmbeddedEditor/g) ?? []).length >= 2,
+  "both Tab and Backspace rules in typing.ts must exclude Peek Definition",
+);
+assert.ok(
+  (typingSrc.match(/if \(!this\.editor\.hasTextFocus\(\)\)/g) ?? []).length >= 2,
+  "smartTab and smartBackspace must verify outer editor text focus before mutating",
+);
+const designerSrc = readFileSync(resolve(here, "../src/designerview.ts"), "utf8");
+assert.ok(
+  designerSrc.includes("!inReferenceSearchEditor && !isInEmbeddedEditor"),
+  "designerview.ts Ctrl+S rule must exclude Peek Definition",
+);
+const inputHotkeysSrc = readFileSync(resolve(here, "../src/main/inputAndHotkeys.ts"), "utf8");
+assert.ok(
+  inputHotkeysSrc.includes('.closest(".peekview-widget")') &&
+    inputHotkeysSrc.includes('.closest(".zone-widget")') &&
+    inputHotkeysSrc.includes('.contains("native-edit-context")'),
+  "inputAndHotkeys.ts must guard Monaco inline/Peek widgets including NativeEditContext",
+);
+console.log(
+  "ok   Peek Definition and embedded editor keybinding isolation guards are intact (#538)",
 );

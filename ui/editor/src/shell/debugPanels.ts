@@ -336,7 +336,7 @@ export class DebugPanels {
               qualified = seg;
             } else if (seg.startsWith("(")) {
               qualified += seg;
-            } else if (/^[A-Za-z_][A-Za-z0-9_]*$/i.test(seg)) {
+            } else if (/^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.test(seg)) {
               qualified += `.${seg}`;
             } else {
               qualified = seg;

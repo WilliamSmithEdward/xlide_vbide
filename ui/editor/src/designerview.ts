@@ -340,11 +340,15 @@ export class DesignerView {
     const applyCommand = `xlide.designer.apply.${markupKey}`;
     this.editor.createContextKey(markupKey, true);
     this.disposables.push(
-      monaco.editor.registerCommand(applyCommand, () => this.applyNow()),
+      monaco.editor.registerCommand(applyCommand, () => {
+        if (this.editor.hasTextFocus()) {
+          this.applyNow();
+        }
+      }),
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
         command: applyCommand,
-        when: `${markupKey} && editorTextFocus`,
+        when: `${markupKey} && !inReferenceSearchEditor && !isInEmbeddedEditor && editorTextFocus`,
       }),
     );
 

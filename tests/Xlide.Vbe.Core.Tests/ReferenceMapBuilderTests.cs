@@ -120,4 +120,63 @@ public sealed class ReferenceMapBuilderTests
         Assert.Contains("`ModMain.UnusedEntry`", md);
         Assert.DoesNotContain("Class_Initialize", md);
     }
+
+    [Fact]
+    public void BuildTracksUnicodeProceduresClassesAndEdges()
+    {
+        var sources = new[]
+        {
+            new ReferenceMapSourceModule(
+                "Mod主処理",
+                1,
+                """
+                Public Sub sb試験()
+                    Dim 顧客 As 顧客クラス
+                    Set 顧客 = New 顧客クラス
+                    顧客.集計
+                    Mod補助.sbCafé
+                End Sub
+                """
+            ),
+            new ReferenceMapSourceModule(
+                "顧客クラス",
+                2,
+                """
+                Public Sub 集計()
+                End Sub
+                """
+            ),
+            new ReferenceMapSourceModule(
+                "Mod補助",
+                1,
+                """
+                Public Sub sbCafé()
+                End Sub
+                """
+            ),
+        };
+
+        var map = ReferenceMapBuilder.Build("UnicodeBook.xlsm", sources);
+
+        Assert.Contains(map.Procedures, p => p.Module == "Mod主処理" && p.Name == "sb試験");
+        Assert.Contains(map.Procedures, p => p.Module == "顧客クラス" && p.Name == "集計");
+        Assert.Contains(map.Procedures, p => p.Module == "Mod補助" && p.Name == "sbCafé");
+
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Mod主処理"
+                && e.FromProcedure == "sb試験"
+                && e.ToModule == "顧客クラス"
+                && e.ToProcedure == "集計"
+                && e.CrossModule
+        );
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Mod主処理"
+                && e.FromProcedure == "sb試験"
+                && e.ToModule == "Mod補助"
+                && e.ToProcedure == "sbCafé"
+                && e.CrossModule
+        );
+    }
 }

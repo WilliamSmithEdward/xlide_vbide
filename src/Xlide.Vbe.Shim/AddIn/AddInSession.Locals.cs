@@ -55,7 +55,7 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var members = depth == 0 && Regex.IsMatch(expression, @"^[A-Za-z_][A-Za-z0-9_]*$")
+        var members = depth == 0 && Regex.IsMatch(expression, @"^[\p{L}_][\p{L}\p{N}_]*$")
             ? PublicClassMembers(snapshot.Rows[index].Type)
             : [];
 

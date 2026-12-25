@@ -577,6 +577,52 @@ function inferGeneralVariableType(
         return peerType;
     }
 
+    // 10. Counted `For` loop bound/step expression (`For i = start To limit Step inc`) -> Long.
+    if (sub[0]?.rawText.toLowerCase() === 'for' && sub[1]?.rawText.toLowerCase() !== 'each') {
+        const prevKw = prev?.rawText.toLowerCase();
+        const nextKw = next?.rawText.toLowerCase();
+        if ((prevKw === 'to' || prevKw === 'step') && (next === undefined || nextKw === 'step')) {
+            return 'Long';
+        }
+        if (prevKw === '=' && nextKw === 'to') {
+            return 'Long';
+        }
+    }
+
+    // 11. Standalone boolean condition (`If flag Then`, `ElseIf flag Then`, `Do While/Until flag`,
+    // `Loop While/Until flag`, `While flag`, `Not flag`, `flag And/Or/Xor ...`) -> Boolean.
+    const prevLower = prev?.rawText.toLowerCase();
+    const nextLower = next?.rawText.toLowerCase();
+    const isStandaloneCondition =
+        (relIdx === 1 &&
+            sub.length === 2 &&
+            (prevLower === 'if' || prevLower === 'elseif' || prevLower === 'while')) ||
+        (relIdx === 2 &&
+            sub.length === 3 &&
+            (sub[0]!.rawText.toLowerCase() === 'do' || sub[0]!.rawText.toLowerCase() === 'loop') &&
+            (prevLower === 'while' || prevLower === 'until'));
+    if (
+        isStandaloneCondition ||
+        prevLower === 'not' ||
+        ((prevLower === 'and' || prevLower === 'or' || prevLower === 'xor') &&
+            (next === undefined ||
+                nextLower === 'and' ||
+                nextLower === 'or' ||
+                nextLower === 'xor')) ||
+        ((nextLower === 'and' || nextLower === 'or' || nextLower === 'xor') &&
+            (prev === undefined ||
+                prevLower === 'if' ||
+                prevLower === 'elseif' ||
+                prevLower === 'while' ||
+                prevLower === 'until' ||
+                prevLower === 'and' ||
+                prevLower === 'or' ||
+                prevLower === 'xor' ||
+                prevLower === '('))
+    ) {
+        return 'Boolean';
+    }
+
     return 'Variant';
 }
 
@@ -949,31 +995,38 @@ function aboveUsageSiteFor(
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
     // Walk up past any VBA line continuations (` _`) so we never split a continued statement.
     let anchorLineStart = logicalStatementLineStart(source, firstUseOffset);
-    const anchorLineText = source
-        .slice(anchorLineStart, lineEndAtOrAfter(source, anchorLineStart))
-        .trim();
 
     // A statement cannot legally sit between `Select Case` and its first `Case`, and placing
-    // `Dim` above `ElseIf`/`Else` inside the preceding branch reads awkwardly; lift above the
-    // enclosing block opener instead.
-    if (/^Case\b/i.test(anchorLineText)) {
-        const selectBlock = findInnermostBlockOfKind<SelectBlockNode>(
-            member.body,
-            firstUseOffset,
-            'SelectBlock',
-        );
-        if (selectBlock) {
-            anchorLineStart = logicalStatementLineStart(source, selectBlock.span.start);
+    // `Dim` above `ElseIf`/`Else` inside the preceding branch reads awkwardly; loop upward
+    // until the anchor line is outside any `Case` / `ElseIf` / `Else` clause.
+    for (let lift = 0; lift < 16; lift++) {
+        const anchorLineText = source
+            .slice(anchorLineStart, lineEndAtOrAfter(source, anchorLineStart))
+            .trim();
+        let liftedStart: number | undefined;
+        if (/^Case\b/i.test(anchorLineText)) {
+            const selectBlock = findInnermostBlockOfKind<SelectBlockNode>(
+                member.body,
+                anchorLineStart,
+                'SelectBlock',
+            );
+            if (selectBlock) {
+                liftedStart = logicalStatementLineStart(source, selectBlock.span.start);
+            }
+        } else if (/^(?:ElseIf|Else)\b/i.test(anchorLineText)) {
+            const ifBlock = findInnermostBlockOfKind<IfBlockNode>(
+                member.body,
+                anchorLineStart,
+                'IfBlock',
+            );
+            if (ifBlock) {
+                liftedStart = logicalStatementLineStart(source, ifBlock.span.start);
+            }
         }
-    } else if (/^(?:ElseIf|Else)\b/i.test(anchorLineText)) {
-        const ifBlock = findInnermostBlockOfKind<IfBlockNode>(
-            member.body,
-            firstUseOffset,
-            'IfBlock',
-        );
-        if (ifBlock) {
-            anchorLineStart = logicalStatementLineStart(source, ifBlock.span.start);
+        if (liftedStart === undefined || liftedStart >= anchorLineStart) {
+            break;
         }
+        anchorLineStart = liftedStart;
     }
 
     return {

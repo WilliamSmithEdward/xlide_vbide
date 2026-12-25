@@ -51,7 +51,7 @@ public static partial class ReferenceMapBuilder
     private const int KindForm = 3;
 
     [GeneratedRegex(
-        @"^\s*(?:(?<vis>Public|Private|Friend)\s+)?(?:Static\s+)?(?<kind>Sub|Function|Property\s+(?:Get|Let|Set))\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\b",
+        @"^\s*(?:(?<vis>Public|Private|Friend)\s+)?(?:Static\s+)?(?<kind>Sub|Function|Property\s+(?:Get|Let|Set))\s+(?<name>[\p{L}_][\p{L}\p{N}_]*)(?![\p{L}\p{N}_])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex ProcedureHeaderRegex();
@@ -63,13 +63,13 @@ public static partial class ReferenceMapBuilder
     private static partial Regex SingleLineProcedureEndRegex();
 
     [GeneratedRegex(
-        @"\b(?:Dim|Private|Public|Static|ByVal|ByRef|Optional)\s+(?<var>[A-Za-z_][A-Za-z0-9_]*)\s+As\s+(?:New\s+)?(?<type>[A-Za-z_][A-Za-z0-9_]*)\b",
+        @"(?<![\p{L}\p{N}_])(?:Dim|Private|Public|Static|ByVal|ByRef|Optional)\s+(?<var>[\p{L}_][\p{L}\p{N}_]*)\s+As\s+(?:New\s+)?(?<type>[\p{L}_][\p{L}\p{N}_]*)(?![\p{L}\p{N}_])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex TypedDeclarationRegex();
 
     [GeneratedRegex(
-        @"(?:(?<recv>[A-Za-z_][A-Za-z0-9_]*)\s*\.\s*)?(?<ident>[A-Za-z_][A-Za-z0-9_]*)",
+        @"(?:(?<recv>[\p{L}_][\p{L}\p{N}_]*)\s*\.\s*)?(?<ident>[\p{L}_][\p{L}\p{N}_]*)",
         RegexOptions.CultureInvariant
     )]
     private static partial Regex IdentifierOrMemberRegex();

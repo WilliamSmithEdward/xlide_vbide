@@ -338,8 +338,11 @@ internal sealed partial class ImmediateEvaluator
             }
 
             // A statement that succeeded says nothing, which is what the editor's own Immediate
-            // window does: output belongs to the code (Debug.Print), not to the ceremony.
-            return wantsValue ? new Result(value, Failed: false) : new Result(string.Empty, Failed: false);
+            // window does: output belongs to the code (Debug.Print), not to the ceremony. An
+            // explicit `? expr` query always has output, even when `expr` evaluates to `""` (#532).
+            return wantsValue
+                ? new Result(value, Failed: false, HasOutput: true)
+                : new Result(string.Empty, Failed: false);
         }
 
         finally

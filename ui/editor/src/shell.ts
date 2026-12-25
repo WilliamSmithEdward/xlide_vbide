@@ -1201,6 +1201,7 @@ export class Shell {
     this.problemsPanel.refreshLocalization();
     this.propertiesPanel.refreshLocalization();
     this.debugPanels.refreshLocalization();
+    this.immediatePanel.refreshLocalization();
   }
 
   /** Attaches the Power Query store to the Explorer tree (Excel host). */

@@ -29,7 +29,7 @@ export interface Snippet {
 /** The host refuses a stored value longer than 65,536 characters; this leaves room under it. */
 export const MOST_STORED_CHARACTERS = 60000;
 
-const KEYWORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const KEYWORD = /^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u;
 
 /** The stored list as text. An object, because the store keeps objects. */
 export function serialiseSnippets(snippets: readonly Snippet[]): string {
@@ -120,9 +120,9 @@ export function snippetWordAt(before: string): string | null {
     return null;
   }
 
-  const word = /[A-Za-z_][A-Za-z0-9_]*$/.exec(before)?.[0] ?? "";
+  const word = /[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.exec(before)?.[0] ?? "";
   const lead = before.slice(0, before.length - word.length);
-  if (/[.!]$/.test(lead) || /[0-9]$/.test(lead)) {
+  if (/[.!]$/.test(lead) || /[\p{N}]$/u.test(lead)) {
     return null;
   }
 
@@ -136,7 +136,7 @@ export function snippetWordAt(before: string): string | null {
  * arguments - and what the developer is reaching for there is a name.
  */
 export function startsStatement(before: string): boolean {
-  const word = /[A-Za-z_][A-Za-z0-9_]*$/.exec(before)?.[0] ?? "";
+  const word = /[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.exec(before)?.[0] ?? "";
   const lead = before.slice(0, before.length - word.length);
   return /^\s*$/.test(lead) || /:\s*$/.test(lead) || /(^|\s)(Then|Else)\s+$/i.test(lead);
 }

@@ -335,16 +335,28 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       }
 
       // Custom keybindings (#477): checked before built-in shortcuts when no modal is open and
-      // focus is not inside a standalone non-Monaco input/select/textarea.
+      // focus is not inside a standalone input/select/textarea or Monaco's inline Find/Rename/Peek
+      // embedded widgets (#538).
       if (!hasOpenModal()) {
         const target = event.target as HTMLElement | null;
-        const inStandaloneInput =
+        const inMonacoOverlayInput =
           target instanceof HTMLElement &&
-          !target.closest(".monaco-editor") &&
+          (target.closest(".find-widget") !== null ||
+            target.closest(".rename-box") !== null ||
+            target.closest(".zone-widget") !== null ||
+            target.closest(".peekview-widget") !== null);
+        const isEditableTarget =
+          target instanceof HTMLElement &&
           (target.tagName === "INPUT" ||
             target.tagName === "TEXTAREA" ||
             target.tagName === "SELECT" ||
-            target.isContentEditable);
+            target.isContentEditable ||
+            target.classList.contains("native-edit-context") ||
+            Boolean((target as HTMLElement & { editContext?: unknown }).editContext));
+        const inStandaloneInput =
+          target instanceof HTMLElement &&
+          (inMonacoOverlayInput || !target.closest(".monaco-editor")) &&
+          isEditableTarget;
         const inImmediatePanel =
           target instanceof HTMLElement && target.closest("#immediate") !== null;
         const keybindings = currentSettings().editorKeybindings;

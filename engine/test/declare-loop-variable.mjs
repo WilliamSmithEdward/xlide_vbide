@@ -677,6 +677,111 @@ try {
             `unexpected single-line If aboveUsage edit`,
         );
     });
+
+    // ---- Adjacency checks: boolean conditions, For bounds, and nested ElseIf/Case lifts ----
+    const ADJ_MODULE = [
+        'Option Explicit',
+        '',
+        'Sub BoolAndBounds()',
+        '    Dim i As Long',
+        '    If isReady Then',
+        '        Debug.Print 1',
+        '    ElseIf isRetry Then',
+        '        Debug.Print 2',
+        '    End If',
+        '    For i = 1 To maxItems',
+        '        Debug.Print i',
+        '    Next i',
+        'End Sub',
+    ].join(CRLF);
+
+    await call('project/open', {
+        projectId: 'p1',
+        generation: 6,
+        modules: [{ moduleName: 'Module1', source: ADJ_MODULE, type: 'standard' }],
+    });
+    await call('textDocument/diagnostics', {
+        projectId: 'p1',
+        documentKey: 'p1:Module1',
+        moduleName: 'Module1',
+        moduleType: 'standard',
+        generation: 6,
+        source: ADJ_MODULE,
+    });
+
+    const isReadySpan = spanOf(ADJ_MODULE, 'isReady', ADJ_MODULE.indexOf('If isReady'));
+    const isReadyRes = await call('textDocument/codeAction', {
+        projectId: 'p1',
+        documentKey: 'p1:Module1',
+        moduleName: 'Module1',
+        moduleType: 'standard',
+        generation: 6,
+        source: ADJ_MODULE,
+        start: isReadySpan.start,
+        end: isReadySpan.end,
+        declareVariablePosition: 'aboveUsage',
+    });
+    check('standalone If condition infers Boolean', () => {
+        const declare = isReadyRes.actions.find(
+            (a) => a.title === "Declare 'isReady' As Boolean in this procedure",
+        );
+        assert.ok(declare, `actions: ${isReadyRes.actions.map((a) => a.title).join(' | ')}`);
+        assert.equal(declare.refused, undefined);
+    });
+
+    const isRetrySpan = spanOf(ADJ_MODULE, 'isRetry', ADJ_MODULE.indexOf('ElseIf isRetry'));
+    const isRetryRes = await call('textDocument/codeAction', {
+        projectId: 'p1',
+        documentKey: 'p1:Module1',
+        moduleName: 'Module1',
+        moduleType: 'standard',
+        generation: 6,
+        source: ADJ_MODULE,
+        start: isRetrySpan.start,
+        end: isRetrySpan.end,
+        declareVariablePosition: 'aboveUsage',
+    });
+    check('ElseIf condition infers Boolean and lifts above enclosing If under aboveUsage', () => {
+        const declare = isRetryRes.actions.find(
+            (a) => a.title === "Declare 'isRetry' As Boolean in this procedure",
+        );
+        assert.ok(declare, `actions: ${isRetryRes.actions.map((a) => a.title).join(' | ')}`);
+        assert.equal(declare.refused, undefined);
+        const edited = applyEdits(ADJ_MODULE, declare.edits);
+        assert.ok(
+            edited.includes(
+                `    Dim i As Long${CRLF}    Dim isRetry As Boolean${CRLF}    If isReady Then`,
+            ),
+            `unexpected ElseIf aboveUsage edit:\n${edited}`,
+        );
+    });
+
+    const maxItemsSpan = spanOf(ADJ_MODULE, 'maxItems', ADJ_MODULE.indexOf('To maxItems'));
+    const maxItemsRes = await call('textDocument/codeAction', {
+        projectId: 'p1',
+        documentKey: 'p1:Module1',
+        moduleName: 'Module1',
+        moduleType: 'standard',
+        generation: 6,
+        source: ADJ_MODULE,
+        start: maxItemsSpan.start,
+        end: maxItemsSpan.end,
+        declareVariablePosition: 'aboveUsage',
+    });
+    check('For loop upper bound infers Long and inserts above For under aboveUsage', () => {
+        const declare = maxItemsRes.actions.find(
+            (a) => a.title === "Declare 'maxItems' As Long in this procedure",
+        );
+        assert.ok(declare, `actions: ${maxItemsRes.actions.map((a) => a.title).join(' | ')}`);
+        assert.equal(declare.refused, undefined);
+        const edited = applyEdits(ADJ_MODULE, declare.edits);
+        assert.ok(
+            edited.includes(
+                `    End If${CRLF}    Dim maxItems As Long${CRLF}    For i = 1 To maxItems`,
+            ),
+            `unexpected For bound aboveUsage edit:\n${edited}`,
+        );
+    });
 } finally {
     await stop();
 }
