@@ -179,12 +179,12 @@ for (const command of ["save", "undo", "redo", "compile", "run", "break", "reset
 
 for (const [group, ids] of Object.entries({
   stopped: ["setNextStatement", "showNextStatement", "callStack"],
-  find: ["xlide.search.open", "xlide.search.replace", "editor.action.gotoLine", "editor.action.quickCommand"],
+  find: ["xlide.search.open", "xlide.search.replace", "xlide.projectReplace", "editor.action.gotoLine", "editor.action.quickCommand"],
   lines: ["editor.action.addCommentLine", "editor.action.removeCommentLine", "editor.action.commentLine",
     "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument", "xlide.alignAs"],
   folding: ["editor.foldAll", "editor.unfoldAll"],
-  // Language picker (#438), Code snippets (#256), Reference map, Native VBE / Immediate, and Analyzer Rules under the gear face.
-  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "restorePaneDefaults", "nativeVbeOptions", "switchToNativeVbe", "toggleNativeImmediate", "checkUpdates", "openHelp", "openSponsor"],
+  // Language picker (#438), Code snippets (#256), Reference map, Workbook Health, Dependency Graph, Module Templates, Native VBE / Immediate, and Analyzer Rules under the gear face.
+  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "openWorkbookHealth", "openDepGraph", "openModuleTemplates", "restorePaneDefaults", "nativeVbeOptions", "switchToNativeVbe", "toggleNativeImmediate", "checkUpdates", "openHelp", "openSponsor"],
 })) {
   const under = listed.filter((one) => one.group === group).map((one) => one.id);
   check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());

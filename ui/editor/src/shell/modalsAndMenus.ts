@@ -270,6 +270,24 @@ export class ShellModalsAndMenus {
         label: uiT("ui.vbide.toolbar.cmd.openReferenceMap"),
         run: () => this.handlers.openReferenceMap?.(project),
       },
+      {
+        label: uiT("ui.vbide.health.title"),
+        run: () => {
+          const win = window as unknown as {
+            xlideBridge?: { productivity?: { openWorkbookHealth(): void } };
+          };
+          win.xlideBridge?.productivity?.openWorkbookHealth();
+        },
+      },
+      {
+        label: uiT("ui.vbide.depgraph.title"),
+        run: () => {
+          const win = window as unknown as {
+            xlideBridge?: { productivity?: { openDependencyGraph(): void } };
+          };
+          win.xlideBridge?.productivity?.openDependencyGraph();
+        },
+      },
       {},
       ignoreItem,
     ]);
@@ -301,6 +319,16 @@ export class ShellModalsAndMenus {
         run: () => this.handlers.insertComponent(3, project),
       });
     }
+
+    items.push({
+      label: uiT("ui.vbide.templates.title"),
+      run: () => {
+        const win = window as unknown as {
+          xlideBridge?: { productivity?: { openModuleTemplates(): void } };
+        };
+        win.xlideBridge?.productivity?.openModuleTemplates();
+      },
+    });
 
     return items;
   }

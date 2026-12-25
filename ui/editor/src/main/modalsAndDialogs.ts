@@ -331,6 +331,21 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
       return;
     }
 
+    if (command.id === "openWorkbookHealth") {
+      bridge.productivity?.openWorkbookHealth();
+      return;
+    }
+
+    if (command.id === "openDepGraph") {
+      bridge.productivity?.openDependencyGraph();
+      return;
+    }
+
+    if (command.id === "openModuleTemplates") {
+      bridge.productivity?.openModuleTemplates();
+      return;
+    }
+
     if (command.id === "openHelp") {
       openHelpDialog(focusActiveEditor, { openHotkeys });
       return;

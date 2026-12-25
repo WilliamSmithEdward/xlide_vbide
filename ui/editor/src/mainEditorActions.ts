@@ -834,6 +834,14 @@ export function registerHostActions(
     });
 
     addAction({
+      id: "xlide.workbookHealth",
+      label: uiT("ui.vbide.health.title"),
+      run: () => {
+        bridge.productivity?.openWorkbookHealth();
+      },
+    });
+
+    addAction({
       id: "xlide.profileProcedure",
       label: uiT("ui.vbide.action.profileProcedure"),
       contextMenuGroupId: "navigation",
