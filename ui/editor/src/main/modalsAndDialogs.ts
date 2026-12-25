@@ -402,6 +402,9 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     command.id === "openAnalysisRules" ||
     command.id === "openSnippets" ||
     command.id === "openReferenceMap" ||
+    command.id === "openWorkbookHealth" ||
+    command.id === "openDepGraph" ||
+    command.id === "openModuleTemplates" ||
     getWorkspace()?.activeEditor().getAction(command.id) !== null;
 
   return {
