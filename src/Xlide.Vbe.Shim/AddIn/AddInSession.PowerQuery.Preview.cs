@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.PowerQuery;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
@@ -1565,34 +1566,16 @@ internal sealed partial class AddInSession
         {
             using var doc = JsonDocument.Parse(rawJson);
             var root = doc.RootElement;
-            var kind = root.TryGetProperty("kind", out var kEl) && kEl.ValueKind == JsonValueKind.String
-                ? kEl.GetString() ?? "scalar"
-                : "scalar";
-
-            var truncated = root.TryGetProperty("truncated", out var trEl) && trEl.ValueKind == JsonValueKind.True;
-            int? totalRows = root.TryGetProperty("totalRows", out var totREl)
-                && totREl.ValueKind == JsonValueKind.Number
-                && totREl.TryGetInt32(out var trVal)
-                ? trVal
-                : null;
-            int? visibleCols = root.TryGetProperty("visibleColumns", out var visEl)
-                && visEl.ValueKind == JsonValueKind.Number
-                && visEl.TryGetInt32(out var vcVal)
-                ? vcVal
-                : null;
-            int? totalCols = root.TryGetProperty("totalColumns", out var totCEl)
-                && totCEl.ValueKind == JsonValueKind.Number
-                && totCEl.TryGetInt32(out var tcVal)
-                ? tcVal
-                : null;
-            bool? truncatedCols = root.TryGetProperty("truncatedColumns", out var trCEl)
-                && trCEl.ValueKind is JsonValueKind.True or JsonValueKind.False
-                ? trCEl.GetBoolean()
-                : null;
+            var kind = root.GetOptionalString("kind") ?? "scalar";
+            var truncated = root.GetBooleanFlag("truncated");
+            var totalRows = root.GetOptionalInt32("totalRows");
+            var visibleCols = root.GetOptionalInt32("visibleColumns");
+            var totalCols = root.GetOptionalInt32("totalColumns");
+            var truncatedCols = root.GetOptionalBoolean("truncatedColumns");
 
             PowerQueryPreviewColumn[]? columns = null;
 
-            if (root.TryGetProperty("columns", out var colsEl) && colsEl.ValueKind == JsonValueKind.Array)
+            if (root.TryGetPropertyOfKind("columns", JsonValueKind.Array, out var colsEl))
             {
                 var colList = new List<PowerQueryPreviewColumn>();
 
@@ -1600,16 +1583,10 @@ internal sealed partial class AddInSession
                 {
                     if (c.ValueKind != JsonValueKind.Object) continue;
 
-                    var name = c.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
-                        ? n.GetString() ?? string.Empty
-                        : string.Empty;
-                    var typeName = c.TryGetProperty("typeName", out var tn) && tn.ValueKind == JsonValueKind.String
-                        ? tn.GetString() ?? "Any.Type"
-                        : "Any.Type";
-                    var cKind = c.TryGetProperty("kind", out var ck) && ck.ValueKind == JsonValueKind.String
-                        ? ck.GetString() ?? "any"
-                        : "any";
-                    var nullable = !c.TryGetProperty("nullable", out var nb) || nb.ValueKind != JsonValueKind.False;
+                    var name = c.GetOptionalString("name") ?? string.Empty;
+                    var typeName = c.GetOptionalString("typeName") ?? "Any.Type";
+                    var cKind = c.GetOptionalString("kind") ?? "any";
+                    var nullable = c.GetOptionalBoolean("nullable") != false;
                     colList.Add(new PowerQueryPreviewColumn(name, typeName, cKind, nullable));
                 }
 
@@ -1620,14 +1597,8 @@ internal sealed partial class AddInSession
             JsonElement? fields = root.TryGetProperty("fields", out var fieldsEl) ? fieldsEl.Clone() : null;
             JsonElement? items = root.TryGetProperty("items", out var itemsEl) ? itemsEl.Clone() : null;
             JsonElement? scalarVal = root.TryGetProperty("value", out var valEl) ? valEl.Clone() : null;
-            var valTypeName = root.TryGetProperty("typeName", out var vtEl) && vtEl.ValueKind == JsonValueKind.String
-                ? vtEl.GetString()
-                : null;
-            long? byteLength = root.TryGetProperty("byteLength", out var blEl)
-                && blEl.ValueKind == JsonValueKind.Number
-                && blEl.TryGetInt64(out var blVal)
-                ? blVal
-                : null;
+            var valTypeName = root.GetOptionalString("typeName");
+            var byteLength = root.GetOptionalInt64("byteLength");
 
             JsonElement? fnInfo = null;
 
@@ -1638,18 +1609,13 @@ internal sealed partial class AddInSession
 
             PowerQueryPreviewError? err = null;
 
-            if (root.TryGetProperty("error", out var errEl) && errEl.ValueKind == JsonValueKind.Object)
+            if (root.TryGetPropertyOfKind("error", JsonValueKind.Object, out var errEl))
             {
-                var reason = errEl.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String
-                    ? r.GetString() ?? "Error"
-                    : "Error";
-                var msg = errEl.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
-                    ? m.GetString() ?? "Evaluation error"
-                    : "Evaluation error";
-                var detail = errEl.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String
-                    ? d.GetString()
-                    : null;
-                err = new PowerQueryPreviewError(reason, msg, detail);
+                err = new PowerQueryPreviewError(
+                    errEl.GetOptionalString("reason") ?? "Error",
+                    errEl.GetOptionalString("message") ?? "Evaluation error",
+                    errEl.GetOptionalString("detail")
+                );
             }
 
             var reply = new PowerQueryPreviewReply(

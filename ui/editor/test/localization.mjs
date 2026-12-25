@@ -1,35 +1,19 @@
 // Localization catalog, A-to-Z language ordering, detection, key coverage, and bundle hygiene (#438).
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { editorRoot, importTsSource } from "./_bundle.mjs";
 
-const editorRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(editorRoot, "..", "..");
 const localesDir = path.join(repoRoot, "locales");
 const distLocalesDir = path.join(editorRoot, "dist", "locales");
 
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-i18n-"));
-
 // Bundle i18nCatalog + i18n together in one module instance so canonical keys are registered.
-const bundleOut = path.join(scratch, "i18n_bundle.mjs");
-await build({
-  stdin: {
-    contents: `export * from "./i18n.ts";\nexport * from "./i18nCatalog.ts";\n`,
-    resolveDir: path.join(editorRoot, "src"),
-    loader: "ts",
-  },
-  outfile: bundleOut,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
-const i18n = await import(pathToFileURL(bundleOut).href);
+const i18n = await importTsSource(
+  `export * from "./i18n.ts";\nexport * from "./i18nCatalog.ts";\n`,
+  { resolveDir: path.join(editorRoot, "src") },
+);
 
 const checks = [];
 const check = (name, body) => checks.push([name, body]);
@@ -354,8 +338,8 @@ check(
       const analyzerKeys = Object.keys(analyzerJson).sort();
       assert.equal(
         analyzerKeys.length,
-        1174,
-        `Expected 1174 keys in locales/${code}.json, got ${analyzerKeys.length}`,
+        1178,
+        `Expected 1178 keys in locales/${code}.json, got ${analyzerKeys.length}`,
       );
 
       if (!referenceAnalyzerKeys) {
@@ -493,6 +477,5 @@ for (const [name, body] of checks) {
   }
 }
 
-await rm(scratch, { recursive: true, force: true });
 console.log(`${checks.length - failed}/${checks.length} passed`);
 process.exit(failed ? 1 : 0);

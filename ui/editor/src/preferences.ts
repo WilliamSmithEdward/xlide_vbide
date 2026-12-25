@@ -1,11 +1,16 @@
 /** UI preferences share the native per-user store. localStorage is only the current WebView
  * cache and a migration source for older builds; it is never the cross-session authority. */
-type PreferenceKey =
+export type PreferenceKey =
   | "paneLayout"
   | "sourceControl"
   | "editorGroups"
   | "snippets"
   | "referencesDialog"
+  | "depGraphDialog"
+  | "projectReplaceDialog"
+  | "workbookHealthDialog"
+  | "moduleTemplateDialog"
+  | "refMapDialog"
   | "hotkeyPins"
   | "debugInlineValues"
   | "builtinSnippets"
@@ -18,6 +23,11 @@ const legacyKeys: Record<PreferenceKey, string> = {
   // only where this WebView caches them between reloads.
   snippets: "xlide.snippets.v1",
   referencesDialog: "xlide.referencesDialog.layout",
+  depGraphDialog: "xlide.depGraphDialog.layout",
+  projectReplaceDialog: "xlide.projectReplaceDialog.layout",
+  workbookHealthDialog: "xlide.workbookHealthDialog.layout",
+  moduleTemplateDialog: "xlide.moduleTemplateDialog.layout",
+  refMapDialog: "xlide.refMapDialog.layout",
   hotkeyPins: "xlide.hotkeyPins.v1",
   debugInlineValues: "xlide.debugInlineValues.v1",
   builtinSnippets: "xlide.builtinSnippets.v1",
@@ -51,6 +61,58 @@ export function writeUiPreference(key: PreferenceKey, value: string): void {
     console.warn("[xlide] UI preference cache could not be written", error);
   }
   if (hydrated) save?.(key, value);
+}
+
+/** Reads a raw WebView-local storage key safely (returns null when storage is unavailable). */
+export function readLocalCache(storageKey: string): string | null {
+  try {
+    return localStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a raw WebView-local storage key safely (ignores storage errors). */
+export function writeLocalCache(storageKey: string, value: string): void {
+  try {
+    localStorage.setItem(storageKey, value);
+  } catch {
+    // Storage may be disabled in restricted WebView environments.
+  }
+}
+
+/** Parses a JSON string safely, returning `fallback` when absent, nullish, or malformed. */
+export function parseJsonSafe<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed === null || parsed === undefined ? fallback : (parsed as T);
+  } catch {
+    return fallback;
+  }
+}
+
+/** Reads a JSON-encoded UI preference, returning `fallback` when absent or malformed. */
+export function readJsonPreference<T>(key: PreferenceKey, fallback: T): T {
+  return parseJsonSafe(readUiPreference(key), fallback);
+}
+
+/** Reads a JSON-object UI preference, returning `{}` when absent, non-object, or malformed. */
+export function readJsonObjectPreference(key: PreferenceKey): Record<string, unknown> {
+  const parsed = readJsonPreference<unknown>(key, null);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
+}
+
+/** Merges fields into a JSON-object UI preference (`undefined` values delete keys). */
+export function mergeJsonPreference(key: PreferenceKey, patch: Record<string, unknown>): void {
+  const next = readJsonObjectPreference(key);
+  for (const [field, value] of Object.entries(patch)) {
+    if (value === undefined) delete next[field];
+    else next[field] = value;
+  }
+  writeUiPreference(key, JSON.stringify(next));
 }
 
 export function watchUiPreference(key: PreferenceKey, apply: (value: string) => void): void {

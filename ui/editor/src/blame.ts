@@ -239,8 +239,8 @@ export class Blame {
       editor.addAction({
         id: "xlide.blame.toggle",
         label: "Toggle Blame",
-        contextMenuGroupId: "1_xlide",
-        contextMenuOrder: 3,
+        contextMenuGroupId: "3_xlide_source",
+        contextMenuOrder: 1,
         precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();

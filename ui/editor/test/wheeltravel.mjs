@@ -6,29 +6,10 @@
 // steps by how far the fingers moved, and that turning round or pausing starts over.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-wheeltravel-"));
-const compiled = path.join(scratch, "wheeltravel.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "wheeltravel.ts")],
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
-
-const { wheelStepper, TRAVEL_FOR_STEP, GESTURE_GAP_MS } = await import(
-  pathToFileURL(compiled).href
-);
+const { wheelStepper, TRAVEL_FOR_STEP, GESTURE_GAP_MS } =
+  await importTsModule("src/wheeltravel.ts");
 
 const checks = [];
 function check(name, fn) {
@@ -96,8 +77,6 @@ for (const { name, fn } of checks) {
     console.log(`  FAIL  ${name}\n        ${error.message}`);
   }
 }
-
-await rm(scratch, { recursive: true, force: true });
 
 console.log(`\nwheeltravel: ${passed}/${checks.length} passed`);
 process.exit(passed === checks.length ? 0 : 1);

@@ -11,6 +11,7 @@ import {
   CUSTOM_THEME_PREFIX,
   customThemeSlugOf,
   draftToCustomThemeDefinition,
+  hexToRgba,
   isLightBackground,
   normalizeHexColor,
   resolveThemeDraft,
@@ -21,7 +22,7 @@ import {
 } from "./customthemes.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
@@ -81,21 +82,11 @@ function systemPrefersLight(): boolean {
   return preferredTheme() === THEME_LIGHT;
 }
 
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = normalizeHexColor(hex, "#ffd24a").slice(1);
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
 /**
  * Opens the Color Themes modal (#473). One at a time: reopening focuses the theme selector.
  */
 export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
-  const existing = document.getElementById("theme-card");
-  if (existing) {
-    existing.querySelector<HTMLElement>("#theme-select")?.focus();
+  if (focusExistingModal("theme-card", "#theme-select")) {
     return;
   }
 
@@ -133,12 +124,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   const title = document.createElement("span");
   title.textContent = uiT("ui.vbide.themes.title");
 
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "modal-close";
-  closeBtn.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  closeBtn.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  closeBtn.addEventListener("click", dismiss);
+  const closeBtn = createModalCloseButton({ onClose: dismiss });
 
   head.append(title, closeBtn);
   card.appendChild(head);

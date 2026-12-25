@@ -437,26 +437,17 @@ public static class DataMashupMetadata
                     continue;
                 }
 
-                var id = GetJsonString(elem, "id");
-                var name = GetJsonString(elem, "name");
+                var id = elem.GetOptionalString("id") ?? string.Empty;
+                var name = elem.GetOptionalString("name") ?? string.Empty;
 
                 if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
                 {
                     continue;
                 }
 
-                var description = GetJsonString(elem, "description");
-                var parentId = GetJsonString(elem, "parentId");
-                var order = 0;
-
-                if (
-                    elem.TryGetProperty("order", out var orderEl)
-                    && orderEl.ValueKind == JsonValueKind.Number
-                    && orderEl.TryGetInt32(out var ord)
-                )
-                {
-                    order = ord;
-                }
+                var description = elem.GetOptionalString("description") ?? string.Empty;
+                var parentId = elem.GetOptionalString("parentId") ?? string.Empty;
+                var order = elem.GetOptionalInt32("order") ?? 0;
 
                 target[id] = new QueryGroupInfo(
                     id,
@@ -472,15 +463,5 @@ public static class DataMashupMetadata
         {
             // Ignore malformed QueryGroups metadata; queries still load flat.
         }
-    }
-
-    private static string GetJsonString(JsonElement obj, string propertyName)
-    {
-        if (obj.TryGetProperty(propertyName, out var el) && el.ValueKind == JsonValueKind.String)
-        {
-            return el.GetString() ?? string.Empty;
-        }
-
-        return string.Empty;
     }
 }

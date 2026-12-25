@@ -560,8 +560,6 @@ export function wireToolPanes(deps: {
         productivityApi
           ? productivityApi.getProjectCallGraph()
           : Promise.resolve({ procedures: [], callSites: [] }),
-      badge: (count) =>
-        shell.setTabBadge("callhierarchy", uiT("ui.vbide.pane.callhierarchy"), count),
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
@@ -588,7 +586,6 @@ export function wireToolPanes(deps: {
       }
       bridge.navigate(module, line, 1, false, targetDoc?.project ?? undefined);
     },
-    badge: (count) => shell.setTabBadge("profiler", uiT("ui.vbide.pane.profiler"), count),
     focusEditor: () => workspace.activeEditor().focus(),
   });
   productivityApi = createProductivityTools({

@@ -418,7 +418,7 @@ function fontStyleOf(style: { bold: boolean; italic: boolean }): string {
   return "";
 }
 
-function hexToRgba(hex: string, alpha: number): string {
+export function hexToRgba(hex: string, alpha: number): string {
   const clean = normalizeHexColor(hex, "#ffd24a").slice(1);
   const r = Number.parseInt(clean.slice(0, 2), 16);
   const g = Number.parseInt(clean.slice(2, 4), 16);

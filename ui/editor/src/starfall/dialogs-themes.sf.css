@@ -115,7 +115,8 @@
     overflow: hidden;
   }
 
-  #theme-head {
+  #theme-head,
+  #refmap-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -365,11 +366,7 @@
   }
 
   .theme-section-head {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    opacity: 0.65;
+    @include xl-section-heading-rules();
     margin-top: 2px;
     @include xl-truncate-rules();
   }
@@ -442,7 +439,8 @@
     cursor: pointer;
   }
 
-  .settings-head-actions {
+  .settings-head-actions,
+  .theme-foot-actions {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -487,17 +485,6 @@
     flex-direction: column;
     padding: 0;
     overflow: hidden;
-  }
-
-  #refmap-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 12px 18px;
-    font-weight: 600;
-    border-bottom: 1px solid $color.border;
-    flex: 0 0 auto;
   }
 
   .refmap-controls {
@@ -554,20 +541,14 @@
   }
 
   .refmap-check {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    cursor: pointer;
+    @include xl-check-row-rules();
     min-width: 0;
     max-width: 100%;
     @include xl-truncate-rules();
   }
 
   .refmap-check > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .refmap-stats {
@@ -645,13 +626,6 @@
     font-size: 12px;
     opacity: 0.76;
     @include xl-truncate-rules();
-  }
-
-  .theme-foot-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
   }
 }
 

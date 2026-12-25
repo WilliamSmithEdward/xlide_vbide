@@ -16,10 +16,7 @@
   }
 
   @block surface {
-    background: $color.surface-2;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.lg;
-    box-shadow: $shadow.modal;
+    @include xl-modal-surface-rules();
   }
 
   @slot head {
@@ -50,14 +47,9 @@
   }
 
   @slot search {
+    @include xl-field-rules();
     flex: 1 1 auto;
     min-width: 0;
-    background: $color.input-bg;
-    color: $color.input-fg;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
-    padding: 4px 8px;
-    font: inherit;
 
     &:focus {
       outline: none;
@@ -145,19 +137,16 @@
   }
 
   @slot name {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   @slot context {
     flex: 0 1 auto;
-    min-width: 0;
     margin-left: auto;
     padding-left: 12px;
     opacity: 0.55;
     font-size: 12px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   @slot empty {

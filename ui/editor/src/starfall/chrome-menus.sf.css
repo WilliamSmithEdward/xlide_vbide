@@ -179,9 +179,7 @@
 
   .menu-caption {
     flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .menu-shortcut {
@@ -311,9 +309,20 @@
 
   .toolbar-flyout {
     min-width: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .toolbar-flyout.has-shortcuts {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .toolbar-flyout .toolbar-flyout-item {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+    column-gap: 7px;
     width: 100%;
     border: 0;
     background: transparent;
@@ -321,6 +330,10 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+
+  .toolbar-flyout .menu-shortcut {
+    justify-self: end;
   }
 
   .toolbar-flyout .toolbar-flyout-item:focus {
@@ -385,26 +398,8 @@
     opacity: 0.6;
   }
 
-  #help-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: $radius.md;
-    background: transparent;
-    color: inherit;
-    opacity: 0.75;
-    cursor: pointer;
-  }
-
-  #help-close:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
-  }
-
-  .help-blurb {
+  .help-blurb,
+  .sponsor-blurb {
     margin: 0;
     padding: 0 14px 12px;
     opacity: 0.8;
@@ -486,7 +481,8 @@
     opacity: 0.7;
   }
 
-  .help-copy {
+  .help-copy,
+  .sponsor-copy {
     flex: 0 0 auto;
     padding: 3px 10px;
     border: 1px solid $color.button-border;
@@ -499,7 +495,8 @@
     cursor: pointer;
   }
 
-  .help-copy:hover {
+  .help-copy:hover,
+  .sponsor-copy:hover {
     background: $color.toolbar-hover;
   }
 
@@ -528,32 +525,6 @@
     font-size: 15px;
     font-weight: 600;
     @include xl-truncate-rules();
-  }
-
-  #sponsor-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: $radius.md;
-    background: transparent;
-    color: inherit;
-    opacity: 0.75;
-    cursor: pointer;
-  }
-
-  #sponsor-close:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
-  }
-
-  .sponsor-blurb {
-    margin: 0;
-    padding: 0 14px 12px;
-    opacity: 0.8;
-    line-height: 1.5;
   }
 
   #sponsor-list {
@@ -627,23 +598,6 @@
     font-size: 12px;
   }
 
-  .sponsor-copy {
-    flex: 0 0 auto;
-    padding: 3px 10px;
-    border: 1px solid $color.button-border;
-    border-radius: $radius.sm;
-    background: $color.secondary;
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .sponsor-copy:hover {
-    background: $color.toolbar-hover;
-  }
-
   .sponsor-thanks {
     margin: 0;
     padding: 0 14px 12px;
@@ -673,9 +627,7 @@
   }
 
   #status-vim-notice {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   #status-vim-prompt:empty,

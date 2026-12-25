@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import {
+import { importTsModule } from "./_bundle.mjs";
+
+const {
   aggregateProfilerSamples,
   formatProfilerReport,
   instrumentModuleForProfiling,
   parseProfilerLine,
-} from "../src/profiler.ts";
+} = await importTsModule("src/profiler.ts");
 
 const source = [
   "Option Explicit",

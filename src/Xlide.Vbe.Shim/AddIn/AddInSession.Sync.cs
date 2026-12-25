@@ -750,7 +750,7 @@ internal sealed partial class AddInSession
         FolderLayout folderLayout
     )
     {
-        if (!json.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+        if (!json.TryGetPropertyOfKind("items", JsonValueKind.Array, out var items))
         {
             return null;
         }
@@ -766,8 +766,8 @@ internal sealed partial class AddInSession
 
         foreach (var item in items.EnumerateArray())
         {
-            var status = StatusFrom(Text(item, "status"));
-            var payload = Text(item, "leftRawCode");
+            var status = StatusFrom(item.GetOptionalString("status") ?? string.Empty);
+            var payload = item.GetOptionalString("leftRawCode") ?? string.Empty;
 
             // AN UNCHANGED ROW ARRIVES WITHOUT ITS COMPARISON, AND IS DRAWN FROM ITS OWN TEXT.
             //
@@ -783,40 +783,33 @@ internal sealed partial class AddInSession
 
             rows.Add(new SyncItem
             {
-                Id = Text(item, "id"),
-                ModuleName = Text(item, "moduleName"),
-                ModuleKind = Text(item, "moduleType"),
-                FileName = Text(item, "relativeName"),
+                Id = item.GetOptionalString("id") ?? string.Empty,
+                ModuleName = item.GetOptionalString("moduleName") ?? string.Empty,
+                ModuleKind = item.GetOptionalString("moduleType") ?? string.Empty,
+                FileName = item.GetOptionalString("relativeName") ?? string.Empty,
                 Status = status,
-                Checked = Flag(item, "checked"),
-                Detail = Text(item, "detail", ModuleSync.DetailFor(status)),
-                Warning = item.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.String
-                    ? warning.GetString()
-                    : null,
-                ExistsInProject = Flag(item, "existsInWorkbook"),
-                ExistsInFolder = Flag(item, "existsInRepo"),
-                CannotBeCreated = Flag(item, "unsupportedDirectCreation"),
-                LeftTitle = Text(item, "leftTitle"),
-                RightTitle = Text(item, "rightTitle"),
+                Checked = item.GetBooleanFlag("checked"),
+                Detail = item.GetOptionalString("detail") ?? ModuleSync.DetailFor(status),
+                Warning = item.GetOptionalString("warning"),
+                ExistsInProject = item.GetBooleanFlag("existsInWorkbook"),
+                ExistsInFolder = item.GetBooleanFlag("existsInRepo"),
+                CannotBeCreated = item.GetBooleanFlag("unsupportedDirectCreation"),
+                LeftTitle = item.GetOptionalString("leftTitle") ?? string.Empty,
+                RightTitle = item.GetOptionalString("rightTitle") ?? string.Empty,
                 Diff = unchanged
                     ? [.. ModuleSync.Identical(ModuleSync.CodeWithoutHeader(payload))]
                     : DiffFrom(item, "diff"),
                 DiffWithHeaders = unchanged ? [.. ModuleSync.Identical(payload)] : DiffFrom(item, "diffWithHeaders"),
                 PayloadSource = payload,
-                DiskFolder = item.TryGetProperty("diskFolder", out var df) && df.ValueKind == JsonValueKind.String
-                    ? df.GetString()
-                    : null,
-                AnnotatedFolder = item.TryGetProperty("annotatedFolder", out var af)
-                    && af.ValueKind == JsonValueKind.String
-                    ? af.GetString()
-                    : null,
-                FolderAnnotationMismatch = Flag(item, "folderAnnotationMismatch")
+                DiskFolder = item.GetOptionalString("diskFolder"),
+                AnnotatedFolder = item.GetOptionalString("annotatedFolder"),
+                FolderAnnotationMismatch = item.GetBooleanFlag("folderAnnotationMismatch")
             });
         }
 
         var warnings = new List<string>();
 
-        if (json.TryGetProperty("warnings", out var said) && said.ValueKind == JsonValueKind.Array)
+        if (json.TryGetPropertyOfKind("warnings", JsonValueKind.Array, out var said))
         {
             foreach (var line in said.EnumerateArray())
             {
@@ -843,7 +836,7 @@ internal sealed partial class AddInSession
 
     private static List<SyncDiffLine> DiffFrom(JsonElement item, string name)
     {
-        if (!item.TryGetProperty(name, out var lines) || lines.ValueKind != JsonValueKind.Array)
+        if (!item.TryGetPropertyOfKind(name, JsonValueKind.Array, out var lines))
         {
             return [];
         }
@@ -854,11 +847,11 @@ internal sealed partial class AddInSession
         {
             read.Add(
                 new SyncDiffLine(
-                    Number(line, "leftNumber"),
-                    Number(line, "rightNumber"),
-                    Text(line, "left"),
-                    Text(line, "right"),
-                    Text(line, "kind") switch
+                    line.GetOptionalInt32("leftNumber"),
+                    line.GetOptionalInt32("rightNumber"),
+                    line.GetOptionalString("left") ?? string.Empty,
+                    line.GetOptionalString("right") ?? string.Empty,
+                    (line.GetOptionalString("kind") ?? string.Empty) switch
                     {
                         "changed" => DiffKind.Changed,
                         "added" => DiffKind.Added,
@@ -901,17 +894,6 @@ internal sealed partial class AddInSession
         );
         return SyncStatus.Unchanged;
     }
-
-    private static string Text(JsonElement holder, string name, string fallback = "") =>
-        holder.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? fallback
-            : fallback;
-
-    private static bool Flag(JsonElement holder, string name) =>
-        holder.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-
-    private static int? Number(JsonElement holder, string name) =>
-        holder.TryGetProperty(name, out var value) && value.TryGetInt32(out var read) ? read : null;
 
     private SyncSettings LoadSyncSettings()
     {

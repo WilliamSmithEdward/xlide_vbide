@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { importTsModule } from "./_bundle.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const entry = path.resolve(here, "../src/markupblock.ts");
-const built = await build({
-  entryPoints: [entry],
-  bundle: true,
-  format: "esm",
-  write: false,
-  platform: "node",
-});
-const encoded = Buffer.from(built.outputFiles[0].text, "utf8").toString("base64");
 const {
   escapeMarkupQuoted,
   findControlHeaderLine,
@@ -23,7 +11,7 @@ const {
   readOpeningTagSpan,
   scanTagAttributes,
   unescapeMarkupNumericEntities,
-} = await import(`data:text/javascript;base64,${encoded}`);
+} = await importTsModule("src/markupblock.ts");
 
 let passed = 0;
 let failed = 0;

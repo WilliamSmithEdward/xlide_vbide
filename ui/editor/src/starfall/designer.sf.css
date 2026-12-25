@@ -72,8 +72,7 @@
   }
 
   .dc-form-title-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .dc-form-close {
@@ -159,55 +158,9 @@
   }
 
   /* The grid's switch, at the fixed end of the palette row: outside the scrolling strip, so it
-  is reachable however narrow the tab gets. It is a toggle, so it says which state it is in
-  rather than which state it would move to - pressed means the grid is on. */
-  .designer-snap {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 26px;
-    /* Room on the left for the strip's forward arrow, which sits right against the pair whenever
-    the palette has more to show; the two switches themselves sit close together, because they
-    are one choice and a gap between them reads as two unrelated controls (the owner,
-    2026-08-16, "need some padding against the arrow and the quick toggle", then "too much gap
-    between them"). The margin rule below closes the pair up again. */
-    margin: 3px 3px 3px 9px;
-    padding: 0;
-    color: inherit;
-    opacity: 0.6;
-    background: $color.editor-bg;
-    /* A border even when it is OFF: these are buttons, and a button with no edge until it is
-    pressed looks like a decoration until somebody guesses (the owner: "please add a
-    non-selected border around each to show they are buttons"). */
-    border: 1px solid $color.xl-border;
-    border-radius: $radius.sm;
-    cursor: pointer;
-  }
-
-  /* The pair is one choice: only the first of them takes the gap from the palette. */
-  .designer-snap + .designer-snap {
-    margin-left: 0;
-  }
-
-  .designer-snap:hover {
-    opacity: 0.9;
-    background: $color.toolbar-hover;
-  }
-
-  .designer-snap.on {
-    opacity: 1;
-    background: $color.option-active-bg;
-    border-color: $color.option-active-border;
-  }
-
-  .designer-snap:focus-visible {
-    @include xl-focus-ring-outer-rules();
-  }
-
-  /* Tab order: a button in the switches' clothing, without their ON state - it OPENS something
-  rather than holding a mode, so it never lights up. Its own left margin, because the pair
-  before it is one choice and this is not part of it. */
+  is reachable however narrow the tab gets. Tab order wears the same button frame without an ON
+  state because it opens a dialog rather than holding a mode. */
+  .designer-snap,
   .designer-taborder {
     display: inline-flex;
     align-items: center;
@@ -224,11 +177,22 @@
     cursor: pointer;
   }
 
+  /* The pair is one choice: only the first of them takes the gap from the palette. */
+  .designer-snap + .designer-snap {
+    margin-left: 0;
+  }
+
+  .designer-snap:hover,
   .designer-taborder:hover {
     opacity: 0.9;
     background: $color.toolbar-hover;
   }
 
+  .designer-snap.on {
+    @include xl-option-active-rules();
+  }
+
+  .designer-snap:focus-visible,
   .designer-taborder:focus-visible {
     @include xl-focus-ring-outer-rules();
   }

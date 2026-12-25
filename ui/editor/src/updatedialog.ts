@@ -13,7 +13,7 @@
 
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 
 /** The updater's state, as the host sends it with every change. */
 export interface UpdateState {
@@ -138,13 +138,11 @@ export function describeUpdateState(): string {
  * host to say so, which it does a moment later.
  */
 export function openUpdateDialog(options: { check?: boolean } = {}, closed?: () => void): void {
-  const existing = document.getElementById("update-card");
-  if (existing) {
+  if (focusExistingModal("update-card", "#update-close")) {
     if (options.check) {
       askFor("check");
     }
     redraw?.();
-    existing.querySelector<HTMLElement>("#update-close")?.focus();
     return;
   }
 
@@ -165,13 +163,10 @@ export function openUpdateDialog(options: { check?: boolean } = {}, closed?: () 
   const title = document.createElement("div");
   title.id = "update-title";
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "update-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", dismiss);
+  const close = createModalCloseButton({
+    id: "update-close",
+    onClose: dismiss,
+  });
 
   head.append(title, close);
 

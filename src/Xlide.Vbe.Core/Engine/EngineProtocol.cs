@@ -283,16 +283,12 @@ public sealed record EngineRefactorCandidate(
 
     private static EngineRefactorCandidate? TryRead(JsonElement element)
     {
-        if (
-            element.ValueKind != JsonValueKind.Object
-            || !element.TryGetProperty("kind", out var kindElement)
-            || kindElement.ValueKind != JsonValueKind.String
-        )
+        var kind = element.GetOptionalString("kind");
+
+        if (kind is null)
         {
             return null;
         }
-
-        var kind = kindElement.GetString();
 
         switch (kind)
         {
@@ -332,18 +328,10 @@ public sealed record EngineRefactorCandidate(
     }
 
     private static int? Whole(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value)
-            && value.ValueKind == JsonValueKind.Number
-            && value.TryGetInt32(out var number)
-            && number >= 0
-            ? number
-            : null;
+        element.GetOptionalInt32(property) is { } number and >= 0 ? number : null;
 
     private static string? Named(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value)
-            && value.ValueKind == JsonValueKind.String
-            && value.GetString() is { Length: > 0 and <= 255 } text
-            && !string.IsNullOrWhiteSpace(text)
+        element.GetOptionalString(property) is { Length: > 0 and <= 255 } text && !string.IsNullOrWhiteSpace(text)
             ? text
             : null;
 }

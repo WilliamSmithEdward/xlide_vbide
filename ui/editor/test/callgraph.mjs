@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import {
+import { importTsModule } from "./_bundle.mjs";
+
+const {
   buildCallHierarchy,
   buildModuleDependencyGraph,
   buildModuleDependencyGraphFromReferenceMap,
   buildProjectCallGraph,
   buildProjectCallGraphFromReferenceMap,
   formatDependencyGraphMermaid,
-} from "../src/callgraph.ts";
+} = await importTsModule("src/callgraph.ts");
 
 const sampleModules = [
   {

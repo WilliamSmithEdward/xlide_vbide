@@ -7,7 +7,9 @@ import type { BreakpointEntry, BreakpointStore } from "./breakpoints.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { wireListKeyboardNav } from "./listnav.js";
+import { createModalHeader, openModal } from "./modal.js";
+import { createPanelEmpty } from "./panelempty.js";
 
 export interface BreakpointsPaneHost {
   navigate(module: string, line: number, project: string | null): void;
@@ -88,31 +90,12 @@ export class BreakpointsPane {
       ]);
     });
 
-    this.list.addEventListener("keydown", (event) => {
-      if (event.target instanceof HTMLElement && event.target.closest("button")) {
-        return;
-      }
-      const row = (event.target as HTMLElement).closest<HTMLElement>("[data-bp-i]");
-      if (!row) {
-        return;
-      }
-      const index = Number(row.dataset.bpI);
-      if (event.key === "Escape") {
-        this.host.focusEditor?.();
-      } else if (event.key === "Enter" || event.key === " ") {
-        this.goTo(index);
-      } else if (event.key === "Delete") {
-        this.removeAt(index);
-      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        this.focusRow(index + (event.key === "ArrowDown" ? 1 : -1));
-      } else if (event.key === "Home") {
-        this.focusRow(0);
-      } else if (event.key === "End") {
-        this.focusRow(this.entries.length - 1);
-      } else {
-        return;
-      }
-      event.preventDefault();
+    wireListKeyboardNav(this.list, {
+      indexAttr: "data-bp-i",
+      getCount: () => this.entries.length,
+      onActivate: (index) => this.goTo(index),
+      onDelete: (index) => this.removeAt(index),
+      onEscape: () => this.host.focusEditor?.(),
     });
 
     this.render();
@@ -139,23 +122,16 @@ export class BreakpointsPane {
       backdropId: "bp-rule-backdrop",
       cardId: "bp-rule-card",
       label: uiT("ui.vbide.breakpoints.editCondition"),
+      variant: "tool",
     });
 
-    const head = document.createElement("div");
-    head.className = "modal-head";
-    const title = document.createElement("h2");
-    title.className = "health-title";
-    title.textContent = uiT("ui.vbide.breakpoints.ruleTitle", {
-      location: `${entry.module}:${entry.line}`,
+    const { head } = createModalHeader({
+      title: uiT("ui.vbide.breakpoints.ruleTitle", {
+        location: `${entry.module}:${entry.line}`,
+      }),
+      closeId: "bp-rule-close",
+      onClose: () => dismiss(),
     });
-    const close = document.createElement("button");
-    close.type = "button";
-    close.id = "bp-rule-close";
-    close.className = "modal-close";
-    close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-    close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-    close.addEventListener("click", () => dismiss());
-    head.append(title, close);
 
     const makeField = (
       id: string,
@@ -233,15 +209,6 @@ export class BreakpointsPane {
     condInput.focus();
   }
 
-  private focusRow(index: number): void {
-    if (this.entries.length === 0) {
-      return;
-    }
-    const clamped = Math.max(0, Math.min(index, this.entries.length - 1));
-    const el = this.list.querySelector<HTMLElement>(`[data-bp-i="${clamped}"]`);
-    el?.focus();
-  }
-
   render(): void {
     this.entries = this.store.all();
     const count = this.entries.length;
@@ -251,10 +218,7 @@ export class BreakpointsPane {
       count === 0 ? "" : uiT("ui.vbide.breakpoints.summary", { count: String(count) });
 
     if (count === 0) {
-      const empty = document.createElement("div");
-      empty.className = "bookmarks-empty";
-      empty.textContent = uiT("ui.vbide.breakpoints.empty");
-      this.list.replaceChildren(empty);
+      this.list.replaceChildren(createPanelEmpty(uiT("ui.vbide.breakpoints.empty")));
       return;
     }
 
@@ -264,7 +228,7 @@ export class BreakpointsPane {
 
     this.entries.forEach((entry, index) => {
       const row = document.createElement("div");
-      row.className = "bookmark-row";
+      row.className = "row bookmark-row bp-row";
       row.setAttribute("role", "listitem");
       row.tabIndex = 0;
       row.dataset.bpI = String(index);
@@ -272,23 +236,28 @@ export class BreakpointsPane {
       const icon = document.createElement("span");
       const hasRule = Boolean(entry.condition || entry.hitCount || entry.logMessage);
       icon.className = entry.logMessage
-        ? "codicon codicon-debug-breakpoint-log"
+        ? "mark codicon codicon-debug-breakpoint-log"
         : hasRule
-          ? "codicon codicon-debug-breakpoint-conditional"
-          : "codicon codicon-debug-breakpoint";
+          ? "mark codicon codicon-debug-breakpoint-conditional"
+          : "mark codicon codicon-debug-breakpoint";
       icon.setAttribute("aria-hidden", "true");
       icon.style.color = "var(--vscode-debugIcon-breakpointForeground, #e51400)";
 
-      const where = document.createElement("span");
-      where.className = "bookmark-where";
+      const body = document.createElement("div");
+      body.className = "body";
+
+      const text = document.createElement("div");
+      text.className = "message";
+      text.textContent = entry.text;
+
+      const where = document.createElement("div");
+      where.className = "where";
       where.textContent =
         showProject && entry.project
           ? `${entry.project} / ${entry.module}:${entry.line}`
           : `${entry.module}:${entry.line}`;
 
-      const text = document.createElement("span");
-      text.className = "bookmark-text";
-      text.textContent = entry.text;
+      body.append(text, where);
 
       const ruleBadges: HTMLElement[] = [];
       if (entry.condition) {
@@ -328,7 +297,7 @@ export class BreakpointsPane {
       remove.setAttribute("aria-label", uiT("ui.vbide.breakpoints.remove"));
       remove.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
-      row.append(icon, where, text, ...ruleBadges, edit, remove);
+      row.append(icon, body, ...ruleBadges, edit, remove);
       fragment.appendChild(row);
     });
 

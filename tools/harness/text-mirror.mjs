@@ -18,7 +18,8 @@
 import { open, reporter, wait } from "./xlide-api.mjs";
 
 const api = await open({});
-const project = await api.project();
+const home = await api.projectHolding("Runner", { prefer: /DebugFixture/i });
+const project = home ? await api.project(home.project) : await api.project();
 const { check, done } = reporter();
 
 const norm = (text) => String(text ?? "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
@@ -145,10 +146,20 @@ try {
   // ---- an edit whose length disagrees: the shadow heals from the page ----------------------
   await fresh();
   const healMark = (await api.log({ max: 1 })).next;
-  const seq = await api.ask(`window.xlideBridge.hostSeqs.get([...window.xlideBridge.hostSeqs.keys()].find((k) => /helper$/i.test(k)))`);
+  const seq = await api.ask(`(() => {
+    const map = window.xlideBridge.docSync?.hostSeqs ?? window.xlideBridge.hostSeqs;
+    if (!map) return null;
+    const activeProj = (window.xlideBridge.hostActive?.project ?? "").toLowerCase();
+    const keys = [...map.keys()];
+    const exact = activeProj
+      ? keys.find((k) => k.toLowerCase() === activeProj + "\\0helper" || (k.toLowerCase().includes(activeProj) && /helper$/i.test(k)))
+      : undefined;
+    const key = exact ?? keys.find((k) => /helper$/i.test(k));
+    return key ? map.get(key) : null;
+  })()`);
   await api.ask(`(() => {
     window.xlideBridge.transport.post({ type: "contentChanged", moduleName: "Helper", project: window.xlideBridge.hostActive?.project ?? undefined,
-      revision: 999998, ${seq === undefined || seq === null ? "" : `seq: ${seq},`} fullLength: 3,
+      revision: 999998, ${typeof seq === "number" ? `seq: ${seq},` : ""} fullLength: 3,
       changes: [{ startLine: 1, startColumn: 1, endLine: 1, endColumn: 1, text: "DRIFT" }] });
     return true; })()`);
   const healed = await agree("an edit whose length disagrees with the page");

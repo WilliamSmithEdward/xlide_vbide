@@ -1,6 +1,7 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { problemCountKey, type ExplorerProject } from "../explorer.js";
 import { getActiveUiLanguage, uiT } from "../i18n.js";
+import { createPanelEmpty } from "../panelempty.js";
 import { ScopeSelect, type ScopeEntry } from "../scopeselect.js";
 import {
   NAME_COLLATOR,
@@ -761,70 +762,56 @@ export class ProblemsPanel {
    * toggles are holding everything back. The scoped case carries its own way out.
    */
   private emptyPanel(inScope: number): HTMLElement {
-    const empty = document.createElement("div");
-    empty.className = "panel-empty";
-    empty.dataset.sf = "xl-panel-empty";
-    const said = document.createElement("span");
-    empty.appendChild(said);
-
     if (inScope > 0) {
       const byText = this.filterText.trim().length > 0;
-      said.textContent = byText
+      const message = byText
         ? inScope === 1
           ? uiT("ui.vbide.problems.emptyHiddenByTextOne")
           : uiT("ui.vbide.problems.emptyHiddenByTextMany", { count: inScope })
         : inScope === 1
           ? uiT("ui.vbide.problems.emptyHiddenBySeverityOne")
           : uiT("ui.vbide.problems.emptyHiddenBySeverityMany", { count: inScope });
-      const clearBtn = document.createElement("button");
-      clearBtn.type = "button";
-      clearBtn.className = "panel-empty-act";
-      clearBtn.dataset.sf = "@act";
-      clearBtn.textContent = uiT("ui.vbide.problems.clearFilters");
-      clearBtn.addEventListener("click", () => {
-        this.filterText = "";
-        const input = this.filtersElement.querySelector<HTMLInputElement>("#problems-text-filter");
-        if (input) {
-          input.value = "";
-        }
-        for (const group of Object.keys(this.severityFilters) as SeverityGroup[]) {
-          this.severityFilters[group] = true;
-          this.filtersElement
-            .querySelector(`[data-severity-filter="${group}"]`)
-            ?.setAttribute("aria-pressed", "true");
-        }
-        this.render();
+      return createPanelEmpty(message, {
+        label: uiT("ui.vbide.problems.clearFilters"),
+        onClick: () => {
+          this.filterText = "";
+          const input =
+            this.filtersElement.querySelector<HTMLInputElement>("#problems-text-filter");
+          if (input) {
+            input.value = "";
+          }
+          for (const group of Object.keys(this.severityFilters) as SeverityGroup[]) {
+            this.severityFilters[group] = true;
+            this.filtersElement
+              .querySelector(`[data-severity-filter="${group}"]`)
+              ?.setAttribute("aria-pressed", "true");
+          }
+          this.render();
+        },
       });
-      empty.appendChild(clearBtn);
-      return empty;
     }
 
     // Unscoped and nothing in scope means nothing anywhere: the analyzer has read every module
     // of every open project and found nothing to say.
     if (this.scope.showsEverything()) {
-      said.textContent = uiT("ui.vbide.problems.emptyNoneFound");
-      return empty;
+      return createPanelEmpty(uiT("ui.vbide.problems.emptyNoneFound"));
     }
 
     const where = this.scope.scopeName();
     const elsewhere = this.findings.length;
-    said.textContent =
+    const message =
       (where
         ? uiT("ui.vbide.problems.emptyInWhere", { where })
         : uiT("ui.vbide.shell.emptyTitle")) +
       (elsewhere > 0 ? ` ${uiT("ui.vbide.problems.elsewhere", { count: elsewhere })}` : "");
 
-    const showAll = document.createElement("button");
-    showAll.type = "button";
-    showAll.className = "panel-empty-act";
-    showAll.dataset.sf = "@act";
-    showAll.textContent = uiT("ui.vbide.problems.showAll");
-    showAll.addEventListener("click", () => {
-      this.scope.reset();
-      this.render();
+    return createPanelEmpty(message, {
+      label: uiT("ui.vbide.problems.showAll"),
+      onClick: () => {
+        this.scope.reset();
+        this.render();
+      },
     });
-    empty.appendChild(showAll);
-    return empty;
   }
 
   /**

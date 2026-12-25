@@ -8,7 +8,8 @@ import { open, reporter, wait } from "./xlide-api.mjs";
 
 const { check, done } = reporter();
 const api = await open({});
-const project = await api.project();
+const home = await api.projectHolding("Runner", { prefer: /DebugFixture/i });
+const project = home ? await api.project(home.project) : await api.project();
 
 const MODULE = "Helper";
 const original = (await api.readModule(MODULE, project.projectId)).text ?? "";

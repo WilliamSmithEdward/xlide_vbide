@@ -7,8 +7,13 @@
 
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
-import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
+import {
+  parseJsonSafe,
+  readUiPreference,
+  watchUiPreference,
+  writeUiPreference,
+} from "./preferences.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
 
 export type HotkeyCategory = "editing" | "navigation" | "debug" | "intellisense" | "panels";
@@ -1162,27 +1167,20 @@ export const QUICK_REFERENCE_SECTIONS: readonly QuickReferenceSectionSpec[] = [
 
 /** Parses a stored JSON pin list, keeping only unique valid catalog command ids (#508). */
 export function parsePinnedHotkeys(raw: string | null): string[] {
-  if (!raw) {
+  const parsed = parseJsonSafe<unknown>(raw, null);
+  if (!Array.isArray(parsed)) {
     return [];
   }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of parsed) {
+    if (typeof item !== "string" || !HOTKEY_IDS.has(item) || seen.has(item)) {
+      continue;
     }
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const item of parsed) {
-      if (typeof item !== "string" || !HOTKEY_IDS.has(item) || seen.has(item)) {
-        continue;
-      }
-      seen.add(item);
-      out.push(item);
-    }
-    return out;
-  } catch {
-    return [];
+    seen.add(item);
+    out.push(item);
   }
+  return out;
 }
 
 let cachedPinnedHotkeys: string[] | null = null;
@@ -1317,10 +1315,8 @@ export function openHotkeysDialog(
   onRecordingChange?: (active: boolean) => void,
   initialTab: HotkeysTab = "all",
 ): void {
-  const existing = document.getElementById("hotkeys-card");
-  if (existing) {
+  if (focusExistingModal("hotkeys-card", "#hotkeys-filter")) {
     activeHotkeysController?.selectTab(initialTab);
-    existing.querySelector<HTMLElement>("#hotkeys-filter")?.focus();
     return;
   }
 
@@ -1356,13 +1352,11 @@ export function openHotkeysDialog(
   const title = document.createElement("span");
   title.textContent = uiT("ui.vbide.hotkeys.title");
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "hotkeys-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeAria"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", dismiss);
+  const close = createModalCloseButton({
+    id: "hotkeys-close",
+    ariaLabel: uiT("ui.vbide.settings.closeAria"),
+    onClose: dismiss,
+  });
 
   head.append(title, close);
   card.appendChild(head);

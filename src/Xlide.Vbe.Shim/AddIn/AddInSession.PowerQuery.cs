@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.PowerQuery;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
@@ -717,21 +718,10 @@ internal sealed partial class AddInSession
             if (
                 doc.RootElement.ValueKind == JsonValueKind.Object
                 && !doc.RootElement.TryGetProperty("ok", out _)
-                && doc.RootElement.TryGetProperty("error", out var errProp)
-                && errProp.ValueKind == JsonValueKind.String
+                && doc.RootElement.GetOptionalString("error") is { } errMsg
             )
             {
-                return SerializeMutation(
-                    false,
-                    action,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    errProp.GetString() ?? $"Power Query page service failed for '{action}'.",
-                    null
-                );
+                return SerializeMutation(false, action, null, null, null, 0, null, errMsg, null);
             }
         }
 
@@ -1070,18 +1060,12 @@ internal sealed partial class AddInSession
 
                     if (upstream is { ValueKind: JsonValueKind.Object } upstreamObj)
                     {
-                        if (
-                            upstreamObj.TryGetProperty("diagnostics", out var diagProp)
-                            && diagProp.ValueKind == JsonValueKind.Array
-                        )
+                        if (upstreamObj.TryGetPropertyOfKind("diagnostics", JsonValueKind.Array, out var diagProp))
                         {
                             upstreamDiagnosticsRawJson = diagProp.GetRawText();
                         }
 
-                        if (
-                            upstreamObj.TryGetProperty("cycles", out var cyclesProp)
-                            && cyclesProp.ValueKind == JsonValueKind.Array
-                        )
+                        if (upstreamObj.TryGetPropertyOfKind("cycles", JsonValueKind.Array, out var cyclesProp))
                         {
                             upstreamCyclesRawJson = cyclesProp.GetRawText();
                         }

@@ -8,6 +8,12 @@
  *      circular dependency detection, hub/isolated classification, and Mermaid/SVG export.
  */
 
+import {
+  stripVbaLineStringsAndComments,
+  VBA_PROC_END_RE,
+  VBA_PROC_START_RE,
+} from "./procedureat.js";
+export { stripVbaLineStringsAndComments as stripStringsAndComments } from "./procedureat.js";
 import type { ReferenceMapData } from "./referencemap.js";
 
 export interface CallGraphModuleInput {
@@ -80,11 +86,6 @@ export interface ProjectCallGraph {
   procedures: ProcedureDef[];
   callSites: CallSite[];
 }
-
-const PROC_START_RE =
-  /^\s*(?:(Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([A-Za-z_][A-Za-z0-9_]*)\b/i;
-
-const PROC_END_RE = /^\s*End\s+(Sub|Function|Property)\b/i;
 
 const ENTRY_POINT_RE =
   /^(?:Workbook_|Worksheet_|UserForm_|Auto_Open$|Auto_Close$|AutoExec$|.*_(?:Click|Change|Initialize|Activate|Deactivate|BeforeClose|BeforeSave|SelectionChange|DblClick)$)/i;
@@ -200,36 +201,6 @@ const VBA_KEYWORDS = new Set([
   "doevents",
 ]);
 
-/** Strips VBA string literals and trailing comments from a single source line. */
-export function stripStringsAndComments(line: string): string {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inString) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          i++;
-        } else {
-          inString = false;
-        }
-      }
-      out += " ";
-    } else if (ch === '"') {
-      inString = true;
-      out += " ";
-    } else if (ch === "'") {
-      break;
-    } else {
-      out += ch;
-    }
-  }
-  if (/^\s*Rem\b/i.test(out)) {
-    return "";
-  }
-  return out;
-}
-
 function procKey(module: string, proc: string): string {
   return `${module.toLowerCase()}\u0000${proc.toLowerCase()}`;
 }
@@ -255,7 +226,7 @@ export function buildProjectCallGraph(modules: readonly CallGraphModuleInput[]):
       const lineNo = i + 1;
       const raw = lines[i] ?? "";
       if (!current) {
-        const m = raw.match(PROC_START_RE);
+        const m = raw.match(VBA_PROC_START_RE);
         if (m) {
           const scopeRaw = (m[1] ?? "Public").toLowerCase();
           const scope: ProcedureDef["scope"] =
@@ -284,7 +255,7 @@ export function buildProjectCallGraph(modules: readonly CallGraphModuleInput[]):
             isEntryPoint: ENTRY_POINT_RE.test(name),
           };
         }
-      } else if (PROC_END_RE.test(raw)) {
+      } else if (VBA_PROC_END_RE.test(raw)) {
         current.endLine = lineNo;
         procedures.push(current);
         current = null;
@@ -318,7 +289,7 @@ export function buildProjectCallGraph(modules: readonly CallGraphModuleInput[]):
     // Walk body lines (skip the signature header line itself).
     for (let lineNo = caller.startLine + 1; lineNo < caller.endLine; lineNo++) {
       const rawLine = entry.lines[lineNo - 1] ?? "";
-      const cleaned = stripStringsAndComments(rawLine);
+      const cleaned = stripVbaLineStringsAndComments(rawLine);
       if (!cleaned.trim()) continue;
       // Skip Dim / Const / ReDim declaration lines.
       if (/^\s*(?:Dim|Const|Static|ReDim)\b/i.test(cleaned)) continue;

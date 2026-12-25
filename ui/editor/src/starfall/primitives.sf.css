@@ -30,6 +30,51 @@
   outline-offset: -2px;
 }
 
+@macro xl-focus-ring-strong-rules() {
+  outline: 2px solid $color.accent;
+  outline-offset: -1px;
+}
+
+@macro xl-modal-bar-head-rules() {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  font-weight: 600;
+  border-bottom: 1px solid $color.widget-border;
+}
+
+@macro xl-pill-tabs-rules() {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+@macro xl-pill-tab-rules() {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: $radius.sm;
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  font: inherit;
+  font-size: 12px;
+  @include xl-truncate-rules();
+  cursor: pointer;
+}
+
+@macro xl-pill-tab-hover-rules() {
+  opacity: 1;
+  background: $color.toolbar-hover;
+}
+
+@macro xl-pill-tab-active-rules() {
+  opacity: 1;
+  border-color: $color.accent;
+  background: color-mix(in srgb, $color.accent 16%, transparent);
+}
+
 @macro xl-scroll-pane-rules() {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -45,6 +90,59 @@
   opacity: 1;
   background: $color.option-active-bg;
   border-color: $color.option-active-border;
+}
+
+@macro xl-field-rules() {
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid $color.edge;
+  border-radius: $radius.sm;
+  background: $color.input-bg;
+  color: $color.input-fg;
+  font: inherit;
+}
+
+@macro xl-check-row-rules() {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@macro xl-section-heading-rules() {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: $color.muted;
+}
+
+@macro xl-metric-rules() {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: $color.muted;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@macro xl-modal-backdrop-layout-rules() {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  box-sizing: border-box;
+  z-index: 95;
+}
+
+@macro xl-modal-surface-rules() {
+  background: $color.surface-2;
+  border: 1px solid $color.widget-border;
+  border-radius: $radius.lg;
+  box-shadow: $shadow.modal;
 }
 
 @macro xl-vsplitter-hit-rules() {
@@ -277,14 +375,7 @@
 
 @template xl-modal {
   @block layout {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px 20px;
-    box-sizing: border-box;
-    z-index: 95;
+    @include xl-modal-backdrop-layout-rules();
   }
 
   @block surface {
@@ -293,13 +384,10 @@
 
   @slot card {
     @include xl-scroll-pane-rules();
+    @include xl-modal-surface-rules();
     box-sizing: border-box;
     max-width: calc(100vw - 40px);
     max-height: min(76vh, 100%);
-    background: $color.surface-2;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.lg;
-    box-shadow: $shadow.modal;
     color: $color.text;
     font-size: 13px;
   }

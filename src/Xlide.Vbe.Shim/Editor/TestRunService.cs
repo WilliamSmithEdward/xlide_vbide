@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Xlide.Vbe.Core;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
@@ -1079,27 +1080,24 @@ internal static partial class TestRunService
                 throw new JsonException("Runner result is not a JSON object.");
             }
 
-            outcome = root.TryGetProperty("outcome", out var outcomeValue)
-                && outcomeValue.ValueKind == JsonValueKind.String
-                ? outcomeValue.GetString() ?? ""
-                : "";
+            outcome = root.GetOptionalString("outcome") ?? string.Empty;
 
-            if (root.TryGetProperty("number", out var numberValue) && numberValue.TryGetInt64(out var parsedNumber))
+            if (root.GetOptionalInt64("number") is { } parsedNumber)
             {
                 number = parsedNumber;
             }
 
-            if (root.TryGetProperty("source", out var sourceValue) && sourceValue.ValueKind == JsonValueKind.String)
+            if (root.GetOptionalString("source") is { } parsedSource)
             {
-                source = sourceValue.GetString() ?? string.Empty;
+                source = parsedSource;
             }
 
-            if (root.TryGetProperty("message", out var messageValue) && messageValue.ValueKind == JsonValueKind.String)
+            if (root.GetOptionalString("message") is { } parsedMessage)
             {
-                message = messageValue.GetString() ?? string.Empty;
+                message = parsedMessage;
             }
 
-            if (root.TryGetProperty("output", out var outputValue) && outputValue.ValueKind == JsonValueKind.Array)
+            if (root.TryGetPropertyOfKind("output", JsonValueKind.Array, out var outputValue))
             {
                 output =
                 [

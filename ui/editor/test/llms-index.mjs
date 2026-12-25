@@ -1,37 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { buildSync } from "esbuild";
+import { editorRoot, importTsModule } from "./_bundle.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "../../..");
+const root = path.resolve(editorRoot, "../..");
 const generator = path.join(root, "tools/generate-llms-index.mjs");
 
 // 1. Verify llms.txt matches the live sources of truth.
 execFileSync(process.execPath, [generator, "--check"], { stdio: "inherit" });
 
 // 2. Bundle and test ui/editor/src/aihelp.ts in isolation.
-const built = buildSync({
-  entryPoints: [path.join(here, "../src/aihelp.ts")],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  write: false,
-});
-const aihelp = await import(
-  "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64")
-);
-const settingsBuilt = buildSync({
-  entryPoints: [path.join(here, "../src/settings.ts")],
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  write: false,
-});
-const settingsMod = await import(
-  "data:text/javascript;base64," + Buffer.from(settingsBuilt.outputFiles[0].text).toString("base64")
-);
+const aihelp = await importTsModule("src/aihelp.ts");
+const settingsMod = await importTsModule("src/settings.ts");
 
 const defaults = { ...settingsMod.DEFAULT_SETTINGS };
 assert.deepEqual(aihelp.nonDefaultSafeSettings(defaults), {});

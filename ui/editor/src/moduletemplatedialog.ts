@@ -6,7 +6,7 @@
 
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { createModalHeader, openModal } from "./modal.js";
 import {
   MODULE_TEMPLATES,
   parseCustomTemplates,
@@ -30,23 +30,20 @@ export function openModuleTemplateDialog(host: ModuleTemplateDialogHost): void {
     backdropId: "template-backdrop",
     cardId: "template-card",
     label: uiT("ui.vbide.templates.title"),
+    variant: "tool",
+    resizable: {
+      preferenceKey: "moduleTemplateDialog",
+      minWidth: 500,
+      minHeight: 400,
+      handleId: "template-resize-handle",
+    },
   });
 
-  const head = document.createElement("div");
-  head.className = "modal-head";
-  const title = document.createElement("h2");
-  title.className = "health-title";
-  title.textContent = uiT("ui.vbide.templates.title");
-
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "template-close";
-  close.className = "modal-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  close.addEventListener("click", () => dismiss());
-  head.append(title, close);
+  const { head } = createModalHeader({
+    title: uiT("ui.vbide.templates.title"),
+    closeId: "template-close",
+    onClose: () => dismiss(),
+  });
 
   let customTemplates: CustomModuleTemplate[] = parseCustomTemplates(
     readUiPreference(CUSTOM_TEMPLATES_PREF),

@@ -46,9 +46,9 @@ function setButtonLabelKeepIcon(
     }
     return;
   }
-  // Button contains `<span class="codicon ..."></span>Text`
+  // Button contains `<span class="codicon ..."></span>Text` (skip leading indentation whitespace).
   for (const child of Array.from(btn.childNodes)) {
-    if (child.nodeType === Node.TEXT_NODE) {
+    if (child.nodeType === Node.TEXT_NODE && (child.textContent ?? "").trim().length > 0) {
       child.textContent = uiT(labelKey);
       return;
     }
@@ -102,19 +102,19 @@ export function translateStaticShellDom(): void {
   setAttr("#watch-table", "aria-label", "ui.vbide.shell.watchExpressionsAria");
   setButtonLabelKeepIcon(
     "#watch-add",
-    null,
+    "span:last-child",
     "ui.vbide.shell.watchAdd",
     "ui.vbide.shell.watchAddTitle",
   );
   setButtonLabelKeepIcon(
     "#watch-edit",
-    null,
+    "span:last-child",
     "ui.vbide.shell.watchEdit",
     "ui.vbide.shell.watchEditTitle",
   );
   setButtonLabelKeepIcon(
     "#watch-quick",
-    null,
+    "span:last-child",
     "ui.vbide.shell.watchQuick",
     "ui.vbide.shell.watchQuickTitle",
   );

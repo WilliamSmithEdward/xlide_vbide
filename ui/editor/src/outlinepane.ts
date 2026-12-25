@@ -13,6 +13,7 @@ import { memberGlyphElement, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers, type MemberSort } from "./memberorder.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
+import { readLocalCache, writeLocalCache } from "./preferences.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
 
 export interface OutlinePaneHandlers {
@@ -931,21 +932,13 @@ function shortKind(kind: string): string {
 const OUTLINE_SORT_KEY = "xlide.outlineSort";
 
 function loadOutlineSort(): MemberSort {
-  try {
-    const raw = localStorage.getItem(OUTLINE_SORT_KEY);
-    if (raw === "code" || raw === "name" || raw === "kind" || raw === "visibility") {
-      return raw;
-    }
-  } catch {
-    // Storage unavailable in restricted environments.
+  const raw = readLocalCache(OUTLINE_SORT_KEY);
+  if (raw === "code" || raw === "name" || raw === "kind" || raw === "visibility") {
+    return raw;
   }
   return "code";
 }
 
 function saveOutlineSort(sort: MemberSort): void {
-  try {
-    localStorage.setItem(OUTLINE_SORT_KEY, sort);
-  } catch {
-    // Ignore storage errors.
-  }
+  writeLocalCache(OUTLINE_SORT_KEY, sort);
 }

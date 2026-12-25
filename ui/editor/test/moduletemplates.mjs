@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import {
+import { importTsModule } from "./_bundle.mjs";
+
+const {
   MODULE_TEMPLATES,
   parseCustomTemplates,
   renderCustomModuleTemplate,
   renderModuleTemplate,
   sanitizeModuleName,
   serializeCustomTemplates,
-} from "../src/moduletemplates.ts";
+} = await importTsModule("src/moduletemplates.ts");
 
 assert.equal(MODULE_TEMPLATES.length, 5);
 assert.equal(sanitizeModuleName("  My-Helper! 123 ", "Fallback"), "MyHelper123");

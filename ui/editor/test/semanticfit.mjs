@@ -9,25 +9,9 @@
 // The source is TypeScript, so it is compiled to a temporary module first.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-semanticfit-"));
-const out = path.join(scratch, "semanticfit.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "semanticfit.ts")],
-  outfile: out,
-  bundle: true,
-  format: "esm",
-  platform: "neutral",
-});
-
-const { tokensFitTheText } = await import(pathToFileURL(out).href);
+const { tokensFitTheText } = await importTsModule("src/semanticfit.ts", { platform: "neutral" });
 
 let passed = 0;
 let failed = 0;
@@ -169,8 +153,6 @@ check(
   tokensFitTheText(text, shiftedThroughout, 4),
   false,
 );
-
-await rm(scratch, { recursive: true, force: true });
 
 console.log(`\n${passed}/${passed + failed} passed`);
 process.exit(failed === 0 ? 0 : 1);

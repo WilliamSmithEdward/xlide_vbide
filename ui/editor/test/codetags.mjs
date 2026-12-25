@@ -1,28 +1,10 @@
 // Pure grouping, ordering, badge formatting, and filtering checks for codetags.ts (#352).
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-codetags-"));
-const compiled = path.join(scratch, "codetags.mjs");
-
-await build({
-  entryPoints: [path.join(root, "src", "codetags.ts")],
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
-
-const { countByTag, filterCodeTags, formatTagBadge, groupCodeTags, tagTone } = await import(
-  pathToFileURL(compiled).href
-);
+const { countByTag, filterCodeTags, formatTagBadge, groupCodeTags, tagTone } =
+  await importTsModule("src/codetags.ts");
 
 const sample = [
   {
@@ -208,8 +190,6 @@ for (const { name, fn } of checks) {
     console.error(`     ${error.message.split("\n").join("\n     ")}`);
   }
 }
-
-await rm(scratch, { recursive: true, force: true });
 
 console.log(`${checks.length - failures}/${checks.length} passed`);
 if (failures > 0) {

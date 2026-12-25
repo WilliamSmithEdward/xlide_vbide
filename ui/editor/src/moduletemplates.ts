@@ -5,6 +5,8 @@
  * Class Modules, Interfaces, Unit Test Modules (XlideAssert), and Worksheet Event handlers.
  */
 
+import { parseJsonSafe } from "./preferences.js";
+
 export interface ModuleTemplateDef {
   id: string;
   /** VBE component kind: 1 = Standard Module (.bas), 2 = Class Module (.cls). */
@@ -175,30 +177,25 @@ export interface CustomModuleTemplate {
 
 /** Parses persisted custom module templates JSON safely. */
 export function parseCustomTemplates(raw: string | null | undefined): CustomModuleTemplate[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: CustomModuleTemplate[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const rec = item as Record<string, unknown>;
-      const id = typeof rec.id === "string" ? rec.id.trim() : "";
-      const title = typeof rec.title === "string" ? rec.title.trim() : "";
-      const body = typeof rec.body === "string" ? rec.body : "";
-      const kind = rec.componentKind === 2 ? 2 : 1;
-      const defaultName =
-        typeof rec.defaultName === "string" && rec.defaultName.trim()
-          ? rec.defaultName.trim()
-          : title || "ModCustom";
-      if (id && title && body) {
-        out.push({ id, title, componentKind: kind, defaultName, body });
-      }
+  const parsed = parseJsonSafe<unknown>(raw, null);
+  if (!Array.isArray(parsed)) return [];
+  const out: CustomModuleTemplate[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === "string" ? rec.id.trim() : "";
+    const title = typeof rec.title === "string" ? rec.title.trim() : "";
+    const body = typeof rec.body === "string" ? rec.body : "";
+    const kind = rec.componentKind === 2 ? 2 : 1;
+    const defaultName =
+      typeof rec.defaultName === "string" && rec.defaultName.trim()
+        ? rec.defaultName.trim()
+        : title || "ModCustom";
+    if (id && title && body) {
+      out.push({ id, title, componentKind: kind, defaultName, body });
     }
-    return out;
-  } catch {
-    return [];
   }
+  return out;
 }
 
 /** Serializes custom module templates for preference storage. */

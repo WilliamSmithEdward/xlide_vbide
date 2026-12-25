@@ -1,7 +1,8 @@
+import { writeClipboardText } from "../clipboard.js";
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { ComponentKind, type Explorer } from "../explorer.js";
 import { uiT } from "../i18n.js";
-import { openModal } from "../modal.js";
+import { openConfirmModal, openModal } from "../modal.js";
 import { kindWord, tabKey, type TabIdentity } from "../shellTypes.js";
 
 export interface ShellModalsAndMenusHandlers {
@@ -68,84 +69,52 @@ export class ShellModalsAndMenus {
 
   /** Ask before replacing the shared pane arrangement with its first-run defaults. */
   confirmRestorePaneDefaults(): void {
-    if (document.getElementById("restore-panes-backdrop")) {
-      return;
-    }
-    let restore = false;
-    const { card, dismiss } = openModal({
+    openConfirmModal({
       backdropId: "restore-panes-backdrop",
       cardId: "restore-panes-card",
       label: uiT("ui.vbide.confirm.restorePanesLabel"),
-      role: "alertdialog",
-      closed: () => {
+      title: uiT("ui.vbide.confirm.restorePanesTitle"),
+      detail: uiT("ui.vbide.confirm.restorePanesDetail"),
+      defaultValue: false,
+      actions: [
+        {
+          label: uiT("ui.vbide.confirm.cancel"),
+          value: false,
+          variant: "primary",
+          autoFocus: true,
+        },
+        { label: uiT("ui.vbide.confirm.restoreDefaultsBtn"), value: true },
+      ],
+      onClosed: (restore) => {
         if (restore) this.handlers.restorePaneDefaults();
         this.handlers.menuClosed();
       },
     });
-    const title = document.createElement("div");
-    title.className = "modal-title";
-    title.textContent = uiT("ui.vbide.confirm.restorePanesTitle");
-    const detail = document.createElement("div");
-    detail.className = "modal-detail";
-    detail.textContent = uiT("ui.vbide.confirm.restorePanesDetail");
-    const buttons = document.createElement("div");
-    buttons.className = "modal-buttons";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "modal-button primary";
-    cancel.textContent = uiT("ui.vbide.confirm.cancel");
-    cancel.addEventListener("click", dismiss);
-    const apply = document.createElement("button");
-    apply.type = "button";
-    apply.className = "modal-button";
-    apply.textContent = uiT("ui.vbide.confirm.restoreDefaultsBtn");
-    apply.addEventListener("click", () => {
-      restore = true;
-      dismiss();
-    });
-    buttons.append(cancel, apply);
-    card.append(title, detail, buttons);
-    cancel.focus();
   }
 
   /** Keep the changed code visible while VBA is paused, or let the developer reset and apply it. */
   confirmBreakEdit(name: string, resetAndApply: () => void): void {
-    if (document.getElementById("break-edit-backdrop")) return;
-    let reset = false;
-    const { card, dismiss } = openModal({
+    openConfirmModal({
       backdropId: "break-edit-backdrop",
       cardId: "break-edit-card",
       label: uiT("ui.vbide.confirm.breakEditLabel"),
-      role: "alertdialog",
-      closed: () => {
+      title: uiT("ui.vbide.confirm.breakEditTitle", { name }),
+      detail: uiT("ui.vbide.confirm.breakEditDetail"),
+      defaultValue: false,
+      actions: [
+        {
+          label: uiT("ui.vbide.confirm.keepDebugging"),
+          value: false,
+          variant: "primary",
+          autoFocus: true,
+        },
+        { label: uiT("ui.vbide.confirm.resetAndApply"), value: true },
+      ],
+      onClosed: (reset) => {
         this.handlers.menuClosed();
         if (reset) resetAndApply();
       },
     });
-    const title = document.createElement("div");
-    title.className = "modal-title";
-    title.textContent = uiT("ui.vbide.confirm.breakEditTitle", { name });
-    const detail = document.createElement("div");
-    detail.className = "modal-detail";
-    detail.textContent = uiT("ui.vbide.confirm.breakEditDetail");
-    const buttons = document.createElement("div");
-    buttons.className = "modal-buttons";
-    const keep = document.createElement("button");
-    keep.type = "button";
-    keep.className = "modal-button primary";
-    keep.textContent = uiT("ui.vbide.confirm.keepDebugging");
-    keep.addEventListener("click", dismiss);
-    const apply = document.createElement("button");
-    apply.type = "button";
-    apply.className = "modal-button";
-    apply.textContent = uiT("ui.vbide.confirm.resetAndApply");
-    apply.addEventListener("click", () => {
-      reset = true;
-      dismiss();
-    });
-    buttons.append(keep, apply);
-    card.append(title, detail, buttons);
-    keep.focus();
   }
 
   /**
@@ -180,7 +149,7 @@ export class ShellModalsAndMenus {
       {
         label: uiT("ui.vbide.explorer.copyModuleName"),
         run: () => {
-          void navigator.clipboard?.writeText(name).catch(() => {});
+          void writeClipboardText(name);
         },
       },
     ];
@@ -419,14 +388,49 @@ export class ShellModalsAndMenus {
 
     this.askedCloseConfirm = asked;
 
-    let action: "save" | "discard" | null = null;
+    const shownName =
+      asked.face === "design"
+        ? `${asked.name} [Design]`
+        : asked.face === "pq"
+          ? `${asked.name} [PQ]`
+          : asked.name;
 
-    const { card, dismiss } = openModal({
+    openConfirmModal<"save" | "discard" | null>({
       backdropId: "close-confirm-backdrop",
       cardId: "close-confirm-card",
       label: uiT("ui.vbide.confirm.unsavedLabel"),
-      role: "alertdialog",
-      closed: () => {
+      titleId: "close-confirm-title",
+      title:
+        asked.face === "pq"
+          ? uiT("ui.vbide.confirm.closeApplyPqTitle", { name: shownName })
+          : uiT("ui.vbide.confirm.closeSaveTitle", { name: shownName }),
+      detailId: "close-confirm-detail",
+      detail:
+        asked.face === "pq"
+          ? uiT("ui.vbide.confirm.closeApplyPqDetail")
+          : uiT("ui.vbide.confirm.closeSaveDetail"),
+      buttonsId: "close-confirm-buttons",
+      defaultValue: null,
+      actions: [
+        {
+          label: uiT("ui.vbide.confirm.save"),
+          value: "save",
+          variant: "primary",
+          extraClass: "close-confirm-button",
+          autoFocus: true,
+        },
+        {
+          label: uiT("ui.vbide.confirm.dontSave"),
+          value: "discard",
+          extraClass: "close-confirm-button",
+        },
+        {
+          label: uiT("ui.vbide.confirm.cancel"),
+          value: null,
+          extraClass: "close-confirm-button",
+        },
+      ],
+      onClosed: (action) => {
         this.askedCloseConfirm = null;
 
         if (action) {
@@ -445,60 +449,6 @@ export class ShellModalsAndMenus {
         }
       },
     });
-
-    const title = document.createElement("div");
-    title.id = "close-confirm-title";
-    title.className = "modal-title";
-    const shownName =
-      asked.face === "design"
-        ? `${asked.name} [Design]`
-        : asked.face === "pq"
-          ? `${asked.name} [PQ]`
-          : asked.name;
-    title.textContent =
-      asked.face === "pq"
-        ? uiT("ui.vbide.confirm.closeApplyPqTitle", { name: shownName })
-        : uiT("ui.vbide.confirm.closeSaveTitle", { name: shownName });
-
-    const detail = document.createElement("div");
-    detail.id = "close-confirm-detail";
-    detail.className = "modal-detail";
-    detail.textContent =
-      asked.face === "pq"
-        ? uiT("ui.vbide.confirm.closeApplyPqDetail")
-        : uiT("ui.vbide.confirm.closeSaveDetail");
-
-    const buttons = document.createElement("div");
-    buttons.id = "close-confirm-buttons";
-    buttons.className = "modal-buttons";
-
-    const resolve = (chosen: "save" | "discard" | null): void => {
-      action = chosen;
-      dismiss();
-    };
-
-    const button = (
-      label: string,
-      chosen: "save" | "discard" | null,
-      primary = false,
-    ): HTMLButtonElement => {
-      const control = document.createElement("button");
-      control.type = "button";
-      control.className = primary
-        ? "close-confirm-button modal-button primary"
-        : "close-confirm-button modal-button";
-      control.textContent = label;
-      control.addEventListener("click", () => resolve(chosen));
-      buttons.appendChild(control);
-      return control;
-    };
-
-    const save = button(uiT("ui.vbide.confirm.save"), "save", true);
-    button(uiT("ui.vbide.confirm.dontSave"), "discard");
-    button(uiT("ui.vbide.confirm.cancel"), null);
-
-    card.append(title, detail, buttons);
-    save.focus();
   }
 
   /**
@@ -510,18 +460,25 @@ export class ShellModalsAndMenus {
    * has focus: the safe answer is the one a stray Return should pick.
    */
   private confirmRemove(name: string, kind: number, project?: string): void {
-    if (document.getElementById("remove-confirm-backdrop")) {
-      return;
-    }
-
-    let action: "cancel" | "remove" | "exportAndRemove" = "cancel";
-
-    const { card, dismiss } = openModal({
+    openConfirmModal<"cancel" | "remove" | "exportAndRemove">({
       backdropId: "remove-confirm-backdrop",
       cardId: "remove-confirm-card",
       label: uiT("ui.vbide.remove.dialogLabel"),
-      role: "alertdialog",
-      closed: () => {
+      titleId: "remove-confirm-title",
+      title: uiT("ui.vbide.remove.title", { name }),
+      detailId: "remove-confirm-detail",
+      detail: uiT("ui.vbide.remove.detail", {
+        kind: kindWord(kind),
+        fromProject: project ? ` (${project})` : "",
+      }),
+      buttonsId: "remove-confirm-buttons",
+      defaultValue: "cancel",
+      actions: [
+        { label: uiT("ui.vbide.remove.confirm"), value: "remove", variant: "danger" },
+        { label: uiT("ui.vbide.remove.exportAndRemove"), value: "exportAndRemove" },
+        { label: uiT("ui.vbide.common.cancel"), value: "cancel", autoFocus: true },
+      ],
+      onClosed: (action) => {
         if (action === "remove") {
           this.handlers.removeComponent(name, project, false);
         } else if (action === "exportAndRemove") {
@@ -532,48 +489,5 @@ export class ShellModalsAndMenus {
         this.handlers.menuClosed();
       },
     });
-
-    const title = document.createElement("div");
-    title.id = "remove-confirm-title";
-    title.className = "modal-title";
-    title.textContent = uiT("ui.vbide.remove.title", { name });
-
-    const detail = document.createElement("div");
-    detail.id = "remove-confirm-detail";
-    detail.className = "modal-detail";
-    detail.textContent = uiT("ui.vbide.remove.detail", {
-      kind: kindWord(kind),
-      fromProject: project ? ` (${project})` : "",
-    });
-
-    const buttons = document.createElement("div");
-    buttons.id = "remove-confirm-buttons";
-    buttons.className = "modal-buttons";
-
-    const resolve = (choice: "cancel" | "remove" | "exportAndRemove"): void => {
-      action = choice;
-      dismiss();
-    };
-
-    const button = (
-      label: string,
-      choice: "cancel" | "remove" | "exportAndRemove",
-      danger = false,
-    ): HTMLButtonElement => {
-      const control = document.createElement("button");
-      control.type = "button";
-      control.className = danger ? "modal-button danger" : "modal-button";
-      control.textContent = label;
-      control.addEventListener("click", () => resolve(choice));
-      buttons.appendChild(control);
-      return control;
-    };
-
-    button(uiT("ui.vbide.remove.confirm"), "remove", true);
-    button(uiT("ui.vbide.remove.exportAndRemove"), "exportAndRemove", false);
-    const cancel = button(uiT("ui.vbide.common.cancel"), "cancel", false);
-
-    card.append(title, detail, buttons);
-    cancel.focus();
   }
 }

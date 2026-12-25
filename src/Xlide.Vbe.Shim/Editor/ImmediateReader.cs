@@ -362,7 +362,12 @@ internal sealed class ImmediateReader : IDisposable
             using var errors = new NativeImmediateErrors(autoDismiss: autoDismissNotices);
             Win32.SendMessage(_window, 0x0100, 13, 1); // WM_KEYDOWN: Enter executes; WM_CHAR does not.
             Win32.SendMessage(_window, 0x0101, 13, unchecked((nint)0xC0000001));
-            var output = Xlide.Vbe.Core.Editor.ImmediateTranscript.Output(ReadAll(), marker);
+            var readOk = Xlide.Vbe.Core.Editor.ImmediateTranscript.TryOutput(
+                ReadAll(),
+                marker,
+                out var output,
+                out var hadOutput
+            );
 
             if (!autoDismissNotices)
             {
@@ -370,21 +375,19 @@ internal sealed class ImmediateReader : IDisposable
                 // reported inline in the Immediate panel.
                 if (errors.Message is { } vbeError)
                 {
-                    return !string.IsNullOrEmpty(output)
+                    return readOk && !string.IsNullOrEmpty(output)
                         ? new(output + Environment.NewLine + vbeError, true, HasOutput: true)
                         : new(vbeError, true);
                 }
 
                 // Interactive developer call from the Immediate panel (#490): user dialogs (such as
                 // MsgBox) stay on screen for them to answer and are never echoed back as errors,
-                // and any Debug.Print output produced before or after the dialog is preserved.
-                if (output is not null)
+                // and any Debug.Print output produced before or after the dialog is preserved
+                // (including an explicit empty line such as `Debug.Print ""`, while silent
+                // statements like `n = 20` set `hadOutput` to false).
+                if (readOk)
                 {
-                    var hasOutput = output.Length > 0
-                        || line
-                            .TrimStart()
-                            .StartsWith('?');
-                    return new(output, false, HasOutput: hasOutput);
+                    return new(output, false, HasOutput: hadOutput);
                 }
 
                 // When VBE aborted execution on an interactive dialog (such as Continue/End/Debug)
@@ -403,17 +406,17 @@ internal sealed class ImmediateReader : IDisposable
 
             if (errors.Message is { } error)
             {
-                return !string.IsNullOrEmpty(output)
+                return readOk && !string.IsNullOrEmpty(output)
                     ? new(output + Environment.NewLine + error, true, HasOutput: true)
                     : new(error, true);
             }
 
-            return output is null
+            return !readOk
                 ? new(
                     "The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.",
                     true
                 )
-                : new(output, false, HasOutput: true);
+                : new(output, false, HasOutput: hadOutput);
         }
 
         catch (Exception ex)

@@ -519,9 +519,7 @@
   }
 
   .tree-folder-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .tree-folder .tree-kind {

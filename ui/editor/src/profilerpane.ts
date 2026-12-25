@@ -4,8 +4,11 @@
  * click-to-jump navigation.
  */
 
+import { writeClipboardText } from "./clipboard.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { wireListKeyboardNav } from "./listnav.js";
+import { createPanelEmpty } from "./panelempty.js";
 import {
   aggregateProfilerSamples,
   formatProfilerReport,
@@ -16,7 +19,6 @@ import {
 export interface ProfilerPaneHost {
   runProfile(): Promise<void>;
   navigateToProcedure(module: string, procedure: string): void;
-  badge(count: number): void;
   focusEditor?: () => void;
 }
 
@@ -51,7 +53,7 @@ export class ProfilerPane {
     this.copyBtn.addEventListener("click", () => {
       if (this.rows.length === 0) return;
       const md = formatProfilerReport(this.rows, "markdown");
-      void navigator.clipboard?.writeText(md).catch(() => {});
+      void writeClipboardText(md);
     });
 
     onDidChangeUiLanguage(() => this.render());
@@ -63,6 +65,18 @@ export class ProfilerPane {
       if (item) {
         this.host.navigateToProcedure(item.module, item.procedure);
       }
+    });
+
+    wireListKeyboardNav(this.list, {
+      indexAttr: "data-prof-i",
+      getCount: () => this.rows.length,
+      onActivate: (index) => {
+        const item = this.rows[index];
+        if (item) {
+          this.host.navigateToProcedure(item.module, item.procedure);
+        }
+      },
+      onEscape: () => this.host.focusEditor?.(),
     });
 
     this.render();
@@ -97,7 +111,6 @@ export class ProfilerPane {
     this.runBtn.disabled = this.running;
     this.copyBtn.disabled = this.rows.length === 0;
     this.clearBtn.disabled = this.rows.length === 0 && !this.statusMessage;
-    this.host.badge(this.rows.length);
 
     if (this.running) {
       this.summary.textContent = this.statusMessage || uiT("ui.vbide.profiler.running");
@@ -112,25 +125,24 @@ export class ProfilerPane {
     }
 
     if (this.rows.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "bookmarks-empty";
-      empty.textContent = this.running
-        ? uiT("ui.vbide.profiler.running")
-        : uiT("ui.vbide.profiler.empty");
-      this.list.replaceChildren(empty);
+      this.list.replaceChildren(
+        createPanelEmpty(
+          this.running ? uiT("ui.vbide.profiler.running") : uiT("ui.vbide.profiler.empty"),
+        ),
+      );
       return;
     }
 
     const fragment = document.createDocumentFragment();
     this.rows.forEach((rowData, index) => {
       const row = document.createElement("div");
-      row.className = "bookmark-row profiler-row";
+      row.className = "row profiler-row";
       row.setAttribute("role", "listitem");
       row.tabIndex = 0;
       row.dataset.profI = String(index);
 
       const name = document.createElement("span");
-      name.className = "bookmark-location profiler-name";
+      name.className = "message profiler-name";
       name.textContent = `${rowData.module}.${rowData.procedure}`;
 
       const calls = document.createElement("span");

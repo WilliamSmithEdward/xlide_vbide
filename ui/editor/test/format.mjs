@@ -8,61 +8,23 @@
 // text, so each case here is the VBE's reading, and each failed on the code before the fix.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-format-"));
-const compiled = path.join(scratch, "format.mjs");
+import { editorRoot, importTsSource, stubMonacoPlugin, xlideSpecAlias } from "./_bundle.mjs";
 
 // format.ts imports vba.ts, which builds its language configuration from monaco's enums at load.
 // Neither the formatter nor the outdent pattern needs monaco itself, so it is a stub that answers
 // every property with another stub. The spec's helpers resolve the way the page's build resolves
 // them: the vendored copy.
-await build({
-  stdin: {
-    contents: [
-      `export { formatVba, formatVbaLines } from ${JSON.stringify(path.join(root, "src", "format.ts"))};`,
-      `export { vbaLanguageConfiguration } from ${JSON.stringify(path.join(root, "src", "vba.ts"))};`,
-    ].join("\n"),
-    resolveDir: root,
+const { formatVba, formatVbaLines, vbaLanguageConfiguration } = await importTsSource(
+  [
+    `export { formatVba, formatVbaLines } from ${JSON.stringify(path.join(editorRoot, "src", "format.ts"))};`,
+    `export { vbaLanguageConfiguration } from ${JSON.stringify(path.join(editorRoot, "src", "vba.ts"))};`,
+  ].join("\n"),
+  {
     sourcefile: "format-entry.ts",
-    loader: "ts",
+    alias: xlideSpecAlias,
+    plugins: [stubMonacoPlugin()],
   },
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-  alias: { "xlide-spec": path.join(root, "vendor", "xlide-spec") },
-  plugins: [
-    {
-      name: "stub-monaco",
-      setup(on) {
-        on.onResolve({ filter: /^monaco-editor\// }, (args) => ({
-          path: args.path,
-          namespace: "stub",
-        }));
-        on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
-          loader: "js",
-          contents: [
-            "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
-            "function stub() { return new Proxy(function () {}, handler); }",
-            "export const languages = stub(); export const editor = stub(); export const Range = stub();",
-            "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
-          ].join("\n"),
-        }));
-      },
-    },
-  ],
-});
-
-const { formatVba, formatVbaLines, vbaLanguageConfiguration } = await import(
-  pathToFileURL(compiled).href
 );
 
 const checks = [];
@@ -384,8 +346,6 @@ for (const { name, fn } of checks) {
     console.error(`     ${error.message.split("\n").join("\n     ")}`);
   }
 }
-
-await rm(scratch, { recursive: true, force: true });
 
 console.log(`${checks.length - failures}/${checks.length} passed`);
 if (failures > 0) {

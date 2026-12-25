@@ -18,7 +18,7 @@ import {
   type XlideLanguage,
 } from "./i18n.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { currentSettings } from "./settings.js";
 
 export interface LanguageDialogHandlers {
@@ -67,8 +67,7 @@ export function openLanguageDialog(
   handlers: LanguageDialogHandlers,
   options?: LanguageDialogOptions,
 ): void {
-  if (document.getElementById("language-welcome-backdrop")) {
-    (document.getElementById("language-welcome-select") as HTMLElement | null)?.focus();
+  if (focusExistingModal("language-welcome-backdrop", "#language-welcome-select")) {
     return;
   }
 
@@ -104,11 +103,10 @@ export function openLanguageDialog(
   const title = document.createElement("span");
   title.id = "language-welcome-title";
 
-  const closeX = document.createElement("button");
-  closeX.type = "button";
-  closeX.id = "language-welcome-close";
-  closeX.className = "modal-close";
-  closeX.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  const closeX = createModalCloseButton({
+    id: "language-welcome-close",
+    onClose: () => dismiss(),
+  });
 
   head.append(title, closeX);
 
@@ -246,7 +244,6 @@ export function openLanguageDialog(
   });
 
   closeButton.addEventListener("click", () => dismiss());
-  closeX.addEventListener("click", () => dismiss());
 
   select.focus();
 }

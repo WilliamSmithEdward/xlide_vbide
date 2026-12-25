@@ -254,12 +254,12 @@ try {
   ].join("\r\n"));
 
   await openAndWait(mod495);
-  const existingTests = await api.tests({});
+  const existingTests = await api.tests({ file: project });
   if (existingTests?.support === "missing") {
-    await api.tests({ action: "install" });
+    await api.tests({ action: "install", file: project });
     installedXlideAssert = true;
   }
-  const testRes = await api.tests({ action: "run", module: tests482 });
+  const testRes = await api.tests({ action: "run", file: project, module: tests482 });
   const openTabsAfterTests = await api.ask(`(() =>
     [...document.querySelectorAll(".tab-label")].map((el) => (el.textContent ?? "").trim())
   )()`);
@@ -493,6 +493,7 @@ try {
   await api.act("search", { close: true }).catch(() => {});
   await resetToDesign();
   if (installedXlideAssert) {
+    await api.pane("close", { module: "XlideAssert", project, answer: "discard" }).catch(() => {});
     await api.component("remove", { name: "XlideAssert", project }).catch(() => {});
   }
   for (const name of created.reverse()) {

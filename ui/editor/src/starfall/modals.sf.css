@@ -24,14 +24,7 @@
 
 @template xl-modal-backdrop {
   @block layout {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px 20px;
-    box-sizing: border-box;
-    z-index: 95;
+    @include xl-modal-backdrop-layout-rules();
   }
 
   @block surface {
@@ -152,10 +145,60 @@
   }
 
   @block surface {
-    background: $color.surface-2;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.lg;
-    box-shadow: $shadow.modal;
+    @include xl-modal-surface-rules();
+  }
+
+  @variant tool {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+
+    & .modal-head {
+      padding-bottom: 8px;
+      border-bottom: 1px solid $color.border-subtle;
+    }
+  }
+
+  @variant resizable {
+    position: relative;
+  }
+}
+
+@template xl-resize-handle {
+  @block layout {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+    touch-action: none;
+    opacity: 0.55;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-inline-end: 3px;
+      bottom: 3px;
+      width: 8px;
+      height: 8px;
+      border-inline-end: 2px solid $color.editor-fg;
+      border-bottom: 2px solid $color.editor-fg;
+      border-end-end-radius: 1px;
+    }
+
+    &:hover {
+      opacity: 1;
+    }
+  }
+}
+
+@layer sf.utilities {
+  :root[dir="rtl"] [data-sf~="xl-resize-handle"] {
+    cursor: nesw-resize;
   }
 }
 

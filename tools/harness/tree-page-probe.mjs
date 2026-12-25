@@ -128,8 +128,8 @@ const DRIVE = `(async () => {
   plus.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   const plusMenu = [...document.querySelectorAll('.menu-dropdown .menu-item')]
     .map((one) => (one.textContent ?? '').trim());
-  check('the plus opens the three kinds and nothing else',
-    plusMenu.join(' | ') === 'New Module | New Class Module | New UserForm', plusMenu.join(' | '));
+  check('the plus opens the component creation kinds and nothing else',
+    plusMenu.join(' | ') === 'New Module | New Class Module | New UserForm | New Module from Template', plusMenu.join(' | '));
   check('pressing the plus did not also toggle the workbook shut',
     [...document.querySelectorAll('[data-component]')].length > 0,
     rows().join(','));
@@ -143,7 +143,7 @@ const DRIVE = `(async () => {
   // AND OFFERS ONLY WHAT A CLICK CANNOT DO. Open and Close were both on here and both had a
   // shorter gesture: the row opens on a single click, the tab closes on its own box or Ctrl+W.
   check('it offers nothing a click already does',
-    moduleMenu.detail === 'Rename... | Export File... | Copy Module Name | New Module | New Class Module | New UserForm | Remove...',
+    moduleMenu.detail === 'Rename... | Export File... | Copy Module Name | New Module | New Class Module | New UserForm | New Module from Template | Remove...',
     moduleMenu.detail);
   act('closeDialogs');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -151,7 +151,7 @@ const DRIVE = `(async () => {
   const sheetMenu = act('treeMenu', { module: 'Sheet1' });
   check('a document module offers export without Remove',
     sheetMenu.did
-      && sheetMenu.detail === 'Rename... | Export File... | Copy Module Name | New Module | New Class Module | New UserForm',
+      && sheetMenu.detail === 'Rename... | Export File... | Copy Module Name | New Module | New Class Module | New UserForm | New Module from Template',
     sheetMenu.detail);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
@@ -160,7 +160,7 @@ const DRIVE = `(async () => {
   // copy of that list (2026-08-20).
   const bookMenu = act('treeMenu', { project: 'Book1.xlsm' });
   check('the workbook menu offers the dialogs a row cannot otherwise reach',
-    bookMenu.did && bookMenu.detail === 'New Module | New Class Module | New UserForm | References... | Project Properties... | Reference map... | Ignore Project', bookMenu.detail);
+    bookMenu.did && bookMenu.detail === 'New Module | New Class Module | New UserForm | New Module from Template | References... | Project Properties... | Reference Map... | Workbook Health Audit | Module Dependency Graph | Ignore Project', bookMenu.detail);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
   // NOTHING GOES WITHOUT THE QUESTION.

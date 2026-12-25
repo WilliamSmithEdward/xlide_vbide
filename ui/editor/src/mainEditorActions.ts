@@ -165,19 +165,21 @@ export function registerHostActions(
   // receive them through (`AddInSession.OnSurfaceKey`). Declaring them here is therefore a
   // statement of what the key means, which is what the menu draws - and a fallback that does the
   // same thing if the hook ever stops claiming them.
-  const hostActions: Array<[string, string, string, number]> = [
-    ["xlide.run", "ui.vbide.action.runSubUserForm", "run", monaco.KeyCode.F5],
-    [
-      "xlide.toggleBreakpoint",
-      "ui.vbide.action.toggleBreakpoint",
-      "toggleBreakpoint",
-      monaco.KeyCode.F9,
-    ],
+  const hostActions: Array<[string, string, string, number, number]> = [
+    ["xlide.run", "ui.vbide.action.runSubUserForm", "run", monaco.KeyCode.F5, 1],
     [
       "xlide.runToCursor",
       "ui.vbide.action.runToCursor",
       "runToCursor",
       monaco.KeyMod.CtrlCmd | monaco.KeyCode.F8,
+      2,
+    ],
+    [
+      "xlide.toggleBreakpoint",
+      "ui.vbide.action.toggleBreakpoint",
+      "toggleBreakpoint",
+      monaco.KeyCode.F9,
+      3,
     ],
     // The Call Stack is the native editor's own window still, on the native editor's key.
     [
@@ -185,6 +187,7 @@ export function registerHostActions(
       "ui.vbide.action.callStack",
       "callStack",
       monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL,
+      4,
     ],
   ];
 
@@ -195,13 +198,13 @@ export function registerHostActions(
       run: () => pqActions.openLanguagePicker(),
     });
 
-    for (const [id, labelKey, command, key] of hostActions) {
+    for (const [id, labelKey, command, key, order] of hostActions) {
       const label = uiT(labelKey);
       addAction({
         id,
         label,
-        contextMenuGroupId: "1_xlide",
-        contextMenuOrder: 1,
+        contextMenuGroupId: "1_xlide_debug",
+        contextMenuOrder: order,
         precondition: "editorLangId == vba",
         keybindings: [key],
         run: () => bridge.runCommand({ id: command, target: "host", icon: "", label }),
@@ -439,8 +442,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.lastPosition",
       label: uiT("ui.vbide.hotkeys.cmd.lastPosition"),
-      contextMenuGroupId: "1_xlide",
-      contextMenuOrder: 2,
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.45,
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.F2],
       run: (target) => {
         target.trigger("xlide", "cursorUndo", null);
@@ -506,8 +509,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.extractMethod",
       label: uiT("ui.vbide.action.extractMethod"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.5,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 1,
       precondition: "editorLangId == vba && editorHasSelection",
       run: (target) => {
         const selected = extractRange(target.getSelection());
@@ -562,8 +565,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.generateDocComment",
       label: uiT("ui.vbide.action.generateDocComment"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.55,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 9,
       precondition: "editorLangId == vba && !editorReadonly",
       run: (target) => {
         const model = target.getModel();
@@ -595,8 +598,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.implementInterface",
       label: uiT("ui.vbide.action.implementInterface"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.6,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 7,
       precondition: "editorLangId == vba",
       run: (target) => {
         const at = target.getPosition();
@@ -615,8 +618,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.introduceParameter",
       label: uiT("ui.vbide.action.introduceParameter"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.57,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 4,
       precondition: "editorLangId == vba",
       run: (target) => {
         const model = target.getModel();
@@ -637,8 +640,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.moveToModule",
       label: uiT("ui.vbide.action.moveToModule"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.58,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 5,
       precondition: "editorLangId == vba",
       run: (target) => {
         const model = target.getModel();
@@ -654,8 +657,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.inlineVariable",
       label: uiT("ui.vbide.action.inlineVariable"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.56,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 3,
       precondition: "editorLangId == vba",
       run: (target) => {
         const model = target.getModel();
@@ -676,8 +679,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.extractVariable",
       label: uiT("ui.vbide.action.extractVariable"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.55,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 2,
       precondition: "editorLangId == vba && editorHasSelection",
       run: (target) => {
         const model = target.getModel();
@@ -697,8 +700,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.encapsulateField",
       label: uiT("ui.vbide.action.encapsulateField"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.7,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 6,
       precondition: "editorLangId == vba",
       run: (target) => {
         const at = target.getPosition();
@@ -740,8 +743,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.wrapErrorHandler",
       label: uiT("ui.vbide.action.wrapErrorHandler"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.74,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 10,
       precondition: "editorLangId == vba && !editorReadonly",
       run: (target) => {
         const model = target.getModel();
@@ -794,8 +797,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.generateClassProperties",
       label: uiT("ui.vbide.action.generateClassProperties"),
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 1.76,
+      contextMenuGroupId: "1_refactor",
+      contextMenuOrder: 8,
       precondition: "editorLangId == vba && !editorReadonly",
       run: (target) => {
         const model = target.getModel();
@@ -844,8 +847,8 @@ export function registerHostActions(
     addAction({
       id: "xlide.profileProcedure",
       label: uiT("ui.vbide.action.profileProcedure"),
-      contextMenuGroupId: "navigation",
-      contextMenuOrder: 1.42,
+      contextMenuGroupId: "1_xlide_debug",
+      contextMenuOrder: 5,
       precondition: "editorLangId == vba",
       run: () => {
         void bridge.productivity?.profileActiveProcedure();

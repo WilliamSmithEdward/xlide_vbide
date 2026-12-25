@@ -1,21 +1,7 @@
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { compileTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-preferences-"));
-const compiled = path.join(scratch, "preferences.mjs");
-await build({
-  entryPoints: [path.join(root, "src/preferences.ts")],
-  outfile: compiled,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
+const prefMod = await compileTsModule("src/preferences.ts");
 const cache = new Map();
 const previousStorage = globalThis.localStorage;
 globalThis.localStorage = {
@@ -23,7 +9,7 @@ globalThis.localStorage = {
   setItem: (key, value) => cache.set(key, value),
 };
 try {
-  const fresh = await import(pathToFileURL(compiled).href + "?fresh");
+  const fresh = await prefMod.load("fresh");
   const writes = [];
   assert.equal(fresh.readUiPreference("paneLayout"), null);
   fresh.writeUiPreference("paneLayout", "default");
@@ -34,7 +20,7 @@ try {
   assert.deepEqual(writes, [["paneLayout", "saved by Excel"]]);
   console.log("ok   fresh-process defaults cannot overwrite the shared layout before hydration");
 
-  const reload = await import(pathToFileURL(compiled).href + "?reload");
+  const reload = await prefMod.load("reload");
   assert.equal(reload.readUiPreference("paneLayout"), "saved by Excel");
   reload.writeUiPreference("paneLayout", "new drag");
   reload.watchUiPreference("paneLayout", (value) => reload.writeUiPreference("paneLayout", value));
@@ -52,7 +38,7 @@ try {
   assert.equal(reload.readUiPreference("paneLayout"), "new drag");
   console.log("ok   later geometry updates travel separately from the pane layout");
 
-  const reused = await import(pathToFileURL(compiled).href + "?reused-process");
+  const reused = await prefMod.load("reused-process");
   reused.readUiPreference("paneLayout");
   reused.watchUiPreference("paneLayout", (value) => reused.writeUiPreference("paneLayout", value));
   const shared = [];
@@ -64,5 +50,4 @@ try {
 } finally {
   if (previousStorage === undefined) delete globalThis.localStorage;
   else globalThis.localStorage = previousStorage;
-  await rm(scratch, { recursive: true, force: true });
 }

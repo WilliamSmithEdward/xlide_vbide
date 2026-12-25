@@ -73,49 +73,63 @@ public static class ImmediateTranscript
         return lines;
     }
 
-    public static string? Output(string? transcript, string marker)
+    /// <summary>
+    /// Extracts the output emitted after <paramref name="marker"/> and distinguishes a silent
+    /// statement (<paramref name="hadOutput"/> is <see langword="false"/>, e.g. <c>n = 20</c>)
+    /// from a statement that explicitly printed an empty line (<paramref name="hadOutput"/> is
+    /// <see langword="true"/>, e.g. <c>? ""</c> or <c>Debug.Print ""</c>).
+    /// </summary>
+    public static bool TryOutput(string? transcript, string marker, out string output, out bool hadOutput)
     {
         ArgumentException.ThrowIfNullOrEmpty(marker);
 
+        output = string.Empty;
+        hadOutput = false;
+
         if (transcript is null)
         {
-            return null;
+            return false;
         }
 
         var at = transcript.IndexOf(marker + "\r\n", StringComparison.Ordinal);
 
         if (at < 0)
         {
-            return null;
+            return false;
         }
 
-        var output = transcript[(at + marker.Length + 2)..];
+        var slice = transcript[(at + marker.Length + 2)..];
 
         // On DBCS locales (e.g. Japanese CP932), VBE7's UIA GetText can leave trailing garbage
         // characters after the terminating NUL (#522). Truncate right after the first NUL before
         // checking the canonical "\r\n\0" caret-line terminator.
-        var nul = output.IndexOf('\0');
+        var nul = slice.IndexOf('\0');
 
-        if (nul >= 0 && nul + 1 < output.Length)
+        if (nul >= 0 && nul + 1 < slice.Length)
         {
-            output = output[..(nul + 1)];
+            slice = slice[..(nul + 1)];
         }
 
         // Silent break-mode statements (such as `n = 20`) produce no output line after the
         // command's own "\r\n", leaving only the terminating NUL of the blank caret line (#528).
-        if (output == "\0")
+        if (slice == "\0")
         {
-            return string.Empty;
+            return true;
         }
 
         // The accessibility provider appends the blank caret line and a NUL, including when
         // the printed value is empty. Remove that furniture, then one output line terminator.
-        if (!output.EndsWith("\r\n\0", StringComparison.Ordinal))
+        if (!slice.EndsWith("\r\n\0", StringComparison.Ordinal))
         {
-            return null;
+            return false;
         }
 
-        output = output[..^3];
-        return output.EndsWith("\r\n", StringComparison.Ordinal) ? output[..^2] : output;
+        slice = slice[..^3];
+        output = slice.EndsWith("\r\n", StringComparison.Ordinal) ? slice[..^2] : slice;
+        hadOutput = true;
+        return true;
     }
+
+    public static string? Output(string? transcript, string marker) =>
+        TryOutput(transcript, marker, out var output, out _) ? output : null;
 }

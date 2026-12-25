@@ -207,13 +207,13 @@ public static partial class ReleaseFeed
                 return null;
             }
 
-            if (Flag(root, "draft") || Flag(root, "prerelease"))
+            if (root.GetBooleanFlag("draft") || root.GetBooleanFlag("prerelease"))
             {
                 refusal = "the newest release is a draft or a pre-release";
                 return null;
             }
 
-            var tag = Text(root, "tag_name");
+            var tag = root.GetOptionalString("tag_name");
 
             if (!ProductVersion.TryParse(tag, out var version))
             {
@@ -221,13 +221,16 @@ public static partial class ReleaseFeed
                 return null;
             }
 
-            if (!Uri.TryCreate(Text(root, "html_url"), UriKind.Absolute, out var page) || !source.AllowsPage(page))
+            if (
+                !Uri.TryCreate(root.GetOptionalString("html_url"), UriKind.Absolute, out var page)
+                || !source.AllowsPage(page)
+            )
             {
                 refusal = "the release page is not on the product's repository";
                 return null;
             }
 
-            if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+            if (!root.TryGetPropertyOfKind("assets", JsonValueKind.Array, out var assets))
             {
                 refusal = "the release lists no files";
                 return null;
@@ -239,17 +242,13 @@ public static partial class ReleaseFeed
             {
                 if (
                     asset.ValueKind != JsonValueKind.Object
-                    || !string.Equals(Text(asset, "name"), InstallerAssetName, StringComparison.Ordinal)
+                    || !string.Equals(asset.GetOptionalString("name"), InstallerAssetName, StringComparison.Ordinal)
                 )
                 {
                     continue;
                 }
 
-                var size = asset.TryGetProperty("size", out var sizeValue)
-                    && sizeValue.ValueKind == JsonValueKind.Number
-                    && sizeValue.TryGetInt64(out var bytes)
-                    ? bytes
-                    : 0;
+                var size = asset.GetOptionalInt64("size") ?? 0;
 
                 if (size <= 0)
                 {
@@ -257,7 +256,7 @@ public static partial class ReleaseFeed
                     return null;
                 }
 
-                var digest = Text(asset, "digest");
+                var digest = asset.GetOptionalString("digest");
                 var hash = digest is not null ? Sha256Digest().Match(digest) : null;
 
                 if (hash is not { Success: true })
@@ -267,7 +266,7 @@ public static partial class ReleaseFeed
                 }
 
                 if (
-                    !Uri.TryCreate(Text(asset, "browser_download_url"), UriKind.Absolute, out var download)
+                    !Uri.TryCreate(asset.GetOptionalString("browser_download_url"), UriKind.Absolute, out var download)
                     || !source.AllowsDownload(download)
                 )
                 {
@@ -290,7 +289,7 @@ public static partial class ReleaseFeed
                 return null;
             }
 
-            var notes = (Text(root, "body") ?? string.Empty)
+            var notes = (root.GetOptionalString("body") ?? string.Empty)
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Trim();
 
@@ -304,7 +303,7 @@ public static partial class ReleaseFeed
                 tag!,
                 page,
                 notes,
-                Text(root, "published_at") ?? string.Empty,
+                root.GetOptionalString("published_at") ?? string.Empty,
                 installer
             );
         }
@@ -324,14 +323,6 @@ public static partial class ReleaseFeed
             ? UpdateVerdict.Skipped
             : UpdateVerdict.Available;
     }
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static bool Flag(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
     [GeneratedRegex("^sha256:(?<hex>[0-9a-fA-F]{64})$")]
     private static partial Regex Sha256Digest();

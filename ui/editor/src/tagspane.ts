@@ -18,7 +18,8 @@ import {
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { createModalHeader, openModal } from "./modal.js";
+import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 
 const ALL_TAGS_VALUE = "@all";
@@ -442,25 +443,13 @@ export class TagsPane {
       label: uiT("ui.vbide.tags.helpDialogAria"),
     });
 
-    const head = document.createElement("div");
+    const { head, close } = createModalHeader({
+      title: uiT("ui.vbide.tags.helpTitle"),
+      titleClass: "tags-help-title",
+      closeId: "tags-help-close",
+      onClose: () => dismiss(),
+    });
     head.id = "tags-help-head";
-    head.className = "modal-head";
-
-    const title = document.createElement("h2");
-    title.className = "tags-help-title";
-    title.textContent = uiT("ui.vbide.tags.helpTitle");
-
-    const close = document.createElement("button");
-    close.type = "button";
-    close.id = "tags-help-close";
-    close.className = "toolbar-button";
-    close.dataset.sf = "xl-toolbar-btn";
-    close.title = uiT("ui.vbide.settings.closeEsc");
-    close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-    close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-    close.addEventListener("click", () => dismiss());
-
-    head.append(title, close);
 
     const body = document.createElement("div");
     body.className = "tags-help-body";
@@ -686,26 +675,13 @@ export class TagsPane {
     this.drawnGroups = [];
 
     if (filtered.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "panel-empty";
-      empty.dataset.sf = "xl-panel-empty";
-      const said = document.createElement("span");
-      empty.appendChild(said);
-
-      if (this.allItems.length === 0) {
-        said.textContent = uiT("ui.vbide.tags.empty");
-      } else {
-        said.textContent = uiT("ui.vbide.tags.emptyFiltered", {
-          count: String(this.allItems.length),
-        });
-        const showAll = document.createElement("button");
-        showAll.type = "button";
-        showAll.className = "panel-empty-act";
-        showAll.dataset.sf = "@act";
-        showAll.textContent = uiT("ui.vbide.common.showAll");
-        showAll.addEventListener("click", () => this.resetFilters());
-        empty.appendChild(showAll);
-      }
+      const empty =
+        this.allItems.length === 0
+          ? createPanelEmpty(uiT("ui.vbide.tags.empty"))
+          : createPanelEmpty(
+              uiT("ui.vbide.tags.emptyFiltered", { count: String(this.allItems.length) }),
+              { label: uiT("ui.vbide.common.showAll"), onClick: () => this.resetFilters() },
+            );
 
       this.list.replaceChildren(empty);
       return;

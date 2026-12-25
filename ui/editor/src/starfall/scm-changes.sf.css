@@ -407,8 +407,7 @@
 
   .changes-full-action .changes-label-text {
     margin-left: 4px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    @include xl-truncate-rules();
   }
 
   .changes-grow {

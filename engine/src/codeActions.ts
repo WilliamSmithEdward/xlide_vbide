@@ -41,7 +41,7 @@ export function codeActionsFor(
         }
 
         let data = diagnostic.data;
-        if (code === 'undeclared-variable' && !data?.declareVariable) {
+        if (code === 'undeclared-variable') {
             const loopDecl = declareLoopVariableData(source, diagnostic.span, getParsedModule);
             if (loopDecl) {
                 data = { ...data, declareVariable: loopDecl };

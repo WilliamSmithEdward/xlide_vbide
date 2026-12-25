@@ -15,6 +15,8 @@ import type { BookmarkEntry, Bookmarks } from "./bookmarks.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { wireListKeyboardNav } from "./listnav.js";
+import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 
 export interface BookmarksPaneHost {
@@ -58,6 +60,7 @@ export class BookmarksPane {
    * Problems and Tests panes, because one file is not a choice.
    */
   private readonly scope: ScopeSelect;
+  private readonly focusRow: (index: number) => void;
   private entries: (BookmarkEntry & { project: string | null })[] = [];
   private pending = 0;
 
@@ -91,31 +94,12 @@ export class BookmarksPane {
       }
     });
 
-    this.list.addEventListener("keydown", (event) => {
-      if (event.target instanceof HTMLElement && event.target.closest("button")) {
-        return;
-      }
-      const row = (event.target as HTMLElement).closest<HTMLElement>("[data-i]");
-      if (!row) {
-        return;
-      }
-      const i = Number(row.dataset.i);
-      if (event.key === "Escape") {
-        this.host.focusEditor?.();
-      } else if (event.key === "Enter" || event.key === " ") {
-        this.goTo(i);
-      } else if (event.key === "Delete") {
-        this.removeAt(i);
-      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        this.focusRow(i + (event.key === "ArrowDown" ? 1 : -1));
-      } else if (event.key === "Home") {
-        this.focusRow(0);
-      } else if (event.key === "End") {
-        this.focusRow(this.entries.length - 1);
-      } else {
-        return;
-      }
-      event.preventDefault();
+    this.focusRow = wireListKeyboardNav(this.list, {
+      indexAttr: "data-i",
+      getCount: () => this.entries.length,
+      onActivate: (i) => this.goTo(i),
+      onDelete: (i) => this.removeAt(i),
+      onEscape: () => this.host.focusEditor?.(),
     });
 
     this.list.addEventListener("contextmenu", (event) => {
@@ -234,10 +218,6 @@ export class BookmarksPane {
     this.clear.click();
   }
 
-  private focusRow(i: number): void {
-    this.list.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus();
-  }
-
   private schedule(): void {
     if (this.pending === 0) {
       this.pending = requestAnimationFrame(() => {
@@ -316,31 +296,22 @@ export class BookmarksPane {
         : uiT("ui.vbide.bookmarks.summary", { count: String(this.entries.length) });
 
     if (this.entries.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "panel-empty";
-      empty.dataset.sf = "xl-panel-empty";
-      const said = document.createElement("span");
-      empty.appendChild(said);
-
-      if (everywhere.length === 0) {
-        said.textContent = uiT("ui.vbide.bookmarks.empty");
-      } else {
-        // Narrowed to a file with none: say so, and how many are elsewhere, with the way back.
-        said.textContent = uiT("ui.vbide.bookmarks.emptyInFile", {
-          file: this.scope.scopeName() ?? uiT("ui.vbide.scope.oneFile"),
-          count: String(everywhere.length),
-        });
-        const showAll = document.createElement("button");
-        showAll.type = "button";
-        showAll.className = "panel-empty-act";
-        showAll.dataset.sf = "@act";
-        showAll.textContent = uiT("ui.vbide.common.showAll");
-        showAll.addEventListener("click", () => {
-          this.scope.reset();
-          this.render();
-        });
-        empty.appendChild(showAll);
-      }
+      const empty =
+        everywhere.length === 0
+          ? createPanelEmpty(uiT("ui.vbide.bookmarks.empty"))
+          : createPanelEmpty(
+              uiT("ui.vbide.bookmarks.emptyInFile", {
+                file: this.scope.scopeName() ?? uiT("ui.vbide.scope.oneFile"),
+                count: String(everywhere.length),
+              }),
+              {
+                label: uiT("ui.vbide.common.showAll"),
+                onClick: () => {
+                  this.scope.reset();
+                  this.render();
+                },
+              },
+            );
       this.list.replaceChildren(empty);
       return;
     }

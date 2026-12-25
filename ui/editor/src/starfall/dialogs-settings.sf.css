@@ -65,34 +65,20 @@
   }
 
   .settings-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    @include xl-pill-tabs-rules();
   }
 
   .settings-tab {
-    padding: 3px 9px;
-    border: 1px solid transparent;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    opacity: 0.78;
-    font: inherit;
-    font-size: 12px;
-    @include xl-truncate-rules();
+    @include xl-pill-tab-rules();
     max-width: 190px;
-    cursor: pointer;
   }
 
   .settings-tab:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-pill-tab-hover-rules();
   }
 
   .settings-tab.active {
-    opacity: 1;
-    border-color: $color.accent;
-    background: rgba(0, 120, 212, 0.15);
+    @include xl-pill-tab-active-rules();
   }
 
   .settings-section-head {
@@ -119,13 +105,7 @@
   #settings-head,
   #analysis-rules-head,
   #snippets-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 14px;
-    font-weight: 600;
-    border-bottom: 1px solid $color.widget-border;
+    @include xl-modal-bar-head-rules();
   }
 
   #settings-head > span,
@@ -478,14 +458,8 @@
   }
 
   #extract-name {
+    @include xl-field-rules();
     width: 100%;
-    box-sizing: border-box;
-    padding: 4px 8px;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
-    background: $color.input-bg;
-    color: $color.input-fg;
-    font: inherit;
   }
 
   #extract-name:focus {

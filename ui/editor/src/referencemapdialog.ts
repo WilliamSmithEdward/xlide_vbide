@@ -6,9 +6,10 @@
  * the live formatted preview, and either copy to clipboard (for external AI tools) or save to file.
  */
 
+import { copyWithButtonFeedback } from "./clipboard.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import {
   extensionForFormat,
   filteredEdgesOf,
@@ -26,9 +27,7 @@ export interface ReferenceMapDialogOptions {
 }
 
 export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void {
-  const existing = document.getElementById("refmap-card");
-  if (existing) {
-    existing.querySelector<HTMLElement>("#refmap-project")?.focus();
+  if (focusExistingModal("refmap-card", "#refmap-project")) {
     return;
   }
 
@@ -43,18 +42,19 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
   let currentError: string | null = null;
   let currentOutput = "";
   let requestSeq = 0;
-  let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   const { card, dismiss } = openModal({
     backdropId: "refmap-backdrop",
     cardId: "refmap-card",
     label: uiT("ui.vbide.refmap.title"),
+    resizable: {
+      preferenceKey: "refMapDialog",
+      minWidth: 520,
+      minHeight: 420,
+      handleId: "refmap-resize-handle",
+    },
     closed: () => {
       requestSeq++;
-      if (copyTimer !== null) {
-        clearTimeout(copyTimer);
-        copyTimer = null;
-      }
       options.closed?.();
     },
   });
@@ -67,12 +67,7 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
   const title = document.createElement("span");
   title.textContent = uiT("ui.vbide.refmap.title");
 
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "modal-close";
-  closeBtn.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  closeBtn.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-  closeBtn.addEventListener("click", dismiss);
+  const closeBtn = createModalCloseButton({ onClose: dismiss });
 
   head.append(title, closeBtn);
   card.appendChild(head);
@@ -281,17 +276,11 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
 
   copyBtn.addEventListener("click", () => {
     if (!currentOutput) return;
-    void navigator.clipboard
-      ?.writeText(currentOutput)
-      .then(() => {
-        copyBtn.textContent = uiT("ui.vbide.refmap.copied");
-        if (copyTimer !== null) clearTimeout(copyTimer);
-        copyTimer = setTimeout(() => {
-          copyBtn.textContent = uiT("ui.vbide.refmap.copy");
-          copyTimer = null;
-        }, 1500);
-      })
-      .catch(() => {});
+    copyWithButtonFeedback(copyBtn, currentOutput, {
+      copiedLabel: uiT("ui.vbide.refmap.copied"),
+      idleLabel: () => uiT("ui.vbide.refmap.copy"),
+      durationMs: 1500,
+    });
   });
 
   saveBtn.addEventListener("click", () => {

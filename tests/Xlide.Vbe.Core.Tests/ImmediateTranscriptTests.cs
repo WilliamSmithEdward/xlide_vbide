@@ -104,6 +104,20 @@ public class ImmediateTranscriptTests
         // Reproduces #528 (3b): silent break-mode statements such as `n = 20` leave only "\0"
         // after `marker + "\r\n"` without a second "\r\n\0".
         Assert.Equal(string.Empty, ImmediateTranscript.Output(transcript, "'tag"));
+        Assert.True(ImmediateTranscript.TryOutput(transcript, "'tag", out var output, out var hadOutput));
+        Assert.Equal(string.Empty, output);
+        Assert.False(hadOutput);
+    }
+
+    [Theory]
+    [InlineData("Debug.Print \"\" 'tag\r\n\r\n\0", "")]
+    [InlineData("? \"\" 'tag\r\n\r\n\0", "")]
+    [InlineData("Debug.Print \"  printed  \" 'tag\r\n  printed  \r\n\r\n\0", "  printed  ")]
+    public void PrintedEmptyAndNonEmptyLinesReportHadOutputTrue(string transcript, string expected)
+    {
+        Assert.True(ImmediateTranscript.TryOutput(transcript, "'tag", out var output, out var hadOutput));
+        Assert.Equal(expected, output);
+        Assert.True(hadOutput);
     }
 
     [Fact]

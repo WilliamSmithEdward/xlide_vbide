@@ -19,7 +19,7 @@ import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
 import { uiT } from "./i18n.js";
 import { installSplitterDrag } from "./livedrag.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, openModal } from "./modal.js";
 
 /** One module's before and after within a round, as the host reports it. */
 export interface ChangeEntry {
@@ -546,7 +546,7 @@ export class ChangesPane {
       message.textContent = text;
       const retry = document.createElement("button");
       retry.type = "button";
-      retry.className = "changes-action";
+      retry.dataset.sf = "xl-btn";
       retry.textContent = uiT("ui.vbide.changes.retry");
       retry.addEventListener("click", () => void this.reload());
       box.append(message, retry);
@@ -1130,13 +1130,11 @@ export class ChangesPane {
       }
     });
 
-    const close = document.createElement("button");
-    close.type = "button";
-    close.id = "changes-full-close";
-    close.title = uiT("ui.vbide.settings.closeEsc");
-    close.setAttribute("aria-label", uiT("ui.vbide.changes.close"));
-    close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
-    close.addEventListener("click", () => dismiss());
+    const close = createModalCloseButton({
+      id: "changes-full-close",
+      ariaLabel: uiT("ui.vbide.changes.close"),
+      onClose: () => dismiss(),
+    });
 
     head.append(toggle, named, copyFull, restoreOne, close);
 

@@ -15,7 +15,7 @@
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
-import { openModal } from "./modal.js";
+import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 
 interface SyncItem {
   id: string;
@@ -116,8 +116,7 @@ export function openSyncDialog(
   closed: () => void,
   session: OpenProjects = { names: [], current: null },
 ): void {
-  if (document.getElementById("sync-backdrop")) {
-    document.querySelector<HTMLElement>("#sync-folder")?.focus();
+  if (focusExistingModal("sync-backdrop", "#sync-folder")) {
     return;
   }
 
@@ -174,12 +173,10 @@ export function openSyncDialog(
   title.dataset.sf = "@title";
   title.textContent = uiT("ui.vbide.sync.title");
 
-  const close = document.createElement("button");
-  close.type = "button";
-  close.id = "sync-close";
-  close.title = uiT("ui.vbide.settings.closeEsc");
-  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
-  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  const close = createModalCloseButton({
+    id: "sync-close",
+    onClose: () => dismiss(),
+  });
 
   head.append(title, close);
 
@@ -1250,8 +1247,6 @@ export function openSyncDialog(
       }
     }
   }
-
-  close.addEventListener("click", () => dismiss());
 
   // Registered for the dev surface the moment the controls exist, cleared by dismiss. Every
   // probe action lands on a control's own handler, so what a driver does IS what a click does.

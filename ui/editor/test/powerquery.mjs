@@ -1,22 +1,5 @@
 import assert from "node:assert/strict";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import esbuild from "esbuild";
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-async function loadModule(relPath) {
-  const built = await esbuild.build({
-    entryPoints: [path.join(root, relPath)],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "node",
-    target: "node22",
-  });
-  const code = built.outputFiles[0].text;
-  return import(`data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`);
-}
+import { importTsModule as loadModule } from "./_bundle.mjs";
 
 const catalogMod = await loadModule("src/powerquery/mCatalog.ts");
 const lexerMod = await loadModule("src/powerquery/mLexer.ts");

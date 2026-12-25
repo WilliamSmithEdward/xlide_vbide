@@ -1,7 +1,7 @@
 # XLIDE for VBIDE (xlide_vbide): AI Reference Index
 
 > Auto-generated from repository sources by `tools/generate-llms-index.mjs`.
-> Current version: `v1.10.0` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
+> Current version: `v1.10.1` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
 
 ## What XLIDE Is
 
@@ -109,8 +109,8 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `editor.action.indentLines` | editing | `(unbound)` | Indent lines | `ui.vbide.hotkeys.cmd.indentLines` |
 | `editor.action.outdentLines` | editing | `(unbound)` | Outdent lines | `ui.vbide.hotkeys.cmd.outdentLines` |
 | `editor.action.formatDocument` | editing | `(unbound)` | Format module | `ui.vbide.toolbar.cmd.formatModule` |
-| `xlide.alignAs` | editing | `(unbound)` | Align 'As' keywords | `ui.vbide.toolbar.cmd.alignAs` |
-| `xlide.generateDocComment` | editing | `(unbound)` | Generate procedure doc comment | `ui.vbide.action.generateDocComment` |
+| `xlide.alignAs` | editing | `(unbound)` | Align 'As' Keywords | `ui.vbide.toolbar.cmd.alignAs` |
+| `xlide.generateDocComment` | editing | `(unbound)` | Generate Procedure Doc Comment | `ui.vbide.action.generateDocComment` |
 | `xlide.cutLine` | editing | `(unbound)` | Cut Line | `ui.vbide.action.cutLine` |
 | `xlide.toggleWordWrap` | editing | `(unbound)` | Toggle word wrap | `ui.vbide.hotkeys.cmd.toggleWordWrap` |
 | `editor.action.insertCursorAbove` | editing | `(unbound)` | Multi-cursor: Add cursor above | `ui.vbide.hotkeys.cmd.multiCursorAbove` |
@@ -130,8 +130,8 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `xlide.reopenClosedTab` | navigation | `(unbound)` | Reopen closed tab | `ui.vbide.hotkeys.cmd.reopenClosedTab` |
 | `xlide.splitEditor` | navigation | `(unbound)` | Split the editor | `ui.vbide.hotkeys.cmd.splitEditor` |
 | `editor.action.revealDefinition` | navigation | `(unbound)` | Go to definition | `ui.vbide.hotkeys.cmd.goToDefinition` |
-| `xlide.findReferences` | navigation | `(unbound)` | Find all references | `ui.vbide.hotkeys.cmd.findAllReferences` |
-| `cursorUndo` | navigation | `(unbound)` | Last position | `ui.vbide.hotkeys.cmd.lastPosition` |
+| `xlide.findReferences` | navigation | `(unbound)` | Find All References | `ui.vbide.hotkeys.cmd.findAllReferences` |
+| `cursorUndo` | navigation | `(unbound)` | Last Position | `ui.vbide.hotkeys.cmd.lastPosition` |
 | `editor.action.rename` | navigation | `(unbound)` | Rename symbol | `ui.vbide.hotkeys.cmd.renameSymbol` |
 | `editor.action.quickFix` | navigation | `(unbound)` | Quick fix | `ui.vbide.hotkeys.cmd.quickFix` |
 | `editor.action.marker.next` | navigation | `(unbound)` | Next problem | `ui.vbide.hotkeys.cmd.nextProblem` |
@@ -173,7 +173,7 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `xlide.showCallHierarchy` | navigation | `(unbound)` | Show Call Hierarchy | `ui.vbide.action.showCallHierarchy` |
 | `xlide.moduleDependencyGraph` | panels | `(unbound)` | Module Dependency Graph | `ui.vbide.depgraph.title` |
 | `xlide.profileProcedure` | debug | `(unbound)` | Profile Procedure | `ui.vbide.action.profileProcedure` |
-| `xlide.workbookHealth` | panels | `(unbound)` | Workbook health audit | `ui.vbide.health.title` |
+| `xlide.workbookHealth` | panels | `(unbound)` | Workbook Health Audit | `ui.vbide.health.title` |
 | `xlide.newModuleFromTemplate` | editing | `(unbound)` | New Module from Template | `ui.vbide.templates.title` |
 | `xlide.projectReplace` | navigation | `(unbound)` | Replace Across Project | `ui.vbide.projreplace.title` |
 | `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate output (in entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
@@ -186,7 +186,7 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `openSettings` | panels | `(unbound)` | Settings | `ui.vbide.toolbar.cmd.openSettings` |
 | `openAnalysisRules` | panels | `(unbound)` | Analyzer rules | `ui.vbide.toolbar.cmd.openAnalysisRules` |
 | `openSnippets` | panels | `(unbound)` | Code snippets | `ui.vbide.toolbar.cmd.openSnippets` |
-| `openReferenceMap` | panels | `(unbound)` | Reference map... | `ui.vbide.toolbar.cmd.openReferenceMap` |
+| `openReferenceMap` | panels | `(unbound)` | Reference Map... | `ui.vbide.toolbar.cmd.openReferenceMap` |
 | `openHelp` | panels | `(unbound)` | About xlide | `ui.vbide.toolbar.cmd.openHelp` |
 | `nativeVbeOptions` | panels | `(unbound)` | Native VBE Options... | `ui.vbide.toolbar.cmd.nativeVbeOptions` |
 | `switchToNativeVbe` | panels | `(unbound)` | Switch to native VBE | `ui.vbide.toolbar.cmd.switchToNativeVbe` |

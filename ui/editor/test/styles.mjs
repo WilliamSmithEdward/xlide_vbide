@@ -118,4 +118,81 @@ assert.match(
   "index.html inline boot <style> must be wrapped in @layer sf.reset",
 );
 
+// 10. Dead CSS class guardrail: every static `.className = "..."` assigned on a non-Starfall
+//     element in `src/**/*.ts` must match a selector in StarfallCSS / monaco-bridge.css (or be
+//     an explicit JS/semantic marker hook). Catches dead/invented classes like `.bookmarks-empty`
+//     or `.modal-input` before they ship unstyled.
+const monacoBridge = await readFile(path.join(root, "src/monaco-bridge.css"), "utf8");
+const definedClasses = new Set();
+const allCssSources = `${allSf}\n${monacoBridge}`.replace(/\/\*[\s\S]*?\*\//g, "");
+for (const m of allCssSources.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g)) {
+  definedClasses.add(m[1]);
+}
+
+const tsFiles = [];
+async function collectTs(dir) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== "starfall") await collectTs(full);
+    } else if (entry.name.endsWith(".ts")) {
+      tsFiles.push(full);
+    }
+  }
+}
+await collectTs(path.join(root, "src"));
+
+const allTs = (await Promise.all(tsFiles.map((f) => readFile(f, "utf8")))).join("\n");
+const jsQueriedClasses = new Set();
+for (const m of allTs.matchAll(
+  /(?:querySelector(?:All)?|closest|matches)\([^)]*\.([A-Za-z_-][A-Za-z0-9_-]*)/g,
+)) {
+  jsQueriedClasses.add(m[1]);
+}
+
+// Semantic / DOM-hook classes intentionally attached without direct CSS rules.
+const ALLOWED_MARKER_CLASSES = new Set([
+  "code-bar-object",
+  "code-bar-procedure",
+  "dc-Page",
+  "pq-cell-error",
+  "pq-cell-nested",
+  "pq-cell-text",
+  "pq-modal-maximize",
+  "prop-clear",
+  "scm-diff-body",
+  "scope-select-module",
+  "tag-select",
+  "template-item-custom",
+  "theme-preview-num",
+  "tree-designer",
+  "tree-pq-group",
+  "tree-pq-step",
+]);
+
+const deadClasses = [];
+for (const file of tsFiles) {
+  const lines = (await readFile(file, "utf8")).split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/(\b[A-Za-z_$][A-Za-z0-9_$]*)\.className\s*=\s*"([^"]+)"/);
+    if (!m) continue;
+    const varName = m[1];
+    const nearby = lines.slice(Math.max(0, i - 2), Math.min(lines.length, i + 6)).join("\n");
+    const hasSf = new RegExp(`\\b${varName}\\.dataset\\.sf\\s*=`).test(nearby);
+    if (hasSf) continue;
+    for (const cls of m[2].trim().split(/\s+/)) {
+      if (!cls || cls.startsWith("codicon") || cls.startsWith("monaco-")) continue;
+      if (definedClasses.has(cls) || jsQueriedClasses.has(cls) || ALLOWED_MARKER_CLASSES.has(cls)) {
+        continue;
+      }
+      deadClasses.push(`${cls} (${path.relative(root, file)}:${i + 1})`);
+    }
+  }
+}
+assert.deepEqual(
+  deadClasses,
+  [],
+  `Found unstyled/dead static CSS classes without data-sf: ${deadClasses.join(", ")}`,
+);
+
 console.log("CSS layout and theme invariants passed");

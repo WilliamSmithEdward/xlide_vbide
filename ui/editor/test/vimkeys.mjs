@@ -5,25 +5,9 @@
 // keys; these fail in milliseconds rather than in Excel.
 
 import assert from "node:assert/strict";
-import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import path from "node:path";
+import { importTsModule } from "./_bundle.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = await mkdtemp(path.join(tmpdir(), "xlide-vimkeys-"));
-
-const outfile = path.join(scratch, "vimkeys.mjs");
-await build({
-  entryPoints: [path.join(root, "src", "vimkeys.ts")],
-  outfile,
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-});
-const { routeVimKey, shiftedIndentation } = await import(pathToFileURL(outfile).href);
+const { routeVimKey, shiftedIndentation } = await importTsModule("src/vimkeys.ts");
 
 const normal = { insertMode: false, altGraphCharacter: null };
 const insert = { insertMode: true, altGraphCharacter: null };
@@ -143,18 +127,14 @@ check("tabs count to their stop, and are written when the editor writes tabs", (
 });
 
 let failed = 0;
-try {
-  for (const [name, body] of checks) {
-    try {
-      body();
-      console.log(`  ok    ${name}`);
-    } catch (error) {
-      failed++;
-      console.log(`  FAIL  ${name}\n        ${error.message}`);
-    }
+for (const [name, body] of checks) {
+  try {
+    body();
+    console.log(`  ok    ${name}`);
+  } catch (error) {
+    failed++;
+    console.log(`  FAIL  ${name}\n        ${error.message}`);
   }
-} finally {
-  await rm(scratch, { recursive: true, force: true });
 }
 
 console.log(
