@@ -98,13 +98,14 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 2px 10px 2px 16px;
+    padding-block: 2px;
+    padding-inline: 16px 10px;
     background: none;
     border: none;
-    border-left: 2px solid transparent;
+    border-inline-start: 2px solid transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -116,7 +117,7 @@
   selection said only in colour is not said to everybody. */
   .changes-entry-showing {
     background: $color.selection;
-    border-left-color: $color.accent;
+    border-inline-start-color: $color.accent;
   }
 
   .changes-module {

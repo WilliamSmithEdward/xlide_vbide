@@ -12,7 +12,7 @@
 
 import { closeContextMenu, dismissPopups, hasOpenContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import {
   mergeJsonPreference,
   readJsonObjectPreference,
@@ -228,6 +228,9 @@ export function openModal(options: ModalOptions): OpenModal {
     // listener there is not stopped by another's stopPropagation: Escape on a confirm opened
     // from inside a card closed the confirm and the card under it.
     if (standingCards[standingCards.length - 1] !== card) {
+      return;
+    }
+    if (isImeComposing(event)) {
       return;
     }
 

@@ -142,8 +142,8 @@
 
   @slot context {
     flex: 0 1 auto;
-    margin-left: auto;
-    padding-left: 12px;
+    margin-inline-start: auto;
+    padding-inline-start: 12px;
     opacity: 0.55;
     font-size: 12px;
     @include xl-truncate-rules();

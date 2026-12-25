@@ -7,6 +7,7 @@ import type * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupPayload } from "../bridge.js";
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { MIN_CONTROL, type Box, type DesignerViewDeps } from "../designerTypes.js";
+import { uiT } from "../i18n.js";
 import { currentSettings } from "../settings.js";
 import { showTabOrder, type OpenTabOrder } from "../taborderdialog.js";
 import {
@@ -69,17 +70,20 @@ export class ArrangeClipboardController {
       this.host.openTab(tab);
     }
 
-    const what = strip.dataset.kind === "TabStrip" ? "Tab" : "Page";
+    const isTab = strip.dataset.kind === "TabStrip";
+    const what = isTab ? "Tab" : "Page";
     const open = this.host.openChildOf(container);
     showContextMenu(event.clientX, event.clientY, [
       {
-        label: `New ${what}`,
+        label: uiT(isTab ? "ui.vbide.designer.menu.newTab" : "ui.vbide.designer.menu.newPage"),
         run: () => {
           this.addChild(container, what);
         },
       },
       {
-        label: `Delete ${what}`,
+        label: uiT(
+          isTab ? "ui.vbide.designer.menu.deleteTab" : "ui.vbide.designer.menu.deletePage",
+        ),
         enabled: open !== "",
         run: () => {
           this.host.deleteFromDocument(open);
@@ -113,13 +117,13 @@ export class ArrangeClipboardController {
 
     const depth: ContextMenuItem[] = [
       {
-        label: "Bring to Front",
+        label: uiT("ui.vbide.designer.menu.bringToFront"),
         run: () => {
           this.zorder(chosen, true);
         },
       },
       {
-        label: "Send to Back",
+        label: uiT("ui.vbide.designer.menu.sendToBack"),
         run: () => {
           this.zorder(chosen, false);
         },
@@ -129,32 +133,32 @@ export class ArrangeClipboardController {
     const clipboard: ContextMenuItem[] = [
       {},
       {
-        label: "Cut",
+        label: uiT("ui.vbide.designer.menu.cut"),
         run: () => {
           this.say(this.cutSelection());
         },
       },
       {
-        label: "Copy",
+        label: uiT("ui.vbide.designer.menu.copy"),
         run: () => {
           this.say(this.copySelection());
         },
       },
       {
-        label: "Paste",
+        label: uiT("ui.vbide.designer.menu.paste"),
         enabled: this.clipboard !== null,
         run: () => {
           this.say(this.pasteClipboard());
         },
       },
       {
-        label: "Duplicate",
+        label: uiT("ui.vbide.designer.menu.duplicate"),
         run: () => {
           this.say(this.duplicateSelection());
         },
       },
       {
-        label: "Delete",
+        label: uiT("ui.vbide.designer.menu.delete"),
         run: () => {
           this.host.deleteSelection();
         },
@@ -164,25 +168,25 @@ export class ArrangeClipboardController {
     const shaping: ContextMenuItem[] = [
       {},
       {
-        label: "Center in Container (across)",
+        label: uiT("ui.vbide.designer.menu.centerAcross"),
         run: () => {
           void this.sayLater(this.format("centreX"));
         },
       },
       {
-        label: "Center in Container (down)",
+        label: uiT("ui.vbide.designer.menu.centerDown"),
         run: () => {
           void this.sayLater(this.format("centreY"));
         },
       },
       {
-        label: "Size to Fit",
+        label: uiT("ui.vbide.designer.menu.sizeToFit"),
         run: () => {
           void this.sayLater(this.format("fit"));
         },
       },
       {
-        label: "Size to Grid",
+        label: uiT("ui.vbide.designer.menu.sizeToGrid"),
         run: () => {
           void this.sayLater(this.format("grid"));
         },
@@ -192,7 +196,7 @@ export class ArrangeClipboardController {
     const order: ContextMenuItem[] = [
       {},
       {
-        label: "Tab Order...",
+        label: uiT("ui.vbide.designer.menu.tabOrder"),
         run: () => {
           this.showTabOrder();
         },
@@ -210,18 +214,18 @@ export class ArrangeClipboardController {
       ...shaping,
       ...order,
       {},
-      item("Align Left", "left"),
-      item("Align Center", "centreX"),
-      item("Align Right", "right"),
-      item("Align Top", "top"),
-      item("Align Middle", "centreY"),
-      item("Align Bottom", "bottom"),
+      item(uiT("ui.vbide.designer.menu.alignLeft"), "left"),
+      item(uiT("ui.vbide.designer.menu.alignCenter"), "centreX"),
+      item(uiT("ui.vbide.designer.menu.alignRight"), "right"),
+      item(uiT("ui.vbide.designer.menu.alignTop"), "top"),
+      item(uiT("ui.vbide.designer.menu.alignMiddle"), "centreY"),
+      item(uiT("ui.vbide.designer.menu.alignBottom"), "bottom"),
       {},
-      item("Same Width", "width"),
-      item("Same Height", "height"),
+      item(uiT("ui.vbide.designer.menu.sameWidth"), "width"),
+      item(uiT("ui.vbide.designer.menu.sameHeight"), "height"),
       {},
-      item("Space Across", "across"),
-      item("Space Down", "down"),
+      item(uiT("ui.vbide.designer.menu.spaceAcross"), "across"),
+      item(uiT("ui.vbide.designer.menu.spaceDown"), "down"),
     ]);
   }
 

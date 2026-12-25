@@ -65,6 +65,12 @@ const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = Object.fr
         'ui.engine.notWorkbookModule':
             "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
         'ui.engine.nothingSeeded': '(nothing)',
+        'ui.engine.liveAttribute.title': 'Exported Attribute line in live code pane',
+        'ui.engine.liveAttribute.message':
+            "VBE code panes cannot compile exported 'Attribute' lines. Remove this line (for supported class or member attributes, use '@PredeclaredId, '@DefaultMember, or '@Enumerator comments instead).",
+        'ui.engine.liveAttribute.removeOne': 'Remove Attribute line',
+        'ui.engine.liveAttribute.removeAll': 'Remove all {count} Attribute lines in module',
+        'ui.engine.completion.lineLabel': 'Line label',
     }),
 );
 

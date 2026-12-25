@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { EditorBridge, HostHoverPayload } from "../bridge.js";
 import { reportSemanticMisfits } from "../devsurface.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { isImmediateModel } from "../immediateentry.js";
 import { uiT } from "../i18n.js";
 import { formatHoverLiveValue } from "../inlinevalues.js";
@@ -407,7 +408,7 @@ export function registerVbaLanguageProviders(
         return {
           range: emptyRangeAt(position),
           text: "",
-          rejectReason: "Rename works in the module the editor is showing.",
+          rejectReason: uiT("ui.vbide.rename.activeModuleOnly"),
         };
       }
 
@@ -416,7 +417,7 @@ export function registerVbaLanguageProviders(
         return {
           range: emptyRangeAt(position),
           text: "",
-          rejectReason: "There is no symbol here to rename.",
+          rejectReason: uiT("ui.vbide.rename.noSymbol"),
         };
       }
 
@@ -433,12 +434,12 @@ export function registerVbaLanguageProviders(
     provideRenameEdits: async (model, position, newName) => {
       if (model !== bridge.hostActiveModel()) {
         bridge.traceNotHostActive("rename", model);
-        return { edits: [], rejectReason: "Rename works in the module the editor is showing." };
+        return { edits: [], rejectReason: uiT("ui.vbide.rename.activeModuleOnly") };
       }
 
       const answer = await bridge.requestRename(model.getOffsetAt(position), newName);
       if (answer.refused) {
-        return { edits: [], rejectReason: answer.refused };
+        return { edits: [], rejectReason: localizeHostMessage(answer.refused, uiT) };
       }
 
       bridge.shell?.notify(renameSummary(answer, newName));

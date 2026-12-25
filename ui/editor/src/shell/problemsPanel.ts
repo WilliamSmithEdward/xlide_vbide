@@ -1,6 +1,6 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { problemCountKey, type ExplorerProject } from "../explorer.js";
-import { getActiveUiLanguage, uiT } from "../i18n.js";
+import { formatLocaleNumber, getActiveUiLanguage, uiT } from "../i18n.js";
 import { createPanelEmpty } from "../panelempty.js";
 import { ScopeSelect, type ScopeEntry } from "../scopeselect.js";
 import {
@@ -729,8 +729,8 @@ export class ProblemsPanel {
       more.className = "panel-more";
       more.dataset.sf = "xl-panel-more";
       more.textContent = uiT("ui.vbide.shell.problemsOverflow", {
-        total: sorted.length.toLocaleString(),
-        shown: drawn.length.toLocaleString(),
+        total: formatLocaleNumber(sorted.length),
+        shown: formatLocaleNumber(drawn.length),
       });
       fragment.appendChild(more);
     }

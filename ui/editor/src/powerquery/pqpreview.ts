@@ -1,5 +1,5 @@
 import { closeContextMenu } from "../contextmenu.js";
-import { uiT } from "../i18n.js";
+import { formatLocaleNumber, uiT } from "../i18n.js";
 import type {
   PowerQueryDrillStep,
   PowerQueryPreviewColumn,
@@ -815,7 +815,7 @@ export class PqPreviewPane {
       pill.textContent = uiT("ui.vbide.pq.preview.binary");
       const val = document.createElement("code");
       val.textContent = uiT("ui.vbide.pq.preview.bytes", {
-        count: (r.byteLength ?? 0).toLocaleString(),
+        count: formatLocaleNumber(r.byteLength ?? 0),
       });
       card.append(pill, val);
       this.bodyEl.replaceChildren(card);

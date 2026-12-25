@@ -90,13 +90,13 @@
     gap: 6px;
     flex: 1 1 auto;
     height: 26px;
-    padding-right: 6px;
+    padding-inline-end: 6px;
     border: 0;
-    border-left: 2px solid transparent;
+    border-inline-start: 2px solid transparent;
     background: transparent;
     color: inherit;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     box-sizing: border-box;
   }
@@ -111,7 +111,7 @@
 
   .pq-step-row.current {
     background: $color.selection-inactive;
-    border-left-color: $color.accent;
+    border-inline-start-color: $color.accent;
   }
 
   .pq-step-row.result .pq-step-name {
@@ -128,7 +128,7 @@
     min-width: 0;
     font-size: 11px;
     color: $color.muted;
-    text-align: right;
+    text-align: end;
     @include xl-truncate-rules();
   }
 
@@ -139,7 +139,7 @@
     justify-content: center;
     width: 22px;
     height: 22px;
-    margin-right: 4px;
+    margin-inline-end: 4px;
     padding: 0;
     border: 0;
     border-radius: $radius.sm;

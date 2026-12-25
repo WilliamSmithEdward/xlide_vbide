@@ -14,7 +14,14 @@
 import type { SetTestsState, TestRow } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  formatLocaleDate,
+  formatLocaleDateTime,
+  formatLocaleTime,
+  getActiveUiLanguage,
+  onDidChangeUiLanguage,
+  uiT,
+} from "./i18n.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
 import { TagSelect, type TagEntry } from "./tagselect.js";
 
@@ -140,7 +147,7 @@ function describeRun(iso: string | null): string {
     return "";
   }
 
-  const clock = at.toLocaleTimeString(undefined, {
+  const clock = formatLocaleTime(at, {
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
@@ -153,7 +160,7 @@ function describeRun(iso: string | null): string {
   return sameDay
     ? uiT("ui.vbide.tests.ranToday", { clock })
     : uiT("ui.vbide.tests.ranDate", {
-        date: at.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        date: formatLocaleDate(at, { month: "short", day: "numeric" }),
         clock,
       });
 }
@@ -562,7 +569,7 @@ export class TestsPane {
     this.ran.title =
       state.ranAt !== null && !state.running
         ? uiT("ui.vbide.tests.lastRunFinishedTitle", {
-            when: new Date(state.ranAt).toLocaleString(),
+            when: formatLocaleDateTime(new Date(state.ranAt)),
           })
         : "";
 

@@ -171,7 +171,7 @@
   /* Bullet explanations wrap naturally. */
   .tags-help-notes {
     margin: 0;
-    padding-left: 18px;
+    padding-inline-start: 18px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -182,7 +182,8 @@
   .tag-group-row {
     @include xl-flex-center-rules;
     gap: 6px;
-    padding: 3px 10px 3px calc(10px + var(--tag-depth, 0) * 16px);
+    padding-block: 3px;
+    padding-inline: calc(10px + var(--tag-depth, 0) * 16px) 10px;
     cursor: pointer;
     user-select: none;
     font-size: var(--tool-pane-font-size, 12px);
@@ -222,7 +223,7 @@
   /* Specificity higher than `.row` (defined later) so nested item rows stay indented under their
   parent tag, category, or subcategory header. */
   .row.tag-row {
-    padding-left: calc(10px + var(--tag-depth, 0) * 16px);
+    padding-inline-start: calc(10px + var(--tag-depth, 0) * 16px);
     align-items: center;
   }
 

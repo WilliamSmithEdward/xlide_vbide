@@ -151,7 +151,7 @@
 
   @slot project {
     @include xl-truncate-rules();
-    margin-left: auto;
+    margin-inline-start: auto;
     max-width: 100%;
     font-size: 11px;
     opacity: 0.7;
@@ -387,7 +387,7 @@
     color: inherit;
     font: inherit;
     font-size: var(--ui-font-size, 12px);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     user-select: none;
     box-sizing: border-box;

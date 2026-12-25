@@ -1,4 +1,4 @@
-import { uiT } from "../i18n.js";
+import { formatLocaleDate, formatLocaleTime, uiT } from "../i18n.js";
 
 /** One module live against the branch head, as the host reports it. */
 export interface ScmRow {
@@ -257,12 +257,12 @@ export function whenOf(iso: string): string {
 
   const today = new Date();
   if (at.toDateString() === today.toDateString()) {
-    return at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return formatLocaleTime(at, { hour: "numeric", minute: "2-digit" });
   }
 
   return at.getFullYear() === today.getFullYear()
-    ? at.toLocaleDateString([], { month: "short", day: "numeric" })
-    : at.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    ? formatLocaleDate(at, { month: "short", day: "numeric" })
+    : formatLocaleDate(at, { month: "short", day: "numeric", year: "numeric" });
 }
 
 export const asString = (value: unknown, fallback = ""): string =>

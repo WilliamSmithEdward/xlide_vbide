@@ -1,4 +1,4 @@
-import { uiT } from "../../i18n.js";
+import { isImeComposing, uiT } from "../../i18n.js";
 import { createModalCloseButton, openModal, type OpenModal } from "../../modal.js";
 import { escapeMStringLiteral } from "../mCatalog.js";
 import { computeWorkbookLineage } from "../mLineage.js";
@@ -132,7 +132,7 @@ export function openDatabaseWizardModal(
     const dlg = openModal({
       backdropId: "pq-db-wizard-backdrop",
       cardId: "pq-db-wizard-card",
-      label: "New Database Power Query",
+      label: uiT("ui.vbide.pq.dbWizard.title"),
       role: "dialog",
       closed: () => finish(null),
     });
@@ -297,7 +297,7 @@ export function openDatabaseWizardModal(
     };
 
     form.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter") return;
+      if (isImeComposing(ev) || ev.key !== "Enter") return;
       if (ev.target === sqlInput) {
         if (ev.ctrlKey || ev.metaKey) {
           ev.preventDefault();
@@ -324,6 +324,7 @@ export function openDatabaseWizardModal(
 export const TEMPLATES: readonly {
   id: string;
   label: string;
+  labelKey: string;
   defaultName: string;
   formula: string;
   description: string;
@@ -331,6 +332,7 @@ export const TEMPLATES: readonly {
   {
     id: "blank",
     label: "Blank Query",
+    labelKey: "ui.vbide.pq.template.blank",
     defaultName: "Query1",
     formula: 'let\r\n    Source = ""\r\nin\r\n    Source',
     description: "",
@@ -338,6 +340,7 @@ export const TEMPLATES: readonly {
   {
     id: "table",
     label: "From Excel Table",
+    labelKey: "ui.vbide.pq.template.table",
     defaultName: "TableQuery1",
     formula:
       'let\r\n    Source = Excel.CurrentWorkbook(){[Name="Table1"]}[Content]\r\nin\r\n    Source',
@@ -346,6 +349,7 @@ export const TEMPLATES: readonly {
   {
     id: "parameter",
     label: "Parameter",
+    labelKey: "ui.vbide.pq.template.parameter",
     defaultName: "Param1",
     formula: '"Value" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]',
     description: "Power Query parameter.",
@@ -353,6 +357,7 @@ export const TEMPLATES: readonly {
   {
     id: "function",
     label: "Custom Function",
+    labelKey: "ui.vbide.pq.template.function",
     defaultName: "fnTransform",
     formula:
       "(input as text) as text =>\r\nlet\r\n    Cleaned = Text.Trim(input)\r\nin\r\n    Cleaned",
@@ -394,7 +399,7 @@ export function confirmDeletePowerQuery(
     const dlg = openModal({
       backdropId: "pq-delete-backdrop",
       cardId: "pq-delete-card",
-      label: `Delete Power Query ${queryName}`,
+      label: uiT("ui.vbide.pq.delete.title", { name: queryName }),
       role: "alertdialog",
       closed: () => finish(false, false),
     });
@@ -423,7 +428,9 @@ export function confirmDeletePowerQuery(
       depWarn.className = "pq-confirm-warn";
       const listPreview =
         downstream.slice(0, 6).join(", ") +
-        (downstream.length > 6 ? `, +${downstream.length - 6} more` : "");
+        (downstream.length > 6
+          ? `, ${uiT("ui.vbide.pq.delete.moreCount", { count: downstream.length - 6 })}`
+          : "");
       depWarn.textContent =
         downstream.length === 1
           ? uiT("ui.vbide.pq.delete.downstreamOne", { queries: listPreview })
@@ -486,7 +493,7 @@ export function confirmCloseWithDirtyDrafts(
   const dlg = openModal({
     backdropId: "pq-unsaved-backdrop",
     cardId: "pq-unsaved-card",
-    label: "Unsaved Power Query changes",
+    label: uiT("ui.vbide.pq.unsaved.title"),
     role: "alertdialog",
   });
 

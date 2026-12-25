@@ -68,7 +68,7 @@ export function buildPowerQueryModalLayout(
   for (const tpl of TEMPLATES) {
     const opt = document.createElement("option");
     opt.value = tpl.id;
-    opt.textContent = `+ ${tpl.label}`;
+    opt.textContent = `+ ${uiT(tpl.labelKey)}`;
     templateSelect.appendChild(opt);
   }
 

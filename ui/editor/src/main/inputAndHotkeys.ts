@@ -10,7 +10,7 @@ import {
   hotkeyFromKeyboardEvent,
   isHotkeysRecording,
 } from "../hotkeys.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { foldPeekIntoTheMenu } from "../mainEditorActions.js";
 import { hasOpenModal } from "../modal.js";
 import { isQuickOpenOpen } from "../quickopen.js";
@@ -316,6 +316,9 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
   document.addEventListener(
     "keydown",
     (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       // Quick Reference cheat sheet toggle (#508): works when no modal is open OR when the
       // Keyboard Shortcuts modal itself is open (unless actively recording a new keystroke).
       const cheatSheetKey = effectiveHotkeyFor(

@@ -1,5 +1,6 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
-import { getActiveUiLanguage, uiT } from "../i18n.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { getActiveUiLanguage, isImeComposing, uiT } from "../i18n.js";
 
 export interface LocalRow {
   expression: string;
@@ -169,11 +170,23 @@ export class DebugPanels {
         nameCell.appendChild(spacer);
       }
       const name = document.createElement("span");
-      name.textContent = row.expression;
+      const isSyntheticPlaceholder =
+        depth > 0 &&
+        row.kind === "" &&
+        (row.expression === "Loading members…" ||
+          row.expression === "More members" ||
+          row.expression === "Members");
+      name.textContent = isSyntheticPlaceholder
+        ? localizeHostMessage(row.expression, uiT)
+        : row.expression;
       nameCell.appendChild(name);
       line.appendChild(nameCell);
 
-      for (const text of [row.value, row.kind]) {
+      const displayValue =
+        row.value === "<unavailable>" || row.value === "Not read (time limit)"
+          ? localizeHostMessage(row.value, uiT)
+          : row.value;
+      for (const text of [displayValue, row.kind]) {
         const cell = document.createElement("span");
         cell.setAttribute("role", "cell");
         cell.textContent = text;
@@ -381,6 +394,9 @@ export class DebugPanels {
   /** Full keyboard navigation for Locals and Watch tables. */
   private installTableNav(table: HTMLElement, isWatch: boolean): void {
     table.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       const row = (event.target as HTMLElement).closest<HTMLElement>(
         '[role="row"]:not(.locals-header)',
       );
@@ -409,9 +425,12 @@ export class DebugPanels {
         const toggle = row.querySelector<HTMLButtonElement>(".locals-toggle");
         if (toggle) {
           const expanded = toggle.getAttribute("aria-expanded") === "true";
+          const isRtl = document.documentElement.dir === "rtl";
+          const expandKey = isRtl ? "ArrowLeft" : "ArrowRight";
+          const collapseKey = isRtl ? "ArrowRight" : "ArrowLeft";
           if (
-            (event.key === "ArrowRight" && !expanded) ||
-            (event.key === "ArrowLeft" && expanded) ||
+            (event.key === expandKey && !expanded) ||
+            (event.key === collapseKey && expanded) ||
             ((event.key === "Enter" || event.key === " ") && event.target === row)
           ) {
             event.preventDefault();

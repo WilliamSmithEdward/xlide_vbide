@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
+import { uiT } from "../../i18n.js";
 import { computeRelatedQueryRewrites, rewriteQueryReferences } from "../mLineage.js";
 import type { PqPreviewPane } from "../pqpreview.js";
 import type { PowerQueryItem, PowerQueryMutationReply, PowerQueryWorkbook } from "../pqStore.js";
@@ -46,7 +47,7 @@ export async function applyCurrentQueryDraft(ctx: ModalActionContext): Promise<b
     const newDesc = dom?.descInput.value ?? q.description;
     const requestedName = (dom?.nameInput.value ?? origName).trim();
     if (!requestedName) {
-      ctx.setStatus("Query name cannot be empty.", true);
+      ctx.setStatus(uiT("ui.vbide.pq.dbWizard.emptyName"), true);
       return;
     }
 
@@ -75,7 +76,7 @@ export async function applyCurrentQueryDraft(ctx: ModalActionContext): Promise<b
     const formulaToSave =
       selfRewritten && selfRewritten.count > 0 ? selfRewritten.formula : newFormula;
 
-    ctx.setStatus(`Applying '${requestedName}' to ${proj}...`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.applying", { name: requestedName, project: proj }));
     const mySeq = ctx.getOpenSeq();
     ctx.setSuppressStoreSync(true);
     let reply: PowerQueryMutationReply;
@@ -92,7 +93,7 @@ export async function applyCurrentQueryDraft(ctx: ModalActionContext): Promise<b
 
     if (!ctx.isOpenWithSeq(mySeq)) return;
     if (!reply.ok) {
-      ctx.setStatus(reply.refusal ?? "Could not update Power Query.", true);
+      ctx.setStatus(reply.refusal ?? uiT("ui.vbide.pq.status.updateFailed"), true);
       return;
     }
 
@@ -139,9 +140,13 @@ export async function applyCurrentQueryDraft(ctx: ModalActionContext): Promise<b
 
     const refNote =
       reply.updatedReferences && reply.updatedReferences > 0
-        ? ` (updated ${reply.updatedReferences} dependent quer${reply.updatedReferences === 1 ? "y" : "ies"})`
+        ? reply.updatedReferences === 1
+          ? uiT("ui.vbide.pq.status.updatedRefsOne")
+          : uiT("ui.vbide.pq.status.updatedRefsMany", { count: reply.updatedReferences })
         : "";
-    ctx.setStatus(`${reply.detail ?? `Applied '${finalName}'.`}${refNote}`);
+    ctx.setStatus(
+      `${reply.detail ?? uiT("ui.vbide.pq.status.applied", { name: finalName })}${refNote}`,
+    );
     ctx.syncWorkbooksDropdown();
     ctx.renderTree();
     if (stillOnSameQuery && !editedWhileSaving) {
@@ -157,13 +162,13 @@ export function createQueryFromTemplate(ctx: ModalActionContext, templateId: str
   void ctx.runBusy(async () => {
     const wb = ctx.currentWorkbook();
     if (!wb) {
-      ctx.setStatus("No Excel workbook available.", true);
+      ctx.setStatus(uiT("ui.vbide.pq.tree.noWorkbook"), true);
       return;
     }
     const tpl = TEMPLATES.find((t) => t.id === templateId) ?? TEMPLATES[0]!;
     const proj = wb.display;
     const name = uniqueNameInWorkbook(wb, tpl.defaultName);
-    ctx.setStatus(`Creating '${name}'...`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.creating", { name }));
     const mySeq = ctx.getOpenSeq();
     ctx.setSuppressStoreSync(true);
     let reply: PowerQueryMutationReply;
@@ -174,10 +179,10 @@ export function createQueryFromTemplate(ctx: ModalActionContext, templateId: str
     }
     if (!ctx.isOpenWithSeq(mySeq)) return;
     if (!reply.ok) {
-      ctx.setStatus(reply.refusal ?? "Could not create query.", true);
+      ctx.setStatus(reply.refusal ?? uiT("ui.vbide.pq.status.createFailed"), true);
       return;
     }
-    ctx.setStatus(reply.detail ?? `Created '${name}'.`);
+    ctx.setStatus(reply.detail ?? uiT("ui.vbide.pq.status.created", { name }));
     ctx.syncWorkbooksDropdown();
     ctx.selectQueryInternal(proj, name);
     ctx.getDom()?.nameInput.focus();
@@ -190,7 +195,7 @@ export function createDatabaseQueryViaWizard(ctx: ModalActionContext): void {
     const mySeq = ctx.getOpenSeq();
     const wb = ctx.currentWorkbook();
     if (!wb) {
-      ctx.setStatus("No Excel workbook available.", true);
+      ctx.setStatus(uiT("ui.vbide.pq.tree.noWorkbook"), true);
       return;
     }
     const existingNames = new Set(wb.queries.map((q) => q.name.toLowerCase()));
@@ -200,7 +205,7 @@ export function createDatabaseQueryViaWizard(ctx: ModalActionContext): void {
     );
     if (!chosen || !ctx.isOpenWithSeq(mySeq)) return;
     const proj = wb.display;
-    ctx.setStatus(`Creating '${chosen.name}'...`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.creating", { name: chosen.name }));
     ctx.setSuppressStoreSync(true);
     let reply: PowerQueryMutationReply;
     try {
@@ -210,10 +215,10 @@ export function createDatabaseQueryViaWizard(ctx: ModalActionContext): void {
     }
     if (!ctx.isOpenWithSeq(mySeq)) return;
     if (!reply.ok) {
-      ctx.setStatus(reply.refusal ?? "Could not create database query.", true);
+      ctx.setStatus(reply.refusal ?? uiT("ui.vbide.pq.status.createDbFailed"), true);
       return;
     }
-    ctx.setStatus(reply.detail ?? `Created '${chosen.name}'.`);
+    ctx.setStatus(reply.detail ?? uiT("ui.vbide.pq.status.created", { name: chosen.name }));
     ctx.syncWorkbooksDropdown();
     ctx.selectQueryInternal(proj, chosen.name);
   });
@@ -224,7 +229,7 @@ export function refreshAllWorkbookQueries(ctx: ModalActionContext): void {
     const mySeq = ctx.getOpenSeq();
     const wb = ctx.currentWorkbook();
     if (!wb) return;
-    ctx.setStatus(`Refreshing all connections in ${wb.display}...`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.refreshingAll", { project: wb.display }));
     const reply = await ctx.host.refreshAll(wb.display);
     if (reply.ok) {
       ctx.host.store.invalidatePreview(wb.display);
@@ -232,8 +237,8 @@ export function refreshAllWorkbookQueries(ctx: ModalActionContext): void {
     if (!ctx.isOpenWithSeq(mySeq)) return;
     ctx.setStatus(
       reply.ok
-        ? (reply.detail ?? "Refreshed all queries.")
-        : (reply.refusal ?? "RefreshAll failed."),
+        ? (reply.detail ?? uiT("ui.vbide.pq.status.refreshedAll"))
+        : (reply.refusal ?? uiT("ui.vbide.pq.status.refreshAllFailed")),
       !reply.ok,
     );
   });
@@ -242,13 +247,13 @@ export function refreshAllWorkbookQueries(ctx: ModalActionContext): void {
 export function reloadWorkbookQueries(ctx: ModalActionContext): void {
   void ctx.runBusy(async () => {
     const mySeq = ctx.getOpenSeq();
-    ctx.setStatus("Reloading Power Queries from Excel...");
+    ctx.setStatus(uiT("ui.vbide.pq.status.reloading"));
     await ctx.host.refreshList();
     if (!ctx.isOpenWithSeq(mySeq)) return;
     ctx.syncWorkbooksDropdown();
     ctx.renderTree();
     ctx.loadSelectedIntoEditor(false);
-    ctx.setStatus("Reloaded from Excel.");
+    ctx.setStatus(uiT("ui.vbide.pq.status.reloaded"));
   });
 }
 
@@ -273,10 +278,10 @@ export function duplicateSelectedQuery(ctx: ModalActionContext): void {
     }
     if (!ctx.isOpenWithSeq(mySeq)) return;
     if (!reply.ok) {
-      ctx.setStatus(reply.refusal ?? "Could not duplicate query.", true);
+      ctx.setStatus(reply.refusal ?? uiT("ui.vbide.pq.status.duplicateFailed"), true);
       return;
     }
-    ctx.setStatus(`Duplicated '${origName}' as '${copyName}'.`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.duplicated", { source: origName, copy: copyName }));
     ctx.syncWorkbooksDropdown();
     ctx.selectQueryInternal(proj, copyName);
   });
@@ -292,7 +297,7 @@ export function deleteSelectedQuery(ctx: ModalActionContext): void {
     const mySeq = ctx.getOpenSeq();
     const choice = await confirmDeletePowerQuery(ctx.host.store, proj, qName);
     if (!choice.confirmed || !ctx.isOpenWithSeq(mySeq)) return;
-    ctx.setStatus(`Deleting '${qName}'...`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.deleting", { name: qName }));
     ctx.setSuppressStoreSync(true);
     let reply: PowerQueryMutationReply;
     try {
@@ -302,10 +307,10 @@ export function deleteSelectedQuery(ctx: ModalActionContext): void {
     }
     if (!ctx.isOpenWithSeq(mySeq)) return;
     if (!reply.ok) {
-      ctx.setStatus(reply.refusal ?? "Could not delete query.", true);
+      ctx.setStatus(reply.refusal ?? uiT("ui.vbide.pq.status.deleteFailed"), true);
       return;
     }
-    ctx.setStatus(reply.detail ?? `Deleted '${qName}'.`);
+    ctx.setStatus(reply.detail ?? uiT("ui.vbide.pq.status.deleted", { name: qName }));
     ctx.syncWorkbooksDropdown();
     const deletedWasSelected =
       ctx.getSelectedProject().toLowerCase() === proj.toLowerCase() &&
@@ -333,14 +338,16 @@ export function refreshSelectedQuery(ctx: ModalActionContext): void {
       q.connection.loadTarget === "worksheet" ||
       q.connection.loadTarget === "dataModel" ||
       q.connection.loadTarget === "worksheetAndModel";
-    ctx.setStatus(`Refreshing '${qName}'...`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.refreshing", { name: qName }));
     const reply = await ctx.host.refreshQuery(proj, qName);
     if (reply.ok) {
       ctx.host.store.invalidatePreview(proj, qName);
     }
     if (!ctx.isOpenWithSeq(mySeq)) return;
     ctx.setStatus(
-      reply.ok ? (reply.detail ?? `Refreshed '${qName}'.`) : (reply.refusal ?? "Refresh failed."),
+      reply.ok
+        ? (reply.detail ?? uiT("ui.vbide.pq.status.refreshed", { name: qName }))
+        : (reply.refusal ?? uiT("ui.vbide.pq.status.refreshFailed")),
       !reply.ok,
     );
     if (
@@ -362,7 +369,7 @@ export function applyQueryLoadTarget(
 ): void {
   void ctx.runBusy(async () => {
     const mySeq = ctx.getOpenSeq();
-    ctx.setStatus(`Loading '${qName}' to ${payload.target}...`);
+    ctx.setStatus(uiT("ui.vbide.pq.status.loadingTo", { name: qName, target: payload.target }));
     ctx.setSuppressStoreSync(true);
     let reply: PowerQueryMutationReply;
     try {
@@ -376,8 +383,8 @@ export function applyQueryLoadTarget(
     if (!ctx.isOpenWithSeq(mySeq)) return;
     ctx.setStatus(
       reply.ok
-        ? (reply.detail ?? `Updated load target for '${qName}'.`)
-        : (reply.refusal ?? "Load failed."),
+        ? (reply.detail ?? uiT("ui.vbide.pq.status.loadUpdated", { name: qName }))
+        : (reply.refusal ?? uiT("ui.vbide.pq.status.loadFailed")),
       !reply.ok,
     );
     if (reply.ok) {

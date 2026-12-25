@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { uiT } from "../i18n.js";
 import {
   M_CONTEXTUAL_KEYWORDS,
   M_INTRINSICS,
@@ -974,7 +975,12 @@ export function registerPowerQueryLanguage(): void {
                 kind: monaco.languages.CompletionItemKind.Field,
                 insertText: col.name.replace(/"/g, '""'),
                 range: replaceRange,
-                detail: `Column of '${fromQuery}' (${col.typeName}${col.nullable ? ", nullable" : ""})`,
+                detail: col.nullable
+                  ? uiT("ui.vbide.pq.lang.columnOfNullable", {
+                      query: fromQuery,
+                      type: col.typeName,
+                    })
+                  : uiT("ui.vbide.pq.lang.columnOf", { query: fromQuery, type: col.typeName }),
                 sortText: `00_${String(idx).padStart(4, "0")}_${col.name}`,
               }),
             );
@@ -1014,7 +1020,12 @@ export function registerPowerQueryLanguage(): void {
               insertText: formatted,
               filterText: `${col.name} ${formatted}`,
               range: replaceRange,
-              detail: `Column of '${fromQuery}' (${col.typeName}${col.nullable ? ", nullable" : ""})`,
+              detail: col.nullable
+                ? uiT("ui.vbide.pq.lang.columnOfNullable", {
+                    query: fromQuery,
+                    type: col.typeName,
+                  })
+                : uiT("ui.vbide.pq.lang.columnOf", { query: fromQuery, type: col.typeName }),
               sortText: `00_${String(idx).padStart(4, "0")}_${col.name}`,
             });
           }
@@ -1224,12 +1235,15 @@ export function registerPowerQueryLanguage(): void {
           const insert = formatMIdentifier(q.name);
           const load = loadTargetLabel(q.connection);
           suggestions.push({
-            label: { label: q.name, description: `Query (${load})` },
+            label: {
+              label: q.name,
+              description: uiT("ui.vbide.pq.lang.queryLoadDesc", { load }),
+            },
             kind: monaco.languages.CompletionItemKind.Module,
             insertText: insert,
             filterText: `${q.name} ${insert}`,
             range: defaultRange,
-            detail: `Workbook Query in ${ctx.project}`,
+            detail: uiT("ui.vbide.pq.lang.workbookQueryIn", { project: ctx.project }),
             sortText: `02_${q.name}`,
           });
         }
@@ -1606,7 +1620,7 @@ export function registerPowerQueryLanguage(): void {
         return {
           range,
           text,
-          rejectReason: "Cannot rename inside a string, comment, or field selector.",
+          rejectReason: uiT("ui.vbide.pq.lang.renameInLiteral"),
         };
       }
 
@@ -1616,8 +1630,7 @@ export function registerPowerQueryLanguage(): void {
         return {
           range,
           text: logicalName,
-          rejectReason:
-            "Only local Power Query steps and parameters can be renamed inline (use Explorer/Modal to rename a workbook query).",
+          rejectReason: uiT("ui.vbide.pq.lang.renameLocalOnly"),
         };
       }
       return { range, text: binding.name };
@@ -1625,7 +1638,7 @@ export function registerPowerQueryLanguage(): void {
     provideRenameEdits(model, position, newName) {
       const trimmed = unquoteMIdentifier(newName.trim()).trim();
       if (!trimmed) {
-        return { edits: [], rejectReason: "New name cannot be empty." };
+        return { edits: [], rejectReason: uiT("ui.vbide.pq.lang.renameEmpty") };
       }
       const offset = model.getOffsetAt(position);
       const analysis = getModelMParse(model);
@@ -1647,7 +1660,12 @@ export function registerPowerQueryLanguage(): void {
       if (trimmed !== binding.name && declScope?.bindingsByName.has(trimmed)) {
         return {
           edits: [],
-          rejectReason: `A ${binding.kind === "param" ? "parameter" : "step"} named '${trimmed}' already exists in this scope.`,
+          rejectReason: uiT(
+            binding.kind === "param"
+              ? "ui.vbide.pq.lang.renameDuplicateParam"
+              : "ui.vbide.pq.lang.renameDuplicateStep",
+            { name: trimmed },
+          ),
         };
       }
       const localRefs = collectLocalBindingReferences(analysis, binding);
@@ -1670,7 +1688,10 @@ export function registerPowerQueryLanguage(): void {
           if (capturedBy && isStrictDescendantScope(capturedBy.scopeId, binding.scopeId)) {
             return {
               edits: [],
-              rejectReason: `Renaming to '${trimmed}' would be shadowed by an inner binding at line ${capturedBy.token.startLine}.`,
+              rejectReason: uiT("ui.vbide.pq.lang.renameShadowed", {
+                name: trimmed,
+                line: capturedBy.token.startLine,
+              }),
             };
           }
         }

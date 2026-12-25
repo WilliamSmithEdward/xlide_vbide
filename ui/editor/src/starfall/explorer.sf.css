@@ -87,7 +87,7 @@
     gap: 4px;
     flex: 0 1 auto;
     overflow: hidden;
-    margin-left: auto;
+    margin-inline-start: auto;
     font-size: 12px;
     opacity: 0.85;
     white-space: nowrap;
@@ -146,12 +146,13 @@
     gap: 6px;
     width: 100%;
     box-sizing: border-box;
-    padding: 3px 10px 3px calc(22px + var(--tree-depth, 0) * 16px);
+    padding-block: 3px;
+    padding-inline: calc(22px + var(--tree-depth, 0) * 16px) 10px;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     white-space: nowrap;
   }
@@ -197,7 +198,7 @@
 
   .tree-item .tree-badge {
     flex: 0 0 auto;
-    margin-left: auto;
+    margin-inline-start: auto;
     padding: 0 5px;
     border-radius: $radius.xl;
     font-size: 11px;
@@ -210,7 +211,7 @@
   /* The kind beside a module's name, the way the companion editor's tree spells it. */
   .tree-item .tree-kind {
     flex: 0 0 auto;
-    margin-left: 6px;
+    margin-inline-start: 6px;
     font-size: 11px;
     opacity: 0.55;
   }
@@ -223,7 +224,7 @@
 
   /* A procedure under its unfolded module, one level deeper. */
   .tree-item.tree-proc {
-    padding-left: calc(44px + var(--tree-depth, 0) * 16px);
+    padding-inline-start: calc(44px + var(--tree-depth, 0) * 16px);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -236,7 +237,7 @@
 
   .tree-proc-kind {
     flex: 0 0 auto;
-    margin-left: 6px;
+    margin-inline-start: 6px;
     font-size: 11px;
     opacity: 0.72;
     white-space: nowrap;
@@ -453,7 +454,7 @@
   .outline-detail {
     flex: 1 1 auto;
     min-width: 0;
-    margin-left: 4px;
+    margin-inline-start: 4px;
     font-size: 11px;
     opacity: 0.62;
     @include xl-truncate-rules();
@@ -481,7 +482,8 @@
     gap: 6px;
     width: 100%;
     box-sizing: border-box;
-    padding: 3px 10px 3px calc(22px + var(--tree-depth, 0) * 16px);
+    padding-block: 3px;
+    padding-inline: calc(22px + var(--tree-depth, 0) * 16px) 10px;
     cursor: pointer;
     white-space: nowrap;
   }
@@ -509,7 +511,7 @@
   }
 
   .tree-folder .tree-kind {
-    margin-left: 6px;
+    margin-inline-start: 6px;
     font-size: 11px;
     opacity: 0.55;
   }
@@ -528,15 +530,16 @@
     tree's horizontal scroll. The control was there and could not be seen (measured 2026-08-09:
     plus at 266 in a pane 260 wide). The row now ends where the pane ends. */
     box-sizing: border-box;
-    /* Tight on the right: the plus brings its own padding, and doubling it pushed the control off a
+    /* Tight on the trailing edge: the plus brings its own padding, and doubling it pushed the control off a
     narrow pane rather than the name it was supposed to be protecting. */
-    padding: 2px 4px 2px 6px;
+    padding-block: 2px;
+    padding-inline: 6px 4px;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     font-weight: 600;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     white-space: nowrap;
   }

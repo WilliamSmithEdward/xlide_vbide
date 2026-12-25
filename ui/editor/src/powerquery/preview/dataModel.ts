@@ -1,3 +1,4 @@
+import { formatLocaleNumber, uiT } from "../../i18n.js";
 import type {
   PowerQueryDrillStep,
   PowerQueryPreviewColumn,
@@ -107,19 +108,23 @@ export function formatCellText(val: unknown): string {
       case "type":
         return tag.text ?? "";
       case "table":
-        return `Table (${tag.cols ?? 0} cols)`;
+        return uiT("ui.vbide.pq.preview.nestedTable", { count: tag.cols ?? 0 });
       case "record":
-        return `Record (${tag.fields ?? 0} fields)`;
+        return uiT("ui.vbide.pq.preview.nestedRecord", { count: tag.fields ?? 0 });
       case "list":
-        return `List (${tag.count ?? 0}${tag.hasMore ? "+" : ""} items)`;
+        return uiT("ui.vbide.pq.preview.nestedList", {
+          count: `${tag.count ?? 0}${tag.hasMore ? "+" : ""}`,
+        });
       case "binary":
         return typeof tag.bytes === "number"
-          ? `Binary (${tag.bytes.toLocaleString()} B)`
-          : "Binary";
+          ? uiT("ui.vbide.pq.preview.nestedBinaryBytes", { bytes: formatLocaleNumber(tag.bytes) })
+          : uiT("ui.vbide.pq.preview.nestedBinary");
       case "function":
-        return "Function";
+        return uiT("ui.vbide.pq.preview.nestedFunction");
       case "error":
-        return `Error: ${tag.reason ?? "Error"}`;
+        return uiT("ui.vbide.pq.preview.errorCell", {
+          reason: tag.reason ?? uiT("ui.vbide.pq.preview.errorFallback"),
+        });
     }
   }
   try {

@@ -5,7 +5,7 @@ import {
   openColourPicker,
 } from "../colourpicker.js";
 import { dismissPopups, registerPopupDisposer, showContextMenu } from "../contextmenu.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { registerModalBeforeOpen } from "../modal.js";
 import { positionAnchoredPopup } from "../popupPosition.js";
 import type { ShellProperty } from "../shellTypes.js";
@@ -80,6 +80,9 @@ export class PropertiesPanel {
       this.render();
     });
     this.filterElement.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         if (this.filterElement.value.length > 0) {
@@ -445,6 +448,9 @@ export class PropertiesPanel {
         // Committed when the developer is done, not per keystroke: Enter commits and stays,
         // leaving commits, Escape puts the truth back.
         input.addEventListener("keydown", (event) => {
+          if (isImeComposing(event)) {
+            return;
+          }
           if (event.key === "Enter") {
             event.preventDefault();
             this.commitProperty(property, input);

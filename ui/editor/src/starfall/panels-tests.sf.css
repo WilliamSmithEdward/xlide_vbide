@@ -59,7 +59,7 @@
 
   #tests-summary:not(:empty) ~ #tests-install,
   #tests-ran:not([hidden]) ~ #tests-install {
-    margin-left: 10px;
+    margin-inline-start: 10px;
   }
 
   #tests-actions #tests-install.tests-install-needed {
@@ -77,7 +77,7 @@
   #tests-scope-seat {
     display: flex;
     align-items: center;
-    margin-left: 2px;
+    margin-inline-start: 2px;
   }
 
   /* The tag facet, between the scope pair and the outcome chips: which tests first, then which
@@ -111,9 +111,9 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    margin-left: 6px;
-    padding-left: 8px;
-    border-left: 1px solid $color.border-subtle;
+    margin-inline-start: 6px;
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid $color.border-subtle;
   }
 
   .tests-filter {
@@ -173,7 +173,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   /* Progressive toolbar collapse for the Tests pane: drop the outcome filter pills cleanly
@@ -184,9 +184,9 @@
       order: 10;
       flex: 1 0 100%;
       flex-wrap: wrap;
-      margin-left: 0;
-      padding-left: 0;
-      border-left: 0;
+      margin-inline-start: 0;
+      padding-inline-start: 0;
+      border-inline-start: 0;
     }
   }
 
@@ -211,9 +211,9 @@
   /* When the run landed, set off from the tally by a hairline rather than by punctuation, so the
   two read as two facts and not as one run-on sentence. */
   #tests-ran {
-    margin-left: 8px;
-    padding-left: 8px;
-    border-left: 1px solid $color.border-subtle;
+    margin-inline-start: 8px;
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid $color.border-subtle;
     font-size: 11px;
     opacity: 0.6;
     white-space: nowrap;
@@ -299,19 +299,20 @@
   }
 
   .tests-file ~ .tests-module {
-    padding-left: 20px;
+    padding-inline-start: 20px;
   }
 
   .tests-file ~ .tests-row,
   .tests-file ~ .tests-row-block .tests-row {
-    padding-left: 28px;
+    padding-inline-start: 28px;
   }
 
   .tests-row {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 2px 10px 2px 18px;
+    padding-block: 2px;
+    padding-inline: 18px 10px;
   }
 
   .tests-row:hover {
@@ -363,7 +364,7 @@
     /* Shrinks with the pane rather than pushing the acts off the edge; every row shares the
     basis, so they shrink together and the columns stay lined up. */
     flex: 0 1 var(--tests-name-col);
-    text-align: left;
+    text-align: start;
   }
 
   .tests-name:hover {
@@ -376,7 +377,7 @@
   the whole range. */
   .tests-meta {
     flex: 0 1 var(--tests-meta-col);
-    margin-left: var(--tests-gutter);
+    margin-inline-start: var(--tests-gutter);
     font-size: 11px;
     opacity: 0.55;
     @include xl-truncate-rules();
@@ -408,8 +409,8 @@
   the row left-packs, and the slot stays fixed so the digits align where rows share a shape. */
   .tests-time {
     flex: 0 0 56px;
-    margin-left: var(--tests-gutter);
-    text-align: right;
+    margin-inline-start: var(--tests-gutter);
+    text-align: end;
     font-size: 11px;
     opacity: 0.6;
     white-space: nowrap;
@@ -417,7 +418,7 @@
 
   /* The acts are their own group at the row's end, not a fourth column. */
   .tests-time + .tests-act {
-    margin-left: 10px;
+    margin-inline-start: 10px;
   }
 
   .tests-act {

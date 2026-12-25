@@ -1,11 +1,14 @@
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
+import { engineUiT } from './engineI18n';
 import type { AnalysisRulePayload, CodeActionPayload, TextEditPayload } from './protocol';
 
 export const LIVE_ATTRIBUTE_CODE = 'vbe-attribute-line';
 
 export const LIVE_ATTRIBUTE_RULE: AnalysisRulePayload = {
     code: LIVE_ATTRIBUTE_CODE,
-    title: 'Exported Attribute line in live code pane',
+    get title(): string {
+        return engineUiT('ui.engine.liveAttribute.title');
+    },
     category: 'Syntax',
     defaultSeverity: 'error',
     allowed: [],
@@ -50,8 +53,7 @@ export function liveAttributeDiagnostics(source: string): VbaModuleAnalysisDiagn
             findings.push({
                 code: LIVE_ATTRIBUTE_CODE,
                 severity: 'error',
-                message:
-                    "VBE code panes cannot compile exported 'Attribute' lines. Remove this line (for supported class or member attributes, use '@PredeclaredId, '@DefaultMember, or '@Enumerator comments instead).",
+                message: engineUiT('ui.engine.liveAttribute.message'),
                 span: { start, end },
             });
         }
@@ -101,7 +103,7 @@ export function liveAttributeCodeActions(
     const actions: CodeActionPayload[] = [];
     const primary = overlapping[0]!;
     actions.push({
-        title: 'Remove Attribute line',
+        title: engineUiT('ui.engine.liveAttribute.removeOne'),
         isPreferred: true,
         code: LIVE_ATTRIBUTE_CODE,
         span: { start: primary.span.start, end: primary.span.end },
@@ -110,7 +112,7 @@ export function liveAttributeCodeActions(
 
     if (allAttrDiags.length > 1) {
         actions.push({
-            title: `Remove all ${allAttrDiags.length} Attribute lines in module`,
+            title: engineUiT('ui.engine.liveAttribute.removeAll', { count: allAttrDiags.length }),
             isPreferred: false,
             code: LIVE_ATTRIBUTE_CODE,
             span: { start: primary.span.start, end: primary.span.end },

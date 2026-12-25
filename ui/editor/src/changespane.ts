@@ -18,7 +18,7 @@
 import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
-import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { formatLocaleDateTime, formatLocaleTime, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { createModalCloseButton, openModal } from "./modal.js";
 
@@ -190,8 +190,13 @@ function when(iso: string): string {
   const today = new Date();
   const sameDay = at.toDateString() === today.toDateString();
   return sameDay
-    ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : at.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    ? formatLocaleTime(at, { hour: "numeric", minute: "2-digit" })
+    : formatLocaleDateTime(at, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
 }
 
 let livePane: ChangesPaneProbe | null = null;
@@ -733,7 +738,7 @@ export class ChangesPane {
     clock.textContent = when(round.ended || round.started);
     clock.title = uiT("ui.vbide.changes.roundTimeTitle", {
       round: round.round,
-      started: new Date(round.started).toLocaleString(),
+      started: formatLocaleDateTime(new Date(round.started)),
     });
 
     head.append(number, who, said, clock);

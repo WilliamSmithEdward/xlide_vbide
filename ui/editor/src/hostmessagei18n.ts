@@ -33,6 +33,15 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "the merge was aborted": "ui.vbide.host.scm.mergeAborted",
   "Compares each module's code as the editor holds it with the file at the branch head; attribute headers and a form's design are written and compared by the export at save and commit, so an attribute-only change reads as clean until then. A save through this editor writes the folder. A save from Excel's own window is not seen, and the folder catches up at the next save here or at Commit.":
     "ui.vbide.host.scm.covers",
+  "Loading members…": "ui.vbide.host.locals.loadingMembers",
+  "More members": "ui.vbide.host.locals.moreMembers",
+  "Not read (time limit)": "ui.vbide.host.locals.notReadTimeLimit",
+  "<unavailable>": "ui.vbide.host.locals.unavailable",
+  Members: "ui.vbide.host.locals.members",
+  "The analyzer is not available, so nothing was renamed.":
+    "ui.vbide.host.rename.analyzerUnavailable",
+  "The rename could not be worked out, so nothing was renamed.":
+    "ui.vbide.host.rename.couldNotWorkOut",
 };
 
 const STRUCTURED_CODES: Readonly<Record<string, string>> = {
@@ -97,6 +106,39 @@ export function localizeHostMessage(
   const notCommittedYet = /^(.+) is not committed yet$/i.exec(trimmed);
   if (notCommittedYet) {
     return translate("ui.vbide.host.scm.moduleNotCommittedYet", { module: notCommittedYet[1]! });
+  }
+  const projectLocked = /^(.+) is locked\.$/i.exec(trimmed);
+  if (projectLocked) {
+    return translate("ui.vbide.host.projectLocked", { project: projectLocked[1]! });
+  }
+  const alreadyInsideRepo = /^(.+) is already inside the repository at (.+)$/i.exec(trimmed);
+  if (alreadyInsideRepo) {
+    return translate("ui.vbide.host.scm.alreadyInsideRepo", {
+      folder: alreadyInsideRepo[1]!,
+      root: alreadyInsideRepo[2]!,
+    });
+  }
+  const signedAs = /^commits here are signed (.+) <(.+)>$/i.exec(trimmed);
+  if (signedAs) {
+    return translate("ui.vbide.host.scm.signedAs", {
+      name: signedAs[1]!,
+      email: signedAs[2]!,
+    });
+  }
+  const newBranchCut =
+    /^(.+) is a new branch, cut from (.+); the first push sets its upstream$/i.exec(trimmed);
+  if (newBranchCut) {
+    return translate("ui.vbide.host.scm.newBranchCutFrom", {
+      name: newBranchCut[1]!,
+      from: newBranchCut[2]!,
+    });
+  }
+  const importedSummary = /^imported (\d+), skipped (\d+)$/i.exec(trimmed);
+  if (importedSummary) {
+    return translate("ui.vbide.host.scm.importedSummary", {
+      imported: importedSummary[1]!,
+      skipped: importedSummary[2]!,
+    });
   }
   return raw;
 }

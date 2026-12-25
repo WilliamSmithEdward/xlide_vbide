@@ -43,5 +43,23 @@ assert.equal(
   localizeHostMessage("Module1 is not committed yet", t),
   'ui.vbide.host.scm.moduleNotCommittedYet:{"module":"Module1"}',
 );
+assert.equal(localizeHostMessage("Loading members…", t), "ui.vbide.host.locals.loadingMembers");
+assert.equal(localizeHostMessage("<unavailable>", t), "ui.vbide.host.locals.unavailable");
+assert.equal(
+  localizeHostMessage("Not read (time limit)", t),
+  "ui.vbide.host.locals.notReadTimeLimit",
+);
+assert.equal(
+  localizeHostMessage("The analyzer is not available, so nothing was renamed.", t),
+  "ui.vbide.host.rename.analyzerUnavailable",
+);
+assert.equal(
+  localizeHostMessage("VBAProject is locked.", t),
+  'ui.vbide.host.projectLocked:{"project":"VBAProject"}',
+);
+assert.equal(
+  localizeHostMessage("imported 3, skipped 1", t),
+  'ui.vbide.host.scm.importedSummary:{"imported":"3","skipped":"1"}',
+);
 assert.equal(localizeHostMessage("Compile error: Syntax error", t), "Compile error: Syntax error");
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

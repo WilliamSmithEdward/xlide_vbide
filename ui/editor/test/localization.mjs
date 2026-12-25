@@ -301,8 +301,8 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      1606,
-      `expected 1606 canonical UI keys, got ${canonicalKeys.length}`,
+      1778,
+      `expected 1778 canonical UI keys, got ${canonicalKeys.length}`,
     );
 
     for (const rel of [
@@ -463,6 +463,24 @@ check(
     i18n.resetUiMessages();
     assert.equal(i18n.getActiveUiLanguage(), "en");
     assert.equal(i18n.uiT("ui.vbide.tags.buttonPickedOf", { picked: 2, total: 3 }), "Tags: 2 of 3");
+  },
+);
+
+check(
+  "isImeComposing guards CJK IME composition events and locale formatters follow active UI language",
+  () => {
+    assert.equal(i18n.isImeComposing({ isComposing: true, keyCode: 13 }), true);
+    assert.equal(i18n.isImeComposing({ isComposing: false, keyCode: 229 }), true);
+    assert.equal(i18n.isImeComposing({ isComposing: false, keyCode: 13 }), false);
+
+    const sampleDate = new Date(2026, 11, 25, 14, 30, 0);
+    i18n.setUiMessages({ "ui.vbide.pane.explorer": "Explorer" }, "de");
+    const deNum = i18n.formatLocaleNumber(12345);
+    assert.equal(deNum, (12345).toLocaleString("de"));
+    assert.ok(i18n.formatLocaleDate(sampleDate, { month: "short", day: "numeric" }).length > 0);
+    assert.ok(i18n.formatLocaleTime(sampleDate, { hour: "numeric", minute: "2-digit" }).length > 0);
+    assert.ok(i18n.formatLocaleDateTime(sampleDate).length > 0);
+    i18n.resetUiMessages();
   },
 );
 

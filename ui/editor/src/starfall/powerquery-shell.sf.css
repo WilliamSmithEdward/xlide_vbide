@@ -233,7 +233,7 @@
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    margin-left: auto;
+    margin-inline-start: auto;
     width: 22px;
     height: 22px;
     padding: 0;
@@ -275,7 +275,7 @@
     background: transparent;
     color: inherit;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     box-sizing: border-box;
   }

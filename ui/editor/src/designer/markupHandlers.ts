@@ -374,20 +374,20 @@ export class MarkupAnnotationsController {
     const isTab = lowerTag === "tab";
     const handlers = this.handlerLines.get(line) ?? [];
     const items: ContextMenuItem[] = handlers.map((handler) => ({
-      label: `Go to ${handler.name}`,
+      label: uiT("ui.vbide.designer.menu.goToHandler", { name: handler.name }),
       run: () => this.deps.openHandler(handler.line),
     }));
 
     if (!isTab) {
       items.push({
-        label: "Add event",
+        label: uiT("ui.vbide.designer.menu.addEvent"),
         run: () => this.deps.eventStub(isForm ? null : name),
       });
     }
 
     if (!isForm && !isTab) {
       items.push({
-        label: `Rename ${name}...`,
+        label: uiT("ui.vbide.designer.menu.renameControl", { name }),
         run: () => this.openRenameControlDialog(name),
       });
     }

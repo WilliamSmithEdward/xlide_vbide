@@ -1,5 +1,5 @@
 import { currentSettings } from "../settings.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import type { FolderNode } from "../foldertree.js";
 import { memberGlyphElement, scrollRowWithLookahead } from "../membericons.js";
 import { orderMembers } from "../memberorder.js";
@@ -111,6 +111,9 @@ export function createExplorerHeader(
     }
   });
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       if (filterTimer !== null) {

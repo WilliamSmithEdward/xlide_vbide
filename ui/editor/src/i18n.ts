@@ -815,3 +815,47 @@ export async function loadAndApplyUiLanguage(rawLanguage: unknown): Promise<Xlid
   }
   return target;
 }
+
+/**
+ * True while a CJK or dead-key IME composition is active so custom `keydown` handlers let the
+ * IME own Enter, Escape, arrows, and shortcut keys instead of prematurely committing or closing UI.
+ */
+export function isImeComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+/** Formats a number using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleNumber(value: number): string {
+  try {
+    return value.toLocaleString(activeUiLanguage);
+  } catch {
+    return value.toLocaleString();
+  }
+}
+
+/** Formats a time using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleTime(date: Date, options?: Intl.DateTimeFormatOptions): string {
+  try {
+    return date.toLocaleTimeString(activeUiLanguage, options);
+  } catch {
+    return date.toLocaleTimeString(undefined, options);
+  }
+}
+
+/** Formats a date using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleDate(date: Date, options?: Intl.DateTimeFormatOptions): string {
+  try {
+    return date.toLocaleDateString(activeUiLanguage, options);
+  } catch {
+    return date.toLocaleDateString(undefined, options);
+  }
+}
+
+/** Formats a date and time using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleDateTime(date: Date, options?: Intl.DateTimeFormatOptions): string {
+  try {
+    return date.toLocaleString(activeUiLanguage, options);
+  } catch {
+    return date.toLocaleString(undefined, options);
+  }
+}

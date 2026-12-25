@@ -1,5 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
-import { uiT } from "../../i18n.js";
+import { formatLocaleNumber, uiT } from "../../i18n.js";
 import { memberGlyphElement, pqQueryGlyphClass } from "../../membericons.js";
 import { applyPowerQueryMarkers, getModelMParse } from "../mLanguage.js";
 import { computeWorkbookLineage } from "../mLineage.js";
@@ -389,7 +389,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
       q.connection.inModel
         ? typeof q.connection.recordCount === "number"
           ? uiT("ui.vbide.pq.inspector.yesRows", {
-              count: q.connection.recordCount.toLocaleString(),
+              count: formatLocaleNumber(q.connection.recordCount),
             })
           : uiT("ui.vbide.pq.inspector.yes")
         : uiT("ui.vbide.pq.inspector.no"),

@@ -1,4 +1,4 @@
-import { uiT } from "../../i18n.js";
+import { formatLocaleNumber, isImeComposing, uiT } from "../../i18n.js";
 import type { PowerQueryPreviewReply } from "../pqStore.js";
 import type { PreviewMode, StepPreviewDelta } from "./dataModel.js";
 
@@ -103,6 +103,9 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   filterInput.dataset.escapeClear = "true";
   filterInput.addEventListener("input", () => cb.onFilterInput());
   filterInput.addEventListener("keydown", (ev) => {
+    if (isImeComposing(ev)) {
+      return;
+    }
     if (ev.key === "Escape" && filterInput.value.length > 0) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -301,27 +304,47 @@ export function renderPreviewHeaderState(opts: {
     if (typeof r.totalRows === "number") {
       stats.push(
         r.truncated
-          ? `${shownRows} of ${r.totalRows.toLocaleString()} rows`
-          : `${r.totalRows.toLocaleString()} row${r.totalRows === 1 ? "" : "s"}`,
+          ? uiT("ui.vbide.pq.preview.rowsOfTotal", {
+              shown: formatLocaleNumber(shownRows),
+              total: formatLocaleNumber(r.totalRows),
+            })
+          : r.totalRows === 1
+            ? uiT("ui.vbide.pq.preview.oneRow")
+            : uiT("ui.vbide.pq.preview.rowLimitOption", {
+                count: formatLocaleNumber(r.totalRows),
+              }),
       );
     } else {
       stats.push(
         r.truncated
-          ? `First ${shownRows} rows (capped)`
-          : `${shownRows} row${shownRows === 1 ? "" : "s"}`,
+          ? uiT("ui.vbide.pq.preview.firstRowsCapped", { shown: formatLocaleNumber(shownRows) })
+          : shownRows === 1
+            ? uiT("ui.vbide.pq.preview.oneRow")
+            : uiT("ui.vbide.pq.preview.rowLimitOption", { count: formatLocaleNumber(shownRows) }),
       );
     }
     stats.push(
       totalCols > shownCols
-        ? `${shownCols} of ${totalCols} cols`
-        : `${totalCols} col${totalCols === 1 ? "" : "s"}`,
+        ? uiT("ui.vbide.pq.preview.colsOfTotal", {
+            shown: formatLocaleNumber(shownCols),
+            total: formatLocaleNumber(totalCols),
+          })
+        : totalCols === 1
+          ? uiT("ui.vbide.pq.preview.oneCol")
+          : uiT("ui.vbide.pq.preview.manyCols", { count: formatLocaleNumber(totalCols) }),
     );
   } else if (r.kind === "record") {
-    stats.push(`${r.fields?.length ?? 0} fields`);
+    stats.push(
+      uiT("ui.vbide.pq.preview.manyFields", { count: formatLocaleNumber(r.fields?.length ?? 0) }),
+    );
   } else if (r.kind === "list") {
-    stats.push(`${r.items?.length ?? 0}${r.truncated ? "+" : ""} items`);
+    stats.push(
+      uiT("ui.vbide.pq.preview.manyItems", {
+        count: `${formatLocaleNumber(r.items?.length ?? 0)}${r.truncated ? "+" : ""}`,
+      }),
+    );
   } else if (r.kind === "binary") {
-    stats.push(`${(r.byteLength ?? 0).toLocaleString()} bytes`);
+    stats.push(uiT("ui.vbide.pq.preview.bytes", { count: formatLocaleNumber(r.byteLength ?? 0) }));
   } else {
     stats.push(r.kind);
   }

@@ -6,7 +6,13 @@
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { XLIDE_LANGUAGE_OPTIONS, getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  XLIDE_LANGUAGE_OPTIONS,
+  getActiveUiLanguage,
+  isImeComposing,
+  onDidChangeUiLanguage,
+  uiT,
+} from "./i18n.js";
 import {
   createModalCloseButton,
   focusExistingModal,
@@ -1127,6 +1133,9 @@ export function openSettingsDialog(
 
     addButton.addEventListener("click", addEntry);
     input.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Enter") {
         event.preventDefault();
         addEntry();
@@ -1217,6 +1226,9 @@ export function openSettingsDialog(
 
   filterInput.addEventListener("input", applyFilter);
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && filterInput.value.length > 0) {
       event.preventDefault();
       event.stopPropagation();

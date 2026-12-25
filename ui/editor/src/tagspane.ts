@@ -17,7 +17,7 @@ import {
 } from "./codetags.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { getActiveUiLanguage, isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { createModalHeader, openModal } from "./modal.js";
 import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
@@ -121,6 +121,9 @@ export class TagsPane {
       }
     });
     this.searchInput.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         if (this.searchTimer !== null) {

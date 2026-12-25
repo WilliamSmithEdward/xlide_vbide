@@ -4,7 +4,7 @@
  */
 
 import { ComponentKind, type ExplorerProject } from "./explorer.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
@@ -333,6 +333,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
 
   input.addEventListener("input", render);
   input.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && input.value.length > 0) {
       event.preventDefault();
       input.value = "";

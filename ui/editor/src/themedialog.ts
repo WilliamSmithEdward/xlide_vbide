@@ -21,7 +21,7 @@ import {
   type ResolvedThemeDraft,
 } from "./customthemes.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
@@ -1155,6 +1155,9 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   nameConfirmBtn.addEventListener("click", commitNameBar);
   nameCancelBtn.addEventListener("click", closeNameBar);
   nameInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       commitNameBar();

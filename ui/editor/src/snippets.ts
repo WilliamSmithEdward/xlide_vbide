@@ -10,6 +10,7 @@
  * that offers it is snippetcompletion.ts.
  */
 
+import { uiT } from "./i18n.js";
 import {
   parseJsonSafe,
   readUiPreference,
@@ -307,6 +308,17 @@ export function setBuiltinSnippetsEnabled(enabled: boolean): void {
   writeUiPreference("builtinSnippets", enabled ? "true" : "false");
 }
 
+const BUILTIN_SNIPPET_DESC_KEYS: Readonly<Record<string, string>> = {
+  errhandler: "ui.vbide.snippets.builtin.errhandler",
+  perfguard: "ui.vbide.snippets.builtin.perfguard",
+  propgetlet: "ui.vbide.snippets.builtin.propgetlet",
+  propgetset: "ui.vbide.snippets.builtin.propgetset",
+  dict: "ui.vbide.snippets.builtin.dict",
+  fso: "ui.vbide.snippets.builtin.fso",
+  adodb: "ui.vbide.snippets.builtin.adodb",
+  lastrow: "ui.vbide.snippets.builtin.lastrow",
+};
+
 /**
  * Merges user snippets with built-in VBA snippets (when enabled). User snippets always take
  * precedence over any built-in snippet sharing the same keyword (case-insensitive).
@@ -322,7 +334,11 @@ export function effectiveSnippets(
   const merged = userSnippets.map((s) => ({ ...s }));
   for (const builtin of BUILTIN_VBA_SNIPPETS) {
     if (!seen.has(builtin.keyword.toLowerCase())) {
-      merged.push({ ...builtin });
+      const descKey = BUILTIN_SNIPPET_DESC_KEYS[builtin.keyword];
+      merged.push({
+        ...builtin,
+        description: descKey ? uiT(descKey) : builtin.description,
+      });
     }
   }
   return merged;

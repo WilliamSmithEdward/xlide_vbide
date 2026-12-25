@@ -1,4 +1,5 @@
 import { showContextMenu, type ContextMenuItem } from "../../contextmenu.js";
+import { uiT } from "../../i18n.js";
 import type { PowerQueryPreviewColumn, PowerQueryPreviewReply } from "../pqStore.js";
 import {
   asTaggedCell,
@@ -38,29 +39,35 @@ export function openPreviewExportMenu(ctx: PreviewExportMenuContext): void {
     );
     items.push(
       {
-        label: "Copy as CSV",
-        run: () =>
-          ctx.copyToClipboard(formatPreviewAsCsv(exportCols, exportRows), "Copied preview as CSV."),
-      },
-      {
-        label: "Copy as TSV (Excel)",
-        run: () =>
-          ctx.copyToClipboard(formatPreviewAsTsv(exportCols, exportRows), "Copied preview as TSV."),
-      },
-      {
-        label: "Copy as JSON",
+        label: uiT("ui.vbide.pq.preview.menu.copyCsv"),
         run: () =>
           ctx.copyToClipboard(
-            formatPreviewAsJson(exportCols, exportRows),
-            "Copied preview as JSON.",
+            formatPreviewAsCsv(exportCols, exportRows),
+            uiT("ui.vbide.pq.preview.copiedCsv"),
           ),
       },
       {
-        label: "Copy as Markdown Table",
+        label: uiT("ui.vbide.pq.preview.menu.copyTsv"),
+        run: () =>
+          ctx.copyToClipboard(
+            formatPreviewAsTsv(exportCols, exportRows),
+            uiT("ui.vbide.pq.preview.copiedTsv"),
+          ),
+      },
+      {
+        label: uiT("ui.vbide.pq.preview.menu.copyJson"),
+        run: () =>
+          ctx.copyToClipboard(
+            formatPreviewAsJson(exportCols, exportRows),
+            uiT("ui.vbide.pq.preview.copiedJson"),
+          ),
+      },
+      {
+        label: uiT("ui.vbide.pq.preview.menu.copyMarkdown"),
         run: () =>
           ctx.copyToClipboard(
             formatPreviewAsMarkdown(exportCols, exportRows),
-            "Copied preview as Markdown.",
+            uiT("ui.vbide.pq.preview.copiedMarkdown"),
           ),
       },
     );
@@ -77,8 +84,12 @@ export function openPreviewExportMenu(ctx: PreviewExportMenuContext): void {
     const obj: Record<string, unknown> = {};
     for (const f of fields) obj[f.name] = f.value;
     items.push({
-      label: "Copy Record as JSON",
-      run: () => ctx.copyToClipboard(JSON.stringify(obj, null, 2), "Copied record as JSON."),
+      label: uiT("ui.vbide.pq.preview.menu.copyRecordJson"),
+      run: () =>
+        ctx.copyToClipboard(
+          JSON.stringify(obj, null, 2),
+          uiT("ui.vbide.pq.preview.copiedRecordJson"),
+        ),
     });
   } else if (r.kind === "list") {
     const needle = ctx.filterQuery.trim().toLowerCase();
@@ -88,8 +99,12 @@ export function openPreviewExportMenu(ctx: PreviewExportMenuContext): void {
       : allItems;
     const vals = filtered.map((it) => it.value);
     items.push({
-      label: "Copy List as JSON",
-      run: () => ctx.copyToClipboard(JSON.stringify(vals, null, 2), "Copied list as JSON."),
+      label: uiT("ui.vbide.pq.preview.menu.copyListJson"),
+      run: () =>
+        ctx.copyToClipboard(
+          JSON.stringify(vals, null, 2),
+          uiT("ui.vbide.pq.preview.copiedListJson"),
+        ),
     });
   }
   if (items.length > 0) {
@@ -117,41 +132,52 @@ export function openPreviewColumnContextMenu(opts: ColumnContextMenuOptions): vo
   const selector = formatMColumnSelector(col.name);
   const items: ContextMenuItem[] = [
     {
-      label: `Sort Preview Ascending`,
+      label: uiT("ui.vbide.pq.preview.menu.sortAsc"),
       checked: opts.sortColIdx === cIdx && opts.sortDir === "asc",
       run: () => opts.onSetSort(cIdx, "asc"),
     },
     {
-      label: `Sort Preview Descending`,
+      label: uiT("ui.vbide.pq.preview.menu.sortDesc"),
       checked: opts.sortColIdx === cIdx && opts.sortDir === "desc",
       run: () => opts.onSetSort(cIdx, "desc"),
     },
     ...(opts.sortColIdx !== null
       ? [
           {
-            label: "Clear Preview Sort",
+            label: uiT("ui.vbide.pq.preview.menu.clearSort"),
             run: () => opts.onSetSort(null, null),
           },
         ]
       : []),
     {},
     {
-      label: `Copy selector ${selector}`,
-      run: () => opts.copyToClipboard(selector, `Copied ${selector}.`),
-    },
-    {
-      label: `Copy name "${col.name}"`,
-      run: () => opts.copyToClipboard(escapeMQuotedText(col.name), `Copied "${col.name}".`),
-    },
-    {
-      label: "Copy Preview as CSV",
+      label: uiT("ui.vbide.pq.preview.menu.copySelector", { selector }),
       run: () =>
-        opts.copyToClipboard(formatPreviewAsCsv(allCols, allRows), "Copied preview rows as CSV."),
+        opts.copyToClipboard(selector, uiT("ui.vbide.pq.preview.copiedValue", { value: selector })),
     },
     {
-      label: "Copy Preview as TSV (Excel)",
+      label: uiT("ui.vbide.pq.preview.menu.copyName", { name: col.name }),
       run: () =>
-        opts.copyToClipboard(formatPreviewAsTsv(allCols, allRows), "Copied preview rows as TSV."),
+        opts.copyToClipboard(
+          escapeMQuotedText(col.name),
+          uiT("ui.vbide.pq.preview.copiedValue", { value: `"${col.name}"` }),
+        ),
+    },
+    {
+      label: uiT("ui.vbide.pq.preview.menu.copyPreviewCsv"),
+      run: () =>
+        opts.copyToClipboard(
+          formatPreviewAsCsv(allCols, allRows),
+          uiT("ui.vbide.pq.preview.copiedCsv"),
+        ),
+    },
+    {
+      label: uiT("ui.vbide.pq.preview.menu.copyPreviewTsv"),
+      run: () =>
+        opts.copyToClipboard(
+          formatPreviewAsTsv(allCols, allRows),
+          uiT("ui.vbide.pq.preview.copiedTsv"),
+        ),
     },
   ];
 
@@ -160,28 +186,28 @@ export function openPreviewColumnContextMenu(opts: ColumnContextMenuOptions): vo
     items.push(
       {},
       {
-        label: `Insert Step: Filter Non-Empty ${selector}`,
+        label: uiT("ui.vbide.pq.preview.menu.insertFilterNonEmpty", { selector }),
         run: () => {
           const snip = buildInsertedStepSnippet("filterNotNull", "__PREV__", col.name);
           opts.insertAndMaybePreview(snip.stepName, snip.expression);
         },
       },
       {
-        label: `Insert Step: Sort Ascending by "${col.name}"`,
+        label: uiT("ui.vbide.pq.preview.menu.insertSortAsc", { name: col.name }),
         run: () => {
           const snip = buildInsertedStepSnippet("sortAsc", "__PREV__", col.name);
           opts.insertAndMaybePreview(snip.stepName, snip.expression);
         },
       },
       {
-        label: `Insert Step: Sort Descending by "${col.name}"`,
+        label: uiT("ui.vbide.pq.preview.menu.insertSortDesc", { name: col.name }),
         run: () => {
           const snip = buildInsertedStepSnippet("sortDesc", "__PREV__", col.name);
           opts.insertAndMaybePreview(snip.stepName, snip.expression);
         },
       },
       {
-        label: `Insert Step: Remove Column "${col.name}"`,
+        label: uiT("ui.vbide.pq.preview.menu.insertRemoveColumn", { name: col.name }),
         run: () => {
           const snip = buildInsertedStepSnippet("removeColumn", "__PREV__", col.name);
           opts.insertAndMaybePreview(snip.stepName, snip.expression);
@@ -189,7 +215,7 @@ export function openPreviewColumnContextMenu(opts: ColumnContextMenuOptions): vo
       },
       {},
       ...CHANGE_TYPE_TARGETS.map((target) => ({
-        label: `Insert Step: Change Type -> ${target.label}`,
+        label: uiT("ui.vbide.pq.preview.menu.insertChangeType", { target: uiT(target.labelKey) }),
         run: () => {
           const snip = buildInsertedStepSnippet("changeType", "__PREV__", col.name, target.mType);
           opts.insertAndMaybePreview(snip.stepName, snip.expression);
@@ -231,32 +257,40 @@ export function openPreviewCellContextMenu(opts: CellContextMenuOptions): void {
 
   const items: ContextMenuItem[] = [
     {
-      label: "Copy Cell Value",
-      run: () => opts.copyToClipboard(formatCellText(cell), "Copied cell value."),
+      label: uiT("ui.vbide.pq.preview.menu.copyCellValue"),
+      run: () =>
+        opts.copyToClipboard(formatCellText(cell), uiT("ui.vbide.pq.preview.copiedCellValue")),
     },
     {
-      label: "Copy Cell as M Literal",
-      run: () => opts.copyToClipboard(literal, "Copied M literal."),
+      label: uiT("ui.vbide.pq.preview.menu.copyCellLiteral"),
+      run: () => opts.copyToClipboard(literal, uiT("ui.vbide.pq.preview.copiedMLiteral")),
     },
     {
-      label: "Copy Row as JSON",
+      label: uiT("ui.vbide.pq.preview.menu.copyRowJson"),
       run: () => {
         const obj: Record<string, unknown> = {};
         for (let i = 0; i < allCols.length; i++) {
           obj[allCols[i]!.name] = i < row.length ? row[i] : null;
         }
-        opts.copyToClipboard(JSON.stringify(obj, null, 2), "Copied row as JSON.");
+        opts.copyToClipboard(
+          JSON.stringify(obj, null, 2),
+          uiT("ui.vbide.pq.preview.copiedRowJson"),
+        );
       },
     },
     {
-      label: "Copy Preview as CSV",
+      label: uiT("ui.vbide.pq.preview.menu.copyPreviewCsv"),
       run: () =>
-        opts.copyToClipboard(formatPreviewAsCsv(allCols, allRows), "Copied preview rows as CSV."),
+        opts.copyToClipboard(
+          formatPreviewAsCsv(allCols, allRows),
+          uiT("ui.vbide.pq.preview.copiedCsv"),
+        ),
     },
     {},
     {
-      label: `Copy selector ${selector}`,
-      run: () => opts.copyToClipboard(selector, `Copied ${selector}.`),
+      label: uiT("ui.vbide.pq.preview.menu.copySelector", { selector }),
+      run: () =>
+        opts.copyToClipboard(selector, uiT("ui.vbide.pq.preview.copiedValue", { value: selector })),
     },
   ];
 
@@ -265,14 +299,14 @@ export function openPreviewCellContextMenu(opts: CellContextMenuOptions): void {
     items.push(
       {},
       {
-        label: `Insert Step: Filter ${selector} = ${shortVal}`,
+        label: uiT("ui.vbide.pq.preview.menu.insertFilterEquals", { selector, value: shortVal }),
         run: () => {
           const snip = buildInsertedStepSnippet("filterEquals", "__PREV__", col.name, literal);
           opts.insertAndMaybePreview(snip.stepName, snip.expression);
         },
       },
       {
-        label: `Insert Step: Exclude ${selector} = ${shortVal}`,
+        label: uiT("ui.vbide.pq.preview.menu.insertExcludeEquals", { selector, value: shortVal }),
         run: () => {
           const snip = buildInsertedStepSnippet("filterNotEquals", "__PREV__", col.name, literal);
           opts.insertAndMaybePreview(snip.stepName, snip.expression);

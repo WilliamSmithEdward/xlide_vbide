@@ -23,6 +23,7 @@ import {
     type TypeCompletion,
     type VbaProcedureLabelCompletion,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import { resolveAssignmentValueCompletion } from '../../../xlide_vscode/src/analyzer/completion/assignmentValueCompletion';
 import { completionLineCursorContext } from '../../../xlide_vscode/src/analyzer/completion/cursorContext';
 import { assembleContext } from './moduleContext';
@@ -349,7 +350,7 @@ function labelItem(label: VbaProcedureLabelCompletion): CompletionItemPayload {
     return {
         label: label.label,
         kind: 'value',
-        detail: label.detail || 'Line label',
+        detail: label.detail || engineUiT('ui.engine.completion.lineLabel'),
         sortText: `0:${label.label}`,
     };
 }

@@ -13,7 +13,7 @@
  */
 
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 
@@ -321,6 +321,9 @@ export function openSyncDialog(
     void refresh();
   });
   folderInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       folder = folderInput.value.trim();
@@ -491,6 +494,9 @@ export function openSyncDialog(
 
   filterInput.addEventListener("input", () => drawList());
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && filterInput.value.length > 0) {
       event.preventDefault();
       filterInput.value = "";

@@ -510,7 +510,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     modal = openModal({
       backdropId: "pq-modal-backdrop",
       cardId: "pq-modal",
-      label: "Power Query Explorer and Editor",
+      label: uiT("ui.vbide.toolbar.cmd.openPowerQuery"),
       shouldDismissOnEscape: () => {
         if (isNarrowModal() && inspectorOpen) {
           inspectorOpen = false;
@@ -656,7 +656,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           indent,
         );
         if (!inserted) {
-          setStatus("Step insertion requires a top-level 'let ... in <Step>' M query.", true);
+          setStatus(uiT("ui.vbide.pq.status.stepRequiresLet"), true);
           return false;
         }
         editor.pushUndoStop();
@@ -665,9 +665,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         ]);
         editor.pushUndoStop();
         editor.focus();
-        setStatus(
-          `Inserted step '${inserted.stepName}'. Press Ctrl+Enter to preview or Ctrl+S to apply.`,
-        );
+        setStatus(uiT("ui.vbide.pq.status.insertedStep", { step: inserted.stepName }));
         return true;
       },
       onStatus: (text, isErr) => setStatus(text, isErr),
@@ -785,12 +783,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const qName = selectedQuery;
         const clip = navigator.clipboard;
         if (!clip?.writeText) {
-          setStatus("Clipboard is unavailable in this host.", true);
+          setStatus(uiT("ui.vbide.pq.status.clipboardUnavailable"), true);
           return;
         }
         void clip.writeText(text).then(
-          () => setStatus(`Copied M formula for '${qName}'.`),
-          () => setStatus("Could not write M formula to clipboard.", true),
+          () => setStatus(uiT("ui.vbide.pq.status.copiedFormula", { name: qName })),
+          () => setStatus(uiT("ui.vbide.pq.status.copyFormulaFailed"), true),
         );
       },
       onDelete: () => deleteSelectedQuery(actionCtx),
@@ -836,7 +834,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         }
         loadSelectedIntoEditor(false);
         updateTreeRowBadgesInPlace();
-        setStatus(`Reverted unsaved changes to '${qName}'.`);
+        setStatus(uiT("ui.vbide.pq.status.reverted", { name: qName }));
       },
       onFormat: formatActiveFormula,
       onRefreshQuery: () => refreshSelectedQuery(actionCtx),
@@ -918,7 +916,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     editorActionDisposables.push(
       editor.addAction({
         id: "xlide.pqModal.apply",
-        label: "Apply Power Query",
+        label: uiT("ui.vbide.pq.action.apply"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
         precondition: "xlidePqModalEditor",
         run: () => {
@@ -934,7 +932,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }),
       editor.addAction({
         id: "xlide.pqModal.preview",
-        label: "Refresh Power Query Preview",
+        label: uiT("ui.vbide.pq.action.preview"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
         precondition: "xlidePqModalEditor",
         run: () => {
@@ -943,7 +941,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }),
       editor.addAction({
         id: "xlide.pqModal.format",
-        label: "Format Power Query M Formula",
+        label: uiT("ui.vbide.pq.action.format"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF],
         precondition: "xlidePqModalEditor",
         run: () => {

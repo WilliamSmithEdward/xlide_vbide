@@ -1,5 +1,5 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import {
   insertBufferResult,
   insertPlainNewline,
@@ -56,6 +56,9 @@ export class ImmediatePanel {
     );
 
     this.buffer.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyG") {
         event.preventDefault();
         event.stopPropagation();
