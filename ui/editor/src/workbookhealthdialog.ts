@@ -103,6 +103,7 @@ export function openWorkbookHealthDialog(
   list.setAttribute("role", "list");
 
   if (report.hotspots.length === 0) {
+    list.classList.add("health-hotspots-empty");
     const clean = document.createElement("div");
     clean.className = "health-empty";
     clean.textContent = uiT("ui.vbide.health.clean");

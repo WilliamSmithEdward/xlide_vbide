@@ -579,8 +579,15 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
     currentSvgEl = built.svg;
     currentSvgW = built.width;
     currentSvgH = built.height;
-    stage.replaceChildren(built.svg);
-    applyZoom();
+    if (built.svg.querySelectorAll(".depgraph-node").length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "health-empty";
+      empty.textContent = uiT("ui.vbide.health.clean");
+      stage.replaceChildren(empty);
+    } else {
+      stage.replaceChildren(built.svg);
+      applyZoom();
+    }
 
     if (focusedNode) {
       focusInfo.textContent = uiT("ui.vbide.depgraph.nodeTooltip", {
@@ -626,4 +633,14 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   rerender();
 
   card.append(head, summary, controls, stage, foot);
+
+  // Auto-fit wide graphs on initial open so the full architecture is immediately visible.
+  requestAnimationFrame(() => {
+    const availW = stage.clientWidth - 24;
+    const availH = stage.clientHeight - 24;
+    if (availW > 200 && availH > 160 && (currentSvgW > availW || currentSvgH > availH)) {
+      zoom = Math.max(0.35, Math.min(1, Math.min(availW / currentSvgW, availH / currentSvgH)));
+      applyZoom();
+    }
+  });
 }

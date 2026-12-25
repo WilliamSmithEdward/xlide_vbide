@@ -277,7 +277,8 @@ try {
     const padL = cs.paddingLeft;
     const padT = cs.paddingTop;
     const count = card.querySelectorAll('.template-item').length;
-    const preview = document.getElementById('template-preview')?.textContent || '';
+    const previewEl = document.getElementById('template-preview');
+    const preview = previewEl?.value || previewEl?.textContent || '';
     document.getElementById('template-close')?.click();
     return {
       ok: count === 5 && preview.includes('Option Explicit') && parseFloat(padL) >= 16 && parseFloat(padT) >= 16,

@@ -244,6 +244,35 @@
     max-height: 160px;
   }
 
+  .health-hotspots-empty {
+    flex: 0 0 auto;
+  }
+
+  .template-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .template-item-ext {
+    flex: 0 0 auto;
+    font-family: $font.mono;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: $radius.xs;
+    background: $color.keybinding-bg;
+    opacity: 0.9;
+  }
+
+  .projreplace-summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
   .health-cx-high .health-hotspot-counts {
     color: $color.danger;
   }
@@ -333,6 +362,33 @@
     min-width: 0;
   }
 
+  .template-kind-select {
+    flex: 0 0 auto;
+    width: 72px;
+  }
+
+  .template-item-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .template-item-del {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: $radius.xs;
+    opacity: 0.7;
+  }
+
+  .template-item-del:hover {
+    opacity: 1;
+    background: $color.toolbar-hover;
+  }
+
   /* Code preview wraps only by scroll, preserves monospace formatting. */
   .template-preview {
     flex: 1 1 0;
@@ -341,9 +397,11 @@
     margin: 0;
     padding: 10px;
     overflow: auto;
+    resize: vertical;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
     background: $color.editor-bg;
+    color: $color.editor-fg;
     font-family: $font.code;
     font-size: 12px;
     line-height: 1.45;

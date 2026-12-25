@@ -8,7 +8,8 @@ type PreferenceKey =
   | "referencesDialog"
   | "hotkeyPins"
   | "debugInlineValues"
-  | "builtinSnippets";
+  | "builtinSnippets"
+  | "customModuleTemplates";
 const legacyKeys: Record<PreferenceKey, string> = {
   paneLayout: "xlide.docks.v1",
   sourceControl: "xlide.scm.v1",
@@ -20,6 +21,7 @@ const legacyKeys: Record<PreferenceKey, string> = {
   hotkeyPins: "xlide.hotkeyPins.v1",
   debugInlineValues: "xlide.debugInlineValues.v1",
   builtinSnippets: "xlide.builtinSnippets.v1",
+  customModuleTemplates: "xlide.customModuleTemplates.v1",
 };
 const values = new Map<PreferenceKey, string>();
 const foundOnLoad = new Set<PreferenceKey>();

@@ -164,3 +164,57 @@ export function renderModuleTemplate(
   const source = template.body.replace(/\{\{NAME\}\}/g, name);
   return { template, name, source };
 }
+
+export interface CustomModuleTemplate {
+  id: string;
+  title: string;
+  componentKind: 1 | 2;
+  defaultName: string;
+  body: string;
+}
+
+/** Parses persisted custom module templates JSON safely. */
+export function parseCustomTemplates(raw: string | null | undefined): CustomModuleTemplate[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: CustomModuleTemplate[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      const id = typeof rec.id === "string" ? rec.id.trim() : "";
+      const title = typeof rec.title === "string" ? rec.title.trim() : "";
+      const body = typeof rec.body === "string" ? rec.body : "";
+      const kind = rec.componentKind === 2 ? 2 : 1;
+      const defaultName =
+        typeof rec.defaultName === "string" && rec.defaultName.trim()
+          ? rec.defaultName.trim()
+          : title || "ModCustom";
+      if (id && title && body) {
+        out.push({ id, title, componentKind: kind, defaultName, body });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Serializes custom module templates for preference storage. */
+export function serializeCustomTemplates(list: readonly CustomModuleTemplate[]): string {
+  return JSON.stringify(list);
+}
+
+/** Renders a custom module template with {{NAME}} substitution. */
+export function renderCustomModuleTemplate(
+  tpl: CustomModuleTemplate,
+  moduleName?: string,
+): { name: string; source: string; componentKind: 1 | 2 } {
+  const name = sanitizeModuleName(moduleName ?? "", tpl.defaultName);
+  return {
+    name,
+    source: tpl.body.replace(/\{\{NAME\}\}/g, name),
+    componentKind: tpl.componentKind,
+  };
+}

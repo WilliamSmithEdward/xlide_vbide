@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import {
   MODULE_TEMPLATES,
+  parseCustomTemplates,
+  renderCustomModuleTemplate,
   renderModuleTemplate,
   sanitizeModuleName,
+  serializeCustomTemplates,
 } from "../src/moduletemplates.ts";
 
 assert.equal(MODULE_TEMPLATES.length, 5);
@@ -27,5 +30,22 @@ assert.ok(iface);
 assert.ok(iface.source.includes("Implements ILogger"));
 
 assert.equal(renderModuleTemplate("nonexistent"), null);
+
+// Custom template persistence round-trip & rendering
+const saved = serializeCustomTemplates([
+  {
+    id: "custom-1",
+    title: "AdoHelper",
+    componentKind: 1,
+    defaultName: "ModAdo",
+    body: "Option Explicit\n' {{NAME}} helper",
+  },
+]);
+const loaded = parseCustomTemplates(saved);
+assert.equal(loaded.length, 1);
+const renderedCustom = renderCustomModuleTemplate(loaded[0], "SqlLayer");
+assert.equal(renderedCustom.name, "SqlLayer");
+assert.ok(renderedCustom.source.includes("' SqlLayer helper"));
+assert.deepEqual(parseCustomTemplates("not-json"), []);
 
 console.log("moduletemplates.mjs: all assertions passed");

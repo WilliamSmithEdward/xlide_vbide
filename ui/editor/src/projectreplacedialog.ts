@@ -80,9 +80,23 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
   const wholeWordBox = makeCheck("projreplace-word", "ui.vbide.projreplace.wholeWord");
   const regexBox = makeCheck("projreplace-regex", "ui.vbide.projreplace.regex");
 
+  const summaryRow = document.createElement("div");
+  summaryRow.className = "projreplace-summary-row";
   const summary = document.createElement("div");
   summary.id = "projreplace-summary";
   summary.className = "health-summary";
+
+  const selectAllLabel = document.createElement("label");
+  selectAllLabel.className = "depgraph-check";
+  const selectAllBox = document.createElement("input");
+  selectAllBox.type = "checkbox";
+  selectAllBox.id = "projreplace-select-all";
+  selectAllBox.checked = true;
+  const selectAllText = document.createElement("span");
+  selectAllText.textContent = uiT("ui.vbide.edit.selectAll");
+  selectAllLabel.append(selectAllBox, selectAllText);
+  selectAllLabel.hidden = true;
+  summaryRow.append(summary, selectAllLabel);
 
   const list = document.createElement("div");
   list.id = "projreplace-list";
@@ -135,6 +149,7 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
 
     if (currentPlan.error) {
       summary.textContent = uiT("ui.vbide.projreplace.invalidRegex", { error: currentPlan.error });
+      selectAllLabel.hidden = true;
       list.replaceChildren();
       updateApplyState();
       return;
@@ -142,6 +157,7 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
 
     if (!findInput.value) {
       summary.textContent = uiT("ui.vbide.projreplace.hint");
+      selectAllLabel.hidden = true;
       list.replaceChildren();
       updateApplyState();
       return;
@@ -153,6 +169,7 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
     });
 
     if (currentPlan.matches.length === 0) {
+      selectAllLabel.hidden = true;
       const empty = document.createElement("div");
       empty.className = "health-empty";
       empty.textContent = uiT("ui.vbide.projreplace.noMatches");
@@ -160,6 +177,9 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
       updateApplyState();
       return;
     }
+
+    selectAllLabel.hidden = false;
+    selectAllBox.checked = true;
 
     const frag = document.createDocumentFragment();
     for (const item of currentPlan.matches.slice(0, 200)) {
@@ -207,6 +227,18 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
     dismiss();
   });
 
+  selectAllBox.addEventListener("change", () => {
+    const check = selectAllBox.checked;
+    selectedIds.clear();
+    for (const cb of list.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+      cb.checked = check;
+    }
+    if (check) {
+      for (const m of currentPlan.matches) selectedIds.add(m.id);
+    }
+    updateApplyState();
+  });
+
   findInput.addEventListener("input", recompute);
   replaceInput.addEventListener("input", recompute);
   matchCaseBox.addEventListener("change", recompute);
@@ -214,6 +246,6 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
   regexBox.addEventListener("change", recompute);
 
   recompute();
-  card.append(head, inputs, opts, summary, list, footer);
+  card.append(head, inputs, opts, summaryRow, list, footer);
   findInput.focus();
 }
