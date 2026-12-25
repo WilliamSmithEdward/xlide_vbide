@@ -283,9 +283,11 @@ export class ShellModalsAndMenus {
         label: uiT("ui.vbide.depgraph.title"),
         run: () => {
           const win = window as unknown as {
-            xlideBridge?: { productivity?: { openDependencyGraph(): void } };
+            xlideBridge?: {
+              productivity?: { openDependencyGraph(project?: string): Promise<void> };
+            };
           };
-          win.xlideBridge?.productivity?.openDependencyGraph();
+          void win.xlideBridge?.productivity?.openDependencyGraph(project);
         },
       },
       {},

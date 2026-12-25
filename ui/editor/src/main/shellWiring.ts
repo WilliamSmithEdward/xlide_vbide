@@ -547,6 +547,10 @@ export function wireToolPanes(deps: {
       navigate: (module, line, project) =>
         bridge.navigate(module, line, 1, false, project ?? undefined),
       getModules: () => productivityApi?.collectModules() ?? [],
+      getProjectCallGraph: () =>
+        productivityApi
+          ? productivityApi.getProjectCallGraph()
+          : Promise.resolve({ procedures: [], callSites: [] }),
       badge: (count) =>
         shell.setTabBadge("callhierarchy", uiT("ui.vbide.pane.callhierarchy"), count),
       focusEditor: () => workspace.activeEditor().focus(),

@@ -11,8 +11,11 @@ import type { BreakpointRule, BreakpointStore } from "./breakpoints.js";
 import type { EditorBridge } from "./bridge.js";
 import {
   buildModuleDependencyGraph,
+  buildModuleDependencyGraphFromReferenceMap,
   buildProjectCallGraph,
+  buildProjectCallGraphFromReferenceMap,
   type CallGraphModuleInput,
+  type ProjectCallGraph,
 } from "./callgraph.js";
 import type { CallHierarchyPane } from "./callhierarchypane.js";
 import { analyzeProjectComplexity } from "./complexity.js";
@@ -35,12 +38,13 @@ import type { Workspace } from "./workspace.js";
 
 export interface ProductivityToolsApi {
   collectModules(): CallGraphModuleInput[];
+  getProjectCallGraph(project?: string): Promise<ProjectCallGraph>;
   showCallHierarchy(
     module?: string,
     procedure?: string,
     direction?: "incoming" | "outgoing",
   ): boolean;
-  openDependencyGraph(): void;
+  openDependencyGraph(project?: string): Promise<void>;
   fixMissingOptionExplicit(): number;
   profileActiveProcedure(targetProc?: string): Promise<readonly ProfilerSample[]>;
   openWorkbookHealth(): void;
@@ -134,7 +138,39 @@ export function createProductivityTools(deps: {
     return true;
   };
 
-  const openDependencyGraph = (): void => {
+  const getProjectCallGraph = async (project?: string): Promise<ProjectCallGraph> => {
+    const targetProject =
+      project ??
+      workspace.activeDocument()?.project ??
+      shell.currentProjects()[0]?.name ??
+      undefined;
+    try {
+      const answer = await bridge.requestReferenceMap(targetProject);
+      if (answer.map && answer.map.modules.length > 0) {
+        return buildProjectCallGraphFromReferenceMap(answer.map);
+      }
+    } catch {
+      // Fall back to open editor models when the host reference map is unavailable.
+    }
+    return buildProjectCallGraph(collectModules());
+  };
+
+  const openDependencyGraph = async (project?: string): Promise<void> => {
+    const targetProject =
+      project ??
+      workspace.activeDocument()?.project ??
+      shell.currentProjects()[0]?.name ??
+      undefined;
+    try {
+      const answer = await bridge.requestReferenceMap(targetProject);
+      if (answer.map && answer.map.modules.length > 0) {
+        const depGraph = buildModuleDependencyGraphFromReferenceMap(answer.map);
+        openDepGraphDialog(depGraph, { navigate });
+        return;
+      }
+    } catch {
+      // Fall back to open editor models when the host reference map is unavailable.
+    }
     const modules = collectModules();
     const depGraph = buildModuleDependencyGraph(modules);
     openDepGraphDialog(depGraph, { navigate });
@@ -255,7 +291,9 @@ export function createProductivityTools(deps: {
     const complexityHotspots = analyzeProjectComplexity(modules);
     shell.openWorkbookHealth(navigate, {
       fixMissingOptionExplicit,
-      openDepGraph: openDependencyGraph,
+      openDepGraph: () => {
+        void openDependencyGraph();
+      },
       complexityHotspots,
     });
   };
@@ -318,6 +356,7 @@ export function createProductivityTools(deps: {
 
   return {
     collectModules,
+    getProjectCallGraph,
     showCallHierarchy,
     openDependencyGraph,
     fixMissingOptionExplicit,

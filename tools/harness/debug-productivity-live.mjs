@@ -144,8 +144,9 @@ try {
   );
 
   // 2d. Call Hierarchy pane opens and builds Incoming/Outgoing trees for a live procedure.
-  const chResult = await api.ask(`(() => {
+  const chResult = await api.ask(`(async () => {
     const shown = window.xlideBridge.productivity?.showCallHierarchy('Helper', 'DemoProductivity', 'incoming');
+    await new Promise((r) => setTimeout(r, 400));
     const rows = [...document.querySelectorAll('#callhierarchy-list .ch-row')].map((el) => el.textContent?.trim() || '');
     return { shown: Boolean(shown), count: rows.length, rows };
   })()`);
@@ -155,9 +156,9 @@ try {
     JSON.stringify(chResult),
   );
 
-  // 2e. Module Dependency Graph modal opens with SVG nodes and >=16px padding, then closes cleanly.
-  const depResult = await api.ask(`(() => {
-    window.xlideBridge.productivity?.openDependencyGraph();
+  // 2e. Module Dependency Graph modal opens with full-project SVG nodes (open + unopened modules) and >=16px padding.
+  const depResult = await api.ask(`(async () => {
+    await window.xlideBridge.productivity?.openDependencyGraph();
     const card = document.getElementById('depgraph-card');
     if (!card) return { ok: false, reason: 'missing #depgraph-card' };
     const cs = getComputedStyle(card);
@@ -167,7 +168,7 @@ try {
     const hasSvg = Boolean(card.querySelector('.depgraph-svg'));
     document.getElementById('depgraph-close')?.click();
     return {
-      ok: hasSvg && nodes >= 1 && parseFloat(padL) >= 16 && parseFloat(padT) >= 16,
+      ok: hasSvg && nodes >= 3 && parseFloat(padL) >= 16 && parseFloat(padT) >= 16,
       nodes,
       hasSvg,
       padL,
@@ -175,7 +176,7 @@ try {
     };
   })()`);
   check(
-    "Module Dependency Graph modal renders SVG nodes with >=16px padding",
+    "Module Dependency Graph modal renders full-project SVG nodes with >=16px padding",
     Boolean(depResult?.ok),
     JSON.stringify(depResult),
   );

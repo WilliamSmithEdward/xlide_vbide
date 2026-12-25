@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {
   buildCallHierarchy,
   buildModuleDependencyGraph,
+  buildModuleDependencyGraphFromReferenceMap,
   buildProjectCallGraph,
+  buildProjectCallGraphFromReferenceMap,
   formatDependencyGraphMermaid,
 } from "../src/callgraph.ts";
 
@@ -112,5 +114,51 @@ assert.equal(
 const mermaid = formatDependencyGraphMermaid(cyclicDep);
 assert.ok(mermaid.includes("flowchart LR"));
 assert.ok(mermaid.includes("ModA -.->|1 call| ModB"));
+
+// Full-project ReferenceMapData adapter includes all open & unopened modules and semantic edges.
+const refMap = {
+  project: "Workbook.xlsm",
+  modules: [
+    { name: "Runner", kind: "Standard" },
+    { name: "Helper", kind: "Standard" },
+    { name: "Sheet1", kind: "Document" },
+  ],
+  procedures: [
+    {
+      module: "Runner",
+      name: "Main",
+      kind: "Sub",
+      visibility: "Public",
+      line: 3,
+      isEventHandler: false,
+    },
+    {
+      module: "Helper",
+      name: "DoubleIt",
+      kind: "Function",
+      visibility: "Public",
+      line: 2,
+      isEventHandler: false,
+    },
+  ],
+  edges: [
+    {
+      fromModule: "Runner",
+      fromProcedure: "Main",
+      toModule: "Helper",
+      toProcedure: "DoubleIt",
+      line: 5,
+      crossModule: true,
+    },
+  ],
+};
+const refGraph = buildProjectCallGraphFromReferenceMap(refMap);
+assert.equal(refGraph.procedures.length, 2);
+assert.equal(refGraph.callSites.length, 1);
+const refDep = buildModuleDependencyGraphFromReferenceMap(refMap);
+assert.equal(refDep.nodes.length, 3);
+assert.equal(refDep.edges.length, 1);
+assert.equal(refDep.edges[0].from, "Runner");
+assert.equal(refDep.edges[0].to, "Helper");
 
 console.log("callgraph.mjs: all assertions passed");

@@ -8,6 +8,8 @@
  *      circular dependency detection, hub/isolated classification, and Mermaid/SVG export.
  */
 
+import type { ReferenceMapData } from "./referencemap.js";
+
 export interface CallGraphModuleInput {
   project?: string | null;
   module: string;
@@ -627,6 +629,65 @@ export function buildModuleDependencyGraph(
     );
 
   return { nodes, edges, cycles };
+}
+
+/** Converts the analyzer engine's full-project ReferenceMapData into a ProjectCallGraph (covers all open and unopened modules). */
+export function buildProjectCallGraphFromReferenceMap(map: ReferenceMapData): ProjectCallGraph {
+  const procLineMap = new Map<string, number>();
+  const procedures: ProcedureDef[] = map.procedures.map((p) => {
+    procLineMap.set(procKey(p.module, p.name), p.line);
+    const kindLow = p.kind.toLowerCase();
+    const kind: ProcedureDef["kind"] =
+      kindLow === "function"
+        ? "Function"
+        : kindLow.includes("get")
+          ? "Property Get"
+          : kindLow.includes("let")
+            ? "Property Let"
+            : kindLow.includes("set")
+              ? "Property Set"
+              : "Sub";
+    const visLow = p.visibility.toLowerCase();
+    const scope: ProcedureDef["scope"] =
+      visLow === "private" ? "Private" : visLow === "friend" ? "Friend" : "Public";
+    return {
+      project: map.project,
+      module: p.module,
+      name: p.name,
+      kind,
+      scope,
+      startLine: p.line,
+      endLine: p.line,
+      isEntryPoint: p.isEventHandler || ENTRY_POINT_RE.test(p.name),
+    };
+  });
+
+  const callSites: CallSite[] = map.edges.map((e) => ({
+    fromProject: map.project,
+    fromModule: e.fromModule,
+    fromProcedure: e.fromProcedure,
+    fromLine: e.line,
+    toProject: map.project,
+    toModule: e.toModule,
+    toProcedure: e.toProcedure,
+    toLine: procLineMap.get(procKey(e.toModule, e.toProcedure)) ?? 1,
+    snippet: `${e.toModule}.${e.toProcedure}`,
+  }));
+
+  return { procedures, callSites };
+}
+
+/** Builds a ModuleDependencyGraph directly from the analyzer engine's full-project ReferenceMapData. */
+export function buildModuleDependencyGraphFromReferenceMap(
+  map: ReferenceMapData,
+): ModuleDependencyGraph {
+  const graph = buildProjectCallGraphFromReferenceMap(map);
+  const modInputs: CallGraphModuleInput[] = map.modules.map((m) => ({
+    project: map.project,
+    module: m.name,
+    source: "",
+  }));
+  return buildModuleDependencyGraph(modInputs, graph);
 }
 
 /** Formats a ModuleDependencyGraph as a Mermaid flowchart diagram. */

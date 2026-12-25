@@ -9,6 +9,7 @@ import {
   buildProjectCallGraph,
   type CallGraphModuleInput,
   type CallHierarchyNode,
+  type ProjectCallGraph,
 } from "./callgraph.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
@@ -16,6 +17,7 @@ import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 export interface CallHierarchyPaneHost {
   navigate(module: string, line: number, project: string | null): void;
   getModules(): readonly CallGraphModuleInput[];
+  getProjectCallGraph?: () => Promise<ProjectCallGraph>;
   badge(count: number): void;
   focusEditor?: () => void;
 }
@@ -116,13 +118,28 @@ export class CallHierarchyPane {
   }
 
   /** Inspects a target procedure and rebuilds the hierarchy tree. */
-  inspect(module: string, procedure: string, direction?: "incoming" | "outgoing"): void {
+  inspect(
+    module: string,
+    procedure: string,
+    direction?: "incoming" | "outgoing",
+    precomputedGraph?: ProjectCallGraph,
+  ): void {
     this.targetModule = module;
     this.targetProcedure = procedure;
     if (direction) {
       this.direction = direction;
     }
     this.collapsedKeys.clear();
+    if (precomputedGraph) {
+      this.rootNode = buildCallHierarchy(
+        precomputedGraph,
+        this.targetModule,
+        this.targetProcedure,
+        this.direction,
+      );
+      this.render();
+      return;
+    }
     this.rebuild();
   }
 
@@ -132,13 +149,25 @@ export class CallHierarchyPane {
       this.render();
       return;
     }
+    const targetMod = this.targetModule;
+    const targetProc = this.targetProcedure;
+    const dir = this.direction;
+    if (this.host.getProjectCallGraph) {
+      void this.host.getProjectCallGraph().then((graph) => {
+        if (
+          this.targetModule !== targetMod ||
+          this.targetProcedure !== targetProc ||
+          this.direction !== dir
+        ) {
+          return;
+        }
+        this.rootNode = buildCallHierarchy(graph, targetMod, targetProc, dir);
+        this.render();
+      });
+      return;
+    }
     const graph = buildProjectCallGraph(this.host.getModules());
-    this.rootNode = buildCallHierarchy(
-      graph,
-      this.targetModule,
-      this.targetProcedure,
-      this.direction,
-    );
+    this.rootNode = buildCallHierarchy(graph, targetMod, targetProc, dir);
     this.render();
   }
 
