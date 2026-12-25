@@ -234,13 +234,22 @@
 
   /* ---- Module Template Wizard modal ------------------------------------------------------------ */
 
+  #health-card .modal-head,
+  #depgraph-card .modal-head,
+  #template-card .modal-head,
+  #projreplace-card .modal-head,
+  #bp-rule-card .modal-head {
+    padding-bottom: 8px;
+    border-bottom: 1px solid $color.border-subtle;
+  }
+
   #template-card {
-    width: min(620px, calc(100vw - 32px));
-    max-height: min(620px, calc(100vh - 32px));
+    width: min(640px, calc(100vw - 32px));
+    max-height: min(640px, calc(100vh - 32px));
     padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     overflow: hidden;
   }
 

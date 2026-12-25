@@ -151,8 +151,7 @@ export class BreakpointsPane {
     const close = document.createElement("button");
     close.type = "button";
     close.id = "bp-rule-close";
-    close.className = "toolbar-button";
-    close.dataset.sf = "xl-toolbar-btn";
+    close.className = "modal-close";
     close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
     close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
     close.addEventListener("click", () => dismiss());

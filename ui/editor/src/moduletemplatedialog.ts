@@ -30,8 +30,7 @@ export function openModuleTemplateDialog(host: ModuleTemplateDialogHost): void {
   const close = document.createElement("button");
   close.type = "button";
   close.id = "template-close";
-  close.className = "toolbar-button";
-  close.dataset.sf = "xl-toolbar-btn";
+  close.className = "modal-close";
   close.title = uiT("ui.vbide.settings.closeEsc");
   close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
