@@ -1,3 +1,4 @@
+import { uiT } from "../../i18n.js";
 import { pqQueryGlyphClass } from "../../membericons.js";
 import {
   buildWorkbookQueryHierarchy,
@@ -63,7 +64,7 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
     if (queryCountEl) queryCountEl.textContent = "0";
     const empty = document.createElement("div");
     empty.className = "pq-empty-note";
-    empty.textContent = store.getSnapshot().refusal ?? "No open Excel workbook found.";
+    empty.textContent = store.getSnapshot().refusal ?? uiT("ui.vbide.pq.tree.noWorkbook");
     frag.appendChild(empty);
     treeContainer.replaceChildren(frag);
     return;
@@ -88,8 +89,8 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
     const empty = document.createElement("div");
     empty.className = "pq-empty-note";
     empty.textContent = needle
-      ? `No queries matching "${ctx.filterText}".`
-      : "No Power Queries in this workbook. Click Create to add one.";
+      ? uiT("ui.vbide.pq.tree.noMatches", { query: ctx.filterText })
+      : uiT("ui.vbide.pq.tree.empty");
     frag.appendChild(empty);
     treeContainer.replaceChildren(frag);
     return;

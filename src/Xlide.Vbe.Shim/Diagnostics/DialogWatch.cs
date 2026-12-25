@@ -29,13 +29,35 @@ internal static unsafe class DialogWatch
     private const uint BmClick = 0x00F5;
 
     /// <summary>One dialog: what it is, what it says, and which buttons would answer it.</summary>
-    public sealed record DialogRow(string Window, string Caption, string Text, string[] Buttons, bool Enabled);
+    public sealed record DialogRow(
+        string Window,
+        string Caption,
+        string Text,
+        string[] Buttons,
+        bool Enabled,
+        int[]? ButtonIds = null
+    );
+
+    // Standard Win32 MessageBox / dialog button control IDs (locale-independent, #528).
+    private const int IdOk = 1;
+    private const int IdCancel = 2;
+    private const int IdYes = 6;
+    private const int IdNo = 7;
+    private const int IdClose = 8;
+    private const int IdHelp = 9;
+    private const int IdContinue = 11;
 
     /// <summary>
     /// Buttons that only acknowledge. A dialog offering nothing else is a NOTICE, not a question:
     /// it has already happened, and pressing OK changes nothing but the fact that it is on screen.
+    /// Includes common localized Help button captions as a fallback when a custom VBE dialog
+    /// assigns a non-standard control ID to its Help button (#528).
     /// </summary>
-    private static readonly string[] Acknowledgements = ["OK", "Help", "Close", "Continue"];
+    private static readonly string[] Acknowledgements = [
+        "OK", "Help", "Close", "Continue", "ヘルプ", "Hilfe", "Aide", "Ayuda", "Guida", "Ajuda", "Справка", "도움말", "帮助",
+        "說明", "تعليمات", "עזרה", "Trợ giúp", "Bantuan", "सहायता", "मदद", "সাহায্য", "मदत", "సహాయం", "مدد", "Msaada",
+        "Taimako"
+    ];
 
     /// <summary>
     /// Buttons that decline. Preferred on a real question, because declining is the answer that
@@ -194,6 +216,7 @@ internal static unsafe class DialogWatch
         foreach (var dialog in TopLevelDialogs())
         {
             var buttons = new List<string>();
+            var buttonIds = new List<int>();
             var said = new List<string>();
 
             foreach (var child in ChildrenOf(dialog))
@@ -207,6 +230,7 @@ internal static unsafe class DialogWatch
                 )
                 {
                     buttons.Add(caption);
+                    buttonIds.Add(Win32.GetDlgCtrlId(child));
                     continue;
                 }
 
@@ -233,7 +257,8 @@ internal static unsafe class DialogWatch
                         .Join(" ", said)
                         .Trim(),
                     [.. buttons],
-                    Win32.IsWindowEnabled(dialog)
+                    Win32.IsWindowEnabled(dialog),
+                    [.. buttonIds]
                 )
             );
         }
@@ -241,13 +266,61 @@ internal static unsafe class DialogWatch
         return [.. rows];
     }
 
+    private static bool IsAcknowledgementButton(string caption, int? controlId) =>
+        controlId is IdOk
+            or IdClose
+            or IdHelp
+            or IdContinue
+            || Acknowledgements.Contains(caption, StringComparer.OrdinalIgnoreCase);
+
+    private static string? FindButtonByControlId(DialogRow dialog, params int[] ids)
+    {
+        if (dialog.ButtonIds is not { Length: > 0 } buttonIds)
+        {
+            return null;
+        }
+
+        var count = Math.Min(dialog.Buttons.Length, buttonIds.Length);
+
+        foreach (var targetId in ids)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (buttonIds[i] == targetId)
+                {
+                    return dialog.Buttons[i];
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Whether this dialog only reports. Every button an acknowledgement means nothing is being
     /// asked: the thing has already happened, and the dialog is the record of it.
+    /// Matches locale-independent Win32 control IDs (IDOK, IDHELP, IDCLOSE, IDCONTINUE) first
+    /// so localized dialogs (such as Japanese OK + ヘルプ) are recognized reliably (#528).
     /// </summary>
-    public static bool IsNotice(DialogRow dialog) =>
-        dialog.Buttons.Length > 0
-            && dialog.Buttons.All(button => Acknowledgements.Contains(button, StringComparer.OrdinalIgnoreCase));
+    public static bool IsNotice(DialogRow dialog)
+    {
+        if (dialog.Buttons.Length == 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < dialog.Buttons.Length; i++)
+        {
+            int? id = dialog.ButtonIds is not null && i < dialog.ButtonIds.Length ? dialog.ButtonIds[i] : null;
+
+            if (!IsAcknowledgementButton(dialog.Buttons[i], id))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// The button that answers a dialog without deciding anything, or null when every button it
@@ -271,21 +344,30 @@ internal static unsafe class DialogWatch
     {
         if (IsNotice(dialog))
         {
-            return dialog.Buttons.FirstOrDefault(button => button.Equals("OK", StringComparison.OrdinalIgnoreCase))
+            return FindButtonByControlId(dialog, IdOk)
+                ?? dialog.Buttons.FirstOrDefault(button => button.Equals("OK", StringComparison.OrdinalIgnoreCase))
                 ?? dialog.Buttons[0];
         }
 
-        if (
-            Expecting
-            && Confirmations.FirstOrDefault(
-                button => dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase)
-            ) is { } agree
-        )
+        if (Expecting)
         {
-            return agree;
+            if (FindButtonByControlId(dialog, IdOk, IdYes, IdContinue) is { } agreeById)
+            {
+                return agreeById;
+            }
+
+            if (
+                Confirmations.FirstOrDefault(
+                    button => dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase)
+                ) is { } agree
+            )
+            {
+                return agree;
+            }
         }
 
-        return Declines.FirstOrDefault(button => dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase));
+        return FindButtonByControlId(dialog, IdCancel, IdNo, IdClose)
+            ?? Declines.FirstOrDefault(button => dialog.Buttons.Contains(button, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>

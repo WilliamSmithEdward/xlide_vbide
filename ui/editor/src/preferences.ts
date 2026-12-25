@@ -1,7 +1,15 @@
 /** UI preferences share the native per-user store. localStorage is only the current WebView
  * cache and a migration source for older builds; it is never the cross-session authority. */
 type PreferenceKey =
-  "paneLayout" | "sourceControl" | "editorGroups" | "snippets" | "referencesDialog" | "hotkeyPins";
+  | "paneLayout"
+  | "sourceControl"
+  | "editorGroups"
+  | "snippets"
+  | "referencesDialog"
+  | "hotkeyPins"
+  | "debugInlineValues"
+  | "builtinSnippets"
+  | "customModuleTemplates";
 const legacyKeys: Record<PreferenceKey, string> = {
   paneLayout: "xlide.docks.v1",
   sourceControl: "xlide.scm.v1",
@@ -11,6 +19,9 @@ const legacyKeys: Record<PreferenceKey, string> = {
   snippets: "xlide.snippets.v1",
   referencesDialog: "xlide.referencesDialog.layout",
   hotkeyPins: "xlide.hotkeyPins.v1",
+  debugInlineValues: "xlide.debugInlineValues.v1",
+  builtinSnippets: "xlide.builtinSnippets.v1",
+  customModuleTemplates: "xlide.customModuleTemplates.v1",
 };
 const values = new Map<PreferenceKey, string>();
 const foundOnLoad = new Set<PreferenceKey>();

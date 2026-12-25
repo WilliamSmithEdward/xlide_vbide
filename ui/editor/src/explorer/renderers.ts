@@ -247,8 +247,8 @@ export function createFolderRow(
   row.dataset.folderProject = project;
   row.tabIndex = 0;
   row.title = isKindFallback
-    ? 'Grouped by component kind. Add \'@Folder("Name") to modules to define custom folders.'
-    : `'@Folder("${folder.path}")`;
+    ? uiT("ui.vbide.explorer.folderKindFallbackTitle")
+    : uiT("ui.vbide.explorer.folderAnnotationTitle", { path: folder.path });
   row.setAttribute("role", "treeitem");
   row.setAttribute("aria-level", String(depth + 2));
   row.setAttribute("aria-expanded", String(isOpen));
@@ -295,10 +295,10 @@ export function createProjectRow(project: ExplorerProject, isOpen: boolean): HTM
   row.tabIndex = 0;
   row.title = locked
     ? ignored
-      ? `${name} is locked and ignored. Activate to enter its password.`
-      : `${name} is locked. Activate to enter its password.`
+      ? uiT("ui.vbide.explorer.projectLockedIgnoredTitle", { name })
+      : uiT("ui.vbide.explorer.projectLockedTitle", { name })
     : ignored
-      ? `${name} (ignored)`
+      ? uiT("ui.vbide.explorer.projectIgnoredTitle", { name })
       : name;
   row.setAttribute("role", "treeitem");
   row.setAttribute("aria-level", "1");
@@ -307,11 +307,11 @@ export function createProjectRow(project: ExplorerProject, isOpen: boolean): HTM
     row.setAttribute(
       "aria-label",
       ignored
-        ? `${name}, locked, ignored. Press Enter to unlock.`
-        : `${name}, locked. Press Enter to unlock.`,
+        ? uiT("ui.vbide.explorer.projectLockedIgnoredAria", { name })
+        : uiT("ui.vbide.explorer.projectLockedAria", { name }),
     );
   } else if (ignored) {
-    row.setAttribute("aria-label", `${name}, ignored`);
+    row.setAttribute("aria-label", uiT("ui.vbide.explorer.projectIgnoredAria", { name }));
   }
 
   const chevron = document.createElement("span");
@@ -330,8 +330,9 @@ export function createProjectRow(project: ExplorerProject, isOpen: boolean): HTM
   add.type = "button";
   add.className = "tree-add";
   add.dataset.addProject = name;
-  add.setAttribute("aria-label", `Add to ${name}`);
-  add.title = `Add to ${name}`;
+  const addLabel = uiT("ui.vbide.explorer.addToProject", { name });
+  add.setAttribute("aria-label", addLabel);
+  add.title = addLabel;
 
   const plus = document.createElement("span");
   plus.className = "codicon codicon-add";
@@ -417,7 +418,10 @@ export function createModuleRow(
     const badge = document.createElement("span");
     badge.className = "tree-badge";
     badge.textContent = String(problems);
-    badge.title = `${problems} problem${problems === 1 ? "" : "s"}`;
+    badge.title =
+      problems === 1
+        ? uiT("ui.vbide.explorer.problemOne")
+        : uiT("ui.vbide.explorer.problemMany", { count: problems });
     button.appendChild(badge);
   }
 
@@ -435,7 +439,7 @@ export function createDesignerRow(module: string, project: string, depth = 0): H
   indent(button, depth);
   button.dataset.designerModule = module;
   button.dataset.designerProject = project;
-  button.title = `Open the designer for ${module}`;
+  button.title = uiT("ui.vbide.explorer.openDesignerFor", { module });
   button.setAttribute("role", "treeitem");
   button.setAttribute("aria-level", String(depth + 3));
 

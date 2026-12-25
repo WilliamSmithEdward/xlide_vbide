@@ -20,6 +20,7 @@ import {
   SURFACE_PICTURE_TYPES,
   type PictureLayer,
 } from "../formpicture.js";
+import { uiT } from "../i18n.js";
 import { currentSettings, interfaceScale } from "../settings.js";
 import { inPoints } from "./geometry.js";
 
@@ -275,7 +276,7 @@ export function renderFormControl(
         body.className = "dc dc-Page dc-page-body";
         body.dataset.control = first.name;
         body.dataset.kind = "Page";
-        body.title = `${first.name} (Page)`;
+        body.title = uiT("ui.vbide.designer.pageTitle", { name: first.name });
         body.style.top = `${strung}px`;
         body.style.borderTop = `${PAGE_CLIENT_INSET}px solid transparent`;
         if (flank > 0) {

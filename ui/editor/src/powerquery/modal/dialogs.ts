@@ -1,3 +1,4 @@
+import { uiT } from "../../i18n.js";
 import { openModal, type OpenModal } from "../../modal.js";
 import { escapeMStringLiteral } from "../mCatalog.js";
 import { computeWorkbookLineage } from "../mLineage.js";
@@ -140,11 +141,11 @@ export function openDatabaseWizardModal(
     head.className = "modal-head";
     const title = document.createElement("h3");
     title.className = "modal-title";
-    title.textContent = "New Database Query";
+    title.textContent = uiT("ui.vbide.pq.dbWizard.title");
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "modal-close codicon codicon-close";
-    closeBtn.setAttribute("aria-label", "Close");
+    closeBtn.setAttribute("aria-label", uiT("ui.vbide.pq.close"));
     closeBtn.addEventListener("click", () => dlg.dismiss());
     head.append(title, closeBtn);
 
@@ -170,31 +171,31 @@ export function openDatabaseWizardModal(
     serverInput.id = "pq-db-server";
     serverInput.type = "text";
     serverInput.className = "modal-text-input";
-    serverInput.placeholder = "localhost";
+    serverInput.placeholder = uiT("ui.vbide.pq.dbWizard.serverPlaceholder");
 
     const dbInput = document.createElement("input");
     dbInput.id = "pq-db-database";
     dbInput.type = "text";
     dbInput.className = "modal-text-input";
-    dbInput.placeholder = "MyDatabase";
+    dbInput.placeholder = uiT("ui.vbide.pq.dbWizard.databasePlaceholder");
 
     const connInput = document.createElement("input");
     connInput.id = "pq-db-conn";
     connInput.type = "text";
     connInput.className = "modal-text-input";
-    connInput.placeholder = "dsn=MyDSN";
+    connInput.placeholder = uiT("ui.vbide.pq.dbWizard.connPlaceholder");
 
     const fileInput = document.createElement("input");
     fileInput.id = "pq-db-file";
     fileInput.type = "text";
     fileInput.className = "modal-text-input";
-    fileInput.placeholder = "C:\\Data\\Database.accdb";
+    fileInput.placeholder = uiT("ui.vbide.pq.dbWizard.accessFilePlaceholder");
 
     const sqlInput = document.createElement("textarea");
     sqlInput.id = "pq-db-sql";
     sqlInput.className = "modal-text-input pq-db-sql";
     sqlInput.rows = 3;
-    sqlInput.placeholder = "Optional native SQL query (leave blank to browse tables)";
+    sqlInput.placeholder = uiT("ui.vbide.pq.dbWizard.sqlPlaceholder");
 
     const previewPre = document.createElement("pre");
     previewPre.className = "pq-db-preview";
@@ -251,7 +252,10 @@ export function openDatabaseWizardModal(
       connRow.hidden = !(kind === "odbc" || kind === "oledb");
       fileRow.hidden = !(kind === "sqlite" || kind === "access");
       sqlRow.hidden = kind === "access";
-      fileInput.placeholder = kind === "sqlite" ? "C:\\Data\\app.db" : "C:\\Data\\Database.accdb";
+      fileInput.placeholder =
+        kind === "sqlite"
+          ? uiT("ui.vbide.pq.dbWizard.sqliteFilePlaceholder")
+          : uiT("ui.vbide.pq.dbWizard.accessFilePlaceholder");
       const built = buildDatabaseQueryFormula(currentSpec());
       if (!nameTouched) {
         nameInput.value = uniqueName(built.defaultName);
@@ -270,20 +274,20 @@ export function openDatabaseWizardModal(
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.className = "modal-button";
-    cancelBtn.textContent = "Cancel";
+    cancelBtn.textContent = uiT("ui.vbide.common.cancel");
     cancelBtn.addEventListener("click", () => dlg.dismiss());
 
     const submit = (): void => {
       const built = buildDatabaseQueryFormula(currentSpec());
       const chosen = nameInput.value.trim();
       if (!chosen) {
-        errEl.textContent = "Query name cannot be empty.";
+        errEl.textContent = uiT("ui.vbide.pq.dbWizard.emptyName");
         errEl.hidden = false;
         nameInput.focus();
         return;
       }
       if (existingNames.has(chosen.toLowerCase())) {
-        errEl.textContent = `A query named '${chosen}' already exists in this workbook.`;
+        errEl.textContent = uiT("ui.vbide.pq.dbWizard.duplicateName", { name: chosen });
         errEl.hidden = false;
         nameInput.focus();
         nameInput.select();
@@ -309,7 +313,7 @@ export function openDatabaseWizardModal(
     const createBtn = document.createElement("button");
     createBtn.type = "button";
     createBtn.className = "modal-button primary";
-    createBtn.textContent = "Create Query";
+    createBtn.textContent = uiT("ui.vbide.pq.dbWizard.createQuery");
     createBtn.addEventListener("click", submit);
 
     buttons.append(cancelBtn, createBtn);
@@ -398,13 +402,12 @@ export function confirmDeletePowerQuery(
 
     const title = document.createElement("h3");
     title.className = "modal-title";
-    title.textContent = `Delete Power Query "${queryName}"?`;
+    title.textContent = uiT("ui.vbide.pq.delete.title", { name: queryName });
 
     const desc = document.createElement("p");
     desc.id = "pq-delete-desc";
     desc.className = "pq-confirm-desc";
-    desc.textContent =
-      "This removes the query from the Excel workbook immediately and cannot be undone with Ctrl+Z.";
+    desc.textContent = uiT("ui.vbide.pq.delete.desc");
     dlg.card.setAttribute("aria-describedby", desc.id);
 
     dlg.card.append(title, desc);
@@ -412,7 +415,7 @@ export function confirmDeletePowerQuery(
     if (isDirty) {
       const dirtyWarn = document.createElement("p");
       dirtyWarn.className = "pq-confirm-warn";
-      dirtyWarn.textContent = "This query has unsaved edits that will be lost.";
+      dirtyWarn.textContent = uiT("ui.vbide.pq.delete.dirtyWarn");
       dlg.card.appendChild(dirtyWarn);
     }
 
@@ -422,7 +425,13 @@ export function confirmDeletePowerQuery(
       const listPreview =
         downstream.slice(0, 6).join(", ") +
         (downstream.length > 6 ? `, +${downstream.length - 6} more` : "");
-      depWarn.textContent = `Referenced by ${downstream.length} downstream quer${downstream.length === 1 ? "y" : "ies"}: ${listPreview}. Deleting it will break those queries.`;
+      depWarn.textContent =
+        downstream.length === 1
+          ? uiT("ui.vbide.pq.delete.downstreamOne", { queries: listPreview })
+          : uiT("ui.vbide.pq.delete.downstreamMany", {
+              count: downstream.length,
+              queries: listPreview,
+            });
       dlg.card.appendChild(depWarn);
     }
 
@@ -432,7 +441,7 @@ export function confirmDeletePowerQuery(
     connCheck.type = "checkbox";
     connCheck.checked = true;
     const connText = document.createElement("span");
-    connText.textContent = "Also remove workbook connection and bound worksheet tables";
+    connText.textContent = uiT("ui.vbide.pq.delete.removeConnection");
     connLabel.append(connCheck, connText);
     dlg.card.appendChild(connLabel);
 
@@ -442,7 +451,7 @@ export function confirmDeletePowerQuery(
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.className = "modal-button";
-    cancelBtn.textContent = "Cancel";
+    cancelBtn.textContent = uiT("ui.vbide.common.cancel");
     cancelBtn.addEventListener("click", () => {
       finish(false, false);
       dlg.forceDismiss();
@@ -451,7 +460,7 @@ export function confirmDeletePowerQuery(
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "modal-button danger";
-    delBtn.textContent = "Delete Query";
+    delBtn.textContent = uiT("ui.vbide.pq.delete.confirm");
     delBtn.addEventListener("click", () => {
       const deleteConnection = connCheck.checked;
       finish(true, deleteConnection);
@@ -484,7 +493,7 @@ export function confirmCloseWithDirtyDrafts(
 
   const title = document.createElement("h3");
   title.className = "modal-title";
-  title.textContent = "Unsaved Power Query edits";
+  title.textContent = uiT("ui.vbide.pq.unsaved.title");
 
   const desc = document.createElement("p");
   desc.id = "pq-unsaved-desc";
@@ -493,7 +502,11 @@ export function confirmCloseWithDirtyDrafts(
     .slice(0, 4)
     .map((d) => d.queryName)
     .join(", ");
-  desc.textContent = `${dirtyList.length} quer${dirtyList.length === 1 ? "y has" : "ies have"} unapplied changes (${names}${dirtyList.length > 4 ? ", ..." : ""}). Close and keep drafts in memory, discard them, or keep editing?`;
+  const namesDisplay = dirtyList.length > 4 ? `${names}, ...` : names;
+  desc.textContent =
+    dirtyList.length === 1
+      ? uiT("ui.vbide.pq.unsaved.descOne", { names: namesDisplay })
+      : uiT("ui.vbide.pq.unsaved.descMany", { count: dirtyList.length, names: namesDisplay });
   dlg.card.setAttribute("aria-describedby", desc.id);
 
   const buttons = document.createElement("div");
@@ -502,13 +515,13 @@ export function confirmCloseWithDirtyDrafts(
   const keepEditingBtn = document.createElement("button");
   keepEditingBtn.type = "button";
   keepEditingBtn.className = "modal-button";
-  keepEditingBtn.textContent = "Keep Editing";
+  keepEditingBtn.textContent = uiT("ui.vbide.pq.unsaved.keepEditing");
   keepEditingBtn.addEventListener("click", () => dlg.forceDismiss());
 
   const discardCloseBtn = document.createElement("button");
   discardCloseBtn.type = "button";
   discardCloseBtn.className = "modal-button danger";
-  discardCloseBtn.textContent = "Discard & Close";
+  discardCloseBtn.textContent = uiT("ui.vbide.pq.unsaved.discardClose");
   discardCloseBtn.addEventListener("click", () => {
     for (const item of dirtyList) {
       host.store.clearDraft(item.project, item.queryName);
@@ -530,7 +543,7 @@ export function confirmCloseWithDirtyDrafts(
   const keepDraftsCloseBtn = document.createElement("button");
   keepDraftsCloseBtn.type = "button";
   keepDraftsCloseBtn.className = "modal-button primary";
-  keepDraftsCloseBtn.textContent = "Keep Drafts & Close";
+  keepDraftsCloseBtn.textContent = uiT("ui.vbide.pq.unsaved.keepDraftsClose");
   keepDraftsCloseBtn.addEventListener("click", () => {
     // Sync kept modal drafts into any open Code View tabs so switching back or saving
     // from a code tab never sees stale pre-modal text and overwrites the draft.

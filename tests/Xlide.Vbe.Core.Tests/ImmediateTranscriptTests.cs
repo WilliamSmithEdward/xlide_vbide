@@ -95,6 +95,107 @@ public class ImmediateTranscriptTests
         Assert.Equal(chunk1Clean + chunk2Clean + "\0", result);
     }
 
+    [Theory]
+    [InlineData("n = 20 'tag\r\n\0")]
+    [InlineData("n = 20 'tag\r\n\0\u0195\0")]
+    [InlineData("old\r\nn = 20 'tag\r\n\0")]
+    public void SilentBreakModeStatementReturnsEmptyInsteadOfNull(string transcript)
+    {
+        // Reproduces #528 (3b): silent break-mode statements such as `n = 20` leave only "\0"
+        // after `marker + "\r\n"` without a second "\r\n\0".
+        Assert.Equal(string.Empty, ImmediateTranscript.Output(transcript, "'tag"));
+    }
+
+    [Fact]
+    public void WholeLineChunkingAvoidsDbcsBoundaryCorruptionAndRolloverReplay()
+    {
+        // Reproduces #528 (1): 200 Japanese lines ("行番号1".."行番号100" twice) rolled by 1 line
+        // when "行番号終わり" is printed. Whole-line chunking keeps every chunk cleanly on "\r\n"
+        // so suffix overlap in ImmediateTranscript.Added() appends ONLY the single new line.
+        var linesBefore = Enumerable
+            .Range(1, 100)
+            .Concat(Enumerable.Range(1, 100))
+            .Skip(1)
+            .Select(i => $"行番号{i}\r\n")
+            .ToArray();
+        var linesAfter = linesBefore
+            .Skip(1)
+            .Append("行番号終わり\r\n")
+            .ToArray();
+
+        var beforeDoc = string.Concat(linesBefore) + "\r\n\0";
+        var afterDoc = string.Concat(linesAfter) + "\r\n\0";
+
+        var cursorBefore = new FakeLineCursor(linesBefore);
+        var cursorAfter = new FakeLineCursor(linesAfter);
+
+        var readBefore = ImmediateChunkReader.ReadAll(beforeDoc[..1022], () => cursorBefore);
+        var readAfter = ImmediateChunkReader.ReadAll(afterDoc[..1022], () => cursorAfter);
+
+        Assert.Equal(beforeDoc, readBefore);
+        Assert.Equal(afterDoc, readAfter);
+        Assert.True(cursorBefore.LineCalls > 0);
+        Assert.Equal(0, cursorBefore.CharCalls);
+
+        var normBefore = readBefore![..^3];
+        var normAfter = readAfter![..^3];
+        Assert.Equal("行番号終わり\r\n", ImmediateTranscript.Added(normBefore, normAfter));
+    }
+
+    private sealed class FakeLineCursor(string[] lines) : IImmediateTextCursor
+    {
+        private readonly string[] _lines = [.. lines, "\r\n"];
+        private int _start;
+        private int _end;
+
+        public int LineCalls { get; private set; }
+        public int CharCalls { get; private set; }
+
+        public bool TryExtendEnd(int units, out int moved)
+        {
+            CharCalls++;
+            moved = 0;
+            return false;
+        }
+
+        public bool TryExtendEndByLine(int count, out int moved)
+        {
+            LineCalls++;
+            var remaining = _lines.Length - _end;
+            moved = Math.Min(count, remaining);
+            _end += moved;
+            return true;
+        }
+
+        public bool TryResetEndToStart()
+        {
+            _end = _start;
+            return true;
+        }
+
+        public bool TryGetText(out string text)
+        {
+            text = string.Concat(_lines[_start.._end]) + "\0";
+            return true;
+        }
+
+        public bool TryStepStartBackOne() => false;
+
+        public bool TryCompareEndToDocumentEnd(out int comparison)
+        {
+            comparison = _end >= _lines.Length ? 0 : -1;
+            return true;
+        }
+
+        public bool TryAdvanceStartToEnd()
+        {
+            _start = _end;
+            return true;
+        }
+
+        public void Dispose() { }
+    }
+
     private sealed class FakeDbcsChunkCursor(
         string[] chunks,
         Func<int> getIndex,

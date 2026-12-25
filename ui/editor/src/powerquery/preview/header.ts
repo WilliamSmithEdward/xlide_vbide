@@ -1,3 +1,4 @@
+import { uiT } from "../../i18n.js";
 import type { PowerQueryPreviewReply } from "../pqStore.js";
 import type { PreviewMode, StepPreviewDelta } from "./dataModel.js";
 
@@ -49,15 +50,15 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const collapseBtn = document.createElement("button");
   collapseBtn.type = "button";
   collapseBtn.className = "pq-icon-btn codicon codicon-chevron-down";
-  collapseBtn.title = "Collapse / expand data preview";
-  collapseBtn.setAttribute("aria-label", "Toggle data preview");
+  collapseBtn.title = uiT("ui.vbide.pq.preview.collapseTitle");
+  collapseBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.toggleAria"));
   collapseBtn.setAttribute("aria-expanded", "true");
   collapseBtn.addEventListener("click", () => cb.onToggleCollapse());
 
   const title = document.createElement("span");
   title.className = "pq-preview-title";
   title.dataset.sf = "@title";
-  title.textContent = "Preview";
+  title.textContent = uiT("ui.vbide.pq.preview.title");
 
   const sourceBadge = document.createElement("span");
   sourceBadge.className = "pq-pill";
@@ -76,8 +77,8 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const staleBadge = document.createElement("button");
   staleBadge.type = "button";
   staleBadge.className = "pq-pill pq-stale-pill";
-  staleBadge.textContent = "Stale · Re-run";
-  staleBadge.title = "Formula changed since this preview ran. Click to re-evaluate.";
+  staleBadge.textContent = uiT("ui.vbide.pq.preview.staleRerun");
+  staleBadge.title = uiT("ui.vbide.pq.preview.staleTitle");
   staleBadge.hidden = true;
   staleBadge.addEventListener("click", () => cb.onRerun());
 
@@ -97,8 +98,8 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const filterInput = document.createElement("input");
   filterInput.type = "text";
   filterInput.className = "modal-text-input pq-preview-filter";
-  filterInput.placeholder = "Filter rows / find column...";
-  filterInput.setAttribute("aria-label", "Filter preview rows or columns");
+  filterInput.placeholder = uiT("ui.vbide.pq.preview.filterPlaceholder");
+  filterInput.setAttribute("aria-label", uiT("ui.vbide.pq.preview.filterAria"));
   filterInput.dataset.escapeClear = "true";
   filterInput.addEventListener("input", () => cb.onFilterInput());
   filterInput.addEventListener("keydown", (ev) => {
@@ -112,8 +113,8 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const filterClearBtn = document.createElement("button");
   filterClearBtn.type = "button";
   filterClearBtn.className = "pq-filter-clear codicon codicon-close";
-  filterClearBtn.title = "Clear filter";
-  filterClearBtn.setAttribute("aria-label", "Clear preview filter");
+  filterClearBtn.title = uiT("ui.vbide.pq.preview.clearFilterTitle");
+  filterClearBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.clearFilterAria"));
   filterClearBtn.hidden = true;
   filterClearBtn.addEventListener("click", () => {
     cb.onFilterClear();
@@ -123,7 +124,7 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
 
   const modeSelect = document.createElement("select");
   modeSelect.className = "pq-preview-select";
-  modeSelect.setAttribute("aria-label", "Preview source mode");
+  modeSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.sourceModeAria"));
   for (const [val, label] of [
     ["auto", "Auto"],
     ["loaded", "Loaded only"],
@@ -139,11 +140,11 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
 
   const rowsSelect = document.createElement("select");
   rowsSelect.className = "pq-preview-select";
-  rowsSelect.setAttribute("aria-label", "Preview row limit");
+  rowsSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.rowLimitAria"));
   for (const n of [50, 100, 500, 1000]) {
     const opt = document.createElement("option");
     opt.value = String(n);
-    opt.textContent = `${n} rows`;
+    opt.textContent = uiT("ui.vbide.pq.preview.rowLimitOption", { count: n });
     rowsSelect.appendChild(opt);
   }
   rowsSelect.value = String(cb.initialMaxRows);
@@ -152,8 +153,8 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const wrapBtn = document.createElement("button");
   wrapBtn.type = "button";
   wrapBtn.className = "pq-icon-btn codicon codicon-word-wrap";
-  wrapBtn.title = "Toggle wrap text in preview cells";
-  wrapBtn.setAttribute("aria-label", "Toggle wrap text in preview cells");
+  wrapBtn.title = uiT("ui.vbide.pq.preview.wrapTextTitle");
+  wrapBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.wrapTextTitle"));
   wrapBtn.setAttribute("aria-pressed", "false");
   wrapBtn.addEventListener("click", () => {
     const wrapText = cb.onToggleWrap();
@@ -164,32 +165,32 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const autoPreviewBtn = document.createElement("button");
   autoPreviewBtn.type = "button";
   autoPreviewBtn.className = "pq-icon-btn codicon codicon-debug-rerun";
-  autoPreviewBtn.title = "Auto-preview after grid transforms (off)";
-  autoPreviewBtn.setAttribute("aria-label", "Toggle auto-preview after grid transforms");
+  autoPreviewBtn.title = uiT("ui.vbide.pq.preview.autoPreviewOffTitle");
+  autoPreviewBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.autoPreviewAria"));
   autoPreviewBtn.setAttribute("aria-pressed", "false");
   autoPreviewBtn.addEventListener("click", () => {
     const autoPreview = cb.onToggleAutoPreview();
     autoPreviewBtn.setAttribute("aria-pressed", String(autoPreview));
     autoPreviewBtn.classList.toggle("active", autoPreview);
     autoPreviewBtn.title = autoPreview
-      ? "Auto-preview after grid transforms (on)"
-      : "Auto-preview after grid transforms (off)";
+      ? uiT("ui.vbide.pq.preview.autoPreviewOnTitle")
+      : uiT("ui.vbide.pq.preview.autoPreviewOffTitle");
   });
 
   const exportBtn = document.createElement("button");
   exportBtn.type = "button";
   exportBtn.className = "modal-button pq-preview-export";
-  exportBtn.textContent = "Copy";
-  exportBtn.title = "Copy preview data as CSV, TSV, JSON, or Markdown";
-  exportBtn.setAttribute("aria-label", "Copy preview data");
+  exportBtn.textContent = uiT("ui.vbide.edit.copy");
+  exportBtn.title = uiT("ui.vbide.pq.preview.copyDataTitle");
+  exportBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.copyDataAria"));
   exportBtn.hidden = true;
   exportBtn.addEventListener("click", () => cb.onOpenExportMenu());
 
   const runBtn = document.createElement("button");
   runBtn.type = "button";
   runBtn.className = "modal-button pq-preview-run";
-  runBtn.textContent = "Preview";
-  runBtn.title = "Run live data preview (Ctrl+Enter)";
+  runBtn.textContent = uiT("ui.vbide.pq.preview.title");
+  runBtn.title = uiT("ui.vbide.pq.preview.runTitle");
   runBtn.addEventListener("click", () => cb.onRerun());
 
   right.append(filterWrap, modeSelect, rowsSelect, wrapBtn, autoPreviewBtn, exportBtn, runBtn);
@@ -199,8 +200,8 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
     maxBtn = document.createElement("button");
     maxBtn.type = "button";
     maxBtn.className = "pq-icon-btn codicon codicon-screen-full";
-    maxBtn.title = "Maximize / restore preview pane";
-    maxBtn.setAttribute("aria-label", "Toggle maximize preview pane");
+    maxBtn.title = uiT("ui.vbide.pq.preview.maximizeRestoreTitle");
+    maxBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.toggleMaximizeAria"));
     maxBtn.setAttribute("aria-pressed", "false");
     maxBtn.addEventListener("click", () => cb.onToggleMaximize());
     right.appendChild(maxBtn);
@@ -243,8 +244,8 @@ export function renderPreviewHeaderState(opts: {
     hdr.exportBtn.hidden = true;
     hdr.targetBadge.hidden = !activeStep;
     if (activeStep) {
-      hdr.targetBadge.textContent = `Step: ${activeStep} ×`;
-      hdr.targetBadge.title = "Return to final query output";
+      hdr.targetBadge.textContent = uiT("ui.vbide.pq.preview.stepBadgeClose", { step: activeStep });
+      hdr.targetBadge.title = uiT("ui.vbide.pq.preview.returnFinalTitle");
       hdr.targetBadge.disabled = false;
     }
     hdr.deltaBadge.hidden = true;
@@ -257,12 +258,12 @@ export function renderPreviewHeaderState(opts: {
   hdr.sourceBadge.hidden = false;
   hdr.sourceBadge.textContent =
     r.source === "worksheet"
-      ? "Loaded (Sheet)"
+      ? uiT("ui.vbide.pq.preview.sourceLoadedSheet")
       : r.source === "dataModel"
-        ? "Loaded (Model)"
-        : "Live Mashup";
+        ? uiT("ui.vbide.pq.preview.sourceLoadedModel")
+        : uiT("ui.vbide.pq.preview.sourceLiveMashup");
   if (r.sheetRange) {
-    hdr.sourceBadge.title = `Source range: ${r.sheetRange}`;
+    hdr.sourceBadge.title = uiT("ui.vbide.pq.preview.sourceRangeTitle", { range: r.sheetRange });
   } else {
     hdr.sourceBadge.removeAttribute("title");
   }
@@ -275,7 +276,7 @@ export function renderPreviewHeaderState(opts: {
   hdr.targetBadge.textContent = stepName ? `${targetParts.join(" · ")} ×` : targetParts.join(" · ");
   hdr.targetBadge.disabled = !stepName;
   if (stepName) {
-    hdr.targetBadge.title = "Click to clear step preview and show final output";
+    hdr.targetBadge.title = uiT("ui.vbide.pq.preview.clearStepPreviewTitle");
   } else {
     hdr.targetBadge.removeAttribute("title");
   }
@@ -283,7 +284,7 @@ export function renderPreviewHeaderState(opts: {
   if (currentDelta && currentDelta.badges.length > 0) {
     hdr.deltaBadge.hidden = false;
     hdr.deltaBadge.textContent = currentDelta.badges.join(", ");
-    hdr.deltaBadge.title = "Change compared to previous step";
+    hdr.deltaBadge.title = uiT("ui.vbide.pq.preview.deltaTitle");
   } else {
     hdr.deltaBadge.hidden = true;
   }

@@ -17,6 +17,7 @@
 
 import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
+import { uiT } from "./i18n.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { openModal } from "./modal.js";
 
@@ -300,9 +301,8 @@ export class ChangesPane {
     this.reject.addEventListener("click", () =>
       this.confirmRestore(
         { action: "reject" },
-        "Reject the changes since the accept mark?",
-        "Every module goes back to how it was at the last Accept, or to the start of the log if " +
-          "there was none. This is recorded as a round, so it can be undone.",
+        uiT("ui.vbide.changes.rejectQuestion"),
+        uiT("ui.vbide.changes.rejectConsequence"),
       ),
     );
 
@@ -500,7 +500,7 @@ export class ChangesPane {
             this.showing = null;
           }
         } else {
-          this.loadError = "The change log could not be read.";
+          this.loadError = uiT("ui.vbide.changes.loadError");
         }
       }
     } catch (failed) {
@@ -547,7 +547,7 @@ export class ChangesPane {
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "changes-action";
-      retry.textContent = "Retry";
+      retry.textContent = uiT("ui.vbide.changes.retry");
       retry.addEventListener("click", () => void this.reload());
       box.append(message, retry);
       return box;
@@ -560,8 +560,8 @@ export class ChangesPane {
         const empty = document.createElement("div");
         empty.className = "changes-empty";
         empty.textContent = state
-          ? "Nothing has been written to this project's modules yet."
-          : "Reading the change log...";
+          ? uiT("ui.vbide.changes.emptyNothingWritten")
+          : uiT("ui.vbide.changes.readingLog");
         this.list.replaceChildren(empty);
       }
       this.drawFullList();
@@ -585,7 +585,7 @@ export class ChangesPane {
         marked = true;
         const line = document.createElement("div");
         line.className = "changes-accepted";
-        line.textContent = "accepted";
+        line.textContent = uiT("ui.vbide.changes.accepted");
         fragment.appendChild(line);
       }
 
@@ -601,7 +601,10 @@ export class ChangesPane {
     if (held > state.rounds.length) {
       const more = document.createElement("div");
       more.className = "changes-empty changes-more";
-      more.textContent = `Showing the newest ${state.rounds.length} of ${held} rounds.`;
+      more.textContent = uiT("ui.vbide.changes.showingNewestRounds", {
+        shown: state.rounds.length,
+        total: held,
+      });
       fragment.appendChild(more);
     }
 
@@ -675,12 +678,18 @@ export class ChangesPane {
     const said = document.createElement("span");
     said.className = "changes-label";
     said.textContent =
-      round.label ?? (round.open ? "in progress" : `${round.entries.length} module(s)`);
+      round.label ??
+      (round.open
+        ? uiT("ui.vbide.changes.inProgress")
+        : uiT("ui.vbide.changes.moduleCount", { count: round.entries.length }));
 
     const clock = document.createElement("span");
     clock.className = "changes-when";
     clock.textContent = when(round.ended || round.started);
-    clock.title = `Round ${round.round}, ${new Date(round.started).toLocaleString()}`;
+    clock.title = uiT("ui.vbide.changes.roundTimeTitle", {
+      round: round.round,
+      started: new Date(round.started).toLocaleString(),
+    });
 
     head.append(number, who, said, clock);
 
@@ -691,17 +700,19 @@ export class ChangesPane {
       back.type = "button";
       back.className = "changes-restore";
       back.dataset.round = String(round.round);
-      back.title = `Restore the project to how it stood after round ${round.round}`;
-      back.setAttribute("aria-label", `Restore to after round ${round.round}`);
+      back.title = uiT("ui.vbide.changes.restoreRoundTitle", { round: round.round });
+      back.setAttribute(
+        "aria-label",
+        uiT("ui.vbide.changes.restoreRoundAria", { round: round.round }),
+      );
       back.innerHTML = '<span class="codicon codicon-history" aria-hidden="true"></span>';
       back.addEventListener("click", (event) => {
         // The row behind this opens a comparison on click; this press is not that.
         event.stopPropagation();
         this.confirmRestore(
           { action: "restore", round: String(round.round) },
-          `Restore the project to after round ${round.round}?`,
-          "Every module changed since goes back to how it was when this round ended. Nothing " +
-            "is lost: the current code is recorded first.",
+          uiT("ui.vbide.changes.restoreRoundQuestion", { round: round.round }),
+          uiT("ui.vbide.changes.restoreRoundConsequence"),
         );
       });
       head.appendChild(back);
@@ -734,7 +745,7 @@ export class ChangesPane {
     // A rename says what it was, because "renamed" on its own leaves the reader looking for a
     // module under a name that is no longer in the tree.
     what.textContent = entry.from
-      ? `renamed from ${entry.from}`
+      ? uiT("ui.vbide.changes.renamedFrom", { from: entry.from })
       : (KIND_WORD[entry.kind] ?? entry.kind);
 
     const counts = document.createElement("span");
@@ -750,7 +761,7 @@ export class ChangesPane {
     } else {
       // A text the log has let go. Saying so is the difference between a log that ages and one
       // that quietly lies about what it can still show.
-      counts.textContent = "text no longer kept";
+      counts.textContent = uiT("ui.vbide.changes.textNoLongerKept");
       counts.classList.add("changes-gone");
     }
 
@@ -758,28 +769,37 @@ export class ChangesPane {
     // A row is a thing you open, and opening a thing properly is a double-click - the same
     // gesture the tree uses to open a module (the owner, 2026-08-22: "double click on row should
     // open popout"). Single click still puts it in the strip, which is the cheap look.
-    row.title = `${entry.module}, round ${round.round}. Double-click to see it full size`;
+    row.title = uiT("ui.vbide.changes.entryRowTitle", { module: entry.module, round: round.round });
     row.addEventListener("click", () => void this.open(round.round, entry.module));
     row.addEventListener("dblclick", () => this.openFull(round.round, entry.module));
     row.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       showContextMenu(event.clientX, event.clientY, [
-        { label: "Open Full Size", run: () => this.openFull(round.round, entry.module) },
         {
-          label: "Copy Module Name",
+          label: uiT("ui.vbide.changes.menuOpenFullSize"),
+          run: () => this.openFull(round.round, entry.module),
+        },
+        {
+          label: uiT("ui.vbide.explorer.copyModuleName"),
           run: () => {
             void navigator.clipboard?.writeText(entry.module).catch(() => {});
           },
         },
         {},
         {
-          label: `Restore ${entry.module} to Round ${round.round}...`,
+          label: uiT("ui.vbide.changes.menuRestoreModule", {
+            module: entry.module,
+            round: round.round,
+          }),
           enabled: entry.held && !round.open,
           run: () =>
             this.confirmRestore(
               { action: "restore", round: String(round.round), module: entry.module },
-              `Restore ${entry.module} to after round ${round.round}?`,
-              "Only this module goes back; everything else stays as it is.",
+              uiT("ui.vbide.changes.restoreModuleQuestion", {
+                module: entry.module,
+                round: round.round,
+              }),
+              uiT("ui.vbide.changes.restoreModuleConsequence"),
             ),
         },
       ]);
@@ -906,7 +926,7 @@ export class ChangesPane {
       if (this.showing !== null) {
         const loading = document.createElement("div");
         loading.className = "changes-empty";
-        loading.textContent = "Comparing...";
+        loading.textContent = uiT("ui.vbide.changes.comparing");
         this.diff.appendChild(loading);
         return;
       }
@@ -920,8 +940,8 @@ export class ChangesPane {
       hint.textContent = !clickable
         ? ""
         : since && since.files > 0
-          ? "Pick a change to compare it - or the +/- summary above for everything since the accept mark."
-          : "Pick a change to compare it.";
+          ? uiT("ui.vbide.changes.pickChangeWithSummary")
+          : uiT("ui.vbide.changes.pickChange");
       this.diff.appendChild(hint);
       return;
     }
@@ -939,8 +959,9 @@ export class ChangesPane {
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "changes-grow";
-      copyBtn.title = "Copy unified diff";
-      copyBtn.setAttribute("aria-label", "Copy unified diff");
+      const copyDiffLabel = uiT("ui.vbide.changes.copyUnifiedDiff");
+      copyBtn.title = copyDiffLabel;
+      copyBtn.setAttribute("aria-label", copyDiffLabel);
       copyBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
       copyBtn.addEventListener("click", () => {
         void navigator.clipboard
@@ -953,8 +974,9 @@ export class ChangesPane {
       grow.type = "button";
       grow.id = "changes-expand";
       grow.className = "changes-grow";
-      grow.title = "Show this comparison full size";
-      grow.setAttribute("aria-label", "Show this comparison full size");
+      const fullSizeLabel = uiT("ui.vbide.changes.showFullSize");
+      grow.title = fullSizeLabel;
+      grow.setAttribute("aria-label", fullSizeLabel);
       grow.innerHTML = '<span class="codicon codicon-screen-full" aria-hidden="true"></span>';
       grow.addEventListener("click", () => this.expand());
       head.appendChild(grow);
@@ -973,7 +995,8 @@ export class ChangesPane {
     if (rows.length === 0) {
       const hint = document.createElement("div");
       hint.className = "changes-empty";
-      hint.textContent = detail && detail !== "held" ? detail : "Nothing on either side.";
+      hint.textContent =
+        detail && detail !== "held" ? detail : uiT("ui.vbide.changes.nothingOnEitherSide");
       body.appendChild(hint);
       wrap.appendChild(body);
     } else {
@@ -1036,7 +1059,7 @@ export class ChangesPane {
     const { card, dismiss } = openModal({
       backdropId: "changes-full-backdrop",
       cardId: "changes-full-card",
-      label: `What changed in ${this.showingTitle}`,
+      label: uiT("ui.vbide.changes.whatChangedIn", { title: this.showingTitle }),
       closed: () => {
         cancelDrag?.();
         cancelDrag = null;
@@ -1083,8 +1106,11 @@ export class ChangesPane {
 
       this.confirmRestore(
         { action: "restore", round: String(showing.round), module: showing.module },
-        `Restore ${showing.module} to after round ${showing.round}?`,
-        "Only this module goes back; everything else stays as it is.",
+        uiT("ui.vbide.changes.restoreModuleQuestion", {
+          module: showing.module,
+          round: showing.round,
+        }),
+        uiT("ui.vbide.changes.restoreModuleConsequence"),
       );
     });
 
@@ -1092,7 +1118,7 @@ export class ChangesPane {
     copyFull.type = "button";
     copyFull.className = "toolbar-button changes-full-action";
     copyFull.dataset.sf = "xl-toolbar-btn";
-    copyFull.title = "Copy unified diff";
+    copyFull.title = uiT("ui.vbide.changes.copyUnifiedDiff");
     copyFull.innerHTML =
       '<span class="codicon codicon-copy" aria-hidden="true"></span>' +
       '<span class="changes-label-text">Copy diff</span>';
@@ -1107,8 +1133,8 @@ export class ChangesPane {
     const close = document.createElement("button");
     close.type = "button";
     close.id = "changes-full-close";
-    close.title = "Close (Esc)";
-    close.setAttribute("aria-label", "Close");
+    close.title = uiT("ui.vbide.settings.closeEsc");
+    close.setAttribute("aria-label", uiT("ui.vbide.changes.close"));
     close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
     close.addEventListener("click", () => dismiss());
 
@@ -1120,7 +1146,7 @@ export class ChangesPane {
     const rail = document.createElement("div");
     rail.id = "changes-full-list";
     rail.setAttribute("role", "listbox");
-    rail.setAttribute("aria-label", "Snapshots");
+    rail.setAttribute("aria-label", uiT("ui.vbide.changes.snapshotsAria"));
     rail.style.flex = `0 0 ${this.railWidth}px`;
     rail.addEventListener("keydown", (event) => this.railKey(event));
 
@@ -1131,8 +1157,8 @@ export class ChangesPane {
     splitter.id = "changes-full-splitter";
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", "vertical");
-    splitter.setAttribute("aria-label", "Resize the snapshot list");
-    splitter.title = "Drag to resize the snapshots";
+    splitter.setAttribute("aria-label", uiT("ui.vbide.changes.resizeSnapshotsAria"));
+    splitter.title = uiT("ui.vbide.changes.resizeSnapshotsTitle");
     splitter.tabIndex = 0;
 
     const grip = document.createElement("div");
@@ -1189,10 +1215,10 @@ export class ChangesPane {
     divider.className = "changes-diff-divider";
     divider.setAttribute("role", "separator");
     divider.setAttribute("aria-orientation", "vertical");
-    divider.setAttribute("aria-label", "Resize before and after diff columns");
+    divider.setAttribute("aria-label", uiT("ui.vbide.changes.resizeDiffColumnsAria"));
     divider.setAttribute("aria-valuemin", "15");
     divider.setAttribute("aria-valuemax", "85");
-    divider.title = "Drag to resize before and after panes; double-click to reset";
+    divider.title = uiT("ui.vbide.changes.resizeDiffColumnsTitle");
     divider.tabIndex = 0;
 
     const grip = document.createElement("div");
@@ -1304,7 +1330,9 @@ export class ChangesPane {
 
     this.full.split.classList.toggle("changes-rail-away", !up);
     this.full.toggle.setAttribute("aria-pressed", up ? "true" : "false");
-    this.full.toggle.title = up ? "Hide the snapshots" : "Show the snapshots";
+    this.full.toggle.title = up
+      ? uiT("ui.vbide.changes.hideSnapshots")
+      : uiT("ui.vbide.changes.showSnapshots");
     this.full.toggle.setAttribute("aria-label", this.full.toggle.title);
     this.full.splitter.setAttribute("aria-valuenow", String(up ? Math.round(this.railWidth) : 0));
 
@@ -1403,14 +1431,17 @@ export class ChangesPane {
         marked = true;
         const line = document.createElement("div");
         line.className = "changes-accepted changes-full-accepted";
-        line.textContent = "accepted";
+        line.textContent = uiT("ui.vbide.changes.accepted");
         fragment.appendChild(line);
       }
 
       const group = document.createElement("div");
       group.className = "changes-full-group";
       group.setAttribute("role", "group");
-      group.setAttribute("aria-label", `Round ${round.round}, by ${round.by}`);
+      group.setAttribute(
+        "aria-label",
+        uiT("ui.vbide.changes.roundGroupAria", { round: round.round, by: round.by }),
+      );
       group.dataset.round = String(round.round);
 
       const head = document.createElement("div");
@@ -1485,14 +1516,22 @@ export class ChangesPane {
       removed.textContent = `-${entry.removed}`;
       counts.append(added, removed);
     } else {
-      counts.textContent = "not kept";
+      counts.textContent = uiT("ui.vbide.changes.notKept");
       counts.classList.add("changes-gone");
     }
 
     // The whole line, because a name and its counts are one thing to point at.
     option.title = entry.from
-      ? `${entry.module}, round ${round.round}, renamed from ${entry.from}`
-      : `${entry.module}, round ${round.round}, ${KIND_WORD[entry.kind] ?? entry.kind}`;
+      ? uiT("ui.vbide.changes.railEntryRenamedTitle", {
+          module: entry.module,
+          round: round.round,
+          from: entry.from,
+        })
+      : uiT("ui.vbide.changes.railEntryTitle", {
+          module: entry.module,
+          round: round.round,
+          kind: KIND_WORD[entry.kind] ?? entry.kind,
+        });
 
     option.append(name, counts);
     option.addEventListener("click", () => void this.open(round.round, entry.module));
@@ -1577,12 +1616,16 @@ export class ChangesPane {
     }
 
     this.full.title.textContent = this.showingTitle;
-    this.full.card.setAttribute("aria-label", `What changed in ${this.showingTitle}`);
+    this.full.card.setAttribute(
+      "aria-label",
+      uiT("ui.vbide.changes.whatChangedIn", { title: this.showingTitle }),
+    );
     this.full.body.replaceChildren();
     if (this.showingRows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "changes-empty";
-      empty.textContent = detail && detail !== "held" ? detail : "Nothing on either side.";
+      empty.textContent =
+        detail && detail !== "held" ? detail : uiT("ui.vbide.changes.nothingOnEitherSide");
       this.full.body.appendChild(empty);
     } else {
       drawDiffRows(this.full.body, this.showingRows, "sync");
@@ -1623,8 +1666,16 @@ export class ChangesPane {
     this.summary.append(added, removed, files);
     this.summary.setAttribute(
       "aria-label",
-      `${since.added} lines added and ${since.removed} removed across ${since.files} ` +
-        `module${since.files === 1 ? "" : "s"} since the accept mark. Show them.`,
+      since.files === 1
+        ? uiT("ui.vbide.changes.summaryAriaOne", {
+            added: since.added,
+            removed: since.removed,
+          })
+        : uiT("ui.vbide.changes.summaryAriaMany", {
+            added: since.added,
+            removed: since.removed,
+            files: since.files,
+          }),
     );
     this.summary.classList.toggle("changes-summary-open", this.summaryShowing);
   }
@@ -1641,7 +1692,7 @@ export class ChangesPane {
     const head = document.createElement("div");
     head.className = "changes-diff-head";
     const named = document.createElement("span");
-    named.textContent = "Changed since the accept mark";
+    named.textContent = uiT("ui.vbide.changes.changedSinceAccept");
     head.appendChild(named);
     this.diff.appendChild(head);
 
@@ -1653,7 +1704,7 @@ export class ChangesPane {
       row.type = "button";
       row.className = "changes-entry changes-summary-row";
       row.dataset.module = entry.module;
-      row.title = `Open ${entry.module} with its changes highlighted`;
+      row.title = uiT("ui.vbide.changes.openHighlightedTitle", { module: entry.module });
 
       const name = document.createElement("span");
       name.className = "changes-module";
@@ -1769,7 +1820,7 @@ export class ChangesPane {
     cancel.type = "button";
     cancel.id = "changes-restore-cancel";
     cancel.className = "modal-button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = uiT("ui.vbide.common.cancel");
     cancel.addEventListener("click", () => dismiss());
 
     const go = document.createElement("button");
@@ -1778,13 +1829,13 @@ export class ChangesPane {
     // Primary rather than danger: a restore is recoverable by design - it lands as a round the
     // next restore can take back - and danger is reserved for the unrecoverable.
     go.className = "modal-button primary";
-    go.textContent = "Restore";
+    go.textContent = uiT("ui.vbide.changes.restore");
     const askedProject = this.file.value;
     go.addEventListener("click", () => {
       go.disabled = true;
       cancel.disabled = true;
       // The card stays up while the host works, so the button says so instead of going quiet.
-      go.textContent = "Restoring...";
+      go.textContent = uiT("ui.vbide.changes.restoring");
       void this.runRestore(args, askedProject, card, dismiss);
     });
 
@@ -1863,7 +1914,7 @@ export class ChangesPane {
     done.type = "button";
     done.id = "changes-restore-done";
     done.className = "modal-button primary";
-    done.textContent = "Close";
+    done.textContent = uiT("ui.vbide.changes.close");
     done.addEventListener("click", () => dismiss());
 
     // The same row the question's buttons sat in, so the card keeps its shape between its two

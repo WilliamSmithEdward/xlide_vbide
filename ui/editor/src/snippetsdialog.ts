@@ -10,7 +10,14 @@
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
-import { saveSnippets, snippetProblem, snippets, type Snippet } from "./snippets.js";
+import {
+  builtinSnippetsEnabled,
+  saveSnippets,
+  setBuiltinSnippetsEnabled,
+  snippetProblem,
+  snippets,
+  type Snippet,
+} from "./snippets.js";
 
 const EMPTY: Snippet = { keyword: "", description: "", body: "" };
 
@@ -65,6 +72,19 @@ export function openSnippetsDialog(closed: () => void): void {
   if (lastIdx < aboutText.length) {
     about.appendChild(document.createTextNode(aboutText.slice(lastIdx)));
   }
+
+  const builtinsRow = document.createElement("label");
+  builtinsRow.className = "snippets-builtins-toggle";
+  const builtinsCheck = document.createElement("input");
+  builtinsCheck.type = "checkbox";
+  builtinsCheck.id = "snippet-builtins-toggle";
+  builtinsCheck.checked = builtinSnippetsEnabled();
+  builtinsCheck.addEventListener("change", () => {
+    setBuiltinSnippetsEnabled(builtinsCheck.checked);
+  });
+  const builtinsText = document.createElement("span");
+  builtinsText.textContent = uiT("ui.vbide.snippets.includeBuiltins");
+  builtinsRow.append(builtinsCheck, builtinsText);
 
   const body = document.createElement("div");
   body.className = "snippets-body";
@@ -130,7 +150,7 @@ export function openSnippetsDialog(closed: () => void): void {
   );
   code.rows = 10;
   code.wrap = "off";
-  code.title = "Tab indents. Shift+Tab leaves the box.";
+  code.title = uiT("ui.vbide.snippets.codeTitle");
 
   const problem = document.createElement("div");
   problem.id = "snippet-problem";
@@ -159,7 +179,7 @@ export function openSnippetsDialog(closed: () => void): void {
 
   form.append(problem, buttons);
   body.append(side, form);
-  card.append(head, about, body);
+  card.append(head, about, builtinsRow, body);
 
   // The saved list, and which of its entries the fields are showing. -1 is a snippet that has
   // not been saved yet: it joins the list the first time its fields make one that can be.

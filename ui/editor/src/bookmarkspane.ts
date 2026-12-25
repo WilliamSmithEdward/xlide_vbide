@@ -313,7 +313,7 @@ export class BookmarksPane {
     this.summary.textContent =
       this.entries.length === 0
         ? ""
-        : `${this.entries.length} bookmark${this.entries.length === 1 ? "" : "s"}`;
+        : uiT("ui.vbide.bookmarks.summary", { count: String(this.entries.length) });
 
     if (this.entries.length === 0) {
       const empty = document.createElement("div");
@@ -323,16 +323,18 @@ export class BookmarksPane {
       empty.appendChild(said);
 
       if (everywhere.length === 0) {
-        said.textContent =
-          "No bookmarks. Ctrl+Alt+K marks the caret's line, or use the Bookmarks button on the toolbar.";
+        said.textContent = uiT("ui.vbide.bookmarks.empty");
       } else {
         // Narrowed to a file with none: say so, and how many are elsewhere, with the way back.
-        said.textContent = `No bookmarks in ${this.scope.scopeName() ?? "this file"}. ${everywhere.length} elsewhere.`;
+        said.textContent = uiT("ui.vbide.bookmarks.emptyInFile", {
+          file: this.scope.scopeName() ?? uiT("ui.vbide.scope.oneFile"),
+          count: String(everywhere.length),
+        });
         const showAll = document.createElement("button");
         showAll.type = "button";
         showAll.className = "panel-empty-act";
         showAll.dataset.sf = "@act";
-        showAll.textContent = "Show All";
+        showAll.textContent = uiT("ui.vbide.common.showAll");
         showAll.addEventListener("click", () => {
           this.scope.reset();
           this.render();
@@ -361,7 +363,7 @@ export class BookmarksPane {
       const text = document.createElement("div");
       text.className = "message";
       const said = entry.text.trim();
-      text.textContent = said.length > 0 ? said : "(blank line)";
+      text.textContent = said.length > 0 ? said : uiT("ui.vbide.bookmarks.blankLine");
       if (said.length === 0) {
         text.classList.add("bookmark-blank");
       }
@@ -375,10 +377,13 @@ export class BookmarksPane {
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "bookmark-remove codicon codicon-close";
-      removeBtn.title = "Remove bookmark";
+      removeBtn.title = uiT("ui.vbide.margin.removeBookmark");
       removeBtn.setAttribute(
         "aria-label",
-        `Remove bookmark at ${entry.module}, line ${entry.line}`,
+        uiT("ui.vbide.bookmarks.removeAtAria", {
+          module: entry.module,
+          line: String(entry.line),
+        }),
       );
       removeBtn.addEventListener("click", (event) => {
         event.stopPropagation();

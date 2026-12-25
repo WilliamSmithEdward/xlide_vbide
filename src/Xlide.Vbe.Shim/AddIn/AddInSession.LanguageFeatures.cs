@@ -78,9 +78,17 @@ internal sealed partial class AddInSession
             // Withheld when the line's outcome is said from outside: a compile error's own words
             // go in the panel, and what comes back here once the stopped call is unwound is only
             // the error of being reset (#30).
-            if (!silent && (result.Failed || result.Text.Length > 0 || result.HasOutput) && !ticket.Answered)
+            if (!silent && !ticket.Answered)
             {
-                _editorSurface?.ShowImmediateResult(result.Text, result.Failed);
+                // Flush any Debug.Print output produced during design-mode evaluation before
+                // showing the expression's return value so console output appears in execution
+                // order (#528).
+                _immediateReader?.Poll();
+
+                if (result.Failed || result.Text.Length > 0 || result.HasOutput)
+                {
+                    _editorSurface?.ShowImmediateResult(result.Text, result.Failed);
+                }
             }
 
             if (!silent) _editorSurface?.Focus();

@@ -16,7 +16,8 @@ import { openModal } from "./modal.js";
 
 interface SponsorLink {
   label: string;
-  detail: string;
+  detailKey?: string;
+  detail?: string;
   url: string;
   /** A codicon name, or an emoji when the icon set has nothing for it. */
   icon: string;
@@ -25,13 +26,13 @@ interface SponsorLink {
 const LINKS: SponsorLink[] = [
   {
     label: "GitHub Sponsors",
-    detail: "Recurring or one-off, through GitHub",
+    detailKey: "ui.vbide.sponsor.githubDetail",
     icon: "github",
     url: "https://github.com/sponsors/WilliamSmithEdward",
   },
   {
     label: "PayPal",
-    detail: "One-off, no account needed",
+    detailKey: "ui.vbide.sponsor.paypalDetail",
     icon: "credit-card",
     url: "https://www.paypal.com/donate/?business=ML855BRLNR838&no_recurring=0&item_name=VBA+has+always+treated+me+well.+It+was+how+I+first+grew+professional+as+a+programmer%2C+I%27m+happy+to+show+it+some+love+%E2%9D%A4%EF%B8%8F&currency_code=USD",
   },
@@ -127,7 +128,7 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
 
     const detail = document.createElement("span");
     detail.className = "sponsor-detail";
-    detail.textContent = link.detail;
+    detail.textContent = link.detailKey ? uiT(link.detailKey) : (link.detail ?? "");
 
     words.append(label, detail);
 
@@ -149,7 +150,7 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
           window.setTimeout(() => (copy.textContent = uiT("ui.vbide.sponsor.copy")), 1200);
         },
         () => {
-          copy.textContent = "Press Ctrl+C";
+          copy.textContent = uiT("ui.vbide.sponsor.pressCtrlC");
         },
       );
     });

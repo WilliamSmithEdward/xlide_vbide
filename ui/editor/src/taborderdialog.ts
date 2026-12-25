@@ -77,7 +77,10 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
   const modal = openModal({
     backdropId: "taborder-backdrop",
     cardId: "taborder-card",
-    label: `Tab order for ${options.container === "" ? "the form" : options.container}`,
+    label:
+      options.container === ""
+        ? uiT("ui.vbide.taborder.dialogLabelForm")
+        : uiT("ui.vbide.taborder.dialogLabelContainer", { container: options.container }),
     closed: () => {
       cancelDrag?.();
       standing = null;
@@ -107,10 +110,9 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
   const where = document.createElement("p");
   where.className = "modal-detail";
   where.textContent =
-    (options.container === ""
-      ? "The controls on the form, in tab order."
-      : `The controls in ${options.container}, in tab order.`) +
-    " Tab skips a Label; its accelerator moves to the control after it.";
+    options.container === ""
+      ? uiT("ui.vbide.taborder.detailForm")
+      : uiT("ui.vbide.taborder.detailContainer", { container: options.container });
 
   const list = document.createElement("div");
   list.className = "taborder-list";
@@ -186,9 +188,7 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
         (row.name === selected ? " current" : "") +
         (row.stops === false ? " passed-over" : "");
       if (row.stops === false) {
-        item.title =
-          `Tab skips ${row.name}. Its place in the order still decides where its ` +
-          "accelerator key sends the focus. TabStop turns this on and off.";
+        item.title = uiT("ui.vbide.taborder.skippedTooltip", { name: row.name });
       }
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(row.name === selected));

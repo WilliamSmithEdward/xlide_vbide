@@ -27,6 +27,8 @@ await build({
 });
 
 const {
+  BUILTIN_VBA_SNIPPETS,
+  effectiveSnippets,
   parseSnippets,
   serialiseSnippets,
   snippetProblem,
@@ -147,6 +149,28 @@ check("nothing is offered in a comment, in a string or after a dot or a bang", (
 check("a quote inside a string does not start a comment, and a closed string ends", () => {
   assert.equal(snippetWordAt(`    s = "it's" & rs`), "rs");
 });
+
+check(
+  "built-in VBA productivity snippets are valid, unique, and overridden by user snippets",
+  () => {
+    assert.equal(BUILTIN_VBA_SNIPPETS.length >= 8, true);
+    for (let i = 0; i < BUILTIN_VBA_SNIPPETS.length; i++) {
+      const one = BUILTIN_VBA_SNIPPETS[i];
+      const others = BUILTIN_VBA_SNIPPETS.filter((_, idx) => idx !== i);
+      assert.equal(snippetProblem(one, others), null, `invalid builtin snippet: ${one.keyword}`);
+    }
+    const customOverride = {
+      keyword: "ERRHANDLER",
+      description: "Mine",
+      body: "On Error Resume Next",
+    };
+    const merged = effectiveSnippets([customOverride], true);
+    const errMatches = merged.filter((s) => s.keyword.toLowerCase() === "errhandler");
+    assert.equal(errMatches.length, 1);
+    assert.equal(errMatches[0].description, "Mine");
+    assert.equal(effectiveSnippets([rst], false).length, 1);
+  },
+);
 
 await rm(scratch, { recursive: true, force: true });
 console.log(failed === 0 ? "\nsnippets: all passed" : `\nsnippets: ${failed} FAILED`);

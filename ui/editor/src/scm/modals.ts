@@ -1,3 +1,4 @@
+import { uiT } from "../i18n.js";
 import { openModal } from "../modal.js";
 import { asString, statusOf, type ScmStatus, type Showing } from "./model.js";
 
@@ -36,25 +37,24 @@ export class ScmModals {
       return;
     }
 
-    const from = state.branch || "the current commit";
-    const at = state.head ? "at the same commit" : "before any commit";
+    const from = state.branch || uiT("ui.vbide.scm.currentCommit");
     const { card, dismiss } = openModal({
       backdropId: "scm-branch-backdrop",
       cardId: "scm-branch-card",
-      label: "New branch",
+      label: uiT("ui.vbide.scm.newBranch"),
     });
 
     const title = document.createElement("div");
     title.id = "scm-branch-title";
     title.className = "modal-title";
-    title.textContent = "New branch";
+    title.textContent = uiT("ui.vbide.scm.newBranch");
 
     const said = document.createElement("div");
     said.id = "scm-branch-consequence";
     said.className = "modal-detail";
-    said.textContent =
-      `Made from ${from}, ${at}. Your modules do not change. ` +
-      "The first push sets its upstream.";
+    said.textContent = state.head
+      ? uiT("ui.vbide.scm.newBranchDetailSameCommit", { from })
+      : uiT("ui.vbide.scm.newBranchDetailBeforeCommit", { from });
     card.setAttribute("aria-describedby", said.id);
 
     const input = document.createElement("input");
@@ -62,10 +62,10 @@ export class ScmModals {
     input.type = "text";
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.placeholder = "feature/dates";
+    input.placeholder = uiT("ui.vbide.scm.branchNamePlaceholder");
     const label = document.createElement("label");
     label.id = "scm-branch-label";
-    label.append("Branch name", input);
+    label.append(uiT("ui.vbide.scm.branchNameLabel"), input);
 
     const error = document.createElement("div");
     error.id = "scm-branch-error";
@@ -78,14 +78,14 @@ export class ScmModals {
     cancel.type = "button";
     cancel.id = "scm-branch-cancel";
     cancel.className = "modal-button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = uiT("ui.vbide.common.cancel");
     cancel.addEventListener("click", () => dismiss());
 
     const go = document.createElement("button");
     go.type = "button";
     go.id = "scm-branch-create";
     go.className = "modal-button primary";
-    go.textContent = "Create";
+    go.textContent = uiT("ui.vbide.scm.create");
     go.addEventListener("click", () => void this.runBranch({ input, go, cancel, error, dismiss }));
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -111,7 +111,7 @@ export class ScmModals {
     }
     const name = card.input.value.trim();
     if (!name) {
-      card.error.textContent = "A branch needs a name.";
+      card.error.textContent = uiT("ui.vbide.scm.branchNameRequired");
       card.input.focus();
       return;
     }
@@ -121,7 +121,7 @@ export class ScmModals {
       card.go.disabled = !on;
       card.cancel.disabled = !on;
       card.input.disabled = !on;
-      card.go.textContent = on ? "Create" : "Creating...";
+      card.go.textContent = on ? uiT("ui.vbide.scm.create") : uiT("ui.vbide.scm.creating");
     };
     live(false);
     card.error.textContent = "";
@@ -177,7 +177,10 @@ export class ScmModals {
       this.restoreModal?.dismiss();
     }
 
-    const question = `Restore ${showing.module} to ${showing.short}?`;
+    const question = uiT("ui.vbide.scm.restoreQuestion", {
+      module: showing.module,
+      short: showing.short,
+    });
     const modal = openModal({
       backdropId: "scm-restore-backdrop",
       cardId: "scm-restore-card",
@@ -200,10 +203,7 @@ export class ScmModals {
     const said = document.createElement("div");
     said.id = "scm-restore-consequence";
     said.className = "modal-detail";
-    said.textContent =
-      "The module's code goes back to that commit. The current code is recorded " +
-      "in the Changes pane first, so this can be undone. Only code is restored, " +
-      "not a form's design.";
+    said.textContent = uiT("ui.vbide.scm.restoreConsequence");
     card.setAttribute("aria-describedby", said.id);
 
     const buttons = document.createElement("div");
@@ -213,19 +213,19 @@ export class ScmModals {
     cancel.type = "button";
     cancel.id = "scm-restore-cancel";
     cancel.className = "modal-button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = uiT("ui.vbide.common.cancel");
     cancel.addEventListener("click", () => dismiss());
 
     const go = document.createElement("button");
     go.type = "button";
     go.id = "scm-restore-confirm";
     go.className = "modal-button primary";
-    go.textContent = "Restore";
+    go.textContent = uiT("ui.vbide.scm.restore");
     const askedProject = this.host.getProject();
     go.addEventListener("click", () => {
       go.disabled = true;
       cancel.disabled = true;
-      go.textContent = "Restoring...";
+      go.textContent = uiT("ui.vbide.scm.restoring");
       void this.runRestore(showing, askedProject, card, dismiss);
     });
 
@@ -272,7 +272,8 @@ export class ScmModals {
     summary.id = "scm-restore-summary";
     summary.className = "modal-title";
     summary.setAttribute("role", "status");
-    summary.textContent = asString(outcome.error) || asString(outcome.detail) || "Done.";
+    summary.textContent =
+      asString(outcome.error) || asString(outcome.detail) || uiT("ui.vbide.scm.done");
 
     const detail = document.createElement("div");
     detail.id = "scm-restore-outcome";
@@ -288,7 +289,7 @@ export class ScmModals {
     done.type = "button";
     done.id = "scm-restore-done";
     done.className = "modal-button primary";
-    done.textContent = "Close";
+    done.textContent = uiT("ui.vbide.scm.close");
     done.addEventListener("click", () => dismiss());
 
     const closing = document.createElement("div");

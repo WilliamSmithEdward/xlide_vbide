@@ -748,7 +748,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     codeLensText.className = "theme-preview-code";
     codeLensText.style.color = draft.colors.codeLens;
     codeLensText.style.fontSize = "0.88em";
-    codeLensText.textContent = "2 references";
+    codeLensText.textContent = uiT("ui.vbide.lens.referencesMany", { count: 2 });
     codeLensRow.append(codeLensGutter, codeLensText);
 
     preview.replaceChildren(
@@ -904,7 +904,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     hexInput.dir = "ltr";
     hexInput.maxLength = 7;
     hexInput.value = swatch.value;
-    hexInput.setAttribute("aria-label", `${labelText} hex`);
+    hexInput.setAttribute("aria-label", uiT("ui.vbide.theme.hexAria", { label: labelText }));
 
     swatch.addEventListener("input", () => {
       const normalized = normalizeHexColor(swatch.value, swatch.value);

@@ -380,7 +380,11 @@ internal sealed class ImmediateReader : IDisposable
                 // and any Debug.Print output produced before or after the dialog is preserved.
                 if (output is not null)
                 {
-                    return new(output, false, HasOutput: true);
+                    var hasOutput = output.Length > 0
+                        || line
+                            .TrimStart()
+                            .StartsWith('?');
+                    return new(output, false, HasOutput: hasOutput);
                 }
 
                 // When VBE aborted execution on an interactive dialog (such as Continue/End/Debug)
@@ -511,6 +515,11 @@ internal sealed class ImmediateReader : IDisposable
 
         public bool TryExtendEnd(int units, out int moved) =>
             _chunk.Target.MoveEndpointByUnit(1, 0, units, out moved) >= 0;
+
+        public bool TryExtendEndByLine(int lines, out int moved) =>
+            _chunk.Target.MoveEndpointByUnit(1, 3, lines, out moved) >= 0;
+
+        public bool TryResetEndToStart() => _chunk.Target.MoveEndpointByRange(1, _chunk.Pointer, 0) >= 0;
 
         public bool TryGetText(out string text)
         {

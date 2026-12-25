@@ -29,6 +29,7 @@ import {
   setMarkupVocabulary,
 } from "./formmarkuplang.js";
 import type { PictureLayer } from "./formpicture.js";
+import { uiT } from "./i18n.js";
 import {
   currentSettings,
   editorFontFamilyCss,
@@ -452,10 +453,14 @@ export class DesignerView {
 
   private refreshCollapseTitles(): void {
     this.chrome.hideMarkupButton.title =
-      this.collapsed === "markup" ? "Show the document" : "Hide the document";
+      this.collapsed === "markup"
+        ? uiT("ui.vbide.designer.showDocument")
+        : uiT("ui.vbide.designer.hideDocument");
     this.chrome.hideMarkupButton.setAttribute("aria-label", this.chrome.hideMarkupButton.title);
     this.chrome.hideCanvasButton.title =
-      this.collapsed === "canvas" ? "Show the form" : "Hide the form";
+      this.collapsed === "canvas"
+        ? uiT("ui.vbide.designer.showForm")
+        : uiT("ui.vbide.designer.hideForm");
     this.chrome.hideCanvasButton.setAttribute("aria-label", this.chrome.hideCanvasButton.title);
   }
 
@@ -638,7 +643,7 @@ export class DesignerView {
       return;
     }
 
-    this.chrome.errorStrip.textContent = outcome.refused ?? "The form could not be updated.";
+    this.chrome.errorStrip.textContent = outcome.refused ?? uiT("ui.vbide.designer.updateFailed");
     this.chrome.errorStrip.hidden = false;
   }
 
@@ -655,7 +660,7 @@ export class DesignerView {
     void this.annotations.paintHandlers();
 
     if (payload.markup === null) {
-      this.chrome.notice.textContent = payload.reason ?? "This form could not be loaded.";
+      this.chrome.notice.textContent = payload.reason ?? uiT("ui.vbide.designer.loadFailed");
       this.chrome.notice.hidden = false;
       return;
     }

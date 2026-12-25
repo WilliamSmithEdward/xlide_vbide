@@ -8,6 +8,12 @@ import { DocumentStore, isPowerQueryFace } from "./documents.js";
 import { POWER_QUERY_LANGUAGE_ID } from "./powerquery/mLanguage.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { alignAsKeywords } from "./alignas.js";
+import {
+  buildProcedureDocComment,
+  hasDocCommentAbove,
+  parseProcedureAtLine,
+} from "./doccomment.js";
+import { generateClassProperties, wrapProcedureInErrorHandler } from "./vbarefactors.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 import {
   SUPPRESSION_DIRECTIVE_CODE,
@@ -554,6 +560,39 @@ export function registerHostActions(
     });
 
     addAction({
+      id: "xlide.generateDocComment",
+      label: uiT("ui.vbide.action.generateDocComment"),
+      contextMenuGroupId: "1_modification",
+      contextMenuOrder: 1.55,
+      precondition: "editorLangId == vba && !editorReadonly",
+      run: (target) => {
+        const model = target.getModel();
+        const pos = target.getPosition();
+        if (!model || !pos) {
+          return;
+        }
+        const lines = model.getLinesContent();
+        const proc = parseProcedureAtLine(lines, pos.lineNumber);
+        if (!proc || hasDocCommentAbove(lines, proc.headerStartLine)) {
+          return;
+        }
+        const text = buildProcedureDocComment(proc, model.getEOL());
+        target.pushUndoStop();
+        model.pushEditOperations(
+          target.getSelections() ?? [],
+          [
+            {
+              range: new monaco.Range(proc.headerStartLine, 1, proc.headerStartLine, 1),
+              text,
+            },
+          ],
+          () => target.getSelections() ?? [],
+        );
+        target.pushUndoStop();
+      },
+    });
+
+    addAction({
       id: "xlide.implementInterface",
       label: uiT("ui.vbide.action.implementInterface"),
       contextMenuGroupId: "1_modification",
@@ -683,6 +722,150 @@ export function registerHostActions(
           return;
         }
         void showReferences(bridge, target);
+      },
+    });
+
+    addAction({
+      id: "xlide.showCallHierarchy",
+      label: uiT("ui.vbide.action.showCallHierarchy"),
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.38,
+      keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
+      precondition: "editorLangId == vba",
+      run: () => {
+        bridge.productivity?.showCallHierarchy();
+      },
+    });
+
+    addAction({
+      id: "xlide.wrapErrorHandler",
+      label: uiT("ui.vbide.action.wrapErrorHandler"),
+      contextMenuGroupId: "1_modification",
+      contextMenuOrder: 1.74,
+      precondition: "editorLangId == vba && !editorReadonly",
+      run: (target) => {
+        const model = target.getModel();
+        const pos = target.getPosition();
+        if (!model || !pos) return;
+        const res = wrapProcedureInErrorHandler(model.getValue(), pos.lineNumber);
+        if (!res.changed) {
+          bridge.shell?.notify(
+            uiT(
+              res.reason === "already-handled"
+                ? "ui.vbide.refactor.errorHandlerExists"
+                : "ui.vbide.refactor.caretProcedure",
+            ),
+          );
+          return;
+        }
+        target.executeEdits("xlide.wrapErrorHandler", [
+          { range: model.getFullModelRange(), text: res.source },
+        ]);
+      },
+    });
+
+    addAction({
+      id: "xlide.wrapErrorHandlerStateGuard",
+      label: uiT("ui.vbide.action.wrapErrorHandlerStateGuard"),
+      precondition: "editorLangId == vba && !editorReadonly",
+      run: (target) => {
+        const model = target.getModel();
+        const pos = target.getPosition();
+        if (!model || !pos) return;
+        const res = wrapProcedureInErrorHandler(model.getValue(), pos.lineNumber, {
+          guardExcelState: true,
+        });
+        if (!res.changed) {
+          bridge.shell?.notify(
+            uiT(
+              res.reason === "already-handled"
+                ? "ui.vbide.refactor.errorHandlerExists"
+                : "ui.vbide.refactor.caretProcedure",
+            ),
+          );
+          return;
+        }
+        target.executeEdits("xlide.wrapErrorHandlerStateGuard", [
+          { range: model.getFullModelRange(), text: res.source },
+        ]);
+      },
+    });
+
+    addAction({
+      id: "xlide.generateClassProperties",
+      label: uiT("ui.vbide.action.generateClassProperties"),
+      contextMenuGroupId: "1_modification",
+      contextMenuOrder: 1.76,
+      precondition: "editorLangId == vba && !editorReadonly",
+      run: (target) => {
+        const model = target.getModel();
+        const sel = target.getSelection();
+        if (!model || !sel) return;
+        const res = generateClassProperties(
+          model.getValue(),
+          sel.startLineNumber,
+          sel.endLineNumber,
+        );
+        if (!res.changed) {
+          bridge.shell?.notify(uiT("ui.vbide.refactor.noClassFields"));
+          return;
+        }
+        target.executeEdits("xlide.generateClassProperties", [
+          { range: model.getFullModelRange(), text: res.source },
+        ]);
+      },
+    });
+
+    addAction({
+      id: "xlide.fixMissingOptionExplicit",
+      label: uiT("ui.vbide.action.fixMissingOptionExplicit"),
+      precondition: "editorLangId == vba",
+      run: () => {
+        bridge.productivity?.fixMissingOptionExplicit();
+      },
+    });
+
+    addAction({
+      id: "xlide.moduleDependencyGraph",
+      label: uiT("ui.vbide.depgraph.title"),
+      run: () => {
+        bridge.productivity?.openDependencyGraph();
+      },
+    });
+
+    addAction({
+      id: "xlide.workbookHealth",
+      label: uiT("ui.vbide.health.title"),
+      run: () => {
+        bridge.productivity?.openWorkbookHealth();
+      },
+    });
+
+    addAction({
+      id: "xlide.profileProcedure",
+      label: uiT("ui.vbide.action.profileProcedure"),
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.42,
+      precondition: "editorLangId == vba",
+      run: () => {
+        void bridge.productivity?.profileActiveProcedure();
+      },
+    });
+
+    addAction({
+      id: "xlide.newModuleFromTemplate",
+      label: uiT("ui.vbide.templates.title"),
+      run: () => {
+        bridge.productivity?.openModuleTemplates();
+      },
+    });
+
+    addAction({
+      id: "xlide.projectReplace",
+      label: uiT("ui.vbide.projreplace.title"),
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyH],
+      run: () => {
+        bridge.productivity?.openProjectReplace();
       },
     });
 

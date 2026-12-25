@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { CodeTagItem } from "./codetags.js";
 import { DocumentStore, docKeyOf, isPowerQueryFace, type DocumentId } from "./documents.js";
 import type { ProcedureRange } from "./procedureat.js";
+import type { ProductivityToolsApi } from "./productivityTools.js";
 import type { ReferenceMapData } from "./referencemap.js";
 import type { SearchWidget } from "./searchwidget.js";
 import type { EditorSettings } from "./settings.js";
@@ -146,6 +147,23 @@ export class EditorBridge {
   /** Project-wide comment tags arrived; the Tags pane repaints from them. */
   tagsChanged: ((tags: CodeTagItem[]) => void) | null = null;
 
+  /** Active module's breakpoints arrived; the Breakpoints pane updates its project-wide store. */
+  breakpointsChanged:
+    | ((
+        project: string | null,
+        module: string,
+        lines: number[],
+        model: monaco.editor.ITextModel | null,
+      ) => void)
+    | null = null;
+
+  /** Break-mode context updated; the Call Stack pane updates its active frame. */
+  breakContextChanged:
+    ((stopped: boolean, context: string | null, line: number | null) => void) | null = null;
+
+  /** High-level VBA productivity tools (Call Hierarchy, Dependency Graph, Profiler, Health). */
+  productivity?: ProductivityToolsApi;
+
   /** Called by the host to drive an internal drag after an external OLE drag re-enters the XLIDE window. */
   onResumeDocumentDrag?: (payload: ResumeDocumentDragPayload) => void;
 
@@ -230,6 +248,14 @@ export class EditorBridge {
       hostActiveModel: () => this.hostActiveModel(),
       onSelectionChanged: () => this.announceCaret(true),
       runCommand: (command) => this.runCommand(command),
+      onBreakpointsChanged: (lines, model) => {
+        if (this.hostActive) {
+          this.breakpointsChanged?.(this.hostActive.project, this.hostActive.module, lines, model);
+        }
+      },
+      onBreakContextChanged: (stopped, context, line) => {
+        this.breakContextChanged?.(stopped, context, line);
+      },
     });
 
     this.docSync = new BridgeDocumentSync({

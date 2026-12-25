@@ -2,6 +2,8 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { EditorBridge, HostHoverPayload } from "../bridge.js";
 import { reportSemanticMisfits } from "../devsurface.js";
 import { isImmediateModel } from "../immediateentry.js";
+import { uiT } from "../i18n.js";
+import { formatHoverLiveValue } from "../inlinevalues.js";
 import type { Lenses } from "../lenses.js";
 import {
   completionRangeAt,
@@ -236,7 +238,16 @@ export function registerVbaLanguageProviders(
                 position.lineNumber,
                 word.endColumn,
               ),
-              contents: [{ value: "```vba\n" + word.word + " = " + live.value + "\n```" }],
+              contents: [
+                {
+                  value:
+                    "```vba\n" + formatHoverLiveValue(word.word, live.value, live.kind) + "\n```",
+                },
+                {
+                  value: `[${uiT("ui.vbide.shell.watchAddTitle")}](command:xlide.watch.quickFromHover)`,
+                  isTrusted: { enabledCommands: ["xlide.watch.quickFromHover"] },
+                },
+              ],
             }
           : null;
       }
@@ -249,8 +260,17 @@ export function registerVbaLanguageProviders(
         ? (hover.liveExpression ?? word?.word ?? "")
         : (word?.word ?? "");
       const liveVal = hover.liveValue ?? live?.value ?? null;
+      const liveKind = live?.kind ?? "";
       if (liveVal !== null && liveExpr.length > 0) {
-        contents.push({ value: "```vba\n" + liveExpr + " = " + liveVal + "\n```" });
+        contents.push({
+          value: "```vba\n" + formatHoverLiveValue(liveExpr, liveVal, liveKind) + "\n```",
+        });
+        if (inBreak) {
+          contents.push({
+            value: `[${uiT("ui.vbide.shell.watchAddTitle")}](command:xlide.watch.quickFromHover)`,
+            isTrusted: { enabledCommands: ["xlide.watch.quickFromHover"] },
+          });
+        }
       }
 
       if (hover.signature.length > 0) {
@@ -276,6 +296,15 @@ export function registerVbaLanguageProviders(
     },
   };
 
+  monaco.editor.registerCommand("xlide.watch.quickFromHover", () => {
+    bridge.runCommand({
+      id: "quickWatch",
+      label: "",
+      icon: "",
+      group: "debug",
+      target: "host",
+    });
+  });
   monaco.languages.registerHoverProvider(VBA_LANGUAGE_ID, hoverProvider);
 
   // Go to definition, across the modules of one project and never past it.

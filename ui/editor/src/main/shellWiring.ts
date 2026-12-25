@@ -2,6 +2,13 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { Blame } from "../blame.js";
 import type { Bookmarks } from "../bookmarks.js";
 import { BookmarksPane } from "../bookmarkspane.js";
+import { BreakpointStore, isTruthyVbaResult } from "../breakpoints.js";
+import { BreakpointsPane } from "../breakpointspane.js";
+import { CallStackStore } from "../callstack.js";
+import { CallStackPane } from "../callstackpane.js";
+import { CallHierarchyPane } from "../callhierarchypane.js";
+import { ProfilerPane } from "../profilerpane.js";
+import { createProductivityTools } from "../productivityTools.js";
 import type { EditorBridge } from "../bridge.js";
 import { ChangesPane } from "../changespane.js";
 import { installDevSurface } from "../devsurface.js";
@@ -96,7 +103,9 @@ export function installTreeDragHandlers(deps: {
         resumedProjectMapGhost = document.createElement("div");
         resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
         resumedProjectMapGhost.dataset.sf = "xl-drag-ghost";
-        resumedProjectMapGhost.textContent = `${payload.project ?? ""} (Reference map)`;
+        resumedProjectMapGhost.textContent = uiT("ui.vbide.shell.referenceMapDragGhost", {
+          project: payload.project ?? "",
+        });
         resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
         document.body.appendChild(resumedProjectMapGhost);
       } else if (payload.phase === "move") {
@@ -191,7 +200,7 @@ export function installTreeDragHandlers(deps: {
           ghost = document.createElement("div");
           ghost.className = "drag-ghost drag-ghost-copy";
           ghost.dataset.sf = "xl-drag-ghost";
-          ghost.textContent = `${project} (Reference map)`;
+          ghost.textContent = uiT("ui.vbide.shell.referenceMapDragGhost", { project });
           document.body.appendChild(ghost);
         }
         if (ghost) {
@@ -369,6 +378,8 @@ export function createOutlineController(deps: {
 export interface PanesBundle {
   testsPane: TestsPane;
   bookmarksPane: BookmarksPane;
+  breakpointsPane: BreakpointsPane;
+  callStackPane: CallStackPane;
   tagsPane: TagsPane;
   changesPane: ChangesPane;
   scmPane: ScmPane;
@@ -420,6 +431,175 @@ export function wireToolPanes(deps: {
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
+
+  // Project-wide Breakpoints pane: tracks active breakpoints across visited modules.
+  const breakpointStore = new BreakpointStore();
+  const breakpointsPane = new BreakpointsPane(
+    document.querySelector("#breakpoints") as HTMLElement,
+    breakpointStore,
+    {
+      navigate: (module, line, project) =>
+        bridge.navigate(module, line, 1, false, project ?? undefined),
+      remove: (module, line, project) => {
+        breakpointStore.removeOne(project, module, line);
+        bridge.navigate(module, line, 1, false, project ?? undefined);
+        bridge.toggleBreakpoint(line);
+      },
+      clearAll: () => {
+        breakpointStore.clearAll();
+        bridge.runCommand({
+          id: "clearAllBreakpoints",
+          label: "",
+          icon: "",
+          group: "debug",
+          target: "host",
+        });
+      },
+      badge: (count) => shell.setTabBadge("breakpoints", uiT("ui.vbide.pane.breakpoints"), count),
+      focusEditor: () => workspace.activeEditor().focus(),
+    },
+  );
+  bridge.breakpointsChanged = (project, module, lines, model) => {
+    breakpointStore.setForModule(project, module, lines, (line) =>
+      model && !model.isDisposed() && line >= 1 && line <= model.getLineCount()
+        ? model.getLineContent(line)
+        : "",
+    );
+  };
+
+  // Docked Call Stack pane: displays active Break-Mode stack frames with click-to-jump.
+  const callStackStore = new CallStackStore();
+  const callStackPane = new CallStackPane(
+    document.querySelector("#callstack") as HTMLElement,
+    callStackStore,
+    {
+      navigate: (module, line, project) =>
+        bridge.navigate(module, line, 1, false, project ?? undefined),
+      openNativeCallStack: () => {
+        bridge.runCommand({
+          id: "callStack",
+          label: "",
+          icon: "",
+          group: "stopped",
+          target: "host",
+        });
+      },
+      badge: (count) => shell.setTabBadge("callstack", uiT("ui.vbide.pane.callstack"), count),
+      focusEditor: () => workspace.activeEditor().focus(),
+    },
+  );
+  let lastHandledBreakKey: string | null = null;
+  bridge.breakContextChanged = (stopped, context, line) => {
+    callStackStore.setFromBreakContext(stopped, context, line);
+    if (!stopped) {
+      lastHandledBreakKey = null;
+      breakpointStore.resetHitCounts();
+      return;
+    }
+    if (line === null) return;
+    const modName = context?.split(".")[0]?.trim() || workspace.activeDocument()?.module || "";
+    if (!modName) return;
+    const breakKey = `${modName.toLowerCase()}:${line}`;
+    // Avoid double-counting hits or re-evaluating conditions on duplicate Locals refreshes
+    // while still paused at the exact same breakpoint line.
+    if (lastHandledBreakKey === breakKey) return;
+    lastHandledBreakKey = breakKey;
+
+    const bp = breakpointStore.getAt(workspace.activeDocument()?.project ?? null, modName, line);
+    if (!bp || (!bp.condition && !bp.hitCount && !bp.logMessage)) return;
+
+    const hits = breakpointStore.recordHit(bp.project, bp.module, bp.line);
+    const resume = (): void => {
+      lastHandledBreakKey = null;
+      bridge.runCommand({ id: "run", label: "", icon: "", group: "debug", target: "host" });
+    };
+
+    if (bp.hitCount && hits < bp.hitCount) {
+      resume();
+      return;
+    }
+
+    if (bp.logMessage && !bp.condition) {
+      bridge.evaluate(`Debug.Print ${bp.logMessage}`);
+      setTimeout(resume, 120);
+      return;
+    }
+
+    if (bp.condition) {
+      let handled = false;
+      shell.setImmediateInterceptor((resultLine) => {
+        if (handled) return false;
+        handled = true;
+        shell.setImmediateInterceptor(null);
+        if (!isTruthyVbaResult(resultLine)) {
+          resume();
+        } else if (bp.logMessage) {
+          bridge.evaluate(`Debug.Print ${bp.logMessage}`);
+        }
+        return true;
+      });
+      bridge.evaluate(`? (${bp.condition})`);
+      setTimeout(() => {
+        if (!handled) {
+          handled = true;
+          shell.setImmediateInterceptor(null);
+        }
+      }, 1500);
+    }
+  };
+
+  // Interactive Call Hierarchy & Procedure Profiler panes + productivity tools controller.
+  let productivityApi: ReturnType<typeof createProductivityTools> | null = null;
+  const callHierarchyPane = new CallHierarchyPane(
+    document.querySelector("#callhierarchy") as HTMLElement,
+    {
+      navigate: (module, line, project) =>
+        bridge.navigate(module, line, 1, false, project ?? undefined),
+      getModules: () => productivityApi?.collectModules() ?? [],
+      getProjectCallGraph: () =>
+        productivityApi
+          ? productivityApi.getProjectCallGraph()
+          : Promise.resolve({ procedures: [], callSites: [] }),
+      badge: (count) =>
+        shell.setTabBadge("callhierarchy", uiT("ui.vbide.pane.callhierarchy"), count),
+      focusEditor: () => workspace.activeEditor().focus(),
+    },
+  );
+  const profilerPane = new ProfilerPane(document.querySelector("#profiler") as HTMLElement, {
+    runProfile: async () => {
+      await productivityApi?.profileActiveProcedure();
+    },
+    navigateToProcedure: (module, procedure) => {
+      const targetDoc = bridge.documents
+        .all()
+        .find((d) => d.module.toLowerCase() === module.toLowerCase());
+      let line = 1;
+      const targetModel = targetDoc
+        ? bridge.documents.get(targetDoc.module, targetDoc.project, targetDoc.face)
+        : null;
+      if (targetModel && !targetModel.isDisposed()) {
+        const lines = targetModel.getValue().split(/\r?\n/);
+        const re = new RegExp(
+          `^\\s*(?:(?:Public|Private|Friend)\\s+)?(?:Static\\s+)?(?:Sub|Function|Property\\s+(?:Get|Let|Set))\\s+${procedure.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+          "i",
+        );
+        const idx = lines.findIndex((l: string) => re.test(l));
+        if (idx >= 0) line = idx + 1;
+      }
+      bridge.navigate(module, line, 1, false, targetDoc?.project ?? undefined);
+    },
+    badge: (count) => shell.setTabBadge("profiler", uiT("ui.vbide.pane.profiler"), count),
+    focusEditor: () => workspace.activeEditor().focus(),
+  });
+  productivityApi = createProductivityTools({
+    bridge,
+    workspace,
+    shell,
+    callHierarchyPane,
+    profilerPane,
+    breakpointStore,
+  });
+  bridge.productivity = productivityApi;
 
   // The Tags pane: structured comment tags across open non-ignored projects (#352).
   const tagsPane = new TagsPane(document.querySelector("#tags") as HTMLElement, {
@@ -528,9 +708,11 @@ export function wireToolPanes(deps: {
       );
     };
     bookmarks.prune(moduleExists);
+    breakpointStore.prune((project, module) => moduleExists(project ?? "", module));
     blame.prune(moduleExists);
     bridge.pruneMarkers(moduleExists);
     bookmarksPane.render();
+    breakpointsPane.render();
   };
 
   // Asked once at boot, so a pane restored open by the saved layout holds its state - the
@@ -540,7 +722,15 @@ export function wireToolPanes(deps: {
   bridge.testsAction("refresh");
   bridge.requestTags(false);
 
-  return { testsPane, bookmarksPane, tagsPane, changesPane, scmPane };
+  return {
+    testsPane,
+    bookmarksPane,
+    breakpointsPane,
+    callStackPane,
+    tagsPane,
+    changesPane,
+    scmPane,
+  };
 }
 
 export function wireDevSurface(deps: {

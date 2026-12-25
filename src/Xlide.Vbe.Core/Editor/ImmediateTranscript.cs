@@ -101,6 +101,13 @@ public static class ImmediateTranscript
             output = output[..(nul + 1)];
         }
 
+        // Silent break-mode statements (such as `n = 20`) produce no output line after the
+        // command's own "\r\n", leaving only the terminating NUL of the blank caret line (#528).
+        if (output == "\0")
+        {
+            return string.Empty;
+        }
+
         // The accessibility provider appends the blank caret line and a NUL, including when
         // the printed value is empty. Remove that furniture, then one output line terminator.
         if (!output.EndsWith("\r\n\0", StringComparison.Ordinal))

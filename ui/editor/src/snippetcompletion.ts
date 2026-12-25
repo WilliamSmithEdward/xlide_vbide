@@ -8,7 +8,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { snippets, snippetWordAt, startsStatement, type Snippet } from "./snippets.js";
+import { effectiveSnippets, snippetWordAt, startsStatement, type Snippet } from "./snippets.js";
 
 /** What the list shows for one snippet. Exported for the api's `act snippets`, which lists them. */
 export function snippetSuggestion(
@@ -41,7 +41,7 @@ export function registerSnippetCompletion(
 ): void {
   monaco.languages.registerCompletionItemProvider(languageId, {
     provideCompletionItems(model, position) {
-      const all = snippets();
+      const all = effectiveSnippets();
       if (all.length === 0 || skip(model)) {
         return { suggestions: [] };
       }

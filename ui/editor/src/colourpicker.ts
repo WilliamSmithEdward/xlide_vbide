@@ -17,6 +17,8 @@
  */
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 
@@ -203,14 +205,17 @@ export function openColourPicker(options: {
   root.className = "colour-picker";
   root.dataset.sf = "xl-colour-picker";
   root.setAttribute("role", "dialog");
-  root.setAttribute("aria-label", `Color for ${options.property}`);
+  root.setAttribute(
+    "aria-label",
+    uiT("ui.vbide.colourpicker.dialogAria", { property: options.property }),
+  );
 
   // The palette: a grid the arrow keys walk, where every cell says its own colour out loud for
   // anyone who cannot see it.
   const grid = document.createElement("div");
   grid.className = "colour-grid";
   grid.setAttribute("role", "listbox");
-  grid.setAttribute("aria-label", "Palette");
+  grid.setAttribute("aria-label", uiT("ui.vbide.colourpicker.paletteAria"));
 
   const current = options.value.trim().toLowerCase();
   for (const colour of palette()) {
@@ -248,7 +253,7 @@ export function openColourPicker(options: {
   const system = document.createElement("div");
   system.className = "colour-system";
   system.setAttribute("role", "listbox");
-  system.setAttribute("aria-label", "System colors");
+  system.setAttribute("aria-label", uiT("ui.vbide.colourpicker.systemAria"));
 
   for (const colour of systemList) {
     const row = document.createElement("button");
@@ -293,7 +298,7 @@ export function openColourPicker(options: {
 
   const heading = document.createElement("div");
   heading.className = "colour-heading";
-  heading.textContent = "System";
+  heading.textContent = uiT("ui.vbide.colourpicker.systemHeading");
 
   // And the way out of both lists: any colour at all, typed.
   const hexRow = document.createElement("div");
@@ -303,7 +308,10 @@ export function openColourPicker(options: {
   hex.className = "colour-hex-field";
   hex.value = options.value;
   hex.spellcheck = false;
-  hex.setAttribute("aria-label", `Color value for ${options.property}`);
+  hex.setAttribute(
+    "aria-label",
+    uiT("ui.vbide.colourpicker.hexAria", { property: options.property }),
+  );
   hex.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();

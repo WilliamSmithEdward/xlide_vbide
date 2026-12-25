@@ -1,7 +1,7 @@
 # XLIDE for VBIDE (xlide_vbide): AI Reference Index
 
 > Auto-generated from repository sources by `tools/generate-llms-index.mjs`.
-> Current version: `v1.9.1` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
+> Current version: `v1.10.0` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
 
 ## What XLIDE Is
 
@@ -110,6 +110,7 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `editor.action.outdentLines` | editing | `(unbound)` | Outdent lines | `ui.vbide.hotkeys.cmd.outdentLines` |
 | `editor.action.formatDocument` | editing | `(unbound)` | Format module | `ui.vbide.toolbar.cmd.formatModule` |
 | `xlide.alignAs` | editing | `(unbound)` | Align 'As' keywords | `ui.vbide.toolbar.cmd.alignAs` |
+| `xlide.generateDocComment` | editing | `(unbound)` | Generate procedure doc comment | `ui.vbide.action.generateDocComment` |
 | `xlide.cutLine` | editing | `(unbound)` | Cut Line | `ui.vbide.action.cutLine` |
 | `xlide.toggleWordWrap` | editing | `(unbound)` | Toggle word wrap | `ui.vbide.hotkeys.cmd.toggleWordWrap` |
 | `editor.action.insertCursorAbove` | editing | `(unbound)` | Multi-cursor: Add cursor above | `ui.vbide.hotkeys.cmd.multiCursorAbove` |
@@ -165,6 +166,16 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `xlide.viewObject` | panels | `(unbound)` | View Object | `ui.vbide.action.viewObject` |
 | `xlide.pane.explorer` | panels | `(unbound)` | Project Explorer | `ui.vbide.action.projectExplorer` |
 | `xlide.pane.immediate` | panels | `(unbound)` | Immediate Window | `ui.vbide.action.immediateWindow` |
+| `xlide.pane.breakpoints` | panels | `(unbound)` | Breakpoints pane | `ui.vbide.hotkeys.cmd.paneBreakpoints` |
+| `xlide.pane.callstack` | panels | `(unbound)` | Call Stack pane | `ui.vbide.hotkeys.cmd.paneCallStack` |
+| `xlide.pane.callhierarchy` | panels | `(unbound)` | Call Hierarchy pane | `ui.vbide.hotkeys.cmd.paneCallHierarchy` |
+| `xlide.pane.profiler` | panels | `(unbound)` | Profiler pane | `ui.vbide.hotkeys.cmd.paneProfiler` |
+| `xlide.showCallHierarchy` | navigation | `(unbound)` | Show Call Hierarchy | `ui.vbide.action.showCallHierarchy` |
+| `xlide.moduleDependencyGraph` | panels | `(unbound)` | Module Dependency Graph | `ui.vbide.depgraph.title` |
+| `xlide.profileProcedure` | debug | `(unbound)` | Profile Procedure | `ui.vbide.action.profileProcedure` |
+| `xlide.workbookHealth` | panels | `(unbound)` | Workbook health audit | `ui.vbide.health.title` |
+| `xlide.newModuleFromTemplate` | editing | `(unbound)` | New Module from Template | `ui.vbide.templates.title` |
+| `xlide.projectReplace` | navigation | `(unbound)` | Replace Across Project | `ui.vbide.projreplace.title` |
 | `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate output (in entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
 | `openSync` | panels | `(unbound)` | Import and export modules | `ui.vbide.toolbar.cmd.openSync` |
 | `openPowerQuery` | panels | `(unbound)` | Power Query Explorer & Editor | `ui.vbide.toolbar.cmd.openPowerQuery` |

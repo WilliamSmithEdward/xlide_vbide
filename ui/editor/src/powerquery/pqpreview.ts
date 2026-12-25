@@ -1,4 +1,5 @@
 import { closeContextMenu } from "../contextmenu.js";
+import { uiT } from "../i18n.js";
 import type {
   PowerQueryDrillStep,
   PowerQueryPreviewColumn,
@@ -229,7 +230,9 @@ export class PqPreviewPane {
     if (!this.hdr.maxBtn) return;
     this.hdr.maxBtn.className = `pq-icon-btn codicon ${maximized ? "codicon-screen-normal" : "codicon-screen-full"}`;
     this.hdr.maxBtn.setAttribute("aria-pressed", String(maximized));
-    this.hdr.maxBtn.title = maximized ? "Restore preview height" : "Maximize preview pane";
+    this.hdr.maxBtn.title = maximized
+      ? uiT("ui.vbide.pq.preview.restoreHeightTitle")
+      : uiT("ui.vbide.pq.preview.maximizeTitle");
   }
 
   cancelInFlight(): void {
@@ -238,7 +241,7 @@ export class PqPreviewPane {
       this.busy = false;
       this.hdr.runBtn.disabled = false;
       this.hdr.exportBtn.disabled = false;
-      this.hdr.runBtn.textContent = "Preview";
+      this.hdr.runBtn.textContent = uiT("ui.vbide.pq.preview.title");
       this.bodyEl.removeAttribute("aria-busy");
     }
   }
@@ -339,7 +342,7 @@ export class PqPreviewPane {
     this.busy = true;
     this.hdr.runBtn.disabled = true;
     this.hdr.exportBtn.disabled = true;
-    this.hdr.runBtn.textContent = "Running...";
+    this.hdr.runBtn.textContent = uiT("ui.vbide.pq.preview.running");
     this.bodyEl.setAttribute("aria-busy", "true");
     if (this.collapsed) this.setCollapsed(false);
     this.renderHeader();
@@ -393,7 +396,7 @@ export class PqPreviewPane {
         this.busy = false;
         this.hdr.runBtn.disabled = false;
         this.hdr.exportBtn.disabled = false;
-        this.hdr.runBtn.textContent = "Preview";
+        this.hdr.runBtn.textContent = uiT("ui.vbide.pq.preview.title");
         this.bodyEl.removeAttribute("aria-busy");
       }
     }
@@ -406,8 +409,8 @@ export class PqPreviewPane {
     spin.className = "codicon codicon-loading codicon-modifier-spin";
     const text = document.createElement("span");
     text.textContent = this.activeStep
-      ? `Evaluating step '${this.activeStep}' in Excel Power Query...`
-      : "Loading Power Query preview from Excel...";
+      ? uiT("ui.vbide.pq.preview.evaluatingStep", { step: this.activeStep })
+      : uiT("ui.vbide.pq.preview.loading");
     note.append(spin, text);
     this.bodyEl.replaceChildren(note);
   }
@@ -650,12 +653,11 @@ export class PqPreviewPane {
       const empty = document.createElement("div");
       empty.className = "pq-preview-empty";
       const msg = document.createElement("span");
-      msg.textContent =
-        "Click Preview (Ctrl+Enter) to view live data, column types, and quality stats, or click a step in Applied Steps to inspect intermediate results.";
+      msg.textContent = uiT("ui.vbide.pq.preview.emptyHint");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "modal-button primary";
-      btn.textContent = "Run Preview";
+      btn.textContent = uiT("ui.vbide.pq.preview.runPreview");
       btn.addEventListener("click", () => {
         void this.triggerPreview();
       });
@@ -669,13 +671,13 @@ export class PqPreviewPane {
       const box = document.createElement("div");
       box.className = "pq-preview-empty";
       const msg = document.createElement("span");
-      msg.textContent = r.refusal ?? "Preview unavailable.";
+      msg.textContent = r.refusal ?? uiT("ui.vbide.pq.preview.unavailable");
       box.appendChild(msg);
       if (r.source === "loaded") {
         const liveBtn = document.createElement("button");
         liveBtn.type = "button";
         liveBtn.className = "modal-button primary";
-        liveBtn.textContent = "Evaluate Live (Mashup)";
+        liveBtn.textContent = uiT("ui.vbide.pq.preview.evaluateLive");
         liveBtn.addEventListener("click", () => {
           void this.triggerPreview("live");
         });
@@ -691,11 +693,10 @@ export class PqPreviewPane {
       card.className = "pq-preview-error-card";
       const title = document.createElement("div");
       title.className = "pq-preview-error-title";
-      title.textContent = r.evaluationError?.reason ?? "Evaluation Error";
+      title.textContent = r.evaluationError?.reason ?? uiT("ui.vbide.pq.preview.evaluationError");
       const msg = document.createElement("div");
       msg.className = "pq-preview-error-msg";
-      msg.textContent =
-        r.evaluationError?.message ?? "An error occurred while evaluating this query.";
+      msg.textContent = r.evaluationError?.message ?? uiT("ui.vbide.pq.preview.evalErrorDefault");
       card.append(title, msg);
       if (r.evaluationError?.detail) {
         const det = document.createElement("div");
@@ -811,9 +812,11 @@ export class PqPreviewPane {
       card.className = "pq-preview-scalar-card";
       const pill = document.createElement("span");
       pill.className = "pq-pill";
-      pill.textContent = "binary";
+      pill.textContent = uiT("ui.vbide.pq.preview.binary");
       const val = document.createElement("code");
-      val.textContent = `${(r.byteLength ?? 0).toLocaleString()} bytes`;
+      val.textContent = uiT("ui.vbide.pq.preview.bytes", {
+        count: (r.byteLength ?? 0).toLocaleString(),
+      });
       card.append(pill, val);
       this.bodyEl.replaceChildren(card);
       return;
@@ -824,14 +827,14 @@ export class PqPreviewPane {
     card.className = "pq-preview-scalar-card";
     const pill = document.createElement("span");
     pill.className = "pq-pill";
-    pill.textContent = r.valueTypeName ?? "scalar";
+    pill.textContent = r.valueTypeName ?? uiT("ui.vbide.pq.preview.scalar");
     const val = document.createElement("code");
     val.className = "pq-preview-scalar-val";
     val.textContent = formatCellText(r.value);
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "pq-mini-btn";
-    copyBtn.textContent = "Copy";
+    copyBtn.textContent = uiT("ui.vbide.edit.copy");
     copyBtn.addEventListener("click", () => {
       this.copyToClipboard(formatCellText(r.value), "Copied scalar preview value.");
     });

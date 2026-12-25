@@ -210,3 +210,12 @@ html.drag-live * {
 .designer-handler-mark:hover {
   text-decoration: underline;
 }
+
+/* Break-mode inline variable values rendered at end-of-line via Monaco after-injections. */
+.xlide-inline-value {
+  color: var(--vscode-editorInlayHint-foreground, var(--vscode-descriptionForeground, #8c8c8c));
+  opacity: 0.78;
+  font-style: italic;
+  margin-left: 1.5em;
+  pointer-events: none;
+}

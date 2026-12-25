@@ -9,6 +9,7 @@
  * concept of them.
  */
 
+import * as monaco from "monaco-editor/editor/editor.api.js";
 import { showContextMenu } from "./contextmenu.js";
 import {
   Explorer,
@@ -16,6 +17,7 @@ import {
   type ExplorerProcedure,
   type ExplorerProject,
 } from "./explorer.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import type { ImmediateEntry } from "./immediateentry.js";
 import { Menubar, type MenuItem } from "./menubar.js";
@@ -39,6 +41,9 @@ import { ImmediatePanel } from "./shell/immediatePanel.js";
 import { ShellModalsAndMenus } from "./shell/modalsAndMenus.js";
 import { ProblemsPanel } from "./shell/problemsPanel.js";
 import { PropertiesPanel } from "./shell/propertiesPanel.js";
+import type { ProcedureComplexity } from "./complexity.js";
+import { computeWorkbookHealth, type HealthProblemInput } from "./workbookhealth.js";
+import { openWorkbookHealthDialog } from "./workbookhealthdialog.js";
 
 export type { ShellFinding, ShellProperty } from "./shellTypes.js";
 import type { ShellFinding, ShellHandlers, ShellProperty } from "./shellTypes.js";
@@ -402,6 +407,22 @@ export class Shell {
       seat("bookmarks", uiT("ui.vbide.pane.bookmarks"), [
         root.querySelector("#bookmarks") as HTMLElement,
       ]),
+      // Project-wide breakpoints list, drawn by breakpointspane.ts from the session store.
+      seat("breakpoints", uiT("ui.vbide.pane.breakpoints"), [
+        root.querySelector("#breakpoints") as HTMLElement,
+      ]),
+      // Docked Break-Mode call stack, drawn by callstackpane.ts.
+      seat("callstack", uiT("ui.vbide.pane.callstack"), [
+        root.querySelector("#callstack") as HTMLElement,
+      ]),
+      // Interactive Call Hierarchy (Incoming/Outgoing callers), drawn by callhierarchypane.ts.
+      seat("callhierarchy", uiT("ui.vbide.pane.callhierarchy"), [
+        root.querySelector("#callhierarchy") as HTMLElement,
+      ]),
+      // Built-in Procedure Profiler hotspots pane, drawn by profilerpane.ts.
+      seat("profiler", uiT("ui.vbide.pane.profiler"), [
+        root.querySelector("#profiler") as HTMLElement,
+      ]),
     ];
 
     const dockOf = (side: string) => root.querySelector(`#dock-${side}`) as HTMLElement;
@@ -633,9 +654,78 @@ export class Shell {
     this.propertiesPanel.focusFirstInput();
   }
 
+  showPane(name: string): void {
+    this.docks.reveal(name);
+  }
+
+  private immediateInterceptor: ((text: string) => boolean) | null = null;
+
+  /** Installs or clears an interceptor for structured Immediate output lines (used by Profiler). */
+  setImmediateInterceptor(fn: ((text: string) => boolean) | null): void {
+    this.immediateInterceptor = fn;
+  }
+
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
-    this.immediatePanel.append(text, kind);
+    if (kind === "result" && this.immediateInterceptor?.(text)) {
+      return;
+    }
+    const shown = kind === "failed" ? localizeHostMessage(text, uiT) : text;
+    this.immediatePanel.append(shown, kind);
+  }
+
+  /** Opens the Workbook Health & Dead-Code Audit modal using live projects and Monaco markers. */
+  openWorkbookHealth(
+    navigate: (module: string, line: number, project: string | null) => void,
+    extras?: {
+      fixMissingOptionExplicit?: () => number;
+      openDepGraph?: () => void;
+      complexityHotspots?: readonly ProcedureComplexity[];
+      refOverrides?: {
+        moduleCount: number;
+        procedureCount: number;
+        unreferencedCount: number;
+      };
+    },
+  ): void {
+    const markers = monaco.editor.getModelMarkers({});
+    const problems: HealthProblemInput[] = markers.map((m) => {
+      const segs = m.resource.path.split("/").filter(Boolean);
+      const moduleName = (segs[segs.length - 1] ?? "").replace(/\.[^.]+$/, "");
+      const projectName = segs.length > 1 ? decodeURIComponent(segs[0]!) : null;
+      const severity =
+        m.severity === monaco.MarkerSeverity.Error
+          ? "error"
+          : m.severity === monaco.MarkerSeverity.Warning
+            ? "warning"
+            : "info";
+      const code = typeof m.code === "string" ? m.code : (m.code?.value ?? null);
+      return {
+        project: projectName,
+        module: moduleName,
+        line: m.startLineNumber,
+        severity,
+        code,
+        message: m.message,
+      };
+    });
+    const baseReport = computeWorkbookHealth(this.currentProjects(), problems);
+    const report = extras?.refOverrides
+      ? {
+          ...baseReport,
+          moduleCount: Math.max(baseReport.moduleCount, extras.refOverrides.moduleCount),
+          procedureCount: Math.max(baseReport.procedureCount, extras.refOverrides.procedureCount),
+          unusedCount: Math.max(baseReport.unusedCount, extras.refOverrides.unreferencedCount),
+        }
+      : baseReport;
+    openWorkbookHealthDialog(report, {
+      navigate,
+      ...(extras?.fixMissingOptionExplicit
+        ? { fixMissingOptionExplicit: extras.fixMissingOptionExplicit }
+        : {}),
+      ...(extras?.openDepGraph ? { openDepGraph: extras.openDepGraph } : {}),
+      ...(extras?.complexityHotspots ? { complexityHotspots: extras.complexityHotspots } : {}),
+    });
   }
 
   /** True while keyboard focus is inside the Immediate pane (#471). */
@@ -990,7 +1080,7 @@ export class Shell {
     const baseTip = uiT("ui.vbide.status.goToLine");
     this.statusPosition.title =
       rawColumn !== undefined && rawColumn !== column
-        ? `${baseTip} (Col ${column} / Char ${rawColumn})`
+        ? uiT("ui.vbide.shell.statusPositionRawColTitle", { baseTip, column, rawColumn })
         : baseTip;
   }
 
@@ -1004,7 +1094,11 @@ export class Shell {
     this.lastPqCaretHasQuery = false;
     this.lastPqCaretStepName = null;
     this.statusProcedure.textContent =
-      module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
+      module === null
+        ? ""
+        : procedure === null
+          ? uiT("ui.vbide.shell.declarations")
+          : describeProcedure(procedure);
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setPowerQueryCaret(null, null, 1, null);
     this.explorer.setCaret(module, project, line, procedure?.name ?? null);
@@ -1028,7 +1122,7 @@ export class Shell {
         ? ""
         : stepName
           ? uiT("ui.vbide.status.pqStep", { step: stepName })
-          : "Power Query M";
+          : uiT("ui.vbide.shell.powerQueryM");
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setCaret(null, null, 1, null);
     this.explorer.setPowerQueryCaret(project, queryName, stepLine, stepName);
@@ -1083,6 +1177,10 @@ export class Shell {
       scm: uiT("ui.vbide.pane.scm"),
       tags: uiT("ui.vbide.pane.tags"),
       bookmarks: uiT("ui.vbide.pane.bookmarks"),
+      breakpoints: uiT("ui.vbide.pane.breakpoints"),
+      callstack: uiT("ui.vbide.pane.callstack"),
+      callhierarchy: uiT("ui.vbide.pane.callhierarchy"),
+      profiler: uiT("ui.vbide.pane.profiler"),
     });
     this.rebuildToolbar();
 
@@ -1097,7 +1195,7 @@ export class Shell {
     if (this.lastPqCaretHasQuery && !this.statusProcedure.hidden) {
       this.statusProcedure.textContent = this.lastPqCaretStepName
         ? uiT("ui.vbide.status.pqStep", { step: this.lastPqCaretStepName })
-        : "Power Query M";
+        : uiT("ui.vbide.shell.powerQueryM");
     }
 
     this.problemsPanel.refreshLocalization();

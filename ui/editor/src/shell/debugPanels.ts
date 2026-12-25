@@ -152,7 +152,9 @@ export class DebugPanels {
         toggle.textContent = row.expanded ? "▾" : "▸";
         toggle.setAttribute(
           "aria-label",
-          `${row.expanded ? "Collapse" : "Expand"} ${row.expression}`,
+          row.expanded
+            ? uiT("ui.vbide.shell.debugCollapseLocal", { expression: row.expression })
+            : uiT("ui.vbide.shell.debugExpandLocal", { expression: row.expression }),
         );
         toggle.setAttribute("aria-expanded", String(!!row.expanded));
         toggle.addEventListener("click", () =>

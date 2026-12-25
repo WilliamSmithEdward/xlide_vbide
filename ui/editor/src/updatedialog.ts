@@ -11,6 +11,8 @@
  * pressed Install watches the same box fill in rather than a sequence of dialogs.
  */
 
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 /** The updater's state, as the host sends it with every change. */
@@ -107,26 +109,26 @@ export function applyUpdateState(next: UpdateState, open: boolean): void {
 export function describeUpdateState(): string {
   switch (state.phase) {
     case "checking":
-      return "checking...";
+      return uiT("ui.vbide.update.statusChecking");
     case "upToDate":
       return state.version && state.version !== state.installed
-        ? `newer than the latest release, ${state.version}`
-        : "up to date";
+        ? uiT("ui.vbide.update.statusNewer", { version: state.version })
+        : uiT("ui.vbide.update.statusUpToDate");
     case "available":
-      return `${state.version} is available`;
+      return uiT("ui.vbide.update.statusAvailable", { version: state.version ?? "" });
     case "skipped":
-      return `${state.version} is available (skipped)`;
+      return uiT("ui.vbide.update.statusSkipped", { version: state.version ?? "" });
     case "downloading":
     case "launched":
-      return `installing ${state.version}`;
+      return uiT("ui.vbide.update.statusInstalling", { version: state.version ?? "" });
     case "ready":
-      return `${state.version} is downloaded and ready to install`;
+      return uiT("ui.vbide.update.statusReady", { version: state.version ?? "" });
     case "exited":
-      return `${state.version} is available (the installer closed)`;
+      return uiT("ui.vbide.update.statusExited", { version: state.version ?? "" });
     case "failed":
-      return "the last check failed";
+      return uiT("ui.vbide.update.statusFailed");
     default:
-      return "not checked yet";
+      return uiT("ui.vbide.update.statusIdle");
   }
 }
 
@@ -149,7 +151,7 @@ export function openUpdateDialog(options: { check?: boolean } = {}, closed?: () 
   const { card, dismiss } = openModal({
     backdropId: "update-backdrop",
     cardId: "update-card",
-    label: "Update xlide",
+    label: uiT("ui.vbide.update.title"),
     closed: () => {
       redraw = null;
       closed?.();
@@ -166,8 +168,8 @@ export function openUpdateDialog(options: { check?: boolean } = {}, closed?: () 
   const close = document.createElement("button");
   close.type = "button";
   close.id = "update-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
   close.addEventListener("click", dismiss);
 
@@ -233,7 +235,10 @@ function askFor(action: UpdateAction): void {
 const megabytes = (bytes: number): string => (bytes / 1048576).toFixed(1);
 
 function downloadLine(): string {
-  return `Downloading xlide-setup.exe: ${megabytes(state.received)} of ${megabytes(state.size)} MB.`;
+  return uiT("ui.vbide.update.downloadingLine", {
+    received: megabytes(state.received),
+    size: megabytes(state.size),
+  });
 }
 
 function draw(
@@ -295,41 +300,50 @@ function draw(
   const developmentNote = (): void => {
     if (state.developmentBuild) {
       line(
-        `This is a development build, loaded from ${state.loadedFrom ?? "outside the installer's folder"}. ` +
-          "The installer registers the copy it installs under Programs\\xlide instead.",
+        uiT("ui.vbide.update.devBuildNote", {
+          loadedFrom: state.loadedFrom ?? uiT("ui.vbide.update.devBuildOutside"),
+        }),
         true,
       );
     }
   };
 
-  const published = state.publishedAt ? ` Published ${state.publishedAt.slice(0, 10)}.` : "";
-
   switch (state.phase) {
     case "checking":
-      title.textContent = "Update xlide";
-      line("Checking for the newest release...");
-      button("Close", "close");
+      title.textContent = uiT("ui.vbide.update.title");
+      line(uiT("ui.vbide.update.checkingLine"));
+      button(uiT("ui.vbide.tabs.menuClose"), "close");
       break;
 
     case "upToDate":
-      title.textContent = "Update xlide";
+      title.textContent = uiT("ui.vbide.update.title");
       if (state.version && state.version !== state.installed) {
         line(
-          `You have xlide ${state.installed}, which is newer than the newest release, ${state.version}.`,
+          uiT("ui.vbide.update.upToDateNewer", {
+            installed: state.installed,
+            version: state.version,
+          }),
         );
       } else {
-        line(`You have the latest xlide, ${state.installed}.`);
+        line(uiT("ui.vbide.update.upToDateLatest", { installed: state.installed }));
       }
-      button("Check again", "check");
-      button("Close", "close", true);
+      button(uiT("ui.vbide.update.checkAgain"), "check");
+      button(uiT("ui.vbide.tabs.menuClose"), "close", true);
       break;
 
     case "available":
     case "skipped":
-      title.textContent = `xlide ${state.version} is available`;
-      line(`You have ${state.installed}.${published}`);
+      title.textContent = uiT("ui.vbide.update.availableTitle", { version: state.version ?? "" });
+      line(
+        state.publishedAt
+          ? uiT("ui.vbide.update.haveVersionPublished", {
+              installed: state.installed,
+              date: state.publishedAt.slice(0, 10),
+            })
+          : uiT("ui.vbide.update.haveVersion", { installed: state.installed }),
+      );
       if (state.phase === "skipped") {
-        line("You chose to skip this version. It is shown because you checked by hand.", true);
+        line(uiT("ui.vbide.update.skippedNote"), true);
       }
       if (state.notes) {
         const notes = document.createElement("pre");
@@ -338,24 +352,24 @@ function draw(
         body.appendChild(notes);
       }
       developmentNote();
-      button("Install now", "install", true);
-      button("Release notes", "notes");
+      button(uiT("ui.vbide.update.installNow"), "install", true);
+      button(uiT("ui.vbide.update.releaseNotes"), "notes");
       if (state.phase === "available") {
-        button("Skip this version", "skip");
+        button(uiT("ui.vbide.update.skipVersion"), "skip");
       }
-      button("Not now", "close");
+      button(uiT("ui.vbide.update.notNow"), "close");
       break;
 
     case "downloading": {
-      title.textContent = `Installing xlide ${state.version}`;
+      title.textContent = uiT("ui.vbide.update.installingTitle", { version: state.version ?? "" });
       line(downloadLine());
       const progress = document.createElement("progress");
       progress.className = "update-progress";
       progress.max = Math.max(1, state.size);
       progress.value = Math.min(state.received, Math.max(1, state.size));
-      progress.setAttribute("aria-label", "Download progress");
+      progress.setAttribute("aria-label", uiT("ui.vbide.update.downloadProgressAria"));
       body.appendChild(progress);
-      button("Cancel", "cancel");
+      button(uiT("ui.vbide.common.cancel"), "cancel");
       break;
     }
 
@@ -363,60 +377,64 @@ function draw(
     // without asking any of them to save, so this is asked here, once, and the installer asks
     // nothing more. Not now is the one focus starts on: the answer that loses nothing.
     case "ready":
-      title.textContent = `Install xlide ${state.version} now?`;
-      line("The download is complete and verified.");
-      line(
-        `Installing closes ${state.host} and every other open Office application, ` +
-          `then opens ${state.host} again. Any unsaved work may be lost. Proceed?`,
-      );
+      title.textContent = uiT("ui.vbide.update.readyTitle", { version: state.version ?? "" });
+      line(uiT("ui.vbide.update.readyVerified"));
+      line(uiT("ui.vbide.update.readyWarning", { host: state.host }));
       developmentNote();
-      button("Close and install", "proceed");
-      button("Not now", "close", true);
+      button(uiT("ui.vbide.update.closeAndInstall"), "proceed");
+      button(uiT("ui.vbide.update.notNow"), "close", true);
       break;
 
     case "launched":
-      title.textContent = `Installing xlide ${state.version}`;
-      line(
-        `The installer is open in its own window. It closes ${state.host}, installs, ` +
-          `and opens ${state.host} again.`,
-      );
+      title.textContent = uiT("ui.vbide.update.installingTitle", { version: state.version ?? "" });
+      line(uiT("ui.vbide.update.launchedLine", { host: state.host }));
       developmentNote();
-      button("Close", "close", true);
+      button(uiT("ui.vbide.tabs.menuClose"), "close", true);
       break;
 
     case "exited":
-      title.textContent = `xlide ${state.version} was not installed`;
+      title.textContent = uiT("ui.vbide.update.exitedTitle", { version: state.version ?? "" });
       line(
-        `The installer ended while ${state.host} was still open` +
-          `${state.exitCode === null ? "" : ` (exit code ${state.exitCode})`}, so nothing changed.`,
+        state.exitCode === null
+          ? uiT("ui.vbide.update.exitedLine", { host: state.host })
+          : uiT("ui.vbide.update.exitedLineWithCode", {
+              host: state.host,
+              exitCode: state.exitCode,
+            }),
       );
       if (state.path) {
         const path = document.createElement("p");
         path.className = "update-line update-path";
-        path.textContent = `The verified installer is at ${state.path}; running it by hand installs the same build.`;
+        path.textContent = uiT("ui.vbide.update.verifiedInstallerPath", { path: state.path });
         body.appendChild(path);
       }
-      button("Try again", "install", true);
-      button("Close", "close");
+      button(uiT("ui.vbide.update.tryAgain"), "install", true);
+      button(uiT("ui.vbide.tabs.menuClose"), "close");
       break;
 
     case "failed":
-      title.textContent = "Update xlide";
-      line(state.failure ?? "The update did not finish.");
+      title.textContent = uiT("ui.vbide.update.title");
+      line(state.failure ?? uiT("ui.vbide.update.failedFallback"));
       if (state.version) {
-        line(`xlide ${state.version} is available; you have ${state.installed}.`, true);
-        button("Try again", "install", true);
+        line(
+          uiT("ui.vbide.update.failedAvailable", {
+            version: state.version,
+            installed: state.installed,
+          }),
+          true,
+        );
+        button(uiT("ui.vbide.update.tryAgain"), "install", true);
       } else {
-        button("Try again", "check", true);
+        button(uiT("ui.vbide.update.tryAgain"), "check", true);
       }
-      button("Close", "close");
+      button(uiT("ui.vbide.tabs.menuClose"), "close");
       break;
 
     default:
-      title.textContent = "Update xlide";
-      line(`You have xlide ${state.installed}. No update check has run yet.`);
-      button("Check now", "check", true);
-      button("Close", "close");
+      title.textContent = uiT("ui.vbide.update.title");
+      line(uiT("ui.vbide.update.idleLine", { installed: state.installed }));
+      button(uiT("ui.vbide.update.checkNow"), "check", true);
+      button(uiT("ui.vbide.tabs.menuClose"), "close");
       break;
   }
 

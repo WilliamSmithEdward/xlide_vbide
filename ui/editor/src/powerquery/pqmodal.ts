@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { uiT } from "../i18n.js";
 import { openModal, type OpenModal } from "../modal.js";
 import {
   currentSettings,
@@ -151,7 +152,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       selectedProject && selectedQuery ? host.store.isDirty(selectedProject, selectedQuery) : false;
 
     dom.applyBtn.disabled = busy || !hasQuery || !dirty;
-    dom.applyBtn.textContent = dirty ? "Apply *" : "Apply";
+    dom.applyBtn.textContent = dirty ? uiT("ui.vbide.pq.applyDirty") : uiT("ui.vbide.pq.apply");
     dom.discardBtn.disabled = busy || !hasQuery || !dirty;
     dom.formatBtn.disabled = busy || !hasQuery;
     dom.refreshBtn.disabled = busy || !hasQuery;
@@ -305,12 +306,14 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         dom.descInput.value = effectiveDesc;
       }
       const groupName = q.groupId ? wb.groups.find((g) => g.id === q.groupId)?.name : undefined;
-      dom.metaGroupEl.textContent = groupName ? `Group: ${groupName}` : "Ungrouped";
+      dom.metaGroupEl.textContent = groupName
+        ? uiT("ui.vbide.pq.modal.groupLabel", { name: groupName })
+        : uiT("ui.vbide.pq.modal.ungrouped");
       dom.metaGroupEl.hidden = false;
       dom.metaLoadEl.textContent = loadTargetLabel(q.connection);
       dom.metaLoadEl.hidden = false;
       dom.metaRefreshedEl.textContent = q.connection.refreshDate
-        ? `Refreshed ${q.connection.refreshDate}`
+        ? uiT("ui.vbide.pq.modal.refreshedAt", { date: q.connection.refreshDate })
         : "";
       dom.metaRefreshedEl.hidden = !q.connection.refreshDate;
     }
@@ -498,8 +501,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         dom.inspectorToggleEl.setAttribute("aria-expanded", String(inspectorOpen));
         dom.inspectorToggleEl.classList.toggle("active", inspectorOpen);
         dom.inspectorToggleEl.title = inspectorOpen
-          ? "Hide Steps & Lineage Inspector"
-          : "Show Steps & Lineage Inspector";
+          ? uiT("ui.vbide.pq.modal.hideInspector")
+          : uiT("ui.vbide.pq.modal.showInspector");
       }
       editor?.layout();
     };
@@ -709,10 +712,14 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }
       dom.maximizeBtnEl.classList.toggle("codicon-screen-full", !modalMaximized);
       dom.maximizeBtnEl.classList.toggle("codicon-screen-normal", modalMaximized);
-      dom.maximizeBtnEl.title = modalMaximized ? "Restore Window" : "Maximize Window";
+      dom.maximizeBtnEl.title = modalMaximized
+        ? uiT("ui.vbide.pq.modal.restoreWindow")
+        : uiT("ui.vbide.pq.modal.maximizeWindow");
       dom.maximizeBtnEl.setAttribute(
         "aria-label",
-        modalMaximized ? "Restore Power Query Explorer" : "Maximize Power Query Explorer",
+        modalMaximized
+          ? uiT("ui.vbide.pq.modal.restoreExplorerAria")
+          : uiT("ui.vbide.pq.modal.maximizeExplorerAria"),
       );
       dom.maximizeBtnEl.setAttribute("aria-pressed", String(modalMaximized));
       requestAnimationFrame(() => {
@@ -1033,12 +1040,14 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         // Refresh metadata pills (load target, refresh date, group) without resetting editor or active form inputs
         if (wb && q && dom) {
           const groupName = q.groupId ? wb.groups.find((g) => g.id === q.groupId)?.name : undefined;
-          dom.metaGroupEl.textContent = groupName ? `Group: ${groupName}` : "Ungrouped";
+          dom.metaGroupEl.textContent = groupName
+            ? uiT("ui.vbide.pq.modal.groupLabel", { name: groupName })
+            : uiT("ui.vbide.pq.modal.ungrouped");
           dom.metaGroupEl.hidden = false;
           dom.metaLoadEl.textContent = loadTargetLabel(q.connection);
           dom.metaLoadEl.hidden = false;
           dom.metaRefreshedEl.textContent = q.connection.refreshDate
-            ? `Refreshed ${q.connection.refreshDate}`
+            ? uiT("ui.vbide.pq.modal.refreshedAt", { date: q.connection.refreshDate })
             : "";
           dom.metaRefreshedEl.hidden = !q.connection.refreshDate;
           const activeInInspector = dom.inspectorBody.contains(document.activeElement);

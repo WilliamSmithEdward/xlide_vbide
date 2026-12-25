@@ -439,7 +439,7 @@ export class TagsPane {
     const { card, dismiss } = openModal({
       backdropId: "tags-help-backdrop",
       cardId: "tags-help-card",
-      label: "Code Tags Reference",
+      label: uiT("ui.vbide.tags.helpDialogAria"),
     });
 
     const head = document.createElement("div");
@@ -448,15 +448,15 @@ export class TagsPane {
 
     const title = document.createElement("h2");
     title.className = "tags-help-title";
-    title.textContent = "Code Tags";
+    title.textContent = uiT("ui.vbide.tags.helpTitle");
 
     const close = document.createElement("button");
     close.type = "button";
     close.id = "tags-help-close";
     close.className = "toolbar-button";
     close.dataset.sf = "xl-toolbar-btn";
-    close.title = "Close (Esc)";
-    close.setAttribute("aria-label", "Close");
+    close.title = uiT("ui.vbide.settings.closeEsc");
+    close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
     close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
     close.addEventListener("click", () => dismiss());
 
@@ -467,14 +467,13 @@ export class TagsPane {
 
     const intro = document.createElement("p");
     intro.className = "tags-help-intro";
-    intro.textContent =
-      "Add structured VBA comments anywhere in open projects to collect, group, and jump to them from the Tags pane. Keywords are case-insensitive, optional spaces after the apostrophe and an optional colon before the note are allowed.";
+    intro.textContent = uiT("ui.vbide.tags.helpIntro");
     body.appendChild(intro);
 
     const keywordsSection = document.createElement("div");
     keywordsSection.className = "tags-help-section";
     const keywordsHeading = document.createElement("h3");
-    keywordsHeading.textContent = "Supported keywords";
+    keywordsHeading.textContent = uiT("ui.vbide.tags.helpKeywordsHeading");
     const pills = document.createElement("div");
     pills.className = "tags-help-pills";
     for (const kw of ["TODO", "BUG", "FIXME", "NOTE", "HACK", "TAG"]) {
@@ -490,19 +489,16 @@ export class TagsPane {
     const syntaxSection = document.createElement("div");
     syntaxSection.className = "tags-help-section";
     const syntaxHeading = document.createElement("h3");
-    syntaxHeading.textContent = "Syntax examples";
+    syntaxHeading.textContent = uiT("ui.vbide.tags.helpSyntaxHeading");
     const list = document.createElement("dl");
     list.className = "tags-help-examples";
 
     const examples: ReadonlyArray<[string, string]> = [
-      ["'TODO Refactor loop", "Basic tag with a note"],
-      ["' todo: Check edge case", "Leading spaces after apostrophe and optional colon"],
-      [
-        "'BUG|Validation Empty input crashes",
-        "Tag with a category (grouped under BUG > Validation)",
-      ],
-      ["'TAG|UI|Ribbon Align status icon", "Tag with category and subcategory (TAG > UI > Ribbon)"],
-      ["x = 1 'NOTE Inline note", "Trailing comment on a code line"],
+      ["'TODO Refactor loop", uiT("ui.vbide.tags.helpExampleBasic")],
+      ["' todo: Check edge case", uiT("ui.vbide.tags.helpExampleSpaces")],
+      ["'BUG|Validation Empty input crashes", uiT("ui.vbide.tags.helpExampleCategory")],
+      ["'TAG|UI|Ribbon Align status icon", uiT("ui.vbide.tags.helpExampleSubcategory")],
+      ["x = 1 'NOTE Inline note", uiT("ui.vbide.tags.helpExampleInline")],
     ];
 
     for (const [codeText, descText] of examples) {
@@ -520,13 +516,13 @@ export class TagsPane {
     const notesSection = document.createElement("div");
     notesSection.className = "tags-help-section";
     const notesHeading = document.createElement("h3");
-    notesHeading.textContent = "Behavior and options";
+    notesHeading.textContent = uiT("ui.vbide.tags.helpBehaviorHeading");
     const notes = document.createElement("ul");
     notes.className = "tags-help-notes";
     for (const line of [
-      "Group by Tag (Tag > Category > Subcategory), by Module, or as a Flat List.",
-      "Filter by tag keyword, project/module scope, or free-text search.",
-      "XML doc comments ('''), string literals, carried continuation lines, and ignored projects are skipped.",
+      uiT("ui.vbide.tags.helpNoteGroup"),
+      uiT("ui.vbide.tags.helpNoteFilter"),
+      uiT("ui.vbide.tags.helpNoteSkipped"),
     ]) {
       const li = document.createElement("li");
       li.textContent = line;
@@ -593,8 +589,8 @@ export class TagsPane {
     const narrowed = this.selectedTag !== null;
     this.tagSelect.classList.toggle("scope-narrowed", narrowed);
     this.tagSelect.title = narrowed
-      ? `Showing ${this.selectedTag} tags only.`
-      : "Showing all tag types.";
+      ? uiT("ui.vbide.tags.filterShowingKind", { kind: this.selectedTag ?? "" })
+      : uiT("ui.vbide.tags.filterShowingAll");
   }
 
   private rebuildTagSelect(scoped: readonly CodeTagItem[]): void {
@@ -610,7 +606,10 @@ export class TagsPane {
     this.tagSignature = sig;
 
     const options: HTMLOptionElement[] = [
-      makeOption(ALL_TAGS_VALUE, `All Tags (${scoped.length})`),
+      makeOption(
+        ALL_TAGS_VALUE,
+        uiT("ui.vbide.tags.allTagsCount", { count: String(scoped.length) }),
+      ),
     ];
     let selectedPresent = this.selectedTag === null;
     for (const entry of counts) {
@@ -664,9 +663,14 @@ export class TagsPane {
     if (this.allItems.length === 0) {
       this.summary.textContent = "";
     } else if (isFiltered) {
-      this.summary.textContent = `${filtered.length} of ${this.allItems.length} tag${this.allItems.length === 1 ? "" : "s"}`;
+      this.summary.textContent = uiT("ui.vbide.tags.summaryFiltered", {
+        shown: String(filtered.length),
+        total: String(this.allItems.length),
+      });
     } else {
-      this.summary.textContent = `${this.allItems.length} tag${this.allItems.length === 1 ? "" : "s"}`;
+      this.summary.textContent = uiT("ui.vbide.tags.summary", {
+        count: String(this.allItems.length),
+      });
     }
 
     const nameFiles = files.size > 1 && this.scope.scopeFile() === null;
@@ -689,15 +693,16 @@ export class TagsPane {
       empty.appendChild(said);
 
       if (this.allItems.length === 0) {
-        said.textContent =
-          "No tags found. Add comments like 'TODO, 'BUG|Important, or 'TAG|Category|Subcategory to list them here.";
+        said.textContent = uiT("ui.vbide.tags.empty");
       } else {
-        said.textContent = `No matching tags (${this.allItems.length} total).`;
+        said.textContent = uiT("ui.vbide.tags.emptyFiltered", {
+          count: String(this.allItems.length),
+        });
         const showAll = document.createElement("button");
         showAll.type = "button";
         showAll.className = "panel-empty-act";
         showAll.dataset.sf = "@act";
-        showAll.textContent = "Show All";
+        showAll.textContent = uiT("ui.vbide.common.showAll");
         showAll.addEventListener("click", () => this.resetFilters());
         empty.appendChild(showAll);
       }
@@ -856,7 +861,7 @@ export class TagsPane {
     if (item.text.length > 0) {
       message.textContent = item.text;
     } else {
-      message.textContent = "(no note)";
+      message.textContent = uiT("ui.vbide.tags.noNote");
       message.classList.add("tag-blank");
     }
 

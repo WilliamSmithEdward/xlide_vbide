@@ -43,7 +43,7 @@ function describeInstall(into: HTMLElement): void {
   into.replaceChildren();
 
   if (!installPath) {
-    into.textContent = "not reported";
+    into.textContent = uiT("ui.vbide.help.notReported");
     return;
   }
 
@@ -206,7 +206,7 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
         window.setTimeout(() => (copyAiBtn.textContent = uiT("ui.vbide.help.copyAiContext")), 1200);
       },
       () => {
-        copyAiBtn.textContent = "Press Ctrl+C";
+        copyAiBtn.textContent = uiT("ui.vbide.help.pressCtrlC");
       },
     );
   });
@@ -242,7 +242,7 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
         );
       },
       () => {
-        copyDiag.textContent = "Press Ctrl+C";
+        copyDiag.textContent = uiT("ui.vbide.help.pressCtrlC");
       },
     );
   });
@@ -258,7 +258,7 @@ export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions)
         window.setTimeout(() => (copy.textContent = uiT("ui.vbide.sponsor.copy")), 1200);
       },
       () => {
-        copy.textContent = "Press Ctrl+C";
+        copy.textContent = uiT("ui.vbide.help.pressCtrlC");
       },
     );
   });

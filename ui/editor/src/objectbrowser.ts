@@ -670,7 +670,9 @@ export function bootObjectBrowserPage(): void {
     if (truncated) {
       const more = document.createElement("div");
       more.className = "objbrowser-empty";
-      more.textContent = `Showing the first ${MAX_ALL_MEMBERS} matching members; refine your search to see more.`;
+      more.textContent = uiT("ui.vbide.objbrowser.showingFirstMembers", {
+        count: MAX_ALL_MEMBERS,
+      });
       fragment.appendChild(more);
     }
 
@@ -865,7 +867,7 @@ export function bootObjectBrowserPage(): void {
       if (typesFailedFor === scope.name) {
         const failedScope = scope;
         const message = document.createElement("div");
-        message.textContent = `Could not load ${failedScope.name}.`;
+        message.textContent = uiT("ui.vbide.objbrowser.loadFailed", { name: failedScope.name });
         const retry = document.createElement("button");
         retry.type = "button";
         retry.className = "objbrowser-retry";

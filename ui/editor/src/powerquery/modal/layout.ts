@@ -1,3 +1,4 @@
+import { uiT } from "../../i18n.js";
 import { TEMPLATES } from "./dialogs.js";
 import type { ModalDomRefs } from "./types.js";
 
@@ -43,16 +44,16 @@ export function buildPowerQueryModalLayout(
   dbIcon.className = "codicon codicon-database";
   const titleEl = document.createElement("h2");
   titleEl.className = "modal-title";
-  titleEl.textContent = "Power Query Explorer & Editor";
+  titleEl.textContent = uiT("ui.vbide.toolbar.cmd.openPowerQuery");
 
   const wbSelect = document.createElement("select");
   wbSelect.className = "pq-wb-select";
-  wbSelect.setAttribute("aria-label", "Workbook");
+  wbSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.workbookAria"));
   wbSelect.addEventListener("change", () => cb.onWorkbookChange(wbSelect.value));
 
   const fastCombineBadge = document.createElement("span");
   fastCombineBadge.className = "pq-pill accent";
-  fastCombineBadge.textContent = "Fast Combine";
+  fastCombineBadge.textContent = uiT("ui.vbide.pq.layout.fastCombine");
   fastCombineBadge.hidden = true;
 
   titleWrap.append(dbIcon, titleEl, wbSelect, fastCombineBadge);
@@ -62,7 +63,7 @@ export function buildPowerQueryModalLayout(
 
   const templateSelect = document.createElement("select");
   templateSelect.className = "pq-template-select";
-  templateSelect.setAttribute("aria-label", "New query template");
+  templateSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.newTemplateAria"));
   for (const tpl of TEMPLATES) {
     const opt = document.createElement("option");
     opt.value = tpl.id;
@@ -73,45 +74,44 @@ export function buildPowerQueryModalLayout(
   const newBtn = document.createElement("button");
   newBtn.type = "button";
   newBtn.className = "modal-button primary";
-  newBtn.textContent = "Create";
+  newBtn.textContent = uiT("ui.vbide.pq.layout.create");
   newBtn.addEventListener("click", () => cb.onCreateTemplate(templateSelect.value));
 
   const dbWizardBtn = document.createElement("button");
   dbWizardBtn.type = "button";
   dbWizardBtn.className = "modal-button";
-  dbWizardBtn.textContent = "+ Database";
-  dbWizardBtn.title =
-    "Create a Power Query from SQL Server, SQLite, ODBC, OLE DB, Access, PostgreSQL, MySQL, or Oracle";
+  dbWizardBtn.textContent = uiT("ui.vbide.pq.layout.addDatabase");
+  dbWizardBtn.title = uiT("ui.vbide.pq.layout.addDatabaseTitle");
   dbWizardBtn.addEventListener("click", () => cb.onOpenDbWizard());
 
   const refreshAllBtn = document.createElement("button");
   refreshAllBtn.type = "button";
   refreshAllBtn.className = "modal-button";
-  refreshAllBtn.textContent = "Refresh All";
-  refreshAllBtn.title = "Trigger Workbook.RefreshAll in Excel";
+  refreshAllBtn.textContent = uiT("ui.vbide.pq.layout.refreshAll");
+  refreshAllBtn.title = uiT("ui.vbide.pq.layout.refreshAllTitle");
   refreshAllBtn.addEventListener("click", () => cb.onRefreshAll());
 
   const syncBtn = document.createElement("button");
   syncBtn.type = "button";
   syncBtn.className = "modal-button";
-  syncBtn.textContent = "Reload";
-  syncBtn.title = "Re-read Workbook.Queries from Excel";
+  syncBtn.textContent = uiT("ui.vbide.pq.layout.reload");
+  syncBtn.title = uiT("ui.vbide.pq.layout.reloadTitle");
   syncBtn.addEventListener("click", () => cb.onReload());
 
   const inspectorToggleEl = document.createElement("button");
   inspectorToggleEl.type = "button";
   inspectorToggleEl.className =
     "pq-icon-btn pq-inspector-toggle codicon codicon-layout-sidebar-right";
-  inspectorToggleEl.title = "Hide Steps & Lineage Inspector";
-  inspectorToggleEl.setAttribute("aria-label", "Toggle Steps & Lineage Inspector");
+  inspectorToggleEl.title = uiT("ui.vbide.pq.modal.hideInspector");
+  inspectorToggleEl.setAttribute("aria-label", uiT("ui.vbide.pq.layout.toggleInspectorAria"));
   inspectorToggleEl.setAttribute("aria-expanded", String(cb.initialInspectorOpen));
   inspectorToggleEl.addEventListener("click", () => cb.onToggleInspector());
 
   const maximizeBtnEl = document.createElement("button");
   maximizeBtnEl.type = "button";
   maximizeBtnEl.className = "pq-icon-btn pq-modal-maximize codicon codicon-screen-full";
-  maximizeBtnEl.title = "Maximize Window";
-  maximizeBtnEl.setAttribute("aria-label", "Maximize Power Query Explorer");
+  maximizeBtnEl.title = uiT("ui.vbide.pq.modal.maximizeWindow");
+  maximizeBtnEl.setAttribute("aria-label", uiT("ui.vbide.pq.modal.maximizeExplorerAria"));
   maximizeBtnEl.setAttribute("aria-pressed", "false");
   maximizeBtnEl.addEventListener("click", () => cb.onToggleMaximize());
 
@@ -124,8 +124,8 @@ export function buildPowerQueryModalLayout(
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "modal-close codicon codicon-close";
-  closeBtn.title = "Close (Esc)";
-  closeBtn.setAttribute("aria-label", "Close Power Query Explorer");
+  closeBtn.title = uiT("ui.vbide.settings.closeEsc");
+  closeBtn.setAttribute("aria-label", uiT("ui.vbide.pq.layout.closeExplorerAria"));
   closeBtn.addEventListener("click", () => cb.onClose());
 
   const winControls = document.createElement("div");
@@ -147,14 +147,14 @@ export function buildPowerQueryModalLayout(
   const sideHead = document.createElement("div");
   sideHead.className = "pq-pane-head";
   const sideTitle = document.createElement("span");
-  sideTitle.textContent = "Queries";
+  sideTitle.textContent = uiT("ui.vbide.pq.layout.queries");
   const queryCountEl = document.createElement("span");
   queryCountEl.className = "pq-count-pill";
   const groupToggleBtn = document.createElement("button");
   groupToggleBtn.type = "button";
   groupToggleBtn.className = "pq-icon-btn codicon codicon-list-tree";
-  groupToggleBtn.title = "Toggle Query Groups / Flat list";
-  groupToggleBtn.setAttribute("aria-label", "Toggle Query Groups");
+  groupToggleBtn.title = uiT("ui.vbide.pq.layout.toggleGroupsTitle");
+  groupToggleBtn.setAttribute("aria-label", uiT("ui.vbide.pq.layout.toggleGroupsAria"));
   groupToggleBtn.setAttribute("aria-pressed", "true");
   groupToggleBtn.addEventListener("click", () => {
     const grouped = cb.onToggleGrouped();
@@ -166,8 +166,8 @@ export function buildPowerQueryModalLayout(
   const searchInput = document.createElement("input");
   searchInput.type = "search";
   searchInput.className = "modal-text-input pq-search-input";
-  searchInput.placeholder = "Filter queries or M code...";
-  searchInput.setAttribute("aria-label", "Filter queries or M code");
+  searchInput.placeholder = uiT("ui.vbide.pq.layout.filterPlaceholder");
+  searchInput.setAttribute("aria-label", uiT("ui.vbide.pq.layout.filterAria"));
   searchInput.dataset.escapeClear = "true";
   searchInput.addEventListener("input", () => cb.onFilterChange(searchInput.value));
 
@@ -180,19 +180,19 @@ export function buildPowerQueryModalLayout(
   const dupBtn = document.createElement("button");
   dupBtn.type = "button";
   dupBtn.className = "pq-mini-btn";
-  dupBtn.textContent = "Duplicate";
+  dupBtn.textContent = uiT("ui.vbide.pq.layout.duplicate");
   dupBtn.addEventListener("click", () => cb.onDuplicate());
 
   const copyMBtn = document.createElement("button");
   copyMBtn.type = "button";
   copyMBtn.className = "pq-mini-btn";
-  copyMBtn.textContent = "Copy M";
+  copyMBtn.textContent = uiT("ui.vbide.pq.layout.copyM");
   copyMBtn.addEventListener("click", () => cb.onCopyM());
 
   const delBtn = document.createElement("button");
   delBtn.type = "button";
   delBtn.className = "pq-mini-btn danger";
-  delBtn.textContent = "Delete";
+  delBtn.textContent = uiT("ui.vbide.pq.layout.delete");
   delBtn.addEventListener("click", () => cb.onDelete());
 
   sideFoot.append(dupBtn, copyMBtn, delBtn);
@@ -208,7 +208,7 @@ export function buildPowerQueryModalLayout(
   const nameRow = document.createElement("div");
   nameRow.className = "pq-meta-field";
   const nameLbl = document.createElement("label");
-  nameLbl.textContent = "Name";
+  nameLbl.textContent = uiT("ui.vbide.pq.layout.name");
   nameLbl.htmlFor = "pq-modal-name-input";
   const nameInput = document.createElement("input");
   nameInput.id = "pq-modal-name-input";
@@ -222,20 +222,20 @@ export function buildPowerQueryModalLayout(
   renameRefsCheck.type = "checkbox";
   renameRefsCheck.checked = true;
   const renameRefsSpan = document.createElement("span");
-  renameRefsSpan.textContent = "Update references";
+  renameRefsSpan.textContent = uiT("ui.vbide.pq.layout.updateReferences");
   renameRefsWrap.append(renameRefsCheck, renameRefsSpan);
   nameRow.append(nameLbl, nameInput, renameRefsWrap);
 
   const descRow = document.createElement("div");
   descRow.className = "pq-meta-field pq-meta-desc";
   const descLbl = document.createElement("label");
-  descLbl.textContent = "Description";
+  descLbl.textContent = uiT("ui.vbide.pq.layout.description");
   descLbl.htmlFor = "pq-modal-desc-input";
   const descInput = document.createElement("input");
   descInput.id = "pq-modal-desc-input";
   descInput.type = "text";
   descInput.className = "modal-text-input";
-  descInput.placeholder = "Optional query description...";
+  descInput.placeholder = uiT("ui.vbide.pq.layout.descPlaceholder");
   descInput.addEventListener("input", () => cb.onDescInput(descInput.value));
   descRow.append(descLbl, descInput);
 
@@ -260,34 +260,34 @@ export function buildPowerQueryModalLayout(
   const applyBtn = document.createElement("button");
   applyBtn.type = "button";
   applyBtn.className = "modal-button primary";
-  applyBtn.textContent = "Apply";
-  applyBtn.title = "Write formula, description, and name to Excel (Ctrl+S)";
+  applyBtn.textContent = uiT("ui.vbide.pq.apply");
+  applyBtn.title = uiT("ui.vbide.pq.layout.applyTitle");
   applyBtn.addEventListener("click", () => cb.onApply());
 
   const discardBtn = document.createElement("button");
   discardBtn.type = "button";
   discardBtn.className = "modal-button";
-  discardBtn.textContent = "Discard";
+  discardBtn.textContent = uiT("ui.vbide.pq.layout.discard");
   discardBtn.addEventListener("click", () => cb.onDiscard());
 
   const formatBtn = document.createElement("button");
   formatBtn.type = "button";
   formatBtn.className = "modal-button";
-  formatBtn.textContent = "Format M";
-  formatBtn.title = "Format Power Query M formula (Ctrl+Shift+F)";
+  formatBtn.textContent = uiT("ui.vbide.pq.layout.formatM");
+  formatBtn.title = uiT("ui.vbide.pq.layout.formatMTitle");
   formatBtn.addEventListener("click", () => cb.onFormat());
 
   const refreshBtn = document.createElement("button");
   refreshBtn.type = "button";
   refreshBtn.className = "modal-button";
-  refreshBtn.textContent = "Refresh";
+  refreshBtn.textContent = uiT("ui.vbide.pq.layout.refresh");
   refreshBtn.addEventListener("click", () => cb.onRefreshQuery());
 
   const openTabBtn = document.createElement("button");
   openTabBtn.type = "button";
   openTabBtn.className = "modal-button";
-  openTabBtn.textContent = "Code Tab";
-  openTabBtn.title = "Open this query as a first-class editor tab in the main workspace";
+  openTabBtn.textContent = uiT("ui.vbide.pq.layout.codeTab");
+  openTabBtn.title = uiT("ui.vbide.pq.layout.codeTabTitle");
   openTabBtn.addEventListener("click", () => cb.onOpenCodeTab());
 
   editorActions.append(applyBtn, discardBtn, formatBtn, refreshBtn, openTabBtn);
@@ -299,8 +299,7 @@ export function buildPowerQueryModalLayout(
   editorHost.className = "pq-monaco-host";
   const emptyEditorEl = document.createElement("div");
   emptyEditorEl.className = "pq-empty-editor";
-  emptyEditorEl.textContent =
-    "Select a Power Query on the left or create a new query to edit its M formula.";
+  emptyEditorEl.textContent = uiT("ui.vbide.pq.layout.emptyEditor");
   editorStageEl.append(editorHost, emptyEditorEl);
 
   const diagFooter = document.createElement("div");
@@ -312,9 +311,8 @@ export function buildPowerQueryModalLayout(
   previewSplitterEl.tabIndex = 0;
   previewSplitterEl.setAttribute("role", "separator");
   previewSplitterEl.setAttribute("aria-orientation", "horizontal");
-  previewSplitterEl.setAttribute("aria-label", "Resize preview pane");
-  previewSplitterEl.title =
-    "Drag or use Up/Down arrows to resize preview pane (double-click to reset)";
+  previewSplitterEl.setAttribute("aria-label", uiT("ui.vbide.pq.layout.resizePreviewAria"));
+  previewSplitterEl.title = uiT("ui.vbide.pq.layout.resizePreviewTitle");
 
   main.append(metaGrid, editorBar, editorStageEl, diagFooter, previewSplitterEl, cb.previewRoot);
 
@@ -327,7 +325,7 @@ export function buildPowerQueryModalLayout(
   inspTabs.className = "pq-inspector-tabs";
   inspTabs.dataset.sf = "@tabs";
   inspTabs.setAttribute("role", "tablist");
-  inspTabs.setAttribute("aria-label", "Power Query Inspector");
+  inspTabs.setAttribute("aria-label", uiT("ui.vbide.pq.layout.inspectorAria"));
 
   const stepsTabBtn = document.createElement("button");
   stepsTabBtn.id = "pq-insp-tab-steps";
@@ -336,7 +334,7 @@ export function buildPowerQueryModalLayout(
   stepsTabBtn.setAttribute("role", "tab");
   stepsTabBtn.setAttribute("aria-selected", String(cb.initialInspectorTab === "steps"));
   stepsTabBtn.setAttribute("aria-controls", "pq-inspector-panel");
-  stepsTabBtn.textContent = "Applied Steps";
+  stepsTabBtn.textContent = uiT("ui.vbide.pq.layout.appliedSteps");
 
   const lineageTabBtn = document.createElement("button");
   lineageTabBtn.id = "pq-insp-tab-lineage";
@@ -345,7 +343,7 @@ export function buildPowerQueryModalLayout(
   lineageTabBtn.setAttribute("role", "tab");
   lineageTabBtn.setAttribute("aria-selected", String(cb.initialInspectorTab === "lineage"));
   lineageTabBtn.setAttribute("aria-controls", "pq-inspector-panel");
-  lineageTabBtn.textContent = "Lineage & Load";
+  lineageTabBtn.textContent = uiT("ui.vbide.pq.layout.lineageAndLoad");
 
   const inspectorBody = document.createElement("div");
   inspectorBody.id = "pq-inspector-panel";
@@ -411,8 +409,7 @@ export function buildPowerQueryModalLayout(
   statusEl.className = "pq-status-text";
   statusEl.setAttribute("role", "status");
   statusEl.setAttribute("aria-live", "polite");
-  statusEl.textContent =
-    "Full Excel Power Query M IntelliSense + Live Data Preview active (Ctrl+Space completions, Ctrl+Enter preview, Ctrl+S apply).";
+  statusEl.textContent = uiT("ui.vbide.pq.layout.statusReady");
   foot.appendChild(statusEl);
 
   card.append(head, modalBodyEl, foot);

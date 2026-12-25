@@ -84,12 +84,12 @@ type TestGroup = "passed" | "failed" | "xfail" | "skipped" | "notRun";
 
 const GROUP_ORDER: TestGroup[] = ["passed", "failed", "xfail", "skipped", "notRun"];
 
-const GROUP_SHAPE: Record<TestGroup, { icon: string; many: string }> = {
-  passed: { icon: "pass", many: "Passed" },
-  failed: { icon: "error", many: "Failed" },
-  xfail: { icon: "pass", many: "XFail" },
-  skipped: { icon: "circle-slash", many: "Skipped" },
-  notRun: { icon: "circle-large-outline", many: "Not Run" },
+const GROUP_SHAPE: Record<TestGroup, { icon: string; manyKey: string }> = {
+  passed: { icon: "pass", manyKey: "ui.vbide.tests.groupPassed" },
+  failed: { icon: "error", manyKey: "ui.vbide.tests.groupFailed" },
+  xfail: { icon: "pass", manyKey: "ui.vbide.tests.groupXFail" },
+  skipped: { icon: "circle-slash", manyKey: "ui.vbide.tests.groupSkipped" },
+  notRun: { icon: "circle-large-outline", manyKey: "ui.vbide.tests.groupNotRun" },
 };
 
 function groupOf(status: string): TestGroup | null {
@@ -139,8 +139,11 @@ function describeRun(iso: string | null): string {
     at.getMonth() === now.getMonth() &&
     at.getDate() === now.getDate();
   return sameDay
-    ? `Ran ${clock}`
-    : `Ran ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${clock}`;
+    ? uiT("ui.vbide.tests.ranToday", { clock })
+    : uiT("ui.vbide.tests.ranDate", {
+        date: at.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        clock,
+      });
 }
 
 function fingerprintIdleTestsState(state: SetTestsState): string {
@@ -284,9 +287,9 @@ export class TestsPane {
       icon.setAttribute("aria-hidden", "true");
       const count = document.createElement("span");
       count.className = "filter-count";
-      count.textContent = `0 ${shape.many}`;
+      count.textContent = `0 ${uiT(shape.manyKey)}`;
       button.append(icon, count);
-      button.title = "Click to toggle; Ctrl+click to show only this";
+      button.title = uiT("ui.vbide.tests.filterChipTitle");
       // On POINTERDOWN, not click: the pane repaints itself whenever an analysis pass lands,
       // and a repaint between a real press and its release breaks the browser's click
       // pairing - the same churn that broke the canvas double-click. The down always fires
@@ -526,23 +529,29 @@ export class TestsPane {
     for (const [group, button] of this.filterButtons) {
       const label = button.querySelector(".filter-count");
       if (label) {
-        label.textContent = `${counts[group]} ${GROUP_SHAPE[group].many}`;
+        label.textContent = `${counts[group]} ${uiT(GROUP_SHAPE[group].manyKey)}`;
       }
     }
 
     this.summary.textContent =
       tagged.length === 0
         ? ""
-        : `${counts.passed} passed, ${counts.failed} failed of ${tagged.length}`;
+        : uiT("ui.vbide.tests.summary", {
+            passed: counts.passed,
+            failed: counts.failed,
+            total: tagged.length,
+          });
 
     // When the results landed. "7 passed" with no clock beside it cannot tell a result that
     // just arrived from one left over from an hour ago, and a rerun that changes nothing looks
     // identical to a rerun that never happened.
-    this.ran.textContent = state.running ? "running" : describeRun(state.ranAt);
+    this.ran.textContent = state.running ? uiT("ui.vbide.tests.running") : describeRun(state.ranAt);
     this.ran.hidden = this.ran.textContent.length === 0;
     this.ran.title =
       state.ranAt !== null && !state.running
-        ? `The last run finished ${new Date(state.ranAt).toLocaleString()}`
+        ? uiT("ui.vbide.tests.lastRunFinishedTitle", {
+            when: new Date(state.ranAt).toLocaleString(),
+          })
         : "";
 
     // The support chip speaks for WHAT THE FILE SELECT IS POINTING AT. XlideAssert is a module
@@ -562,36 +571,48 @@ export class TestsPane {
     const needing = state.files.filter((file) => file.support !== "installed");
     const wheres =
       scopedFile ??
-      (needing.length > 1 ? `${needing.length} files` : (needing[0]?.file ?? "this file"));
+      (needing.length > 1
+        ? uiT("ui.vbide.tests.filesCount", { count: needing.length })
+        : (needing[0]?.file ?? uiT("ui.vbide.tests.thisFile")));
 
     // TWO FILES CAN NEED DIFFERENT THINGS AT ONCE - one has no XlideAssert, the other has an old
     // one - and one verb cannot be true of both. The button takes the worse of the two, which is
     // what the press does first anyway, and says how many files it is speaking for; the tooltip
     // is where each file gets its own word (the owner, 2026-08-20).
     const spelt = needing
-      .map(
-        (file) => `${file.file} needs it ${file.support === "missing" ? "installed" : "updated"}`,
+      .map((file) =>
+        file.support === "missing"
+          ? uiT("ui.vbide.tests.needsInstalled", { file: file.file })
+          : uiT("ui.vbide.tests.needsUpdated", { file: file.file }),
       )
       .join("; ");
 
     this.install.hidden = false;
     if (standing === "installed") {
-      this.install.textContent = "XlideAssert Installed";
+      this.install.textContent = uiT("ui.vbide.tests.assertInstalled");
       this.install.title = scopedFile
-        ? `${scopedFile} has the current XlideAssert module.`
-        : "Every open file has the current XlideAssert module.";
+        ? uiT("ui.vbide.tests.assertInstalledFileTitle", { file: scopedFile })
+        : uiT("ui.vbide.tests.assertInstalledAllTitle");
       this.install.classList.remove("tests-install-needed");
       this.install.classList.add("tests-install-ok");
       this.install.disabled = true;
     } else {
-      const verb = standing === "missing" ? "Install" : "Update";
       const many = !scopedFile && needing.length > 1;
-      this.install.textContent = `${verb} XlideAssert${many ? ` (${needing.length} files)` : ""}`;
+      this.install.textContent =
+        standing === "missing"
+          ? many
+            ? uiT("ui.vbide.tests.installAssertMany", { count: needing.length })
+            : uiT("ui.vbide.tests.installAssert")
+          : many
+            ? uiT("ui.vbide.tests.updateAssertMany", { count: needing.length })
+            : uiT("ui.vbide.tests.updateAssert");
       this.install.title = many
-        ? `${spelt}. ${needing.length === 2 ? "Press to do both." : "Press to fix all."}`
+        ? needing.length === 2
+          ? uiT("ui.vbide.tests.fixBothTitle", { detail: spelt })
+          : uiT("ui.vbide.tests.fixAllTitle", { detail: spelt })
         : standing === "missing"
-          ? `Tests call the XlideAssert module; install it into ${wheres} to run them.`
-          : `The XlideAssert in ${wheres} is older than this product's; update it to run tests.`;
+          ? uiT("ui.vbide.tests.installAssertTitle", { target: wheres })
+          : uiT("ui.vbide.tests.updateAssertTitle", { target: wheres });
       this.install.classList.remove("tests-install-ok");
       this.install.classList.add("tests-install-needed");
       this.install.disabled = state.running;
@@ -616,7 +637,10 @@ export class TestsPane {
     const shownInstalled =
       shown.length > 0 && shown.every((row) => installedFiles.has(row.file.toLowerCase()));
     const canRun = shownInstalled && !state.running;
-    const howMany = `${shown.length} test${shown.length === 1 ? "" : "s"}`;
+    const howMany =
+      shown.length === 1
+        ? uiT("ui.vbide.tests.oneTest")
+        : uiT("ui.vbide.tests.manyTests", { count: shown.length });
     this.runAll.disabled = !canRun;
     this.runAllLabel.textContent =
       kind === "all"
@@ -625,7 +649,7 @@ export class TestsPane {
           ? uiT("ui.vbide.tests.runFile")
           : uiT("ui.vbide.tests.runModule");
     this.runAll.title = only
-      ? `Run the ${howMany} in ${only}`
+      ? uiT("ui.vbide.tests.runInScopeTitle", { count: howMany, target: only })
       : uiT("ui.vbide.shell.runAllTestsTitle");
     this.runFailed.disabled =
       !canRun ||
@@ -637,7 +661,7 @@ export class TestsPane {
       runFailedLabel.textContent = uiT("ui.vbide.shell.runFailedTests");
     }
     this.runFailed.title = only
-      ? `Rerun what failed in ${only}`
+      ? uiT("ui.vbide.tests.rerunFailedInTitle", { target: only })
       : uiT("ui.vbide.shell.runFailedTestsTitle");
 
     // Run Displayed's whole promise is the number on its face: exactly the rows the filters
@@ -646,7 +670,10 @@ export class TestsPane {
     // the same thing Run All does.
     const narrowingTags = this.tags.active();
     const narrowingChips = GROUP_ORDER.some((group) => !this.filters[group]);
-    const showing = `${visible.length} test${visible.length === 1 ? "" : "s"}`;
+    const showing =
+      visible.length === 1
+        ? uiT("ui.vbide.tests.oneTest")
+        : uiT("ui.vbide.tests.manyTests", { count: visible.length });
     const visibleInstalled =
       visible.length > 0 && visible.every((row) => installedFiles.has(row.file.toLowerCase()));
     this.runShown.disabled = !visibleInstalled || state.running;
@@ -655,17 +682,22 @@ export class TestsPane {
       visible.length === 0
         ? uiT("ui.vbide.shell.runDisplayedTestsTitle")
         : narrowingTags || narrowingChips
-          ? `Run the ${showing} the filters are showing: ${[
-              narrowingTags ? this.tags.words() : null,
-              narrowingChips
-                ? `${GROUP_ORDER.filter((group) => this.filters[group])
-                    .map((group) => GROUP_SHAPE[group].many)
-                    .join(", ")} only`
-                : null,
-            ]
-              .filter(Boolean)
-              .join("; ")}`
-          : `No filter is on, so this runs all ${showing} in view`;
+          ? uiT("ui.vbide.tests.runDisplayedFilteredTitle", {
+              count: showing,
+              filters: [
+                narrowingTags ? this.tags.words() : null,
+                narrowingChips
+                  ? uiT("ui.vbide.tests.outcomesOnly", {
+                      outcomes: GROUP_ORDER.filter((group) => this.filters[group])
+                        .map((group) => uiT(GROUP_SHAPE[group].manyKey))
+                        .join(", "),
+                    })
+                  : null,
+              ]
+                .filter(Boolean)
+                .join("; "),
+            })
+          : uiT("ui.vbide.tests.runDisplayedAllTitle", { count: showing });
 
     // Every row is new after this, so the control the keyboard was on is gone: Run pressed by
     // key on one test left the focus on the page, and the next Tab started from the top. Capture
@@ -680,8 +712,8 @@ export class TestsPane {
       empty.className = "tests-empty";
       empty.textContent =
         state.support === "missing"
-          ? "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test, and install XlideAssert for it to call."
-          : "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test.";
+          ? uiT("ui.vbide.tests.emptyMissingAssert")
+          : uiT("ui.vbide.tests.empty");
       this.list.replaceChildren(empty);
       return;
     }
@@ -693,13 +725,13 @@ export class TestsPane {
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       const said = document.createElement("span");
-      said.textContent =
-        (only ? `No tests in ${only}.` : "The active tab has no tests.") +
-        ` ${state.rows.length} elsewhere.`;
+      said.textContent = only
+        ? uiT("ui.vbide.tests.emptyInFile", { file: only, count: String(state.rows.length) })
+        : uiT("ui.vbide.tests.emptyActiveTab", { count: String(state.rows.length) });
       const showAll = document.createElement("button");
       showAll.type = "button";
       showAll.className = "panel-empty-act";
-      showAll.textContent = "Show All";
+      showAll.textContent = uiT("ui.vbide.common.showAll");
       showAll.addEventListener("click", () => {
         this.scope.reset();
         this.paint(this.state);
@@ -718,15 +750,18 @@ export class TestsPane {
       const said = document.createElement("span");
       const hiddenBy =
         narrowingTags && narrowingChips
-          ? "the tag and outcome filters"
+          ? uiT("ui.vbide.tests.hiddenByTagAndOutcome")
           : narrowingTags
-            ? `the tag filter (${this.tags.words()})`
-            : "the outcome filters";
-      said.textContent = `Every one of the ${shown.length} tests here is hidden by ${hiddenBy}.`;
+            ? uiT("ui.vbide.tests.hiddenByTag", { tags: this.tags.words() })
+            : uiT("ui.vbide.tests.hiddenByOutcome");
+      said.textContent = uiT("ui.vbide.tests.allHiddenBy", {
+        count: shown.length,
+        filter: hiddenBy,
+      });
       const showAll = document.createElement("button");
       showAll.type = "button";
       showAll.className = "panel-empty-act";
-      showAll.textContent = "Clear Filters";
+      showAll.textContent = uiT("ui.vbide.tests.clearFilters");
       showAll.addEventListener("click", () => {
         for (const group of GROUP_ORDER) {
           this.filters[group] = true;
@@ -776,8 +811,9 @@ export class TestsPane {
         const runMod = document.createElement("button");
         runMod.type = "button";
         runMod.className = "tests-act tests-module-run codicon codicon-play";
-        runMod.title = `Run all tests in ${row.module}`;
-        runMod.setAttribute("aria-label", `Run all tests in ${row.module}`);
+        const runModLabel = uiT("ui.vbide.tests.runAllInModule", { module: row.module });
+        runMod.title = runModLabel;
+        runMod.setAttribute("aria-label", runModLabel);
         runMod.disabled = this.state.running || !modReady;
         const modFile = row.file;
         const modId = row.module;
@@ -827,7 +863,11 @@ export class TestsPane {
     name.type = "button";
     name.className = "tests-name";
     name.textContent = row.procedure;
-    name.title = `${row.file}!${row.id} - ${shape.word}. Click to open.`;
+    name.title = uiT("ui.vbide.tests.openTestTitle", {
+      file: row.file,
+      id: row.id,
+      status: shape.word,
+    });
     name.addEventListener("click", () => this.deps.navigate(row.module, row.line, row.file));
 
     // A row's tags are presses, not prose: each toggles its tag in the facet above, which is
@@ -846,7 +886,9 @@ export class TestsPane {
       chip.textContent = tag;
       const pressed = this.tags.has(tag);
       chip.setAttribute("aria-pressed", String(pressed));
-      chip.title = pressed ? `Stop filtering by tag ${tag}` : `Filter the list by tag ${tag}`;
+      chip.title = pressed
+        ? uiT("ui.vbide.tests.stopFilterTagTitle", { tag })
+        : uiT("ui.vbide.tests.filterTagTitle", { tag });
       chip.addEventListener("click", () => this.tags.toggle(tag));
       meta.appendChild(chip);
     }
@@ -870,7 +912,10 @@ export class TestsPane {
 
     const time = document.createElement("span");
     time.className = "tests-time";
-    time.textContent = row.durationMs > 0 ? `${Math.round(row.durationMs)} ms` : "";
+    time.textContent =
+      row.durationMs > 0
+        ? uiT("ui.vbide.tests.durationMs", { ms: Math.round(row.durationMs) })
+        : "";
 
     // A row's own acts name its file, because its id alone does not: the same test name can be
     // open in two files at once. Both are gated on THAT file's support module.
@@ -879,16 +924,20 @@ export class TestsPane {
     const run = document.createElement("button");
     run.type = "button";
     run.className = "tests-act codicon codicon-play";
-    run.title = `Run ${row.procedure}`;
-    run.setAttribute("aria-label", `Run ${row.procedure}`);
+    const runLabel = uiT("ui.vbide.tests.runNamed", { procedure: row.procedure });
+    run.title = runLabel;
+    run.setAttribute("aria-label", runLabel);
     run.disabled = this.state.running || !ready;
     run.addEventListener("click", () => this.deps.act("runOne", row.id, row.file));
 
     const debug = document.createElement("button");
     debug.type = "button";
     debug.className = "tests-act codicon codicon-debug-alt";
-    debug.title = `Debug ${row.procedure}: no trap, so a breakpoint or an error stops in the debugger`;
-    debug.setAttribute("aria-label", `Debug ${row.procedure}`);
+    debug.title = uiT("ui.vbide.tests.debugNamedTitle", { procedure: row.procedure });
+    debug.setAttribute(
+      "aria-label",
+      uiT("ui.vbide.tests.debugNamedAria", { procedure: row.procedure }),
+    );
     debug.disabled = this.state.running || !ready;
     debug.addEventListener("click", () => this.deps.act("debug", row.id, row.file));
 
@@ -898,22 +947,22 @@ export class TestsPane {
       event.preventDefault();
       const items: ContextMenuItem[] = [
         {
-          label: "Run Test",
+          label: uiT("ui.vbide.tests.menuRunTest"),
           enabled: !this.state.running && ready,
           run: () => this.deps.act("runOne", row.id, row.file),
         },
         {
-          label: "Debug Test",
+          label: uiT("ui.vbide.tests.menuDebugTest"),
           enabled: !this.state.running && ready,
           run: () => this.deps.act("debug", row.id, row.file),
         },
         {
-          label: "Go To Test",
+          label: uiT("ui.vbide.tests.menuGoToTest"),
           run: () => this.deps.navigate(row.module, row.line, row.file),
         },
         {},
         {
-          label: "Copy Test Name",
+          label: uiT("ui.vbide.tests.menuCopyTestName"),
           run: () => {
             void navigator.clipboard?.writeText(row.id).catch(() => {});
           },
@@ -921,7 +970,7 @@ export class TestsPane {
       ];
       if (row.message) {
         items.push({
-          label: "Copy Failure Details",
+          label: uiT("ui.vbide.tests.menuCopyFailureDetails"),
           run: () => {
             const detail = `${row.id}: ${row.message}`;
             void navigator.clipboard?.writeText(detail).catch(() => {});
