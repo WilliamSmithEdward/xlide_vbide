@@ -3,15 +3,13 @@
 @template xl-pq-codebar {
   @block layout {
     container-type: inline-size;
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules();
     justify-content: space-between;
     gap: 8px;
     height: 30px;
     padding: 0 10px;
     font-size: var(--ui-font-size, 12px);
     flex: 0 0 auto;
-    min-width: 0;
     overflow: hidden;
   }
 
@@ -21,11 +19,9 @@
   }
 
   @slot left {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 8px;
     flex: 1 1 auto;
-    min-width: 0;
   }
 
   @slot title {
@@ -36,11 +32,9 @@
   }
 
   @slot actions {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 4px;
     flex: 0 1 auto;
-    min-width: 0;
   }
 }
 
@@ -88,8 +82,7 @@
   }
 
   .tree-pq-action-btn:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   .tree-pq-empty {
@@ -144,8 +137,7 @@
   }
 
   .pq-codebar-steps:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   .pq-codebar-badge {
@@ -220,13 +212,13 @@
 
   .pq-codebar-btn.primary.dirty,
   .pq-codebar-btn.active {
-    background: $color.primary;
-    color: $color.on-primary;
+    background: $color.brand;
+    color: $color.on-brand;
   }
 
   .pq-codebar-btn.primary.dirty:hover,
   .pq-codebar-btn.active:hover {
-    background: $color.primary-hover;
+    background: $color.brand-hover;
   }
 
   .pq-code-preview-drawer {
@@ -296,7 +288,7 @@
     padding: 8px 10px;
     border-radius: $radius.md;
     border: 1px solid $color.warning;
-    background: color-mix(in srgb, $color.warning 14%, transparent);
+    background: $color.warning | alpha(14%);
     color: $color.text;
     font-size: 11px;
     line-height: 1.45;

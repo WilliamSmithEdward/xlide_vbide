@@ -7,8 +7,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { access, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { compileStarfall } from "starfallcss";
+import { access, copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { starfallEsbuild } from "starfallcss/esbuild";
 
 const require = createRequire(import.meta.url);
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -179,60 +179,10 @@ const dompurifyFromPackage = {
   },
 };
 
-// Build-time StarfallCSS compiler (#513): compiles src/starfall/index.sf.css and scans
-// index.html + src/**/*.ts for data-sf tokens into static layered CSS (0 KB runtime).
-async function collectStarfallContent(dir, files = []) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      await collectStarfallContent(full, files);
-    } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
-      files.push(full);
-    }
-  }
-  return files;
-}
-
-const starfallCssPlugin = {
-  name: "starfall-css",
-  setup(builder) {
-    builder.onResolve({ filter: /^virtual:starfall\.css$/ }, () => ({
-      path: "virtual:starfall.css",
-      namespace: "starfall-css",
-    }));
-    builder.onLoad({ filter: /^virtual:starfall\.css$/, namespace: "starfall-css" }, async () => {
-      const entry = path.join(root, "src", "starfall", "index.sf.css");
-      const source = await readFile(entry, "utf8");
-      const scanFiles = [
-        path.join(root, "index.html"),
-        ...(await collectStarfallContent(path.join(root, "src"))),
-      ];
-      const content = await Promise.all(scanFiles.map((file) => readFile(file, "utf8")));
-      const result = compileStarfall(source, {
-        file: entry,
-        includeReset: false,
-        includeTheme: true,
-        treeShakeStdlib: true,
-        content,
-        imports: (specifier, fromFile) => {
-          const baseDir = fromFile ? path.dirname(fromFile) : path.dirname(entry);
-          return readFileSync(path.resolve(baseDir, specifier), "utf8");
-        },
-      });
-      const errors = result.diagnostics.filter((d) => d.severity === "error");
-      if (errors.length > 0) {
-        throw new Error(
-          `StarfallCSS compile failed:\n${errors.map((e) => `  ${e.code}: ${e.message}`).join("\n")}`,
-        );
-      }
-      console.log(
-        `starfallcss: ${result.emittedTemplates.length} emitted template(s), ` +
-          `${result.matchedUtilities.length} utility token(s), ${result.css.length} bytes`,
-      );
-      return { contents: result.css, loader: "css", resolveDir: path.dirname(entry) };
-    });
-  },
-};
+// Official StarfallCSS 1.6 esbuild plugin: reads starfall.config.json (single-source
+// @theme bridge, semantic $z.* tokens, RTL attr selectors, tree-shaken stdlib) and compiles
+// src/starfall/index.sf.css into static layered CSS (0 KB runtime).
+const starfallCssPlugin = starfallEsbuild({ root });
 
 async function main() {
   await rm(dist, { recursive: true, force: true });

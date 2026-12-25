@@ -1,4 +1,5 @@
 import { uiT } from "../../i18n.js";
+import { createModalCloseButton } from "../../modal.js";
 import { TEMPLATES } from "./dialogs.js";
 import type { ModalDomRefs } from "./types.js";
 
@@ -121,12 +122,11 @@ export function buildPowerQueryModalLayout(
     cb.onToggleMaximize();
   });
 
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "modal-close codicon codicon-close";
-  closeBtn.title = uiT("ui.vbide.settings.closeEsc");
-  closeBtn.setAttribute("aria-label", uiT("ui.vbide.pq.layout.closeExplorerAria"));
-  closeBtn.addEventListener("click", () => cb.onClose());
+  const closeBtn = createModalCloseButton({
+    title: uiT("ui.vbide.settings.closeEsc"),
+    ariaLabel: uiT("ui.vbide.pq.layout.closeExplorerAria"),
+    onClose: () => cb.onClose(),
+  });
 
   const winControls = document.createElement("div");
   winControls.className = "pq-modal-win-controls";

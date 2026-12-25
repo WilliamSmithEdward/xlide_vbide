@@ -604,7 +604,11 @@ export class PanelDocks {
 
     const container = document.createElement("div");
     container.className = `dock-split split-${node.direction}`;
-    container.dataset.sf = `xl-dock-split ${node.direction}`;
+    if (node.direction === "row") {
+      container.dataset.sf = "xl-dock-split row";
+    } else {
+      container.dataset.sf = "xl-dock-split column";
+    }
 
     node.children.forEach((child, index) => {
       if (index > 0) {

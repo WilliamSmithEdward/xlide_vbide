@@ -71,7 +71,7 @@
   }
 
   #tags-help-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #tags-help-card {
@@ -180,15 +180,13 @@
   }
 
   .tag-group-row {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
     padding: 3px 10px 3px calc(10px + var(--tag-depth, 0) * 16px);
     cursor: pointer;
     user-select: none;
     font-size: var(--tool-pane-font-size, 12px);
     font-weight: 600;
-    min-width: 0;
   }
 
   .tag-group-row:hover {
@@ -200,9 +198,7 @@
   }
 
   .tag-twisty {
-    font-size: 12px;
-    flex: 0 0 auto;
-    opacity: 0.7;
+    @include xl-subtle-icon-rules();
   }
 
   .tag-group-icon {
@@ -343,22 +339,22 @@
   :root[data-palette] .tag-pill.tag-tone-tag,
   :root[data-palette] .tag-pill.tag-tone-fixme {
     color: $color.warning;
-    background: color-mix(in srgb, $color.warning 14%, transparent);
+    background: $color.warning | alpha(14%);
   }
 
   :root[data-palette] .tag-pill.tag-tone-bug {
     color: $color.error;
-    background: color-mix(in srgb, $color.error 14%, transparent);
+    background: $color.error | alpha(14%);
   }
 
   :root[data-palette] .tag-pill.tag-tone-hack {
     color: $color.chart-purple;
-    background: color-mix(in srgb, $color.chart-purple 14%, transparent);
+    background: $color.chart-purple | alpha(14%);
   }
 
   :root[data-palette] .tag-pill.tag-tone-note {
     color: $color.info;
-    background: color-mix(in srgb, $color.info 14%, transparent);
+    background: $color.info | alpha(14%);
   }
 
   :root[data-palette] .tag-mark.tag-tone-todo,
@@ -386,6 +382,7 @@
   }
 
   .bookmark-row .message {
+    min-width: 0;
     font-family: $font.mono;
     white-space: pre;
     overflow: hidden;

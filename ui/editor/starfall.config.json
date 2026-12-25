@@ -1,0 +1,66 @@
+{
+  "$schema": "./node_modules/starfallcss/starfall.config.schema.json",
+  "templates": ["src/starfall/index.sf.css"],
+  "content": ["index.html", "src"],
+  "types": "src/starfall/types.d.ts",
+  "includeReset": false,
+  "includeHiddenReset": true,
+  "includeTheme": true,
+  "includeDefaultDarkTheme": false,
+  "rtlSelector": "attr",
+  "treeShakeStdlib": true,
+  "budget": {
+    "maxKb": 340,
+    "maxGzipKb": 45
+  },
+  "lint": {
+    "forbidVarPrefixes": {
+      "prefixes": ["--vscode-"],
+      "allowFiles": ["src/starfall/tokens.sf.css", "src/starfall/base.sf.css"]
+    },
+    "noImportant": {
+      "enabled": true,
+      "allowFiles": ["src/starfall/base.sf.css"]
+    },
+    "noRawZIndex": true,
+    "preferAlphaPipe": true,
+    "warnDynamicSf": true,
+    "maxFileLines": 1000,
+    "forbidClassesOnDataSf": ["codicon"],
+    "noDeadClasses": {
+      "enabled": true,
+      "externalCss": ["src/monaco-bridge.css"],
+      "ignorePrefixes": ["codicon", "monaco", "xlide"],
+      "ignoreClasses": [
+        "code-bar-object",
+        "code-bar-procedure",
+        "dc-Page",
+        "pq-cell-error",
+        "pq-cell-nested",
+        "pq-cell-text",
+        "pq-modal-maximize",
+        "prop-clear",
+        "scm-diff-body",
+        "scm-label-text",
+        "scope-select-module",
+        "tag-select",
+        "template-item-custom",
+        "theme-preview-num",
+        "tree-designer",
+        "tree-pq-group",
+        "tree-pq-step"
+      ],
+      "ignoreDomQueryHooks": true
+    },
+    "noDuplicates": {
+      "enabled": true,
+      "minDeclarations": 3,
+      "checkMacroMatches": true
+    },
+    "cascadeShadowing": true,
+    "layoutSafety": true,
+    "unusedTemplates": true,
+    "unusedMacros": true,
+    "unusedKeyframes": true
+  }
+}

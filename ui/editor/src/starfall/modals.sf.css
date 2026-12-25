@@ -52,7 +52,7 @@
       gap: 12px;
       position: sticky;
       top: 0;
-      z-index: 1;
+      z-index: $z.sticky;
       background: $color.surface-2;
     }
 
@@ -92,19 +92,15 @@
     }
 
     & .modal-button.primary {
-      border-color: $color.button-border;
-      background: $color.primary;
-      color: $color.on-primary;
+      @include xl-btn-primary-rules();
     }
 
     & .modal-button.primary:hover {
-      background: $color.primary-hover;
+      background: $color.brand-hover;
     }
 
     & .modal-button.danger {
-      border-color: $color.button-border;
-      background: $color.error-border;
-      color: #ffffff;
+      @include xl-btn-danger-rules();
     }
 
     & .modal-button.danger:hover {
@@ -117,20 +113,6 @@
 
     & .modal-button:disabled {
       @include xl-disabled-rules();
-    }
-
-    & .modal-close {
-      @include xl-close-btn-rules();
-    }
-
-    & .modal-close:hover {
-      opacity: 1;
-      background: $color.toolbar-hover;
-    }
-
-    & .modal-close:focus-visible {
-      opacity: 1;
-      @include xl-focus-ring-inset-rules();
     }
 
     & select:focus {
@@ -171,7 +153,7 @@
     position: absolute;
     inset-inline-end: 0;
     bottom: 0;
-    z-index: 2;
+    z-index: $z.sticky-head;
     width: 16px;
     height: 16px;
     cursor: nwse-resize;
@@ -193,12 +175,10 @@
     &:hover {
       opacity: 1;
     }
-  }
-}
 
-@layer sf.utilities {
-  :root[dir="rtl"] [data-sf~="xl-resize-handle"] {
-    cursor: nesw-resize;
+    @rtl {
+      cursor: nesw-resize;
+    }
   }
 }
 
@@ -207,8 +187,7 @@
     @include xl-close-btn-rules();
 
     &:hover {
-      opacity: 1;
-      background: $color.toolbar-hover;
+      @include xl-control-hover-rules();
     }
 
     &:focus-visible {
@@ -225,7 +204,7 @@
 @template xl-menu-dropdown {
   @block layout {
     position: fixed;
-    z-index: 110;
+    z-index: $z.dropdown;
     min-width: 200px;
     max-width: 420px;
     max-height: 75vh;
@@ -251,7 +230,7 @@
     position: absolute;
     top: 6px;
     right: 24px;
-    z-index: 40;
+    z-index: $z.widget;
     box-sizing: border-box;
     min-width: min(460px, calc(100% - 30px));
     max-width: min(680px, calc(100% - 30px));
@@ -266,15 +245,7 @@
     }
 
     & select {
-      @include xl-truncate-rules();
-      max-width: 100%;
-      padding: 3px 8px;
-      border: 1px solid transparent;
-      border-radius: $radius.sm;
-      background: $color.input-bg;
-      color: inherit;
-      font-size: 12px;
-      cursor: pointer;
+      @include xl-search-control-rules();
     }
 
     & select option {
@@ -320,8 +291,7 @@
     opacity: 0.75;
 
     &:hover {
-      background: $color.toolbar-hover;
-      opacity: 1;
+      @include xl-control-hover-rules;
     }
 
     & .codicon {
@@ -330,10 +300,7 @@
   }
 
   @slot rows {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
+    @include xl-flex-col-fill-rules;
     gap: 3px;
   }
 
@@ -350,6 +317,7 @@
     & textarea {
       flex: 1 1 auto;
       min-width: 120px;
+      min-height: 0;
       box-sizing: content-box;
       padding: 3px 8px;
       border: 1px solid transparent;
@@ -388,15 +356,7 @@
   }
 
   @slot run {
-    @include xl-truncate-rules();
-    max-width: 100%;
-    padding: 3px 8px;
-    border: 1px solid transparent;
-    border-radius: $radius.sm;
-    background: $color.input-bg;
-    color: inherit;
-    font-size: 12px;
-    cursor: pointer;
+    @include xl-search-control-rules();
 
     &:disabled {
       opacity: 0.4;
@@ -431,8 +391,7 @@
     }
 
     &:hover:not(:disabled) {
-      background: $color.toolbar-hover;
-      opacity: 1;
+      @include xl-control-hover-rules;
     }
 
     & .codicon {

@@ -1,5 +1,5 @@
 import { uiT } from "../../i18n.js";
-import { openModal, type OpenModal } from "../../modal.js";
+import { createModalCloseButton, openModal, type OpenModal } from "../../modal.js";
 import { escapeMStringLiteral } from "../mCatalog.js";
 import { computeWorkbookLineage } from "../mLineage.js";
 import type { PowerQueryStore } from "../pqStore.js";
@@ -142,11 +142,10 @@ export function openDatabaseWizardModal(
     const title = document.createElement("h3");
     title.className = "modal-title";
     title.textContent = uiT("ui.vbide.pq.dbWizard.title");
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "modal-close codicon codicon-close";
-    closeBtn.setAttribute("aria-label", uiT("ui.vbide.pq.close"));
-    closeBtn.addEventListener("click", () => dlg.dismiss());
+    const closeBtn = createModalCloseButton({
+      ariaLabel: uiT("ui.vbide.pq.close"),
+      onClose: () => dlg.dismiss(),
+    });
     head.append(title, closeBtn);
 
     const form = document.createElement("div");

@@ -45,7 +45,7 @@
   border-bottom: 1px solid $color.widget-border;
 }
 
-@macro xl-pill-tabs-rules() {
+@macro xl-wrap-row-rules() {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -64,7 +64,7 @@
   cursor: pointer;
 }
 
-@macro xl-pill-tab-hover-rules() {
+@macro xl-control-hover-rules() {
   opacity: 1;
   background: $color.toolbar-hover;
 }
@@ -72,7 +72,7 @@
 @macro xl-pill-tab-active-rules() {
   opacity: 1;
   border-color: $color.accent;
-  background: color-mix(in srgb, $color.accent 16%, transparent);
+  background: $color.accent | alpha(16%);
 }
 
 @macro xl-scroll-pane-rules() {
@@ -135,7 +135,7 @@
   justify-content: center;
   padding: 24px 20px;
   box-sizing: border-box;
-  z-index: 95;
+  z-index: $z.modal;
 }
 
 @macro xl-modal-surface-rules() {
@@ -149,7 +149,7 @@
   content: "";
   position: absolute;
   inset: 0 -4px;
-  z-index: 4;
+  z-index: $z.splitter;
 }
 
 @macro xl-vsplitter-grip-rules() {
@@ -163,6 +163,177 @@
   background: currentColor;
   opacity: 0.45;
   pointer-events: none;
+}
+
+@macro xl-vsplitter-bar-rules() {
+  position: relative;
+  flex: 0 0 6px;
+  cursor: ew-resize;
+  background: $color.border-subtle;
+}
+
+@macro xl-btn-primary-rules() {
+  border-color: $color.button-border;
+  background: $color.brand;
+  color: $color.on-brand;
+}
+
+@macro xl-btn-danger-rules() {
+  border-color: $color.button-border;
+  background: $color.error-border;
+  color: #ffffff;
+}
+
+@macro xl-flex-fill-rules() {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+@macro xl-flex-cell-rules() {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+
+@macro xl-flex-slot-rules() {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+@macro xl-flex-col-fill-rules() {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@macro xl-flex-center-rules() {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+@macro xl-flex-row(gap) {
+  display: flex;
+  align-items: center;
+  gap: $gap;
+}
+
+@macro xl-flex-row-fill(gap) {
+  display: flex;
+  align-items: center;
+  gap: $gap;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+@macro xl-inline-row(gap) {
+  display: inline-flex;
+  align-items: center;
+  gap: $gap;
+  flex: 0 0 auto;
+}
+
+@macro xl-panel-shell-rules() {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@macro xl-scroll-list-rules() {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@macro xl-surface-fill-rules() {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: $color.editor-bg;
+}
+
+@macro xl-panel-empty-act-rules() {
+  padding: 1px 8px;
+  border: 1px solid $color.border-subtle;
+  border-radius: $radius.sm;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+@macro xl-outline-twisty-rules() {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+@macro xl-outline-current-rules() {
+  background: $color.selection;
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 $color.accent;
+}
+
+@macro xl-search-control-rules() {
+  @include xl-truncate-rules();
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: $radius.sm;
+  background: $color.input-bg;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+@macro xl-active-selection-rules() {
+  border-color: $color.accent;
+  background: $color.selection;
+  color: $color.on-selection;
+}
+
+@macro xl-meta-timestamp-rules() {
+  font-size: 11px;
+  opacity: 0.6;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@macro xl-small-badge-meta-rules() {
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+@macro xl-subtle-icon-rules() {
+  flex: 0 0 auto;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+@macro xl-trunc-label-rules() {
+  flex: 1 1 auto;
+  font-size: 12px;
+  @include xl-truncate-rules();
+}
+
+@macro xl-muted-trunc-rules() {
+  flex: 1 1 auto;
+  color: $color.muted;
+  @include xl-truncate-rules();
 }
 
 @template xl-truncate {
@@ -179,10 +350,6 @@
   &:focus-visible {
     @include xl-focus-ring-outer-rules();
   }
-}
-
-@template xl-scroll-pane {
-  @include xl-scroll-pane-rules();
 }
 
 // ---------------------------------------------------------------------------
@@ -220,19 +387,16 @@
   }
 
   @variant primary {
-    border-color: $color.button-border;
-    background: $color.primary;
-    color: $color.on-primary;
+    @include xl-btn-primary-rules();
 
     &:hover {
-      background: $color.primary-hover;
+      background: $color.brand-hover;
+      color: $color.on-brand;
     }
   }
 
   @variant danger {
-    border-color: $color.button-border;
-    background: $color.error-border;
-    color: #ffffff;
+    @include xl-btn-danger-rules();
 
     &:hover {
       background: color-mix(in srgb, $color.error-border 82%, black);
@@ -276,18 +440,12 @@
   @use xl-focus-ring;
 
   @block layout {
-    box-sizing: border-box;
+    @include xl-field-rules();
     min-width: 0;
-    padding: 4px 8px;
-    font: inherit;
     line-height: 1.4;
   }
 
   @block surface {
-    background: $color.input-bg;
-    color: $color.input-fg;
-    border: 1px solid $color.edge;
-    border-radius: $radius.sm;
   }
 
   @state invalid {
@@ -353,7 +511,7 @@
   }
 
   @variant info {
-    background: $color.info;
+    background: $color.info | darken(22%);
     color: #ffffff;
   }
 
@@ -366,172 +524,5 @@
     background: transparent;
     color: $color.muted;
     border: 1px solid $color.border;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 5. Modal Compound (xl-modal) with donut-scoped @slots
-// ---------------------------------------------------------------------------
-
-@template xl-modal {
-  @block layout {
-    @include xl-modal-backdrop-layout-rules();
-  }
-
-  @block surface {
-    background: rgba(0, 0, 0, 0.35);
-  }
-
-  @slot card {
-    @include xl-scroll-pane-rules();
-    @include xl-modal-surface-rules();
-    box-sizing: border-box;
-    max-width: calc(100vw - 40px);
-    max-height: min(76vh, 100%);
-    color: $color.text;
-    font-size: 13px;
-  }
-
-  @slot head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
-    background: $color.surface-2;
-    border-bottom: 1px solid $color.border;
-  }
-
-  @slot title {
-    @include xl-truncate-rules();
-    font-size: 14px;
-    font-weight: 600;
-    color: $color.text;
-  }
-
-  @slot body {
-    padding: 16px;
-  }
-
-  @slot foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
-    border-top: 1px solid $color.border;
-  }
-
-  @variant alert {
-    @slot card {
-      padding: 16px;
-      width: min(460px, calc(100vw - 40px));
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 6. Popover & Context Menu (xl-popover)
-// ---------------------------------------------------------------------------
-
-@template xl-popover {
-  @block surface {
-    box-sizing: border-box;
-    background: $color.menu-bg;
-    color: $color.menu-fg;
-    border: 1px solid $color.menu-border;
-    border-radius: $radius.md;
-    box-shadow: $shadow.popover;
-  }
-
-  @slot item {
-    @include xl-truncate-rules();
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 12px;
-    cursor: pointer;
-
-    &:focus-visible {
-      @include xl-focus-ring-rules();
-    }
-
-    &:hover {
-      background: var(--vscode-menu-selectionBackground, $color.selection);
-      color: var(--vscode-menu-selectionForeground, $color.on-selection);
-    }
-  }
-
-  @slot separator {
-    height: 1px;
-    margin: 4px 8px;
-    background: $color.menu-separator;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 7. Workbench Panes & Rows (xl-pane, xl-row)
-// ---------------------------------------------------------------------------
-
-@template xl-pane {
-  @block layout {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    background: $color.surface;
-    color: $color.text;
-  }
-
-  @slot toolbar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 8px;
-    min-width: 0;
-    border-bottom: 1px solid $color.border;
-  }
-
-  @slot body {
-    @include xl-scroll-pane-rules();
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-
-  @slot empty {
-    /* Explanations wrap rather than truncating (AGENTS.md). */
-    padding: 16px 14px;
-    color: $color.muted;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: normal;
-  }
-}
-
-@template xl-row {
-  @use xl-truncate, xl-focus-ring;
-
-  @block layout {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 22px;
-    padding: 2px 8px;
-    cursor: pointer;
-    box-sizing: border-box;
-  }
-
-  @state hover {
-    background: $color.hover;
-  }
-
-  @state selected {
-    background: $color.selection;
-    color: $color.on-selection;
   }
 }

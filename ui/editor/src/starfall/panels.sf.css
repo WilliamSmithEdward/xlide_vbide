@@ -9,11 +9,7 @@
 
 @template xl-panel {
   @block layout {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
+    @include xl-panel-shell-rules();
 
     &[hidden] {
       display: none;
@@ -23,9 +19,7 @@
 
 @template xl-panel-list {
   @block layout {
-    flex: 1 1 0;
-    overflow-y: auto;
-    min-height: 0;
+    @include xl-scroll-list-rules();
 
     &[hidden] {
       display: none;
@@ -83,10 +77,8 @@
 @template xl-panel-bar {
   @block layout {
     flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
+    @include xl-wrap-row-rules();
     align-items: center;
-    gap: 4px;
     min-height: 30px;
     box-sizing: border-box;
     padding: 4px 10px;
@@ -115,8 +107,7 @@
     }
 
     & button:hover:not(:disabled) {
-      background: $color.toolbar-hover;
-      opacity: 1;
+      @include xl-control-hover-rules;
     }
 
     & button:disabled {
@@ -187,13 +178,11 @@
     }
 
     &:hover {
-      opacity: 1;
-      background: $color.toolbar-hover;
+      @include xl-control-hover-rules;
     }
 
     &:focus-visible {
-      outline: 2px solid $color.accent;
-      outline-offset: -1px;
+      @include xl-focus-ring-strong-rules;
     }
 
     &.active,
@@ -211,9 +200,7 @@
 
 @template xl-subgrid-table {
   @block layout {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules;
     padding: 2px 0 4px;
     font-family: $font.mono;
     font-size: var(--tool-pane-font-size, 12px);
@@ -268,9 +255,7 @@
   }
 
   @slot name {
-    display: flex;
-    align-items: center;
-    min-width: 0;
+    @include xl-flex-center-rules();
 
     & > span:last-child {
       min-width: 0;
@@ -316,14 +301,7 @@
   }
 
   @slot act {
-    padding: 1px 8px;
-    border: 1px solid $color.border-subtle;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
+    @include xl-panel-empty-act-rules();
 
     &:hover {
       background: $color.toolbar-hover;
@@ -400,8 +378,7 @@
   @use xl-focus-ring;
 
   @block layout {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 5px;
     width: 100%;
     padding: 2px 8px;
@@ -413,7 +390,6 @@
     text-align: left;
     cursor: pointer;
     user-select: none;
-    min-width: 0;
     box-sizing: border-box;
     content-visibility: auto;
     contain-intrinsic-size: auto 1lh;
@@ -423,21 +399,12 @@
     }
 
     &.current {
-      background: $color.selection;
-      font-weight: 600;
-      box-shadow: inset 2px 0 0 $color.accent;
+      @include xl-outline-current-rules();
     }
   }
 
   @slot twisty {
-    flex: 0 0 auto;
-    width: 14px;
-    height: 14px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 12px;
-    opacity: 0.7;
+    @include xl-outline-twisty-rules();
   }
 }
 
@@ -447,9 +414,7 @@
 
 @template xl-immediate-log {
   @block layout {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules;
     padding: 4px 10px;
     font-family: $font.mono;
     font-size: var(--tool-pane-font-size, 12px);

@@ -113,6 +113,8 @@
 
     --vscode-menu-background: #ffffff;
     --vscode-menu-foreground: #1b1b1f;
+    --vscode-menu-selectionBackground: #cce8ff;
+    --vscode-menu-selectionForeground: #1b1b1f;
     --vscode-inputOption-activeForeground: #1b1b1f;
     --vscode-menu-border: #858c96;
     --vscode-menu-separatorBackground: #d9d9de;
@@ -140,6 +142,11 @@
     --vscode-scrollbarSlider-hoverBackground: rgba(100, 100, 100, 0.6);
     --vscode-scrollbarSlider-activeBackground: rgba(80, 80, 80, 0.7);
   }
+
+  :root[data-palette][data-theme] {
+    --vscode-menu-selectionBackground: var(--xl-menu-selection);
+    --vscode-menu-selectionForeground: var(--xl-menu-selection-text);
+  }
 }
 
 @layer sf.utilities {
@@ -153,17 +160,12 @@
   }
 
   #main {
-    display: flex;
-    min-height: 0;
-    min-width: 0;
+    @include xl-flex-cell-rules();
   }
 
   #workspace {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
+    @include xl-flex-col-fill-rules;
     min-height: 0;
-    min-width: 0;
   }
 }
 

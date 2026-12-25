@@ -114,33 +114,39 @@ const DRIVE = `(async () => {
   });
   check('Editor tab labels keep single-line nowrap', !tabWrap, 'tabs=' + tabs().length);
 
-  // 4b. Verify Milestone 2 StarfallCSS DRY primitives resolve live styles in the DOM.
+  // 4b. Verify core StarfallCSS DRY primitives resolve live styles in the DOM.
   const probeHost = document.createElement('div');
   probeHost.style.position = 'fixed';
   probeHost.style.left = '-9999px';
   probeHost.innerHTML =
     '<button id="sf-p-btn" data-sf="xl-btn primary">OK</button>' +
     '<span id="sf-p-badge" data-sf="xl-badge error">3</span>' +
-    '<div id="sf-p-modal" data-sf="xl-modal alert"><div id="sf-p-card" data-sf="@card">Alert</div></div>';
+    '<div id="sf-p-modal" data-sf="xl-modal-backdrop"><div id="sf-p-card" role="alertdialog" data-sf="xl-modal-card"><button id="sf-p-close" data-sf="xl-modal-close">x</button>Alert</div></div>';
   document.body.appendChild(probeHost);
   try {
     const btnCs = getComputedStyle(document.getElementById('sf-p-btn'));
     const badgeCs = getComputedStyle(document.getElementById('sf-p-badge'));
     const cardCs = getComputedStyle(document.getElementById('sf-p-card'));
+    const closeCs = getComputedStyle(document.getElementById('sf-p-close'));
     check(
-      'Milestone 2 xl-btn primary resolves live theme primary background and nowrap',
+      'Core xl-btn primary resolves live theme brand background and nowrap',
       btnCs.whiteSpace === 'nowrap' && btnCs.backgroundColor === 'rgb(0, 122, 204)' && btnCs.color === 'rgb(255, 255, 255)',
       JSON.stringify({ bg: btnCs.backgroundColor, fg: btnCs.color, ws: btnCs.whiteSpace }),
     );
     check(
-      'Milestone 2 xl-badge error resolves pill radius and danger background',
+      'Core xl-badge error resolves pill radius and danger background',
       badgeCs.borderRadius === '999px' && badgeCs.color === 'rgb(255, 255, 255)',
       JSON.stringify({ bg: badgeCs.backgroundColor, fg: badgeCs.color, br: badgeCs.borderRadius }),
     );
     check(
-      'Milestone 2 xl-modal alert @card enforces 16px inset padding',
-      cardCs.paddingTop === '16px' && cardCs.paddingRight === '16px' && cardCs.paddingBottom === '16px' && cardCs.paddingLeft === '16px',
-      JSON.stringify({ pt: cardCs.paddingTop, pr: cardCs.paddingRight, pb: cardCs.paddingBottom, pl: cardCs.paddingLeft }),
+      'Core xl-modal-card alertdialog enforces 16px inset padding and xl-modal-close 24px box',
+      cardCs.paddingTop === '16px'
+        && cardCs.paddingRight === '16px'
+        && cardCs.paddingBottom === '16px'
+        && cardCs.paddingLeft === '16px'
+        && closeCs.width === '24px'
+        && closeCs.height === '24px',
+      JSON.stringify({ pt: cardCs.paddingTop, pr: cardCs.paddingRight, pb: cardCs.paddingBottom, pl: cardCs.paddingLeft, cw: closeCs.width, ch: closeCs.height }),
     );
   } finally {
     probeHost.remove();

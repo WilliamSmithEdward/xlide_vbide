@@ -5,7 +5,14 @@ import tseslint from "typescript-eslint";
 
 export default [
   {
-    ignores: ["dist/**", "node_modules/**", "vendor/**", "**/*.sf.css", "**/*.css"],
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      "vendor/**",
+      "**/*.sf.css",
+      "**/*.css",
+      "src/starfall/types.d.ts",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended.map((cfg) => ({

@@ -25,9 +25,7 @@
   }
 
   .pq-modal-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    @include xl-flex-row(8px);
     min-width: 0;
   }
 
@@ -62,16 +60,13 @@
   .pq-template-select:focus-visible,
   .pq-load-select:focus-visible,
   .pq-preview-select:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   .pq-modal-head-actions {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     flex-wrap: nowrap;
     gap: 6px;
-    min-width: 0;
   }
 
   .pq-modal-head-actions .modal-button {
@@ -120,7 +115,7 @@
 
   .pq-resize-handle {
     position: absolute;
-    z-index: 60;
+    z-index: $z.overlay;
     touch-action: none;
   }
 
@@ -210,26 +205,18 @@
   }
 
   .pq-modal-sidebar {
-    display: flex;
+    @include xl-flex-cell-rules;
     flex-direction: column;
-    min-width: 0;
-    min-height: 0;
     border-right: 1px solid $color.border;
     background: $color.surface;
   }
 
   .pq-pane-head {
     flex: 0 0 auto;
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
     padding: 8px 10px 6px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: $color.muted;
-    min-width: 0;
+    @include xl-section-heading-rules;
   }
 
   .pq-count-pill {
@@ -262,8 +249,7 @@
   }
 
   .pq-icon-btn:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   .pq-search-input {
@@ -274,16 +260,13 @@
   }
 
   .pq-tree-list {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules;
     padding: 2px 0;
   }
 
   .pq-tree-group,
   .pq-tree-row {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
     width: 100%;
     height: 26px;
@@ -295,7 +278,6 @@
     text-align: left;
     cursor: pointer;
     box-sizing: border-box;
-    min-width: 0;
   }
 
   .pq-tree-group {
@@ -407,11 +389,9 @@
 
   .pq-modal-main {
     position: relative;
-    z-index: 0;
-    display: flex;
+    z-index: $z.base;
+    @include xl-flex-cell-rules;
     flex-direction: column;
-    min-width: 0;
-    min-height: 0;
     background: $color.bg;
     overflow: hidden;
   }
@@ -428,9 +408,7 @@
   }
 
   .pq-meta-field {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
     min-width: 0;
   }
 
@@ -467,8 +445,7 @@
   }
 
   .pq-editor-bar {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 6px 8px;
@@ -476,16 +453,10 @@
     border-bottom: 1px solid $color.border;
     background: $color.surface-2;
     flex: 0 0 auto;
-    min-width: 0;
   }
 
   .pq-meta-pills {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
+    @include xl-flex-row-fill(6px);
   }
 
   .pq-pill {
@@ -500,8 +471,8 @@
   }
 
   .pq-pill.accent {
-    background: $color.primary;
-    color: $color.on-primary;
+    background: $color.brand;
+    color: $color.on-brand;
   }
 
   .pq-pill.muted {
@@ -511,7 +482,7 @@
   .pq-delta-pill {
     background: color-mix(in srgb, $color.chart-green 12%, $color.surface-2);
     color: $color.text;
-    border: 1px solid color-mix(in srgb, $color.chart-green 55%, transparent);
+    border: 1px solid $color.chart-green | alpha(55%);
   }
 
   .pq-stale-pill {
@@ -540,13 +511,11 @@
   }
 
   .pq-editor-actions {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     flex-wrap: wrap;
     gap: 6px;
     flex: 0 0 auto;
     max-width: 100%;
-    min-width: 0;
   }
 
   .pq-editor-actions .modal-button {

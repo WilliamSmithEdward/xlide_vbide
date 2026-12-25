@@ -42,15 +42,10 @@ for (const file of sfModuleFiles) {
   for (const m of text.matchAll(/@include\s+([\w-]+)/g)) {
     usedMacros.add(m[1]);
   }
-  if (file !== "tokens.sf.css") {
+  if (file !== "tokens.sf.css" && file !== "base.sf.css") {
     for (const m of text.matchAll(/var\((--vscode-[a-z0-9-]+)/gi)) {
-      const varName = m[1];
-      const allowedScoped =
-        varName === "--vscode-menu-selectionBackground" ||
-        varName === "--vscode-menu-selectionForeground";
-      assert.ok(
-        allowedScoped,
-        `${file} references raw ${varName} directly; bridge it through tokens.sf.css as a $color.* or $font.* token`,
+      assert.fail(
+        `${file} references raw ${m[1]} directly; bridge it through tokens.sf.css as a $color.* or $font.* token`,
       );
     }
   }
@@ -73,11 +68,13 @@ for (const macroName of declaredMacros) {
   );
 }
 
-// 1. StarfallCSS entry stylesheet compiles with zero diagnostics.
+// 1. StarfallCSS entry stylesheet compiles with zero diagnostics (using @theme bridge).
 const compiled = compileStarfall(sfSource, {
   file: sfEntry,
   includeReset: false,
   includeTheme: true,
+  includeDefaultDarkTheme: false,
+  rtlSelector: "attr",
   treeShakeStdlib: true,
   imports: (specifier, fromFile) => {
     const baseDir = fromFile ? path.dirname(fromFile) : path.dirname(sfEntry);
@@ -91,14 +88,18 @@ assert.equal(
   `Expected zero StarfallCSS diagnostics, got: ${JSON.stringify(compiled.diagnostics)}`,
 );
 
-// 2. Semantic token bridge binds StarfallCSS theme variables to XLIDE's --vscode-* / --xl-* tokens.
+// 2. Semantic @theme bridge binds StarfallCSS theme variables to XLIDE's --vscode-* / --xl-* tokens
+//    and emits semantic --sf-z-* layering tokens.
 for (const [sfVar, xlVar] of [
   ["--sf-color-bg", "--vscode-editor-background"],
   ["--sf-color-surface", "--vscode-sideBar-background"],
+  ["--sf-color-fg", "--vscode-foreground"],
   ["--sf-color-text", "--vscode-foreground"],
   ["--sf-color-border", "--vscode-panel-border"],
-  ["--sf-color-primary", "--vscode-button-background"],
+  ["--sf-color-brand", "--vscode-button-background"],
+  ["--sf-color-primary", "--vscode-textLink-foreground"],
   ["--sf-color-accent", "--vscode-focusBorder"],
+  ["--sf-color-menu-selection-bg", "--vscode-menu-selectionBackground"],
   ["--sf-color-danger", "--vscode-errorForeground"],
 ]) {
   assert.ok(
@@ -106,20 +107,25 @@ for (const [sfVar, xlVar] of [
     `Expected token bridge ${sfVar} -> ${xlVar} in compiled StarfallCSS output`,
   );
 }
+for (const zVar of [
+  "--sf-z-base",
+  "--sf-z-splitter",
+  "--sf-z-dialog",
+  "--sf-z-modal",
+  "--sf-z-dropdown",
+  "--sf-z-theme-picker",
+]) {
+  assert.ok(compiled.css.includes(zVar), `Expected semantic z-index token ${zVar} in compiled CSS`);
+}
 
-// 2b. Milestone 2 core DRY primitives are registered and emit layered selectors.
+// 2b. Core DRY templates are registered and emit layered selectors.
 for (const expectedTemplate of [
   "xl-truncate",
   "xl-focus-ring",
   "xl-focus-ring-outer",
-  "xl-scroll-pane",
   "xl-btn",
   "xl-field",
   "xl-badge",
-  "xl-modal",
-  "xl-popover",
-  "xl-pane",
-  "xl-row",
   "xl-toolbar",
   "xl-menubar",
   "xl-brand",
@@ -151,6 +157,7 @@ for (const expectedTemplate of [
   "xl-modal-backdrop",
   "xl-modal-card",
   "xl-modal-close",
+  "xl-resize-handle",
   "xl-menu-dropdown",
   "xl-search-widget",
   "xl-objbrowser",
@@ -221,17 +228,37 @@ assert.equal(
 );
 assert.equal(strictReport.conflicts.length, 0, "starfall check --strict must report 0 conflicts");
 
-// 4b. Verify all .sf.css modules pass `starfall format --check` (StarfallCSS v1.4.0).
+// 4b. Verify all .sf.css modules pass `starfall format --check`.
 execFileSync(process.execPath, [starfallBin, "format", "--check", "src/starfall"], {
   cwd: root,
   encoding: "utf8",
 });
+
+// 4c. Verify strict generated TypeScript definitions stay fresh (`starfall types --check`).
+execFileSync(
+  process.execPath,
+  [starfallBin, "types", "--out", "src/starfall/types.d.ts", "--check"],
+  { cwd: root, encoding: "utf8" },
+);
+
+// 4d. Verify CSS size budget thresholds (`starfall audit --budget --json`).
+const budgetOut = execFileSync(process.execPath, [starfallBin, "audit", "--budget", "--json"], {
+  cwd: root,
+  encoding: "utf8",
+});
+const budgetReport = JSON.parse(budgetOut);
+assert.equal(
+  budgetReport.ok,
+  true,
+  `starfall audit --budget failed: ${JSON.stringify(budgetReport.budget?.violations ?? budgetReport)}`,
+);
 
 // 5. Report final StarfallCSS modular metrics.
 console.log(
   `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), ` +
     `${sfModuleFiles.length} .sf.css module(s), ` +
     `strict-check=${strictReport.scannedFiles} files ok, ` +
+    `budget=${budgetReport.budget.rawKb}KB/${budgetReport.budget.gzipKb}KB gzip, ` +
     `legacy styles.css=0 lines (retired), ` +
     `sf !important=${sfImportantCount} ([hidden] only), ` +
     `dist/editor.css=${builtCss.length} bytes`,

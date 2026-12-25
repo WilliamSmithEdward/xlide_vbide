@@ -2,7 +2,7 @@
 
 @layer sf.utilities {
   #agent-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #agent-card {
@@ -114,15 +114,15 @@
     padding: 4px 12px;
     border: 1px solid $color.button-border;
     border-radius: $radius.sm;
-    background: $color.primary;
-    color: $color.on-primary;
+    background: $color.brand;
+    color: $color.on-brand;
     font: inherit;
     @include xl-truncate-rules();
     cursor: pointer;
   }
 
   .agent-action:hover:not(:disabled) {
-    background: $color.primary-hover;
+    background: $color.brand-hover;
   }
 
   .agent-action:disabled {
@@ -189,27 +189,7 @@
 
   /* ---- the analyzer rules dialog ---------------------------------------------------------------- */
 
-  /* Every dialog's close button, as one control. Each dialog had grown its own: 20, 22 and 24
-  pixels across, a 3px corner here and a 4px one there, three hover greys, and a focus ring on
-  two of the eight. They follow the dialogs' own rules so that these win at the same
-  specificity; a new dialog adds its id to the lists and nothing else. */
-  /* Every dialog close button uses .modal-close via createModalCloseButton(), styled by
-  xl-modal-card in modals.sf.css. Keep a standalone fallback for any non-card host. */
-  .modal-close {
-    @include xl-close-btn-rules();
-  }
-
-  .modal-close:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
-  }
-
-  .modal-close:focus-visible {
-    opacity: 1;
-    @include xl-focus-ring-rules();
-  }
-
-  /* And every dialog's title at one size. Settings, Analysis Rules and Import and export read
+  /* Every dialog's title at one size. Settings, Analysis Rules and Import and export read
   theirs off the head at the body's 13px, beside 15px in the rest. */
   #settings-head,
   #analysis-rules-head,
@@ -520,7 +500,7 @@
       [data-panel="callstack"]
     )
   .tab-badge {
-    background: $color.primary;
+    background: $color.brand;
   }
 
   /* ---- the Source Control pane ------------------------------------------------------------- */

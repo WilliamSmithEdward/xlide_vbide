@@ -2,10 +2,8 @@
 
 @template xl-pq-inspector {
   @block layout {
-    display: flex;
+    @include xl-flex-cell-rules();
     flex-direction: column;
-    min-width: 0;
-    min-height: 0;
   }
 
   @block surface {
@@ -20,9 +18,7 @@
   }
 
   @slot body {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules;
     padding: 6px 0;
   }
 }
@@ -34,7 +30,7 @@
   right: 0;
   bottom: 0;
   width: min(290px, 82%);
-  z-index: 50;
+  z-index: $z.drawer;
   box-shadow: $shadow.drawer;
 }
 
@@ -82,21 +78,17 @@
   }
 
   .pq-step-item {
-    display: flex;
-    align-items: center;
-    min-width: 0;
+    @include xl-flex-center-rules();
   }
 
   .pq-step-item.previewing {
-    background: color-mix(in srgb, $color.chart-green 12%, transparent);
+    background: $color.chart-green | alpha(12%);
   }
 
   .pq-step-row {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
     flex: 1 1 auto;
-    min-width: 0;
     height: 26px;
     padding-right: 6px;
     border: 0;
@@ -173,23 +165,17 @@
   }
 
   .pq-step-preview-btn:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   .pq-inspector-heading {
     padding: 10px 12px 4px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: $color.muted;
+    @include xl-section-heading-rules;
     @include xl-truncate-rules();
   }
 
   .pq-lineage-link {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
     width: 100%;
     height: 24px;
@@ -201,7 +187,6 @@
     text-align: left;
     cursor: pointer;
     box-sizing: border-box;
-    min-width: 0;
   }
 
   .pq-lineage-link-text {
@@ -222,7 +207,7 @@
     margin: 6px 10px;
     padding: 8px 10px;
     border-radius: $radius.md;
-    background: color-mix(in srgb, $color.warning 15%, transparent);
+    background: $color.warning | alpha(15%);
     border: 1px solid $color.warning;
     color: $color.text;
     font-size: 11px;
@@ -325,10 +310,7 @@
   }
 
   .pq-status-text {
-    flex: 1 1 auto;
-    min-width: 0;
-    color: $color.muted;
-    @include xl-truncate-rules();
+    @include xl-muted-trunc-rules();
   }
 
   .pq-status-text.error {

@@ -54,11 +54,9 @@
 
 @template xl-toolbar-strip {
   @block layout {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 2px;
     flex: 1 1 auto;
-    min-width: 0;
     padding: 3px 6px 3px 2px;
     overflow-x: auto;
     scrollbar-width: none;
@@ -91,8 +89,7 @@
   }
 
   @state hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   @state focus {

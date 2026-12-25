@@ -31,8 +31,7 @@
     }
 
     & select:focus-visible {
-      outline: 2px solid $color.accent;
-      outline-offset: -1px;
+      @include xl-focus-ring-strong-rules;
     }
 
     & option {
@@ -84,11 +83,9 @@
 
   /* How an unfolded module lists its members (#92), at the row's far end. */
   .explorer-sort {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 4px;
     flex: 0 1 auto;
-    min-width: 0;
     overflow: hidden;
     margin-left: auto;
     font-size: 12px;
@@ -129,8 +126,7 @@
   }
 
   .explorer-view:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   /* The showing layout: full strength and underlined, so it reads without the colour. */
@@ -433,8 +429,7 @@
 
   #outline-actions .outline-select:focus-visible,
   #outline-actions .outline-filter:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   #outline-actions .outline-module {
@@ -443,14 +438,7 @@
   }
 
   .outline-twisty {
-    flex: 0 0 auto;
-    width: 14px;
-    height: 14px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 12px;
-    opacity: 0.7;
+    @include xl-outline-twisty-rules();
   }
 
   .outline-twisty-empty {
@@ -482,9 +470,7 @@
   /* The procedure the caret is in: weight and a bar at its edge, so the mark survives without
   its colour. aria-current carries it to a reader. */
   .tree-item.tree-proc.current {
-    background: $color.selection;
-    font-weight: 600;
-    box-shadow: inset 2px 0 0 $color.accent;
+    @include xl-outline-current-rules();
   }
 
   /* A folder in the folder layout: a treeitem that folds and unfolds, at the module rows' indent

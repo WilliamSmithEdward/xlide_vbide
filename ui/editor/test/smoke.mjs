@@ -90,25 +90,36 @@ check("codicon font shipped and referenced relatively from the stylesheet", asyn
 
 check("editor context menu ships opaque, contrasting surfaces in both themes (#51)", async () => {
   const css = await readFile(path.join(dist, "editor.css"), "utf8");
-  const shellMenus = [...css.matchAll(/\.menu-dropdown\s*\{([^}]+)\}/g)];
-  // Three, in this order: dark, a color theme's own (#265), light.
-  assert.equal(
-    shellMenus.length,
-    3,
-    "shell menus need dark, color-theme and light selection colors",
-  );
-  assert.match(shellMenus[0][1], /--vscode-menu-selectionBackground:\s*#094771/i);
-  assert.match(shellMenus[0][1], /--vscode-menu-selectionForeground:\s*#ffffff/i);
+  // Shell menus consume the single-source StarfallCSS @theme bridge across dark, palette (#265),
+  // and light themes (covering .menu-dropdown, .toolbar-flyout, and .toolbar-tray-picker).
   assert.match(
-    shellMenus[1][1],
-    /--vscode-menu-selectionBackground:\s*var\(--xl-menu-selection\)/i,
+    css,
+    /--sf-color-menu-selection-bg:\s*var\(--vscode-menu-selectionBackground,\s*#094771\)/i,
   );
   assert.match(
-    shellMenus[1][1],
-    /--vscode-menu-selectionForeground:\s*var\(--xl-menu-selection-text\)/i,
+    css,
+    /--sf-color-menu-selection-fg:\s*var\(--vscode-menu-selectionForeground,\s*(?:#fff|#ffffff)\)/i,
   );
-  assert.match(shellMenus[2][1], /--vscode-menu-selectionBackground:\s*#cce8ff/i);
-  assert.match(shellMenus[2][1], /--vscode-menu-selectionForeground:\s*#1b1b1f/i);
+  assert.match(
+    css,
+    /:root\[data-theme=(?:"light"|light)\][^}]*--vscode-menu-selectionBackground:\s*#cce8ff/i,
+  );
+  assert.match(
+    css,
+    /:root\[data-theme=(?:"light"|light)\][^}]*--vscode-menu-selectionForeground:\s*#1b1b1f/i,
+  );
+  assert.match(
+    css,
+    /:root\[data-palette\]\[data-theme\][^}]*--vscode-menu-selectionBackground:\s*var\(--xl-menu-selection\)/i,
+  );
+  assert.match(
+    css,
+    /:root\[data-palette\]\[data-theme\][^}]*--vscode-menu-selectionForeground:\s*var\(--xl-menu-selection-text\)/i,
+  );
+  assert.match(
+    css,
+    /\.menu-item\.highlight\s*\{[^}]*background:\s*var\(--sf-color-menu-selection-bg\)[^}]*color:\s*var\(--sf-color-menu-selection-fg\)/i,
+  );
   // Monaco creates the menu inside a shadow root. The earlier rule selected its inner element
   // from the document stylesheet and passed this test despite never affecting the live menu.
   const hosts = [...css.matchAll(/\.shadow-root-host\s*\{([^}]+)\}/g)];

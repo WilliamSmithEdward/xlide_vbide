@@ -17,10 +17,8 @@
   }
 
   @slot diff {
-    display: flex;
+    @include xl-flex-cell-rules;
     flex-direction: column;
-    min-width: 0;
-    min-height: 0;
     overflow: auto;
     font-family: $font.mono;
     font-size: var(--tool-pane-font-size, 12px);
@@ -47,7 +45,7 @@
   .changes-diff-head {
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: $z.sticky;
     padding: 4px 10px;
     color: $color.muted;
     background: $color.bg;
@@ -92,10 +90,7 @@
   }
 
   .changes-when {
-    opacity: 0.6;
-    font-size: 11px;
-    white-space: nowrap;
-    flex-shrink: 0;
+    @include xl-meta-timestamp-rules();
   }
 
   .changes-entry {
@@ -334,8 +329,7 @@
   }
 
   .changes-restore:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   .changes-restore:focus-visible {
@@ -432,8 +426,7 @@
   }
 
   .changes-grow:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   .changes-grow:focus-visible {
@@ -441,9 +434,7 @@
   }
 
   .changes-diff-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
   }
 
   .changes-diff-head > span {
@@ -459,7 +450,7 @@
   #changes-full-backdrop {
     align-items: center;
     padding: 0;
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #changes-full-card {
@@ -514,10 +505,7 @@
   be dragged, and one chevron to put the rail away. It STAYS when the rail is gone - it is the way
   home, and a control that removes the only thing which could undo it is a trapdoor. */
   #changes-full-splitter {
-    position: relative;
-    flex: 0 0 6px;
-    cursor: ew-resize;
-    background: $color.border-subtle;
+    @include xl-vsplitter-bar-rules();
   }
 
   #changes-full-splitter::before {
@@ -611,9 +599,7 @@
   .changes-diff-wrap {
     position: relative;
     flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
+    @include xl-flex-cell-rules;
     flex-direction: column;
     overflow: hidden;
   }
@@ -642,7 +628,7 @@
     width: 14px;
     transform: translateX(-50%);
     cursor: ew-resize;
-    z-index: 3;
+    z-index: $z.divider;
     background: transparent;
   }
 

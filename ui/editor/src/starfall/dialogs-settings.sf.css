@@ -29,7 +29,7 @@
 
 @layer sf.utilities {
   #settings-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   /* The Panes menu: the surface's own dropdown, with a tick column so the checked state
@@ -65,7 +65,7 @@
   }
 
   .settings-tabs {
-    @include xl-pill-tabs-rules();
+    @include xl-wrap-row-rules();
   }
 
   .settings-tab {
@@ -74,7 +74,7 @@
   }
 
   .settings-tab:hover {
-    @include xl-pill-tab-hover-rules();
+    @include xl-control-hover-rules();
   }
 
   .settings-tab.active {
@@ -141,9 +141,7 @@
   }
 
   .settings-list-add-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
   }
 
   .settings-list-input {
@@ -185,20 +183,15 @@
   }
 
   .settings-list-item {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
-    min-width: 0;
     padding: 3px 6px;
     border-radius: $radius.sm;
     background: rgba(128, 128, 128, 0.08);
   }
 
   .settings-list-value {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: 12px;
-    @include xl-truncate-rules();
+    @include xl-trunc-label-rules();
   }
 
   .settings-list-empty {
@@ -269,10 +262,8 @@
   /* The label and its 'i', which sits on the baseline beside the words rather than above them. */
   .settings-label-row {
     position: relative;
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
-    min-width: 0;
   }
 
   /*
@@ -325,7 +316,7 @@
     position: absolute;
     top: calc(100% + 6px);
     inset-inline-start: 0;
-    z-index: 5;
+    z-index: $z.raised;
     width: max-content;
     max-width: min(360px, 70vw);
     padding: 8px 10px;
@@ -488,7 +479,7 @@
   row. Its parts are appended straight to the card, so the card pads them, like the other
   question cards. Wide enough for a sentence about closing Excel to read as one. */
   #update-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #update-card {
@@ -570,10 +561,8 @@
 
   /* The About card's Updates row: the state in words, and the button beside it. */
   #help-updates {
-    display: flex;
-    align-items: center;
+    @include xl-flex-row(10px);
     justify-content: space-between;
-    gap: 10px;
   }
 
   /* The tab-order dialog's list: a rank, a name and a kind per row, in the order Tab walks them.

@@ -3,10 +3,8 @@
 @layer sf.utilities {
   #problems-filters {
     flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
+    @include xl-wrap-row-rules;
     align-items: center;
-    gap: 4px;
     padding: 2px 10px 4px;
     background: $color.tabs;
   }
@@ -47,10 +45,8 @@
   notice - and outlined the moment it is narrowing, because an unnoticed filter turns a hidden
   row into a row the developer believes does not exist. */
   .scope-select-pair {
-    display: flex;
-    flex-wrap: wrap;
+    @include xl-wrap-row-rules;
     align-items: center;
-    gap: 4px;
     min-width: 0;
     max-width: 100%;
   }
@@ -116,14 +112,7 @@
   }
 
   .panel-empty-act {
-    padding: 1px 8px;
-    border: 1px solid $color.border-subtle;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
+    @include xl-panel-empty-act-rules();
   }
 
   .panel-empty-act:hover {
@@ -317,10 +306,8 @@
 
   /* Bounded sub-module search context bar (Selection and Procedure scopes). */
   .search-scope-bar {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
-    min-width: 0;
     padding: 2px 6px;
     border-radius: $radius.sm;
     border: 1px solid $color.option-active-border;
@@ -363,7 +350,7 @@
   /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that
   are nearly the same shape read as a mistake rather than a family. */
   #references-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #references-card {
@@ -450,6 +437,7 @@
   harder to recognise than the code it came from. */
   .references-preview {
     flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: pre;
