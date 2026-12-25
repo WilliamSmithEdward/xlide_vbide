@@ -1,0 +1,400 @@
+@layer sf.utilities {
+  /* ---- Module Dependency Graph modal ----------------------------------------------------------- */
+
+  #depgraph-card {
+    width: min(740px, calc(100vw - 32px));
+    max-height: min(640px, calc(100vh - 32px));
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .depgraph-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .depgraph-filter {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+
+  .depgraph-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .depgraph-stage {
+    flex: 1 1 0;
+    min-height: 260px;
+    overflow: auto;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.editor-bg;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .depgraph-svg {
+    width: 100%;
+    height: auto;
+    max-height: 460px;
+    display: block;
+  }
+
+  .depgraph-edge {
+    stroke: $color.muted;
+    stroke-width: 1.4;
+    opacity: 0.7;
+  }
+
+  .depgraph-edge-cycle {
+    stroke: $color.danger;
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+    opacity: 0.95;
+  }
+
+  .depgraph-arrow {
+    fill: $color.muted;
+  }
+
+  .depgraph-arrow-cycle {
+    fill: $color.danger;
+  }
+
+  .depgraph-node {
+    cursor: pointer;
+  }
+
+  .depgraph-node rect {
+    fill: $color.surface-2;
+    stroke: $color.border;
+    stroke-width: 1.25;
+  }
+
+  .depgraph-node:hover rect,
+  .depgraph-node:focus-visible rect {
+    stroke: $color.accent;
+    stroke-width: 2;
+  }
+
+  .depgraph-node-hub rect {
+    stroke: $color.info;
+    stroke-width: 1.75;
+  }
+
+  .depgraph-node-cycle rect {
+    stroke: $color.danger;
+    stroke-width: 2;
+  }
+
+  .depgraph-node-isolated rect {
+    stroke-dasharray: 4 2;
+    opacity: 0.75;
+  }
+
+  .depgraph-node text {
+    fill: $color.text;
+    font-size: 11px;
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  .health-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* ---- Call Hierarchy & Profiler panes --------------------------------------------------------- */
+
+  .ch-twist {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    cursor: pointer;
+    opacity: 0.8;
+  }
+
+  .ch-icon-cycle {
+    color: $color.danger;
+  }
+
+  .ch-icon-entry {
+    color: $color.success;
+  }
+
+  .profiler-row {
+    gap: 10px;
+  }
+
+  .profiler-name {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .profiler-metric {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: $color.muted;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .profiler-ms {
+    min-width: 68px;
+    text-align: right;
+    color: $color.text;
+  }
+
+  .profiler-bar-wrap {
+    flex: 0 0 72px;
+    height: 6px;
+    border-radius: $radius.pill;
+    background: $color.border-subtle;
+    overflow: hidden;
+  }
+
+  .profiler-bar {
+    display: block;
+    height: 100%;
+    background: $color.accent;
+    border-radius: $radius.pill;
+  }
+
+  /* ---- Conditional Breakpoint Rule modal & pills ----------------------------------------------- */
+
+  #bp-rule-card {
+    width: min(460px, calc(100vw - 32px));
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .bp-rule-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .bp-rule-pill {
+    flex: 0 0 auto;
+    padding: 1px 6px;
+    border-radius: $radius.pill;
+    font-size: 10px;
+    background: $color.option-active-bg;
+    color: $color.option-active-fg;
+    white-space: nowrap;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bp-rule-pill-log {
+    background: $color.quote-bg;
+    color: $color.text;
+  }
+
+  /* ---- Complexity Hotspots in Workbook Health -------------------------------------------------- */
+
+  .health-cx-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .health-cx-list {
+    max-height: 160px;
+  }
+
+  .health-cx-high .health-hotspot-counts {
+    color: $color.danger;
+  }
+
+  .health-cx-warn .health-hotspot-counts {
+    color: $color.warning;
+  }
+
+  /* ---- Module Template Wizard modal ------------------------------------------------------------ */
+
+  #template-card {
+    width: min(620px, calc(100vw - 32px));
+    max-height: min(620px, calc(100vh - 32px));
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .template-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 6px;
+  }
+
+  .template-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.surface-2;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+  }
+
+  .template-item:hover {
+    background: $color.hover;
+  }
+
+  .template-item.active {
+    border-color: $color.accent;
+    background: $color.selection;
+    color: $color.on-selection;
+  }
+
+  .template-item-title {
+    font-size: 12px;
+    font-weight: 600;
+    @include xl-truncate-rules();
+  }
+
+  .template-item-desc {
+    font-size: 11px;
+    opacity: 0.8;
+    @include xl-truncate-rules();
+  }
+
+  .template-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .template-name-label {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .template-name-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Code preview wraps only by scroll, preserves monospace formatting. */
+  .template-preview {
+    flex: 1 1 0;
+    min-height: 150px;
+    max-height: 240px;
+    margin: 0;
+    padding: 10px;
+    overflow: auto;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    background: $color.editor-bg;
+    font-family: $font.code;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  /* ---- Project-Wide Bulk Replace modal --------------------------------------------------------- */
+
+  #projreplace-card {
+    width: min(680px, calc(100vw - 32px));
+    max-height: min(640px, calc(100vh - 32px));
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .projreplace-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .projreplace-options {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .projreplace-list {
+    flex: 1 1 0;
+    min-height: 180px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.sm;
+    padding: 6px;
+  }
+
+  .projreplace-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: $radius.xs;
+    background: $color.surface-2;
+    cursor: pointer;
+  }
+
+  .projreplace-row-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: $font.code;
+    font-size: 11px;
+  }
+
+  .projreplace-loc {
+    font-family: $font.ui;
+    font-weight: 600;
+    color: $color.muted;
+    @include xl-truncate-rules();
+  }
+
+  .projreplace-before {
+    background: $color.diff-removed;
+    padding: 1px 4px;
+    border-radius: $radius.xs;
+    @include xl-truncate-rules();
+  }
+
+  .projreplace-after {
+    background: $color.diff-added;
+    padding: 1px 4px;
+    border-radius: $radius.xs;
+    @include xl-truncate-rules();
+  }
+}

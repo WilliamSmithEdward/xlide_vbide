@@ -6,11 +6,43 @@
  * projects or modules close.
  */
 
+export interface BreakpointRule {
+  condition?: string;
+  hitCount?: number;
+  logMessage?: string;
+}
+
 export interface BreakpointEntry {
   project: string | null;
   module: string;
   line: number;
   text: string;
+  condition?: string;
+  hitCount?: number;
+  logMessage?: string;
+  hits?: number;
+}
+
+/** Evaluates a VBA Immediate `? <expr>` result string as a boolean truth value. */
+export function isTruthyVbaResult(raw: string): boolean {
+  const trimmed = raw.trim().toLowerCase();
+  if (
+    !trimmed ||
+    trimmed === "false" ||
+    trimmed === "0" ||
+    trimmed === "empty" ||
+    trimmed === "null"
+  ) {
+    return false;
+  }
+  if (trimmed === "true") {
+    return true;
+  }
+  const num = Number(trimmed);
+  if (Number.isFinite(num)) {
+    return num !== 0;
+  }
+  return true;
 }
 
 export class BreakpointStore {
@@ -34,7 +66,8 @@ export class BreakpointStore {
 
   /**
    * Replaces the breakpoint list for one (project, module) pair with the sorted unique lines
-   * reported by the host, attaching trimmed source previews when available.
+   * reported by the host, attaching trimmed source previews and preserving any condition/hit/log
+   * rules configured on existing lines.
    */
   setForModule(
     project: string | null,
@@ -43,17 +76,29 @@ export class BreakpointStore {
     lineText?: (line: number) => string,
   ): void {
     const key = BreakpointStore.keyOf(project, module);
+    const prev = this.byModule.get(key) ?? [];
+    const prevByLine = new Map<number, BreakpointEntry>();
+    for (const entry of prev) {
+      prevByLine.set(entry.line, entry);
+    }
+
     const unique = [...new Set(lines.filter((n) => Number.isInteger(n) && n >= 1))].sort(
       (a, b) => a - b,
     );
-    const next: BreakpointEntry[] = unique.map((line) => ({
-      project,
-      module,
-      line,
-      text: (lineText?.(line) ?? "").trim(),
-    }));
+    const next: BreakpointEntry[] = unique.map((line) => {
+      const old = prevByLine.get(line);
+      return {
+        project,
+        module,
+        line,
+        text: (lineText?.(line) ?? "").trim(),
+        ...(old?.condition ? { condition: old.condition } : {}),
+        ...(old?.hitCount !== undefined ? { hitCount: old.hitCount } : {}),
+        ...(old?.logMessage ? { logMessage: old.logMessage } : {}),
+        ...(old?.hits !== undefined ? { hits: old.hits } : {}),
+      };
+    });
 
-    const prev = this.byModule.get(key) ?? [];
     if (
       prev.length === next.length &&
       prev.every(
@@ -61,7 +106,10 @@ export class BreakpointStore {
           p.line === next[i]!.line &&
           p.text === next[i]!.text &&
           p.project === next[i]!.project &&
-          p.module === next[i]!.module,
+          p.module === next[i]!.module &&
+          p.condition === next[i]!.condition &&
+          p.hitCount === next[i]!.hitCount &&
+          p.logMessage === next[i]!.logMessage,
       )
     ) {
       return;
@@ -73,6 +121,70 @@ export class BreakpointStore {
       this.byModule.set(key, next);
     }
     this.emit();
+  }
+
+  /** Attaches or clears condition, hit-count, and logpoint rules on a tracked breakpoint. */
+  setRule(project: string | null, module: string, line: number, rule: BreakpointRule): boolean {
+    const key = BreakpointStore.keyOf(project, module);
+    const list = this.byModule.get(key);
+    if (!list) return false;
+    const entry = list.find((e) => e.line === line);
+    if (!entry) return false;
+
+    const cond = rule.condition?.trim() ?? "";
+    const logMsg = rule.logMessage?.trim() ?? "";
+    const hitCount =
+      typeof rule.hitCount === "number" && Number.isInteger(rule.hitCount) && rule.hitCount >= 1
+        ? rule.hitCount
+        : undefined;
+
+    if (cond) entry.condition = cond;
+    else delete entry.condition;
+
+    if (hitCount !== undefined) entry.hitCount = hitCount;
+    else delete entry.hitCount;
+
+    if (logMsg) entry.logMessage = logMsg;
+    else delete entry.logMessage;
+
+    this.emit();
+    return true;
+  }
+
+  /** Looks up a tracked breakpoint by module and line (matching project when known). */
+  getAt(project: string | null, module: string, line: number): BreakpointEntry | null {
+    const exact = this.byModule.get(BreakpointStore.keyOf(project, module));
+    const exactHit = exact?.find((e) => e.line === line);
+    if (exactHit) return exactHit;
+    const lowMod = module.toLowerCase();
+    for (const list of this.byModule.values()) {
+      const hit = list.find((e) => e.module.toLowerCase() === lowMod && e.line === line);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  /** Increments and returns the runtime hit counter for a tracked breakpoint. */
+  recordHit(project: string | null, module: string, line: number): number {
+    const entry = this.getAt(project, module, line);
+    if (!entry) return 0;
+    entry.hits = (entry.hits ?? 0) + 1;
+    this.emit();
+    return entry.hits;
+  }
+
+  /** Resets runtime hit counters across all breakpoints (called when leaving debug session). */
+  resetHitCounts(): void {
+    let changed = false;
+    for (const list of this.byModule.values()) {
+      for (const e of list) {
+        if (e.hits) {
+          delete e.hits;
+          changed = true;
+        }
+      }
+    }
+    if (changed) this.emit();
   }
 
   /** Removes a single breakpoint entry from the local store. */

@@ -2,7 +2,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { Blame } from "../blame.js";
 import type { Bookmarks } from "../bookmarks.js";
 import { BookmarksPane } from "../bookmarkspane.js";
-import { BreakpointStore } from "../breakpoints.js";
+import { BreakpointStore, isTruthyVbaResult } from "../breakpoints.js";
 import { BreakpointsPane } from "../breakpointspane.js";
 import { CallStackStore } from "../callstack.js";
 import { CallStackPane } from "../callstackpane.js";
@@ -490,6 +490,53 @@ export function wireToolPanes(deps: {
   );
   bridge.breakContextChanged = (stopped, context, line) => {
     callStackStore.setFromBreakContext(stopped, context, line);
+    if (!stopped) {
+      breakpointStore.resetHitCounts();
+      return;
+    }
+    if (line === null) return;
+    const modName = context?.split(".")[0]?.trim() || workspace.activeDocument()?.module || "";
+    if (!modName) return;
+    const bp = breakpointStore.getAt(workspace.activeDocument()?.project ?? null, modName, line);
+    if (!bp || (!bp.condition && !bp.hitCount && !bp.logMessage)) return;
+
+    const hits = breakpointStore.recordHit(bp.project, bp.module, bp.line);
+    const resume = (): void => {
+      bridge.runCommand({ id: "run", label: "", icon: "", group: "debug", target: "host" });
+    };
+
+    if (bp.hitCount && hits < bp.hitCount) {
+      resume();
+      return;
+    }
+
+    if (bp.logMessage && !bp.condition) {
+      bridge.evaluate(`Debug.Print ${bp.logMessage}`);
+      setTimeout(resume, 120);
+      return;
+    }
+
+    if (bp.condition) {
+      let handled = false;
+      shell.setImmediateInterceptor((resultLine) => {
+        if (handled) return false;
+        handled = true;
+        shell.setImmediateInterceptor(null);
+        if (!isTruthyVbaResult(resultLine)) {
+          resume();
+        } else if (bp.logMessage) {
+          bridge.evaluate(`Debug.Print ${bp.logMessage}`);
+        }
+        return true;
+      });
+      bridge.evaluate(`? (${bp.condition})`);
+      setTimeout(() => {
+        if (!handled) {
+          handled = true;
+          shell.setImmediateInterceptor(null);
+        }
+      }, 1500);
+    }
   };
 
   // Interactive Call Hierarchy & Procedure Profiler panes + productivity tools controller.
@@ -537,6 +584,7 @@ export function wireToolPanes(deps: {
     shell,
     callHierarchyPane,
     profilerPane,
+    breakpointStore,
   });
   bridge.productivity = productivityApi;
 

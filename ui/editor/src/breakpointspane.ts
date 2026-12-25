@@ -7,6 +7,7 @@ import type { BreakpointEntry, BreakpointStore } from "./breakpoints.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { openModal } from "./modal.js";
 
 export interface BreakpointsPaneHost {
   navigate(module: string, line: number, project: string | null): void;
@@ -42,6 +43,12 @@ export class BreakpointsPane {
 
     this.list.addEventListener("click", (event) => {
       const target = event.target as HTMLElement;
+      const editBtn = target.closest<HTMLButtonElement>("[data-bp-edit]");
+      if (editBtn) {
+        event.stopPropagation();
+        this.editRuleAt(Number(editBtn.dataset.bpEdit));
+        return;
+      }
       const removeBtn = target.closest<HTMLButtonElement>("[data-bp-remove]");
       if (removeBtn) {
         event.stopPropagation();
@@ -65,6 +72,10 @@ export class BreakpointsPane {
         {
           label: uiT("ui.vbide.breakpoints.goToLine"),
           run: () => this.goTo(index),
+        },
+        {
+          label: uiT("ui.vbide.breakpoints.editCondition"),
+          run: () => this.editRuleAt(index),
         },
         {
           label: uiT("ui.vbide.breakpoints.remove"),
@@ -121,6 +132,108 @@ export class BreakpointsPane {
     }
   }
 
+  private editRuleAt(index: number): void {
+    const entry = this.entries[index];
+    if (!entry) return;
+    const { card, dismiss } = openModal({
+      backdropId: "bp-rule-backdrop",
+      cardId: "bp-rule-card",
+      label: uiT("ui.vbide.breakpoints.editCondition"),
+    });
+
+    const head = document.createElement("div");
+    head.className = "modal-head";
+    const title = document.createElement("h2");
+    title.className = "health-title";
+    title.textContent = uiT("ui.vbide.breakpoints.ruleTitle", {
+      location: `${entry.module}:${entry.line}`,
+    });
+    const close = document.createElement("button");
+    close.type = "button";
+    close.id = "bp-rule-close";
+    close.className = "toolbar-button";
+    close.dataset.sf = "xl-toolbar-btn";
+    close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
+    close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+    close.addEventListener("click", () => dismiss());
+    head.append(title, close);
+
+    const makeField = (
+      id: string,
+      labelKey: string,
+      placeholderKey: string,
+      value: string,
+      type = "text",
+    ): HTMLInputElement => {
+      const wrap = document.createElement("div");
+      wrap.className = "bp-rule-field";
+      const lbl = document.createElement("label");
+      lbl.htmlFor = id;
+      lbl.textContent = uiT(labelKey);
+      const input = document.createElement("input");
+      input.type = type;
+      input.id = id;
+      input.dataset.sf = "xl-field";
+      input.placeholder = uiT(placeholderKey);
+      input.value = value;
+      wrap.append(lbl, input);
+      card.appendChild(wrap);
+      return input;
+    };
+
+    card.appendChild(head);
+    const condInput = makeField(
+      "bp-rule-condition",
+      "ui.vbide.breakpoints.conditionLabel",
+      "ui.vbide.breakpoints.conditionPlaceholder",
+      entry.condition ?? "",
+    );
+    const hitInput = makeField(
+      "bp-rule-hitcount",
+      "ui.vbide.breakpoints.hitCountLabel",
+      "ui.vbide.breakpoints.hitCountPlaceholder",
+      entry.hitCount ? String(entry.hitCount) : "",
+      "number",
+    );
+    hitInput.min = "1";
+    const logInput = makeField(
+      "bp-rule-log",
+      "ui.vbide.breakpoints.logpointLabel",
+      "ui.vbide.breakpoints.logpointPlaceholder",
+      entry.logMessage ?? "",
+    );
+
+    const footer = document.createElement("div");
+    footer.className = "modal-buttons";
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "modal-button";
+    clearBtn.textContent = uiT("ui.vbide.breakpoints.clearRule");
+    clearBtn.addEventListener("click", () => {
+      this.store.setRule(entry.project, entry.module, entry.line, {});
+      dismiss();
+    });
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.id = "bp-rule-save";
+    saveBtn.className = "modal-button primary";
+    saveBtn.textContent = uiT("ui.vbide.themes.save");
+    saveBtn.addEventListener("click", () => {
+      const parsedHits = Number.parseInt(hitInput.value.trim(), 10);
+      this.store.setRule(entry.project, entry.module, entry.line, {
+        condition: condInput.value,
+        ...(Number.isInteger(parsedHits) && parsedHits >= 1 ? { hitCount: parsedHits } : {}),
+        logMessage: logInput.value,
+      });
+      dismiss();
+    });
+
+    footer.append(clearBtn, saveBtn);
+    card.appendChild(footer);
+    condInput.focus();
+  }
+
   private focusRow(index: number): void {
     if (this.entries.length === 0) {
       return;
@@ -158,7 +271,12 @@ export class BreakpointsPane {
       row.dataset.bpI = String(index);
 
       const icon = document.createElement("span");
-      icon.className = "codicon codicon-debug-breakpoint";
+      const hasRule = Boolean(entry.condition || entry.hitCount || entry.logMessage);
+      icon.className = entry.logMessage
+        ? "codicon codicon-debug-breakpoint-log"
+        : hasRule
+          ? "codicon codicon-debug-breakpoint-conditional"
+          : "codicon codicon-debug-breakpoint";
       icon.setAttribute("aria-hidden", "true");
       icon.style.color = "var(--vscode-debugIcon-breakpointForeground, #e51400)";
 
@@ -173,6 +291,36 @@ export class BreakpointsPane {
       text.className = "bookmark-text";
       text.textContent = entry.text;
 
+      const ruleBadges: HTMLElement[] = [];
+      if (entry.condition) {
+        const pill = document.createElement("span");
+        pill.className = "bp-rule-pill";
+        pill.textContent = uiT("ui.vbide.breakpoints.pillCondition", { expr: entry.condition });
+        ruleBadges.push(pill);
+      }
+      if (entry.hitCount) {
+        const pill = document.createElement("span");
+        pill.className = "bp-rule-pill";
+        pill.textContent = uiT("ui.vbide.breakpoints.pillHitCount", {
+          count: String(entry.hitCount),
+        });
+        ruleBadges.push(pill);
+      }
+      if (entry.logMessage) {
+        const pill = document.createElement("span");
+        pill.className = "bp-rule-pill bp-rule-pill-log";
+        pill.textContent = uiT("ui.vbide.breakpoints.pillLogpoint", { expr: entry.logMessage });
+        ruleBadges.push(pill);
+      }
+
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "bookmark-remove";
+      edit.dataset.bpEdit = String(index);
+      edit.title = uiT("ui.vbide.breakpoints.editCondition");
+      edit.setAttribute("aria-label", uiT("ui.vbide.breakpoints.editCondition"));
+      edit.innerHTML = '<span class="codicon codicon-edit" aria-hidden="true"></span>';
+
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "bookmark-remove";
@@ -181,7 +329,7 @@ export class BreakpointsPane {
       remove.setAttribute("aria-label", uiT("ui.vbide.breakpoints.remove"));
       remove.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
-      row.append(icon, where, text, remove);
+      row.append(icon, where, text, ...ruleBadges, edit, remove);
       fragment.appendChild(row);
     });
 

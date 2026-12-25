@@ -7,6 +7,7 @@
  *     executes in Excel Immediate, aggregates hotspots, and ALWAYS restores original source)
  */
 
+import type { BreakpointRule, BreakpointStore } from "./breakpoints.js";
 import type { EditorBridge } from "./bridge.js";
 import {
   buildModuleDependencyGraph,
@@ -14,17 +15,20 @@ import {
   type CallGraphModuleInput,
 } from "./callgraph.js";
 import type { CallHierarchyPane } from "./callhierarchypane.js";
+import { analyzeProjectComplexity } from "./complexity.js";
 import { openDepGraphDialog } from "./depgraphdialog.js";
 import { parseProcedureAtLine } from "./doccomment.js";
 import { isPowerQueryFace } from "./documents.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
+import { openModuleTemplateDialog } from "./moduletemplatedialog.js";
 import {
   instrumentModuleForProfiling,
   parseProfilerLine,
   type ProfilerSample,
 } from "./profiler.js";
 import type { ProfilerPane } from "./profilerpane.js";
+import { openProjectReplaceDialog } from "./projectreplacedialog.js";
 import type { Shell } from "./shell.js";
 import { ensureOptionExplicit } from "./vbarefactors.js";
 import type { Workspace } from "./workspace.js";
@@ -40,6 +44,9 @@ export interface ProductivityToolsApi {
   fixMissingOptionExplicit(): number;
   profileActiveProcedure(targetProc?: string): Promise<readonly ProfilerSample[]>;
   openWorkbookHealth(): void;
+  openModuleTemplates(): void;
+  openProjectReplace(): void;
+  setBreakpointRule(module: string, line: number, rule: BreakpointRule): boolean;
 }
 
 export function createProductivityTools(deps: {
@@ -48,8 +55,9 @@ export function createProductivityTools(deps: {
   shell: Shell;
   callHierarchyPane: CallHierarchyPane;
   profilerPane: ProfilerPane;
+  breakpointStore: BreakpointStore;
 }): ProductivityToolsApi {
-  const { bridge, workspace, shell, callHierarchyPane, profilerPane } = deps;
+  const { bridge, workspace, shell, callHierarchyPane, profilerPane, breakpointStore } = deps;
 
   const collectModules = (): CallGraphModuleInput[] => {
     const out: CallGraphModuleInput[] = [];
@@ -243,10 +251,69 @@ export function createProductivityTools(deps: {
   };
 
   const openWorkbookHealth = (): void => {
+    const modules = collectModules();
+    const complexityHotspots = analyzeProjectComplexity(modules);
     shell.openWorkbookHealth(navigate, {
       fixMissingOptionExplicit,
       openDepGraph: openDependencyGraph,
+      complexityHotspots,
     });
+  };
+
+  const openModuleTemplates = (): void => {
+    openModuleTemplateDialog({
+      insertTemplate: (kind, _name, source) => {
+        const activeProject = workspace.activeDocument()?.project ?? undefined;
+        bridge.insertComponent(kind, activeProject);
+        void navigator.clipboard?.writeText(source).catch(() => {});
+        shell.notify(uiT("ui.vbide.templates.createdNotice"));
+      },
+      insertIntoActiveEditor: (source) => {
+        const editor = workspace.activeEditor();
+        const model = editor.getModel();
+        if (!model || model.isDisposed()) return false;
+        editor.executeEdits("xlide.newModuleFromTemplate", [
+          { range: model.getFullModelRange(), text: source },
+        ]);
+        return true;
+      },
+    });
+  };
+
+  const openProjectReplace = (): void => {
+    openProjectReplaceDialog({
+      getModules: collectModules,
+      applyReplacements: (updated) => {
+        let count = 0;
+        for (const item of updated) {
+          const doc = bridge.documents
+            .all()
+            .find(
+              (d) =>
+                !isPowerQueryFace(d) &&
+                d.module.toLowerCase() === item.module.toLowerCase() &&
+                (item.project === null || d.project === item.project),
+            );
+          if (!doc) continue;
+          const model = bridge.documents.get(doc.module, doc.project, doc.face);
+          if (!model || model.isDisposed()) continue;
+          model.pushEditOperations(
+            [],
+            [{ range: model.getFullModelRange(), text: item.source }],
+            () => null,
+          );
+          count += item.replacedLines;
+        }
+        shell.notify(uiT("ui.vbide.projreplace.appliedNotice", { count: String(count) }));
+        return count;
+      },
+    });
+  };
+
+  const setBreakpointRule = (module: string, line: number, rule: BreakpointRule): boolean => {
+    const bp = breakpointStore.getAt(null, module, line);
+    if (!bp) return false;
+    return breakpointStore.setRule(bp.project, bp.module, bp.line, rule);
   };
 
   return {
@@ -256,5 +323,8 @@ export function createProductivityTools(deps: {
     fixMissingOptionExplicit,
     profileActiveProcedure,
     openWorkbookHealth,
+    openModuleTemplates,
+    openProjectReplace,
+    setBreakpointRule,
   };
 }

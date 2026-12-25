@@ -41,6 +41,7 @@ import { ImmediatePanel } from "./shell/immediatePanel.js";
 import { ShellModalsAndMenus } from "./shell/modalsAndMenus.js";
 import { ProblemsPanel } from "./shell/problemsPanel.js";
 import { PropertiesPanel } from "./shell/propertiesPanel.js";
+import type { ProcedureComplexity } from "./complexity.js";
 import { computeWorkbookHealth, type HealthProblemInput } from "./workbookhealth.js";
 import { openWorkbookHealthDialog } from "./workbookhealthdialog.js";
 
@@ -679,6 +680,7 @@ export class Shell {
     extras?: {
       fixMissingOptionExplicit?: () => number;
       openDepGraph?: () => void;
+      complexityHotspots?: readonly ProcedureComplexity[];
     },
   ): void {
     const markers = monaco.editor.getModelMarkers({});
@@ -709,6 +711,7 @@ export class Shell {
         ? { fixMissingOptionExplicit: extras.fixMissingOptionExplicit }
         : {}),
       ...(extras?.openDepGraph ? { openDepGraph: extras.openDepGraph } : {}),
+      ...(extras?.complexityHotspots ? { complexityHotspots: extras.complexityHotspots } : {}),
     });
   }
 

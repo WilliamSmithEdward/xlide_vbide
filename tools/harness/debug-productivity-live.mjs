@@ -248,6 +248,99 @@ try {
     JSON.stringify(profResult),
   );
 
+  // 2h. Workbook Health includes live Complexity Hotspots section.
+  const cxModal = await api.ask(`(() => {
+    window.xlideBridge.productivity?.openWorkbookHealth();
+    const card = document.getElementById('health-card');
+    const cxRows = [...(card?.querySelectorAll('#health-complexity .health-hotspot-row') ?? [])].map(
+      (el) => el.textContent?.trim() || '',
+    );
+    document.getElementById('health-close')?.click();
+    return { ok: cxRows.length >= 1 && cxRows.some((r) => r.includes('DemoProfiler')), cxRows };
+  })()`);
+  check(
+    "Workbook Health modal renders live Complexity Hotspots section",
+    Boolean(cxModal?.ok),
+    JSON.stringify(cxModal),
+  );
+
+  // 2i. New Module from Template modal opens with 5 templates, >=16px padding, and live preview.
+  const tplModal = await api.ask(`(() => {
+    window.xlideBridge.productivity?.openModuleTemplates();
+    const card = document.getElementById('template-card');
+    if (!card) return { ok: false };
+    const cs = getComputedStyle(card);
+    const padL = cs.paddingLeft;
+    const padT = cs.paddingTop;
+    const count = card.querySelectorAll('.template-item').length;
+    const preview = document.getElementById('template-preview')?.textContent || '';
+    document.getElementById('template-close')?.click();
+    return {
+      ok: count === 5 && preview.includes('Option Explicit') && parseFloat(padL) >= 16 && parseFloat(padT) >= 16,
+      count,
+      padL,
+      padT,
+    };
+  })()`);
+  check(
+    "New Module from Template modal renders 5 templates with Option Explicit preview and >=16px padding",
+    Boolean(tplModal?.ok),
+    JSON.stringify(tplModal),
+  );
+
+  // 2j. Project-Wide Bulk Replace modal previews live before/after diff rows and closes cleanly.
+  const repModal = await api.ask(`(() => {
+    window.xlideBridge.productivity?.openProjectReplace();
+    const card = document.getElementById('projreplace-card');
+    if (!card) return { ok: false };
+    const cs = getComputedStyle(card);
+    const padL = cs.paddingLeft;
+    const padT = cs.paddingTop;
+    const find = document.getElementById('projreplace-find');
+    const rep = document.getElementById('projreplace-replace');
+    find.value = 'DemoProfiler';
+    rep.value = 'DemoProfilerRenamed';
+    find.dispatchEvent(new Event('input', { bubbles: true }));
+    const rows = card.querySelectorAll('.projreplace-row').length;
+    document.getElementById('projreplace-close')?.click();
+    return {
+      ok: rows >= 1 && parseFloat(padL) >= 16 && parseFloat(padT) >= 16,
+      rows,
+      padL,
+      padT,
+    };
+  })()`);
+  check(
+    "Project-Wide Bulk Replace modal previews live diff rows with >=16px padding",
+    Boolean(repModal?.ok),
+    JSON.stringify(repModal),
+  );
+
+  // 2k. Conditional Breakpoint rule pill & editor modal work live in Breakpoints pane.
+  await api.ask(`(() => { window.xlideBridge.toggleBreakpoint(5); return true; })()`);
+  await wait(300);
+  const bpRuleCheck = await api.ask(`(() => {
+    const applied = window.xlideBridge.productivity?.setBreakpointRule('Helper', 5, {
+      condition: 'i = 10',
+      hitCount: 2,
+    });
+    const pills = [...document.querySelectorAll('#breakpoints-list .bp-rule-pill')].map(
+      (el) => el.textContent?.trim() || '',
+    );
+    document.querySelector('#breakpoints-list [data-bp-edit]')?.click();
+    const card = document.getElementById('bp-rule-card');
+    const cs = card ? getComputedStyle(card) : null;
+    const padL = cs?.paddingLeft || '';
+    document.getElementById('bp-rule-close')?.click();
+    return { ok: Boolean(applied && pills.length >= 2 && parseFloat(padL) >= 16), pills, padL };
+  })()`);
+  await api.command("clearAllBreakpoints").catch(() => {});
+  check(
+    "Conditional Breakpoint rule pills and modal render cleanly in live Breakpoints pane",
+    Boolean(bpRuleCheck?.ok),
+    JSON.stringify(bpRuleCheck),
+  );
+
   // 3. Localized Japanese Bookmarks, Breakpoints, Tags, and Tests panes render cleanly in Excel.
   await api.act("settings", { key: "language", value: "ja" });
   const jaReady = await (async () => {

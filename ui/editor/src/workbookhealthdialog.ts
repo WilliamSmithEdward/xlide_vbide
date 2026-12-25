@@ -4,6 +4,7 @@
  * modules with click-to-jump navigation.
  */
 
+import { formatComplexityReport, type ProcedureComplexity } from "./complexity.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 import { openModal } from "./modal.js";
@@ -13,6 +14,7 @@ export interface WorkbookHealthDialogHost {
   navigate(module: string, line: number, project: string | null): void;
   fixMissingOptionExplicit?: () => number;
   openDepGraph?: () => void;
+  complexityHotspots?: readonly ProcedureComplexity[];
 }
 
 export function openWorkbookHealthDialog(
@@ -167,5 +169,59 @@ export function openWorkbookHealthDialog(
   doneBtn.addEventListener("click", () => dismiss());
   footer.appendChild(doneBtn);
 
-  card.append(head, summary, grid, heading, list, footer);
+  card.append(head, summary, grid, heading, list);
+
+  const complexityRows = host.complexityHotspots ?? [];
+  if (complexityRows.length > 0) {
+    const cxHead = document.createElement("div");
+    cxHead.className = "health-cx-head";
+    const cxTitle = document.createElement("h3");
+    cxTitle.className = "health-section-head";
+    cxTitle.textContent = uiT("ui.vbide.complexity.heading");
+
+    const cxCopy = document.createElement("button");
+    cxCopy.type = "button";
+    cxCopy.id = "health-cx-copy";
+    cxCopy.className = "modal-button";
+    cxCopy.textContent = uiT("ui.vbide.complexity.copyReport");
+    cxCopy.addEventListener("click", () => {
+      void navigator.clipboard
+        ?.writeText(formatComplexityReport(complexityRows, "markdown"))
+        .catch(() => {});
+    });
+    cxHead.append(cxTitle, cxCopy);
+
+    const cxList = document.createElement("div");
+    cxList.id = "health-complexity";
+    cxList.className = "health-hotspots health-cx-list";
+    cxList.setAttribute("role", "list");
+    for (const item of complexityRows.slice(0, 8)) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = `health-hotspot-row health-cx-${item.rating}`;
+      row.setAttribute("role", "listitem");
+
+      const name = document.createElement("span");
+      name.className = "health-hotspot-name";
+      name.textContent = `${item.module}.${item.procedure}`;
+
+      const meta = document.createElement("span");
+      meta.className = "health-hotspot-counts";
+      meta.textContent = uiT("ui.vbide.complexity.rowMeta", {
+        complexity: String(item.complexity),
+        nesting: String(item.maxNesting),
+        loc: String(item.loc),
+      });
+
+      row.append(name, meta);
+      row.addEventListener("click", () => {
+        dismiss();
+        host.navigate(item.module, item.line, item.project);
+      });
+      cxList.appendChild(row);
+    }
+    card.append(cxHead, cxList);
+  }
+
+  card.appendChild(footer);
 }

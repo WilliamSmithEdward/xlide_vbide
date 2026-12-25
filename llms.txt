@@ -174,6 +174,8 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `xlide.moduleDependencyGraph` | panels | `(unbound)` | Module Dependency Graph | `ui.vbide.depgraph.title` |
 | `xlide.profileProcedure` | debug | `(unbound)` | Profile Procedure | `ui.vbide.action.profileProcedure` |
 | `xlide.workbookHealth` | panels | `(unbound)` | Workbook health audit | `ui.vbide.health.title` |
+| `xlide.newModuleFromTemplate` | editing | `(unbound)` | New Module from Template | `ui.vbide.templates.title` |
+| `xlide.projectReplace` | navigation | `(unbound)` | Replace Across Project | `ui.vbide.projreplace.title` |
 | `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate output (in entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
 | `openSync` | panels | `(unbound)` | Import and export modules | `ui.vbide.toolbar.cmd.openSync` |
 | `openPowerQuery` | panels | `(unbound)` | Power Query Explorer & Editor | `ui.vbide.toolbar.cmd.openPowerQuery` |

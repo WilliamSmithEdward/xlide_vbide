@@ -1,0 +1,220 @@
+/*
+ * Project-Wide Bulk Replace with Dry-Run Diff Preview modal: lets developers preview
+ * before/after diffs across all open VBA modules (plain text or regex with $1 captures),
+ * toggle individual matches, and apply selected replacements cleanly.
+ */
+
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
+import { openModal } from "./modal.js";
+import {
+  applyProjectReplacePlan,
+  planProjectReplace,
+  type AppliedModuleReplacement,
+  type ProjectReplacePlan,
+  type ReplaceModuleInput,
+} from "./projectreplace.js";
+
+export interface ProjectReplaceDialogHost {
+  getModules(): readonly ReplaceModuleInput[];
+  applyReplacements(updated: readonly AppliedModuleReplacement[]): number;
+}
+
+export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
+  const { card, dismiss } = openModal({
+    backdropId: "projreplace-backdrop",
+    cardId: "projreplace-card",
+    label: uiT("ui.vbide.projreplace.title"),
+  });
+
+  const head = document.createElement("div");
+  head.className = "modal-head";
+  const title = document.createElement("h2");
+  title.className = "health-title";
+  title.textContent = uiT("ui.vbide.projreplace.title");
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.id = "projreplace-close";
+  close.className = "toolbar-button";
+  close.dataset.sf = "xl-toolbar-btn";
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
+  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  close.addEventListener("click", () => dismiss());
+  head.append(title, close);
+
+  const inputs = document.createElement("div");
+  inputs.className = "projreplace-inputs";
+
+  const findInput = document.createElement("input");
+  findInput.type = "text";
+  findInput.id = "projreplace-find";
+  findInput.dataset.sf = "xl-field";
+  findInput.placeholder = uiT("ui.vbide.projreplace.findPlaceholder");
+
+  const replaceInput = document.createElement("input");
+  replaceInput.type = "text";
+  replaceInput.id = "projreplace-replace";
+  replaceInput.dataset.sf = "xl-field";
+  replaceInput.placeholder = uiT("ui.vbide.projreplace.replacePlaceholder");
+
+  inputs.append(findInput, replaceInput);
+
+  const opts = document.createElement("div");
+  opts.className = "projreplace-options";
+
+  const makeCheck = (id: string, labelKey: string): HTMLInputElement => {
+    const lbl = document.createElement("label");
+    lbl.className = "depgraph-check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = id;
+    const span = document.createElement("span");
+    span.textContent = uiT(labelKey);
+    lbl.append(box, span);
+    opts.appendChild(lbl);
+    return box;
+  };
+
+  const matchCaseBox = makeCheck("projreplace-case", "ui.vbide.projreplace.matchCase");
+  const wholeWordBox = makeCheck("projreplace-word", "ui.vbide.projreplace.wholeWord");
+  const regexBox = makeCheck("projreplace-regex", "ui.vbide.projreplace.regex");
+
+  const summary = document.createElement("div");
+  summary.id = "projreplace-summary";
+  summary.className = "health-summary";
+
+  const list = document.createElement("div");
+  list.id = "projreplace-list";
+  list.className = "projreplace-list";
+  list.setAttribute("role", "list");
+
+  const footer = document.createElement("div");
+  footer.className = "modal-buttons";
+
+  const applyBtn = document.createElement("button");
+  applyBtn.type = "button";
+  applyBtn.id = "projreplace-apply";
+  applyBtn.className = "modal-button primary";
+  applyBtn.disabled = true;
+  applyBtn.textContent = uiT("ui.vbide.projreplace.apply");
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "modal-button";
+  cancelBtn.textContent = uiT("ui.vbide.tabs.menuClose");
+  cancelBtn.addEventListener("click", () => dismiss());
+
+  footer.append(cancelBtn, applyBtn);
+
+  let currentModules = host.getModules();
+  let currentPlan: ProjectReplacePlan = {
+    query: "",
+    replacement: "",
+    matches: [],
+    totalOccurrences: 0,
+    moduleCount: 0,
+  };
+  const selectedIds = new Set<string>();
+
+  const updateApplyState = (): void => {
+    applyBtn.disabled = selectedIds.size === 0;
+  };
+
+  const recompute = (): void => {
+    currentModules = host.getModules();
+    currentPlan = planProjectReplace(currentModules, findInput.value, replaceInput.value, {
+      matchCase: matchCaseBox.checked,
+      wholeWord: wholeWordBox.checked,
+      regex: regexBox.checked,
+    });
+    selectedIds.clear();
+    for (const m of currentPlan.matches) {
+      selectedIds.add(m.id);
+    }
+
+    if (currentPlan.error) {
+      summary.textContent = uiT("ui.vbide.projreplace.invalidRegex", { error: currentPlan.error });
+      list.replaceChildren();
+      updateApplyState();
+      return;
+    }
+
+    if (!findInput.value) {
+      summary.textContent = uiT("ui.vbide.projreplace.hint");
+      list.replaceChildren();
+      updateApplyState();
+      return;
+    }
+
+    summary.textContent = uiT("ui.vbide.projreplace.summary", {
+      matches: String(currentPlan.matches.length),
+      modules: String(currentPlan.moduleCount),
+    });
+
+    if (currentPlan.matches.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "health-empty";
+      empty.textContent = uiT("ui.vbide.projreplace.noMatches");
+      list.replaceChildren(empty);
+      updateApplyState();
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const item of currentPlan.matches.slice(0, 200)) {
+      const row = document.createElement("label");
+      row.className = "projreplace-row";
+      row.setAttribute("role", "listitem");
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = true;
+      cb.addEventListener("change", () => {
+        if (cb.checked) selectedIds.add(item.id);
+        else selectedIds.delete(item.id);
+        updateApplyState();
+      });
+
+      const body = document.createElement("div");
+      body.className = "projreplace-row-body";
+
+      const loc = document.createElement("div");
+      loc.className = "projreplace-loc";
+      loc.textContent = `${item.module}:${item.line}`;
+
+      const beforeEl = document.createElement("div");
+      beforeEl.className = "projreplace-before";
+      beforeEl.textContent = `- ${item.before.trim()}`;
+
+      const afterEl = document.createElement("div");
+      afterEl.className = "projreplace-after";
+      afterEl.textContent = `+ ${item.after.trim()}`;
+
+      body.append(loc, beforeEl, afterEl);
+      row.append(cb, body);
+      frag.appendChild(row);
+    }
+    list.replaceChildren(frag);
+    updateApplyState();
+  };
+
+  applyBtn.addEventListener("click", () => {
+    const applied = applyProjectReplacePlan(currentModules, currentPlan, selectedIds);
+    if (applied.updatedModules.length > 0) {
+      host.applyReplacements(applied.updatedModules);
+    }
+    dismiss();
+  });
+
+  findInput.addEventListener("input", recompute);
+  replaceInput.addEventListener("input", recompute);
+  matchCaseBox.addEventListener("change", recompute);
+  wholeWordBox.addEventListener("change", recompute);
+  regexBox.addEventListener("change", recompute);
+
+  recompute();
+  card.append(head, inputs, opts, summary, list, footer);
+  findInput.focus();
+}

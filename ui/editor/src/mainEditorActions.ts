@@ -845,6 +845,23 @@ export function registerHostActions(
     });
 
     addAction({
+      id: "xlide.newModuleFromTemplate",
+      label: uiT("ui.vbide.templates.title"),
+      run: () => {
+        bridge.productivity?.openModuleTemplates();
+      },
+    });
+
+    addAction({
+      id: "xlide.projectReplace",
+      label: uiT("ui.vbide.projreplace.title"),
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyH],
+      run: () => {
+        bridge.productivity?.openProjectReplace();
+      },
+    });
+
+    addAction({
       id: "xlide.powerQuery.openExplorer",
       label: uiT("ui.vbide.pq.cmd.openWorkbench"),
       precondition: "xlideHostIsExcel",

@@ -269,6 +269,12 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       case "xlide.profileProcedure":
         void bridge.productivity?.profileActiveProcedure();
         return true;
+      case "xlide.newModuleFromTemplate":
+        bridge.productivity?.openModuleTemplates();
+        return true;
+      case "xlide.projectReplace":
+        bridge.productivity?.openProjectReplace();
+        return true;
       case "xlide.workbookHealth":
         if (bridge.productivity) {
           bridge.productivity.openWorkbookHealth();

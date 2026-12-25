@@ -822,6 +822,22 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     editable: true,
   },
   {
+    id: "xlide.newModuleFromTemplate",
+    category: "editing",
+    defaultKeys: "",
+    label: "New module from template",
+    labelKey: "ui.vbide.templates.title",
+    editable: true,
+  },
+  {
+    id: "xlide.projectReplace",
+    category: "navigation",
+    defaultKeys: "Ctrl+Shift+H",
+    label: "Replace across project",
+    labelKey: "ui.vbide.projreplace.title",
+    editable: true,
+  },
+  {
     id: "ref.clearImmediate",
     category: "panels",
     defaultKeys: "Ctrl+K",
