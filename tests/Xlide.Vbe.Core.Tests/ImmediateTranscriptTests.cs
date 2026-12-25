@@ -118,7 +118,10 @@ public class ImmediateTranscriptTests
             .Skip(1)
             .Select(i => $"行番号{i}\r\n")
             .ToArray();
-        var linesAfter = linesBefore.Skip(1).Append("行番号終わり\r\n").ToArray();
+        var linesAfter = linesBefore
+            .Skip(1)
+            .Append("行番号終わり\r\n")
+            .ToArray();
 
         var beforeDoc = string.Concat(linesBefore) + "\r\n\0";
         var afterDoc = string.Concat(linesAfter) + "\r\n\0";

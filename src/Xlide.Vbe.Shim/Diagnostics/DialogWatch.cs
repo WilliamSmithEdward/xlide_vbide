@@ -53,33 +53,9 @@ internal static unsafe class DialogWatch
     /// Includes common localized Help button captions as a fallback when a custom VBE dialog
     /// assigns a non-standard control ID to its Help button (#528).
     /// </summary>
-    private static readonly string[] Acknowledgements =
-    [
-        "OK",
-        "Help",
-        "Close",
-        "Continue",
-        "ヘルプ",
-        "Hilfe",
-        "Aide",
-        "Ayuda",
-        "Guida",
-        "Ajuda",
-        "Справка",
-        "도움말",
-        "帮助",
-        "說明",
-        "تعليمات",
-        "עזרה",
-        "Trợ giúp",
-        "Bantuan",
-        "सहायता",
-        "मदद",
-        "সাহায্য",
-        "मदत",
-        "సహాయం",
-        "مدد",
-        "Msaada",
+    private static readonly string[] Acknowledgements = [
+        "OK", "Help", "Close", "Continue", "ヘルプ", "Hilfe", "Aide", "Ayuda", "Guida", "Ajuda", "Справка", "도움말", "帮助",
+        "說明", "تعليمات", "עזרה", "Trợ giúp", "Bantuan", "सहायता", "मदद", "সাহায্য", "मदत", "సహాయం", "مدد", "Msaada",
         "Taimako"
     ];
 
@@ -291,7 +267,10 @@ internal static unsafe class DialogWatch
     }
 
     private static bool IsAcknowledgementButton(string caption, int? controlId) =>
-        controlId is IdOk or IdClose or IdHelp or IdContinue
+        controlId is IdOk
+            or IdClose
+            or IdHelp
+            or IdContinue
             || Acknowledgements.Contains(caption, StringComparer.OrdinalIgnoreCase);
 
     private static string? FindButtonByControlId(DialogRow dialog, params int[] ids)
