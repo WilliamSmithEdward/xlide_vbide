@@ -110,6 +110,10 @@
       @include xl-control-hover-rules;
     }
 
+    & button:focus-visible {
+      @include xl-focus-ring-rules();
+    }
+
     & button:disabled {
       opacity: 0.4;
       cursor: default;

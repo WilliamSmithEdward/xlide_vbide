@@ -107,4 +107,23 @@ test("non-BMP surrogate pairs are not split across inline diff spans", () => {
   ]);
 });
 
+test("Unicode identifiers and non-English comments diff as whole word tokens", () => {
+  const { left, right } = diffInlineSegments(
+    "' 売上合計 Prüfung ошибка",
+    "' 売上累計 Prüfung запись",
+  );
+  assert.deepEqual(left, [
+    { text: "' ", changed: false },
+    { text: "売上合計", changed: true },
+    { text: " Prüfung ", changed: false },
+    { text: "ошибка", changed: true },
+  ]);
+  assert.deepEqual(right, [
+    { text: "' ", changed: false },
+    { text: "売上累計", changed: true },
+    { text: " Prüfung ", changed: false },
+    { text: "запись", changed: true },
+  ]);
+});
+
 console.log(`\n${passed}/${passed} passed`);

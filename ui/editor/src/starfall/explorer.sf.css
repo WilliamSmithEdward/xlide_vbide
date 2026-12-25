@@ -112,6 +112,16 @@
     padding: 0 2px;
   }
 
+  .explorer-sort select:focus {
+    outline: none;
+    border-color: $color.accent;
+  }
+
+  .explorer-sort select:focus-visible {
+    @include xl-focus-ring-rules();
+    border-color: $color.accent;
+  }
+
   .explorer-view {
     padding: 2px 8px;
     border: 0;

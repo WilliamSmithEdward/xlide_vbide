@@ -427,6 +427,36 @@ const DRIVE = `(async () => {
     check('Find toolbar group button exists', false, 'missing button[data-group="find"]');
   }
 
+  // 4c. Verify zero non-Monaco controls inherit Edge's black UA focus outline in Dark mode.
+  act('settings', { key: 'theme', value: 'dark' });
+  await sleep(60);
+  const badFocusOutlines = [];
+  for (const el of [...document.querySelectorAll('select, button, input, textarea, summary, a, [tabindex]')]) {
+    if (el.closest('.monaco-editor')) continue;
+    const st0 = getComputedStyle(el);
+    if (st0.display === 'none' || st0.visibility === 'hidden') continue;
+    el.focus();
+    const s = getComputedStyle(el);
+    if (
+      s.outlineStyle === 'auto'
+      || s.outlineColor === 'rgb(0, 0, 0)'
+      || s.outlineColor === 'rgb(16, 16, 16)'
+    ) {
+      badFocusOutlines.push({
+        tag: el.tagName.toLowerCase(),
+        id: el.id || null,
+        cls: typeof el.className === 'string' ? el.className : '',
+        style: s.outlineStyle,
+        color: s.outlineColor,
+      });
+    }
+  }
+  check(
+    'Zero non-Monaco controls render black or UA-auto focus outlines in Dark mode',
+    badFocusOutlines.length === 0,
+    JSON.stringify(badFocusOutlines),
+  );
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

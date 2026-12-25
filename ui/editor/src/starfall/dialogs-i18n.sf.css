@@ -209,7 +209,7 @@
   }
 
   :root[dir="rtl"] #quickopen-input:placeholder-shown,
-  :root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .bookmarks-empty, .tags-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, #panel-list .message) {
+  :root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .panel-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, #panel-list .message) {
     direction: rtl;
     text-align: right;
   }

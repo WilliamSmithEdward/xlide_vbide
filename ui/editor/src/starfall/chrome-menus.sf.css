@@ -387,8 +387,7 @@
     line-height: 1.5;
   }
 
-  .help-facts,
-  .help-keys {
+  .help-facts {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 4px 14px;
@@ -398,22 +397,17 @@
 
   /* The label column never wraps. It is two short words at most, and letting a long value squeeze
   it turned "Loaded from" into two lines beside a path that had plenty of room. */
-  .help-facts dt,
-  .help-keys dt {
+  .help-facts dt {
     opacity: 0.6;
     white-space: nowrap;
   }
 
-  .help-facts dd,
-  .help-keys dd {
+  .help-facts dd {
     margin: 0;
     min-width: 0;
     font-variant-numeric: tabular-nums;
-  }
-
-  /* A path that must break should break anywhere rather than at whatever hyphen happens to be in a
-  folder name, which reads as a typo. */
-  .help-facts dd {
+    /* A path that must break should break anywhere rather than at whatever hyphen happens to be in a
+    folder name, which reads as a typo. */
     overflow-wrap: anywhere;
   }
 
@@ -432,18 +426,6 @@
     padding: 0 14px 6px;
     font-weight: 600;
     opacity: 0.75;
-  }
-
-  .help-keys kbd {
-    display: inline-block;
-    min-width: 78px;
-    padding: 1px 6px;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.sm;
-    background: $color.keybinding-bg;
-    font-family: inherit;
-    font-size: 11px;
-    text-align: center;
   }
 
   #help-foot {

@@ -119,6 +119,33 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
     "ui.vbide.host.explorer.alwaysShown",
   "The Object Browser window could not be opened.": "ui.vbide.host.objectBrowser.openFailed",
   "The event handler could not be written.": "ui.vbide.host.designer.eventHandlerWriteFailed",
+  "Run runs the procedure the cursor is in. Put the cursor inside one, or pick a test or a form to run.":
+    "ui.vbide.host.commands.runNeedsProcedure",
+  "No active project is available.": "ui.vbide.host.components.noActiveProject",
+  "Only standard modules, class modules, and UserForms can be copied between projects.":
+    "ui.vbide.host.components.copyKindUnsupported",
+  "Analysis stopped and is starting again. The problems listed will catch up in a moment.":
+    "ui.vbide.host.analysis.restarting",
+  "Analysis has stopped. The problems listed are from the last pass and will not change. Close and reopen the editor to start it again.":
+    "ui.vbide.host.analysis.stopped",
+  "That address could not be opened. You can copy the repository address from the About dialog.":
+    "ui.vbide.host.openUrlFailed",
+  "Your snippets could not be saved. They hold for this session only.":
+    "ui.vbide.host.preferences.snippetsSaveFailed",
+  "The layout could not be saved. Your arrangement holds for this session only.":
+    "ui.vbide.host.preferences.layoutSaveFailed",
+  "The compile error stopped the project, so it was reset. Nothing had run, so nothing was lost.":
+    "ui.vbide.host.projects.compileErrorReset",
+  "Replace cannot write while code is running. Break or Reset the run, then try again.":
+    "ui.vbide.host.search.replaceBlockedRunning",
+  "git.exe was not found on PATH or in Git for Windows' folders. Install Git for Windows (git-scm.com/download/win) and try again.":
+    "ui.vbide.host.scm.gitNotFoundInstall",
+  "the project is stopped in the debugger. Restoring now would reset it and lose the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and restore again":
+    "ui.vbide.host.scm.debuggerBlockedRestore",
+  "the project is running or stopped at a break; importing into it would reset the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and checkout again":
+    "ui.vbide.host.scm.debuggerBlockedCheckout",
+  "the project is running or stopped at a break; importing into it would reset the run, so nothing was touched. Press Reset in the editor, or POST command?name=reset, and pull again":
+    "ui.vbide.host.scm.debuggerBlockedPull",
 };
 
 const STRUCTURED_CODES: Readonly<Record<string, string>> = {
@@ -416,6 +443,22 @@ export function localizeHostMessage(
       project: noOpenProjectNamed[1]!,
     });
   }
+  const noOpenProjectQuoted = /^No open project named '(.+)'\.$/.exec(trimmed);
+  if (noOpenProjectQuoted) {
+    return translate("ui.vbide.host.components.noOpenProjectNamed", {
+      project: noOpenProjectQuoted[1]!,
+    });
+  }
+  const exportedCouldNotRemove = /^Exported (.+) to (.+), but could not remove it:\s*(.+)$/.exec(
+    trimmed,
+  );
+  if (exportedCouldNotRemove) {
+    return translate("ui.vbide.host.components.exportedCouldNotRemove", {
+      name: exportedCouldNotRemove[1]!,
+      file: exportedCouldNotRemove[2]!,
+      refused: exportedCouldNotRemove[3]!,
+    });
+  }
   const belongsWorkbook = /^(.+) belongs to the workbook and cannot be removed\.$/.exec(trimmed);
   if (belongsWorkbook) {
     return translate("ui.vbide.host.components.workbookBelongsCannotRemove", {
@@ -561,6 +604,231 @@ export function localizeHostMessage(
   const unknownCommand = /^'(.+)' is not a known command\.$/.exec(trimmed);
   if (unknownCommand) {
     return translate("ui.vbide.host.attributes.unknownCommand", { command: unknownCommand[1]! });
+  }
+  const attrDidNotCarry = /^(.+) did not carry that attribute\.$/.exec(trimmed);
+  if (attrDidNotCarry) {
+    return translate("ui.vbide.host.attributes.didNotCarry", { module: attrDidNotCarry[1]! });
+  }
+  const attrRemovedFrom = /^Removed from (.+?):\s*(.+)\. Save the workbook to keep it\.$/.exec(
+    trimmed,
+  );
+  if (attrRemovedFrom) {
+    return translate("ui.vbide.host.attributes.removedFrom", {
+      module: attrRemovedFrom[1]!,
+      changes: attrRemovedFrom[2]!,
+    });
+  }
+  const attrPredeclared =
+    /^(.+) is a predeclared class now: '@PredeclaredId added and applied\. Save the workbook to keep it\.$/.exec(
+      trimmed,
+    );
+  if (attrPredeclared) {
+    return translate("ui.vbide.host.attributes.predeclaredApplied", {
+      module: attrPredeclared[1]!,
+    });
+  }
+  const attrAlreadyMatchSkipped =
+    /^(.+)'s attributes already match its annotations\. Skipped:\s*(.+)$/.exec(trimmed);
+  if (attrAlreadyMatchSkipped) {
+    return translate("ui.vbide.host.attributes.alreadyMatchSkipped", {
+      module: attrAlreadyMatchSkipped[1]!,
+      skipped: attrAlreadyMatchSkipped[2]!,
+    });
+  }
+  const attrAlreadyMatch = /^(.+)'s attributes already match its annotations\.$/.exec(trimmed);
+  if (attrAlreadyMatch) {
+    return translate("ui.vbide.host.attributes.alreadyMatch", { module: attrAlreadyMatch[1]! });
+  }
+  const attrAppliedSkipped =
+    /^Applied to (.+?):\s*(.+)\. Save the workbook to keep it\. Skipped:\s*(.+)$/.exec(trimmed);
+  if (attrAppliedSkipped) {
+    return translate("ui.vbide.host.attributes.appliedToSkipped", {
+      module: attrAppliedSkipped[1]!,
+      changes: attrAppliedSkipped[2]!,
+      skipped: attrAppliedSkipped[3]!,
+    });
+  }
+  const attrApplied = /^Applied to (.+?):\s*(.+)\. Save the workbook to keep it\.$/.exec(trimmed);
+  if (attrApplied) {
+    return translate("ui.vbide.host.attributes.appliedTo", {
+      module: attrApplied[1]!,
+      changes: attrApplied[2]!,
+    });
+  }
+  const attrCarriesNone =
+    /^(.+) carries no attribute annotations\. Add one - '@PredeclaredId, '@Description\("\.\.\."\) and the rest - above the module's first procedure or above a member, then apply\.$/.exec(
+      trimmed,
+    );
+  if (attrCarriesNone) {
+    return translate("ui.vbide.host.attributes.carriesNone", { module: attrCarriesNone[1]! });
+  }
+  const attrWrittenInto = /^Annotations written into (.+) ([^.\s]+(?:\s+[^.\s]+)?)\.$/.exec(
+    trimmed,
+  );
+  if (attrWrittenInto) {
+    return translate("ui.vbide.host.attributes.writtenInto", {
+      written: attrWrittenInto[1]!,
+      when: attrWrittenInto[2]!,
+    });
+  }
+  const attrNotWritten = /^Annotations not written ([^:]+):\s*(.+)$/.exec(trimmed);
+  if (attrNotWritten) {
+    return translate("ui.vbide.host.attributes.notWritten", {
+      when: attrNotWritten[1]!,
+      refusals: attrNotWritten[2]!,
+    });
+  }
+  const refAdded = /^(.+) is referenced by this project now\. Save the workbook to keep it\.$/.exec(
+    trimmed,
+  );
+  if (refAdded) {
+    return translate("ui.vbide.host.references.added", { library: refAdded[1]! });
+  }
+  const refAlready = /^This project already references (.+)\.$/.exec(trimmed);
+  if (refAlready) {
+    return translate("ui.vbide.host.references.alreadyReferenced", { library: refAlready[1]! });
+  }
+  const replaceBlockedStopped =
+    /^Replace was not applied while stopped: editing '(.+)' would reset the debugger\. Reset the run and replace again\.$/.exec(
+      trimmed,
+    );
+  if (replaceBlockedStopped) {
+    return translate("ui.vbide.host.search.replaceBlockedStopped", {
+      module: replaceBlockedStopped[1]!,
+    });
+  }
+  const skippedUpdate =
+    /^xlide (\S+) will not be offered again\. Check for updates is under Settings on the toolbar\.$/.exec(
+      trimmed,
+    );
+  if (skippedUpdate) {
+    return translate("ui.vbide.host.updates.skippedVersion", { version: skippedUpdate[1]! });
+  }
+  const scmProjectClosed = /^(.+) is no longer open\.$/.exec(trimmed);
+  if (scmProjectClosed) {
+    return translate("ui.vbide.host.scm.projectNoLongerOpen", { display: scmProjectClosed[1]! });
+  }
+  const scmSharedFolder =
+    /^(.+) already keeps its modules in (.+); two open projects cannot share a folder, because a true-up export of one would delete the other's modules\. Choose a folder of its own, in the same repository if you like\.$/.exec(
+      trimmed,
+    );
+  if (scmSharedFolder) {
+    return translate("ui.vbide.host.scm.sharedFolderConflict", {
+      other: scmSharedFolder[1]!,
+      folder: scmSharedFolder[2]!,
+    });
+  }
+  const scmNotUnderScm =
+    /^(.+) is not under source control here; choose a folder first \(scm\?action=settings&folder=\)$/i.exec(
+      trimmed,
+    );
+  if (scmNotUnderScm) {
+    return translate("ui.vbide.host.scm.notUnderScm", { display: scmNotUnderScm[1]! });
+  }
+  const scmFolderNotRepo =
+    /^(.+) is not a git repository yet\. Initialise one first \(scm\?action=init\)\.$/i.exec(
+      trimmed,
+    );
+  if (scmFolderNotRepo) {
+    return translate("ui.vbide.host.scm.folderNotRepoYet", { folder: scmFolderNotRepo[1]! });
+  }
+  const scmIdentityFailed = /^the identity could not be written:\s*(.+)$/i.exec(trimmed);
+  if (scmIdentityFailed) {
+    return translate("ui.vbide.host.scm.identityWriteFailed", { error: scmIdentityFailed[1]! });
+  }
+  const scmRemoteAddFailed = /^the remote could not be added:\s*(.+)$/i.exec(trimmed);
+  if (scmRemoteAddFailed) {
+    return translate("ui.vbide.host.scm.remoteAddFailed", { error: scmRemoteAddFailed[1]! });
+  }
+  const scmRemoteRepointFailed = /^the remote could not be re-pointed:\s*(.+)$/i.exec(trimmed);
+  if (scmRemoteRepointFailed) {
+    return translate("ui.vbide.host.scm.remoteRepointFailed", {
+      error: scmRemoteRepointFailed[1]!,
+    });
+  }
+  const scmNeedsRemote =
+    /^(\S+) needs a remote, and (.+) has none; attach one with the pane's Add remote, or scm\?action=remote&url=<url>$/i.exec(
+      trimmed,
+    );
+  if (scmNeedsRemote) {
+    return translate("ui.vbide.host.scm.needsRemote", {
+      action: scmNeedsRemote[1]!,
+      root: scmNeedsRemote[2]!,
+    });
+  }
+  const scmAbortFailed = /^abort failed:\s*(.+)$/i.exec(trimmed);
+  if (scmAbortFailed) {
+    return translate("ui.vbide.host.scm.abortFailed", { error: scmAbortFailed[1]! });
+  }
+  const scmInvalidBranch = /^'(.+)' is not a valid branch name$/i.exec(trimmed);
+  if (scmInvalidBranch) {
+    return translate("ui.vbide.host.scm.invalidBranchName", { name: scmInvalidBranch[1]! });
+  }
+  const scmBranchFailed = /^the branch could not be made:\s*(.+)$/i.exec(trimmed);
+  if (scmBranchFailed) {
+    return translate("ui.vbide.host.scm.branchCreateFailed", { error: scmBranchFailed[1]! });
+  }
+  const scmNoModuleLiveOrAt = /^no module named (.+), live or at (.+)$/i.exec(trimmed);
+  if (scmNoModuleLiveOrAt) {
+    return translate("ui.vbide.host.scm.noModuleLiveOrAt", {
+      module: scmNoModuleLiveOrAt[1]!,
+      ref: scmNoModuleLiveOrAt[2]!,
+    });
+  }
+  const scmNoModuleInProject = /^no module named (.+) in (.+)$/i.exec(trimmed);
+  if (scmNoModuleInProject) {
+    return translate("ui.vbide.host.scm.noModuleInProject", {
+      module: scmNoModuleInProject[1]!,
+      display: scmNoModuleInProject[2]!,
+    });
+  }
+  const scmBlameFailed = /^blame failed:\s*(.+)$/i.exec(trimmed);
+  if (scmBlameFailed) {
+    return translate("ui.vbide.host.scm.blameFailed", { error: scmBlameFailed[1]! });
+  }
+  const scmUnsavedCheckout =
+    /^(.+) has unsaved changes; save it first, because the checkout imports the branch's modules into it$/i.exec(
+      trimmed,
+    );
+  if (scmUnsavedCheckout) {
+    return translate("ui.vbide.host.scm.unsavedBeforeCheckout", {
+      display: scmUnsavedCheckout[1]!,
+    });
+  }
+  const scmSharedUnsavedCheckout =
+    /^(.+) shares this repository and has unsaved changes; save it first, because the checkout imports the branch's modules into it too$/i.exec(
+      trimmed,
+    );
+  if (scmSharedUnsavedCheckout) {
+    return translate("ui.vbide.host.scm.sharedUnsavedBeforeCheckout", {
+      display: scmSharedUnsavedCheckout[1]!,
+    });
+  }
+  const scmUnsavedPull =
+    /^(.+) has unsaved changes; save it first, because the pull imports what it brings into the project$/i.exec(
+      trimmed,
+    );
+  if (scmUnsavedPull) {
+    return translate("ui.vbide.host.scm.unsavedBeforePull", { display: scmUnsavedPull[1]! });
+  }
+  const scmSharedUnsavedPull =
+    /^(.+) shares this repository and has unsaved changes; save it first, because the pull imports what it brings into it too$/i.exec(
+      trimmed,
+    );
+  if (scmSharedUnsavedPull) {
+    return translate("ui.vbide.host.scm.sharedUnsavedBeforePull", {
+      display: scmSharedUnsavedPull[1]!,
+    });
+  }
+  const scmActionFailed =
+    /^(fetch|push|pull|commit|export|import|init|checkout|undo|abort|blame|diff|status|branch|remote|identity|open|restore|settings) failed:\s*(.+)$/i.exec(
+      trimmed,
+    );
+  if (scmActionFailed) {
+    return translate("ui.vbide.host.scm.actionFailed", {
+      action: scmActionFailed[1]!,
+      error: scmActionFailed[2]!,
+    });
   }
   return raw;
 }

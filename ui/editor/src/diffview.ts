@@ -27,7 +27,7 @@ export interface InlineDiffSegment {
   changed: boolean;
 }
 
-const INLINE_TOKEN_RE = /[A-Za-z0-9_]+|[ \t]+|[^A-Za-z0-9_ \t]/gu;
+const INLINE_TOKEN_RE = /[\p{L}\p{N}_]+|[ \t]+|[^\p{L}\p{N}_ \t]/gu;
 const MAX_INLINE_LCS_CELLS = 4096;
 
 function tokenizeInline(line: string): string[] {

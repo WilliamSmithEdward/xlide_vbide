@@ -511,8 +511,8 @@
   }
 
   @variant info {
-    background: $color.info | darken(22%);
-    color: $color.on-solid;
+    background: $color.badge-bg;
+    color: $color.badge-fg;
   }
 
   @variant passed {

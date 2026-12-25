@@ -52,9 +52,30 @@
   [data-sf*="grid"] > * {
     min-width: 0;
   }
+
+  /* Override Chromium/Edge's native black (#101010) UA focus outline with XLIDE's live theme
+  accent across interactive controls so dropdowns and buttons never render a black ring after
+  closing a menu or dropdown in dark mode. Zero-specificity :where() in sf.reset lets every
+  component template or utility rule override freely. */
+  :where(button, select, input, textarea, summary, a, [tabindex]):focus {
+    outline: none;
+  }
+
+  :where(button, select, input, textarea, summary, a, [tabindex]):focus-visible {
+    @include xl-focus-ring-rules();
+  }
+
+  :where(input[type="checkbox"], input[type="radio"]):focus-visible {
+    @include xl-focus-ring-outer-rules();
+  }
+
+  :where(select):focus {
+    border-color: $color.accent;
+  }
 }
 
 @layer sf.tokens {
+  :root,
   :root[data-theme="dark"] {
     color-scheme: dark;
   }
@@ -98,6 +119,8 @@
     --vscode-button-background: #005fb8;
     --vscode-button-foreground: #ffffff;
     --vscode-button-hoverBackground: #0258a8;
+    --vscode-badge-background: #005fb8;
+    --vscode-badge-foreground: #ffffff;
     --vscode-button-border: rgba(0, 0, 0, 0.1);
     --vscode-button-secondaryBackground: #e4e4e9;
     --vscode-button-secondaryForeground: #1b1b1f;

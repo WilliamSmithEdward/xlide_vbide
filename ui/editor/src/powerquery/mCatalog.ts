@@ -247,6 +247,27 @@ export const M_INTRINSIC_MAP: ReadonlyMap<string, MIntrinsicInfo> = new Map(
   M_INTRINSICS.map((item) => [item.name, item]),
 );
 
+const M_INTRINSIC_SUMMARY_KEYS: Readonly<Record<string, string>> = {
+  "#date": "ui.vbide.pq.intrinsic.date",
+  "#time": "ui.vbide.pq.intrinsic.time",
+  "#datetime": "ui.vbide.pq.intrinsic.datetime",
+  "#datetimezone": "ui.vbide.pq.intrinsic.datetimezone",
+  "#duration": "ui.vbide.pq.intrinsic.duration",
+  "#table": "ui.vbide.pq.intrinsic.table",
+  "#binary": "ui.vbide.pq.intrinsic.binary",
+  "#infinity": "ui.vbide.pq.intrinsic.infinity",
+  "#nan": "ui.vbide.pq.intrinsic.nan",
+  "#sections": "ui.vbide.pq.intrinsic.sections",
+  "#shared": "ui.vbide.pq.intrinsic.shared",
+};
+
+/** Returns the active-language summary for a Power Query M `#` intrinsic. */
+export function getMIntrinsicSummary(name: string): string {
+  const key = M_INTRINSIC_SUMMARY_KEYS[name];
+  if (key) return uiT(key);
+  return M_INTRINSIC_MAP.get(name)?.summary ?? "";
+}
+
 /**
  * Explicit enum namespace overrides for standard library parameters whose runtime metadata
  * widens the type to `number`, `text`, or `any` instead of `Enum.Type`.
@@ -262,80 +283,85 @@ const PARAM_ENUM_OVERRIDES: Readonly<Record<string, string>> = {
   "WebAction.Request:method": "WebMethod",
 };
 
-const NAMESPACE_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  Access: "Microsoft Access database connector functions.",
-  ActiveDirectory: "Active Directory directory connector functions.",
-  AdoDotNet: "ADO.NET data provider connector functions.",
-  AnalysisServices: "SQL Server Analysis Services (SSAS) connector functions.",
-  AzureStorage: "Azure Blob and Table Storage connector functions.",
-  Binary: "Binary reading, conversion, compression, and inspection functions.",
-  BinaryEncoding: "Binary text-encoding constants (Base64, Hex).",
-  BinaryFormat: "Composable binary parser format constructors.",
-  ByteOrder: "Byte-order constants for binary formats.",
-  Character: "Single-character conversion functions.",
-  Combiner: "Combiner functions for joining text lists into strings.",
-  Comparer: "Value comparison functions (Ordinal, OrdinalIgnoreCase, FromCulture).",
-  Compression: "Compression format constants (GZip, Deflate).",
-  Csv: "CSV parsing and generation functions.",
-  CsvStyle: "CSV quoting/newline handling constants.",
-  Cube: "Multidimensional OLAP cube navigation and folding functions.",
-  Date: "Date arithmetic, extraction, and formatting functions.",
-  DateTime: "DateTime arithmetic, conversion, and extraction functions.",
-  DateTimeZone: "Time-zone-aware DateTime functions.",
-  Day: "Day-of-week enumeration constants.",
-  Diagnostics: "Diagnostic tracing and logging helpers.",
-  Duration: "Duration arithmetic and component extraction functions.",
-  Error: "Structured M error record constructors.",
-  Excel: "Excel workbook and current-workbook table/range connectors.",
-  Exchange: "Microsoft Exchange data connector functions.",
-  Expression: "M expression construction and dynamic evaluation functions.",
-  ExtraValues: "Controls handling of extra fields or columns.",
-  File: "Local file system read functions.",
-  Folder: "Local folder enumeration functions.",
-  Function: "Higher-order function inspection and invocation helpers.",
-  GroupKind: "Controls local vs. global table grouping behavior.",
-  Html: "HTML table extraction functions.",
-  JoinAlgorithm: "Join algorithm hints for Table.Join and Table.NestedJoin.",
-  JoinKind: "Join kind constants (Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti).",
-  JoinSide: "Join side constants for fuzzy/merge operations.",
-  Json: "JSON document parsing and serialization functions.",
-  Lines: "Line-oriented text splitting and joining helpers.",
-  List: "List creation, filtering, aggregation, sorting, and transformation functions.",
-  Logical: "Boolean parsing and conversion functions.",
-  MissingField: "Controls behavior when expected record or table fields are missing.",
-  MySQL: "MySQL database connector functions.",
-  Number: "Numeric arithmetic, rounding, trigonometry, bitwise, and formatting functions.",
-  Occurrence: "Controls which match occurrence (First, Last, All) an operation targets.",
-  OData: "OData feed connector functions.",
-  Odbc: "ODBC data source connector functions.",
-  OleDb: "OLE DB data source connector functions.",
-  Oracle: "Oracle database connector functions.",
-  Order: "Sort direction constants (Ascending, Descending).",
-  Parquet: "Apache Parquet file reader functions.",
-  Pdf: "PDF table and page extraction functions.",
-  PostgreSQL: "PostgreSQL database connector functions.",
-  Precision: "Numeric precision mode constants (Double, Decimal).",
-  QuoteStyle: "Quoting behavior constants for CSV/delimited parsing.",
-  RankKind: "Ranking tie-break constants for Table.AddRankColumn.",
-  Record: "Record field lookup, transformation, renaming, and combination functions.",
-  RelativePosition: "Relative index positioning constants (FromStart, FromEnd).",
-  Replacer: "Value and text replacement helper functions.",
-  RoundingMode: "Numeric rounding mode constants.",
-  SapHana: "SAP HANA database connector functions.",
-  SharePoint: "SharePoint lists, files, and tables connector functions.",
-  Splitter: "Text splitting functions for delimiters, lengths, and transitions.",
-  Sql: "SQL Server database connector functions.",
-  Table: "Table creation, filtering, joins, grouping, pivoting, and transformation functions.",
-  Text: "Text slicing, searching, trimming, splitting, padding, and formatting functions.",
-  TextEncoding: "Character encoding code-page constants (Utf8, Utf16, Ascii, Windows).",
-  Time: "Time arithmetic, extraction, and formatting functions.",
-  TraceLevel: "Diagnostics trace severity constants.",
-  Type: "M type inspection, facets, table/record/function type manipulation functions.",
-  Uri: "URI building, escaping, and parsing functions.",
-  Value: "Polymorphic value inspection, metadata, type conversion, and native query functions.",
-  Web: "HTTP/HTTPS web content connector functions.",
-  Xml: "XML document and table extraction functions.",
+const NAMESPACE_DESCRIPTION_KEYS: Readonly<Record<string, string>> = {
+  Access: "ui.vbide.pq.ns.access",
+  ActiveDirectory: "ui.vbide.pq.ns.activedirectory",
+  AdoDotNet: "ui.vbide.pq.ns.adodotnet",
+  AnalysisServices: "ui.vbide.pq.ns.analysisservices",
+  AzureStorage: "ui.vbide.pq.ns.azurestorage",
+  Binary: "ui.vbide.pq.ns.binary",
+  BinaryEncoding: "ui.vbide.pq.ns.binaryencoding",
+  BinaryFormat: "ui.vbide.pq.ns.binaryformat",
+  ByteOrder: "ui.vbide.pq.ns.byteorder",
+  Character: "ui.vbide.pq.ns.character",
+  Combiner: "ui.vbide.pq.ns.combiner",
+  Comparer: "ui.vbide.pq.ns.comparer",
+  Compression: "ui.vbide.pq.ns.compression",
+  Csv: "ui.vbide.pq.ns.csv",
+  CsvStyle: "ui.vbide.pq.ns.csvstyle",
+  Cube: "ui.vbide.pq.ns.cube",
+  Date: "ui.vbide.pq.ns.date",
+  DateTime: "ui.vbide.pq.ns.datetime",
+  DateTimeZone: "ui.vbide.pq.ns.datetimezone",
+  Day: "ui.vbide.pq.ns.day",
+  Diagnostics: "ui.vbide.pq.ns.diagnostics",
+  Duration: "ui.vbide.pq.ns.duration",
+  Error: "ui.vbide.pq.ns.error",
+  Excel: "ui.vbide.pq.ns.excel",
+  Exchange: "ui.vbide.pq.ns.exchange",
+  Expression: "ui.vbide.pq.ns.expression",
+  ExtraValues: "ui.vbide.pq.ns.extravalues",
+  File: "ui.vbide.pq.ns.file",
+  Folder: "ui.vbide.pq.ns.folder",
+  Function: "ui.vbide.pq.ns.function",
+  GroupKind: "ui.vbide.pq.ns.groupkind",
+  Html: "ui.vbide.pq.ns.html",
+  JoinAlgorithm: "ui.vbide.pq.ns.joinalgorithm",
+  JoinKind: "ui.vbide.pq.ns.joinkind",
+  JoinSide: "ui.vbide.pq.ns.joinside",
+  Json: "ui.vbide.pq.ns.json",
+  Lines: "ui.vbide.pq.ns.lines",
+  List: "ui.vbide.pq.ns.list",
+  Logical: "ui.vbide.pq.ns.logical",
+  MissingField: "ui.vbide.pq.ns.missingfield",
+  MySQL: "ui.vbide.pq.ns.mysql",
+  Number: "ui.vbide.pq.ns.number",
+  Occurrence: "ui.vbide.pq.ns.occurrence",
+  OData: "ui.vbide.pq.ns.odata",
+  Odbc: "ui.vbide.pq.ns.odbc",
+  OleDb: "ui.vbide.pq.ns.oledb",
+  Oracle: "ui.vbide.pq.ns.oracle",
+  Order: "ui.vbide.pq.ns.order",
+  Parquet: "ui.vbide.pq.ns.parquet",
+  Pdf: "ui.vbide.pq.ns.pdf",
+  PostgreSQL: "ui.vbide.pq.ns.postgresql",
+  Precision: "ui.vbide.pq.ns.precision",
+  QuoteStyle: "ui.vbide.pq.ns.quotestyle",
+  RankKind: "ui.vbide.pq.ns.rankkind",
+  Record: "ui.vbide.pq.ns.record",
+  RelativePosition: "ui.vbide.pq.ns.relativeposition",
+  Replacer: "ui.vbide.pq.ns.replacer",
+  RoundingMode: "ui.vbide.pq.ns.roundingmode",
+  SapHana: "ui.vbide.pq.ns.saphana",
+  SharePoint: "ui.vbide.pq.ns.sharepoint",
+  Splitter: "ui.vbide.pq.ns.splitter",
+  Sql: "ui.vbide.pq.ns.sql",
+  Table: "ui.vbide.pq.ns.table",
+  Text: "ui.vbide.pq.ns.text",
+  TextEncoding: "ui.vbide.pq.ns.textencoding",
+  Time: "ui.vbide.pq.ns.time",
+  TraceLevel: "ui.vbide.pq.ns.tracelevel",
+  Type: "ui.vbide.pq.ns.type",
+  Uri: "ui.vbide.pq.ns.uri",
+  Value: "ui.vbide.pq.ns.value",
+  Web: "ui.vbide.pq.ns.web",
+  Xml: "ui.vbide.pq.ns.xml",
 };
+
+function localizedNamespaceDescription(ns: string): string | undefined {
+  const key = NAMESPACE_DESCRIPTION_KEYS[ns];
+  return key ? uiT(key) : undefined;
+}
 
 function formatParamText(p: MParamInfo): string {
   const opt = p.optional ? "optional " : "";
@@ -357,7 +383,7 @@ function summarizeFunction(
   params: readonly MParamInfo[],
 ): string {
   const { namespace } = splitName(name);
-  const nsNote = NAMESPACE_DESCRIPTIONS[namespace];
+  const nsNote = localizedNamespaceDescription(namespace);
   const catText = category ? uiT("ui.vbide.pq.catalog.category", { category }) : (nsNote ?? "");
   const argCount =
     params.length === 0
@@ -508,7 +534,7 @@ export function getMLibraryCatalog(): MLibraryCatalog {
     byNamespace,
     enumsByNamespace,
     namespaceDescription: (ns: string) =>
-      NAMESPACE_DESCRIPTIONS[ns] ?? `Power Query M ${ns} namespace.`,
+      localizedNamespaceDescription(ns) ?? uiT("ui.vbide.pq.catalog.namespaceFallback", { ns }),
   };
   return cachedCatalog;
 }

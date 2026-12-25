@@ -133,6 +133,53 @@ assert.equal(
   'ui.vbide.host.attributes.unknownAnnotation:{"arg":"Foo"}',
 );
 assert.equal(
+  localizeHostMessage(
+    "Run runs the procedure the cursor is in. Put the cursor inside one, or pick a test or a form to run.",
+    t,
+  ),
+  "ui.vbide.host.commands.runNeedsProcedure",
+);
+assert.equal(
+  localizeHostMessage("No open project named 'Book1'.", t),
+  'ui.vbide.host.components.noOpenProjectNamed:{"project":"Book1"}',
+);
+assert.equal(
+  localizeHostMessage("Exported Mod1 to Mod1.bas, but could not remove it: locked", t),
+  'ui.vbide.host.components.exportedCouldNotRemove:{"name":"Mod1","file":"Mod1.bas","refused":"locked"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Applied to Class1: VB_PredeclaredId=True. Save the workbook to keep it. Skipped: MemberX",
+    t,
+  ),
+  'ui.vbide.host.attributes.appliedToSkipped:{"module":"Class1","changes":"VB_PredeclaredId=True","skipped":"MemberX"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Scripting is referenced by this project now. Save the workbook to keep it.",
+    t,
+  ),
+  'ui.vbide.host.references.added:{"library":"Scripting"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Replace was not applied while stopped: editing 'Mod1' would reset the debugger. Reset the run and replace again.",
+    t,
+  ),
+  'ui.vbide.host.search.replaceBlockedStopped:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Book1.xlsm has unsaved changes; save it first, because the pull imports what it brings into the project",
+    t,
+  ),
+  'ui.vbide.host.scm.unsavedBeforePull:{"display":"Book1.xlsm"}',
+);
+assert.equal(
+  localizeHostMessage("push failed: rejected non-fast-forward", t),
+  'ui.vbide.host.scm.actionFailed:{"action":"push","error":"rejected non-fast-forward"}',
+);
+assert.equal(
   localizeHostMessage("There is no module named Foo in Book1.", t),
   'ui.vbide.host.attributes.moduleNotFoundInProject:{"module":"Foo","project":"Book1"}',
 );

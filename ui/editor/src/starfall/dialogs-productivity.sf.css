@@ -151,12 +151,6 @@
     opacity: 0.16;
   }
 
-  .health-foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
   /* ---- Call Hierarchy & Profiler panes --------------------------------------------------------- */
 
   .bp-row {

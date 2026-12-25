@@ -269,7 +269,7 @@
     display: grid;
     grid-template-columns: subgrid;
     align-items: baseline;
-    text-align: left;
+    text-align: start;
   }
 
   /* The editor's own reading of a change: green where lines arrived or changed, a red top edge

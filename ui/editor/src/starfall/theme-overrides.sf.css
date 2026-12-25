@@ -39,7 +39,6 @@
   :where(:root[data-theme="light"], :root[data-palette]) .designer-taborder,
   :where(:root[data-theme="light"], :root[data-palette]) .dock-close,
   :where(:root[data-theme="light"], :root[data-palette]) .help-facts dt,
-  :where(:root[data-theme="light"], :root[data-palette]) .help-keys dt,
   :where(:root[data-theme="light"], :root[data-palette]) .help-kind,
   :where(:root[data-theme="light"], :root[data-palette]) .immediate-line.echo,
   :where(:root[data-theme="light"], :root[data-palette]) .locals-empty,
@@ -516,18 +515,6 @@
   }
 
   /* Wave 4 QoL styles */
-  #help-keys-filter {
-    display: block;
-    width: calc(100% - 28px);
-    margin: 4px 14px 8px;
-  }
-
-  .help-keys-empty {
-    grid-column: 1 / -1;
-    color: $color.muted;
-    padding: 6px 0;
-  }
-
   #snippets-filter {
     margin-bottom: 6px;
   }

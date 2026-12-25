@@ -2725,6 +2725,218 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "{component} has no designer, so {name} was not set.",
   "ui.vbide.host.attributes.unknownAnnotation": "'{arg}' is not a known attribute annotation.",
   "ui.vbide.host.attributes.unknownCommand": "'{command}' is not a known command.",
+  "ui.vbide.pq.intrinsic.date": "Constructs a date value from year, month, and day numbers.",
+  "ui.vbide.pq.intrinsic.time": "Constructs a time value from hour, minute, and second numbers.",
+  "ui.vbide.pq.intrinsic.datetime":
+    "Constructs a datetime value from calendar and clock components.",
+  "ui.vbide.pq.intrinsic.datetimezone":
+    "Constructs a datetimezone value with a UTC hour/minute offset.",
+  "ui.vbide.pq.intrinsic.duration":
+    "Constructs a duration value from days, hours, minutes, and seconds.",
+  "ui.vbide.pq.intrinsic.table":
+    "Constructs a table value from column names (or a table type) and a list of row lists.",
+  "ui.vbide.pq.intrinsic.binary":
+    "Constructs a binary value from a Base64 string or list of byte numbers.",
+  "ui.vbide.pq.intrinsic.infinity": "Positive floating-point infinity.",
+  "ui.vbide.pq.intrinsic.nan": "Floating-point Not-a-Number (NaN).",
+  "ui.vbide.pq.intrinsic.sections": "Record of all sections in the current document environment.",
+  "ui.vbide.pq.intrinsic.shared":
+    "Record of all shared library functions, types, constants, and workbook queries in scope.",
+  "ui.vbide.pq.catalog.namespaceFallback": "Power Query M {ns} namespace.",
+  "ui.vbide.pq.lang.hoverOptional": "optional",
+  "ui.vbide.pq.lang.paramDetail": "parameter {preview}",
+  "ui.vbide.pq.lang.stepDetail": "step {name}",
+  "ui.vbide.pq.lang.stepDetailTyped": "step {name} ({type})",
+  "ui.vbide.pq.lang.allowedValues": "Allowed values: {values}",
+  "ui.vbide.pq.lang.workbookFunctionIn": "Workbook function query in {project}",
+  "ui.vbide.pq.lang.hoverColumnHeader": "**Column** `[{column}]` : `{type}`",
+  "ui.vbide.pq.lang.hoverColumnHeaderNullable": "**Column** `[{column}]` : `{type}` *(nullable)*",
+  "ui.vbide.pq.lang.hoverDiscoveredFrom": "Discovered from `{query}`.",
+  "ui.vbide.pq.lang.hoverRecordField": "**Record field** `{name}` *(line {line})*",
+  "ui.vbide.pq.lang.roleParam": "Parameter",
+  "ui.vbide.pq.lang.roleShared": "Shared member",
+  "ui.vbide.pq.lang.roleStep": "Applied step",
+  "ui.vbide.pq.lang.hoverBinding": "**{role}** `{name}` *(line {line})*",
+  "ui.vbide.pq.lang.hoverBindingTyped": "**{role}** `{name}`: `{type}` *(line {line})*",
+  "ui.vbide.pq.lang.hoverNamespaceOne": "**{name}** *(Power Query namespace, {count} member)*",
+  "ui.vbide.pq.lang.hoverNamespaceMany": "**{name}** *(Power Query namespace, {count} members)*",
+  "ui.vbide.pq.lang.hoverWorkbookQuery": "**Workbook Query** `{name}` *({project})*",
+  "ui.vbide.pq.lang.hoverLoadTarget": "**Load target:** {load}",
+  "ui.vbide.pq.ns.access": "Microsoft Access database connector functions.",
+  "ui.vbide.pq.ns.activedirectory": "Active Directory directory connector functions.",
+  "ui.vbide.pq.ns.adodotnet": "ADO.NET data provider connector functions.",
+  "ui.vbide.pq.ns.analysisservices": "SQL Server Analysis Services (SSAS) connector functions.",
+  "ui.vbide.pq.ns.azurestorage": "Azure Blob and Table Storage connector functions.",
+  "ui.vbide.pq.ns.binary": "Binary reading, conversion, compression, and inspection functions.",
+  "ui.vbide.pq.ns.binaryencoding": "Binary text-encoding constants (Base64, Hex).",
+  "ui.vbide.pq.ns.binaryformat": "Composable binary parser format constructors.",
+  "ui.vbide.pq.ns.byteorder": "Byte-order constants for binary formats.",
+  "ui.vbide.pq.ns.character": "Single-character conversion functions.",
+  "ui.vbide.pq.ns.combiner": "Combiner functions for joining text lists into strings.",
+  "ui.vbide.pq.ns.comparer":
+    "Value comparison functions (Ordinal, OrdinalIgnoreCase, FromCulture).",
+  "ui.vbide.pq.ns.compression": "Compression format constants (GZip, Deflate).",
+  "ui.vbide.pq.ns.csv": "CSV parsing and generation functions.",
+  "ui.vbide.pq.ns.csvstyle": "CSV quoting/newline handling constants.",
+  "ui.vbide.pq.ns.cube": "Multidimensional OLAP cube navigation and folding functions.",
+  "ui.vbide.pq.ns.date": "Date arithmetic, extraction, and formatting functions.",
+  "ui.vbide.pq.ns.datetime": "DateTime arithmetic, conversion, and extraction functions.",
+  "ui.vbide.pq.ns.datetimezone": "Time-zone-aware DateTime functions.",
+  "ui.vbide.pq.ns.day": "Day-of-week enumeration constants.",
+  "ui.vbide.pq.ns.diagnostics": "Diagnostic tracing and logging helpers.",
+  "ui.vbide.pq.ns.duration": "Duration arithmetic and component extraction functions.",
+  "ui.vbide.pq.ns.error": "Structured M error record constructors.",
+  "ui.vbide.pq.ns.excel": "Excel workbook and current-workbook table/range connectors.",
+  "ui.vbide.pq.ns.exchange": "Microsoft Exchange data connector functions.",
+  "ui.vbide.pq.ns.expression": "M expression construction and dynamic evaluation functions.",
+  "ui.vbide.pq.ns.extravalues": "Controls handling of extra fields or columns.",
+  "ui.vbide.pq.ns.file": "Local file system read functions.",
+  "ui.vbide.pq.ns.folder": "Local folder enumeration functions.",
+  "ui.vbide.pq.ns.function": "Higher-order function inspection and invocation helpers.",
+  "ui.vbide.pq.ns.groupkind": "Controls local vs. global table grouping behavior.",
+  "ui.vbide.pq.ns.html": "HTML table extraction functions.",
+  "ui.vbide.pq.ns.joinalgorithm": "Join algorithm hints for Table.Join and Table.NestedJoin.",
+  "ui.vbide.pq.ns.joinkind":
+    "Join kind constants (Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti).",
+  "ui.vbide.pq.ns.joinside": "Join side constants for fuzzy/merge operations.",
+  "ui.vbide.pq.ns.json": "JSON document parsing and serialization functions.",
+  "ui.vbide.pq.ns.lines": "Line-oriented text splitting and joining helpers.",
+  "ui.vbide.pq.ns.list":
+    "List creation, filtering, aggregation, sorting, and transformation functions.",
+  "ui.vbide.pq.ns.logical": "Boolean parsing and conversion functions.",
+  "ui.vbide.pq.ns.missingfield":
+    "Controls behavior when expected record or table fields are missing.",
+  "ui.vbide.pq.ns.mysql": "MySQL database connector functions.",
+  "ui.vbide.pq.ns.number":
+    "Numeric arithmetic, rounding, trigonometry, bitwise, and formatting functions.",
+  "ui.vbide.pq.ns.occurrence":
+    "Controls which match occurrence (First, Last, All) an operation targets.",
+  "ui.vbide.pq.ns.odata": "OData feed connector functions.",
+  "ui.vbide.pq.ns.odbc": "ODBC data source connector functions.",
+  "ui.vbide.pq.ns.oledb": "OLE DB data source connector functions.",
+  "ui.vbide.pq.ns.oracle": "Oracle database connector functions.",
+  "ui.vbide.pq.ns.order": "Sort direction constants (Ascending, Descending).",
+  "ui.vbide.pq.ns.parquet": "Apache Parquet file reader functions.",
+  "ui.vbide.pq.ns.pdf": "PDF table and page extraction functions.",
+  "ui.vbide.pq.ns.postgresql": "PostgreSQL database connector functions.",
+  "ui.vbide.pq.ns.precision": "Numeric precision mode constants (Double, Decimal).",
+  "ui.vbide.pq.ns.quotestyle": "Quoting behavior constants for CSV/delimited parsing.",
+  "ui.vbide.pq.ns.rankkind": "Ranking tie-break constants for Table.AddRankColumn.",
+  "ui.vbide.pq.ns.record":
+    "Record field lookup, transformation, renaming, and combination functions.",
+  "ui.vbide.pq.ns.relativeposition": "Relative index positioning constants (FromStart, FromEnd).",
+  "ui.vbide.pq.ns.replacer": "Value and text replacement helper functions.",
+  "ui.vbide.pq.ns.roundingmode": "Numeric rounding mode constants.",
+  "ui.vbide.pq.ns.saphana": "SAP HANA database connector functions.",
+  "ui.vbide.pq.ns.sharepoint": "SharePoint lists, files, and tables connector functions.",
+  "ui.vbide.pq.ns.splitter": "Text splitting functions for delimiters, lengths, and transitions.",
+  "ui.vbide.pq.ns.sql": "SQL Server database connector functions.",
+  "ui.vbide.pq.ns.table":
+    "Table creation, filtering, joins, grouping, pivoting, and transformation functions.",
+  "ui.vbide.pq.ns.text":
+    "Text slicing, searching, trimming, splitting, padding, and formatting functions.",
+  "ui.vbide.pq.ns.textencoding":
+    "Character encoding code-page constants (Utf8, Utf16, Ascii, Windows).",
+  "ui.vbide.pq.ns.time": "Time arithmetic, extraction, and formatting functions.",
+  "ui.vbide.pq.ns.tracelevel": "Diagnostics trace severity constants.",
+  "ui.vbide.pq.ns.type":
+    "M type inspection, facets, table/record/function type manipulation functions.",
+  "ui.vbide.pq.ns.uri": "URI building, escaping, and parsing functions.",
+  "ui.vbide.pq.ns.value":
+    "Polymorphic value inspection, metadata, type conversion, and native query functions.",
+  "ui.vbide.pq.ns.web": "HTTP/HTTPS web content connector functions.",
+  "ui.vbide.pq.ns.xml": "XML document and table extraction functions.",
+  "ui.vbide.formMarkup.defaultValue": "Default `{value}`.",
+  "ui.vbide.formMarkup.colourDoc": "A color: `#rrggbb`, or a system color like `&H8000000F&`.",
+  "ui.vbide.formMarkup.detailDefault": "default",
+  "ui.vbide.formMarkup.detailText": "text",
+  "ui.vbide.formMarkup.detailPoints": "points",
+  "ui.vbide.formMarkup.sizePoints": "{width}x{height} points",
+  "ui.vbide.formMarkup.attrName": "The control's identity, and how the code-behind reaches it.",
+  "ui.vbide.formMarkup.attrCaption": "The text the control shows.",
+  "ui.vbide.formMarkup.attrLeft": "Points from the container's left edge.",
+  "ui.vbide.formMarkup.attrTop": "Points from the container's top edge.",
+  "ui.vbide.formMarkup.attrWidth": "Width in points.",
+  "ui.vbide.formMarkup.attrHeight": "Height in points.",
+  "ui.vbide.host.commands.runNeedsProcedure":
+    "Run runs the procedure the cursor is in. Put the cursor inside one, or pick a test or a form to run.",
+  "ui.vbide.host.components.noActiveProject": "No active project is available.",
+  "ui.vbide.host.components.copyKindUnsupported":
+    "Only standard modules, class modules, and UserForms can be copied between projects.",
+  "ui.vbide.host.components.exportedCouldNotRemove":
+    "Exported {name} to {file}, but could not remove it: {refused}",
+  "ui.vbide.host.analysis.restarting":
+    "Analysis stopped and is starting again. The problems listed will catch up in a moment.",
+  "ui.vbide.host.analysis.stopped":
+    "Analysis has stopped. The problems listed are from the last pass and will not change. Close and reopen the editor to start it again.",
+  "ui.vbide.host.openUrlFailed":
+    "That address could not be opened. You can copy the repository address from the About dialog.",
+  "ui.vbide.host.preferences.snippetsSaveFailed":
+    "Your snippets could not be saved. They hold for this session only.",
+  "ui.vbide.host.preferences.layoutSaveFailed":
+    "The layout could not be saved. Your arrangement holds for this session only.",
+  "ui.vbide.host.projects.compileErrorReset":
+    "The compile error stopped the project, so it was reset. Nothing had run, so nothing was lost.",
+  "ui.vbide.host.search.replaceBlockedRunning":
+    "Replace cannot write while code is running. Break or Reset the run, then try again.",
+  "ui.vbide.host.search.replaceBlockedStopped":
+    "Replace was not applied while stopped: editing '{module}' would reset the debugger. Reset the run and replace again.",
+  "ui.vbide.host.updates.skippedVersion":
+    "XLIDE {version} will not be offered again. Check for updates is under Settings on the toolbar.",
+  "ui.vbide.host.attributes.didNotCarry": "{module} did not carry that attribute.",
+  "ui.vbide.host.attributes.removedFrom":
+    "Removed from {module}: {changes}. Save the workbook to keep it.",
+  "ui.vbide.host.attributes.predeclaredApplied":
+    "{module} is a predeclared class now: '@PredeclaredId added and applied. Save the workbook to keep it.",
+  "ui.vbide.host.attributes.alreadyMatch": "{module}'s attributes already match its annotations.",
+  "ui.vbide.host.attributes.alreadyMatchSkipped":
+    "{module}'s attributes already match its annotations. Skipped: {skipped}",
+  "ui.vbide.host.attributes.appliedTo":
+    "Applied to {module}: {changes}. Save the workbook to keep it.",
+  "ui.vbide.host.attributes.appliedToSkipped":
+    "Applied to {module}: {changes}. Save the workbook to keep it. Skipped: {skipped}",
+  "ui.vbide.host.attributes.carriesNone":
+    "{module} carries no attribute annotations. Add one ('@PredeclaredId, '@Description(\"...\") and the rest) above the module's first procedure or above a member, then apply.",
+  "ui.vbide.host.attributes.writtenInto": "Annotations written into {written} {when}.",
+  "ui.vbide.host.attributes.notWritten": "Annotations not written {when}: {refusals}",
+  "ui.vbide.host.references.added":
+    "{library} is referenced by this project now. Save the workbook to keep it.",
+  "ui.vbide.host.references.alreadyReferenced": "This project already references {library}.",
+  "ui.vbide.host.scm.gitNotFoundInstall":
+    "git.exe was not found on PATH or in Git for Windows' folders. Install Git for Windows (git-scm.com/download/win) and try again.",
+  "ui.vbide.host.scm.debuggerBlockedRestore":
+    "The project is stopped in the debugger. Restoring now would reset it and lose the run, so nothing was touched. Press Reset in the editor and restore again.",
+  "ui.vbide.host.scm.debuggerBlockedCheckout":
+    "The project is running or stopped at a break; importing into it would reset the run, so nothing was touched. Press Reset in the editor and checkout again.",
+  "ui.vbide.host.scm.debuggerBlockedPull":
+    "The project is running or stopped at a break; importing into it would reset the run, so nothing was touched. Press Reset in the editor and pull again.",
+  "ui.vbide.host.scm.projectNoLongerOpen": "{display} is no longer open.",
+  "ui.vbide.host.scm.sharedFolderConflict":
+    "{other} already keeps its modules in {folder}; two open projects cannot share a folder, because a true-up export of one would delete the other's modules. Choose a folder of its own, in the same repository if you like.",
+  "ui.vbide.host.scm.notUnderScm":
+    "{display} is not under source control here; choose a folder first.",
+  "ui.vbide.host.scm.folderNotRepoYet":
+    "{folder} is not a git repository yet. Initialize one first.",
+  "ui.vbide.host.scm.identityWriteFailed": "The identity could not be written: {error}",
+  "ui.vbide.host.scm.remoteAddFailed": "The remote could not be added: {error}",
+  "ui.vbide.host.scm.remoteRepointFailed": "The remote could not be re-pointed: {error}",
+  "ui.vbide.host.scm.needsRemote":
+    "{action} needs a remote, and {root} has none; attach one with the pane's Add remote.",
+  "ui.vbide.host.scm.abortFailed": "Abort failed: {error}",
+  "ui.vbide.host.scm.invalidBranchName": "'{name}' is not a valid branch name.",
+  "ui.vbide.host.scm.branchCreateFailed": "The branch could not be made: {error}",
+  "ui.vbide.host.scm.noModuleLiveOrAt": "No module named {module}, live or at {ref}.",
+  "ui.vbide.host.scm.noModuleInProject": "No module named {module} in {display}.",
+  "ui.vbide.host.scm.blameFailed": "Blame failed: {error}",
+  "ui.vbide.host.scm.unsavedBeforeCheckout":
+    "{display} has unsaved changes; save it first, because the checkout imports the branch's modules into it.",
+  "ui.vbide.host.scm.sharedUnsavedBeforeCheckout":
+    "{display} shares this repository and has unsaved changes; save it first, because the checkout imports the branch's modules into it too.",
+  "ui.vbide.host.scm.unsavedBeforePull":
+    "{display} has unsaved changes; save it first, because the pull imports what it brings into the project.",
+  "ui.vbide.host.scm.sharedUnsavedBeforePull":
+    "{display} shares this repository and has unsaved changes; save it first, because the pull imports what it brings into it too.",
+  "ui.vbide.host.scm.actionFailed": "{action} failed: {error}",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);
