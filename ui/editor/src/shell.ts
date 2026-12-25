@@ -681,6 +681,11 @@ export class Shell {
       fixMissingOptionExplicit?: () => number;
       openDepGraph?: () => void;
       complexityHotspots?: readonly ProcedureComplexity[];
+      refOverrides?: {
+        moduleCount: number;
+        procedureCount: number;
+        unreferencedCount: number;
+      };
     },
   ): void {
     const markers = monaco.editor.getModelMarkers({});
@@ -704,7 +709,15 @@ export class Shell {
         message: m.message,
       };
     });
-    const report = computeWorkbookHealth(this.currentProjects(), problems);
+    const baseReport = computeWorkbookHealth(this.currentProjects(), problems);
+    const report = extras?.refOverrides
+      ? {
+          ...baseReport,
+          moduleCount: Math.max(baseReport.moduleCount, extras.refOverrides.moduleCount),
+          procedureCount: Math.max(baseReport.procedureCount, extras.refOverrides.procedureCount),
+          unusedCount: Math.max(baseReport.unusedCount, extras.refOverrides.unreferencedCount),
+        }
+      : baseReport;
     openWorkbookHealthDialog(report, {
       navigate,
       ...(extras?.fixMissingOptionExplicit

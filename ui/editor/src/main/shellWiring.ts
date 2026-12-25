@@ -488,20 +488,29 @@ export function wireToolPanes(deps: {
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
+  let lastHandledBreakKey: string | null = null;
   bridge.breakContextChanged = (stopped, context, line) => {
     callStackStore.setFromBreakContext(stopped, context, line);
     if (!stopped) {
+      lastHandledBreakKey = null;
       breakpointStore.resetHitCounts();
       return;
     }
     if (line === null) return;
     const modName = context?.split(".")[0]?.trim() || workspace.activeDocument()?.module || "";
     if (!modName) return;
+    const breakKey = `${modName.toLowerCase()}:${line}`;
+    // Avoid double-counting hits or re-evaluating conditions on duplicate Locals refreshes
+    // while still paused at the exact same breakpoint line.
+    if (lastHandledBreakKey === breakKey) return;
+    lastHandledBreakKey = breakKey;
+
     const bp = breakpointStore.getAt(workspace.activeDocument()?.project ?? null, modName, line);
     if (!bp || (!bp.condition && !bp.hitCount && !bp.logMessage)) return;
 
     const hits = breakpointStore.recordHit(bp.project, bp.module, bp.line);
     const resume = (): void => {
+      lastHandledBreakKey = null;
       bridge.runCommand({ id: "run", label: "", icon: "", group: "debug", target: "host" });
     };
 

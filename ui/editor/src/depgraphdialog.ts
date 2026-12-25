@@ -36,13 +36,21 @@ function buildGraphSvg(
     (e) => visibleSet.has(e.from) && visibleSet.has(e.to) && (!cyclesOnly || e.inCycle),
   );
 
-  const width = 680;
-  const height = Math.max(300, Math.min(520, 140 + visibleNodes.length * 26));
+  // Scale viewport circumference with node count so 15-40+ modules never overlap.
+  const n = visibleNodes.length;
+  const minPerimeter = n * 140;
+  const dynamicRadius = Math.max(110, Math.ceil(minPerimeter / (2 * Math.PI)));
+  const width = Math.max(680, dynamicRadius * 2 + 200);
+  const height = Math.max(300, Math.min(760, dynamicRadius * 1.45 + 120));
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("class", "depgraph-svg");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", uiT("ui.vbide.depgraph.title"));
+
+  if (n === 0) {
+    return svg;
+  }
 
   const defs = document.createElementNS(SVG_NS, "defs");
   for (const [id, cls] of [
@@ -71,7 +79,6 @@ function buildGraphSvg(
   const rx = Math.max(120, width / 2 - 96);
   const ry = Math.max(90, height / 2 - 44);
   const pos = new Map<string, { x: number; y: number }>();
-  const n = Math.max(1, visibleNodes.length);
   visibleNodes.forEach((node, idx) => {
     const angle = (2 * Math.PI * idx) / n - Math.PI / 2;
     const x = n === 1 ? cx : cx + rx * Math.cos(angle);

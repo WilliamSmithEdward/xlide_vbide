@@ -250,8 +250,11 @@ try {
   );
 
   // 2h. Workbook Health includes live Complexity Hotspots section.
-  const cxModal = await api.ask(`(() => {
+  const cxModal = await api.ask(`(async () => {
     window.xlideBridge.productivity?.openWorkbookHealth();
+    for (let t = 0; t < 20 && !document.getElementById('health-card'); t++) {
+      await new Promise((r) => setTimeout(r, 80));
+    }
     const card = document.getElementById('health-card');
     const cxRows = [...(card?.querySelectorAll('#health-complexity .health-hotspot-row') ?? [])].map(
       (el) => el.textContent?.trim() || '',

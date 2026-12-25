@@ -75,11 +75,6 @@ export function openSnippetsDialog(closed: () => void): void {
 
   const builtinsRow = document.createElement("label");
   builtinsRow.className = "snippets-builtins-toggle";
-  builtinsRow.style.display = "inline-flex";
-  builtinsRow.style.alignItems = "center";
-  builtinsRow.style.gap = "6px";
-  builtinsRow.style.fontSize = "12px";
-  builtinsRow.style.cursor = "pointer";
   const builtinsCheck = document.createElement("input");
   builtinsCheck.type = "checkbox";
   builtinsCheck.id = "snippet-builtins-toggle";

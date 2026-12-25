@@ -32,6 +32,7 @@ import {
 } from "./profiler.js";
 import type { ProfilerPane } from "./profilerpane.js";
 import { openProjectReplaceDialog } from "./projectreplacedialog.js";
+import { unreferencedProceduresOf } from "./referencemap.js";
 import type { Shell } from "./shell.js";
 import { ensureOptionExplicit } from "./vbarefactors.js";
 import type { Workspace } from "./workspace.js";
@@ -87,54 +88,57 @@ export function createProductivityTools(deps: {
     procedure?: string,
     direction?: "incoming" | "outgoing",
   ): boolean => {
-    let modName = module;
-    let procName = procedure;
-
-    if (!modName || !procName) {
-      const editor = workspace.activeEditor();
-      const model = editor.getModel();
-      const doc = workspace.activeDocument();
-      const pos = editor.getPosition();
-      if (!model || !doc || !pos || isPowerQueryFace(doc)) {
-        shell.notify(uiT("ui.vbide.callhierarchy.noProcedure"));
-        return false;
-      }
-      modName = doc.module;
-      const lines = model.getValue().split(/\r?\n/);
-      // Check word under caret first (if calling a procedure), otherwise enclosing procedure.
-      const word = model.getWordAtPosition(pos);
-      const graph = buildProjectCallGraph(collectModules());
-      if (word && graph.procedures.some((p) => p.name.toLowerCase() === word.word.toLowerCase())) {
-        const matched =
-          graph.procedures.find(
-            (p) =>
-              p.module.toLowerCase() === modName!.toLowerCase() &&
-              p.name.toLowerCase() === word.word.toLowerCase(),
-          ) ?? graph.procedures.find((p) => p.name.toLowerCase() === word.word.toLowerCase());
-        if (matched) {
-          modName = matched.module;
-          procName = matched.name;
-        }
-      }
-      if (!procName) {
-        // Walk upward from caret to find enclosing procedure header.
-        for (let ln = pos.lineNumber; ln >= 1; ln--) {
-          const parsed = parseProcedureAtLine(lines, ln);
-          if (parsed) {
-            procName = parsed.name;
-            break;
-          }
-        }
-      }
+    if (module && procedure) {
+      shell.showPane("callhierarchy");
+      callHierarchyPane.inspect(module, procedure, direction);
+      return true;
     }
 
-    if (!modName || !procName) {
+    const editor = workspace.activeEditor();
+    const model = editor.getModel();
+    const doc = workspace.activeDocument();
+    const pos = editor.getPosition();
+    if (!model || !doc || !pos || isPowerQueryFace(doc)) {
       shell.notify(uiT("ui.vbide.callhierarchy.noProcedure"));
       return false;
     }
 
+    const activeMod = doc.module;
+    const lines = model.getValue().split(/\r?\n/);
+    const word = model.getWordAtPosition(pos)?.word ?? "";
+    let fallbackProc = "";
+    for (let ln = pos.lineNumber; ln >= 1; ln--) {
+      const parsed = parseProcedureAtLine(lines, ln);
+      if (parsed) {
+        fallbackProc = parsed.name;
+        break;
+      }
+    }
+
+    // Resolve against the full-project analyzer graph so calling a procedure in an unopened
+    // module opens Call Hierarchy for that callee rather than falling back to the caller.
     shell.showPane("callhierarchy");
-    callHierarchyPane.inspect(modName, procName, direction);
+    void getProjectCallGraph().then((graph) => {
+      let targetMod = activeMod;
+      let targetProc = fallbackProc;
+      if (word) {
+        const matched =
+          graph.procedures.find(
+            (p) =>
+              p.module.toLowerCase() === activeMod.toLowerCase() &&
+              p.name.toLowerCase() === word.toLowerCase(),
+          ) ?? graph.procedures.find((p) => p.name.toLowerCase() === word.toLowerCase());
+        if (matched) {
+          targetMod = matched.module;
+          targetProc = matched.name;
+        }
+      }
+      if (!targetProc) {
+        shell.notify(uiT("ui.vbide.callhierarchy.noProcedure"));
+        return;
+      }
+      callHierarchyPane.inspect(targetMod, targetProc, direction, graph);
+    });
     return true;
   };
 
@@ -289,22 +293,76 @@ export function createProductivityTools(deps: {
   const openWorkbookHealth = (): void => {
     const modules = collectModules();
     const complexityHotspots = analyzeProjectComplexity(modules);
-    shell.openWorkbookHealth(navigate, {
-      fixMissingOptionExplicit,
-      openDepGraph: () => {
-        void openDependencyGraph();
-      },
-      complexityHotspots,
-    });
+    const targetProject =
+      workspace.activeDocument()?.project ?? shell.currentProjects()[0]?.name ?? undefined;
+    void bridge
+      .requestReferenceMap(targetProject)
+      .then((answer) => {
+        const refOverrides = answer.map
+          ? {
+              moduleCount: Math.max(answer.map.modules.length, modules.length),
+              procedureCount: answer.map.procedures.length,
+              unreferencedCount: unreferencedProceduresOf(answer.map).length,
+            }
+          : undefined;
+        shell.openWorkbookHealth(navigate, {
+          fixMissingOptionExplicit,
+          openDepGraph: () => {
+            void openDependencyGraph();
+          },
+          complexityHotspots,
+          ...(refOverrides ? { refOverrides } : {}),
+        });
+      })
+      .catch(() => {
+        shell.openWorkbookHealth(navigate, {
+          fixMissingOptionExplicit,
+          openDepGraph: () => {
+            void openDependencyGraph();
+          },
+          complexityHotspots,
+        });
+      });
   };
 
   const openModuleTemplates = (): void => {
     openModuleTemplateDialog({
       insertTemplate: (kind, _name, source) => {
         const activeProject = workspace.activeDocument()?.project ?? undefined;
+        const beforeDocs = new Set(
+          bridge.documents
+            .all()
+            .map((d) => `${(d.project ?? "").toLowerCase()}\0${d.module.toLowerCase()}`),
+        );
         bridge.insertComponent(kind, activeProject);
         void navigator.clipboard?.writeText(source).catch(() => {});
-        shell.notify(uiT("ui.vbide.templates.createdNotice"));
+
+        // Wait up to 2.5s for the newly inserted component's model to appear and populate it
+        // automatically so the user does not have to paste manually.
+        const deadline = Date.now() + 2500;
+        const pollNewDoc = (): void => {
+          for (const d of bridge.documents.all()) {
+            if (isPowerQueryFace(d)) continue;
+            const key = `${(d.project ?? "").toLowerCase()}\0${d.module.toLowerCase()}`;
+            if (beforeDocs.has(key)) continue;
+            const model = bridge.documents.get(d.module, d.project, d.face);
+            if (model && !model.isDisposed()) {
+              model.pushEditOperations(
+                [],
+                [{ range: model.getFullModelRange(), text: source }],
+                () => null,
+              );
+              shell.notify(uiT("ui.vbide.templates.createdNotice"));
+              return;
+            }
+          }
+          if (Date.now() < deadline) {
+            setTimeout(pollNewDoc, 100);
+          } else {
+            shell.notify(uiT("ui.vbide.templates.createdNotice"));
+          }
+        };
+        setTimeout(pollNewDoc, 150);
       },
       insertIntoActiveEditor: (source) => {
         const editor = workspace.activeEditor();

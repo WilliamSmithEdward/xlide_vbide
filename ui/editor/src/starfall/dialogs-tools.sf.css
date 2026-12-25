@@ -326,6 +326,20 @@
     color: $color.muted;
   }
 
+  .snippets-builtins-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px 4px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .snippets-builtins-toggle input[type="checkbox"] {
+    margin: 0;
+  }
+
   .snippets-body {
     display: flex;
     flex-wrap: wrap;
