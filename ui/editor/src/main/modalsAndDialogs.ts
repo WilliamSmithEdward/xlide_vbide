@@ -4,6 +4,7 @@ import type { EditorBridge } from "../bridge.js";
 import { isPowerQueryFace } from "../documents.js";
 import { openHelpDialog } from "../helpdialog.js";
 import { openHotkeysDialog, toggleQuickReferenceHotkeys } from "../hotkeys.js";
+import { uiT } from "../i18n.js";
 import { openLanguageDialog } from "../languagedialog.js";
 import { openQuickOpenDialog } from "../quickopen.js";
 import { openReferenceMapDialog } from "../referencemapdialog.js";
@@ -256,7 +257,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
         void pqRuntime.refreshList().then(() => {
           if (!pqRuntime.store.isSupported()) {
             getShell()?.notify(
-              pqRuntime.store.getSnapshot().refusal ?? "Power Query is only available in Excel.",
+              pqRuntime.store.getSnapshot().refusal ?? uiT("ui.vbide.pq.onlyInExcel"),
             );
             return;
           }

@@ -11,7 +11,7 @@ import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import type { ExplorerProcedure } from "./explorer.js";
 import { memberGlyphElement, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers, type MemberSort } from "./memberorder.js";
-import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { readLocalCache, writeLocalCache } from "./preferences.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
@@ -240,6 +240,9 @@ export class OutlinePane {
       }
     });
     filter.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         if (filter.value.length > 0) {

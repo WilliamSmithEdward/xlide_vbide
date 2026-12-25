@@ -301,8 +301,8 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      1778,
-      `expected 1778 canonical UI keys, got ${canonicalKeys.length}`,
+      2221,
+      `expected 2221 canonical UI keys, got ${canonicalKeys.length}`,
     );
 
     for (const rel of [
@@ -480,6 +480,16 @@ check(
     assert.ok(i18n.formatLocaleDate(sampleDate, { month: "short", day: "numeric" }).length > 0);
     assert.ok(i18n.formatLocaleTime(sampleDate, { hour: "numeric", minute: "2-digit" }).length > 0);
     assert.ok(i18n.formatLocaleDateTime(sampleDate).length > 0);
+    assert.equal(
+      i18n.uiTPlural("ui.vbide.bookmarks.summaryOne", "ui.vbide.bookmarks.summary", 1),
+      "1 bookmark",
+    );
+    assert.equal(
+      i18n.uiTPlural("ui.vbide.bookmarks.summaryOne", "ui.vbide.bookmarks.summary", 3),
+      "3 bookmarks",
+    );
+    assert.ok(i18n.compareLocaleStrings("alpha", "Beta") < 0);
+    assert.ok(i18n.compareLocaleStringsNumeric("Row 2", "Row 10") < 0);
     i18n.resetUiMessages();
   },
 );

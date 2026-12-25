@@ -7,6 +7,7 @@ import {
   type DocumentId,
   type DocumentStore,
 } from "../documents.js";
+import { uiT } from "../i18n.js";
 import { applyPowerQueryMarkers } from "../powerquery/mLanguage.js";
 import {
   computeRelatedQueryRewrites,
@@ -519,21 +520,21 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
   const refreshWithNotice = async (project: string, queryName?: string): Promise<void> => {
     const shell = getShell();
     if (queryName !== undefined) {
-      shell?.notify(`Refreshing Power Query '${queryName}'...`);
+      shell?.notify(uiT("ui.vbide.pq.refreshingQuery", { name: queryName }));
       const reply = await refreshQuery(project, queryName);
       getShell()?.notify(
         reply.ok
-          ? (reply.detail ?? `Refreshed '${queryName}'.`)
-          : (reply.refusal ?? "Refresh failed."),
+          ? (reply.detail ?? uiT("ui.vbide.pq.refreshedQuery", { name: queryName }))
+          : (reply.refusal ?? uiT("ui.vbide.pq.refreshFailed")),
       );
       return;
     }
-    shell?.notify(`Refreshing all queries in ${project}...`);
+    shell?.notify(uiT("ui.vbide.pq.refreshingAll", { project }));
     const reply = await refreshAll(project);
     getShell()?.notify(
       reply.ok
-        ? (reply.detail ?? "Refreshed all queries.")
-        : (reply.refusal ?? "RefreshAll failed."),
+        ? (reply.detail ?? uiT("ui.vbide.pq.refreshedAll"))
+        : (reply.refusal ?? uiT("ui.vbide.pq.refreshAllFailed")),
     );
   };
 
@@ -625,13 +626,13 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
     const found = pqStore.findQuery(canonProj, queryName);
     if (!found) return;
     if (!pqStore.isDirty(canonProj, queryName)) {
-      getShell()?.notify(`No unapplied changes in '${queryName}'.`);
+      getShell()?.notify(uiT("ui.vbide.pq.noUnappliedChanges", { name: queryName }));
       return;
     }
     clearDiagTimer(canonProj, queryName);
     pqStore.clearDraft(canonProj, queryName);
     syncOpenCodeModel(canonProj, queryName, found.query.formula);
-    getShell()?.notify(`Discarded unapplied changes in '${queryName}'.`);
+    getShell()?.notify(uiT("ui.vbide.pq.discardedChanges", { name: queryName }));
   };
 
   const ensureModel = (id: DocumentId): monaco.editor.ITextModel | null => {
@@ -778,7 +779,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
         ...(relatedUpdates && relatedUpdates.length > 0 ? { relatedUpdates } : {}),
       });
       if (!reply.ok) {
-        getShell()?.notify(reply.refusal ?? `Could not apply '${queryName}'.`);
+        getShell()?.notify(reply.refusal ?? uiT("ui.vbide.pq.couldNotApply", { name: queryName }));
         return false;
       }
 
@@ -824,7 +825,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       } else {
         syncOpenCodeModel(canonProj, queryName, finalFormula);
       }
-      getShell()?.notify(reply.detail ?? `Applied '${targetName}'.`);
+      getShell()?.notify(reply.detail ?? uiT("ui.vbide.pq.appliedNotice", { name: targetName }));
       if (thenSaveWorkbook) {
         bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
       }

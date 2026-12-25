@@ -154,9 +154,8 @@
 
 @macro xl-vsplitter-grip-rules() {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  margin: auto;
   width: 3px;
   height: 34px;
   border-radius: $radius.xs;
@@ -181,7 +180,7 @@
 @macro xl-btn-danger-rules() {
   border-color: $color.button-border;
   background: $color.error-border;
-  color: #ffffff;
+  color: $color.on-solid;
 }
 
 @macro xl-flex-fill-rules() {
@@ -400,6 +399,7 @@
 
     &:hover {
       background: color-mix(in srgb, $color.error-border 82%, black);
+      color: $color.on-solid;
     }
   }
 
@@ -464,12 +464,12 @@
 
   @variant num {
     width: 76px;
-    text-align: right;
+    text-align: end;
     font-variant-numeric: tabular-nums;
   }
 
   @variant select {
-    padding-right: 24px;
+    padding-inline-end: 24px;
     cursor: pointer;
   }
 }
@@ -502,22 +502,22 @@
 
   @variant error {
     background: $color.danger-bg;
-    color: #ffffff;
+    color: $color.on-solid;
   }
 
   @variant warn {
     background: $color.warning;
-    color: #1b1b1f;
+    color: $color.on-warn;
   }
 
   @variant info {
     background: $color.info | darken(22%);
-    color: #ffffff;
+    color: $color.on-solid;
   }
 
   @variant passed {
     background: $color.success;
-    color: #1b1b1f;
+    color: $color.on-warn;
   }
 
   @variant muted {

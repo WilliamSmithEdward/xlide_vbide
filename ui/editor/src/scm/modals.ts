@@ -1,5 +1,5 @@
 import { localizeHostMessage } from "../hostmessagei18n.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { openModal } from "../modal.js";
 import { asString, statusOf, type ScmStatus, type Showing } from "./model.js";
 
@@ -89,6 +89,9 @@ export class ScmModals {
     go.textContent = uiT("ui.vbide.scm.create");
     go.addEventListener("click", () => void this.runBranch({ input, go, cancel, error, dismiss }));
     input.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Enter") {
         event.preventDefault();
         go.click();

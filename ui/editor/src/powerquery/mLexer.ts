@@ -1,3 +1,5 @@
+import "../i18nCatalog.js";
+import { uiT } from "../i18n.js";
 import { M_INTRINSIC_MAP, M_KEYWORD_SET, unquoteMIdentifier } from "./mCatalog";
 
 export type MTokenKind =
@@ -190,7 +192,7 @@ export function lexM(source: string): MLexResult {
       if (!closed) {
         errors.push({
           code: "PQ001",
-          message: "Unterminated block comment (missing '*/').",
+          message: uiT("ui.vbide.pq.lex.unterminatedBlockComment"),
           start,
           end: pos,
           startLine,
@@ -222,7 +224,7 @@ export function lexM(source: string): MLexResult {
       if (!closed) {
         errors.push({
           code: "PQ002",
-          message: "Unterminated string literal.",
+          message: uiT("ui.vbide.pq.lex.unterminatedString"),
           start,
           end: pos,
           startLine,
@@ -256,7 +258,7 @@ export function lexM(source: string): MLexResult {
         if (!closed) {
           errors.push({
             code: "PQ003",
-            message: "Unterminated quoted identifier (missing closing '\"').",
+            message: uiT("ui.vbide.pq.lex.unterminatedQuotedIdent"),
             start,
             end: pos,
             startLine,
@@ -280,7 +282,7 @@ export function lexM(source: string): MLexResult {
         } else {
           errors.push({
             code: "PQ004",
-            message: `Unknown Power Query intrinsic '${word}'.`,
+            message: uiT("ui.vbide.pq.lex.unknownIntrinsic", { word }),
             start,
             end: pos,
             startLine,
@@ -483,7 +485,7 @@ export function lexM(source: string): MLexResult {
     advance();
     errors.push({
       code: "PQ005",
-      message: `Unexpected character '${source.slice(start, pos)}'.`,
+      message: uiT("ui.vbide.pq.lex.unexpectedChar", { ch: source.slice(start, pos) }),
       start,
       end: pos,
       startLine,

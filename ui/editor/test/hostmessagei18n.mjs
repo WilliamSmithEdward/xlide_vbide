@@ -61,5 +61,35 @@ assert.equal(
   localizeHostMessage("imported 3, skipped 1", t),
   'ui.vbide.host.scm.importedSummary:{"imported":"3","skipped":"1"}',
 );
+assert.equal(localizeHostMessage("Already the same", t), "ui.vbide.host.sync.alreadySame");
+assert.equal(localizeHostMessage("Overwrite the file", t), "ui.vbide.host.sync.overwriteFile");
+assert.equal(
+  localizeHostMessage("Replace the module's code", t),
+  "ui.vbide.host.sync.replaceModuleCode",
+);
+assert.equal(
+  localizeHostMessage("set the name and email commits are signed with first", t),
+  "ui.vbide.host.scm.setIdentityFirst",
+);
+assert.equal(
+  localizeHostMessage("nothing to undo: no commit has been made yet", t),
+  'ui.vbide.host.scm.nothingToUndo:{"reason":"ui.vbide.host.scm.undoNoCommit"}',
+);
+assert.equal(
+  localizeHostMessage("committed 2 module(s) as a1b2c3d", t),
+  'ui.vbide.host.scm.committedModules:{"count":"2","short":"a1b2c3d"}',
+);
+assert.equal(
+  localizeHostMessage("There is no module named Foo in Book1.", t),
+  'ui.vbide.host.attributes.moduleNotFoundInProject:{"module":"Foo","project":"Book1"}',
+);
+assert.equal(localizeHostMessage("Formula is empty.", t), "ui.vbide.host.pq.formulaEmpty");
+assert.equal(
+  localizeHostMessage(
+    "Step 'Changed Type' was not found in the top-level 'let' block. Available steps: Source, Filtered.",
+    t,
+  ),
+  'ui.vbide.host.pq.stepNotFound:{"step":"Changed Type","available":"Source, Filtered"}',
+);
 assert.equal(localizeHostMessage("Compile error: Syntax error", t), "Compile error: Syntax error");
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

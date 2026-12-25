@@ -17,7 +17,13 @@
 import { webView2Transport } from "./bridge.js";
 import type { HostTransport, ObLibrary, ObMember, ObType } from "./bridge.js";
 import { showContextMenu } from "./contextmenu.js";
-import { getActiveUiLanguage, loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  getActiveUiLanguage,
+  isImeComposing,
+  loadAndApplyUiLanguage,
+  onDidChangeUiLanguage,
+  uiT,
+} from "./i18n.js";
 import "./i18nCatalog.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { effectiveTheme, isThemeSetting, showTheme, THEME_DARK, THEME_LIGHT } from "./theme.js";
@@ -517,6 +523,9 @@ export function bootObjectBrowserPage(): void {
   installCopyContextMenu(membersPane);
 
   search.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "ArrowDown") {
       const firstType = typesPane.querySelector<HTMLElement>(".objbrowser-row");
       const first = firstType ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");

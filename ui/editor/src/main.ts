@@ -80,7 +80,7 @@ import {
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { registerFormatting } from "./format.js";
-import { loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT, uiTPlural } from "./i18n.js";
 import "./i18nCatalog.js";
 import { Lenses } from "./lenses.js";
 import {
@@ -829,10 +829,24 @@ function boot(): void {
     selectComponent: (name, project) => activeBridge.selectComponent(name, project),
     renameModule: (name, project, newName) => {
       void activeBridge.requestModuleRename(name, project, newName).then((answer) => {
+        const mentions = uiTPlural(
+          "ui.vbide.refactor.mentionCountOne",
+          "ui.vbide.refactor.mentionCountMany",
+          answer.replaced,
+        );
+        const modules = uiTPlural(
+          "ui.vbide.changes.moduleCountOne",
+          "ui.vbide.changes.moduleCountMany",
+          answer.modules.length,
+        );
         activeBridge.shell?.notify(
           answer.refused ??
-            `Renamed ${name} to ${newName}: ${answer.replaced} mention${answer.replaced === 1 ? "" : "s"}` +
-              ` in ${answer.modules.length} module${answer.modules.length === 1 ? "" : "s"}.`,
+            uiT("ui.vbide.refactor.renamedModuleNotice", {
+              oldName: name,
+              newName,
+              mentions,
+              modules,
+            }),
         );
       });
     },

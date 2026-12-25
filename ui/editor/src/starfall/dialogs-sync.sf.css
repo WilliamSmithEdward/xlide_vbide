@@ -354,12 +354,12 @@
   /* Intra-line token diff highlights on changed rows: stronger tint over the row wash so the exact
   edited identifier, literal, or operator stands out on both the before and after sides. */
   .sync-inline-del {
-    background: rgba(244, 71, 71, 0.34);
+    background: $color.git-deleted | alpha(34%);
     border-radius: $radius.xs;
   }
 
   .sync-inline-add {
-    background: rgba(106, 153, 85, 0.36);
+    background: $color.git-added | alpha(36%);
     border-radius: $radius.xs;
   }
 

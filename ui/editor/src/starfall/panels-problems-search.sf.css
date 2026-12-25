@@ -108,7 +108,7 @@
   /* The Problems row ends with its scope; the severity toggles keep the left, where they have
   always been. */
   #problems-scope {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .panel-empty-act {
@@ -297,7 +297,7 @@
   }
 
   .search-hit-ins {
-    margin-left: 2px;
+    margin-inline-start: 2px;
     padding: 0 2px;
     border-radius: $radius.xs;
     background: $color.diff-added;

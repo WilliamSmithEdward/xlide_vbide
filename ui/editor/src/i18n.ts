@@ -589,6 +589,8 @@ const PLACEHOLDER_RE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 const canonicalUiMessages = new Map<string, string>();
 let activeUiOverrides: Map<string, string> | null = null;
 let activeUiLanguage: XlideLanguage = DEFAULT_XLIDE_LANGUAGE;
+let cachedLocaleCollator: { lang: XlideLanguage; collator: Intl.Collator } | null = null;
+let cachedPluralRules: { lang: XlideLanguage; rules: Intl.PluralRules } | null = null;
 
 type UiLanguageChangeListener = (language: XlideLanguage) => void;
 const uiLanguageChangeListeners = new Set<UiLanguageChangeListener>();
@@ -858,4 +860,64 @@ export function formatLocaleDateTime(date: Date, options?: Intl.DateTimeFormatOp
   } catch {
     return date.toLocaleString(undefined, options);
   }
+}
+
+/** Returns a cached base-sensitivity `Intl.Collator` bound to XLIDE's active UI language. */
+export function getLocaleCollator(): Intl.Collator {
+  if (!cachedLocaleCollator || cachedLocaleCollator.lang !== activeUiLanguage) {
+    let collator: Intl.Collator;
+    try {
+      collator = new Intl.Collator(activeUiLanguage, { sensitivity: "base" });
+    } catch {
+      collator = new Intl.Collator(undefined, { sensitivity: "base" });
+    }
+    cachedLocaleCollator = { lang: activeUiLanguage, collator };
+  }
+  return cachedLocaleCollator.collator;
+}
+
+/** Case-insensitive string comparison using XLIDE's active UI language collator. */
+export function compareLocaleStrings(left: string, right: string): number {
+  return getLocaleCollator().compare(left, right);
+}
+
+let cachedNumericCollator: { lang: XlideLanguage; collator: Intl.Collator } | null = null;
+
+/** Case-insensitive numeric string comparison using XLIDE's active UI language collator. */
+export function compareLocaleStringsNumeric(left: string, right: string): number {
+  if (!cachedNumericCollator || cachedNumericCollator.lang !== activeUiLanguage) {
+    let collator: Intl.Collator;
+    try {
+      collator = new Intl.Collator(activeUiLanguage, { numeric: true, sensitivity: "base" });
+    } catch {
+      collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    }
+    cachedNumericCollator = { lang: activeUiLanguage, collator };
+  }
+  return cachedNumericCollator.collator.compare(left, right);
+}
+
+/**
+ * Selects singular (`oneKey`) or plural (`otherKey`) according to `Intl.PluralRules` for
+ * XLIDE's active UI language, interpolating `{count}` plus any extra params.
+ */
+export function uiTPlural(
+  oneKey: string,
+  otherKey: string,
+  count: number,
+  params?: UiMessageParams,
+): string {
+  let category: Intl.LDMLPluralRule;
+  try {
+    if (!cachedPluralRules || cachedPluralRules.lang !== activeUiLanguage) {
+      cachedPluralRules = {
+        lang: activeUiLanguage,
+        rules: new Intl.PluralRules(activeUiLanguage),
+      };
+    }
+    category = cachedPluralRules.rules.select(Math.abs(count));
+  } catch {
+    category = Math.abs(count) === 1 ? "one" : "other";
+  }
+  return uiT(category === "one" ? oneKey : otherKey, { count, ...params });
 }

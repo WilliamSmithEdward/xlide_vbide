@@ -88,9 +88,9 @@
     letter-spacing: 0.03em;
     text-transform: uppercase;
     opacity: 0.72;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
     border-top: 1px solid $color.widget-border;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+    border-bottom: 1px solid $color.tint | alpha(14%);
     @include xl-truncate-rules();
   }
 
@@ -123,7 +123,7 @@
   }
 
   .settings-row:hover {
-    background: rgba(128, 128, 128, 0.05);
+    background: $color.tint | alpha(5%);
   }
 
   .settings-row[hidden] {
@@ -131,7 +131,7 @@
   }
 
   .settings-row + .settings-row {
-    border-top: 1px solid rgba(128, 128, 128, 0.12);
+    border-top: 1px solid $color.tint | alpha(12%);
   }
 
   .settings-row-stack {
@@ -187,7 +187,7 @@
     gap: 6px;
     padding: 3px 6px;
     border-radius: $radius.sm;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
   }
 
   .settings-list-value {
@@ -224,7 +224,7 @@
 
   .sync-mismatch-list {
     margin: 0;
-    padding-left: 18px;
+    padding-inline-start: 18px;
     font-size: 12px;
     line-height: 1.4;
   }
@@ -324,7 +324,7 @@
     border-radius: $radius.md;
     background: $color.hover-bg;
     color: $color.hover-fg;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    box-shadow: $shadow.widget;
     font-weight: 400;
     font-size: 12px;
     line-height: 1.45;

@@ -23,7 +23,7 @@ import { openDepGraphDialog } from "./depgraphdialog.js";
 import { parseProcedureAtLine } from "./doccomment.js";
 import { isPowerQueryFace } from "./documents.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { uiT, uiTPlural } from "./i18n.js";
 import { openModuleTemplateDialog } from "./moduletemplatedialog.js";
 import {
   instrumentModuleForProfiling,
@@ -196,7 +196,11 @@ export function createProductivityTools(deps: {
     }
     shell.notify(
       fixed > 0
-        ? uiT("ui.vbide.refactor.optionExplicitFixed", { count: String(fixed) })
+        ? uiTPlural(
+            "ui.vbide.refactor.optionExplicitFixedOne",
+            "ui.vbide.refactor.optionExplicitFixed",
+            fixed,
+          )
         : uiT("ui.vbide.refactor.optionExplicitClean"),
     );
     return fixed;
@@ -403,7 +407,13 @@ export function createProductivityTools(deps: {
           );
           count += item.replacedLines;
         }
-        shell.notify(uiT("ui.vbide.projreplace.appliedNotice", { count: String(count) }));
+        shell.notify(
+          uiTPlural(
+            "ui.vbide.projreplace.appliedNoticeOne",
+            "ui.vbide.projreplace.appliedNotice",
+            count,
+          ),
+        );
         return count;
       },
     });

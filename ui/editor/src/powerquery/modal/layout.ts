@@ -1,4 +1,4 @@
-import { uiT } from "../../i18n.js";
+import { isImeComposing, uiT } from "../../i18n.js";
 import { createModalCloseButton } from "../../modal.js";
 import { TEMPLATES } from "./dialogs.js";
 import type { ModalDomRefs } from "./types.js";
@@ -110,7 +110,7 @@ export function buildPowerQueryModalLayout(
 
   const maximizeBtnEl = document.createElement("button");
   maximizeBtnEl.type = "button";
-  maximizeBtnEl.className = "pq-icon-btn pq-modal-maximize codicon codicon-screen-full";
+  maximizeBtnEl.className = "pq-icon-btn codicon codicon-screen-full";
   maximizeBtnEl.title = uiT("ui.vbide.pq.modal.maximizeWindow");
   maximizeBtnEl.setAttribute("aria-label", uiT("ui.vbide.pq.modal.maximizeExplorerAria"));
   maximizeBtnEl.setAttribute("aria-pressed", "false");
@@ -377,6 +377,7 @@ export function buildPowerQueryModalLayout(
     cb.onSelectInspectorTab("lineage");
   });
   inspTabs.addEventListener("keydown", (ev) => {
+    if (isImeComposing(ev)) return;
     if (
       ev.key === "ArrowLeft" ||
       ev.key === "ArrowRight" ||
@@ -413,6 +414,53 @@ export function buildPowerQueryModalLayout(
   foot.appendChild(statusEl);
 
   card.append(head, modalBodyEl, foot);
+
+  const retranslate = (): void => {
+    titleEl.textContent = uiT("ui.vbide.toolbar.cmd.openPowerQuery");
+    wbSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.workbookAria"));
+    fastCombineBadge.textContent = uiT("ui.vbide.pq.layout.fastCombine");
+    templateSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.newTemplateAria"));
+    for (let i = 0; i < TEMPLATES.length; i++) {
+      const opt = templateSelect.options[i];
+      if (opt) opt.textContent = `+ ${uiT(TEMPLATES[i]!.labelKey)}`;
+    }
+    newBtn.textContent = uiT("ui.vbide.pq.layout.create");
+    dbWizardBtn.textContent = uiT("ui.vbide.pq.layout.addDatabase");
+    dbWizardBtn.title = uiT("ui.vbide.pq.layout.addDatabaseTitle");
+    refreshAllBtn.textContent = uiT("ui.vbide.pq.layout.refreshAll");
+    refreshAllBtn.title = uiT("ui.vbide.pq.layout.refreshAllTitle");
+    syncBtn.textContent = uiT("ui.vbide.pq.layout.reload");
+    syncBtn.title = uiT("ui.vbide.pq.layout.reloadTitle");
+    inspectorToggleEl.setAttribute("aria-label", uiT("ui.vbide.pq.layout.toggleInspectorAria"));
+    maximizeBtnEl.setAttribute("aria-label", uiT("ui.vbide.pq.modal.maximizeExplorerAria"));
+    closeBtn.title = uiT("ui.vbide.settings.closeEsc");
+    closeBtn.setAttribute("aria-label", uiT("ui.vbide.pq.layout.closeExplorerAria"));
+    sideTitle.textContent = uiT("ui.vbide.pq.layout.queries");
+    groupToggleBtn.title = uiT("ui.vbide.pq.layout.toggleGroupsTitle");
+    groupToggleBtn.setAttribute("aria-label", uiT("ui.vbide.pq.layout.toggleGroupsAria"));
+    searchInput.placeholder = uiT("ui.vbide.pq.layout.filterPlaceholder");
+    searchInput.setAttribute("aria-label", uiT("ui.vbide.pq.layout.filterAria"));
+    dupBtn.textContent = uiT("ui.vbide.pq.layout.duplicate");
+    copyMBtn.textContent = uiT("ui.vbide.pq.layout.copyM");
+    delBtn.textContent = uiT("ui.vbide.pq.layout.delete");
+    nameLbl.textContent = uiT("ui.vbide.pq.layout.name");
+    renameRefsSpan.textContent = uiT("ui.vbide.pq.layout.updateReferences");
+    descLbl.textContent = uiT("ui.vbide.pq.layout.description");
+    descInput.placeholder = uiT("ui.vbide.pq.layout.descPlaceholder");
+    applyBtn.title = uiT("ui.vbide.pq.layout.applyTitle");
+    discardBtn.textContent = uiT("ui.vbide.pq.layout.discard");
+    formatBtn.textContent = uiT("ui.vbide.pq.layout.formatM");
+    formatBtn.title = uiT("ui.vbide.pq.layout.formatMTitle");
+    refreshBtn.textContent = uiT("ui.vbide.pq.layout.refresh");
+    openTabBtn.textContent = uiT("ui.vbide.pq.layout.codeTab");
+    openTabBtn.title = uiT("ui.vbide.pq.layout.codeTabTitle");
+    emptyEditorEl.textContent = uiT("ui.vbide.pq.layout.emptyEditor");
+    previewSplitterEl.setAttribute("aria-label", uiT("ui.vbide.pq.layout.resizePreviewAria"));
+    previewSplitterEl.title = uiT("ui.vbide.pq.layout.resizePreviewTitle");
+    inspTabs.setAttribute("aria-label", uiT("ui.vbide.pq.layout.inspectorAria"));
+    stepsTabBtn.textContent = uiT("ui.vbide.pq.layout.appliedSteps");
+    lineageTabBtn.textContent = uiT("ui.vbide.pq.layout.lineageAndLoad");
+  };
 
   return {
     head,
@@ -453,5 +501,6 @@ export function buildPowerQueryModalLayout(
     emptyEditorEl,
     previewSplitterEl,
     setInspectorTabUi,
+    retranslate,
   };
 }

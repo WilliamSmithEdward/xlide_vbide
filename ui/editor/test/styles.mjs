@@ -71,13 +71,19 @@ assert.match(
 // 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
 assert.match(blockFor("& .modal-button:disabled", modalsSf), /@include xl-disabled-rules\(\)/);
 assert.match(blockFor(".pq-tree-err"), /\$color\.danger-bg/);
-assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor(".pq-mini-btn.danger:hover"), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/);
+assert.match(
+  blockFor(".pq-mini-btn.danger:hover"),
+  /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/,
+);
 assert.match(
   blockFor("& .modal-button.danger", modalsSf),
-  /(?:color\s*:\s*#ffffff\s*;|@include\s+xl-btn-danger-rules\(\)\s*;)/,
+  /(?:color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;|@include\s+xl-btn-danger-rules\(\)\s*;)/,
 );
-assert.match(blockFor("@macro xl-btn-danger-rules()", primitivesSf), /color\s*:\s*#ffffff\s*;/);
+assert.match(
+  blockFor("@macro xl-btn-danger-rules()", primitivesSf),
+  /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/,
+);
 assert.match(blockFor("& .modal-button.danger:hover", modalsSf), /\$color\.error-border/);
 assert.ok(
   !allSf.includes("--vscode-symbolIcon-structForeground"),

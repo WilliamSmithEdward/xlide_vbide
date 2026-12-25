@@ -17,7 +17,7 @@
  */
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
@@ -313,6 +313,9 @@ export function openColourPicker(options: {
     uiT("ui.vbide.colourpicker.hexAria", { property: options.property }),
   );
   hex.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       choose(hex.value.trim());

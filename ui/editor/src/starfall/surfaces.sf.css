@@ -73,7 +73,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     padding: 6px 0;
-    border-right: 1px solid $color.widget-border;
+    border-inline-end: 1px solid $color.widget-border;
   }
 
   @slot members {
@@ -182,9 +182,9 @@
     flex: 0 0 auto;
     padding: 6px 10px;
     font-size: 12px;
-    color: #ffffff;
-    background: #8b2e2e;
-    border-top: 1px solid #a94444;
+    color: $color.on-solid;
+    background: $color.danger-surface;
+    border-top: 1px solid $color.danger-surface-border;
     white-space: pre-wrap;
   }
 

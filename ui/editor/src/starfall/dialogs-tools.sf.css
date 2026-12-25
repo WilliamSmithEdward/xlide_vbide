@@ -320,7 +320,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -460,7 +460,7 @@
   .analysis-rules-always-on {
     margin-top: 18px;
     padding-top: 10px;
-    border-top: 1px solid rgba(128, 128, 128, 0.25);
+    border-top: 1px solid $color.tint | alpha(25%);
   }
 
   .analysis-rule-focused {
@@ -472,15 +472,9 @@
   wear, set off from the title. It inherits the tab's dimming, so an inactive tab's number is as
   quiet as its name and the active one's is as plain. */
   .panel-tab .tab-badge {
-    margin-left: 0;
+    margin-inline-start: 0;
     vertical-align: baseline;
-  }
-
-  /* On the light surface the dimming lets the ground through the pill as well as through the
-  number, and the tree's red fell to 4:1 on an inactive tab. A darker red holds 4.7:1 there and
-  is still the same pill on the active one. */
-  :root[data-theme="light"] .panel-tab .tab-badge {
-    background: #9a0d14;
+    background: $color.tab-badge-bg;
   }
 
   /* Informational panes (Tags, Bookmarks, Breakpoints, Call Stack)
@@ -606,7 +600,7 @@
     color: inherit;
     font: inherit;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     white-space: nowrap;
   }

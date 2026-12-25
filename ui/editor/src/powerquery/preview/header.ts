@@ -5,6 +5,7 @@ import type { PreviewMode, StepPreviewDelta } from "./dataModel.js";
 export interface PreviewHeaderRefs {
   readonly head: HTMLElement;
   readonly collapseBtn: HTMLButtonElement;
+  readonly titleEl: HTMLElement;
   readonly sourceBadge: HTMLElement;
   readonly targetBadge: HTMLButtonElement;
   readonly deltaBadge: HTMLElement;
@@ -19,6 +20,7 @@ export interface PreviewHeaderRefs {
   readonly exportBtn: HTMLButtonElement;
   readonly runBtn: HTMLButtonElement;
   readonly maxBtn: HTMLButtonElement | null;
+  readonly retranslate: (opts: { busy: boolean; autoPreview: boolean; maximized: boolean }) => void;
 }
 
 export interface PreviewHeaderCallbacks {
@@ -128,15 +130,17 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const modeSelect = document.createElement("select");
   modeSelect.className = "pq-preview-select";
   modeSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.sourceModeAria"));
-  for (const [val, label] of [
-    ["auto", "Auto"],
-    ["loaded", "Loaded only"],
-    ["live", "Live Mashup"],
+  const modeOptions: { val: PreviewMode; key: string; opt: HTMLOptionElement }[] = [];
+  for (const [val, key] of [
+    ["auto", "ui.vbide.pq.preview.modeAuto"],
+    ["loaded", "ui.vbide.pq.preview.modeLoadedOnly"],
+    ["live", "ui.vbide.pq.preview.modeLiveMashup"],
   ] as const) {
     const opt = document.createElement("option");
     opt.value = val;
-    opt.textContent = label;
+    opt.textContent = uiT(key);
     modeSelect.appendChild(opt);
+    modeOptions.push({ val, key, opt });
   }
   modeSelect.value = cb.initialMode;
   modeSelect.addEventListener("change", () => cb.onModeChange(modeSelect.value as PreviewMode));
@@ -144,11 +148,13 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   const rowsSelect = document.createElement("select");
   rowsSelect.className = "pq-preview-select";
   rowsSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.rowLimitAria"));
+  const rowOptions: { count: number; opt: HTMLOptionElement }[] = [];
   for (const n of [50, 100, 500, 1000]) {
     const opt = document.createElement("option");
     opt.value = String(n);
     opt.textContent = uiT("ui.vbide.pq.preview.rowLimitOption", { count: n });
     rowsSelect.appendChild(opt);
+    rowOptions.push({ count: n, opt });
   }
   rowsSelect.value = String(cb.initialMaxRows);
   rowsSelect.addEventListener("change", () => cb.onMaxRowsChange(Number(rowsSelect.value) || 100));
@@ -215,6 +221,7 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   return {
     head,
     collapseBtn,
+    titleEl: title,
     sourceBadge,
     targetBadge,
     deltaBadge,
@@ -229,6 +236,44 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
     exportBtn,
     runBtn,
     maxBtn,
+    retranslate: ({ busy, autoPreview, maximized }) => {
+      collapseBtn.title = uiT("ui.vbide.pq.preview.collapseTitle");
+      collapseBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.toggleAria"));
+      title.textContent = uiT("ui.vbide.pq.preview.title");
+      staleBadge.textContent = uiT("ui.vbide.pq.preview.staleRerun");
+      staleBadge.title = uiT("ui.vbide.pq.preview.staleTitle");
+      filterInput.placeholder = uiT("ui.vbide.pq.preview.filterPlaceholder");
+      filterInput.setAttribute("aria-label", uiT("ui.vbide.pq.preview.filterAria"));
+      filterClearBtn.title = uiT("ui.vbide.pq.preview.clearFilterTitle");
+      filterClearBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.clearFilterAria"));
+      modeSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.sourceModeAria"));
+      for (const entry of modeOptions) {
+        entry.opt.textContent = uiT(entry.key);
+      }
+      rowsSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.rowLimitAria"));
+      for (const entry of rowOptions) {
+        entry.opt.textContent = uiT("ui.vbide.pq.preview.rowLimitOption", { count: entry.count });
+      }
+      wrapBtn.title = uiT("ui.vbide.pq.preview.wrapTextTitle");
+      wrapBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.wrapTextTitle"));
+      autoPreviewBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.autoPreviewAria"));
+      autoPreviewBtn.title = autoPreview
+        ? uiT("ui.vbide.pq.preview.autoPreviewOnTitle")
+        : uiT("ui.vbide.pq.preview.autoPreviewOffTitle");
+      exportBtn.textContent = uiT("ui.vbide.edit.copy");
+      exportBtn.title = uiT("ui.vbide.pq.preview.copyDataTitle");
+      exportBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.copyDataAria"));
+      runBtn.textContent = busy
+        ? uiT("ui.vbide.pq.preview.running")
+        : uiT("ui.vbide.pq.preview.title");
+      runBtn.title = uiT("ui.vbide.pq.preview.runTitle");
+      if (maxBtn) {
+        maxBtn.setAttribute("aria-label", uiT("ui.vbide.pq.preview.toggleMaximizeAria"));
+        maxBtn.title = maximized
+          ? uiT("ui.vbide.pq.preview.restoreHeightTitle")
+          : uiT("ui.vbide.pq.preview.maximizeTitle");
+      }
+    },
   };
 }
 
@@ -273,8 +318,8 @@ export function renderPreviewHeaderState(opts: {
 
   const stepName = activeStep ?? r.step ?? null;
   const targetParts: string[] = [];
-  if (stepName) targetParts.push(`Step: ${stepName}`);
-  if (r.draft) targetParts.push("Draft");
+  if (stepName) targetParts.push(uiT("ui.vbide.pq.preview.stepBadge", { step: stepName }));
+  if (r.draft) targetParts.push(uiT("ui.vbide.pq.preview.draftBadge"));
   hdr.targetBadge.hidden = targetParts.length === 0;
   hdr.targetBadge.textContent = stepName ? `${targetParts.join(" · ")} ×` : targetParts.join(" · ");
   hdr.targetBadge.disabled = !stepName;

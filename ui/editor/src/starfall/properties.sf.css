@@ -16,7 +16,7 @@
     border: 1px solid $color.xl-border;
     border-radius: $radius.sm;
     background: $color.dropdown-bg;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    box-shadow: $shadow.menu;
   }
 }
 
@@ -37,7 +37,7 @@
     border: 1px solid $color.xl-border;
     border-radius: $radius.md;
     background: $color.dropdown-bg;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    box-shadow: $shadow.popover;
   }
 }
 
@@ -81,7 +81,7 @@
   }
 
   .prop-cell input.prop-value {
-    padding-right: 18px;
+    padding-inline-end: 18px;
   }
 
   /* ALWAYS VISIBLE, and shaped like the arrow on the True/False rows beside it (the owner,
@@ -145,7 +145,7 @@
   .colour-swatch {
     height: 18px;
     padding: 0;
-    border: 1px solid rgba(128, 128, 128, 0.35);
+    border: 1px solid $color.tint | alpha(35%);
     border-radius: $radius.xs;
     cursor: pointer;
   }
@@ -190,7 +190,7 @@
     color: inherit;
     font: inherit;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -202,7 +202,7 @@
     flex: none;
     width: 14px;
     height: 12px;
-    border: 1px solid rgba(128, 128, 128, 0.5);
+    border: 1px solid $color.tint | alpha(50%);
     border-radius: $radius.xs;
   }
 
@@ -266,11 +266,11 @@
 
   .prop-thumb.has-picture {
     border-style: solid;
-    background-color: #ffffff;
+    background-color: $color.on-solid;
     background-image:
       var(--prop-thumb-picture, none),
-      linear-gradient(45deg, rgba(128, 128, 128, 0.25) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, 0.25) 75%),
-      linear-gradient(45deg, rgba(128, 128, 128, 0.25) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, 0.25) 75%);
+      linear-gradient(45deg, $color.tint | alpha(25%) 25%, transparent 25%, transparent 75%, $color.tint | alpha(25%) 75%),
+      linear-gradient(45deg, $color.tint | alpha(25%) 25%, transparent 25%, transparent 75%, $color.tint | alpha(25%) 75%);
     background-size: contain, 8px 8px, 8px 8px;
     background-position: center, 0 0, 4px 4px;
   }

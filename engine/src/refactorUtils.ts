@@ -7,6 +7,7 @@ import {
 } from '../../../xlide_vscode/src/analyzer';
 import { resolveHostEnum } from '../../../xlide_vscode/src/analyzer/host/hostModel';
 import { VBA_IDENTIFIER_PATTERN } from '../../../xlide_vscode/src/vbaSourceScan';
+import { engineUiT } from './engineI18n';
 
 export interface OffsetEdit {
     start: number;
@@ -650,7 +651,7 @@ export function extractAssignedRhs(
         return {
             lineStart,
             lineEnd,
-            refused: `'${declared}' is not assigned with '=' on its own line, which is the only shape this can read.`,
+            refused: engineUiT('ui.engine.rhs.notAssignedWithEquals', { declared }),
         };
     }
 
@@ -660,7 +661,7 @@ export function extractAssignedRhs(
         return {
             lineStart,
             lineEnd,
-            refused: `The line assigning '${declared}' does more than assign it, so what it stands for cannot be read from it.`,
+            refused: engineUiT('ui.engine.rhs.lineDoesMoreThanAssign', { declared }),
         };
     }
 
@@ -694,7 +695,7 @@ export function extractAssignedRhs(
                 return {
                     lineStart,
                     lineEnd,
-                    refused: `The line assigning '${declared}' contains another statement after ':', so it cannot be removed safely.`,
+                    refused: engineUiT('ui.engine.rhs.containsColonStatement', { declared }),
                 };
             }
         }
@@ -706,14 +707,14 @@ export function extractAssignedRhs(
         return {
             lineStart,
             lineEnd,
-            refused: `'${declared}' is assigned over more than one line. Put the value on one line first.`,
+            refused: engineUiT('ui.engine.rhs.multilineAssign', { declared }),
         };
     }
     if (text.length === 0) {
         return {
             lineStart,
             lineEnd,
-            refused: `'${declared}' is assigned nothing this can read.`,
+            refused: engineUiT('ui.engine.rhs.emptyAssign', { declared }),
         };
     }
 

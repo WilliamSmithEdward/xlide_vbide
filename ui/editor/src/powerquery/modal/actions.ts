@@ -173,7 +173,12 @@ export function createQueryFromTemplate(ctx: ModalActionContext, templateId: str
     ctx.setSuppressStoreSync(true);
     let reply: PowerQueryMutationReply;
     try {
-      reply = await ctx.host.createQuery(proj, name, tpl.formula, tpl.description);
+      reply = await ctx.host.createQuery(
+        proj,
+        name,
+        tpl.formula,
+        tpl.descriptionKey ? uiT(tpl.descriptionKey) : tpl.description,
+      );
     } finally {
       ctx.setSuppressStoreSync(false);
     }

@@ -1,5 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, onDidChangeUiLanguage, uiT } from "../i18n.js";
 import { openModal, type OpenModal } from "../modal.js";
 import {
   currentSettings,
@@ -70,6 +70,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let unsubStore: (() => void) | null = null;
   let unsubPreview: (() => void) | null = null;
   let unsubSettings: (() => void) | null = null;
+  let unsubLanguage: (() => void) | null = null;
   let editTimer: ReturnType<typeof setTimeout> | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let abortSplitterDrag: (() => void) | null = null;
@@ -110,7 +111,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     } catch (err) {
       if (modal && openSeq === mySeq) {
         const msg = err instanceof Error ? err.message : String(err);
-        setStatus(msg || "Power Query operation failed.", true);
+        setStatus(msg || uiT("ui.vbide.pq.operationFailed"), true);
       }
       return undefined;
     } finally {
@@ -541,6 +542,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         unsubPreview = null;
         unsubSettings?.();
         unsubSettings = null;
+        unsubLanguage?.();
+        unsubLanguage = null;
         previewPane?.dispose();
         previewPane = null;
         for (const action of editorActionDisposables.splice(0)) {
@@ -581,6 +584,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     // Card-level keyboard shortcuts so Ctrl+S, Ctrl+Enter, and Ctrl+Shift+F work even when focus is outside Monaco
     card.addEventListener("keydown", (ev) => {
+      if (isImeComposing(ev)) return;
       if (ev.defaultPrevented) return;
       const mod = ev.ctrlKey || ev.metaKey;
       if (!mod) return;
@@ -631,7 +635,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
             elapsedMs: 0,
             draft: false,
             truncated: false,
-            refusal: "No query selected.",
+            refusal: uiT("ui.vbide.pq.status.noQuerySelected"),
           };
         }
         const effectiveFormula =
@@ -988,6 +992,23 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     syncWorkbooksDropdown();
     renderTree();
+    unsubLanguage = onDidChangeUiLanguage(() => {
+      dom?.retranslate();
+      if (dom) {
+        dom.inspectorToggleEl.title = inspectorOpen
+          ? uiT("ui.vbide.pq.modal.hideInspector")
+          : uiT("ui.vbide.pq.modal.showInspector");
+        dom.maximizeBtnEl.title = modalMaximized
+          ? uiT("ui.vbide.pq.modal.restoreWindow")
+          : uiT("ui.vbide.pq.modal.maximizeWindow");
+      }
+      syncWorkbooksDropdown();
+      renderTree();
+      renderDiagnosticsBar();
+      renderInspector();
+      previewPane?.retranslate(previewMaximized);
+      syncActionDisabled();
+    });
     loadSelectedIntoEditor(true);
 
     // Set initial accessible focus inside the modal
@@ -1029,10 +1050,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         if (!host.store.isDirty(wb.display, q.name)) {
           loadSelectedIntoEditor(false);
         } else {
-          setStatus(
-            `'${q.name}' changed in Excel while you have unsaved edits. Click Discard to reload or Apply to overwrite.`,
-            true,
-          );
+          setStatus(uiT("ui.vbide.pq.changedInExcelConflict", { name: q.name }), true);
         }
       } else {
         // Refresh metadata pills (load target, refresh date, group) without resetting editor or active form inputs

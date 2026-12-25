@@ -690,7 +690,6 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       }
 
       const numSpan = document.createElement("span");
-      numSpan.className = "theme-preview-num";
       numSpan.textContent = String(num);
       gutter.appendChild(numSpan);
 

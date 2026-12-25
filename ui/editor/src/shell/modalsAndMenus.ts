@@ -1,7 +1,7 @@
 import { writeClipboardText } from "../clipboard.js";
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { ComponentKind, type Explorer } from "../explorer.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { openConfirmModal, openModal } from "../modal.js";
 import { kindWord, tabKey, type TabIdentity } from "../shellTypes.js";
 
@@ -364,6 +364,9 @@ export class ShellModalsAndMenus {
     cancel.addEventListener("click", () => dismiss());
 
     input.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Enter") {
         event.preventDefault();
         commit();

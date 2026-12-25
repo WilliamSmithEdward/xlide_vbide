@@ -34,7 +34,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "sqlserver":
       return {
         defaultName: "SqlServerQuery1",
-        description: "SQL Server database query.",
+        description: uiT("ui.vbide.pq.db.desc.sqlserver"),
         formula: sql
           ? `let\r\n    Source = Sql.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = Sql.Database("${server}", "${database}")\r\nin\r\n    Source`,
@@ -49,7 +49,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
       );
       return {
         defaultName: "SqliteQuery1",
-        description: "SQLite database query via ODBC.",
+        description: uiT("ui.vbide.pq.db.desc.sqlite"),
         formula: sql
           ? `let\r\n    Source = Odbc.Query("${sqliteConn}", "${sqlEsc}")\r\nin\r\n    Source`
           : `let\r\n    Source = Odbc.DataSource("${sqliteConn}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
@@ -58,7 +58,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "odbc":
       return {
         defaultName: "OdbcQuery1",
-        description: "ODBC data source query.",
+        description: uiT("ui.vbide.pq.db.desc.odbc"),
         formula: sql
           ? `let\r\n    Source = Odbc.Query("${connStr}", "${sqlEsc}")\r\nin\r\n    Source`
           : `let\r\n    Source = Odbc.DataSource("${connStr}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
@@ -66,7 +66,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "oledb":
       return {
         defaultName: "OleDbQuery1",
-        description: "OLE DB data source query.",
+        description: uiT("ui.vbide.pq.db.desc.oledb"),
         formula: sql
           ? `let\r\n    Source = OleDb.Query("${connStr}", "${sqlEsc}")\r\nin\r\n    Source`
           : `let\r\n    Source = OleDb.DataSource("${connStr}")\r\nin\r\n    Source`,
@@ -74,13 +74,13 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "access":
       return {
         defaultName: "AccessQuery1",
-        description: "Microsoft Access database query.",
+        description: uiT("ui.vbide.pq.db.desc.access"),
         formula: `let\r\n    Source = Access.Database(File.Contents("${filePath}"), [CreateNavigationProperties=true])\r\nin\r\n    Source`,
       };
     case "postgresql":
       return {
         defaultName: "PostgresQuery1",
-        description: "PostgreSQL database query.",
+        description: uiT("ui.vbide.pq.db.desc.postgresql"),
         formula: sql
           ? `let\r\n    Source = PostgreSQL.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = PostgreSQL.Database("${server}", "${database}")\r\nin\r\n    Source`,
@@ -88,7 +88,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "mysql":
       return {
         defaultName: "MySqlQuery1",
-        description: "MySQL database query.",
+        description: uiT("ui.vbide.pq.db.desc.mysql"),
         formula: sql
           ? `let\r\n    Source = MySQL.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = MySQL.Database("${server}", "${database}")\r\nin\r\n    Source`,
@@ -96,7 +96,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "oracle":
       return {
         defaultName: "OracleQuery1",
-        description: "Oracle database query.",
+        description: uiT("ui.vbide.pq.db.desc.oracle"),
         formula: sql
           ? `let\r\n    Source = Oracle.Database("${server}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = Oracle.Database("${server}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
@@ -104,10 +104,18 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
   }
 }
 
-const DB_CONNECTOR_OPTIONS: readonly { kind: DatabaseConnectorKind; label: string }[] = [
+const DB_CONNECTOR_OPTIONS: readonly {
+  kind: DatabaseConnectorKind;
+  label: string;
+  labelKey?: string;
+}[] = [
   { kind: "sqlserver", label: "SQL Server" },
   { kind: "sqlite", label: "SQLite (ODBC)" },
-  { kind: "odbc", label: "ODBC (DSN / Connection String)" },
+  {
+    kind: "odbc",
+    label: "ODBC (DSN / Connection String)",
+    labelKey: "ui.vbide.pq.db.label.odbc",
+  },
   { kind: "oledb", label: "OLE DB" },
   { kind: "access", label: "Microsoft Access" },
   { kind: "postgresql", label: "PostgreSQL" },
@@ -157,7 +165,7 @@ export function openDatabaseWizardModal(
     for (const opt of DB_CONNECTOR_OPTIONS) {
       const el = document.createElement("option");
       el.value = opt.kind;
-      el.textContent = opt.label;
+      el.textContent = opt.labelKey ? uiT(opt.labelKey) : opt.label;
       kindSelect.appendChild(el);
     }
 
@@ -328,6 +336,7 @@ export const TEMPLATES: readonly {
   defaultName: string;
   formula: string;
   description: string;
+  descriptionKey?: string;
 }[] = [
   {
     id: "blank",
@@ -345,6 +354,7 @@ export const TEMPLATES: readonly {
     formula:
       'let\r\n    Source = Excel.CurrentWorkbook(){[Name="Table1"]}[Content]\r\nin\r\n    Source',
     description: "Loads an Excel table from the current workbook.",
+    descriptionKey: "ui.vbide.pq.template.tableDesc",
   },
   {
     id: "parameter",
@@ -353,6 +363,7 @@ export const TEMPLATES: readonly {
     defaultName: "Param1",
     formula: '"Value" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]',
     description: "Power Query parameter.",
+    descriptionKey: "ui.vbide.pq.template.parameterDesc",
   },
   {
     id: "function",
@@ -362,6 +373,7 @@ export const TEMPLATES: readonly {
     formula:
       "(input as text) as text =>\r\nlet\r\n    Cleaned = Text.Trim(input)\r\nin\r\n    Cleaned",
     description: "Reusable M function.",
+    descriptionKey: "ui.vbide.pq.template.functionDesc",
   },
 ];
 

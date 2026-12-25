@@ -24,6 +24,7 @@ import {
     buildImportModuleSyncPlan,
     type ModuleSyncPlan,
 } from '../../../xlide_vscode/src/moduleSyncPlan';
+import { engineUiT } from './engineI18n';
 import { hostCarriesMsForms } from './hostApp';
 
 /** One module as the shim read it out of the live project. */
@@ -218,7 +219,10 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
         }
 
         const preservedWarning = item.folderMismatch
-            ? `Folder mismatch: file is in '${item.diskFolder || '(root)'}', but @Folder declares '${item.annotatedFolder || '(none)'}'.`
+            ? engineUiT('ui.engine.sync.folderMismatch', {
+                  diskFolder: item.diskFolder || engineUiT('ui.engine.sync.rootFolder'),
+                  annotatedFolder: item.annotatedFolder || engineUiT('ui.engine.sync.noneFolder'),
+              })
             : undefined;
 
         return {
@@ -226,9 +230,11 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
             status: 'will-create',
             checked: true,
             warning: preservedWarning,
-            detail: 'Will create',
+            detail: engineUiT('ui.engine.sync.willCreate'),
             unsupportedDirectCreation: false,
-            rightTitle: `File: ${item.moduleName ?? file} (will create)`,
+            rightTitle: engineUiT('ui.engine.sync.fileWillCreateTitle', {
+                name: item.moduleName ?? file,
+            }),
         };
     });
 

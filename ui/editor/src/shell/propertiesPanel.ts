@@ -765,7 +765,7 @@ export class PropertiesPanel {
     if (property.value !== "(None)") {
       const clear = document.createElement("button");
       clear.type = "button";
-      clear.className = "prop-browse prop-clear";
+      clear.className = "prop-browse";
       clear.innerHTML =
         '<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">' +
         '<path d="M2 2l6 6M8 2l-6 6" fill="none" stroke="currentColor" stroke-width="1.4" ' +

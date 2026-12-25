@@ -1,6 +1,6 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { problemCountKey, type ExplorerProject } from "../explorer.js";
-import { formatLocaleNumber, getActiveUiLanguage, uiT } from "../i18n.js";
+import { formatLocaleNumber, getActiveUiLanguage, isImeComposing, uiT } from "../i18n.js";
 import { createPanelEmpty } from "../panelempty.js";
 import { ScopeSelect, type ScopeEntry } from "../scopeselect.js";
 import {
@@ -139,6 +139,9 @@ export class ProblemsPanel {
       this.render();
     });
     problemsFilter.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Escape" && problemsFilter.value.length > 0) {
         event.preventDefault();
         problemsFilter.value = "";

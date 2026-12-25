@@ -1,3 +1,5 @@
+import "../i18nCatalog.js";
+import { getActiveUiLanguage, uiT } from "../i18n.js";
 import { M_KEYWORD_SET, M_PRIMITIVE_TYPE_SET, getMLibraryCatalog } from "./mCatalog";
 import { lexM, type MLexError, type MToken } from "./mLexer";
 
@@ -540,11 +542,12 @@ function hasParameterMetadataTokens(tokens: readonly MToken[]): boolean {
 }
 
 export function parseMDocument(source: string): MDocumentAnalysis {
-  const cached = parseCache.get(source);
+  const cacheKey = `${getActiveUiLanguage()}\0${source}`;
+  const cached = parseCache.get(cacheKey);
   if (cached) {
     // True LRU promotion
-    parseCache.delete(source);
-    parseCache.set(source, cached);
+    parseCache.delete(cacheKey);
+    parseCache.set(cacheKey, cached);
     return cached;
   }
 
@@ -629,7 +632,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       if (!top.hasThen) {
         parseErrors.push({
           code: "PQ110",
-          message: "Missing 'then' in 'if' expression.",
+          message: uiT("ui.vbide.pq.parse.missingThen"),
           start: top.tok.start,
           end: top.tok.end,
           startLine: top.tok.startLine,
@@ -641,7 +644,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         const insTok = prevTok ?? top.tok;
         parseErrors.push({
           code: "PQ111",
-          message: "Missing mandatory 'else' branch in 'if' expression.",
+          message: uiT("ui.vbide.pq.parse.missingElse"),
           start: top.tok.start,
           end: top.tok.end,
           startLine: top.tok.startLine,
@@ -674,7 +677,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       if (!top) {
         parseErrors.push({
           code: "PQ101",
-          message: `Unmatched closing '${tok.value}'.`,
+          message: uiT("ui.vbide.pq.parse.unmatchedClosing", { token: tok.value }),
           start: tok.start,
           end: tok.end,
           startLine: tok.startLine,
@@ -685,7 +688,12 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       } else if (top.tok.value !== matchOpen[tok.value]) {
         parseErrors.push({
           code: "PQ102",
-          message: `Mismatched delimiter: expected '${expectedClose[top.tok.value]}' to close '${top.tok.value}' from line ${top.tok.startLine}, found '${tok.value}'.`,
+          message: uiT("ui.vbide.pq.parse.mismatchedDelimiter", {
+            expected: expectedClose[top.tok.value]!,
+            open: top.tok.value,
+            line: top.tok.startLine,
+            found: tok.value,
+          }),
           start: tok.start,
           end: tok.end,
           startLine: tok.startLine,
@@ -720,7 +728,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         ) {
           parseErrors.push({
             code: "PQ114",
-            message: `Trailing comma before '${nextTok.value}' is not allowed in Power Query M.`,
+            message: uiT("ui.vbide.pq.parse.trailingCommaBefore", { token: nextTok.value }),
             start: tok.start,
             end: tok.end,
             startLine: tok.startLine,
@@ -773,7 +781,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             }
             parseErrors.push({
               code: "PQ110",
-              message: "Missing 'then' in 'if' expression.",
+              message: uiT("ui.vbide.pq.parse.missingThen"),
               start: top.tok.start,
               end: top.tok.end,
               startLine: top.tok.startLine,
@@ -790,7 +798,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
   for (const unclosed of bracketStack) {
     parseErrors.push({
       code: "PQ103",
-      message: `Unclosed '${unclosed.tok.value}' (expected '${expectedClose[unclosed.tok.value]}').`,
+      message: uiT("ui.vbide.pq.parse.unclosedDelimiter", {
+        open: unclosed.tok.value,
+        expected: expectedClose[unclosed.tok.value]!,
+      }),
       start: unclosed.tok.start,
       end: unclosed.tok.end,
       startLine: unclosed.tok.startLine,
@@ -1284,7 +1295,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             if (lastComma) {
               parseErrors.push({
                 code: "PQ104",
-                message: "Trailing comma before 'in' is not allowed in Power Query M.",
+                message: uiT("ui.vbide.pq.parse.trailingCommaBeforeIn"),
                 start: lastComma.start,
                 end: lastComma.end,
                 startLine: lastComma.startLine,
@@ -1295,7 +1306,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             } else if (stepBodies.length === 0 && !hadStepError) {
               parseErrors.push({
                 code: "PQ112",
-                message: "Empty 'let' expression: expected at least one step binding before 'in'.",
+                message: uiT("ui.vbide.pq.parse.emptyLet"),
                 start: tok.start,
                 end: ct.end,
                 startLine: tok.startLine,
@@ -1313,7 +1324,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             hadStepError = true;
             parseErrors.push({
               code: "PQ105",
-              message: `Expected step name in 'let' block, found '${ct.text}'.`,
+              message: uiT("ui.vbide.pq.parse.expectedStepName", { found: ct.text }),
               start: ct.start,
               end: ct.end,
               startLine: ct.startLine,
@@ -1330,7 +1341,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           if (prevDecl) {
             parseErrors.push({
               code: "PQ106",
-              message: `Duplicate step name '${nameTok.value}' in the same 'let' block (previously defined on line ${prevDecl.startLine}).`,
+              message: uiT("ui.vbide.pq.parse.duplicateStepName", {
+                name: nameTok.value,
+                line: prevDecl.startLine,
+              }),
               start: nameTok.start,
               end: nameTok.end,
               startLine: nameTok.startLine,
@@ -1347,7 +1361,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             hadStepError = true;
             parseErrors.push({
               code: "PQ107",
-              message: `Expected '=' after step name '${nameTok.text}'.`,
+              message: uiT("ui.vbide.pq.parse.expectedEqualsAfterStep", { name: nameTok.text }),
               start: nameTok.start,
               end: nameTok.end,
               startLine: nameTok.startLine,
@@ -1371,7 +1385,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             hadStepError = true;
             parseErrors.push({
               code: "PQ113",
-              message: `Expected expression after '=' for step '${nameTok.value}'.`,
+              message: uiT("ui.vbide.pq.parse.expectedExprAfterEquals", { name: nameTok.value }),
               start: eqTok.start,
               end: eqTok.end,
               startLine: eqTok.startLine,
@@ -1422,7 +1436,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           } else if (stopTok && canStartMissingCommaStep(exprStartIdx, clampedEndIdx)) {
             parseErrors.push({
               code: "PQ108",
-              message: `Missing ',' after step '${nameTok.value}' before '${stopTok.text}'.`,
+              message: uiT("ui.vbide.pq.parse.missingCommaAfterStep", {
+                name: nameTok.value,
+                before: stopTok.text,
+              }),
               start: lastExprTok.end > lastExprTok.start ? lastExprTok.end - 1 : lastExprTok.start,
               end: lastExprTok.end,
               startLine: lastExprTok.endLine,
@@ -1457,7 +1474,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         if (!foundIn) {
           parseErrors.push({
             code: "PQ109",
-            message: "Missing 'in' clause for 'let' expression.",
+            message: uiT("ui.vbide.pq.parse.missingIn"),
             start: tok.start,
             end: tok.end,
             startLine: tok.startLine,
@@ -1877,7 +1894,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
     const oldest = parseCache.keys().next().value;
     if (oldest !== undefined) parseCache.delete(oldest);
   }
-  parseCache.set(source, analysis);
+  parseCache.set(cacheKey, analysis);
   return analysis;
 }
 

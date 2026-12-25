@@ -40,14 +40,14 @@ const VISIBILITY_RANK: Record<string, number> = {
   Private: 2,
 };
 
+import { compareLocaleStrings } from "./i18n.js";
+
 /** A property's legs in the order they are read: Get, then Let, then Set. */
 const LEG_RANK: Record<string, number> = {
   "Property Get": 0,
   "Property Let": 1,
   "Property Set": 2,
 };
-
-const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
 
 const isProperty = (member: Member): boolean => member.kind.startsWith("Property ");
 
@@ -77,7 +77,7 @@ export function orderMembers<T extends Member>(members: readonly T[], sort: Memb
     entry.rows.sort((a, b) => (LEG_RANK[a.kind] ?? 9) - (LEG_RANK[b.kind] ?? 9) || a.line - b.line);
   }
 
-  const byName = (a: T, b: T): number => NAME_COLLATOR.compare(a.name, b.name) || a.line - b.line;
+  const byName = (a: T, b: T): number => compareLocaleStrings(a.name, b.name) || a.line - b.line;
 
   const byKind = (a: T, b: T): number =>
     (KIND_RANK[a.kind] ?? 9) - (KIND_RANK[b.kind] ?? 9) || byName(a, b);

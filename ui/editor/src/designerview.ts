@@ -29,7 +29,7 @@ import {
   setMarkupVocabulary,
 } from "./formmarkuplang.js";
 import type { PictureLayer } from "./formpicture.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   currentSettings,
   editorFontFamilyCss,
@@ -111,6 +111,7 @@ export class DesignerView {
   private readonly unwatchApplySave: () => void;
   private readonly unwatchVocabulary: () => void;
   private readonly unwatchSettings: () => void;
+  private readonly unwatchLanguage: () => void;
   private readonly endSplitterDrag: () => void;
   private readonly disposables: monaco.IDisposable[] = [];
 
@@ -205,6 +206,9 @@ export class DesignerView {
     this.root.addEventListener(
       "keydown",
       (event) => {
+        if (isImeComposing(event)) {
+          return;
+        }
         if (
           (event.ctrlKey || event.metaKey) &&
           !event.altKey &&
@@ -439,6 +443,10 @@ export class DesignerView {
         fontSize: editorFontPixels(next),
       });
       this.applyZoom();
+    });
+    this.unwatchLanguage = onDidChangeUiLanguage(() => {
+      this.chrome.retranslate();
+      this.showGrid();
     });
     this.showGrid();
 
@@ -1174,6 +1182,7 @@ export class DesignerView {
     this.unwatchApplySave();
     this.unwatchVocabulary();
     this.unwatchSettings();
+    this.unwatchLanguage();
     this.chrome.toolboxEdges.dispose();
     for (const one of this.disposables) {
       one.dispose();

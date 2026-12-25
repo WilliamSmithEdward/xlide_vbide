@@ -123,9 +123,7 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           return;
         }
         if (model.isDisposed() || model.getVersionId() !== version) {
-          getShell()?.notify(
-            "The module changed before the fix could be applied. Right-click again.",
-          );
+          getShell()?.notify(uiT("ui.vbide.vba.moduleChangedBeforeFix"));
           return;
         }
         const editsToApply = currentSettings().autoAlignAsKeywords

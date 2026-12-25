@@ -745,46 +745,46 @@ function isUnclosedQuotedIdentPrefix(prefix: string): boolean {
   return true;
 }
 
-const M_SNIPPETS: readonly { label: string; detail: string; insertText: string }[] = [
+const M_SNIPPETS: readonly { label: string; detailKey: string; insertText: string }[] = [
   {
     label: "let ... in",
-    detail: "Power Query let/in expression block",
+    detailKey: "ui.vbide.pq.snippet.letIn",
     insertText:
       "let\n    ${1:Source} = ${2:Excel.CurrentWorkbook()},\n    ${3:Result} = ${1:Source}\nin\n    ${3:Result}",
   },
   {
     label: "Excel.CurrentWorkbook (table)",
-    detail: "Load a named Excel table from the current workbook",
+    detailKey: "ui.vbide.pq.snippet.currentWorkbookTable",
     insertText: 'Excel.CurrentWorkbook(){[Name="${1:Table1}"]}[Content]',
   },
   {
     label: "try ... otherwise",
-    detail: "Error-handling fallback expression",
+    detailKey: "ui.vbide.pq.snippet.tryOtherwise",
     insertText: "try ${1:expr} otherwise ${2:null}",
   },
   {
     label: "try ... catch",
-    detail: "Error-handling expression with error handler",
+    detailKey: "ui.vbide.pq.snippet.tryCatch",
     insertText: "try ${1:expr} catch (${2:e}) => ${3:e[Message]}",
   },
   {
     label: "if ... then ... else",
-    detail: "Conditional expression",
+    detailKey: "ui.vbide.pq.snippet.ifThenElse",
     insertText: "if ${1:condition} then ${2:trueValue} else ${3:falseValue}",
   },
   {
     label: "Table.TransformColumnTypes (snippet)",
-    detail: "Apply column data types to a table",
+    detailKey: "ui.vbide.pq.snippet.transformColumnTypes",
     insertText: 'Table.TransformColumnTypes(${1:Source}, {{"${2:Column}", ${3:type text}}})',
   },
   {
     label: "Table.AddColumn (snippet)",
-    detail: "Add a computed column using each",
+    detailKey: "ui.vbide.pq.snippet.addColumn",
     insertText: 'Table.AddColumn(${1:Source}, "${2:NewColumn}", each ${3:[Column]}, ${4:type any})',
   },
   {
     label: "Table.SelectRows (snippet)",
-    detail: "Filter table rows using each predicate",
+    detailKey: "ui.vbide.pq.snippet.selectRows",
     insertText: "Table.SelectRows(${1:Source}, each ${2:[Column] <> null})",
   },
 ];
@@ -834,6 +834,9 @@ export function registerPowerQueryLanguage(): void {
     readonly insertTextNoParen?: string;
     readonly insertTextRules?: monaco.languages.CompletionItemInsertTextRule;
     readonly detail?: string;
+    readonly detailKey?: string;
+    readonly nsName?: string;
+    readonly nsCount?: number;
     readonly documentation?: string;
     readonly sortText: string;
     readonly isType?: boolean;
@@ -844,13 +847,14 @@ export function registerPowerQueryLanguage(): void {
   for (const ns of catalog.namespaces) {
     const count = catalog.byNamespace.get(ns)?.length ?? 0;
     staticTemplates.push({
-      label: { label: ns, description: `${count} members` },
+      label: ns,
+      nsName: ns,
+      nsCount: count,
       lowerLabel: ns.toLowerCase(),
       kind: catalog.enumsByNamespace.has(ns)
         ? monaco.languages.CompletionItemKind.Enum
         : monaco.languages.CompletionItemKind.Class,
       insertText: ns,
-      detail: `${ns} namespace`,
       documentation: catalog.namespaceDescription(ns),
       sortText: `03_${ns}`,
     });
@@ -902,7 +906,7 @@ export function registerPowerQueryLanguage(): void {
       lowerLabel: t.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.TypeParameter,
       insertText: t,
-      detail: "M primitive type",
+      detailKey: "ui.vbide.pq.lang.primitiveType",
       sortText: `07_${t}`,
       isType: true,
     });
@@ -927,7 +931,7 @@ export function registerPowerQueryLanguage(): void {
       kind: monaco.languages.CompletionItemKind.Snippet,
       insertText: snip.insertText,
       insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-      detail: snip.detail,
+      detailKey: snip.detailKey,
       sortText: `08_${snip.label}`,
     });
   }
@@ -1262,8 +1266,17 @@ export function registerPowerQueryLanguage(): void {
             continue;
           }
           const useNoParen = hasFollowingParen && tmpl.insertTextNoParen !== undefined;
+          const resolvedLabel =
+            tmpl.nsName !== undefined
+              ? {
+                  label: tmpl.nsName,
+                  description: uiT("ui.vbide.pq.lang.namespaceMembers", {
+                    count: tmpl.nsCount ?? 0,
+                  }),
+                }
+              : tmpl.label;
           const item: LazyCompletionItem = {
-            label: tmpl.label,
+            label: resolvedLabel,
             kind: tmpl.kind,
             insertText: useNoParen ? tmpl.insertTextNoParen! : tmpl.insertText,
             range: defaultRange,
@@ -1272,7 +1285,13 @@ export function registerPowerQueryLanguage(): void {
           if (!useNoParen && tmpl.insertTextRules !== undefined) {
             item.insertTextRules = tmpl.insertTextRules;
           }
-          if (tmpl.detail !== undefined) item.detail = tmpl.detail;
+          if (tmpl.nsName !== undefined) {
+            item.detail = uiT("ui.vbide.pq.lang.namespaceDetail", { ns: tmpl.nsName });
+          } else if (tmpl.detailKey !== undefined) {
+            item.detail = uiT(tmpl.detailKey);
+          } else if (tmpl.detail !== undefined) {
+            item.detail = tmpl.detail;
+          }
           if (tmpl.documentation !== undefined) item.documentation = tmpl.documentation;
           if (tmpl._xlideSymName !== undefined) item._xlideSymName = tmpl._xlideSymName;
           suggestions.push(item);

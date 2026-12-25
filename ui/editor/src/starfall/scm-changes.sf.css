@@ -11,7 +11,7 @@
 
   @slot list {
     overflow: auto;
-    border-right: 1px solid $color.border-subtle;
+    border-inline-end: 1px solid $color.border-subtle;
     padding: 4px 0;
     font-size: var(--tool-pane-font-size, 12px);
   }
@@ -37,7 +37,7 @@
     }
 
     #changes-list {
-      border-right: none;
+      border-inline-end: none;
       border-bottom: 1px solid $color.border-subtle;
     }
   }
@@ -218,9 +218,9 @@
     padding: 2px 10px;
     /* A resting outline and a whisper of ground, so it reads as a button before the pointer
     proves it. */
-    border: 1px solid rgba(140, 140, 140, 0.45);
+    border: 1px solid $color.tint | alpha(45%);
     border-radius: $radius.md;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
   }
 
   /* AT FULL STRENGTH, where the strip's other buttons rest at 0.8. This one carries readings
@@ -236,7 +236,7 @@
   /* Air between the two counts: the green and the red are one reading, not one word (the owner:
   "need padding to left of the red"). */
   #changes-summary .changes-removed {
-    margin-left: 3px;
+    margin-inline-start: 3px;
   }
 
   /* An upright rule between the counts and the module tally, so the two readings do not run
@@ -245,9 +245,9 @@
   #changes-summary .changes-summary-files {
     opacity: 0.75;
     /* Symmetric air around the rule: the red count was sitting against it (the owner, twice). */
-    margin-left: 5px;
-    padding-left: 11px;
-    border-left: 1px solid rgba(150, 150, 150, 0.7);
+    margin-inline-start: 5px;
+    padding-inline-start: 11px;
+    border-inline-start: 1px solid $color.tint | alpha(70%);
   }
 
   #changes-summary.changes-summary-open {
@@ -276,7 +276,7 @@
   where lines left. Backgrounds, not text colour, so the syntax colouring stays legible under
   them - and quiet enough to read code through. */
   .changes-line-added {
-    background: rgba(63, 185, 80, 0.14);
+    background: $color.git-added | alpha(18%);
   }
 
   /* A deleted line's ghost, drawn the way inline diffs draw them: the text at full strength on a
@@ -291,7 +291,7 @@
 
   .changes-phantom-line {
     display: flex;
-    background: rgba(248, 81, 73, 0.14);
+    background: $color.git-deleted | alpha(18%);
     color: $color.editor-fg;
   }
 
@@ -711,15 +711,15 @@
 
   /* display: contents dissolves the row's own box, so the kind's tint moves to the cells. */
   #changes-full-diff .sync-diff-row[data-kind="changed"] > span {
-    background: rgba(226, 192, 141, 0.12);
+    background: $color.git-modified | alpha(12%);
   }
 
   #changes-full-diff .sync-diff-row[data-kind="added"] > span {
-    background: rgba(129, 184, 139, 0.14);
+    background: $color.git-added | alpha(14%);
   }
 
   #changes-full-diff .sync-diff-row[data-kind="removed"] > span {
-    background: rgba(199, 78, 57, 0.14);
+    background: $color.git-deleted | alpha(14%);
   }
 
   /* The gap's stripe lived on the row's own box; the box is gone, so the span wears it. */

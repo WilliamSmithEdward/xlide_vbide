@@ -438,7 +438,7 @@ export function createModuleRow(
 export function createDesignerRow(module: string, project: string, depth = 0): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "tree-item tree-proc tree-designer";
+  button.className = "tree-item tree-proc";
   indent(button, depth);
   button.dataset.designerModule = module;
   button.dataset.designerProject = project;

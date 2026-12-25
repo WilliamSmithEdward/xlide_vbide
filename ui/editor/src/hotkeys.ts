@@ -6,7 +6,7 @@
  */
 
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import {
   parseJsonSafe,
@@ -1807,6 +1807,9 @@ export function openHotkeysDialog(
 
   filterInput.addEventListener("input", render);
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && filterInput.value.length > 0) {
       event.preventDefault();
       event.stopPropagation();

@@ -28,7 +28,7 @@
   }
 
   @block surface {
-    background: rgba(0, 0, 0, 0.35);
+    background: $color.scrim | alpha(35%);
   }
 }
 
@@ -217,7 +217,7 @@
     background: $color.menu-bg;
     color: $color.menu-fg;
     border: 1px solid $color.menu-border;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    box-shadow: $shadow.menu;
   }
 }
 
@@ -229,7 +229,7 @@
   @block layout {
     position: absolute;
     top: 6px;
-    right: 24px;
+    inset-inline-end: 24px;
     z-index: $z.widget;
     box-sizing: border-box;
     min-width: min(460px, calc(100% - 30px));
@@ -268,7 +268,7 @@
     border: 1px solid $color.widget-border;
     border-radius: $radius.md;
     background: $color.surface-2;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    box-shadow: $shadow.widget;
   }
 
   @slot head {
@@ -366,7 +366,7 @@
 
   @slot counter {
     min-width: 58px;
-    text-align: right;
+    text-align: end;
     opacity: 0.7;
     white-space: nowrap;
   }

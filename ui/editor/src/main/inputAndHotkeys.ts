@@ -134,7 +134,7 @@ export function installContextMenuBackstop(notify: (message: string) => void): v
               field.dispatchEvent(new Event("input", { bubbles: true }));
             },
             () => {
-              notify("Paste from the menu is blocked here. Use Ctrl+V.");
+              notify(uiT("ui.vbide.edit.pasteMenuBlocked"));
             },
           );
         },

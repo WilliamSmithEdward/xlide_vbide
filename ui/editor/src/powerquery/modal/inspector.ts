@@ -1,5 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
-import { formatLocaleNumber, uiT } from "../../i18n.js";
+import { formatLocaleNumber, uiT, uiTPlural } from "../../i18n.js";
 import { memberGlyphElement, pqQueryGlyphClass } from "../../membericons.js";
 import { applyPowerQueryMarkers, getModelMParse } from "../mLanguage.js";
 import { computeWorkbookLineage } from "../mLineage.js";
@@ -55,8 +55,20 @@ export function renderDiagnosticsBar(opts: {
     (errors.length > 0 ? " has-error" : warnings.length > 0 ? " has-warning" : "");
   const parts: string[] = [];
   if (errors.length > 0 || warnings.length > 0) {
-    parts.push(uiT("ui.vbide.pq.inspector.errorsCount", { count: errors.length }));
-    parts.push(uiT("ui.vbide.pq.inspector.warningsCount", { count: warnings.length }));
+    parts.push(
+      uiTPlural(
+        "ui.vbide.pq.inspector.errorsCountOne",
+        "ui.vbide.pq.inspector.errorsCount",
+        errors.length,
+      ),
+    );
+    parts.push(
+      uiTPlural(
+        "ui.vbide.pq.inspector.warningsCountOne",
+        "ui.vbide.pq.inspector.warningsCount",
+        warnings.length,
+      ),
+    );
   }
   if (infos.length > 0) {
     parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infos.length }));

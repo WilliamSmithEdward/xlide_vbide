@@ -17,7 +17,13 @@ import {
 } from "./codetags.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  getActiveUiLanguage,
+  isImeComposing,
+  onDidChangeUiLanguage,
+  uiT,
+  uiTPlural,
+} from "./i18n.js";
 import { createModalHeader, openModal } from "./modal.js";
 import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
@@ -655,14 +661,21 @@ export class TagsPane {
     if (this.allItems.length === 0) {
       this.summary.textContent = "";
     } else if (isFiltered) {
-      this.summary.textContent = uiT("ui.vbide.tags.summaryFiltered", {
-        shown: String(filtered.length),
-        total: String(this.allItems.length),
-      });
+      this.summary.textContent = uiTPlural(
+        "ui.vbide.tags.summaryFilteredOne",
+        "ui.vbide.tags.summaryFiltered",
+        this.allItems.length,
+        {
+          shown: String(filtered.length),
+          total: String(this.allItems.length),
+        },
+      );
     } else {
-      this.summary.textContent = uiT("ui.vbide.tags.summary", {
-        count: String(this.allItems.length),
-      });
+      this.summary.textContent = uiTPlural(
+        "ui.vbide.tags.summaryOne",
+        "ui.vbide.tags.summary",
+        this.allItems.length,
+      );
     }
 
     const nameFiles = files.size > 1 && this.scope.scopeFile() === null;

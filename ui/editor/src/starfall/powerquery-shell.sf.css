@@ -331,20 +331,20 @@
     padding: 0 4px;
     border-radius: $radius.pill;
     background: $color.danger-bg;
-    color: #ffffff;
+    color: $color.on-solid;
     font-size: 10px;
     line-height: 16px;
     text-align: center;
   }
 
   .pq-tree-err.warn {
-    background: #7a4f00;
-    color: #ffffff;
+    background: $color.pq-warn-bg;
+    color: $color.on-solid;
   }
 
   .pq-tree-err.info {
-    background: #0052a3;
-    color: #ffffff;
+    background: $color.pq-info-bg;
+    color: $color.on-solid;
   }
 
   .pq-sidebar-foot {
@@ -384,7 +384,7 @@
   .pq-mini-btn.danger:hover {
     background: $color.error-border;
     border-color: $color.error-border;
-    color: #ffffff;
+    color: $color.on-solid;
   }
 
   .pq-modal-main {

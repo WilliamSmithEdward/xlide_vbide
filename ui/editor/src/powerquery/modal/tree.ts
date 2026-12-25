@@ -1,4 +1,4 @@
-import { uiT } from "../../i18n.js";
+import { uiT, uiTPlural } from "../../i18n.js";
 import { pqQueryGlyphClass } from "../../membericons.js";
 import {
   buildWorkbookQueryHierarchy,
@@ -130,9 +130,22 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
       err.className = "pq-tree-err" + (errCount > 0 ? "" : warnCount > 0 ? " warn" : " info");
       err.textContent = String(issueCount);
       const parts: string[] = [];
-      if (errCount > 0) parts.push(uiT("ui.vbide.pq.inspector.errorsCount", { count: errCount }));
+      if (errCount > 0)
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.errorsCountOne",
+            "ui.vbide.pq.inspector.errorsCount",
+            errCount,
+          ),
+        );
       if (warnCount > 0)
-        parts.push(uiT("ui.vbide.pq.inspector.warningsCount", { count: warnCount }));
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.warningsCountOne",
+            "ui.vbide.pq.inspector.warningsCount",
+            warnCount,
+          ),
+        );
       const infoCount = issueCount - errCount - warnCount;
       if (infoCount > 0) parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infoCount }));
       err.title = parts.join(", ");
@@ -248,9 +261,22 @@ export function updateTreeRowBadgesInPlace(opts: {
       }
       const infoCount = issueCount - errCount - warnCount;
       const parts: string[] = [];
-      if (errCount > 0) parts.push(uiT("ui.vbide.pq.inspector.errorsCount", { count: errCount }));
+      if (errCount > 0)
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.errorsCountOne",
+            "ui.vbide.pq.inspector.errorsCount",
+            errCount,
+          ),
+        );
       if (warnCount > 0)
-        parts.push(uiT("ui.vbide.pq.inspector.warningsCount", { count: warnCount }));
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.warningsCountOne",
+            "ui.vbide.pq.inspector.warningsCount",
+            warnCount,
+          ),
+        );
       if (infoCount > 0) parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infoCount }));
       if (!errEl) {
         errEl = document.createElement("span");

@@ -140,7 +140,7 @@
     border: 0;
     background: none;
     font: inherit;
-    color: $color.link;
+    color: $color.primary;
     text-decoration: none;
     cursor: pointer;
     unicode-bidi: isolate;
@@ -230,20 +230,13 @@
   }
 
   :root[dir="rtl"] .menu-shortcut {
-    margin-left: 0;
-    margin-right: 24px;
     direction: ltr;
     unicode-bidi: isolate;
   }
 
   /* Tall Indic, Arabic/Nastaliq, and stacked-diacritic Vietnamese scripts receive extra
-  vertical line-height headroom so ascenders, matras, and tone marks never clip. */
-  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .modal-card,
-  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .settings-description,
-  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) #panel-list .message {
-    line-height: 1.55;
-  }
-
+  vertical line-height headroom via StarfallCSS `includeScriptLineHeight` in `sf.reset`;
+  keep the floating search textarea's compact explicit pixel row height below. */
   :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .search-widget-row textarea {
     line-height: 18px;
   }
@@ -268,13 +261,13 @@
 
   .toolbar-custom-tray.tray-drop-active {
     border-color: $color.accent;
-    background: rgba(0, 120, 212, 0.1);
+    background: $color.accent | alpha(10%);
   }
 
   .toolbar-custom-tray.tray-drop-over {
     border-style: solid;
     border-color: $color.accent;
-    background: rgba(0, 120, 212, 0.2);
+    background: $color.accent | alpha(20%);
   }
 
   .toolbar-button.dragging,
@@ -345,7 +338,7 @@
     color: $color.menu-fg;
     border: 1px solid $color.menu-border;
     border-radius: $radius.lg;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: $shadow.popover;
     overflow: hidden;
     font-size: 12px;
   }
@@ -506,7 +499,7 @@
     padding: 6px 8px;
     border-radius: $radius.sm;
     border: 1px solid $color.warning;
-    background: rgba(204, 167, 0, 0.12);
+    background: $color.warning | alpha(12%);
     font-size: 12px;
     line-height: 1.4;
   }
@@ -523,15 +516,15 @@
     align-items: center;
     gap: 14px;
     padding: 7px 14px;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.1);
+    border-bottom: 1px solid $color.tint | alpha(10%);
   }
 
   .hotkeys-row:hover {
-    background: rgba(128, 128, 128, 0.06);
+    background: $color.tint | alpha(6%);
   }
 
   .hotkeys-row.recording {
-    background: rgba(0, 120, 212, 0.12);
+    background: $color.accent | alpha(12%);
   }
 
   .hotkeys-row.readonly {
@@ -551,9 +544,9 @@
     letter-spacing: 0.02em;
     text-transform: uppercase;
     opacity: 0.7;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
     border-top: 1px solid $color.widget-border;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+    border-bottom: 1px solid $color.tint | alpha(15%);
     @include xl-truncate-rules();
   }
 
@@ -627,9 +620,9 @@
     max-width: 100%;
     box-sizing: border-box;
     padding: 3px 8px;
-    border: 1px dashed rgba(128, 128, 128, 0.35);
+    border: 1px dashed $color.tint | alpha(35%);
     border-radius: $radius.sm;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
     opacity: 0.88;
     cursor: not-allowed;
     @include xl-truncate-rules();
@@ -700,7 +693,7 @@
     min-width: 0;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
-    background: rgba(128, 128, 128, 0.04);
+    background: $color.tint | alpha(4%);
     overflow: hidden;
   }
 
@@ -723,7 +716,7 @@
     letter-spacing: 0.03em;
     text-transform: uppercase;
     opacity: 0.78;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
     border-bottom: 1px solid $color.widget-border;
     @include xl-truncate-rules();
   }
@@ -742,7 +735,7 @@
   }
 
   .hotkeys-quick-item:hover {
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
   }
 
   .hotkeys-quick-label {

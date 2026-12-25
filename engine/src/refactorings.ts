@@ -22,6 +22,7 @@ import type {
     ReferencedLookupOrder,
     ReferencedProjectSurface,
 } from '../../../xlide_vscode/src/analyzer/symbols/referencedProjects';
+import { engineUiT } from './engineI18n';
 import { hostModelOverrideWith } from './hostApp.js';
 import { seededDesignOf } from './moduleContext';
 import { encapsulateFieldFor } from './encapsulateField';
@@ -88,7 +89,10 @@ export function refactoringVerdicts(
             const why = error instanceof Error ? error.message : String(error);
             return {
                 kind,
-                refused: `The ${kind || 'refactoring'} check failed (${why}), so it is not offered.`,
+                refused: engineUiT('ui.engine.refactor.checkFailed', {
+                    kind: kind || 'refactoring',
+                    why,
+                }),
             };
         }
     });
@@ -112,7 +116,7 @@ function refusalOf(
 ): string | null {
     const asked = (candidate ?? {}) as Record<string, unknown>;
     const kind = kindOf(candidate);
-    const missing = `The ${kind} candidate is missing what it needs, so it is not offered.`;
+    const missing = engineUiT('ui.engine.refactor.candidateMissing', { kind });
 
     switch (kind) {
         case 'inlineVariable': {

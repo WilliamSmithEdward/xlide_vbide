@@ -1,6 +1,6 @@
 import { showContextMenu } from "../contextmenu.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { shortenPath } from "../pathlabel.js";
 import {
   NEW_BRANCH,
@@ -502,6 +502,9 @@ export function renderRemote(state: ScmStatus, opts: RenderRemoteOptions): HTMLE
     },
   );
   input.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       attach.click();
@@ -615,6 +618,9 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
         opts.onRun({ action: "identity", name: askedName, email: askedEmail });
       };
       name.addEventListener("keydown", (event) => {
+        if (isImeComposing(event)) {
+          return;
+        }
         if (event.key === "Enter") {
           event.preventDefault();
           if (!email.value.trim()) {
@@ -625,6 +631,9 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
         }
       });
       email.addEventListener("keydown", (event) => {
+        if (isImeComposing(event)) {
+          return;
+        }
         if (event.key === "Enter") {
           event.preventDefault();
           submitIdentity();

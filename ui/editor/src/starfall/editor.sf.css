@@ -28,8 +28,7 @@
 @template xl-drag-ghost {
   @block layout {
     position: fixed;
-    top: 0;
-    left: 0;
+    inset: 0 auto auto 0;
     z-index: $z.popover;
     pointer-events: none;
     padding: 3px 10px;

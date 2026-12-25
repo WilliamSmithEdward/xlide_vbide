@@ -93,6 +93,28 @@
   $color.scrollbar: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.35));
   $color.scrollbar-hover: var(--vscode-scrollbarSlider-hoverBackground, rgba(160, 160, 160, 0.5));
   $color.scrollbar-active: var(--vscode-scrollbarSlider-activeBackground, rgba(180, 180, 180, 0.6));
+  $color.scrim: #000000;
+  $color.tint: #808080;
+  $color.on-solid: #ffffff;
+  $color.on-warn: var(--xl-on-warn, #1b1b1f);
+  $color.danger-surface: #8b2e2e;
+  $color.danger-surface-border: #a94444;
+  $color.tab-badge-bg: var(--xl-tab-badge-bg, var(--xl-badge-bg, #be1100));
+  $color.pq-warn-bg: #7a4f00;
+  $color.pq-info-bg: #0052a3;
+  $color.vis-public: var(--xl-vis-public, #4ec968);
+  $color.vis-private: var(--xl-vis-private, #f14c4c);
+  $color.vis-friend: var(--xl-vis-friend, #cca700);
+  $color.sym-method: var(--xl-sym-method, #b180d7);
+  $color.sym-property: var(--xl-sym-property, #75beff);
+  $color.sym-enum: var(--xl-sym-enum, #ee9d28);
+  $color.sym-constant: var(--xl-sym-constant, #4fc1ff);
+  $color.sym-param: var(--xl-sym-param, #9cdcfe);
+  $color.tag-todo: var(--xl-tag-todo, #f0a030);
+  $color.tag-bug: var(--xl-tag-bug, #f46b6b);
+  $color.tag-fixme: var(--xl-tag-fixme, #e8834a);
+  $color.tag-hack: var(--xl-tag-hack, #c586c0);
+  $color.tag-note: var(--xl-tag-note, #4fc1ff);
   $font.mono: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
   $font.code: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   $font.ui: var(--vscode-font-family, "Segoe UI", system-ui, sans-serif);
@@ -103,7 +125,11 @@
   $radius.xl: 8px;
   $radius.pill: 999px;
   $shadow.modal: 0 8px 28px rgba(0, 0, 0, 0.45);
-  $shadow.popover: 0 6px 20px rgba(0, 0, 0, 0.38);
+  $shadow.popover: 0 6px 20px rgba(0, 0, 0, 0.42);
+  $shadow.menu: 0 4px 12px rgba(0, 0, 0, 0.45);
+  $shadow.widget: 0 2px 8px rgba(0, 0, 0, 0.35);
+  $shadow.petal: 0 1px 6px rgba(0, 0, 0, 0.5);
+  $shadow.swatch-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   $shadow.drawer: -4px 0 18px rgba(0, 0, 0, 0.35);
 
   // Semantic z-index stacking scale (zero magic numbers across workbench surfaces).

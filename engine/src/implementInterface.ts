@@ -32,6 +32,7 @@ import {
     type ProcedureNode,
     type ProcKind,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import type { ProjectSymbols } from './navigation';
 import { isUserDefinedTypeName, isValueTypeName, typeOfSuffix } from './refactorUtils';
 import type { ImplementInterfaceResult } from './protocol';
@@ -60,9 +61,7 @@ export function implementInterfaceFor(
     // list the rest of the product believes - including the qualified `Project.IStore` form.
     const declared = symbols.project.moduleImplementsList(moduleName);
     if (declared.length === 0) {
-        return refuse(
-            `'${moduleName}' does not declare Implements, so there is no interface to implement. Add 'Implements <name>' below Option Explicit first.`,
-        );
+        return refuse(engineUiT('ui.engine.implement.noImplements', { moduleName }));
     }
 
     const wanted = interfaceName
@@ -71,7 +70,11 @@ export function implementInterfaceFor(
 
     if (wanted.length === 0) {
         return refuse(
-            `'${moduleName}' does not implement '${interfaceName}'. It implements ${list(declared)}.`,
+            engineUiT('ui.engine.implement.doesNotImplement', {
+                moduleName,
+                interfaceName: interfaceName ?? '',
+                declared: list(declared),
+            }),
         );
     }
 
@@ -101,9 +104,7 @@ export function implementInterfaceFor(
         const name = bare(each);
         const held = symbols.byModule.get(name.toLowerCase());
         if (!held) {
-            return refuse(
-                `This project has no module called '${name}', so what it requires cannot be read. Check the name on the Implements line.`,
-            );
+            return refuse(engineUiT('ui.engine.implement.missingModule', { name }));
         }
 
         const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
@@ -115,9 +116,7 @@ export function implementInterfaceFor(
             symbols.projectName,
         );
         if (members.length === 0) {
-            return refuse(
-                `'${name}' declares no public members, so there is nothing to implement.`,
-            );
+            return refuse(engineUiT('ui.engine.implement.noPublicMembers', { name }));
         }
 
         for (const member of members) {
@@ -133,7 +132,7 @@ export function implementInterfaceFor(
                 hasIncompatibleKind(existingKinds, member.kind)
             ) {
                 return refuse(
-                    `'${moduleName}' already declares '${stub}' with an incompatible procedure kind.`,
+                    engineUiT('ui.engine.implement.incompatibleKind', { moduleName, stub }),
                 );
             }
 
@@ -149,7 +148,10 @@ export function implementInterfaceFor(
 
     if (written.length === 0) {
         return refuse(
-            `'${moduleName}' already implements every member of ${list(wanted.map(bare))}.`,
+            engineUiT('ui.engine.implement.alreadyImplemented', {
+                moduleName,
+                interfaces: list(wanted.map(bare)),
+            }),
         );
     }
 

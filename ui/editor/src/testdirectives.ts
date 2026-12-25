@@ -7,154 +7,154 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { uiT } from "./i18n.js";
 
 interface DirectiveTemplate {
   label: string;
   insert: string;
-  detail: string;
+  detailKey: string;
 }
 
 const DIRECTIVES: DirectiveTemplate[] = [
   {
     label: "@xlide-test",
     insert: "@xlide-test",
-    detail: "Marks the zero-argument public Sub below as a test",
+    detailKey: "ui.vbide.directives.xlideTest",
   },
   {
     label: "@xlide-test-skip",
     insert: '@xlide-test-skip reason="$1"',
-    detail: "A test that is not run, with the reason shown in its row",
+    detailKey: "ui.vbide.directives.xlideTestSkip",
   },
   {
     label: "@xlide-test-xfail",
     insert: '@xlide-test-xfail reason="$1"',
-    detail: "A test expected to fail: red reads as expected, a pass reads as news",
+    detailKey: "ui.vbide.directives.xlideTestXfail",
   },
   {
     label: "@EntryPoint",
     insert: "@EntryPoint",
-    detail:
-      "Rubberduck: marks a Private procedure as externally called (silences unused-procedure)",
+    detailKey: "ui.vbide.directives.entryPoint",
   },
   {
     label: "@Description",
     insert: '@Description("$1")',
-    detail: "Rubberduck: sets VB_Description and fallback hover docs on the following procedure",
+    detailKey: "ui.vbide.directives.description",
   },
   {
     label: "@VariableDescription",
     insert: '@VariableDescription("$1")',
-    detail: "Rubberduck: sets VB_VarDescription and fallback hover docs on a module variable",
+    detailKey: "ui.vbide.directives.variableDescription",
   },
   {
     label: "@Folder",
     insert: '@Folder("$1")',
-    detail: "Rubberduck: places the module in a virtual folder in the explorer",
+    detailKey: "ui.vbide.directives.folder",
   },
   {
     label: "@PredeclaredId",
     insert: "@PredeclaredId",
-    detail: "Rubberduck: sets VB_PredeclaredId = True on a class module",
+    detailKey: "ui.vbide.directives.predeclaredId",
   },
   {
     label: "@ModuleDescription",
     insert: '@ModuleDescription("$1")',
-    detail: "Rubberduck: sets VB_Description and fallback hover docs on the module",
+    detailKey: "ui.vbide.directives.moduleDescription",
   },
   {
     label: "@Exposed",
     insert: "@Exposed",
-    detail: "Rubberduck: sets VB_Exposed = True on a class module",
+    detailKey: "ui.vbide.directives.exposed",
   },
   {
     label: "@DefaultMember",
     insert: "@DefaultMember",
-    detail: "Rubberduck: sets VB_UserMemId = 0 (class default member)",
+    detailKey: "ui.vbide.directives.defaultMember",
   },
   {
     label: "@Enumerator",
     insert: "@Enumerator",
-    detail: "Rubberduck: sets VB_UserMemId = -4 (For Each enumerator)",
+    detailKey: "ui.vbide.directives.enumerator",
   },
   {
     label: "@ExcelHotkey",
     insert: '@ExcelHotkey("$1")',
-    detail: "Rubberduck: assigns a Ctrl / Ctrl+Shift macro shortcut",
+    detailKey: "ui.vbide.directives.excelHotkey",
   },
   {
     label: "@Ignore",
     insert: "@Ignore ${1:ProcedureNotUsed}",
-    detail: "Rubberduck: suppresses named inspections on the next declaration or statement",
+    detailKey: "ui.vbide.directives.ignore",
   },
   {
     label: "@IgnoreModule",
     insert: "@IgnoreModule ${1:ProcedureNotUsed}",
-    detail: "Rubberduck: suppresses named inspections across the entire module",
+    detailKey: "ui.vbide.directives.ignoreModule",
   },
   {
     label: "@TestModule",
     insert: "@TestModule",
-    detail: "Rubberduck: marks a standard module as a test module",
+    detailKey: "ui.vbide.directives.testModule",
   },
   {
     label: "@TestMethod",
     insert: '@TestMethod("$1")',
-    detail: "Rubberduck: marks the following zero-argument public Sub as a test",
+    detailKey: "ui.vbide.directives.testMethod",
   },
   {
     label: "@IgnoreTest",
     insert: '@IgnoreTest("$1")',
-    detail: "Rubberduck: skips the following @TestMethod with an optional reason",
+    detailKey: "ui.vbide.directives.ignoreTest",
   },
   {
     label: "@ModuleInitialize",
     insert: "@ModuleInitialize",
-    detail: "Rubberduck: test module setup hook",
+    detailKey: "ui.vbide.directives.moduleInitialize",
   },
   {
     label: "@ModuleCleanup",
     insert: "@ModuleCleanup",
-    detail: "Rubberduck: test module teardown hook",
+    detailKey: "ui.vbide.directives.moduleCleanup",
   },
   {
     label: "@TestInitialize",
     insert: "@TestInitialize",
-    detail: "Rubberduck: per-test setup hook",
+    detailKey: "ui.vbide.directives.testInitialize",
   },
   {
     label: "@TestCleanup",
     insert: "@TestCleanup",
-    detail: "Rubberduck: per-test teardown hook",
+    detailKey: "ui.vbide.directives.testCleanup",
   },
   {
     label: "@xlide-analysis-disable-next-line",
     insert: "@xlide-analysis-disable-next-line ${1:code}",
-    detail: "Suppresses XLIDE diagnostics on the next statement",
+    detailKey: "ui.vbide.directives.disableNextLine",
   },
   {
     label: "@xlide-analysis-disable-line",
     insert: "@xlide-analysis-disable-line ${1:code}",
-    detail: "Suppresses XLIDE diagnostics on the current statement",
+    detailKey: "ui.vbide.directives.disableLine",
   },
   {
     label: "@xlide-analysis-disable-next-member",
     insert: "@xlide-analysis-disable-next-member ${1:code}",
-    detail: "Suppresses XLIDE diagnostics for the entire next procedure, Type, or Enum",
+    detailKey: "ui.vbide.directives.disableNextMember",
   },
   {
     label: "@xlide-analysis-disable-file",
     insert: "@xlide-analysis-disable-file ${1:code}",
-    detail: "Suppresses XLIDE diagnostics for the entire module",
+    detailKey: "ui.vbide.directives.disableFile",
   },
   {
     label: "@xlide-analysis-disable-block",
     insert: "@xlide-analysis-disable-block ${1:code}",
-    detail: "Starts an XLIDE diagnostic suppression block",
+    detailKey: "ui.vbide.directives.disableBlock",
   },
   {
     label: "@xlide-analysis-enable-block",
     insert: "@xlide-analysis-enable-block ${1:code}",
-    detail: "Ends an XLIDE diagnostic suppression block",
+    detailKey: "ui.vbide.directives.enableBlock",
   },
 ];
 
@@ -162,37 +162,37 @@ const RUBBERDUCK_IGNORES: DirectiveTemplate[] = [
   {
     label: "ProcedureNotUsed",
     insert: "ProcedureNotUsed",
-    detail: "unused-procedure: suppresses unused Private procedure warnings",
+    detailKey: "ui.vbide.directives.ignore.procedureNotUsed",
   },
   {
     label: "VariableNotUsed",
     insert: "VariableNotUsed",
-    detail: "unused-variable: suppresses unused variable warnings",
+    detailKey: "ui.vbide.directives.ignore.variableNotUsed",
   },
   {
     label: "ConstantNotUsed",
     insert: "ConstantNotUsed",
-    detail: "unused-variable: suppresses unused constant warnings",
+    detailKey: "ui.vbide.directives.ignore.constantNotUsed",
   },
   {
     label: "LineLabelNotUsed",
     insert: "LineLabelNotUsed",
-    detail: "unused-label: suppresses unused line label warnings",
+    detailKey: "ui.vbide.directives.ignore.lineLabelNotUsed",
   },
   {
     label: "EmptyStringLiteral",
     insert: "EmptyStringLiteral",
-    detail: "empty-string-literal: suppresses empty string literal warnings",
+    detailKey: "ui.vbide.directives.ignore.emptyStringLiteral",
   },
   {
     label: "UnreachableCode",
     insert: "UnreachableCode",
-    detail: "unreachable-code: suppresses unreachable code warnings",
+    detailKey: "ui.vbide.directives.ignore.unreachableCode",
   },
   {
     label: "OptionExplicit",
     insert: "OptionExplicit",
-    detail: "option-explicit-missing: suppresses missing Option Explicit warnings",
+    detailKey: "ui.vbide.directives.ignore.optionExplicit",
   },
 ];
 
@@ -200,29 +200,33 @@ const METADATA: DirectiveTemplate[] = [
   {
     label: "tags",
     insert: 'tags="$1"',
-    detail: "Comma-separated labels, shown as chips and usable to select runs",
+    detailKey: "ui.vbide.directives.meta.tags",
   },
-  { label: "owner", insert: "owner=$1", detail: "Who answers for this test" },
-  { label: "requirement", insert: "requirement=$1", detail: "The requirement this test pins" },
+  { label: "owner", insert: "owner=$1", detailKey: "ui.vbide.directives.meta.owner" },
+  {
+    label: "requirement",
+    insert: "requirement=$1",
+    detailKey: "ui.vbide.directives.meta.requirement",
+  },
   {
     label: "timeout",
     insert: "timeout=${1:30s}",
-    detail: "Advisory only in this product: in-process VBA cannot be preempted",
+    detailKey: "ui.vbide.directives.meta.timeout",
   },
   {
     label: "expected-error",
     insert: "expected-error=${1:13}",
-    detail: "Passes only when this VBA error number is raised",
+    detailKey: "ui.vbide.directives.meta.expectedError",
   },
   {
     label: "expected-error (any)",
     insert: "expected-error",
-    detail: "Passes when any VBA error at all is raised",
+    detailKey: "ui.vbide.directives.meta.expectedErrorAny",
   },
   {
     label: "reason",
     insert: 'reason="$1"',
-    detail: "Why this test is skipped or expected to fail",
+    detailKey: "ui.vbide.directives.meta.reason",
   },
 ];
 
@@ -262,7 +266,7 @@ export function registerTestDirectiveCompletion(languageId: string): void {
           suggestions: DIRECTIVES.map((directive) => ({
             label: directive.label,
             kind: monaco.languages.CompletionItemKind.Keyword,
-            detail: directive.detail,
+            detail: uiT(directive.detailKey),
             insertText: directive.insert,
             insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
             range,
@@ -286,7 +290,7 @@ export function registerTestDirectiveCompletion(languageId: string): void {
             (item) => ({
               label: item.label,
               kind: monaco.languages.CompletionItemKind.EnumMember,
-              detail: item.detail,
+              detail: uiT(item.detailKey),
               insertText: item.insert,
               range,
             }),
@@ -305,7 +309,7 @@ export function registerTestDirectiveCompletion(languageId: string): void {
         suggestions: METADATA.filter((key) => withReason || key.label !== "reason").map((key) => ({
           label: key.label,
           kind: monaco.languages.CompletionItemKind.Property,
-          detail: key.detail,
+          detail: uiT(key.detailKey),
           insertText: key.insert,
           insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
           range,

@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { EditorBridge, HostLocation, HostRenameAnswer } from "./bridge.js";
 import { docUriOf, type DocumentId } from "./documents.js";
 import { openExtractDialog } from "./extractdialog.js";
+import { uiT, uiTPlural } from "./i18n.js";
 import { openReferencesDialog } from "./referencesdialog.js";
 
 export const SUPPRESSION_DIRECTIVE_CODE = "analysis-suppression-directive";
@@ -196,7 +197,11 @@ export function beginEncapsulateField(bridge: EditorBridge, fieldName: string): 
     }
 
     bridge.shell?.notify(
-      `${answer.field} is now a property over ${answer.backingField}: ${answer.accessors.join(" and ")}`,
+      uiT("ui.vbide.refactor.encapsulatedNotice", {
+        field: answer.field,
+        backingField: answer.backingField,
+        accessors: answer.accessors.join(", "),
+      }),
     );
   });
 }
@@ -212,9 +217,17 @@ export function beginImplementInterface(bridge: EditorBridge, interfaceName?: st
       return;
     }
 
-    const members = `${answer.added.length} member${answer.added.length === 1 ? "" : "s"}`;
+    const members = uiTPlural(
+      "ui.vbide.refactor.memberCountOne",
+      "ui.vbide.refactor.memberCountMany",
+      answer.added.length,
+    );
     bridge.shell?.notify(
-      `Implemented ${members} of ${answer.interfaces.join(", ")}: ${answer.added.join(", ")}`,
+      uiT("ui.vbide.refactor.implementedInterfaceNotice", {
+        members,
+        interfaces: answer.interfaces.join(", "),
+        added: answer.added.join(", "),
+      }),
     );
   });
 }
@@ -229,17 +242,35 @@ export function beginMoveToModule(bridge: EditorBridge, offset: number): void {
     async (name) => {
       const answer = await bridge.requestMoveToModule(offset, name);
       if (!answer.refused) {
-        const also =
-          answer.requalified > 0
-            ? `, and ${answer.requalified} qualified call${answer.requalified === 1 ? "" : "s"} repointed`
-            : "";
-        bridge.shell?.notify(`Moved ${answer.moved} from ${answer.from} to ${answer.to}${also}`);
+        if (answer.requalified > 0) {
+          const calls = uiTPlural(
+            "ui.vbide.refactor.qualifiedCallCountOne",
+            "ui.vbide.refactor.qualifiedCallCountMany",
+            answer.requalified,
+          );
+          bridge.shell?.notify(
+            uiT("ui.vbide.refactor.movedWithCallsNotice", {
+              moved: answer.moved,
+              from: answer.from,
+              to: answer.to,
+              calls,
+            }),
+          );
+        } else {
+          bridge.shell?.notify(
+            uiT("ui.vbide.refactor.movedNotice", {
+              moved: answer.moved,
+              from: answer.from,
+              to: answer.to,
+            }),
+          );
+        }
       }
 
       return { signature: answer.to, refused: answer.refused };
     },
-    "Move to module",
-    "Module to move it into",
+    uiT("ui.vbide.refactor.moveToModuleHeading"),
+    uiT("ui.vbide.refactor.moveToModuleField"),
   );
 }
 
@@ -254,9 +285,18 @@ export function beginIntroduceParameter(bridge: EditorBridge, offset: number): v
       return;
     }
 
-    const sites = `${answer.callSites} call site${answer.callSites === 1 ? "" : "s"}`;
+    const sites = uiTPlural(
+      "ui.vbide.refactor.callSiteCountOne",
+      "ui.vbide.refactor.callSiteCountMany",
+      answer.callSites,
+    );
     bridge.shell?.notify(
-      `${answer.parameter} is now a parameter of ${answer.procedure}; ${sites} pass ${answer.value}`,
+      uiT("ui.vbide.refactor.introducedParameterNotice", {
+        parameter: answer.parameter,
+        procedure: answer.procedure,
+        sites,
+        value: answer.value,
+      }),
     );
   });
 }
@@ -269,8 +309,18 @@ export function beginInlineVariable(bridge: EditorBridge, offset: number): void 
       return;
     }
 
-    const uses = `${answer.replaced} use${answer.replaced === 1 ? "" : "s"}`;
-    bridge.shell?.notify(`${answer.variable} is now ${answer.value}, in ${uses}`);
+    const uses = uiTPlural(
+      "ui.vbide.refactor.useCountOne",
+      "ui.vbide.refactor.useCountMany",
+      answer.replaced,
+    );
+    bridge.shell?.notify(
+      uiT("ui.vbide.refactor.inlinedVariableNotice", {
+        variable: answer.variable,
+        value: answer.value,
+        uses,
+      }),
+    );
   });
 }
 
@@ -288,13 +338,19 @@ export function beginExtractVariable(
     async (name) => {
       const answer = await bridge.requestExtractVariable(startOffset, endOffset, name);
       if (!answer.refused) {
-        bridge.shell?.notify(`${answer.variable} As ${answer.declaredType} = ${answer.expression}`);
+        bridge.shell?.notify(
+          uiT("ui.vbide.refactor.extractedVariableNotice", {
+            variable: answer.variable,
+            declaredType: answer.declaredType,
+            expression: answer.expression,
+          }),
+        );
       }
 
       return { signature: answer.declaredType, refused: answer.refused };
     },
-    "Extract variable",
-    "New variable name",
+    uiT("ui.vbide.refactor.extractVariableHeading"),
+    uiT("ui.vbide.refactor.extractVariableField"),
   );
 }
 
@@ -313,7 +369,11 @@ export function beginExtractMethod(bridge: EditorBridge, startLine: number, endL
       const answer = await bridge.requestExtractMethod(startLine, endLine, name);
       if (!answer.refused) {
         bridge.shell?.notify(
-          `Extracted ${answer.procedure} from ${answer.from}: ${answer.signature}`,
+          uiT("ui.vbide.refactor.extractedMethodNotice", {
+            procedure: answer.procedure,
+            from: answer.from,
+            signature: answer.signature,
+          }),
         );
       }
 

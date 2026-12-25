@@ -7,7 +7,7 @@
   }
 
   @block surface {
-    border-left: 1px solid $color.border;
+    border-inline-start: 1px solid $color.border;
     background: $color.surface;
   }
 
@@ -27,7 +27,7 @@
   display: flex;
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   width: min(290px, 82%);
   z-index: $z.drawer;

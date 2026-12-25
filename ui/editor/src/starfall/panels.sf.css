@@ -189,7 +189,7 @@
     &[aria-pressed="true"] {
       opacity: 1;
       border-color: $color.accent;
-      background: rgba(0, 120, 212, 0.18);
+      background: $color.accent | alpha(18%);
     }
   }
 }
@@ -447,7 +447,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 5px 10px;
-    background: rgba(0, 120, 212, 0.12);
+    background: $color.accent | alpha(12%);
     border-bottom: 1px solid $color.border;
     font-size: 12px;
 

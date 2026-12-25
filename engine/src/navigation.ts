@@ -31,6 +31,7 @@ import {
     setVbaProjectModule,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor } from './analyzerInput.js';
+import { engineUiT } from './engineI18n';
 import {
     IDENTIFIER,
     RESERVED,
@@ -430,26 +431,34 @@ export function renameFor(
 } {
     const word = identifierAt(source, offset);
     if (!word) {
-        return { modules: [], refused: 'There is no symbol here to rename.' };
+        return { modules: [], refused: engineUiT('ui.engine.rename.noSymbol') };
     }
 
     if (!IDENTIFIER.test(newName)) {
         return {
             modules: [],
             oldName: word.name,
-            refused: `'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`,
+            refused: engineUiT('ui.engine.refactor.invalidVbaName', { newName }),
         };
     }
 
     if (RESERVED.has(newName.toLowerCase())) {
-        return { modules: [], oldName: word.name, refused: `'${newName}' is a VBA keyword.` };
+        return {
+            modules: [],
+            oldName: word.name,
+            refused: engineUiT('ui.engine.refactor.isVbaKeyword', { newName }),
+        };
     }
 
     if (newName.toLowerCase() === word.name.toLowerCase()) {
         // Same name in different case is a recasing, which is a real edit and is allowed. The
         // same name in the same case is not.
         if (newName === word.name) {
-            return { modules: [], oldName: word.name, refused: 'That is already its name.' };
+            return {
+                modules: [],
+                oldName: word.name,
+                refused: engineUiT('ui.engine.rename.alreadyNamed'),
+            };
         }
     }
 
@@ -457,7 +466,7 @@ export function renameFor(
         return {
             modules: [],
             oldName: word.name,
-            refused: 'Renaming line labels is not supported.',
+            refused: engineUiT('ui.engine.rename.lineLabelsUnsupported'),
         };
     }
 
@@ -542,7 +551,7 @@ export function renameFor(
         return {
             modules: [],
             oldName: word.name,
-            refused: `'${word.name}' could not be resolved, so nothing was renamed.`,
+            refused: engineUiT('ui.engine.rename.couldNotResolve', { name: word.name }),
         };
     }
 
@@ -567,7 +576,9 @@ export function renameFor(
             return {
                 modules: [],
                 oldName: word.name,
-                refused: `'${locations[0].module}' could not be read, so nothing was renamed.`,
+                refused: engineUiT('ui.engine.rename.couldNotReadModule', {
+                    module: locations[0].module,
+                }),
             };
         }
 
@@ -576,7 +587,9 @@ export function renameFor(
             return {
                 modules: [],
                 oldName: word.name,
-                refused: `'${module.moduleName}' changed while renaming, so nothing was renamed.`,
+                refused: engineUiT('ui.engine.rename.moduleChanged', {
+                    module: module.moduleName,
+                }),
             };
         }
 
@@ -611,20 +624,23 @@ export function renameModuleFor(
     if (!IDENTIFIER.test(newName)) {
         return {
             modules: [],
-            refused: `'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`,
+            refused: engineUiT('ui.engine.refactor.invalidVbaName', { newName }),
         };
     }
 
     if (RESERVED.has(newName.toLowerCase())) {
-        return { modules: [], refused: `'${newName}' is a VBA keyword.` };
+        return { modules: [], refused: engineUiT('ui.engine.refactor.isVbaKeyword', { newName }) };
     }
 
     if (newName === oldName) {
-        return { modules: [], refused: 'That is already its name.' };
+        return { modules: [], refused: engineUiT('ui.engine.rename.alreadyNamed') };
     }
 
     if (!symbols.byModule.has(oldName.toLowerCase())) {
-        return { modules: [], refused: `'${oldName}' is not a module of this workbook.` };
+        return {
+            modules: [],
+            refused: engineUiT('ui.engine.rename.notWorkbookModule', { oldName }),
+        };
     }
 
     // A workbook cannot hold two components of one name, and the host would refuse the rename
@@ -633,7 +649,10 @@ export function renameModuleFor(
         newName.toLowerCase() !== oldName.toLowerCase() &&
         symbols.byModule.has(newName.toLowerCase())
     ) {
-        return { modules: [], refused: `This workbook already has a module called '${newName}'.` };
+        return {
+            modules: [],
+            refused: engineUiT('ui.engine.refactor.workbookHasModule', { newName }),
+        };
     }
 
     const out: { module: string; source: string; replaced: number }[] = [];
@@ -655,9 +674,10 @@ export function renameModuleFor(
         ) {
             return {
                 modules: [],
-                refused:
-                    `'${module.moduleName}' can see a procedure called '${newName}', ` +
-                    `which would shadow the module and break every '${newName}.' call in it.`,
+                refused: engineUiT('ui.engine.rename.shadowsModuleCalls', {
+                    module: module.moduleName,
+                    newName,
+                }),
             };
         }
 
@@ -665,7 +685,9 @@ export function renameModuleFor(
         if (rewritten === null) {
             return {
                 modules: [],
-                refused: `'${module.moduleName}' changed while renaming, so nothing was renamed.`,
+                refused: engineUiT('ui.engine.rename.moduleChanged', {
+                    module: module.moduleName,
+                }),
             };
         }
 
@@ -844,7 +866,10 @@ function renameCollisionAt(
                             (other) => other !== field && other.name.toLowerCase() === newLower,
                         )
                     ) {
-                        return `'${newName}' is already a field of '${member.name}'.`;
+                        return engineUiT('ui.engine.rename.alreadyFieldOf', {
+                            newName,
+                            typeName: member.name,
+                        });
                     }
                     return undefined;
                 }
@@ -899,8 +924,8 @@ function renameCollisionAt(
     if (taken.length > 0) {
         const where = taken[0].moduleName;
         return where && where.toLowerCase() !== moduleName.toLowerCase()
-            ? `'${newName}' is already declared in '${where}' and would be reached from here.`
-            : `'${newName}' is already declared here.`;
+            ? engineUiT('ui.engine.rename.alreadyDeclaredInOther', { newName, where })
+            : engineUiT('ui.engine.refactor.alreadyDeclaredHere', { newName });
     }
 
     if (isModuleOrTypeDecl) {
@@ -908,11 +933,11 @@ function renameCollisionAt(
         if (typeTaken.length > 0) {
             const where = typeTaken[0].moduleName;
             return where && where.toLowerCase() !== moduleName.toLowerCase()
-                ? `'${newName}' is already declared as a type in '${where}'.`
-                : `'${newName}' is already declared as a type here.`;
+                ? engineUiT('ui.engine.rename.alreadyTypeInOther', { newName, where })
+                : engineUiT('ui.engine.rename.alreadyTypeHere', { newName });
         }
         if (symbols.byModule.has(newLower)) {
-            return `This workbook already has a module called '${newName}'.`;
+            return engineUiT('ui.engine.refactor.workbookHasModule', { newName });
         }
     }
 
@@ -1336,9 +1361,10 @@ function anchorFor(
         return {
             ambiguous:
                 where.length > 1
-                    ? `'${where.join("' and '")}' each declare this name, so nothing can tell which was meant. ` +
-                      'Rename it from the declaration you mean.'
-                    : 'This name is declared more than once, so nothing can tell which one was meant.',
+                    ? engineUiT('ui.engine.rename.ambiguousMultipleModules', {
+                          modules: where.join("' and '"),
+                      })
+                    : engineUiT('ui.engine.rename.ambiguousSingleModule'),
         };
     }
 

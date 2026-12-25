@@ -60,6 +60,7 @@ export function translateStaticShellDom(): void {
     return;
   }
 
+  document.title = uiT("ui.vbide.shell.pageTitle");
   setAttr("#toolbar", "aria-label", "ui.vbide.shell.editorCommandsAria");
   setAttr("#menubar", "aria-label", "ui.vbide.shell.menusAria");
   setAttr("#dock-left-splitter", "aria-label", "ui.vbide.shell.resizeLeftPanes");

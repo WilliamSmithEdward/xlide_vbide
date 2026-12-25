@@ -18,7 +18,13 @@
 import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
-import { formatLocaleDateTime, formatLocaleTime, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  formatLocaleDateTime,
+  formatLocaleTime,
+  onDidChangeUiLanguage,
+  uiT,
+  uiTPlural,
+} from "./i18n.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { createModalCloseButton, openModal } from "./modal.js";
 
@@ -731,7 +737,11 @@ export class ChangesPane {
       round.label ??
       (round.open
         ? uiT("ui.vbide.changes.inProgress")
-        : uiT("ui.vbide.changes.moduleCount", { count: round.entries.length }));
+        : uiTPlural(
+            "ui.vbide.changes.moduleCountOne",
+            "ui.vbide.changes.moduleCountMany",
+            round.entries.length,
+          ));
 
     const clock = document.createElement("span");
     clock.className = "changes-when";

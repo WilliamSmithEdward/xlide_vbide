@@ -114,4 +114,5 @@ export interface ModalDomRefs {
   readonly emptyEditorEl: HTMLElement;
   readonly previewSplitterEl: HTMLElement;
   readonly setInspectorTabUi: (tab: "steps" | "lineage") => void;
+  readonly retranslate: () => void;
 }

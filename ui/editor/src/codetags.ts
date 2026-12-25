@@ -36,9 +36,9 @@ export interface TagTreeNode {
   children: TagTreeNode[];
 }
 
-export const CANONICAL_TAG_ORDER = ["TODO", "FIXME", "BUG", "HACK", "NOTE", "TAG"] as const;
+import { compareLocaleStrings } from "./i18n.js";
 
-const COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+export const CANONICAL_TAG_ORDER = ["TODO", "FIXME", "BUG", "HACK", "NOTE", "TAG"] as const;
 
 /** Rank of a base tag in canonical display order. Unknown tags sort alphabetically after known ones. */
 export function tagRank(tag: string): number {
@@ -81,8 +81,8 @@ export function formatTagBadge(
 /** Stable comparison by project, module, line, and column. */
 export function compareCodeTags(left: CodeTagItem, right: CodeTagItem): number {
   return (
-    COLLATOR.compare(left.project, right.project) ||
-    COLLATOR.compare(left.module, right.module) ||
+    compareLocaleStrings(left.project, right.project) ||
+    compareLocaleStrings(left.module, right.module) ||
     left.line - right.line ||
     left.column - right.column
   );
@@ -98,7 +98,7 @@ export function countByTag(items: readonly CodeTagItem[]): { tag: string; count:
 
   return [...counts.entries()]
     .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => tagRank(a.tag) - tagRank(b.tag) || COLLATOR.compare(a.tag, b.tag));
+    .sort((a, b) => tagRank(a.tag) - tagRank(b.tag) || compareLocaleStrings(a.tag, b.tag));
 }
 
 /** Filters items by optional base tag and case-insensitive substring query. */
@@ -222,15 +222,15 @@ export function groupCodeTags(
   }
 
   const tagBuckets = [...byTag.values()].sort(
-    (a, b) => tagRank(a.tag) - tagRank(b.tag) || COLLATOR.compare(a.tag, b.tag),
+    (a, b) => tagRank(a.tag) - tagRank(b.tag) || compareLocaleStrings(a.tag, b.tag),
   );
 
   return tagBuckets.map((tagBucket): TagTreeNode => {
     const catNodes = [...tagBucket.cats.values()]
-      .sort((a, b) => COLLATOR.compare(a.label, b.label))
+      .sort((a, b) => compareLocaleStrings(a.label, b.label))
       .map((catBucket): TagTreeNode => {
         const subNodes = [...catBucket.subs.values()]
-          .sort((a, b) => COLLATOR.compare(a.label, b.label))
+          .sort((a, b) => compareLocaleStrings(a.label, b.label))
           .map((subBucket): TagTreeNode => ({
             key: `tag:${tagBucket.tag.toLowerCase()}|${catBucket.label.toLowerCase()}|${subBucket.label.toLowerCase()}`,
             label: subBucket.label,

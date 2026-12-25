@@ -167,7 +167,7 @@
 
   .menu-shortcut {
     flex: 0 0 auto;
-    margin-left: 24px;
+    margin-inline-start: 24px;
     opacity: 0.6;
     font-size: 12px;
   }
@@ -205,7 +205,7 @@
     padding: 0;
     border: 0;
     border-radius: 0;
-    background: rgba(128, 128, 128, 0.3);
+    background: $color.tint | alpha(30%);
     color: inherit;
     cursor: pointer;
     z-index: $z.sticky;
@@ -213,12 +213,12 @@
 
   .toolbar-edge:hover,
   .tab-edge:hover {
-    background: rgba(128, 128, 128, 0.45);
+    background: $color.tint | alpha(45%);
   }
 
   .toolbar-edge:active,
   .tab-edge:active {
-    background: rgba(128, 128, 128, 0.6);
+    background: $color.tint | alpha(60%);
   }
 
   .toolbar-edge .codicon,
@@ -252,13 +252,13 @@
   .toolbar-edge-start::after,
   .tab-edge-start::after {
     left: 100%;
-    background: linear-gradient(to right, rgba(0, 0, 0, 0.45), transparent);
+    background: linear-gradient(to right, $color.scrim | alpha(45%), transparent);
   }
 
   .toolbar-edge-end::after,
   .tab-edge-end::after {
     right: 100%;
-    background: linear-gradient(to left, rgba(0, 0, 0, 0.45), transparent);
+    background: linear-gradient(to left, $color.scrim | alpha(45%), transparent);
   }
 
   .toolbar-edge[hidden],
@@ -676,7 +676,7 @@
     border-radius: $radius.xl;
     font-size: 11px;
     background: $color.danger-bg;
-    color: #ffffff;
+    color: $color.on-solid;
   }
 
   /* The close affordance appears when the tab could plausibly be closed right now: under the

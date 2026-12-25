@@ -23,6 +23,7 @@ import {
     type VariableDeclNode,
     type VariableGroupNode,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import { lineStarts, toLineColumn } from './navigation';
 import {
     hasSiblingStatementOnLine,
@@ -66,37 +67,27 @@ export function encapsulateFieldFor(
     }
 
     if (!group || !field) {
-        return refuse(`'${moduleName}' declares no module-level variable called '${fieldName}'.`);
+        return refuse(engineUiT('ui.engine.encapsulate.noModuleVar', { moduleName, fieldName }));
     }
 
     if (group.isConst) {
-        return refuse(
-            `'${field.name}' is a Const, which is already read-only and cannot be assigned through a property.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.isConst', { name: field.name }));
     }
 
     if (!/^(public|global|friend)$/i.test(group.modifier ?? '')) {
-        return refuse(
-            `'${field.name}' is already Private, so nothing outside this module can reach it.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.alreadyPrivate', { name: field.name }));
     }
 
     if (field.fixedLength) {
-        return refuse(
-            `'${field.name}' is a fixed-length String, which VBA does not allow as a property type.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.fixedString', { name: field.name }));
     }
 
     if (group.withEvents) {
-        return refuse(
-            `'${field.name}' is declared WithEvents, and its event handlers are bound to the variable rather than to a property. This one has to be done by hand.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.withEvents', { name: field.name }));
     }
 
     if (field.isArray) {
-        return refuse(
-            `'${field.name}' is an array, and VBA cannot pass one to a Property Let. Expose it through a method instead, or leave it as it is.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.isArray', { name: field.name }));
     }
 
     // A DECLARATION GROUP OF ONE. `Public a As Long, b As Long` would have to be split, and
@@ -108,7 +99,7 @@ export function encapsulateFieldFor(
             .map((one) => `'${one.name}'`)
             .join(', ');
         return refuse(
-            `'${field.name}' shares its declaration with ${others}. Give it a line of its own first.`,
+            engineUiT('ui.engine.encapsulate.sharedDeclaration', { name: field.name, others }),
         );
     }
 
@@ -127,9 +118,7 @@ export function encapsulateFieldFor(
     }
 
     if (declared.has(backing.toLowerCase())) {
-        return refuse(
-            `'${moduleName}' already declares '${backing}', which is the name the private variable would take.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.backingExists', { moduleName, backing }));
     }
 
     // A property CANNOT share a name with a procedure, and one that already exists means somebody
@@ -140,7 +129,12 @@ export function encapsulateFieldFor(
     );
     if (clash) {
         return refuse(
-            `'${moduleName}' already declares a ${clash.procKind === 'Sub' ? 'Sub' : 'procedure'} called '${field.name}'.`,
+            engineUiT(
+                clash.procKind === 'Sub'
+                    ? 'ui.engine.encapsulate.procedureClashSub'
+                    : 'ui.engine.encapsulate.procedureClash',
+                { moduleName, name: field.name },
+            ),
         );
     }
 
@@ -149,15 +143,11 @@ export function encapsulateFieldFor(
     const first = toLineColumn(starts, group.span.start).line;
     const last = toLineColumn(starts, Math.max(group.span.start, group.span.end - 1)).line;
     if (first !== last) {
-        return refuse(
-            `'${field.name}' is declared over more than one line, which this cannot rewrite safely. Put the declaration on one line first.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.multilineDecl', { name: field.name }));
     }
 
     if (hasSiblingStatementOnLine(source, starts, first, group.span.start, group.span.end)) {
-        return refuse(
-            `'${field.name}' shares its line with another statement. Put the declaration on its own line first.`,
-        );
+        return refuse(engineUiT('ui.engine.encapsulate.sharedLine', { name: field.name }));
     }
 
     const indent =

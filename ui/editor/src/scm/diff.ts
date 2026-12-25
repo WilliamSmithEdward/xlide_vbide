@@ -308,7 +308,6 @@ export class ScmDiffController {
     this.host.diff.appendChild(head);
 
     const body = document.createElement("div");
-    body.className = "scm-diff-body";
     if (rows.length === 0) {
       const hint = document.createElement("div");
       hint.className = "scm-empty";

@@ -205,7 +205,7 @@
     /* Darker than the error red the squiggles use: white on that is 3.6:1, short of what 11px
     text needs. Light names its own, which was already dark enough. */
     background: $color.danger-bg;
-    color: #ffffff;
+    color: $color.on-solid;
   }
 
   /* The kind beside a module's name, the way the companion editor's tree spells it. */
@@ -289,116 +289,42 @@
   }
 
   .member-vis-public {
-    color: #4ec968;
+    color: $color.vis-public;
   }
 
   .member-vis-private {
-    color: #f14c4c;
+    color: $color.vis-private;
   }
 
   .member-vis-friend {
-    color: #cca700;
-  }
-
-  :root[data-theme="light"] .member-vis-public {
-    color: #1f883d;
-  }
-
-  :root[data-theme="light"] .member-vis-private {
-    color: #cf222e;
-  }
-
-  :root[data-theme="light"] .member-vis-friend {
-    color: #9a6700;
+    color: $color.vis-friend;
   }
 
   /* Symbol kind tones matching VS Code / xlide_vscode Codicon palette. */
-  .member-tone-method {
-    color: #b180d7;
+  .member-tone-method,
+  .member-tone-declare {
+    color: $color.sym-method;
   }
 
-  .member-tone-property {
-    color: #75beff;
+  .member-tone-property,
+  .member-tone-enum-member,
+  .member-tone-field,
+  .member-tone-variable {
+    color: $color.sym-property;
   }
 
-  .member-tone-enum {
-    color: #ee9d28;
-  }
-
-  .member-tone-enum-member {
-    color: #75beff;
-  }
-
-  .member-tone-struct {
-    color: #ee9d28;
-  }
-
-  .member-tone-field {
-    color: #75beff;
+  .member-tone-enum,
+  .member-tone-struct,
+  .member-tone-event {
+    color: $color.sym-enum;
   }
 
   .member-tone-constant {
-    color: #4fc1ff;
-  }
-
-  .member-tone-variable {
-    color: #75beff;
-  }
-
-  .member-tone-event {
-    color: #ee9d28;
-  }
-
-  .member-tone-declare {
-    color: #b180d7;
+    color: $color.sym-constant;
   }
 
   .member-tone-param {
-    color: #9cdcfe;
-  }
-
-  :root[data-theme="light"] .member-tone-method {
-    color: #652d90;
-  }
-
-  :root[data-theme="light"] .member-tone-property {
-    color: #007acc;
-  }
-
-  :root[data-theme="light"] .member-tone-enum {
-    color: #d67e00;
-  }
-
-  :root[data-theme="light"] .member-tone-enum-member {
-    color: #007acc;
-  }
-
-  :root[data-theme="light"] .member-tone-struct {
-    color: #d67e00;
-  }
-
-  :root[data-theme="light"] .member-tone-field {
-    color: #007acc;
-  }
-
-  :root[data-theme="light"] .member-tone-constant {
-    color: #0070c1;
-  }
-
-  :root[data-theme="light"] .member-tone-variable {
-    color: #007acc;
-  }
-
-  :root[data-theme="light"] .member-tone-event {
-    color: #d67e00;
-  }
-
-  :root[data-theme="light"] .member-tone-declare {
-    color: #652d90;
-  }
-
-  :root[data-theme="light"] .member-tone-param {
-    color: #005a9e;
+    color: $color.sym-param;
   }
 
   #outline-actions .outline-select {

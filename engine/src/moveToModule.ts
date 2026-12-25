@@ -22,6 +22,7 @@ import {
     type ModuleNode,
     type ProcedureNode,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import {
     applyOffsetEdits,
@@ -78,8 +79,7 @@ export function moveToModuleOffered(
     }
 
     return (
-        first ??
-        `There is no other standard module in this project for '${procedure.name}' to move into.`
+        first ?? engineUiT('ui.engine.moveToModule.noOtherStandardModule', { name: procedure.name })
     );
 }
 
@@ -217,8 +217,7 @@ export function moveToModuleFor(
 }
 
 /** Said the same way whichever of the two modules carries it. */
-const PRIVATE_MODULE =
-    'One of these modules declares Option Private Module, which changes what its Public members can reach from outside. This one has to be done by hand.';
+const privateModuleRefusal = (): string => engineUiT('ui.engine.moveToModule.optionPrivateModule');
 
 /**
  * The half of a move the procedure decides on its own: a whole procedure at the caret, in a
@@ -239,7 +238,7 @@ function leavingFrom(
     // the module type, and reject out-of-procedure carets before building project symbols.
     if (moduleType !== undefined && !isStandardType(moduleType)) {
         return {
-            refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.`,
+            refused: engineUiT('ui.engine.moveToModule.notStandardModule', { moduleName }),
         };
     }
 
@@ -250,17 +249,17 @@ function leavingFrom(
     );
 
     if (!procedure) {
-        return { refused: 'Put the caret inside the procedure to move.' };
+        return { refused: engineUiT('ui.engine.moveToModule.caretOutsideProcedure') };
     }
 
     if (!procedure.closed) {
         return {
-            refused: `'${procedure.name}' has no closing End, so there is nothing whole to move.`,
+            refused: engineUiT('ui.engine.moveToModule.noClosingEnd', { name: procedure.name }),
         };
     }
 
     if (hasPrivateModuleOption(module)) {
-        return { refused: PRIVATE_MODULE };
+        return { refused: privateModuleRefusal() };
     }
 
     // A Property Get/Let/Set pair shares one symbol name; moving only one accessor would split the
@@ -278,7 +277,10 @@ function leavingFrom(
         );
         if (hasSiblingAccessor) {
             return {
-                refused: `'${procedure.name}' has sibling Property accessors in '${moduleName}'. Move all accessors together by hand so the property is not split across modules.`,
+                refused: engineUiT('ui.engine.moveToModule.siblingPropertyAccessors', {
+                    name: procedure.name,
+                    moduleName,
+                }),
             };
         }
     }
@@ -293,10 +295,20 @@ function leavingFrom(
             .slice(0, 4)
             .map((one) => `'${kept.get(one)}'`)
             .join(', ');
-        const more = stranded.length > 4 ? `, and ${stranded.length - 4} more` : '';
-        const elsewhere = targetName ? `'${targetName}'` : 'any other module';
+        const more =
+            stranded.length > 4
+                ? engineUiT('ui.engine.moveToModule.andMore', { count: stranded.length - 4 })
+                : '';
+        const elsewhere = targetName
+            ? `'${targetName}'`
+            : engineUiT('ui.engine.moveToModule.anyOtherModule');
         return {
-            refused: `'${procedure.name}' uses ${names}${more}, which ${stranded.length === 1 ? 'is' : 'are'} Private to '${moduleName}' and would not be reachable from ${elsewhere}.`,
+            refused: engineUiT(
+                stranded.length === 1
+                    ? 'ui.engine.moveToModule.usesPrivateOne'
+                    : 'ui.engine.moveToModule.usesPrivateMany',
+                { name: procedure.name, names: `${names}${more}`, moduleName, elsewhere },
+            ),
         };
     }
 
@@ -309,7 +321,7 @@ function leavingFrom(
     // and a document module's procedures are the document's.
     if (!isStandard(symbols, moduleName)) {
         return {
-            refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.`,
+            refused: engineUiT('ui.engine.moveToModule.notStandardModule', { moduleName }),
         };
     }
 
@@ -319,7 +331,10 @@ function leavingFrom(
         symbols.byModule.has(procedure.name.slice(0, procedure.name.indexOf('_')).toLowerCase())
     ) {
         return {
-            refused: `'${procedure.name}' reads as an event handler for '${procedure.name.slice(0, procedure.name.indexOf('_'))}', and a handler is bound to the thing that raises it.`,
+            refused: engineUiT('ui.engine.moveToModule.eventHandler', {
+                name: procedure.name,
+                owner: procedure.name.slice(0, procedure.name.indexOf('_')),
+            }),
         };
     }
 
@@ -335,9 +350,15 @@ function leavingFrom(
             return at < procedure.span.start || at >= procedure.span.end;
         });
         if (hasExternalCallerInModule) {
-            const elsewhere = targetName ? `'${targetName}'` : 'another module';
+            const elsewhere = targetName
+                ? `'${targetName}'`
+                : engineUiT('ui.engine.moveToModule.anotherModule');
             return {
-                refused: `'${procedure.name}' is Private to '${moduleName}' and is called elsewhere in '${moduleName}', so moving it to ${elsewhere} would break those callers.`,
+                refused: engineUiT('ui.engine.moveToModule.privateWithCallers', {
+                    name: procedure.name,
+                    moduleName,
+                    elsewhere,
+                }),
             };
         }
     }
@@ -359,17 +380,22 @@ function arrivingAt(
     targetName: string,
 ): { targetSource: string } | { refused: string } {
     if (targetName.toLowerCase() === moduleName.toLowerCase()) {
-        return { refused: `'${procedure.name}' is already in '${moduleName}'.` };
+        return {
+            refused: engineUiT('ui.engine.moveToModule.alreadyInModule', {
+                name: procedure.name,
+                moduleName,
+            }),
+        };
     }
 
     const target = symbols.byModule.get(targetName.toLowerCase());
     if (!target) {
-        return { refused: `This project has no module called '${targetName}'.` };
+        return { refused: engineUiT('ui.engine.moveToModule.targetMissing', { targetName }) };
     }
 
     if (!isStandard(symbols, targetName)) {
         return {
-            refused: `'${targetName}' is not a standard module, so a procedure moved into it would become one of its members.`,
+            refused: engineUiT('ui.engine.moveToModule.targetNotStandard', { targetName }),
         };
     }
 
@@ -377,7 +403,7 @@ function arrivingAt(
     const targetModule = parseModule(targetSource);
 
     if (hasPrivateModuleOption(targetModule)) {
-        return { refused: PRIVATE_MODULE };
+        return { refused: privateModuleRefusal() };
     }
 
     const optionConflict = moduleOptionConflict(sourceModule, targetModule, moduleName, targetName);
@@ -388,11 +414,19 @@ function arrivingAt(
     const collision = moduleNameCollisionKind(targetModule, procedure.name.toLowerCase());
     if (collision === 'procedure') {
         return {
-            refused: `'${targetName}' already declares a procedure called '${procedure.name}'.`,
+            refused: engineUiT('ui.engine.moveToModule.targetHasProcedure', {
+                targetName,
+                name: procedure.name,
+            }),
         };
     }
     if (collision === 'declaration') {
-        return { refused: `'${targetName}' already declares '${procedure.name}'.` };
+        return {
+            refused: engineUiT('ui.engine.moveToModule.targetHasDeclaration', {
+                targetName,
+                name: procedure.name,
+            }),
+        };
     }
 
     // Refuse if any Private declaration in the target module would shadow a non-local identifier
@@ -415,9 +449,17 @@ function arrivingAt(
                 .map((one) => `'${targetPrivates.get(one)}'`)
                 .join(', ');
             const more =
-                shadowedPrivate.length > 4 ? `, and ${shadowedPrivate.length - 4} more` : '';
+                shadowedPrivate.length > 4
+                    ? engineUiT('ui.engine.moveToModule.andMore', {
+                          count: shadowedPrivate.length - 4,
+                      })
+                    : '';
             return {
-                refused: `'${targetName}' declares Private ${names}${more}, which would shadow what '${procedure.name}' references.`,
+                refused: engineUiT('ui.engine.moveToModule.targetPrivateShadows', {
+                    targetName,
+                    names: `${names}${more}`,
+                    name: procedure.name,
+                }),
             };
         }
 
@@ -429,9 +471,18 @@ function arrivingAt(
                 .slice(0, 4)
                 .map((one) => `'${targetPublics.get(one)}'`)
                 .join(', ');
-            const more = shadowedPublic.length > 4 ? `, and ${shadowedPublic.length - 4} more` : '';
+            const more =
+                shadowedPublic.length > 4
+                    ? engineUiT('ui.engine.moveToModule.andMore', {
+                          count: shadowedPublic.length - 4,
+                      })
+                    : '';
             return {
-                refused: `'${targetName}' declares Public ${names}${more}, which would shadow what '${procedure.name}' references.`,
+                refused: engineUiT('ui.engine.moveToModule.targetPublicShadows', {
+                    targetName,
+                    names: `${names}${more}`,
+                    name: procedure.name,
+                }),
             };
         }
     }
@@ -536,16 +587,29 @@ function moduleOptionConflict(
     const dst = moduleOptionsOf(targetModule);
 
     if (src.base !== dst.base) {
-        return `'${sourceName}' uses Option Base ${src.base} while '${targetName}' uses Option Base ${dst.base}, which changes array bounds.`;
+        return engineUiT('ui.engine.moveToModule.optionBaseConflict', {
+            sourceName,
+            srcBase: src.base,
+            targetName,
+            dstBase: dst.base,
+        });
     }
     if (src.compare !== dst.compare) {
-        return `'${sourceName}' uses Option Compare ${src.compare} while '${targetName}' uses Option Compare ${dst.compare}, which changes string comparisons.`;
+        return engineUiT('ui.engine.moveToModule.optionCompareConflict', {
+            sourceName,
+            srcCompare: src.compare,
+            targetName,
+            dstCompare: dst.compare,
+        });
     }
     if (!sameDefTypes(src.defTypes, dst.defTypes)) {
-        return `'${sourceName}' and '${targetName}' declare different DefType rules, which changes implicit variable and parameter types.`;
+        return engineUiT('ui.engine.moveToModule.defTypeConflict', { sourceName, targetName });
     }
     if (!src.explicit && dst.explicit) {
-        return `'${sourceName}' does not declare Option Explicit while '${targetName}' does, so moving a procedure there may introduce undeclared variable errors.`;
+        return engineUiT('ui.engine.moveToModule.optionExplicitConflict', {
+            sourceName,
+            targetName,
+        });
     }
     return null;
 }

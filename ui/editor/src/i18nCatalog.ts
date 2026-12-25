@@ -122,7 +122,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.pane.breakpoints": "Breakpoints",
   "ui.vbide.breakpoints.empty":
     "No breakpoints set. Press F9 or click the editor gutter to add one.",
-  "ui.vbide.breakpoints.summary": "{count} breakpoint(s)",
+  "ui.vbide.breakpoints.summary": "{count} breakpoints",
   "ui.vbide.breakpoints.goToLine": "Go to line",
   "ui.vbide.breakpoints.remove": "Remove breakpoint",
   "ui.vbide.settings.debugInlineValues.label": "Inline variable values in Break Mode",
@@ -135,7 +135,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.hotkeys.cmd.paneCallStack": "Call Stack pane",
   "ui.vbide.callstack.openNative": "Native Call Stack",
   "ui.vbide.callstack.openNativeTitle": "Open native VBE Call Stack dialog (Ctrl+L)",
-  "ui.vbide.callstack.summary": "{count} frame(s)",
+  "ui.vbide.callstack.summary": "{count} frames",
   "ui.vbide.callstack.emptyIdle":
     "Not paused. Pause execution (F8 or a breakpoint) to inspect the Call Stack.",
   "ui.vbide.callstack.emptyStopped": "No active stack frames reported.",
@@ -165,15 +165,15 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.immediate.evalFailed": "Native Immediate evaluation failed: {error}",
   "ui.vbide.host.scm.neverSaved": "{file} has never been saved; save it first.",
   "ui.vbide.common.showAll": "Show All",
-  "ui.vbide.bookmarks.summary": "{count} bookmark(s)",
+  "ui.vbide.bookmarks.summary": "{count} bookmarks",
   "ui.vbide.bookmarks.empty":
     "No bookmarks. Ctrl+Alt+K marks the caret's line, or use the Bookmarks button on the toolbar.",
   "ui.vbide.bookmarks.emptyInFile": "No bookmarks in {file}. {count} elsewhere.",
   "ui.vbide.bookmarks.blankLine": "(blank line)",
   "ui.vbide.bookmarks.removeAtAria": "Remove bookmark at {module}, line {line}",
   "ui.vbide.tags.allTagsCount": "All Tags ({count})",
-  "ui.vbide.tags.summary": "{count} tag(s)",
-  "ui.vbide.tags.summaryFiltered": "{shown} of {total} tag(s)",
+  "ui.vbide.tags.summary": "{count} tags",
+  "ui.vbide.tags.summaryFiltered": "{shown} of {total} tags",
   "ui.vbide.tags.empty":
     "No tags found. Add comments like 'TODO, 'BUG|Important, or 'TAG|Category|Subcategory to list them here.",
   "ui.vbide.tags.emptyFiltered": "No matching tags ({count} total).",
@@ -1022,7 +1022,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.changes.loadError": "The change log could not be read.",
   "ui.vbide.changes.menuOpenFullSize": "Open Full Size",
   "ui.vbide.changes.menuRestoreModule": "Restore {module} to Round {round}...",
-  "ui.vbide.changes.moduleCount": "{count} module(s)",
   "ui.vbide.changes.notKept": "not kept",
   "ui.vbide.changes.nothingOnEitherSide": "Nothing on either side.",
   "ui.vbide.changes.openHighlightedTitle": "Open {module} with its changes highlighted",
@@ -1650,7 +1649,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Place the caret inside a Sub, Function, or Property procedure.",
   "ui.vbide.refactor.noClassFields":
     "Select or place the caret on a Private field (for example Private mName As String).",
-  "ui.vbide.refactor.optionExplicitFixed": "Added Option Explicit to {count} module(s).",
+  "ui.vbide.refactor.optionExplicitFixed": "Added Option Explicit to {count} modules.",
   "ui.vbide.refactor.optionExplicitClean": "All open VBA modules already declare Option Explicit.",
   "ui.vbide.profiler.run": "Profile",
   "ui.vbide.profiler.runTitle": "Profile current procedure",
@@ -1711,7 +1710,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.projreplace.invalidRegex": "Invalid regex: {error}",
   "ui.vbide.projreplace.summary": "{matches} line(s) across {modules} module(s)",
   "ui.vbide.projreplace.noMatches": "No matching lines in open VBA modules.",
-  "ui.vbide.projreplace.appliedNotice": "Replaced {count} line(s) across project.",
+  "ui.vbide.projreplace.appliedNotice": "Replaced {count} lines across project.",
   "ui.vbide.action.toggleBlame": "Toggle Blame",
   "ui.vbide.common.lineNumber": "line {line}",
   "ui.vbide.common.moduleLine": "{module}, line {line}",
@@ -1778,8 +1777,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.pq.preview.colValue": "Value",
   "ui.vbide.pq.preview.filteredFields": "{shown} of {total} fields",
   "ui.vbide.pq.preview.filteredItems": "{shown} of {total} items",
-  "ui.vbide.pq.inspector.errorsCount": "{count} error(s)",
-  "ui.vbide.pq.inspector.warningsCount": "{count} warning(s)",
+  "ui.vbide.pq.inspector.errorsCount": "{count} errors",
+  "ui.vbide.pq.inspector.warningsCount": "{count} warnings",
   "ui.vbide.pq.inspector.infoCount": "{count} info",
   "ui.vbide.pq.inspector.upstreamHeading": "Upstream Dependencies",
   "ui.vbide.pq.inspector.upstreamEmpty": "No references to other queries in this workbook.",
@@ -1993,6 +1992,633 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.pq.lang.renameDuplicateStep": "A step named '{name}' already exists in this scope.",
   "ui.vbide.pq.lang.renameShadowed":
     "Renaming to '{name}' would be shadowed by an inner binding at line {line}.",
+  "ui.engine.encapsulate.alreadyPrivate":
+    "'{name}' is already Private, so nothing outside this module can reach it.",
+  "ui.engine.encapsulate.backingExists":
+    "'{moduleName}' already declares '{backing}', which is the name the private variable would take.",
+  "ui.engine.encapsulate.fixedString":
+    "'{name}' is a fixed-length String, which VBA does not allow as a property type.",
+  "ui.engine.encapsulate.isArray":
+    "'{name}' is an array, and VBA cannot pass one to a Property Let. Expose it through a method instead, or leave it as it is.",
+  "ui.engine.encapsulate.isConst":
+    "'{name}' is a Const, which is already read-only and cannot be assigned through a property.",
+  "ui.engine.encapsulate.multilineDecl":
+    "'{name}' is declared over more than one line, which this cannot rewrite safely. Put the declaration on one line first.",
+  "ui.engine.encapsulate.noModuleVar":
+    "'{moduleName}' declares no module-level variable called '{fieldName}'.",
+  "ui.engine.encapsulate.procedureClash":
+    "'{moduleName}' already declares a procedure called '{name}'.",
+  "ui.engine.encapsulate.procedureClashSub":
+    "'{moduleName}' already declares a Sub called '{name}'.",
+  "ui.engine.encapsulate.sharedDeclaration":
+    "'{name}' shares its declaration with {others}. Give it a line of its own first.",
+  "ui.engine.encapsulate.sharedLine":
+    "'{name}' shares its line with another statement. Put the declaration on its own line first.",
+  "ui.engine.encapsulate.withEvents":
+    "'{name}' is declared WithEvents, and its event handlers are bound to the variable rather than to a property. This one has to be done by hand.",
+  "ui.engine.extractMethod.alreadyDeclaredInModule":
+    "'{newName}' is already declared in this module.",
+  "ui.engine.extractMethod.alreadyProcedure": "'{newName}' is already a procedure in this module.",
+  "ui.engine.extractMethod.assignsReturnValue":
+    "The selection assigns the return value of '{name}'. Extracting it would drop that return value.",
+  "ui.engine.extractMethod.block.do": "a Do loop",
+  "ui.engine.extractMethod.block.for": "a For loop",
+  "ui.engine.extractMethod.block.generic": "a block",
+  "ui.engine.extractMethod.block.if": "an If block",
+  "ui.engine.extractMethod.block.select": "a Select Case block",
+  "ui.engine.extractMethod.block.while": "a While loop",
+  "ui.engine.extractMethod.block.with": "a With block",
+  "ui.engine.extractMethod.carriesResume":
+    "The selection carries Resume, which resumes the procedure that handled the error. Extracting it would move where it resumes to.",
+  "ui.engine.extractMethod.crossesBlock":
+    "The selection starts inside {block} and ends outside it. Select whole blocks.",
+  "ui.engine.extractMethod.crossesCaseArm":
+    "The selection crosses a Case arm inside a Select Case block. Select statements inside one Case arm, or select the whole Select Case block.",
+  "ui.engine.extractMethod.crossesElseOrElseIf":
+    "The selection crosses an Else or ElseIf branch inside an If block. Select statements inside one branch, or select the whole If block.",
+  "ui.engine.extractMethod.crossesIfBranch":
+    "The selection crosses an {arm} branch inside an If block. Select statements inside one branch, or select the whole If block.",
+  "ui.engine.extractMethod.exitLoop":
+    "The selection leaves a loop with Exit {loop}, and the loop is outside it. Select the loop too.",
+  "ui.engine.extractMethod.exitProcedure":
+    "The selection leaves the procedure with Exit, which in a new procedure would only leave that one. Select code that runs to its end.",
+  "ui.engine.extractMethod.fixedString":
+    "'{name}' is a fixed-length String, which VBA does not allow as a parameter or Function return type.",
+  "ui.engine.extractMethod.includesHeaderOrCloser":
+    "Select statements inside '{name}', not its header line or its {closer}.",
+  "ui.engine.extractMethod.includesHeaderOrCloserSub":
+    "Select statements inside '{name}', not its Sub line or its {closer}.",
+  "ui.engine.extractMethod.insideWithBlock":
+    "The selection is inside a With block, so its leading dots would have no receiver once they move. Select the whole With block, or take the statements that do not use it.",
+  "ui.engine.extractMethod.invalidRange": "That is not a range of lines in this module.",
+  "ui.engine.extractMethod.jumpedToFromOutside":
+    "'{label}' is jumped to from outside the selection, so its label has to stay where it is.",
+  "ui.engine.extractMethod.jumpsOutside":
+    "The selection jumps to '{label}', which is outside it. Select the label too, or leave the jump behind.",
+  "ui.engine.extractMethod.localDeclaredInsideUsedOutside":
+    "'{name}' is declared inside the selection and used outside it. Move its declaration above the selection first.",
+  "ui.engine.extractMethod.midLineContinuation":
+    "The selection starts or ends in the middle of a line continuation ('_'). Select the entire continued statement.",
+  "ui.engine.extractMethod.missingOptionExplicit":
+    "This module does not declare Option Explicit, so an undeclared name is an implicit variable whose lifetime extraction would change. Add Option Explicit first.",
+  "ui.engine.extractMethod.noCloser":
+    "'{name}' has no closing {closer}, so there is nothing whole to extract from.",
+  "ui.engine.extractMethod.noStatements": "There are no statements in that selection.",
+  "ui.engine.extractMethod.outsideOneProcedure":
+    "Select statements inside one procedure. A selection that reaches outside a procedure, or across two of them, has no single caller to extract from.",
+  "ui.engine.extractMethod.resetsOnError":
+    "The selection resets error handling with On Error GoTo 0 without its matching On Error handler. Select the whole error-handling block.",
+  "ui.engine.extractMethod.returnWithoutGoSub":
+    "The selection carries Return without a matching GoSub inside it. Select the GoSub and its subroutine together.",
+  "ui.engine.extractMethod.shadowsLocalOrParam":
+    "'{newName}' is already a local or parameter of '{procedure}', which would shadow the extracted call.",
+  "ui.engine.extractMethod.usesStaticLocal":
+    "The selection uses a Static local, whose value outlives the call. Extracting it would change that, so this one has to be done by hand.",
+  "ui.engine.extractVar.assignmentTarget":
+    "'{selection}' is the name being assigned to, not a value. Select what is on the right of the '='.",
+  "ui.engine.extractVar.elseIfOrCaseHeader":
+    "Cannot extract a variable from an ElseIf or Case header, because a declaration above it would land in the wrong branch.",
+  "ui.engine.extractVar.insideStatement": "Select an expression inside a statement.",
+  "ui.engine.extractVar.notWholeExpression":
+    "'{selection}' is not a whole expression. Select all of one - a partial expression cannot be given a name.",
+  "ui.engine.extractVar.outsideProcedure":
+    "Select an expression inside a procedure. A declaration outside one has nowhere to put the variable.",
+  "ui.engine.extractVar.partOfDeclaration":
+    "That is part of a declaration, not an expression that can be given a name.",
+  "ui.engine.extractVar.selectExpression": "Select the expression to give a name to.",
+  "ui.engine.extractVar.shadowedInExpression":
+    "'{newName}' is used in the extracted expression, so declaring a local with that name would shadow it.",
+  "ui.engine.extractVar.sharedStatementLine":
+    "Cannot extract a variable from a statement that shares its line with a label, Else, or another statement.",
+  "ui.engine.extractVar.singleLineIf":
+    "Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.",
+  "ui.engine.extractVar.unreadableExpression": "The analyzer could not read that as an expression.",
+  "ui.engine.implement.alreadyImplemented":
+    "'{moduleName}' already implements every member of {interfaces}.",
+  "ui.engine.implement.doesNotImplement":
+    "'{moduleName}' does not implement '{interfaceName}'. It implements {declared}.",
+  "ui.engine.implement.incompatibleKind":
+    "'{moduleName}' already declares '{stub}' with an incompatible procedure kind.",
+  "ui.engine.implement.missingModule":
+    "This project has no module called '{name}', so what it requires cannot be read. Check the name on the Implements line.",
+  "ui.engine.implement.noImplements":
+    "'{moduleName}' does not declare Implements, so there is no interface to implement. Add 'Implements <name>' below Option Explicit first.",
+  "ui.engine.implement.noPublicMembers":
+    "'{name}' declares no public members, so there is nothing to implement.",
+  "ui.engine.inlineVar.assignedMultipleTimes":
+    "'{name}' is assigned {count} times, so it does not stand for one value. Inlining it would have to choose which.",
+  "ui.engine.inlineVar.bypassedByGoTo":
+    "'{name}' can be bypassed by GoTo '{label}', so it cannot be inlined safely.",
+  "ui.engine.inlineVar.callableSideEffects":
+    "'{value}' resolves to a Function or Property Get call, so inlining it could repeat side effects or change evaluation count.",
+  "ui.engine.inlineVar.conditionalOrLoop":
+    "'{name}' is assigned inside a conditional or loop block that does not enclose all of its reads.",
+  "ui.engine.inlineVar.impureRuntimeCall":
+    "'{value}' is a function call whose value can change or have side effects across reads, so it cannot be inlined.",
+  "ui.engine.inlineVar.isConst":
+    "'{name}' is a Const, which is already a name for a value. Removing it is an edit, not a refactoring.",
+  "ui.engine.inlineVar.isParameter":
+    "'{name}' is a parameter, whose value comes from the caller. Inlining it would mean deciding what every caller passes.",
+  "ui.engine.inlineVar.isStatic":
+    "'{name}' is Static, so its value persists across calls and cannot be inlined.",
+  "ui.engine.inlineVar.modifiedBeforeRead":
+    "'{value}' is modified before '{name}' finishes being read, so inlining it would change the value.",
+  "ui.engine.inlineVar.multilineDecl":
+    "'{name}' is declared over more than one line, which this cannot rewrite safely.",
+  "ui.engine.inlineVar.negativePowerPrecedence":
+    "'{name}' is negative and raised to a power ('^'), where inlining '{value}' would change operator precedence.",
+  "ui.engine.inlineVar.neverAssigned":
+    "'{name}' is never assigned, so there is nothing to inline in its place.",
+  "ui.engine.inlineVar.neverRead":
+    "'{name}' is assigned and never read, so inlining it would leave nothing behind. Remove it instead.",
+  "ui.engine.inlineVar.noName": "There is no name here to inline.",
+  "ui.engine.inlineVar.nonAtomicValue":
+    "'{name}' stands for '{value}', which is not a literal or a plain name. Inlining it would need brackets, and in VBA brackets around an argument pass it by value instead of by reference - so this one has to be done by hand.",
+  "ui.engine.inlineVar.notLocalInProc":
+    "'{name}' is not a local declared in '{procedure}'. Only a local can be inlined.",
+  "ui.engine.inlineVar.passedByRef":
+    "'{name}' is passed ByRef to '{callee}', so inlining it could change what gets modified.",
+  "ui.engine.inlineVar.readBeforeAssign":
+    "'{name}' is read before it is assigned, so its value is not the same everywhere it appears.",
+  "ui.engine.inlineVar.rhsPassedByRef":
+    "'{value}' is passed ByRef to '{callee}' before '{name}' finishes being read, so inlining it could change the value.",
+  "ui.engine.inlineVar.selfReference":
+    "'{name}' references itself in its own assignment, so it cannot be inlined.",
+  "ui.engine.inlineVar.sharedDeclLine":
+    "'{name}' shares its declaration line with another statement. Put it on its own line first.",
+  "ui.engine.inlineVar.singleLineIf":
+    "'{name}' is assigned inside a single-line If branch, so it cannot be inlined safely.",
+  "ui.engine.inlineVar.typeSuffixRead":
+    "'{name}' is read with a type suffix ('{suffix}'), so inlining '{value}' would produce invalid syntax.",
+  "ui.engine.introduceParameter.alreadyParameter":
+    "'{name}' is already a parameter of '{procedure}'.",
+  "ui.engine.introduceParameter.assignedInControlFlow":
+    "'{name}' is assigned inside a conditional or loop block, so hoisting its value to callers would change when it runs.",
+  "ui.engine.introduceParameter.assignedMultipleTimes":
+    "'{name}' is assigned {count} times, so it does not hold one value the caller could supply.",
+  "ui.engine.introduceParameter.boundSignature":
+    "'{procedure}' is bound by its name to '{prefix}' (an event handler or interface member), so its signature is not this project's to change.",
+  "ui.engine.introduceParameter.cannotReadCaller":
+    "Could not read caller module '{module}', so call sites cannot be updated safely.",
+  "ui.engine.introduceParameter.dependsOnWith":
+    "'{name}' is assigned from '{value}', which depends on an enclosing With block and is not valid at call sites.",
+  "ui.engine.introduceParameter.fixedLengthString":
+    "'{name}' is a fixed-length String, which VBA does not allow as a parameter type.",
+  "ui.engine.introduceParameter.isArray":
+    "'{name}' is an array; add an array parameter by hand so ByRef semantics stay explicit.",
+  "ui.engine.introduceParameter.isConst":
+    "'{name}' is a Const, whose value is fixed at compile time. A parameter is not.",
+  "ui.engine.introduceParameter.isStatic":
+    "'{name}' is Static, so its value persists across calls and cannot become a parameter.",
+  "ui.engine.introduceParameter.memberAccess": "'{name}' is a member access, not a local variable.",
+  "ui.engine.introduceParameter.multilineHeader":
+    "'{procedure}' declares its parameters over more than one line. Put the header on one line first.",
+  "ui.engine.introduceParameter.neverAssigned":
+    "'{name}' is never assigned, so there is no value for a caller to pass.",
+  "ui.engine.introduceParameter.noName": "There is no name here to make a parameter.",
+  "ui.engine.introduceParameter.noParameterList":
+    "'{procedure}' has no parameter list this can add to.",
+  "ui.engine.introduceParameter.notDeclaredLocal":
+    "'{name}' is not a local declared in '{procedure}'. Only a local can become a parameter.",
+  "ui.engine.introduceParameter.notInProcedure":
+    "Put the caret on a local variable inside a procedure.",
+  "ui.engine.introduceParameter.notLocalRef":
+    "'{name}' here does not refer to the local variable '{local}'.",
+  "ui.engine.introduceParameter.optionalOrParamArray":
+    "'{procedure}' has Optional or ParamArray parameters, so a required parameter cannot be added at the end.",
+  "ui.engine.introduceParameter.propertyLetOrSet":
+    "'{procedure}' is a {kind}, whose last parameter is the assigned value.",
+  "ui.engine.introduceParameter.readBeforeAssignment":
+    "'{name}' is read before or during its assignment, so supplying it from the caller would change its value.",
+  "ui.engine.introduceParameter.recursiveAssignment":
+    "'{name}' is assigned using a recursive call to '{procedure}', which cannot be rewritten in place.",
+  "ui.engine.introduceParameter.sharedDeclaration":
+    "'{name}' shares its declaration with other names. Give it a line of its own first.",
+  "ui.engine.introduceParameter.sharedDeclarationLine":
+    "'{name}' shares its declaration line with other code or spans multiple lines. Put it on its own line first.",
+  "ui.engine.introduceParameter.strandedNames":
+    "'{name}' is assigned from '{value}', which uses {names} - not visible where the callers are. A parameter's value has to be one a caller can write.",
+  "ui.engine.introduceParameter.unreachableMembers":
+    "'{name}' is assigned from '{value}', which uses {names} on '{module}' - not visible at external call sites.",
+  "ui.engine.introduceParameter.unsupportedCallSite":
+    "Call site at '{module}' line {line} uses named arguments, line continuation, or syntax this cannot rewrite safely.",
+  "ui.engine.introduceParameter.usesMe":
+    "'{name}' is assigned from '{value}', which uses 'Me' and is not valid at call sites.",
+  "ui.engine.moveToModule.alreadyInModule": "'{name}' is already in '{moduleName}'.",
+  "ui.engine.moveToModule.andMore": ", and {count} more",
+  "ui.engine.moveToModule.anotherModule": "another module",
+  "ui.engine.moveToModule.anyOtherModule": "any other module",
+  "ui.engine.moveToModule.caretOutsideProcedure": "Put the caret inside the procedure to move.",
+  "ui.engine.moveToModule.defTypeConflict":
+    "'{sourceName}' and '{targetName}' declare different DefType rules, which changes implicit variable and parameter types.",
+  "ui.engine.moveToModule.eventHandler":
+    "'{name}' reads as an event handler for '{owner}', and a handler is bound to the thing that raises it.",
+  "ui.engine.moveToModule.noClosingEnd":
+    "'{name}' has no closing End, so there is nothing whole to move.",
+  "ui.engine.moveToModule.noOtherStandardModule":
+    "There is no other standard module in this project for '{name}' to move into.",
+  "ui.engine.moveToModule.notStandardModule":
+    "'{moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.",
+  "ui.engine.moveToModule.optionBaseConflict":
+    "'{sourceName}' uses Option Base {srcBase} while '{targetName}' uses Option Base {dstBase}, which changes array bounds.",
+  "ui.engine.moveToModule.optionCompareConflict":
+    "'{sourceName}' uses Option Compare {srcCompare} while '{targetName}' uses Option Compare {dstCompare}, which changes string comparisons.",
+  "ui.engine.moveToModule.optionExplicitConflict":
+    "'{sourceName}' does not declare Option Explicit while '{targetName}' does, so moving a procedure there may introduce undeclared variable errors.",
+  "ui.engine.moveToModule.optionPrivateModule":
+    "One of these modules declares Option Private Module, which changes what its Public members can reach from outside. This one has to be done by hand.",
+  "ui.engine.moveToModule.privateWithCallers":
+    "'{name}' is Private to '{moduleName}' and is called elsewhere in '{moduleName}', so moving it to {elsewhere} would break those callers.",
+  "ui.engine.moveToModule.siblingPropertyAccessors":
+    "'{name}' has sibling Property accessors in '{moduleName}'. Move all accessors together by hand so the property is not split across modules.",
+  "ui.engine.moveToModule.targetHasDeclaration": "'{targetName}' already declares '{name}'.",
+  "ui.engine.moveToModule.targetHasProcedure":
+    "'{targetName}' already declares a procedure called '{name}'.",
+  "ui.engine.moveToModule.targetMissing": "This project has no module called '{targetName}'.",
+  "ui.engine.moveToModule.targetNotStandard":
+    "'{targetName}' is not a standard module, so a procedure moved into it would become one of its members.",
+  "ui.engine.moveToModule.targetPrivateShadows":
+    "'{targetName}' declares Private {names}, which would shadow what '{name}' references.",
+  "ui.engine.moveToModule.targetPublicShadows":
+    "'{targetName}' declares Public {names}, which would shadow what '{name}' references.",
+  "ui.engine.moveToModule.usesPrivateMany":
+    "'{name}' uses {names}, which are Private to '{moduleName}' and would not be reachable from {elsewhere}.",
+  "ui.engine.moveToModule.usesPrivateOne":
+    "'{name}' uses {names}, which is Private to '{moduleName}' and would not be reachable from {elsewhere}.",
+  "ui.engine.refactor.alreadyDeclaredHere": "'{newName}' is already declared here.",
+  "ui.engine.refactor.candidateMissing":
+    "The {kind} candidate is missing what it needs, so it is not offered.",
+  "ui.engine.refactor.caretOnLocal": "Put the caret on a local variable inside a procedure.",
+  "ui.engine.refactor.checkFailed": "The {kind} check failed ({why}), so it is not offered.",
+  "ui.engine.refactor.invalidVbaName":
+    "'{newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.",
+  "ui.engine.refactor.isVbaKeyword": "'{newName}' is a VBA keyword.",
+  "ui.engine.refactor.memberAccessNotLocal": "'{name}' is a member access, not a local variable.",
+  "ui.engine.refactor.notReferringToLocal":
+    "'{name}' here does not refer to the local variable '{declared}'.",
+  "ui.engine.refactor.sharedDeclarationWithOthers":
+    "'{name}' shares its declaration with other names. Give it a line of its own first.",
+  "ui.engine.refactor.workbookHasModule": "This workbook already has a module called '{newName}'.",
+  "ui.engine.rename.alreadyDeclaredInOther":
+    "'{newName}' is already declared in '{where}' and would be reached from here.",
+  "ui.engine.rename.alreadyFieldOf": "'{newName}' is already a field of '{typeName}'.",
+  "ui.engine.rename.alreadyNamed": "That is already its name.",
+  "ui.engine.rename.alreadyTypeHere": "'{newName}' is already declared as a type here.",
+  "ui.engine.rename.alreadyTypeInOther": "'{newName}' is already declared as a type in '{where}'.",
+  "ui.engine.rename.ambiguousMultipleModules":
+    "'{modules}' each declare this name, so nothing can tell which was meant. Rename it from the declaration you mean.",
+  "ui.engine.rename.ambiguousSingleModule":
+    "This name is declared more than once, so nothing can tell which one was meant.",
+  "ui.engine.rename.couldNotReadModule": "'{module}' could not be read, so nothing was renamed.",
+  "ui.engine.rename.couldNotResolve": "'{name}' could not be resolved, so nothing was renamed.",
+  "ui.engine.rename.lineLabelsUnsupported": "Renaming line labels is not supported.",
+  "ui.engine.rename.moduleChanged": "'{module}' changed while renaming, so nothing was renamed.",
+  "ui.engine.rename.noSymbol": "There is no symbol here to rename.",
+  "ui.engine.rename.notWorkbookModule": "'{oldName}' is not a module of this workbook.",
+  "ui.engine.rename.shadowsModuleCalls":
+    "'{module}' can see a procedure called '{newName}', which would shadow the module and break every '{newName}.' call in it.",
+  "ui.engine.rhs.containsColonStatement":
+    "The line assigning '{declared}' contains another statement after ':', so it cannot be removed safely.",
+  "ui.engine.rhs.emptyAssign": "'{declared}' is assigned nothing this can read.",
+  "ui.engine.rhs.lineDoesMoreThanAssign":
+    "The line assigning '{declared}' does more than assign it, so what it stands for cannot be read from it.",
+  "ui.engine.rhs.multilineAssign":
+    "'{declared}' is assigned over more than one line. Put the value on one line first.",
+  "ui.engine.rhs.notAssignedWithEquals":
+    "'{declared}' is not assigned with '=' on its own line, which is the only shape this can read.",
+  "ui.engine.sync.fileWillCreateTitle": "File: {name} (will create)",
+  "ui.engine.sync.folderMismatch":
+    "Folder mismatch: file is in '{diskFolder}', but @Folder declares '{annotatedFolder}'.",
+  "ui.engine.sync.noneFolder": "(none)",
+  "ui.engine.sync.rootFolder": "(root)",
+  "ui.engine.sync.willCreate": "Will create",
+  "ui.vbide.bookmarks.summaryOne": "{count} bookmark",
+  "ui.vbide.breakpoints.summaryOne": "{count} breakpoint",
+  "ui.vbide.callstack.summaryOne": "{count} frame",
+  "ui.vbide.designer.status.cannotAddToLine": "{container} is not a line this can add to",
+  "ui.vbide.designer.status.cannotChangeSelected":
+    "Some of the selected controls cannot be changed here.",
+  "ui.vbide.designer.status.cannotPasteIntoContainer": "Cannot paste into {container}.",
+  "ui.vbide.designer.status.cannotPasteIntoForm": "Cannot paste into this form.",
+  "ui.vbide.designer.status.containerOnlyHolds": "A {hostKind} can only contain {allowed}.",
+  "ui.vbide.designer.status.couldNotApplyChange": "The change could not be applied.",
+  "ui.vbide.designer.status.couldNotRemoveSelected": "The selected controls could not be removed.",
+  "ui.vbide.designer.status.docChangedMeasuring": "The document changed while measuring.",
+  "ui.vbide.designer.status.documentRefusedMove": "The document refused the move.",
+  "ui.vbide.designer.status.needTwoControls": "Lining up takes two or more controls.",
+  "ui.vbide.designer.status.noContainerToCenter": "{name} has no container to center in.",
+  "ui.vbide.designer.status.noContentsToSize": "{name} has no contents to size to.",
+  "ui.vbide.designer.status.notContainerKind": "{container} is not a {kind}",
+  "ui.vbide.designer.status.nothingToOrder": "{container} holds nothing to order",
+  "ui.vbide.designer.status.nothingToPaste": "Nothing to paste. Copy a control first.",
+  "ui.vbide.designer.status.operationFailed": "Could not complete the form operation.",
+  "ui.vbide.designer.status.pasteOnlyInto": "A {kind} can only be pasted into a {wants}.",
+  "ui.vbide.designer.status.selectControlFirst": "Select a control first.",
+  "ui.vbide.designer.status.selectToCopy": "Select a control to copy.",
+  "ui.vbide.designer.status.selectToDuplicate": "Select a control to duplicate.",
+  "ui.vbide.designer.status.tabClosed": "The designer tab closed.",
+  "ui.vbide.designer.status.theForm": "the form",
+  "ui.vbide.designer.status.unknownFormat": "{how} is not a format this knows",
+  "ui.vbide.designer.zoomFit": "Fit",
+  "ui.vbide.directives.defaultMember": "Rubberduck: sets VB_UserMemId = 0 (class default member)",
+  "ui.vbide.directives.description":
+    "Rubberduck: sets VB_Description and fallback hover docs on the following procedure",
+  "ui.vbide.directives.disableBlock": "Starts an XLIDE diagnostic suppression block",
+  "ui.vbide.directives.disableFile": "Suppresses XLIDE diagnostics for the entire module",
+  "ui.vbide.directives.disableLine": "Suppresses XLIDE diagnostics on the current statement",
+  "ui.vbide.directives.disableNextLine": "Suppresses XLIDE diagnostics on the next statement",
+  "ui.vbide.directives.disableNextMember":
+    "Suppresses XLIDE diagnostics for the entire next procedure, Type, or Enum",
+  "ui.vbide.directives.enableBlock": "Ends an XLIDE diagnostic suppression block",
+  "ui.vbide.directives.entryPoint":
+    "Rubberduck: marks a Private procedure as externally called (silences unused-procedure)",
+  "ui.vbide.directives.enumerator": "Rubberduck: sets VB_UserMemId = -4 (For Each enumerator)",
+  "ui.vbide.directives.excelHotkey": "Rubberduck: assigns a Ctrl / Ctrl+Shift macro shortcut",
+  "ui.vbide.directives.exposed": "Rubberduck: sets VB_Exposed = True on a class module",
+  "ui.vbide.directives.folder": "Rubberduck: places the module in a virtual folder in the explorer",
+  "ui.vbide.directives.ignore":
+    "Rubberduck: suppresses named inspections on the next declaration or statement",
+  "ui.vbide.directives.ignore.constantNotUsed":
+    "unused-variable: suppresses unused constant warnings",
+  "ui.vbide.directives.ignore.emptyStringLiteral":
+    "empty-string-literal: suppresses empty string literal warnings",
+  "ui.vbide.directives.ignore.lineLabelNotUsed":
+    "unused-label: suppresses unused line label warnings",
+  "ui.vbide.directives.ignore.optionExplicit":
+    "option-explicit-missing: suppresses missing Option Explicit warnings",
+  "ui.vbide.directives.ignore.procedureNotUsed":
+    "unused-procedure: suppresses unused Private procedure warnings",
+  "ui.vbide.directives.ignore.unreachableCode":
+    "unreachable-code: suppresses unreachable code warnings",
+  "ui.vbide.directives.ignore.variableNotUsed":
+    "unused-variable: suppresses unused variable warnings",
+  "ui.vbide.directives.ignoreModule":
+    "Rubberduck: suppresses named inspections across the entire module",
+  "ui.vbide.directives.ignoreTest":
+    "Rubberduck: skips the following @TestMethod with an optional reason",
+  "ui.vbide.directives.meta.expectedError": "Passes only when this VBA error number is raised",
+  "ui.vbide.directives.meta.expectedErrorAny": "Passes when any VBA error at all is raised",
+  "ui.vbide.directives.meta.owner": "Who answers for this test",
+  "ui.vbide.directives.meta.reason": "Why this test is skipped or expected to fail",
+  "ui.vbide.directives.meta.requirement": "The requirement this test pins",
+  "ui.vbide.directives.meta.tags":
+    "Comma-separated labels, shown as chips and usable to select runs",
+  "ui.vbide.directives.meta.timeout":
+    "Advisory only in this product: in-process VBA cannot be preempted",
+  "ui.vbide.directives.moduleCleanup": "Rubberduck: test module teardown hook",
+  "ui.vbide.directives.moduleDescription":
+    "Rubberduck: sets VB_Description and fallback hover docs on the module",
+  "ui.vbide.directives.moduleInitialize": "Rubberduck: test module setup hook",
+  "ui.vbide.directives.predeclaredId": "Rubberduck: sets VB_PredeclaredId = True on a class module",
+  "ui.vbide.directives.testCleanup": "Rubberduck: per-test teardown hook",
+  "ui.vbide.directives.testInitialize": "Rubberduck: per-test setup hook",
+  "ui.vbide.directives.testMethod":
+    "Rubberduck: marks the following zero-argument public Sub as a test",
+  "ui.vbide.directives.testModule": "Rubberduck: marks a standard module as a test module",
+  "ui.vbide.directives.variableDescription":
+    "Rubberduck: sets VB_VarDescription and fallback hover docs on a module variable",
+  "ui.vbide.directives.xlideTest": "Marks the zero-argument public Sub below as a test",
+  "ui.vbide.directives.xlideTestSkip": "A test that is not run, with the reason shown in its row",
+  "ui.vbide.directives.xlideTestXfail":
+    "A test expected to fail: red reads as expected, a pass reads as news",
+  "ui.vbide.edit.pasteMenuBlocked": "Paste from the menu is blocked here. Use Ctrl+V.",
+  "ui.vbide.host.attributes.debuggerBlocked":
+    "The project is stopped in the debugger, so {module} was not touched: re-importing a module would reset it and lose the run. Press Reset and try again.",
+  "ui.vbide.host.attributes.documentModuleRefused":
+    "{module} is a document module. The editor only takes attributes through an import, and a document module cannot be imported, so its annotations cannot be applied.",
+  "ui.vbide.host.attributes.moduleNotFound": "There is no module named {module}.",
+  "ui.vbide.host.attributes.moduleNotFoundInProject":
+    "There is no module named {module} in {project}.",
+  "ui.vbide.host.attributes.noModuleNamed": "No module was named.",
+  "ui.vbide.host.attributes.notClassPredeclared":
+    "{module} is not a class module, and only a class can be predeclared.",
+  "ui.vbide.host.pq.drillDepthExceeded": "Drill path exceeds maximum depth of 16.",
+  "ui.vbide.host.pq.formulaEmpty": "Formula is empty.",
+  "ui.vbide.host.pq.formulaNoTokens": "Formula contains no M tokens.",
+  "ui.vbide.host.pq.missingTopLevelIn":
+    "Could not locate the matching top-level 'in' keyword for this 'let' expression.",
+  "ui.vbide.host.pq.noTopLevelLet":
+    "Formula does not begin with a top-level 'let' block, so step '{step}' cannot be isolated.",
+  "ui.vbide.host.pq.sectionNotSupported":
+    "Power Query 'section' documents cannot be evaluated as a single expression.",
+  "ui.vbide.host.pq.stepNotFound":
+    "Step '{step}' was not found in the top-level 'let' block. Available steps: {available}.",
+  "ui.vbide.host.scm.checkoutFailed": "Checkout failed: {error}",
+  "ui.vbide.host.scm.commitCouldNotBePrepared": "The commit could not be prepared.",
+  "ui.vbide.host.scm.committedModules": "Committed {count} module(s) as {short}",
+  "ui.vbide.host.scm.conflictsBeforeCommit":
+    "The folder has unresolved conflicts; resolve them, or Abort the merge, then commit.",
+  "ui.vbide.host.scm.conflictsBeforeImport":
+    "The folder has unresolved conflicts; resolve them, or Abort the merge, then import.",
+  "ui.vbide.host.scm.conflictsBeforeUndo":
+    "The folder has unresolved conflicts; resolve them, or Abort the merge, then undo.",
+  "ui.vbide.host.scm.debuggerBlockedImport":
+    "The project is stopped in the debugger; importing now would reset it. Press Reset, then import again.",
+  "ui.vbide.host.scm.gitAddFailed": "git add failed: {error}",
+  "ui.vbide.host.scm.gitCommitFailed": "git commit failed: {error}",
+  "ui.vbide.host.scm.moduleNotInRef": "{module} is not in {ref}",
+  "ui.vbide.host.scm.nothingToCommitMatchesHead":
+    "Nothing to commit: every module matches the branch head.",
+  "ui.vbide.host.scm.nothingToCommitNoFile":
+    "Nothing to commit: none of the chosen rows has a file in the folder.",
+  "ui.vbide.host.scm.nothingToCommitNoneChanged":
+    "Nothing to commit: none of the named modules has changed.",
+  "ui.vbide.host.scm.nothingToExport": "Nothing to export.",
+  "ui.vbide.host.scm.nothingToImportMatches": "Nothing to import: the folder matches the project.",
+  "ui.vbide.host.scm.nothingToUndo": "Nothing to undo: {reason}",
+  "ui.vbide.host.scm.openedAtCommit": "Opened {module} at {short}",
+  "ui.vbide.host.scm.projectUnreachableExport":
+    "The project could not be reached, so the folder was not written.",
+  "ui.vbide.host.scm.pullFailed": "Pull failed: {error}",
+  "ui.vbide.host.scm.pullNothingToReport": "Pull: nothing to report.",
+  "ui.vbide.host.scm.refNoCommit": "{ref} names no commit in {root}",
+  "ui.vbide.host.scm.setIdentityFirst": "Set the name and email commits are signed with first.",
+  "ui.vbide.host.scm.undoFailed": "Undo failed: {error}",
+  "ui.vbide.host.sync.alreadySame": "Already the same",
+  "ui.vbide.host.sync.applyDesign": "Apply the design",
+  "ui.vbide.host.sync.couldNotBeRead": "Could not be read",
+  "ui.vbide.host.sync.create": "Create",
+  "ui.vbide.host.sync.delete": "Delete",
+  "ui.vbide.host.sync.deleteFile": "Delete the file",
+  "ui.vbide.host.sync.deleteModule": "Delete the module",
+  "ui.vbide.host.sync.duplicateConflict": "Duplicate conflict",
+  "ui.vbide.host.sync.overwriteFile": "Overwrite the file",
+  "ui.vbide.host.sync.replaceModuleCode": "Replace the module's code",
+  "ui.vbide.host.sync.skipped": "Skipped",
+  "ui.vbide.host.sync.warnCannotCreateDocument":
+    "A worksheet or workbook module belongs to the workbook and cannot be created from a file. Add the sheet first and this will update its code.",
+  "ui.vbide.host.sync.warnCannotCreateForm":
+    "A UserForm's designer is not in this file, so the form cannot be created from it. Add the form first and this will update its code.",
+  "ui.vbide.host.sync.warnDeleteFile":
+    "No module of this name is in the project. Making the folder match will delete this file.",
+  "ui.vbide.host.sync.warnDeleteModule":
+    "The folder has no file for this module. Making the project match will delete it from the workbook.",
+  "ui.vbide.host.sync.warnMissingFormDesign":
+    "This is a form's design. Add the form first and this will build its controls.",
+  "ui.vbide.host.sync.warnReplaceExisting":
+    "The module already exists, so its code will be replaced. The sheet or form itself is untouched.",
+  "ui.vbide.pq.actionFailed": "Power Query action failed: {message}",
+  "ui.vbide.pq.appliedNotice": "Applied '{name}'.",
+  "ui.vbide.pq.appliedQuickFixDraft": "Applied quick fix in '{name}' (unapplied draft).",
+  "ui.vbide.pq.changedInExcelConflict":
+    "'{name}' changed in Excel while you have unsaved edits. Click Discard to reload or Apply to overwrite.",
+  "ui.vbide.pq.copiedMNotice": "Copied M formula for '{name}'.",
+  "ui.vbide.pq.couldNotApply": "Could not apply '{name}'.",
+  "ui.vbide.pq.createFailed": "Create failed.",
+  "ui.vbide.pq.createdNotice": "Created '{name}'.",
+  "ui.vbide.pq.db.desc.access": "Microsoft Access database query.",
+  "ui.vbide.pq.db.desc.mysql": "MySQL database query.",
+  "ui.vbide.pq.db.desc.odbc": "ODBC data source query.",
+  "ui.vbide.pq.db.desc.oledb": "OLE DB data source query.",
+  "ui.vbide.pq.db.desc.oracle": "Oracle database query.",
+  "ui.vbide.pq.db.desc.postgresql": "PostgreSQL database query.",
+  "ui.vbide.pq.db.desc.sqlite": "SQLite database query via ODBC.",
+  "ui.vbide.pq.db.desc.sqlserver": "SQL Server database query.",
+  "ui.vbide.pq.db.label.odbc": "ODBC (DSN / Connection String)",
+  "ui.vbide.pq.deleteFailed": "Delete failed.",
+  "ui.vbide.pq.deletedNotice": "Deleted '{name}'.",
+  "ui.vbide.pq.discardedChanges": "Discarded unapplied changes in '{name}'.",
+  "ui.vbide.pq.duplicateFailed": "Duplicate failed.",
+  "ui.vbide.pq.duplicatedNotice": "Duplicated '{name}' as '{copyName}'.",
+  "ui.vbide.pq.inspector.errorsCountOne": "{count} error",
+  "ui.vbide.pq.inspector.warningsCountOne": "{count} warning",
+  "ui.vbide.pq.lang.namespaceDetail": "{ns} namespace",
+  "ui.vbide.pq.lang.namespaceMembers": "{count} members",
+  "ui.vbide.pq.lang.primitiveType": "M primitive type",
+  "ui.vbide.pq.lex.unexpectedChar": "Unexpected character '{ch}'.",
+  "ui.vbide.pq.lex.unknownIntrinsic": "Unknown Power Query intrinsic '{word}'.",
+  "ui.vbide.pq.lex.unterminatedBlockComment": "Unterminated block comment (missing '*/').",
+  "ui.vbide.pq.lex.unterminatedQuotedIdent":
+    "Unterminated quoted identifier (missing closing '\"').",
+  "ui.vbide.pq.lex.unterminatedString": "Unterminated string literal.",
+  "ui.vbide.pq.noUnappliedChanges": "No unapplied changes in '{name}'.",
+  "ui.vbide.pq.onlyInExcel": "Power Query is only available in Excel.",
+  "ui.vbide.pq.onlyInMicrosoftExcel": "Power Query is only available in Microsoft Excel.",
+  "ui.vbide.pq.operationFailed": "Power Query operation failed.",
+  "ui.vbide.pq.parse.duplicateStepName":
+    "Duplicate step name '{name}' in the same 'let' block (previously defined on line {line}).",
+  "ui.vbide.pq.parse.emptyLet":
+    "Empty 'let' expression: expected at least one step binding before 'in'.",
+  "ui.vbide.pq.parse.expectedEqualsAfterStep": "Expected '=' after step name '{name}'.",
+  "ui.vbide.pq.parse.expectedExprAfterEquals": "Expected expression after '=' for step '{name}'.",
+  "ui.vbide.pq.parse.expectedStepName": "Expected step name in 'let' block, found '{found}'.",
+  "ui.vbide.pq.parse.mismatchedDelimiter":
+    "Mismatched delimiter: expected '{expected}' to close '{open}' from line {line}, found '{found}'.",
+  "ui.vbide.pq.parse.missingCommaAfterStep": "Missing ',' after step '{name}' before '{before}'.",
+  "ui.vbide.pq.parse.missingElse": "Missing mandatory 'else' branch in 'if' expression.",
+  "ui.vbide.pq.parse.missingIn": "Missing 'in' clause for 'let' expression.",
+  "ui.vbide.pq.parse.missingThen": "Missing 'then' in 'if' expression.",
+  "ui.vbide.pq.parse.trailingCommaBefore":
+    "Trailing comma before '{token}' is not allowed in Power Query M.",
+  "ui.vbide.pq.parse.trailingCommaBeforeIn":
+    "Trailing comma before 'in' is not allowed in Power Query M.",
+  "ui.vbide.pq.parse.unclosedDelimiter": "Unclosed '{open}' (expected '{expected}').",
+  "ui.vbide.pq.parse.unmatchedClosing": "Unmatched closing '{token}'.",
+  "ui.vbide.pq.preview.clipboardUnavailable": "Clipboard is unavailable in this host.",
+  "ui.vbide.pq.preview.clipboardWriteFailed": "Could not write to clipboard.",
+  "ui.vbide.pq.preview.copiedScalarValue": "Copied scalar preview value.",
+  "ui.vbide.pq.preview.deltaColsMany": "{signed} cols",
+  "ui.vbide.pq.preview.deltaColsOne": "{signed} col",
+  "ui.vbide.pq.preview.deltaErrorsMany": "{signed} errors",
+  "ui.vbide.pq.preview.deltaErrorsOne": "{signed} error",
+  "ui.vbide.pq.preview.deltaRowsMany": "{signed} rows",
+  "ui.vbide.pq.preview.deltaRowsOne": "{signed} row",
+  "ui.vbide.pq.preview.deltaTypesMany": "{count} types changed",
+  "ui.vbide.pq.preview.deltaTypesOne": "{count} type changed",
+  "ui.vbide.pq.preview.draftBadge": "Draft",
+  "ui.vbide.pq.preview.filteredColsRows": "{shownCols} of {totalCols} cols · {rows} rows",
+  "ui.vbide.pq.preview.filteredRows": "{shown} of {total} rows",
+  "ui.vbide.pq.preview.modeAuto": "Auto",
+  "ui.vbide.pq.preview.modeLiveMashup": "Live Mashup",
+  "ui.vbide.pq.preview.modeLoadedOnly": "Loaded only",
+  "ui.vbide.pq.preview.profileDistinct": "{count} distinct",
+  "ui.vbide.pq.preview.profileEmpty": "{count} empty",
+  "ui.vbide.pq.preview.profileErrors": "{count} errors",
+  "ui.vbide.pq.preview.profileMax": "max: {value}",
+  "ui.vbide.pq.preview.profileMin": "min: {value}",
+  "ui.vbide.pq.preview.profileUnique": "{count} unique",
+  "ui.vbide.pq.preview.profileValid": "{count} valid",
+  "ui.vbide.pq.preview.stepBadge": "Step: {step}",
+  "ui.vbide.pq.prompt.create": "Create",
+  "ui.vbide.pq.prompt.descLabel": "Description for {name}",
+  "ui.vbide.pq.prompt.descTitle": "Query Description",
+  "ui.vbide.pq.prompt.funcName": "Function name",
+  "ui.vbide.pq.prompt.newFuncTitle": "New Power Query Function",
+  "ui.vbide.pq.prompt.newParamTitle": "New Power Query Parameter",
+  "ui.vbide.pq.prompt.newQueryTitle": "New Power Query",
+  "ui.vbide.pq.prompt.paramName": "Parameter name",
+  "ui.vbide.pq.prompt.queryName": "Query name",
+  "ui.vbide.pq.prompt.rename": "Rename",
+  "ui.vbide.pq.prompt.renameLabel": "New name (references in other queries will be updated)",
+  "ui.vbide.pq.prompt.renameTitle": "Rename Power Query",
+  "ui.vbide.pq.queryChangedBeforeFix":
+    "The query changed before the fix could be applied. Right-click again.",
+  "ui.vbide.pq.refreshAllFailed": "RefreshAll failed.",
+  "ui.vbide.pq.refreshFailed": "Refresh failed.",
+  "ui.vbide.pq.refreshedAll": "Refreshed all queries.",
+  "ui.vbide.pq.refreshedQuery": "Refreshed '{name}'.",
+  "ui.vbide.pq.refreshingAll": "Refreshing all queries in {project}...",
+  "ui.vbide.pq.refreshingQuery": "Refreshing Power Query '{name}'...",
+  "ui.vbide.pq.reloadedListNotice": "Reloaded Power Query list from Excel.",
+  "ui.vbide.pq.renameFailed": "Rename failed.",
+  "ui.vbide.pq.renamedNotice": "Renamed '{oldName}' to '{newName}'.",
+  "ui.vbide.pq.snippet.addColumn": "Add a computed column using each",
+  "ui.vbide.pq.snippet.currentWorkbookTable": "Load a named Excel table from the current workbook",
+  "ui.vbide.pq.snippet.ifThenElse": "Conditional expression",
+  "ui.vbide.pq.snippet.letIn": "Power Query let/in expression block",
+  "ui.vbide.pq.snippet.selectRows": "Filter table rows using each predicate",
+  "ui.vbide.pq.snippet.transformColumnTypes": "Apply column data types to a table",
+  "ui.vbide.pq.snippet.tryCatch": "Error-handling expression with error handler",
+  "ui.vbide.pq.snippet.tryOtherwise": "Error-handling fallback expression",
+  "ui.vbide.pq.status.noQuerySelected": "No query selected.",
+  "ui.vbide.pq.template.customFunctionDesc": "Custom Power Query M function.",
+  "ui.vbide.pq.template.functionDesc": "Reusable M function.",
+  "ui.vbide.pq.template.parameterDesc": "Power Query parameter.",
+  "ui.vbide.pq.template.tableDesc": "Loads an Excel table from the current workbook.",
+  "ui.vbide.pq.updateFailed": "Update failed.",
+  "ui.vbide.pq.updatedDescNotice": "Updated description for '{name}'.",
+  "ui.vbide.projreplace.appliedNoticeOne": "Replaced {count} line across project.",
+  "ui.vbide.refactor.callSiteCountMany": "{count} call sites",
+  "ui.vbide.refactor.callSiteCountOne": "{count} call site",
+  "ui.vbide.refactor.encapsulatedNotice":
+    "{field} is now a property over {backingField}: {accessors}",
+  "ui.vbide.refactor.extractVariableField": "New variable name",
+  "ui.vbide.refactor.extractVariableHeading": "Extract variable",
+  "ui.vbide.refactor.extractedMethodNotice": "Extracted {procedure} from {from}: {signature}",
+  "ui.vbide.refactor.extractedVariableNotice": "{variable} As {declaredType} = {expression}",
+  "ui.vbide.refactor.extractionTimedOut": "The extraction timed out, so nothing changed.",
+  "ui.vbide.refactor.implementedInterfaceNotice": "Implemented {members} of {interfaces}: {added}",
+  "ui.vbide.refactor.inlinedVariableNotice": "{variable} is now {value}, in {uses}",
+  "ui.vbide.refactor.introducedParameterNotice":
+    "{parameter} is now a parameter of {procedure}; {sites} pass {value}",
+  "ui.vbide.refactor.memberCountMany": "{count} members",
+  "ui.vbide.refactor.memberCountOne": "{count} member",
+  "ui.vbide.refactor.mentionCountMany": "{count} mentions",
+  "ui.vbide.refactor.mentionCountOne": "{count} mention",
+  "ui.vbide.refactor.moveTimedOut": "The move timed out, so nothing changed.",
+  "ui.vbide.refactor.moveToModuleField": "Module to move it into",
+  "ui.vbide.refactor.moveToModuleHeading": "Move to module",
+  "ui.vbide.refactor.movedNotice": "Moved {moved} from {from} to {to}",
+  "ui.vbide.refactor.movedWithCallsNotice":
+    "Moved {moved} from {from} to {to}, and {calls} repointed",
+  "ui.vbide.refactor.optionExplicitFixedOne": "Added Option Explicit to {count} module.",
+  "ui.vbide.refactor.qualifiedCallCountMany": "{count} qualified calls",
+  "ui.vbide.refactor.qualifiedCallCountOne": "{count} qualified call",
+  "ui.vbide.refactor.refusedNoReason": "Refused without a reason.",
+  "ui.vbide.refactor.renameTimedOut": "The rename timed out, so nothing changed.",
+  "ui.vbide.refactor.renameUndoneMany": "Rename put back: {count} modules.",
+  "ui.vbide.refactor.renameUndoneOne": "Rename put back: {count} module.",
+  "ui.vbide.refactor.renamedModuleNotice":
+    "Renamed {oldName} to {newName}: {mentions} in {modules}.",
+  "ui.vbide.refactor.requestTimedOut": "The request timed out, so nothing changed.",
+  "ui.vbide.refactor.undoTimedOut": "The undo timed out, so nothing changed.",
+  "ui.vbide.refactor.useCountMany": "{count} uses",
+  "ui.vbide.refactor.useCountOne": "{count} use",
+  "ui.vbide.shell.pageTitle": "XLIDE Editor",
+  "ui.vbide.tags.summaryFilteredOne": "{shown} of {total} tag",
+  "ui.vbide.tags.summaryOne": "{count} tag",
+  "ui.vbide.vba.moduleChangedBeforeFix":
+    "The module changed before the fix could be applied. Right-click again.",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);

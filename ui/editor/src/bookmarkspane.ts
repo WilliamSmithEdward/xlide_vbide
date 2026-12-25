@@ -14,7 +14,7 @@
 import type { BookmarkEntry, Bookmarks } from "./bookmarks.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { getActiveUiLanguage, onDidChangeUiLanguage, uiT, uiTPlural } from "./i18n.js";
 import { wireListKeyboardNav } from "./listnav.js";
 import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
@@ -293,7 +293,11 @@ export class BookmarksPane {
     this.summary.textContent =
       this.entries.length === 0
         ? ""
-        : uiT("ui.vbide.bookmarks.summary", { count: String(this.entries.length) });
+        : uiTPlural(
+            "ui.vbide.bookmarks.summaryOne",
+            "ui.vbide.bookmarks.summary",
+            this.entries.length,
+          );
 
     if (this.entries.length === 0) {
       const empty =

@@ -42,7 +42,7 @@
     outline: none;
 
     &::after {
-      background: #ffffff;
+      background: $color.on-solid;
       opacity: 0.9;
     }
   }
@@ -52,7 +52,7 @@
     outline: none;
 
     &::after {
-      background: #ffffff;
+      background: $color.on-solid;
       opacity: 0.9;
     }
   }
@@ -71,11 +71,10 @@
     &::after {
       content: "";
       position: absolute;
-      left: 50%;
-      top: 50%;
+      inset: 0;
+      margin: auto;
       width: 3px;
       height: 36px;
-      margin: -18px 0 0 -1.5px;
       border-radius: $radius.xs;
       background: $color.editor-fg;
       opacity: 0.35;
@@ -97,11 +96,10 @@
     &::after {
       content: "";
       position: absolute;
-      left: 50%;
-      top: 50%;
+      inset: 0;
+      margin: auto;
       width: 36px;
       height: 3px;
-      margin: -1.5px 0 0 -18px;
       border-radius: $radius.xs;
       background: $color.editor-fg;
       opacity: 0.35;
@@ -249,7 +247,7 @@
   }
 
   @block surface {
-    background: rgba(0, 0, 0, 0.2);
+    background: $color.scrim | alpha(20%);
   }
 }
 
@@ -269,7 +267,7 @@
     border: 1px solid $color.accent;
     border-radius: $radius.md;
     background: $color.surface-2 | alpha(88%);
-    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+    box-shadow: $shadow.petal;
 
     &.drop-petal-top {
       grid-area: 1 / 2;
@@ -293,7 +291,7 @@
 
     &.lit {
       background: $color.accent;
-      border-color: #ffffff;
+      border-color: $color.on-solid;
     }
   }
 }
