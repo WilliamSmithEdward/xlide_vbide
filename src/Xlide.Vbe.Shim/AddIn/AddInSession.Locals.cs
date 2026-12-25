@@ -164,7 +164,7 @@ internal sealed partial class AddInSession
 
             foreach (Match match in Regex.Matches(
                 source,
-                @"(?im)^\s*(?:Public\s+)?Property\s+Get\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)\s*(?:As\s+([A-Za-z_][A-Za-z0-9_.]*))?"
+                @"(?im)^\s*(?:Public\s+)?Property\s+Get\s+([\p{L}_][\p{L}\p{N}_]*)\s*\(\s*\)\s*(?:As\s+([\p{L}_][\p{L}\p{N}_.]*))?"
             ))
             {
                 if (seen.Add(match.Groups[1].Value))
@@ -178,7 +178,7 @@ internal sealed partial class AddInSession
 
             foreach (Match match in Regex.Matches(
                 source,
-                @"(?im)^\s*Public\s+([A-Za-z_][A-Za-z0-9_]*)\s+As\s+([A-Za-z_][A-Za-z0-9_.]*)"
+                @"(?im)^\s*Public\s+([\p{L}_][\p{L}\p{N}_]*)\s+As\s+([\p{L}_][\p{L}\p{N}_.]*)"
             ))
             {
                 if (seen.Add(match.Groups[1].Value))

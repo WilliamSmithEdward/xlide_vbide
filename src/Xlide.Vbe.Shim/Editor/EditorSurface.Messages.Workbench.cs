@@ -618,6 +618,8 @@ internal sealed partial class EditorSurface : IDisposable
                 SmartEnterAutoOnErrorGoto0 = root.GetOptionalBoolean("smartEnterAutoOnErrorGoto0")
                     ?? held.SmartEnterAutoOnErrorGoto0,
                 AutoAlignAsKeywords = root.GetOptionalBoolean("autoAlignAsKeywords") ?? held.AutoAlignAsKeywords,
+                DeclareVariablePosition = root.GetOptionalString("declareVariablePosition")
+                    ?? held.DeclareVariablePosition,
                 CustomThemes = customThemes
             }).Normalized()
         );

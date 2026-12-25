@@ -1251,6 +1251,7 @@ internal sealed partial class AddInSession
         // host thread before the engine is asked.
         var shownProject = _shownProject;
         var projectId = forModule is null ? shownProject : ProjectIdFromDisplay(forProject) ?? shownProject;
+        var declareVariablePosition = _settings.DeclareVariablePosition;
         string? forSource = null;
 
         if (forModule is not null)
@@ -1271,7 +1272,14 @@ internal sealed partial class AddInSession
             async (analysis, module, source, token) =>
             {
                 var answered = await analysis
-                    .CodeActionsAsync(module, start, end, token, projectId: forModule is null ? null : projectId)
+                    .CodeActionsAsync(
+                        module,
+                        start,
+                        end,
+                        token,
+                        projectId: forModule is null ? null : projectId,
+                        declareVariablePosition: declareVariablePosition
+                    )
                     .ConfigureAwait(false);
                 return
                 [

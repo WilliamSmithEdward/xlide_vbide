@@ -479,7 +479,7 @@ export function createProcedureRow(
 
   const visPrefix = procedure.visibility ? `${procedure.visibility} ` : "";
   const detailSuffix = procedure.detail ? ` ${procedure.detail}` : "";
-  button.title = `${visPrefix}${procedure.kind} ${procedure.name}${detailSuffix} (Line ${procedure.line})`;
+  button.title = `${visPrefix}${procedure.kind} ${procedure.name}${detailSuffix} ${uiT("ui.vbide.common.lineParen", { line: procedure.line })}`;
 
   const glyph = memberGlyphElement(procedure.kind, procedure.visibility);
   const nameEl = document.createElement("span");

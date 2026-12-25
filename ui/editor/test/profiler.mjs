@@ -52,4 +52,27 @@ assert.ok(md.includes("| Runner | RunWork | 1 | 30.00 |"));
 const csv = formatProfilerReport(rows, "csv");
 assert.ok(csv.includes("Runner,StepItem,2,20.000,10.000,12.500"));
 
+// Non-ASCII / Japanese procedure names (#534): `sb試験` must not truncate to `sb` and `集計` must match.
+const jpSource = [
+  "Option Explicit",
+  "Public Sub sb試験()",
+  "    Debug.Print 1",
+  "End Sub",
+  "",
+  "Sub 集計()",
+  "    Debug.Print 2",
+  "End Sub",
+].join("\n");
+const jpInst = instrumentModuleForProfiling(jpSource, "ModJP");
+assert.ok(jpInst.includes("[XLIDE_PROF]|ModJP|sb試験|"));
+assert.ok(jpInst.includes("[XLIDE_PROF]|ModJP|集計|"));
+assert.ok(!jpInst.includes("[XLIDE_PROF]|ModJP|sb|"));
+
+const { parseProcedureAtLine } = await importTsModule("src/doccomment.ts");
+const jpLines = jpSource.split("\n");
+const parsedSb = parseProcedureAtLine(jpLines, 2);
+assert.equal(parsedSb?.name, "sb試験");
+const parsedAgg = parseProcedureAtLine(jpLines, 6);
+assert.equal(parsedAgg?.name, "集計");
+
 console.log("profiler.mjs: all assertions passed");

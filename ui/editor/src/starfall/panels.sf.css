@@ -466,6 +466,11 @@
     & .immediate-line.failed {
       color: $color.error;
     }
+
+    // Keep blank Debug.Print / ? "" lines at full line height without polluting textContent (#532).
+    & .immediate-line:empty::after {
+      content: "\200B";
+    }
   }
 }
 

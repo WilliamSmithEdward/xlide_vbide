@@ -521,7 +521,17 @@ export function renderPreviewRecord(opts: {
   table.className = "pq-grid";
 
   const thead = document.createElement("thead");
-  thead.innerHTML = "<tr><th>Field</th><th>Type</th><th>Value</th></tr>";
+  const headRow = document.createElement("tr");
+  for (const labelKey of [
+    "ui.vbide.pq.preview.colField",
+    "ui.vbide.pq.preview.colType",
+    "ui.vbide.pq.preview.colValue",
+  ]) {
+    const th = document.createElement("th");
+    th.textContent = uiT(labelKey);
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
@@ -553,7 +563,12 @@ export function renderPreviewRecord(opts: {
   table.appendChild(tbody);
   wrap.appendChild(table);
   opts.bodyEl.replaceChildren(wrap);
-  return needle ? `${fields.length} of ${allFields.length} fields` : null;
+  return needle
+    ? uiT("ui.vbide.pq.preview.filteredFields", {
+        shown: fields.length,
+        total: allFields.length,
+      })
+    : null;
 }
 
 export function renderPreviewList(opts: {
@@ -578,7 +593,17 @@ export function renderPreviewList(opts: {
   table.className = "pq-grid";
 
   const thead = document.createElement("thead");
-  thead.innerHTML = '<tr><th class="pq-grid-rownum">#</th><th>Type</th><th>Value</th></tr>';
+  const headRow = document.createElement("tr");
+  const numTh = document.createElement("th");
+  numTh.className = "pq-grid-rownum";
+  numTh.textContent = "#";
+  headRow.appendChild(numTh);
+  for (const labelKey of ["ui.vbide.pq.preview.colType", "ui.vbide.pq.preview.colValue"]) {
+    const th = document.createElement("th");
+    th.textContent = uiT(labelKey);
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
@@ -615,7 +640,12 @@ export function renderPreviewList(opts: {
   table.appendChild(tbody);
   wrap.appendChild(table);
   opts.bodyEl.replaceChildren(wrap);
-  return needle ? `${items.length} of ${allItems.length} items` : null;
+  return needle
+    ? uiT("ui.vbide.pq.preview.filteredItems", {
+        shown: items.length,
+        total: allItems.length,
+      })
+    : null;
 }
 
 export function renderPreviewFunction(bodyEl: HTMLElement, r: PowerQueryPreviewReply): void {

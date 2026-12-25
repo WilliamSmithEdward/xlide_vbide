@@ -844,11 +844,11 @@ export class TagsPane {
     const where = document.createElement("div");
     where.className = "where";
     if (this.groupMode === "module") {
-      where.textContent = `line ${item.line}`;
+      where.textContent = uiT("ui.vbide.common.lineNumber", { line: item.line });
     } else {
       where.textContent =
         (nameFiles && item.project.length > 0 ? `${item.project} - ` : "") +
-        `${item.module}, line ${item.line}`;
+        uiT("ui.vbide.common.moduleLine", { module: item.module, line: item.line });
     }
 
     body.append(message, where);

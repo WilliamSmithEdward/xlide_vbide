@@ -770,12 +770,18 @@ internal sealed class EngineClient : IAsyncDisposable
         string? source,
         int start,
         int end,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        string? declareVariablePosition = null
     )
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["start"] = start;
         payload["end"] = end;
+
+        if (!string.IsNullOrEmpty(declareVariablePosition))
+        {
+            payload["declareVariablePosition"] = declareVariablePosition;
+        }
 
         var result = await CallAsync("textDocument/codeAction", payload, cancellation).ConfigureAwait(false);
         return result?.Deserialize(EngineJsonContext.Default.EngineCodeActions);

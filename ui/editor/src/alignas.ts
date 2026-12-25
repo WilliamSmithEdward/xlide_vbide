@@ -38,17 +38,17 @@ const DECL_START_RE =
   /^([ \t]*)(?:(?:Private|Public|Global)\s+(?:Const|WithEvents)\s+|(?:Dim)\s+WithEvents\s+|(?:ReDim)\s+(?:Preserve\s+)?|(?:Dim|Private|Public|Global|Static|Const)\s+)/i;
 const NON_VAR_AFTER_VIS_RE =
   /^[ \t]*(?:Private|Public|Global|Friend|Static)\s+(?:Static\s+)?(?:Sub|Function|Property|Type|Enum|Declare|Event)\b/i;
-const TYPE_START_RE = /^[ \t]*(?:(?:Private|Public)\s+)?Type\s+[A-Za-z_]/i;
+const TYPE_START_RE = /^[ \t]*(?:(?:Private|Public)\s+)?Type\s+[\p{L}_]/iu;
 const TYPE_END_RE = /^[ \t]*End\s+Type\b/i;
 const PROC_HEADER_RE =
-  /^[ \t]*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(?:Declare\s+(?:PtrSafe\s+)?)?(?:Sub|Function|Property\s+(?:Get|Let|Set)|Event)\s+[A-Za-z_]/i;
+  /^[ \t]*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(?:Declare\s+(?:PtrSafe\s+)?)?(?:Sub|Function|Property\s+(?:Get|Let|Set)|Event)\s+[\p{L}_]/iu;
 
 function visualWidth(text: string): number {
   return visualColumnAt(text, text.length + 1) - 1;
 }
 
 function isWordChar(ch: string | undefined): boolean {
-  return ch !== undefined && /[A-Za-z0-9_]/.test(ch);
+  return ch !== undefined && /[\p{L}\p{N}\p{M}_]/u.test(ch);
 }
 
 /** Whether `line` ends with a VBA line continuation (` _`) outside strings and comments. */

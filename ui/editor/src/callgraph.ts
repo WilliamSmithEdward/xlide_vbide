@@ -279,7 +279,7 @@ export function buildProjectCallGraph(modules: readonly CallGraphModuleInput[]):
   }
 
   const callSites: CallSite[] = [];
-  const identRe = /(?:([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*)?([A-Za-z_][A-Za-z0-9_]*)/g;
+  const identRe = /(?:([\p{L}_][\p{L}\p{N}\p{M}_]*)\s*\.\s*)?([\p{L}_][\p{L}\p{N}\p{M}_]*)/gu;
 
   for (const caller of procedures) {
     const entry = linesByModule.get(caller.module.toLowerCase());

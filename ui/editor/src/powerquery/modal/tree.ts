@@ -130,10 +130,11 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
       err.className = "pq-tree-err" + (errCount > 0 ? "" : warnCount > 0 ? " warn" : " info");
       err.textContent = String(issueCount);
       const parts: string[] = [];
-      if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
-      if (warnCount > 0) parts.push(`${warnCount} warning${warnCount === 1 ? "" : "s"}`);
+      if (errCount > 0) parts.push(uiT("ui.vbide.pq.inspector.errorsCount", { count: errCount }));
+      if (warnCount > 0)
+        parts.push(uiT("ui.vbide.pq.inspector.warningsCount", { count: warnCount }));
       const infoCount = issueCount - errCount - warnCount;
-      if (infoCount > 0) parts.push(`${infoCount} info`);
+      if (infoCount > 0) parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infoCount }));
       err.title = parts.join(", ");
       btn.appendChild(err);
     }
@@ -247,9 +248,10 @@ export function updateTreeRowBadgesInPlace(opts: {
       }
       const infoCount = issueCount - errCount - warnCount;
       const parts: string[] = [];
-      if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
-      if (warnCount > 0) parts.push(`${warnCount} warning${warnCount === 1 ? "" : "s"}`);
-      if (infoCount > 0) parts.push(`${infoCount} info`);
+      if (errCount > 0) parts.push(uiT("ui.vbide.pq.inspector.errorsCount", { count: errCount }));
+      if (warnCount > 0)
+        parts.push(uiT("ui.vbide.pq.inspector.warningsCount", { count: warnCount }));
+      if (infoCount > 0) parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infoCount }));
       if (!errEl) {
         errEl = document.createElement("span");
         const badge = btn.querySelector(".pq-tree-badge");

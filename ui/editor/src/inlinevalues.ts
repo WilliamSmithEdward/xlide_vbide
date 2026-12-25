@@ -20,7 +20,7 @@ export interface InlineValueDecorationSpec {
 }
 
 const PROC_HEADER_RE =
-  /^\s*(?:(?:Public|Private|Friend|Global|Static)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[A-Za-z_]/i;
+  /^\s*(?:(?:Public|Private|Friend|Global|Static)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[\p{L}_]/iu;
 const PROC_FOOTER_RE = /^\s*End\s+(?:Sub|Function|Property)\b/i;
 const SKIP_LINE_RE =
   /^\s*(?:$|'|Rem\b|End\s+(?:Sub|Function|Property|If|Select|With|Type|Enum)\b|Option\b|Attribute\b)/i;
@@ -146,7 +146,7 @@ export function computeInlineValues(
     }
     const expr = row.expression.trim();
     const val = row.value.trim();
-    if (!expr || !val || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(expr)) {
+    if (!expr || !val || !/^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.test(expr)) {
       continue;
     }
     if (expr.toLowerCase() === "me") {
@@ -170,7 +170,9 @@ export function computeInlineValues(
       continue;
     }
     const stripped = stripVbaStringsAndComments(raw);
-    const matches = stripped.matchAll(/(?<![.\w])([A-Za-z_][A-Za-z0-9_]*)\b/g);
+    const matches = stripped.matchAll(
+      /(?<![.\p{L}\p{N}\p{M}_])([\p{L}_][\p{L}\p{N}\p{M}_]*)(?![\p{L}\p{N}\p{M}_])/gu,
+    );
     const seen = new Set<string>();
     const pairs: string[] = [];
     const fullPairs: string[] = [];

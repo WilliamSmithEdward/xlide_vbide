@@ -68,6 +68,7 @@ XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Ed
 | `smartEnter.omitNextVariable` | `bool` | `false` | When Smart Enter closes a For / For Each loop, inserts plain `Next` instead of `Next <var>` (#472). |
 | `smartEnter.autoOnErrorGoto0` | `bool` | `false` | When pressing Enter after `On Error Resume Next`, inserts a blank line followed by `On Error GoTo 0` (#472). |
 | `format.autoAlignAsKeywords` | `bool` | `false` | Automatically aligns `As` keywords in declarations and multi-line parameter lists on line commit and Format Document (#468). |
+| `editor.declareVariablePosition` | `string` | `"top"` | Where the "Declare '<var>' As <Type> in this procedure" quick fix inserts its `Dim` statement (#540): "top" (default, below existing declarations) or "aboveUsage" (directly above the first usage of the undeclared variable in the procedure). |
 | `explorer.pinPersonalToBottom` | `bool` | `true` | Legacy boolean flag for pinning PERSONAL. |
 | `explorer.personalWorkbookMode` | `string` | `"pinToBottom"` | Controls how PERSONAL. |
 | `outline.autoExpand` | `bool` | `true` | Whether the Outline pane automatically expands the active member (procedure, Enum, or Type) when the editor caret moves inside it. |

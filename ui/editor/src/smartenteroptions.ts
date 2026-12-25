@@ -91,3 +91,72 @@ export function indentComfyPaddingLines(
   }
   return changed ? { ...insertion, replacementText: lines.join(eol) } : insertion;
 }
+
+/**
+ * Indents interior empty padding lines inside a multi-line completion snippet so they match the
+ * surrounding block's indentation, consistent with Smart Enter (#524, #537).
+ *
+ * Monaco's `SnippetSession.adjustWhitespace` prepends the active line's leading whitespace to
+ * every snippet line after line 0, so each interior blank line only needs its snippet-relative
+ * block indent (for example `"    "` inside `If ... Then\n\n    $0\n\nEnd If` or
+ * `Sub ...\n\n    $0\n\nEnd Sub`).
+ */
+export function indentSnippetBlankLines(insertText: string): string {
+  if (!insertText.includes("\n")) {
+    return insertText;
+  }
+  const eol = insertText.includes("\r\n") ? "\r\n" : "\n";
+  const lines = insertText.split(eol);
+  if (lines.length < 3) {
+    return insertText;
+  }
+
+  const indentOf = (line: string): string => /^[ \t]*/.exec(line)?.[0] ?? "";
+  let changed = false;
+
+  for (let i = 1; i < lines.length - 1; i++) {
+    if (lines[i] !== "") {
+      continue;
+    }
+
+    let prevIndent = "";
+    for (let p = i - 1; p >= 0; p--) {
+      if (lines[p]!.trim().length > 0) {
+        prevIndent = indentOf(lines[p]!);
+        break;
+      }
+    }
+
+    let nextIndent = "";
+    let nextNonEmpty = "";
+    for (let n = i + 1; n < lines.length; n++) {
+      const trimmed = lines[n]!.trim();
+      if (trimmed.length > 0) {
+        nextIndent = indentOf(lines[n]!);
+        nextNonEmpty = trimmed;
+        break;
+      }
+    }
+
+    // Separate sibling procedure/property blocks or top-level label sections (like `ErrHandler:`)
+    // at the shallower sibling indent; otherwise use the deeper enclosing block indent.
+    const isSectionBoundary =
+      nextIndent.length < prevIndent.length &&
+      (/^(?:(?:Public|Private|Friend|Global)\s+)?(?:Static\s+)?(?:Sub|Function|Property\s+(?:Get|Let|Set))\b/i.test(
+        nextNonEmpty,
+      ) ||
+        /^[\p{L}_][\p{L}\p{N}\p{M}_]*:\s*$/u.test(nextNonEmpty));
+
+    const target = isSectionBoundary
+      ? nextIndent
+      : prevIndent.length >= nextIndent.length
+        ? prevIndent
+        : nextIndent;
+    if (target.length > 0) {
+      lines[i] = target;
+      changed = true;
+    }
+  }
+
+  return changed ? lines.join(eol) : insertText;
+}

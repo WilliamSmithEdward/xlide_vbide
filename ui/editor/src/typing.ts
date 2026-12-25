@@ -304,14 +304,14 @@ class TypingAutomation {
         keybinding: monaco.KeyCode.Tab,
         command: tabCommand,
         when:
-          `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode` +
+          `${scope} && !isInEmbeddedEditor && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode` +
           " && !editorTabMovesFocus && !inlineSuggestionVisible",
       }),
       monaco.editor.registerCommand(backspaceCommand, () => this.smartBackspace()),
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyCode.Backspace,
         command: backspaceCommand,
-        when: `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`,
+        when: `${scope} && !isInEmbeddedEditor && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`,
       }),
     ];
 

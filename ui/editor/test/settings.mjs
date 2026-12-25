@@ -126,3 +126,12 @@ assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
 console.log(
   "ok   applySettings normalizes explorerPersonalWorkbookMode (noChange/pinToBottom/hidden) and keeps legacy pin flag synced (#514)",
 );
+
+assert.equal(settings.DEFAULT_SETTINGS.declareVariablePosition, "top");
+settings.applySettings({ declareVariablePosition: "aboveUsage" });
+assert.equal(settings.currentSettings().declareVariablePosition, "aboveUsage");
+settings.applySettings({ declareVariablePosition: "ABOVEUSAGE" });
+assert.equal(settings.currentSettings().declareVariablePosition, "aboveUsage");
+settings.applySettings({ declareVariablePosition: "unknown" });
+assert.equal(settings.currentSettings().declareVariablePosition, "top");
+console.log("ok   applySettings normalizes declareVariablePosition (top/aboveUsage) (#540)");

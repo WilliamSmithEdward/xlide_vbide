@@ -38,8 +38,8 @@ internal sealed class ImmediateReader : IDisposable
 
     private ImmediateReader(nint window) => _window = window;
 
-    /// <summary>Raised with each run of text the window has gained.</summary>
-    public Action<string>? Appended { get; set; }
+    /// <summary>Raised with each run of text the window has gained and whether the prior baseline ended with a newline.</summary>
+    public Action<string, bool>? Appended { get; set; }
 
     /// <summary>
     /// Prepares a reader for a window, or null when the accessibility interface cannot be reached.
@@ -196,12 +196,13 @@ internal sealed class ImmediateReader : IDisposable
             return;
         }
 
+        var previousEndedWithNewline = _seen.Length == 0 || _seen.EndsWith('\n');
         var addition = Xlide.Vbe.Core.Editor.ImmediateTranscript.Added(_seen, current);
         _seen = current;
 
         if (addition is { Length: > 0 })
         {
-            Appended?.Invoke(addition);
+            Appended?.Invoke(addition, previousEndedWithNewline);
         }
     }
 

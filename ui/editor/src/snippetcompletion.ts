@@ -8,6 +8,8 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { uiT } from "./i18n.js";
+import { indentSnippetBlankLines } from "./smartenteroptions.js";
 import { effectiveSnippets, snippetWordAt, startsStatement, type Snippet } from "./snippets.js";
 
 /** What the list shows for one snippet. Exported for the api's `act snippets`, which lists them. */
@@ -16,12 +18,13 @@ export function snippetSuggestion(
   range: monaco.IRange,
   leads = true,
 ): monaco.languages.CompletionItem {
+  const description = snippet.description || uiT("ui.vbide.snippets.defaultDescription");
   return {
-    label: { label: snippet.keyword, description: snippet.description || "Snippet" },
+    label: { label: snippet.keyword, description },
     kind: monaco.languages.CompletionItemKind.Snippet,
-    detail: snippet.description || "Snippet",
+    detail: description,
     documentation: { value: "```vba\n" + snippet.body + "\n```" },
-    insertText: snippet.body,
+    insertText: indentSnippetBlankLines(snippet.body),
     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
     filterText: snippet.keyword,
     // Where a statement starts, ahead of a name spelled the same way: the developer chose

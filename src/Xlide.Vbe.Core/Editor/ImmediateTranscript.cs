@@ -53,6 +53,74 @@ public static class ImmediateTranscript
         return null; // Cleared or rewritten: adopt the baseline without replaying old output.
     }
 
+    /// <summary>
+    /// Splits newly appended Immediate window output into individual display lines while
+    /// preserving genuine blank lines produced by <c>Debug.Print ""</c>, bare <c>Debug.Print</c>,
+    /// or consecutive <c>vbCrLf</c> sequences (#532).
+    /// </summary>
+    public static IReadOnlyList<string> SplitLines(string addition, bool previousEndedWithNewline = true)
+    {
+        ArgumentNullException.ThrowIfNull(addition);
+
+        if (addition.Length == 0)
+        {
+            return [];
+        }
+
+        var slice = addition.AsSpan();
+
+        // When the previous baseline did not end with a newline (e.g. a trailing `;` print or a
+        // single-CRLF snapshot whose final break Normalise stripped), one leading line break in
+        // `addition` only separates the previous line from the new output and is not a blank line.
+        if (!previousEndedWithNewline)
+        {
+            if (slice.StartsWith("\r\n", StringComparison.Ordinal))
+            {
+                slice = slice[2..];
+            }
+
+            else if (slice.StartsWith("\n", StringComparison.Ordinal))
+            {
+                slice = slice[1..];
+            }
+
+            if (slice.Length == 0)
+            {
+                return [];
+            }
+        }
+
+        // Every completed Debug.Print line carries a trailing "\r\n". Strip one trailing line
+        // terminator so "USA\r\n" yields ["USA"], "USA\r\n\r\nJapan\r\n" yields ["USA", "", "Japan"],
+        // and a standalone blank print ("\r\n") yields [""].
+        if (slice.EndsWith("\r\n", StringComparison.Ordinal))
+        {
+            slice = slice[..^2];
+        }
+
+        else if (slice.EndsWith("\n", StringComparison.Ordinal))
+        {
+            slice = slice[..^1];
+        }
+
+        var lines = new List<string>();
+        var start = 0;
+
+        for (var i = 0; i < slice.Length; i++)
+        {
+            if (slice[i] == '\n')
+            {
+                var end = i > start && slice[i - 1] == '\r' ? i - 1 : i;
+                lines.Add(slice[start..end].ToString());
+                start = i + 1;
+            }
+        }
+
+        var tailEnd = slice.Length > start && slice[^1] == '\r' ? slice.Length - 1 : slice.Length;
+        lines.Add(slice[start..tailEnd].ToString());
+        return lines;
+    }
+
     private static int CountLines(string text)
     {
         if (text.Length == 0)

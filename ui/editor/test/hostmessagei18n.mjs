@@ -20,5 +20,28 @@ assert.equal(
   localizeHostMessage("Native Immediate evaluation failed: COM 0x80004005", t),
   'ui.vbide.host.immediate.evalFailed:{"error":"COM 0x80004005"}',
 );
+assert.equal(localizeHostMessage("git.exe was not found", t), "ui.vbide.scm.stateNoGit");
+assert.equal(
+  localizeHostMessage(
+    "save the workbook first: an unsaved workbook has no path and no identity that survives a restart",
+    t,
+  ),
+  "ui.vbide.scm.stateUnsaved",
+);
+assert.equal(
+  localizeHostMessage("choose the folder to keep this project's modules in", t),
+  "ui.vbide.scm.stateNoFolder",
+);
+assert.equal(
+  localizeHostMessage(
+    "a1b2c3d is already on origin/main; undoing it here would only make the branch diverge",
+    t,
+  ),
+  'ui.vbide.host.scm.undoAlreadyOnUpstream:{"short":"a1b2c3d","upstream":"origin/main"}',
+);
+assert.equal(
+  localizeHostMessage("Module1 is not committed yet", t),
+  'ui.vbide.host.scm.moduleNotCommittedYet:{"module":"Module1"}',
+);
 assert.equal(localizeHostMessage("Compile error: Syntax error", t), "Compile error: Syntax error");
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

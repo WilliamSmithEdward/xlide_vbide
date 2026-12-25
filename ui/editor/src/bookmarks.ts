@@ -16,6 +16,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 
 /** The scheme of a live module's model (documents.ts docUriOf). */
 const LIVE_SCHEME = "xlide";
@@ -264,98 +265,111 @@ export class Bookmarks {
       editor.focus();
     };
 
-    disposables.push(
-      editor.addAction({
-        id: "xlide.bookmark.toggle",
-        label: "Toggle Bookmark",
-        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyK],
-        contextMenuGroupId: Bookmarks.menuGroup,
-        contextMenuOrder: 1,
-        precondition: "editorLangId == vba",
-        run: () => {
-          const target = editor.getModel();
-          const at = editor.getPosition()?.lineNumber;
-          if (
-            !target ||
-            at === undefined ||
-            target.uri.scheme !== LIVE_SCHEME ||
-            target.getLanguageId() === "powerquery"
-          ) {
-            return;
-          }
+    const actionDisposables: monaco.IDisposable[] = [];
+    const registerActions = (): void => {
+      for (const one of actionDisposables.splice(0)) {
+        one.dispose();
+      }
+      actionDisposables.push(
+        editor.addAction({
+          id: "xlide.bookmark.toggle",
+          label: uiT("ui.vbide.margin.toggleBookmark"),
+          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyK],
+          contextMenuGroupId: Bookmarks.menuGroup,
+          contextMenuOrder: 1,
+          precondition: "editorLangId == vba",
+          run: () => {
+            const target = editor.getModel();
+            const at = editor.getPosition()?.lineNumber;
+            if (
+              !target ||
+              at === undefined ||
+              target.uri.scheme !== LIVE_SCHEME ||
+              target.getLanguageId() === "powerquery"
+            ) {
+              return;
+            }
 
-          const marks = this.lines(target);
-          this.decorate(
-            target,
-            marks.includes(at) ? marks.filter((line) => line !== at) : [...marks, at],
-          );
-        },
-      }),
-      editor.addAction({
-        id: "xlide.bookmark.next",
-        label: "Next Bookmark",
-        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyN],
-        contextMenuGroupId: Bookmarks.menuGroup,
-        contextMenuOrder: 2,
-        precondition: "editorLangId == vba",
-        run: () => {
-          const target = editor.getModel();
-          if (
-            !target ||
-            target.uri.scheme !== LIVE_SCHEME ||
-            target.getLanguageId() === "powerquery"
-          ) {
-            return;
-          }
+            const marks = this.lines(target);
+            this.decorate(
+              target,
+              marks.includes(at) ? marks.filter((line) => line !== at) : [...marks, at],
+            );
+          },
+        }),
+        editor.addAction({
+          id: "xlide.bookmark.next",
+          label: uiT("ui.vbide.hotkeys.cmd.nextBookmark"),
+          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyN],
+          contextMenuGroupId: Bookmarks.menuGroup,
+          contextMenuOrder: 2,
+          precondition: "editorLangId == vba",
+          run: () => {
+            const target = editor.getModel();
+            if (
+              !target ||
+              target.uri.scheme !== LIVE_SCHEME ||
+              target.getLanguageId() === "powerquery"
+            ) {
+              return;
+            }
 
-          const marks = this.lines(target);
-          const at = editor.getPosition()?.lineNumber ?? 0;
-          const next = marks.find((line) => line > at) ?? marks[0];
-          if (next !== undefined) {
-            jump(next);
-          }
-        },
-      }),
-      editor.addAction({
-        id: "xlide.bookmark.previous",
-        label: "Previous Bookmark",
-        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyP],
-        contextMenuGroupId: Bookmarks.menuGroup,
-        contextMenuOrder: 3,
-        precondition: "editorLangId == vba",
-        run: () => {
-          const target = editor.getModel();
-          if (
-            !target ||
-            target.uri.scheme !== LIVE_SCHEME ||
-            target.getLanguageId() === "powerquery"
-          ) {
-            return;
-          }
+            const marks = this.lines(target);
+            const at = editor.getPosition()?.lineNumber ?? 0;
+            const next = marks.find((line) => line > at) ?? marks[0];
+            if (next !== undefined) {
+              jump(next);
+            }
+          },
+        }),
+        editor.addAction({
+          id: "xlide.bookmark.previous",
+          label: uiT("ui.vbide.hotkeys.cmd.prevBookmark"),
+          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyP],
+          contextMenuGroupId: Bookmarks.menuGroup,
+          contextMenuOrder: 3,
+          precondition: "editorLangId == vba",
+          run: () => {
+            const target = editor.getModel();
+            if (
+              !target ||
+              target.uri.scheme !== LIVE_SCHEME ||
+              target.getLanguageId() === "powerquery"
+            ) {
+              return;
+            }
 
-          const marks = this.lines(target);
-          const at = editor.getPosition()?.lineNumber ?? 0;
-          const previous =
-            [...marks].reverse().find((line) => line < at) ?? marks[marks.length - 1];
-          if (previous !== undefined) {
-            jump(previous);
-          }
-        },
-      }),
-      editor.addAction({
-        id: "xlide.bookmark.clearAll",
-        label: "Clear All Bookmarks",
-        keybindings: [
-          monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyK,
-        ],
-        contextMenuGroupId: Bookmarks.menuGroup,
-        contextMenuOrder: 4,
-        precondition: "editorLangId == vba",
-        run: () => this.clearAll(),
-      }),
-    );
+            const marks = this.lines(target);
+            const at = editor.getPosition()?.lineNumber ?? 0;
+            const previous =
+              [...marks].reverse().find((line) => line < at) ?? marks[marks.length - 1];
+            if (previous !== undefined) {
+              jump(previous);
+            }
+          },
+        }),
+        editor.addAction({
+          id: "xlide.bookmark.clearAll",
+          label: uiT("ui.vbide.bookmarks.clearAll"),
+          keybindings: [
+            monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyK,
+          ],
+          contextMenuGroupId: Bookmarks.menuGroup,
+          contextMenuOrder: 4,
+          precondition: "editorLangId == vba",
+          run: () => this.clearAll(),
+        }),
+      );
+    };
+
+    registerActions();
+    const stopLang = onDidChangeUiLanguage(registerActions);
 
     editor.onDidDispose(() => {
+      stopLang();
+      for (const one of actionDisposables.splice(0)) {
+        one.dispose();
+      }
       for (const one of disposables) {
         one.dispose();
       }

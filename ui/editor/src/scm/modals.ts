@@ -1,3 +1,4 @@
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { uiT } from "../i18n.js";
 import { openModal } from "../modal.js";
 import { asString, statusOf, type ScmStatus, type Showing } from "./model.js";
@@ -146,7 +147,7 @@ export class ScmModals {
 
     if (typeof answer.error === "string") {
       if (card.input.isConnected) {
-        card.error.textContent = answer.error;
+        card.error.textContent = localizeHostMessage(answer.error, uiT);
         live(true);
         card.input.focus();
       }
@@ -272,8 +273,10 @@ export class ScmModals {
     summary.id = "scm-restore-summary";
     summary.className = "modal-title";
     summary.setAttribute("role", "status");
-    summary.textContent =
-      asString(outcome.error) || asString(outcome.detail) || uiT("ui.vbide.scm.done");
+    const rawSummary = asString(outcome.error) || asString(outcome.detail);
+    summary.textContent = rawSummary
+      ? localizeHostMessage(rawSummary, uiT)
+      : uiT("ui.vbide.scm.done");
 
     const detail = document.createElement("div");
     detail.id = "scm-restore-outcome";

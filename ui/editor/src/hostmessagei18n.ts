@@ -21,8 +21,18 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
     "ui.vbide.host.immediate.lineNotAccepted",
   "The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.":
     "ui.vbide.host.immediate.outputIncomplete",
+  "git.exe was not found": "ui.vbide.scm.stateNoGit",
+  "No project is open.": "ui.vbide.scm.stateNoProject",
   "save the workbook first: an unsaved workbook has no path and no identity that survives a restart":
     "ui.vbide.scm.stateUnsaved",
+  "choose the folder to keep this project's modules in": "ui.vbide.scm.stateNoFolder",
+  "This folder is not a git repository yet. Initialize makes it one.":
+    "ui.vbide.host.scm.notRepositoryYet",
+  "no commit has been made yet": "ui.vbide.host.scm.undoNoCommit",
+  "no commits yet": "ui.vbide.scm.noCommitsYet",
+  "the merge was aborted": "ui.vbide.host.scm.mergeAborted",
+  "Compares each module's code as the editor holds it with the file at the branch head; attribute headers and a form's design are written and compared by the export at save and commit, so an attribute-only change reads as clean until then. A save through this editor writes the folder. A save from Excel's own window is not seen, and the folder catches up at the next save here or at Commit.":
+    "ui.vbide.host.scm.covers",
 };
 
 const STRUCTURED_CODES: Readonly<Record<string, string>> = {
@@ -60,6 +70,33 @@ export function localizeHostMessage(
   const evalFailMatch = /^Native Immediate evaluation failed:\s*(.+)$/.exec(trimmed);
   if (evalFailMatch) {
     return translate("ui.vbide.host.immediate.evalFailed", { error: evalFailMatch[1]! });
+  }
+  const undoNotTouched =
+    /^the branch head (\S+) did not touch this folder; undo it with git$/i.exec(trimmed);
+  if (undoNotTouched) {
+    return translate("ui.vbide.host.scm.undoDidNotTouchFolder", { short: undoNotTouched[1]! });
+  }
+  const undoFirst = /^(\S+) is the first commit; there is nothing before it to go back to$/i.exec(
+    trimmed,
+  );
+  if (undoFirst) {
+    return translate("ui.vbide.host.scm.undoFirstCommit", { short: undoFirst[1]! });
+  }
+  const undoMerge = /^(\S+) is a merge; undo it with git$/i.exec(trimmed);
+  if (undoMerge) {
+    return translate("ui.vbide.host.scm.undoMerge", { short: undoMerge[1]! });
+  }
+  const undoUpstream =
+    /^(\S+) is already on (.+); undoing it here would only make the branch diverge$/i.exec(trimmed);
+  if (undoUpstream) {
+    return translate("ui.vbide.host.scm.undoAlreadyOnUpstream", {
+      short: undoUpstream[1]!,
+      upstream: undoUpstream[2]!,
+    });
+  }
+  const notCommittedYet = /^(.+) is not committed yet$/i.exec(trimmed);
+  if (notCommittedYet) {
+    return translate("ui.vbide.host.scm.moduleNotCommittedYet", { module: notCommittedYet[1]! });
   }
   return raw;
 }

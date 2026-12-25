@@ -722,7 +722,7 @@ export class OutlinePane {
       row.setAttribute("aria-current", "location");
     }
     row.style.paddingLeft = `${6 + depth * 14}px`;
-    row.title = `${formatFullSignature(sym, this.moduleFace)} (Line ${sym.line})`;
+    row.title = `${formatFullSignature(sym, this.moduleFace)} ${uiT("ui.vbide.common.lineParen", { line: sym.line })}`;
 
     const twisty = document.createElement("span");
     twisty.className = hasChildren

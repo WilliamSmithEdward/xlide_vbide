@@ -145,7 +145,7 @@ export function analyzeModuleComplexity(
     // Boolean operators & IIf / On Error branches.
     const boolOps = trimmed.match(/\b(?:And|Or|Xor|IIf)\b/gi);
     if (boolOps) active.complexity += boolOps.length;
-    if (/\bOn\s+Error\s+GoTo\s+[A-Za-z_]/i.test(trimmed)) {
+    if (/\bOn\s+Error\s+GoTo\s+[\p{L}_]/iu.test(trimmed)) {
       active.complexity++;
     }
   }

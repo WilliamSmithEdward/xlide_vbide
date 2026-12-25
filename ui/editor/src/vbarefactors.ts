@@ -106,7 +106,7 @@ export function wrapProcedureInErrorHandler(
   // Idempotent: skip if an On Error GoTo handler already exists.
   if (
     bodyLines.some((l) =>
-      /\bOn\s+Error\s+GoTo\s+[A-Za-z_]/i.test(stripVbaLineStringsAndComments(l)),
+      /\bOn\s+Error\s+GoTo\s+[\p{L}_]/iu.test(stripVbaLineStringsAndComments(l)),
     )
   ) {
     return { changed: false, source, reason: "already-handled" };
@@ -183,13 +183,13 @@ export function generateClassProperties(
   const existingProps = new Set<string>();
   for (const l of lines) {
     const pm = l.match(
-      /^\s*(?:(?:Public|Private|Friend)\s+)?Property\s+(?:Get|Let|Set)\s+([A-Za-z_][A-Za-z0-9_]*)\b/i,
+      /^\s*(?:(?:Public|Private|Friend)\s+)?Property\s+(?:Get|Let|Set)\s+([\p{L}_][\p{L}\p{N}\p{M}_]*)(?![\p{L}\p{N}\p{M}_])/iu,
     );
     if (pm?.[1]) existingProps.add(pm[1].toLowerCase());
   }
 
   const fieldRe =
-    /^\s*(?:Private|Dim)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+As\s+(?:New\s+)?([A-Za-z_][A-Za-z0-9_.]*))?/i;
+    /^\s*(?:Private|Dim)\s+([\p{L}_][\p{L}\p{N}\p{M}_]*)(?:\s+As\s+(?:New\s+)?([\p{L}_][\p{L}\p{N}\p{M}_.]*))?/iu;
   const blocks: string[] = [];
 
   for (let i = lo; i <= hi; i++) {

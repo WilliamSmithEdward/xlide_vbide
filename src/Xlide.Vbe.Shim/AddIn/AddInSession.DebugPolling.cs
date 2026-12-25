@@ -1270,7 +1270,7 @@ internal sealed partial class AddInSession
     /// Split into lines rather than shown as one block, because the panel is a log and each line
     /// is one thing the developer's code said.
     /// </summary>
-    private void OnDebugOutput(string text)
+    private void OnDebugOutput(string text, bool previousEndedWithNewline)
     {
         // While the native Immediate window (or native VBE) is open directly, the developer may
         // type in it interactively; do not mirror partial keystrokes as broken lines into XLIDE.
@@ -1279,19 +1279,14 @@ internal sealed partial class AddInSession
             return;
         }
 
-        foreach (var line in text.Split('\n'))
+        foreach (var line in Xlide.Vbe.Core.Editor.ImmediateTranscript.SplitLines(text, previousEndedWithNewline))
         {
-            var trimmed = line.TrimEnd('\r');
+            // Logged as well as shown, because whether capture is working at all is the
+            // question a support log has to be able to answer.
+            Log.Info($"immediate: captured '{(line.Length > 80 ? line[..80] : line)}'");
 
-            if (trimmed.Length > 0)
-            {
-                // Logged as well as shown, because whether capture is working at all is the
-                // question a support log has to be able to answer.
-                Log.Info($"immediate: captured '{(trimmed.Length > 80 ? trimmed[..80] : trimmed)}'");
-
-                if (Volatile.Read(ref _silentImmediateReads) == 0)
-                    _editorSurface?.ShowImmediateResult(trimmed, failed: false);
-            }
+            if (Volatile.Read(ref _silentImmediateReads) == 0)
+                _editorSurface?.ShowImmediateResult(line, failed: false);
         }
     }
 

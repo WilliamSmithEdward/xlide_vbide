@@ -49,7 +49,13 @@ export function codeAction(state: DispatcherState, params: CodeActionParams): Co
         return { actions: [] };
     }
 
-    const actions = codeActionsFor(source, analysed, { start: params.start, end: params.end });
+    const declarePosition = params.declareVariablePosition === 'aboveUsage' ? 'aboveUsage' : 'top';
+    const actions = codeActionsFor(
+        source,
+        analysed,
+        { start: params.start, end: params.end },
+        declarePosition,
+    );
     return { actions: withDryRuns(state, params, source, actions) };
 }
 

@@ -140,7 +140,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         int start,
         int end,
         CancellationToken cancellation,
-        string? projectId = null
+        string? projectId = null,
+        string? declareVariablePosition = null
     )
     {
         if (_engine is not { IsRunning: true } engine)
@@ -156,7 +157,16 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         }
 
         var result = await engine
-            .CodeActionsAsync(home.ProjectId, moduleName, home.ModuleType, null, start, end, cancellation)
+            .CodeActionsAsync(
+                home.ProjectId,
+                moduleName,
+                home.ModuleType,
+                null,
+                start,
+                end,
+                cancellation,
+                declareVariablePosition
+            )
             .ConfigureAwait(false);
 
         return result?.Actions ?? [];

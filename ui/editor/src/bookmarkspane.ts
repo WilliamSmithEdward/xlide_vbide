@@ -343,7 +343,7 @@ export class BookmarksPane {
       where.className = "where";
       where.textContent =
         (nameFiles ? `${entry.project ?? entry.projectKey} - ` : "") +
-        `${entry.module}, line ${entry.line}`;
+        uiT("ui.vbide.common.moduleLine", { module: entry.module, line: entry.line });
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";

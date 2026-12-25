@@ -523,6 +523,12 @@ export interface CodeActionParams {
     end: number;
     moduleType?: string;
     documentType?: string;
+    /**
+     * Where `"Declare '<var>' As <Type> in this procedure"` quick fixes insert `Dim`:
+     * `'top'` (default, below existing declarations) or `'aboveUsage'` (directly above
+     * the first usage of the variable in the procedure) (#540).
+     */
+    declareVariablePosition?: 'top' | 'aboveUsage';
 }
 
 /** One quick fix: what to call it, the finding it answers, and the edits that apply it. */

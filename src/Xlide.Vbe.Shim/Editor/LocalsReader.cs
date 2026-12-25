@@ -131,6 +131,7 @@ internal sealed class LocalsReader : GhostWindowReader
     /// <summary>More rows below an expanded block than any procedure declares.</summary>
     private const int MaxTailRows = 256;
     private ComHandle<IUIAutomationTreeWalker>? _walker;
+    private Xlide.Vbe.Core.Editor.DebuggerRowParser.LocalRowHeaders? _liveHeaders;
 
     /// <summary>A row as a walk found it: parsed, its identity and expand state, its live element.</summary>
     private sealed record WalkedRow(
@@ -193,18 +194,39 @@ internal sealed class LocalsReader : GhostWindowReader
     private RowsReading? ReadAll(Func<string, bool> tailDue, bool needLive = false)
     {
         var reading = new RowsReading();
+        List<string>? headerNames = null;
         var walked = TryWalk(
             type => type is UiAutomationIds.ListItemControl
                 or UiAutomationIds.ListControl
                 or UiAutomationIds.EditControl
-                or UiAutomationIds.PaneControl,
+                or UiAutomationIds.PaneControl
+                or UiAutomationIds.HeaderItemControl,
             element =>
             {
                 var text = element.Text;
 
-                if (element.ControlType == UiAutomationIds.ListItemControl)
+                if (element.ControlType == UiAutomationIds.HeaderItemControl)
                 {
-                    if (ParseRow(text) is { } row)
+                    var trimmedHeader = text.Trim();
+
+                    if (trimmedHeader.Length > 0)
+                    {
+                        (headerNames ??= []).Add(trimmedHeader);
+
+                        if (headerNames.Count == 3)
+                        {
+                            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.LocalRowHeaders(
+                                headerNames[0],
+                                headerNames[1],
+                                headerNames[2]
+                            );
+                        }
+                    }
+                }
+
+                else if (element.ControlType == UiAutomationIds.ListItemControl)
+                {
+                    if (ParseRow(text, _liveHeaders) is { } row)
                     {
                         reading.Rows.Add(
                             new WalkedRow(
@@ -594,7 +616,7 @@ internal sealed class LocalsReader : GhostWindowReader
                             Describe(current.Pointer, 0) is not { } found
                             || found.Identity is null
                                 || reading.Seen.Contains(found.Identity)
-                                || ParseRow(found.Text) is not { } parsed
+                                || ParseRow(found.Text, _liveHeaders) is not { } parsed
                                 || (!first
                                     && DisplayIndex(found.Identity) != DisplayIndex(reading.Rows[^1].Identity) + 1)
                         )
@@ -796,51 +818,14 @@ internal sealed class LocalsReader : GhostWindowReader
         text.Contains('.', StringComparison.Ordinal) && text.Any(char.IsLetter);
 
     /// <summary>
-    /// One row's columns, split back apart.
-    ///
-    /// The row's accessible name is its columns run together with the header words in between:
-    /// "Expression counter Value 42 Type Long". The expression can also be a native member label
-    /// such as "Item 1"; the value can be anything, including
-    /// the words Value or Type inside a string literal, so the value takes everything between
-    /// the first " Value " and the LAST " Type ". The placeholder the idle window shows has no
-    /// expression token and parses as nothing.
+    /// One row's columns, split back apart using live UIA column headers when available and
+    /// falling back to known localized VBE header tables (#533).
     /// </summary>
-    internal static LocalRow? ParseRow(string text)
-    {
-        const string expressionHeader = "Expression ";
-        const string valueHeader = " Value ";
-        const string typeHeader = " Type ";
-
-        if (!text.StartsWith(expressionHeader, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var valueAt = text.IndexOf(valueHeader, expressionHeader.Length, StringComparison.Ordinal);
-
-        if (valueAt < 0)
-        {
-            return null;
-        }
-
-        var expression = text[expressionHeader.Length..valueAt];
-
-        if (expression.Length == 0)
-        {
-            return null;
-        }
-
-        var valueStart = valueAt + valueHeader.Length;
-        var typeAt = text.LastIndexOf(typeHeader, StringComparison.Ordinal);
-
-        if (typeAt < valueStart - 1)
-        {
-            return null;
-        }
-
-        var value = typeAt >= valueStart ? text[valueStart..typeAt] : string.Empty;
-        var type = text[(typeAt + typeHeader.Length)..].TrimEnd();
-
-        return new LocalRow(expression, value.TrimEnd(), type);
-    }
+    internal static LocalRow? ParseRow(
+        string text,
+        Xlide.Vbe.Core.Editor.DebuggerRowParser.LocalRowHeaders? liveHeaders = null
+    ) =>
+        Xlide.Vbe.Core.Editor.DebuggerRowParser.ParseLocalRow(text, liveHeaders) is { } parsed
+            ? new LocalRow(parsed.Expression, parsed.Value, parsed.Type)
+            : null;
 }

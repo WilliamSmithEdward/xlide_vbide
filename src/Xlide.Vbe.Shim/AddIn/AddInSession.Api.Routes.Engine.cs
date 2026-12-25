@@ -346,7 +346,8 @@ internal sealed partial class AddInSession
                                 referenceStart,
                                 Math.Max(referenceStart, referenceEnd),
                                 codeActionDeadline.Token,
-                                projectId: referenceOwner
+                                projectId: referenceOwner,
+                                declareVariablePosition: _settings.DeclareVariablePosition
                             )
                             .GetAwaiter()
                             .GetResult();

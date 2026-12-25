@@ -53,6 +53,7 @@ type SettingRowDefinition =
         | "editorFontFamily"
         | "indentGuideStyle"
         | "blockLayout"
+        | "declareVariablePosition"
         | "explorerPersonalWorkbookMode";
       category: SettingsCategory;
       kind: "choice";
@@ -249,6 +250,20 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.autoAlignAsKeywords.label"),
       description: uiT("ui.vbide.settings.autoAlignAsKeywords.description"),
+    },
+    {
+      key: "declareVariablePosition",
+      category: "editor",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.declareVariablePosition.label"),
+      description: uiT("ui.vbide.settings.declareVariablePosition.description"),
+      choices: [
+        { value: "top", label: uiT("ui.vbide.settings.declareVariablePosition.top") },
+        {
+          value: "aboveUsage",
+          label: uiT("ui.vbide.settings.declareVariablePosition.aboveUsage"),
+        },
+      ],
     },
     {
       key: "continueCommentOnNewline",
