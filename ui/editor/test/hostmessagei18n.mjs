@@ -76,8 +76,61 @@ assert.equal(
   'ui.vbide.host.scm.nothingToUndo:{"reason":"ui.vbide.host.scm.undoNoCommit"}',
 );
 assert.equal(
+  localizeHostMessage("committed 1 module(s) as a1b2c3d", t),
+  'ui.vbide.host.scm.committedModulesOne:{"count":"1","short":"a1b2c3d"}',
+);
+assert.equal(
   localizeHostMessage("committed 2 module(s) as a1b2c3d", t),
-  'ui.vbide.host.scm.committedModules:{"count":"2","short":"a1b2c3d"}',
+  'ui.vbide.host.scm.committedModulesMany:{"count":"2","short":"a1b2c3d"}',
+);
+assert.equal(
+  localizeHostMessage("1 identical line", t),
+  'ui.vbide.host.diff.identicalLinesOne:{"count":"1"}',
+);
+assert.equal(
+  localizeHostMessage("1,240 identical lines", t),
+  'ui.vbide.host.diff.identicalLinesMany:{"count":"1,240"}',
+);
+assert.equal(
+  localizeHostMessage("42 not shown lines", t),
+  'ui.vbide.host.diff.notShownLinesMany:{"count":"42"}',
+);
+assert.equal(
+  localizeHostMessage("Module1 in the project", t),
+  'ui.vbide.host.sync.moduleInProject:{"module":"Module1"}',
+);
+assert.equal(
+  localizeHostMessage("UserForm1's design in the project", t),
+  'ui.vbide.host.sync.designInProject:{"module":"UserForm1"}',
+);
+assert.equal(
+  localizeHostMessage("Module1.bas (overwritten)", t),
+  'ui.vbide.host.sync.titleOverwritten:{"name":"Module1.bas"}',
+);
+assert.equal(localizeHostMessage("Not in the folder", t), "ui.vbide.host.sync.notInFolder");
+assert.equal(
+  localizeHostMessage("Call Stack shows the stopped procedure chain; it needs break mode.", t),
+  "ui.vbide.host.commands.callStackNeedsBreak",
+);
+assert.equal(
+  localizeHostMessage("Exported Mod1 to Mod1.bas and removed it.", t),
+  'ui.vbide.host.components.exportedAndRemoved:{"name":"Mod1","file":"Mod1.bas"}',
+);
+assert.equal(
+  localizeHostMessage("Could not export Mod1 (Access denied); it was not removed.", t),
+  'ui.vbide.host.components.exportFailedNotRemoved:{"component":"Mod1","error":"Access denied"}',
+);
+assert.equal(
+  localizeHostMessage("CommandButton1 moved to the front.", t),
+  'ui.vbide.host.designer.movedFront:{"control":"CommandButton1"}',
+);
+assert.equal(
+  localizeHostMessage("CommandButton1.Caption could not be set: Invalid value", t),
+  'ui.vbide.host.designer.propertySetFailed:{"control":"CommandButton1","property":"Caption","error":"Invalid value"}',
+);
+assert.equal(
+  localizeHostMessage("'Foo' is not a known attribute annotation.", t),
+  'ui.vbide.host.attributes.unknownAnnotation:{"arg":"Foo"}',
 );
 assert.equal(
   localizeHostMessage("There is no module named Foo in Book1.", t),

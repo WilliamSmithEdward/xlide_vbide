@@ -8,6 +8,7 @@
  *      circular dependency detection, hub/isolated classification, and Mermaid/SVG export.
  */
 
+import { compareLocaleStrings } from "./i18n.js";
 import {
   stripVbaLineStringsAndComments,
   VBA_PROC_END_RE,
@@ -549,12 +550,12 @@ export function buildModuleDependencyGraph(
         scc.push(w);
       } while (w !== v);
       if (scc.length > 1) {
-        cycles.push(scc.sort((a, b) => a.localeCompare(b)));
+        cycles.push(scc.sort((a, b) => compareLocaleStrings(a, b)));
       }
     }
   };
 
-  for (const mod of [...canonicalName.values()].sort((a, b) => a.localeCompare(b))) {
+  for (const mod of [...canonicalName.values()].sort((a, b) => compareLocaleStrings(a, b))) {
     if (!indices.has(mod)) {
       strongConnect(mod);
     }
@@ -568,7 +569,7 @@ export function buildModuleDependencyGraph(
   const inDeg = new Map<string, number>();
   const outDeg = new Map<string, number>();
   const edges = [...edgeMap.values()].sort(
-    (a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
+    (a, b) => compareLocaleStrings(a.from, b.from) || compareLocaleStrings(a.to, b.to),
   );
   for (const e of edges) {
     if (cycleNodes.has(e.from) && cycleNodes.has(e.to)) {
@@ -596,7 +597,8 @@ export function buildModuleDependencyGraph(
     })
     .sort(
       (a, b) =>
-        b.inDegree + b.outDegree - (a.inDegree + a.outDegree) || a.module.localeCompare(b.module),
+        b.inDegree + b.outDegree - (a.inDegree + a.outDegree) ||
+        compareLocaleStrings(a.module, b.module),
     );
 
   return { nodes, edges, cycles };

@@ -11,6 +11,7 @@ export interface ComplexityModuleInput {
   source: string;
 }
 
+import { compareLocaleStrings } from "./i18n.js";
 import {
   stripVbaLineStringsAndComments,
   VBA_PROC_END_RE,
@@ -166,7 +167,7 @@ export function analyzeProjectComplexity(
       b.complexity - a.complexity ||
       b.maxNesting - a.maxNesting ||
       b.loc - a.loc ||
-      a.module.localeCompare(b.module),
+      compareLocaleStrings(a.module, b.module),
   );
 }
 

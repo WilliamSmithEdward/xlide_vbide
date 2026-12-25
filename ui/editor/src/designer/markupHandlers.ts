@@ -477,6 +477,9 @@ export class MarkupAnnotationsController {
     ok.addEventListener("click", submit);
 
     input.addEventListener("keydown", (e) => {
+      if (isImeComposing(e)) {
+        return;
+      }
       if (e.key === "Enter") {
         e.preventDefault();
         submit();

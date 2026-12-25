@@ -179,7 +179,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
         const isCurrent = caretLine >= item.line && caretLine <= item.endLine;
         btn.className =
           "pq-step-row" + (isCurrent ? " current" : "") + (item.isResultStep ? " result" : "");
-        btn.style.paddingLeft = `${10 + depth * 14}px`;
+        btn.style.paddingInlineStart = `${10 + depth * 14}px`;
         btn.dataset.stepLine = String(item.line);
         btn.dataset.stepEndLine = String(item.endLine);
 

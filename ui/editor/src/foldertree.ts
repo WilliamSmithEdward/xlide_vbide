@@ -13,6 +13,8 @@
  * them too (its default folder is named after the project, and here the project IS the root).
  */
 
+import { compareLocaleStrings } from "./i18n.js";
+
 export interface FolderNode<T> {
   /** The folder's own name, spelled as the first module to name it spelled it. */
   name: string;
@@ -74,7 +76,7 @@ export function buildFolderTree<T extends Foldered>(
   }
 
   const sortNode = (node: FolderNode<T>): void => {
-    node.folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    node.folders.sort((a, b) => compareLocaleStrings(a.name, b.name));
     node.modules.sort(order);
     for (const folder of node.folders) {
       sortNode(folder);

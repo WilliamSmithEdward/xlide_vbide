@@ -7,7 +7,7 @@
 import { copyWithButtonFeedback } from "./clipboard.js";
 import { formatComplexityReport, type ProcedureComplexity } from "./complexity.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { uiT, uiTPlural } from "./i18n.js";
 import { createModalHeader, openModal } from "./modal.js";
 import type { WorkbookHealthReport } from "./workbookhealth.js";
 
@@ -44,9 +44,21 @@ export function openWorkbookHealthDialog(
   const summary = document.createElement("p");
   summary.className = "health-summary";
   summary.textContent = uiT("ui.vbide.health.summary", {
-    projects: String(report.projectCount),
-    modules: String(report.moduleCount),
-    procedures: String(report.procedureCount),
+    projects: uiTPlural(
+      "ui.vbide.health.projectCountOne",
+      "ui.vbide.health.projectCountMany",
+      report.projectCount,
+    ),
+    modules: uiTPlural(
+      "ui.vbide.health.moduleCountOne",
+      "ui.vbide.health.moduleCountMany",
+      report.moduleCount,
+    ),
+    procedures: uiTPlural(
+      "ui.vbide.health.procedureCountOne",
+      "ui.vbide.health.procedureCountMany",
+      report.procedureCount,
+    ),
   });
 
   const grid = document.createElement("div");

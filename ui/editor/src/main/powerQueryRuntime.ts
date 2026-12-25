@@ -198,7 +198,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     const badgeKey = [...counts.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map(([k, v]) => `${k}=${v}`)
       .join("|");
     if (badgeKey !== lastPqBadgeKey) {

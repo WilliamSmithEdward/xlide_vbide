@@ -335,6 +335,10 @@
     align-self: center;
   }
 
+  .bp-row .mark {
+    color: $color.breakpoint;
+  }
+
   .bookmark-row .message {
     min-width: 0;
     font-family: $font.mono;

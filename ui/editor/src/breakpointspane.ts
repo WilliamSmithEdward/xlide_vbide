@@ -243,7 +243,6 @@ export class BreakpointsPane {
           ? "mark codicon codicon-debug-breakpoint-conditional"
           : "mark codicon codicon-debug-breakpoint";
       icon.setAttribute("aria-hidden", "true");
-      icon.style.color = "var(--vscode-debugIcon-breakpointForeground, #e51400)";
 
       const body = document.createElement("div");
       body.className = "body";

@@ -6,6 +6,7 @@
  *     Markdown/CSV report export.
  */
 
+import { compareLocaleStrings } from "./i18n.js";
 import {
   stripVbaLineStringsAndComments,
   VBA_PROC_END_RE,
@@ -158,7 +159,9 @@ export function aggregateProfilerSamples(samples: readonly ProfilerSample[]): Pr
     }))
     .sort(
       (a, b) =>
-        b.totalMs - a.totalMs || b.calls - a.calls || a.procedure.localeCompare(b.procedure),
+        b.totalMs - a.totalMs ||
+        b.calls - a.calls ||
+        compareLocaleStrings(a.procedure, b.procedure),
     );
 }
 

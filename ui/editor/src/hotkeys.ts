@@ -6,7 +6,7 @@
  */
 
 import "./i18nCatalog.js";
-import { isImeComposing, uiT } from "./i18n.js";
+import { compareLocaleStrings, isImeComposing, uiT } from "./i18n.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import {
   parseJsonSafe,
@@ -1781,7 +1781,7 @@ export function openHotkeysDialog(
       }
       const labelA = a.labelKey ? uiT(a.labelKey) : a.label;
       const labelB = b.labelKey ? uiT(b.labelKey) : b.label;
-      return labelA.localeCompare(labelB, undefined, { sensitivity: "base" });
+      return compareLocaleStrings(labelA, labelB);
     };
 
     const editableEntries = matched.filter((entry) => entry.editable).sort(compareWithinCategory);

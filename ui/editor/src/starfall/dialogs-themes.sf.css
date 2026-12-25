@@ -145,7 +145,8 @@
     flex: 1 1 260px;
     min-width: 0;
     height: 30px;
-    padding: 0 8px 0 10px;
+    padding-block: 0;
+    padding-inline: 10px 8px;
     border: 1px solid $color.dropdown-border;
     border-radius: $radius.md;
     background: $color.dropdown-bg;
@@ -156,7 +157,7 @@
     align-items: center;
     gap: 8px;
     cursor: pointer;
-    text-align: left;
+    text-align: start;
   }
 
   .theme-select:hover {
@@ -184,7 +185,7 @@
   }
 
   .theme-picker-header-name {
-    padding-left: 20px;
+    padding-inline-start: 20px;
     @include xl-truncate-rules();
   }
 

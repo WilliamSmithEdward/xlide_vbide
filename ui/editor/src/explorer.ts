@@ -35,7 +35,7 @@
  */
 
 import { currentSettings, onSettingsApplied, type PersonalWorkbookMode } from "./settings.js";
-import { onDidChangeUiLanguage } from "./i18n.js";
+import { compareLocaleStrings, onDidChangeUiLanguage } from "./i18n.js";
 import "./i18nCatalog.js";
 import {
   allFolders,
@@ -764,7 +764,7 @@ export class Explorer {
         tree.folders.sort(
           (a, b) =>
             kindFolderOrder(a.name) - kindFolderOrder(b.name) ||
-            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+            compareLocaleStrings(a.name, b.name),
         );
       }
     }

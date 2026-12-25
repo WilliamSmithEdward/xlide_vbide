@@ -6,6 +6,8 @@
  * Option Explicit count, top hotspot modules, and a 0-100 health score.
  */
 
+import { compareLocaleStrings } from "./i18n.js";
+
 export interface HealthProjectInput {
   name: string;
   components: readonly {
@@ -109,7 +111,7 @@ export function computeWorkbookHealth(
         b.warnings - a.warnings ||
         b.unused - a.unused ||
         b.infos - a.infos ||
-        a.module.localeCompare(b.module),
+        compareLocaleStrings(a.module, b.module),
     )
     .slice(0, 12);
 

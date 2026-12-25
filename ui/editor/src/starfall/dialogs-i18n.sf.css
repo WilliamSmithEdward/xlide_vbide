@@ -201,7 +201,8 @@
   :root[dir="rtl"] #agent-paste:not(.agent-paste-shut) #agent-text,
   :root[dir="rtl"] .references-group,
   :root[dir="rtl"] #quickopen-input,
-  :root[dir="rtl"] .quickopen-row {
+  :root[dir="rtl"] .quickopen-row,
+  :root[dir="rtl"] .theme-preview {
     direction: ltr;
     text-align: left;
     unicode-bidi: isolate;
@@ -218,10 +219,6 @@
   :root[dir="rtl"] .analysis-rule-row .settings-description {
     direction: ltr;
     unicode-bidi: isolate;
-    text-align: right;
-  }
-
-  :root[dir="rtl"] .toolbar-flyout .toolbar-flyout-item {
     text-align: right;
   }
 

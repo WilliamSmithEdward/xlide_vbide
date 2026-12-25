@@ -1,5 +1,5 @@
 import { currentSettings } from "../settings.js";
-import { uiT } from "../i18n.js";
+import { compareLocaleStrings, uiT } from "../i18n.js";
 import { memberGlyphElement, pqQueryGlyphClass, scrollRowWithLookahead } from "../membericons.js";
 import {
   buildWorkbookQueryHierarchy,
@@ -290,9 +290,7 @@ export class ExplorerPowerQuerySection {
     const sort = currentSettings().explorerSort;
     const sortPq = (list: readonly PowerQueryItem[]): PowerQueryItem[] => {
       if (sort === "name") {
-        return [...list].sort((a, b) =>
-          a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-        );
+        return [...list].sort((a, b) => compareLocaleStrings(a.name, b.name));
       }
       if (sort === "kind") {
         const rankOf = (q: PowerQueryItem): number => {
@@ -304,9 +302,7 @@ export class ExplorerPowerQuerySection {
           return 3;
         };
         return [...list].sort(
-          (a, b) =>
-            rankOf(a) - rankOf(b) ||
-            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+          (a, b) => rankOf(a) - rankOf(b) || compareLocaleStrings(a.name, b.name),
         );
       }
       return [...list];

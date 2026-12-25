@@ -5,7 +5,7 @@
  */
 
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { uiT, uiTPlural } from "./i18n.js";
 import { createModalHeader, openModal } from "./modal.js";
 import {
   applyProjectReplacePlan,
@@ -171,8 +171,16 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
     }
 
     summary.textContent = uiT("ui.vbide.projreplace.summary", {
-      matches: String(currentPlan.matches.length),
-      modules: String(currentPlan.moduleCount),
+      matches: uiTPlural(
+        "ui.vbide.projreplace.lineCountOne",
+        "ui.vbide.projreplace.lineCountMany",
+        currentPlan.matches.length,
+      ),
+      modules: uiTPlural(
+        "ui.vbide.projreplace.moduleCountOne",
+        "ui.vbide.projreplace.moduleCountMany",
+        currentPlan.moduleCount,
+      ),
     });
 
     if (currentPlan.matches.length === 0) {

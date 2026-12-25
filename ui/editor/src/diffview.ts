@@ -175,6 +175,7 @@ export function drawDiffRows(
   into: HTMLElement,
   lines: readonly SyncDiffLine[],
   prefix = "sync",
+  formatGap?: (raw: string) => string,
 ): void {
   const fragment = document.createDocumentFragment();
 
@@ -188,7 +189,7 @@ export function drawDiffRows(
     if (line.kind === "gap") {
       const span = document.createElement("span");
       span.className = `${prefix}-gap`;
-      span.textContent = line.left;
+      span.textContent = formatGap ? formatGap(line.left) : line.left;
       row.appendChild(span);
       fragment.appendChild(row);
       continue;

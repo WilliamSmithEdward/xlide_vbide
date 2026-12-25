@@ -879,8 +879,8 @@ export function openSyncDialog(
       return;
     }
 
-    leftTitle.textContent = item.leftTitle;
-    rightTitle.textContent = item.rightTitle;
+    leftTitle.textContent = localizeHostMessage(item.leftTitle, uiT);
+    rightTitle.textContent = localizeHostMessage(item.rightTitle, uiT);
 
     const lines = showHeaders ? item.diffWithHeaders : item.diff;
     copyDiffBtn.disabled = lines.length === 0;
@@ -894,7 +894,7 @@ export function openSyncDialog(
 
     // Drawn by the shared renderer, which the Changes pane uses too: one idea of what a removed
     // line looks like, in one place.
-    drawDiffRows(diff, lines, "sync");
+    drawDiffRows(diff, lines, "sync", (raw) => localizeHostMessage(raw, uiT));
   }
 
   function drawWarnings(): void {

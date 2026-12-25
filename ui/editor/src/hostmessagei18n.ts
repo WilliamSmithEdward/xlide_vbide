@@ -94,6 +94,31 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "Could not locate the matching top-level 'in' keyword for this 'let' expression.":
     "ui.vbide.host.pq.missingTopLevelIn",
   "Drill path exceeds maximum depth of 16.": "ui.vbide.host.pq.drillDepthExceeded",
+  "Not in the project": "ui.vbide.host.sync.notInProject",
+  "Not in the folder": "ui.vbide.host.sync.notInFolder",
+  "The request could not be read.": "ui.vbide.host.scm.requestUnreadable",
+  "Source control did not answer.": "ui.vbide.host.scm.noAnswer",
+  "The editor is still starting. Try again in a moment.": "ui.vbide.host.scm.editorStarting",
+  "A commit needs a message (message=<text>).": "ui.vbide.host.scm.commitNeedsMessage",
+  "Call Stack shows the stopped procedure chain; it needs break mode.":
+    "ui.vbide.host.commands.callStackNeedsBreak",
+  "Edit Watch works on a selected watch; add one first.":
+    "ui.vbide.host.commands.editWatchNeedsSelection",
+  "Quick Watch reads the expression at the cursor; put the caret on one first.":
+    "ui.vbide.host.commands.quickWatchNeedsExpression",
+  "That VBA project is no longer open.": "ui.vbide.host.projects.noLongerOpen",
+  "The locked VBA project could not be selected.": "ui.vbide.host.projects.lockedSelectFailed",
+  "The locked project could not be opened in the VBE Project Explorer.":
+    "ui.vbide.host.projects.lockedExplorerOpenFailed",
+  "The VBE Project Explorer is unavailable in this host.":
+    "ui.vbide.host.projects.vbeExplorerUnavailable",
+  "The VBE Project Explorer could not be opened.": "ui.vbide.host.projects.vbeExplorerOpenFailed",
+  "That menu item is not available right now.": "ui.vbide.host.menu.unavailable",
+  "That menu item could not be run.": "ui.vbide.host.menu.runFailed",
+  "The project explorer is part of the editor and always shown.":
+    "ui.vbide.host.explorer.alwaysShown",
+  "The Object Browser window could not be opened.": "ui.vbide.host.objectBrowser.openFailed",
+  "The event handler could not be written.": "ui.vbide.host.designer.eventHandlerWriteFailed",
 };
 
 const STRUCTURED_CODES: Readonly<Record<string, string>> = {
@@ -234,7 +259,11 @@ export function localizeHostMessage(
   }
   const committedModules = /^committed (\d+) module\(s\) as (\S+)$/i.exec(trimmed);
   if (committedModules) {
-    return translate("ui.vbide.host.scm.committedModules", {
+    const key =
+      Number(committedModules[1]) === 1
+        ? "ui.vbide.host.scm.committedModulesOne"
+        : "ui.vbide.host.scm.committedModulesMany";
+    return translate(key, {
       count: committedModules[1]!,
       short: committedModules[2]!,
     });
@@ -303,6 +332,235 @@ export function localizeHostMessage(
       step: pqStepNotFound[1]!,
       available: pqStepNotFound[2]!,
     });
+  }
+  const diffIdentical = /^([\d,.\s\u00A0]+)\s+identical line(s)?$/i.exec(trimmed);
+  if (diffIdentical) {
+    return translate(
+      diffIdentical[2]
+        ? "ui.vbide.host.diff.identicalLinesMany"
+        : "ui.vbide.host.diff.identicalLinesOne",
+      { count: diffIdentical[1]!.trim() },
+    );
+  }
+  const diffNotShown = /^([\d,.\s\u00A0]+)\s+not shown line(s)?$/i.exec(trimmed);
+  if (diffNotShown) {
+    return translate(
+      diffNotShown[2]
+        ? "ui.vbide.host.diff.notShownLinesMany"
+        : "ui.vbide.host.diff.notShownLinesOne",
+      { count: diffNotShown[1]!.trim() },
+    );
+  }
+  const syncDesignInProject = /^(.+)'s design in the project$/.exec(trimmed);
+  if (syncDesignInProject) {
+    return translate("ui.vbide.host.sync.designInProject", { module: syncDesignInProject[1]! });
+  }
+  const syncModuleInProject = /^(.+) in the project$/.exec(trimmed);
+  if (syncModuleInProject) {
+    return translate("ui.vbide.host.sync.moduleInProject", { module: syncModuleInProject[1]! });
+  }
+  const syncDesignApplied = /^(.+)'s design \(applied\)$/.exec(trimmed);
+  if (syncDesignApplied) {
+    return translate("ui.vbide.host.sync.titleDesignApplied", { name: syncDesignApplied[1]! });
+  }
+  const syncTitleSuffix =
+    /^(.+) \((new file|overwritten|deleted|new module|replaced|cannot be created|duplicate conflict|no such form)\)$/.exec(
+      trimmed,
+    );
+  if (syncTitleSuffix) {
+    const suffixKeys: Record<string, string> = {
+      "new file": "ui.vbide.host.sync.titleNewFile",
+      overwritten: "ui.vbide.host.sync.titleOverwritten",
+      deleted: "ui.vbide.host.sync.titleDeleted",
+      "new module": "ui.vbide.host.sync.titleNewModule",
+      replaced: "ui.vbide.host.sync.titleReplaced",
+      "cannot be created": "ui.vbide.host.sync.titleCannotCreate",
+      "duplicate conflict": "ui.vbide.host.sync.titleDuplicateConflict",
+      "no such form": "ui.vbide.host.sync.titleNoSuchForm",
+    };
+    const key = suffixKeys[syncTitleSuffix[2]!];
+    if (key) {
+      return translate(key, { name: syncTitleSuffix[1]! });
+    }
+  }
+  const scmSaveFailed = /^(.+) could not be saved, so nothing was committed$/i.exec(trimmed);
+  if (scmSaveFailed) {
+    return translate("ui.vbide.host.scm.moduleSaveFailedNoCommit", {
+      display: scmSaveFailed[1]!,
+    });
+  }
+  const savedTextRestoreFailed = /^The saved text could not be put back:\s*(.+)$/.exec(trimmed);
+  if (savedTextRestoreFailed) {
+    return translate("ui.vbide.host.components.savedTextRestoreFailed", {
+      refused: savedTextRestoreFailed[1]!,
+    });
+  }
+  const noUserFormsHost = /^(.+) VBA has no UserForms, so none can be added\.$/.exec(trimmed);
+  if (noUserFormsHost) {
+    return translate("ui.vbide.host.components.noUserFormsHost", { host: noUserFormsHost[1]! });
+  }
+  const noUserFormsCopy = /^(.+) VBA has no UserForms, so (.+) cannot be copied\.$/.exec(trimmed);
+  if (noUserFormsCopy) {
+    return translate("ui.vbide.host.components.noUserFormsCopy", {
+      host: noUserFormsCopy[1]!,
+      component: noUserFormsCopy[2]!,
+    });
+  }
+  const compInsertFailed = /^The component could not be inserted:\s*(.+)$/.exec(trimmed);
+  if (compInsertFailed) {
+    return translate("ui.vbide.host.components.insertFailed", { error: compInsertFailed[1]! });
+  }
+  const noOpenProjectNamed = /^There is no open project named (.+)\.$/.exec(trimmed);
+  if (noOpenProjectNamed) {
+    return translate("ui.vbide.host.components.noOpenProjectNamed", {
+      project: noOpenProjectNamed[1]!,
+    });
+  }
+  const belongsWorkbook = /^(.+) belongs to the workbook and cannot be removed\.$/.exec(trimmed);
+  if (belongsWorkbook) {
+    return translate("ui.vbide.host.components.workbookBelongsCannotRemove", {
+      name: belongsWorkbook[1]!,
+    });
+  }
+  const exportCancelled = /^Export cancelled; (.+) was not removed\.$/.exec(trimmed);
+  if (exportCancelled) {
+    return translate("ui.vbide.host.components.exportCancelledNotRemoved", {
+      name: exportCancelled[1]!,
+    });
+  }
+  const exportFailedNotRemoved = /^Could not export (.+) \((.+)\); it was not removed\.$/.exec(
+    trimmed,
+  );
+  if (exportFailedNotRemoved) {
+    return translate("ui.vbide.host.components.exportFailedNotRemoved", {
+      component: exportFailedNotRemoved[1]!,
+      error: exportFailedNotRemoved[2]!,
+    });
+  }
+  const exportedAndRemoved = /^Exported (.+) to (.+) and removed it\.$/.exec(trimmed);
+  if (exportedAndRemoved) {
+    return translate("ui.vbide.host.components.exportedAndRemoved", {
+      name: exportedAndRemoved[1]!,
+      file: exportedAndRemoved[2]!,
+    });
+  }
+  const exportedTo = /^Exported (.+) to (.+)\.$/.exec(trimmed);
+  if (exportedTo) {
+    return translate("ui.vbide.host.components.exportedTo", {
+      name: exportedTo[1]!,
+      file: exportedTo[2]!,
+    });
+  }
+  const exportFailed = /^Could not export (.+) \((.+)\)\.$/.exec(trimmed);
+  if (exportFailed) {
+    return translate("ui.vbide.host.components.exportFailed", {
+      component: exportFailed[1]!,
+      error: exportFailed[2]!,
+    });
+  }
+  const lockedCannotCopy = /^(.+) is locked and cannot accept copied modules\.$/.exec(trimmed);
+  if (lockedCannotCopy) {
+    return translate("ui.vbide.host.components.lockedCannotCopy", {
+      project: lockedCannotCopy[1]!,
+    });
+  }
+  const cannotAccessInProject = /^Could not access components in (.+)\.$/.exec(trimmed);
+  if (cannotAccessInProject) {
+    return translate("ui.vbide.host.components.cannotAccessInProject", {
+      project: cannotAccessInProject[1]!,
+    });
+  }
+  const copyFailed = /^Could not copy (.+) to (.+) \((.+)\)\.$/.exec(trimmed);
+  if (copyFailed) {
+    return translate("ui.vbide.host.components.copyFailed", {
+      component: copyFailed[1]!,
+      project: copyFailed[2]!,
+      error: copyFailed[3]!,
+    });
+  }
+  const savedRefMap = /^Saved reference map to (.+)\.$/.exec(trimmed);
+  if (savedRefMap) {
+    return translate("ui.vbide.host.components.savedRefMap", { file: savedRefMap[1]! });
+  }
+  const saveRefMapFailed = /^Could not save reference map \((.+)\)\.$/.exec(trimmed);
+  if (saveRefMapFailed) {
+    return translate("ui.vbide.host.components.saveRefMapFailed", { error: saveRefMapFailed[1]! });
+  }
+  const noComponentNamed = /^no component named (.+)$/i.exec(trimmed);
+  if (noComponentNamed) {
+    return translate("ui.vbide.host.designer.noComponentNamed", {
+      module: noComponentNamed[1]!,
+    });
+  }
+  const notUserForm = /^(.+) is not a UserForm, so it has no designer\.$/.exec(trimmed);
+  if (notUserForm) {
+    return translate("ui.vbide.host.designer.notUserFormNoDesigner", { module: notUserForm[1]! });
+  }
+  const designerUnreadable = /^The designer of (.+) could not be read\.$/.exec(trimmed);
+  if (designerUnreadable) {
+    return translate("ui.vbide.host.designer.couldNotRead", { module: designerUnreadable[1]! });
+  }
+  const noControlNamed = /^no control named (.+) on (.+)$/i.exec(trimmed);
+  if (noControlNamed) {
+    return translate("ui.vbide.host.designer.noControlNamed", {
+      control: noControlNamed[1]!,
+      module: noControlNamed[2]!,
+    });
+  }
+  const movedOrder = /^(.+) moved to the (front|back)\.$/.exec(trimmed);
+  if (movedOrder) {
+    return translate(
+      movedOrder[2] === "front"
+        ? "ui.vbide.host.designer.movedFront"
+        : "ui.vbide.host.designer.movedBack",
+      { control: movedOrder[1]! },
+    );
+  }
+  const propNoDesignerNotSet = /^(.+) has no designer, so (.+) was not set\.$/.exec(trimmed);
+  if (propNoDesignerNotSet) {
+    return translate("ui.vbide.host.properties.noDesignerNotSet", {
+      component: propNoDesignerNotSet[1]!,
+      name: propNoDesignerNotSet[2]!,
+    });
+  }
+  const moduleNoDesigner = /^(.+) has no designer\.$/.exec(trimmed);
+  if (moduleNoDesigner) {
+    return translate("ui.vbide.host.designer.moduleHasNoDesigner", {
+      module: moduleNoDesigner[1]!,
+    });
+  }
+  const controlMoveFailed = /^(.+) could not be moved:\s*(.+)$/.exec(trimmed);
+  if (controlMoveFailed) {
+    return translate("ui.vbide.host.designer.controlMoveFailed", {
+      control: controlMoveFailed[1]!,
+      error: controlMoveFailed[2]!,
+    });
+  }
+  const propSetFailed = /^([^.\s]+)\.([^\s]+) could not be set:\s*(.+)$/.exec(trimmed);
+  if (propSetFailed) {
+    return translate("ui.vbide.host.designer.propertySetFailed", {
+      control: propSetFailed[1]!,
+      property: propSetFailed[2]!,
+      error: propSetFailed[3]!,
+    });
+  }
+  const eventHandlerRefused = /^The event handler could not be written:\s*(.+)$/.exec(trimmed);
+  if (eventHandlerRefused) {
+    return translate("ui.vbide.host.designer.eventHandlerWriteRefused", {
+      refused: eventHandlerRefused[1]!,
+    });
+  }
+  const noEventOfName = /^(.+) has no event of that name\.$/.exec(trimmed);
+  if (noEventOfName) {
+    return translate("ui.vbide.host.designer.noEventOfName", { object: noEventOfName[1]! });
+  }
+  const unknownAnnotation = /^'(.+)' is not a known attribute annotation\.$/.exec(trimmed);
+  if (unknownAnnotation) {
+    return translate("ui.vbide.host.attributes.unknownAnnotation", { arg: unknownAnnotation[1]! });
+  }
+  const unknownCommand = /^'(.+)' is not a known command\.$/.exec(trimmed);
+  if (unknownCommand) {
+    return translate("ui.vbide.host.attributes.unknownCommand", { command: unknownCommand[1]! });
   }
   return raw;
 }

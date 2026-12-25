@@ -17,7 +17,7 @@ import {
 } from "./callgraph.js";
 import { copyWithButtonFeedback } from "./clipboard.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { compareLocaleStrings, uiT } from "./i18n.js";
 import { clampModalSize, createModalHeader, openModal } from "./modal.js";
 
 export interface DepGraphDialogHost {
@@ -132,7 +132,8 @@ function computeLayeredPositions(
     const list = cols.get(cKey)!;
     list.sort(
       (a, b) =>
-        b.inDegree + b.outDegree - (a.inDegree + a.outDegree) || a.module.localeCompare(b.module),
+        b.inDegree + b.outDegree - (a.inDegree + a.outDegree) ||
+        compareLocaleStrings(a.module, b.module),
     );
     maxColRows = Math.max(maxColRows, list.length);
     const x = padX + colIdx * colSpacing;

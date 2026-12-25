@@ -316,7 +316,7 @@ export class ScmDiffController {
         : uiT("ui.vbide.scm.nothingDiffers");
       body.appendChild(hint);
     } else {
-      drawDiffRows(body, rows, "sync");
+      drawDiffRows(body, rows, "sync", (raw) => localizeHostMessage(raw, uiT));
     }
 
     this.host.diff.appendChild(body);

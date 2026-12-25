@@ -110,7 +110,7 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
     btn.className = "pq-tree-row" + (isSelected ? " active" : "") + (isDirty ? " dirty" : "");
     btn.dataset.queryName = q.name;
     if (isSelected) btn.setAttribute("aria-current", "true");
-    btn.style.paddingLeft = `${10 + depth * 14}px`;
+    btn.style.paddingInlineStart = `${10 + depth * 14}px`;
 
     const icon = document.createElement("span");
     const kindIcon = pqQueryGlyphClass(q.isParameterQuery, analysis.queryKind);
@@ -187,7 +187,7 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
       gBtn.className = "pq-tree-group";
       gBtn.dataset.groupId = g.id;
       gBtn.setAttribute("aria-expanded", String(isOpen));
-      gBtn.style.paddingLeft = `${8 + depth * 14}px`;
+      gBtn.style.paddingInlineStart = `${8 + depth * 14}px`;
       const chev = document.createElement("span");
       chev.className = `codicon codicon-chevron-${isOpen ? "down" : "right"}`;
       const folder = document.createElement("span");

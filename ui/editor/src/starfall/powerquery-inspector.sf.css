@@ -184,7 +184,7 @@
     background: transparent;
     color: $color.link;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     box-sizing: border-box;
   }
@@ -239,7 +239,7 @@
   .pq-conn-val {
     flex: 1 1 auto;
     min-width: 0;
-    text-align: right;
+    text-align: end;
     @include xl-truncate-rules();
   }
 

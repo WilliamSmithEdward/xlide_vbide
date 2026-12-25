@@ -1,10 +1,16 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { problemCountKey, type ExplorerProject } from "../explorer.js";
-import { formatLocaleNumber, getActiveUiLanguage, isImeComposing, uiT } from "../i18n.js";
+import {
+  formatLocaleNumber,
+  getActiveUiLanguage,
+  getLocaleCollator,
+  isImeComposing,
+  uiT,
+  uiTPlural,
+} from "../i18n.js";
 import { createPanelEmpty } from "../panelempty.js";
 import { ScopeSelect, type ScopeEntry } from "../scopeselect.js";
 import {
-  NAME_COLLATOR,
   PROBLEMS_DRAWN_AT_MOST,
   SEVERITY_MARK,
   SEVERITY_RANK,
@@ -73,8 +79,6 @@ export class ProblemsPanel {
   private findings: ShellFinding[] = [];
   private findingsRevision = 0;
   private projectsRevision = 0;
-  private panelCollatorLang = "";
-  private panelCollator = NAME_COLLATOR;
   private cachedScopesKey: string | null = null;
   /** What the panel was last built from, so an identical publish does not rebuild it. */
   private lastPanelKey: string | null = null;
@@ -467,11 +471,7 @@ export class ProblemsPanel {
     // because a scope whose module or file has gone falls back to All in here and the key
     // must carry what paints.
     const lang = getActiveUiLanguage();
-    if (this.panelCollatorLang !== lang) {
-      this.panelCollatorLang = lang;
-      this.panelCollator = new Intl.Collator(lang, { sensitivity: "base" });
-    }
-    const collator = this.panelCollator;
+    const collator = getLocaleCollator();
     const homeOf = (finding: ShellFinding) =>
       this.scopeKeyOf(finding.project ?? null, finding.module, finding.face);
     const current = this.currentScope();
@@ -614,12 +614,18 @@ export class ProblemsPanel {
     this.statusProblems.innerHTML =
       `<span class="codicon codicon-error" aria-hidden="true"></span>${allErrors}` +
       ` <span class="codicon codicon-warning" aria-hidden="true"></span>${allWarnings}`;
-    const summaryLabel =
-      allErrors === 1 && allWarnings === 1
-        ? uiT("ui.vbide.status.errorsWarningsOneOne")
-        : getActiveUiLanguage() === "en"
-          ? `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"}`
-          : uiT("ui.vbide.status.errorsWarnings", { errors: allErrors, warnings: allWarnings });
+    const summaryLabel = uiT("ui.vbide.status.errorsWarnings", {
+      errors: uiTPlural(
+        "ui.vbide.status.errorCountOne",
+        "ui.vbide.status.errorCountMany",
+        allErrors,
+      ),
+      warnings: uiTPlural(
+        "ui.vbide.status.warningCountOne",
+        "ui.vbide.status.warningCountMany",
+        allWarnings,
+      ),
+    });
     this.statusProblems.setAttribute("aria-label", summaryLabel);
     this.statusProblems.title = uiT("ui.vbide.status.errorsWarningsTitle", {
       summary: summaryLabel,

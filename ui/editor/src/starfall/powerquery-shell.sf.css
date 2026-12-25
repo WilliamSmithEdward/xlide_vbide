@@ -81,8 +81,8 @@
     align-items: center;
     flex-wrap: nowrap;
     gap: 2px;
-    padding-left: 8px;
-    border-left: 1px solid $color.border;
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid $color.border;
     flex: 0 0 auto;
   }
 
@@ -480,20 +480,20 @@
   }
 
   .pq-delta-pill {
-    background: color-mix(in srgb, $color.chart-green 12%, $color.surface-2);
+    background: $color.surface-2 | mix($color.chart-green, 12%);
     color: $color.text;
     border: 1px solid $color.chart-green | alpha(55%);
   }
 
   .pq-stale-pill {
-    background: color-mix(in srgb, $color.warning 14%, $color.surface-2);
+    background: $color.surface-2 | mix($color.warning, 14%);
     color: $color.text;
     border: 1px solid $color.warning;
     cursor: pointer;
   }
 
   .pq-stale-pill:hover {
-    background: color-mix(in srgb, $color.warning 24%, $color.surface-2);
+    background: $color.surface-2 | mix($color.warning, 24%);
   }
 
   .pq-stale-pill:focus-visible,
@@ -596,7 +596,7 @@
 
   .pq-preview-head-right .pq-icon-btn,
   .pq-modal-head-actions .pq-icon-btn {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 
   .pq-icon-btn.active {

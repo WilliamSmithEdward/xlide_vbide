@@ -15,6 +15,7 @@ import type { SetTestsState, TestRow } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import {
+  compareLocaleStrings,
   formatLocaleDate,
   formatLocaleDateTime,
   formatLocaleTime,
@@ -405,7 +406,7 @@ export class TestsPane {
       this.activeModule && this.activeFile ? moduleKey(this.activeFile, this.activeModule) : null;
     this.scope.setEntries(
       [...scopes.values()].sort(
-        (a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name),
+        (a, b) => compareLocaleStrings(a.file, b.file) || compareLocaleStrings(a.name, b.name),
       ),
       activeKey && this.activeModule && this.activeFile
         ? { key: activeKey, name: this.activeModule, file: this.activeFile }

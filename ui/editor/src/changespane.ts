@@ -1057,11 +1057,13 @@ export class ChangesPane {
       const hint = document.createElement("div");
       hint.className = "changes-empty";
       hint.textContent =
-        detail && detail !== "held" ? detail : uiT("ui.vbide.changes.nothingOnEitherSide");
+        detail && detail !== "held"
+          ? localizeHostMessage(detail, uiT)
+          : uiT("ui.vbide.changes.nothingOnEitherSide");
       body.appendChild(hint);
       wrap.appendChild(body);
     } else {
-      drawDiffRows(body, rows, "sync");
+      drawDiffRows(body, rows, "sync", (raw) => localizeHostMessage(raw, uiT));
       const divider = this.createDiffDivider("changes-diff-divider");
       wrap.append(body, divider);
       const handle = this.attachDiffSplitter(
@@ -1692,10 +1694,14 @@ export class ChangesPane {
       const empty = document.createElement("div");
       empty.className = "changes-empty";
       empty.textContent =
-        detail && detail !== "held" ? detail : uiT("ui.vbide.changes.nothingOnEitherSide");
+        detail && detail !== "held"
+          ? localizeHostMessage(detail, uiT)
+          : uiT("ui.vbide.changes.nothingOnEitherSide");
       this.full.body.appendChild(empty);
     } else {
-      drawDiffRows(this.full.body, this.showingRows, "sync");
+      drawDiffRows(this.full.body, this.showingRows, "sync", (raw) =>
+        localizeHostMessage(raw, uiT),
+      );
     }
     this.renderedFullDiff = { rows: this.showingRows, title: this.showingTitle, detail };
     this.full.diffDivider.hidden = this.showingRows.length === 0;

@@ -21,7 +21,7 @@ import {
   type ResolvedThemeDraft,
 } from "./customthemes.js";
 import "./i18nCatalog.js";
-import { isImeComposing, uiT } from "./i18n.js";
+import { compareLocaleStrings, isImeComposing, uiT } from "./i18n.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
@@ -353,7 +353,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   const buildPickerSections = (): ThemePickerSection[] => {
     const customThemes = currentSettings().customThemes;
     const customEntries = Object.entries(customThemes).sort((a, b) =>
-      (a[1].name || a[0]).localeCompare(b[1].name || b[0], undefined, { sensitivity: "base" }),
+      compareLocaleStrings(a[1].name || a[0], b[1].name || b[0]),
     );
 
     const sections: ThemePickerSection[] = [];

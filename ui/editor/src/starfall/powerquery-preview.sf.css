@@ -72,7 +72,7 @@
   }
 
   .pq-preview-head-left .pq-icon-btn {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 
   .pq-filter-wrap {
@@ -258,8 +258,8 @@
     gap: 8px;
     padding: 5px 10px;
     border-bottom: 1px solid $color.error-border;
-    border-left: 3px solid $color.error-border;
-    background: color-mix(in srgb, $color.error 10%, $color.surface-2);
+    border-inline-start: 3px solid $color.error-border;
+    background: $color.surface-2 | mix($color.error, 10%);
     color: $color.text;
     font-size: 11px;
     flex: 0 0 auto;
@@ -501,11 +501,11 @@
 
   /* Keep sticky row-number column 100% opaque across striped and hovered rows so scrolled cell text never bleeds through. */
   .pq-grid tbody tr:nth-child(even) td.pq-grid-rownum {
-    background: color-mix(in srgb, $color.hover 35%, $color.surface-2);
+    background: $color.surface-2 | mix($color.hover, 35%);
   }
 
   .pq-grid tbody tr:hover td.pq-grid-rownum {
-    background: color-mix(in srgb, $color.hover 85%, $color.surface-2);
+    background: $color.surface-2 | mix($color.hover, 85%);
   }
 
   .pq-grid thead .pq-grid-rownum {
@@ -562,17 +562,17 @@
 
   .pq-cell-pill.nested {
     border: 1px solid $color.link | alpha(55%);
-    background: color-mix(in srgb, $color.link 10%, $color.bg);
+    background: $color.bg | mix($color.link, 10%);
     color: $color.link;
   }
 
   .pq-cell-pill.nested:hover {
-    background: color-mix(in srgb, $color.link 20%, $color.bg);
+    background: $color.bg | mix($color.link, 20%);
   }
 
   .pq-cell-pill.error {
     border: 1px solid $color.error-border;
-    background: color-mix(in srgb, $color.error 12%, $color.bg);
+    background: $color.bg | mix($color.error, 12%);
     color: $color.text;
   }
 

@@ -3,6 +3,7 @@ import type { EditorBridge, HostLocation, HostRenameAnswer } from "./bridge.js";
 import { docUriOf, type DocumentId } from "./documents.js";
 import { openExtractDialog } from "./extractdialog.js";
 import { uiT, uiTPlural } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openReferencesDialog } from "./referencesdialog.js";
 
 export const SUPPRESSION_DIRECTIVE_CODE = "analysis-suppression-directive";
@@ -74,12 +75,24 @@ export function toEditorLocations(
  * that is the fact worth putting on screen.
  */
 export function renameSummary(answer: HostRenameAnswer, newName: string): string {
-  const uses = `${answer.replaced} use${answer.replaced === 1 ? "" : "s"}`;
-  const modules =
-    answer.modules.length === 1
-      ? answer.modules[0]
-      : `${answer.modules.length} modules: ${answer.modules.join(", ")}`;
-  return `Renamed to ${newName}: ${uses} in ${modules}.`;
+  const uses = uiTPlural(
+    "ui.vbide.refactor.useCountOne",
+    "ui.vbide.refactor.useCountMany",
+    answer.replaced,
+  );
+  if (answer.modules.length === 1) {
+    return uiT("ui.vbide.refactor.renamedInModule", {
+      name: newName,
+      uses,
+      module: answer.modules[0] ?? "",
+    });
+  }
+  return uiT("ui.vbide.refactor.renamedInModules", {
+    name: newName,
+    uses,
+    count: answer.modules.length,
+    modules: answer.modules.join(", "),
+  });
 }
 
 /**

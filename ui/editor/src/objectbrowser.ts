@@ -18,6 +18,7 @@ import { webView2Transport } from "./bridge.js";
 import type { HostTransport, ObLibrary, ObMember, ObType } from "./bridge.js";
 import { showContextMenu } from "./contextmenu.js";
 import {
+  compareLocaleStrings,
   getActiveUiLanguage,
   isImeComposing,
   loadAndApplyUiLanguage,
@@ -59,7 +60,7 @@ function memberIcon(kind: string): string {
 }
 
 const byName = <T extends { name: string }>(a: T, b: T): number =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  compareLocaleStrings(a.name, b.name);
 
 /** The palette's questions to its host, id-matched with a timeout apiece. */
 class PaletteHost {

@@ -14,7 +14,13 @@
 import type { BookmarkEntry, Bookmarks } from "./bookmarks.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, onDidChangeUiLanguage, uiT, uiTPlural } from "./i18n.js";
+import {
+  compareLocaleStrings,
+  getActiveUiLanguage,
+  onDidChangeUiLanguage,
+  uiT,
+  uiTPlural,
+} from "./i18n.js";
 import { wireListKeyboardNav } from "./listnav.js";
 import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
@@ -238,10 +244,8 @@ export class BookmarksPane {
       .map((entry) => ({ ...entry, project: this.host.projectName(entry.projectKey) }))
       .sort(
         (a, b) =>
-          (a.project ?? a.projectKey).localeCompare(b.project ?? b.projectKey, undefined, {
-            sensitivity: "base",
-          }) ||
-          a.module.localeCompare(b.module, undefined, { sensitivity: "base" }) ||
+          compareLocaleStrings(a.project ?? a.projectKey, b.project ?? b.projectKey) ||
+          compareLocaleStrings(a.module, b.module) ||
           a.line - b.line,
       );
 

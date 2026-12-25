@@ -1,3 +1,5 @@
+import { getActiveUiLanguage, uiT, uiTPlural, type XlideLanguage } from "../i18n.js";
+import "../i18nCatalog.js";
 import { RAW_M_CONSTANTS, RAW_M_FUNCTIONS, type RawMFunction } from "./mCatalogData";
 
 /** Cloud database connectors supplementing the generated Excel M runtime catalog. */
@@ -356,12 +358,18 @@ function summarizeFunction(
 ): string {
   const { namespace } = splitName(name);
   const nsNote = NAMESPACE_DESCRIPTIONS[namespace];
-  const catText = category ? `Category: ${category}.` : (nsNote ?? "");
+  const catText = category ? uiT("ui.vbide.pq.catalog.category", { category }) : (nsNote ?? "");
   const argCount =
     params.length === 0
-      ? "Takes no arguments"
-      : `Takes ${params.length} parameter${params.length === 1 ? "" : "s"}`;
-  return `${argCount} and returns \`${ret}\`.${catText ? ` ${catText}` : ""}`;
+      ? uiT("ui.vbide.pq.catalog.takesNoArgs")
+      : uiTPlural(
+          "ui.vbide.pq.catalog.takesParamsOne",
+          "ui.vbide.pq.catalog.takesParamsMany",
+          params.length,
+        );
+  return catText
+    ? uiT("ui.vbide.pq.catalog.returnsWithNote", { args: argCount, returnType: ret, note: catText })
+    : uiT("ui.vbide.pq.catalog.returns", { args: argCount, returnType: ret });
 }
 
 function summarizeConstant(
@@ -371,12 +379,12 @@ function summarizeConstant(
   typeName: string,
 ): string {
   if (kind === "enum") {
-    return `Enumeration value of \`${typeName}\` (${value}).`;
+    return uiT("ui.vbide.pq.catalog.enumValue", { typeName, value });
   }
   if (kind === "type") {
-    return `M type facet constant (\`${value}\`).`;
+    return uiT("ui.vbide.pq.catalog.typeFacet", { value });
   }
-  return `Standard library constant of type \`${typeName}\` (${value}).`;
+  return uiT("ui.vbide.pq.catalog.stdConst", { typeName, value });
 }
 
 export interface MLibraryCatalog {
@@ -392,9 +400,12 @@ export interface MLibraryCatalog {
 }
 
 let cachedCatalog: MLibraryCatalog | null = null;
+let cachedCatalogLanguage: XlideLanguage | null = null;
 
 export function getMLibraryCatalog(): MLibraryCatalog {
-  if (cachedCatalog) return cachedCatalog;
+  const activeLang = getActiveUiLanguage();
+  if (cachedCatalog && cachedCatalogLanguage === activeLang) return cachedCatalog;
+  cachedCatalogLanguage = activeLang;
 
   const functions: MFunctionSymbol[] = [];
   const constants: MConstantSymbol[] = [];

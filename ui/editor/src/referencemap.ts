@@ -3,6 +3,8 @@
  * Imports nothing so unit tests can run directly in Node without a DOM.
  */
 
+import { compareLocaleStrings } from "./i18n.js";
+
 export interface ReferenceMapModule {
   name: string;
   kind: string;
@@ -64,10 +66,7 @@ export function unreferencedProceduresOf(map: ReferenceMapData): ReferenceMapPro
       (p) =>
         !p.isEventHandler && !referenced.has(`${p.module.toLowerCase()}|${p.name.toLowerCase()}`),
     )
-    .sort(
-      (a, b) =>
-        a.module.localeCompare(b.module, undefined, { sensitivity: "base" }) || a.line - b.line,
-    );
+    .sort((a, b) => compareLocaleStrings(a.module, b.module) || a.line - b.line);
 }
 
 export function filteredEdgesOf(
@@ -187,19 +186,13 @@ export function formatReferenceMap(
       list.push(edge);
       byModule.set(edge.fromModule, list);
     }
-    const sortedModules = [...byModule.keys()].sort((a, b) =>
-      a.localeCompare(b, undefined, { sensitivity: "base" }),
-    );
+    const sortedModules = [...byModule.keys()].sort((a, b) => compareLocaleStrings(a, b));
     for (const modName of sortedModules) {
       lines.push(`### ${modName}`);
       const modEdges = byModule
         .get(modName)!
         .slice()
-        .sort(
-          (a, b) =>
-            a.line - b.line ||
-            a.toModule.localeCompare(b.toModule, undefined, { sensitivity: "base" }),
-        );
+        .sort((a, b) => a.line - b.line || compareLocaleStrings(a.toModule, b.toModule));
       for (const edge of modEdges) {
         lines.push(
           `- \`${edge.fromProcedure}\` (line ${edge.line}) -> \`${edge.toModule}.${edge.toProcedure}\``,

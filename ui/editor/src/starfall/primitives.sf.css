@@ -398,7 +398,7 @@
     @include xl-btn-danger-rules();
 
     &:hover {
-      background: color-mix(in srgb, $color.error-border 82%, black);
+      background: $color.error-border | darken(18%);
       color: $color.on-solid;
     }
   }
