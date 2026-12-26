@@ -159,6 +159,8 @@ export interface ShellHandlers {
   selectComponent(name: string, project?: string | null): void;
   /** Hides Explorer diagnostic problem count badges via the badge context menu (#470). */
   hideExplorerProblemBadges?(): void;
+  /** Re-enables Explorer diagnostic problem count badges when hidden. */
+  showExplorerProblemBadges?(): void;
   /** Toggles badge visibility for an individual badge-capable tool pane via its tab context menu. */
   togglePaneBadgeHidden?(pane: string): void;
   /** Toggles Immediate pane free-edit single-buffer mode (#471). */

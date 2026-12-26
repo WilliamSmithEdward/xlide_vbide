@@ -35,7 +35,7 @@ export interface ThemeDialogCallbacks {
   closed?: () => void;
 }
 
-type EditorTab = "syntax" | "editor" | "badges";
+type EditorTab = "syntax" | "editor" | "badges" | "gitTags";
 
 interface TokenRowSpec {
   key: CustomTokenKey;
@@ -45,7 +45,8 @@ interface TokenRowSpec {
 interface ColorRowSpec {
   key: CustomColorKey;
   labelKey: string;
-  group: "surface" | "debug" | "guides" | "badges" | "status";
+  group: "surface" | "debug" | "guides" | "badges" | "status" | "git" | "tags";
+  sample?: string;
 }
 
 const TOKEN_ROWS: readonly TokenRowSpec[] = [
@@ -86,6 +87,15 @@ const COLOR_ROWS: readonly ColorRowSpec[] = [
   { key: "warning", labelKey: "ui.vbide.themes.color.warning", group: "status" },
   { key: "info", labelKey: "ui.vbide.themes.color.info", group: "status" },
   { key: "success", labelKey: "ui.vbide.themes.color.success", group: "status" },
+  { key: "gitAdded", labelKey: "ui.vbide.themes.color.gitAdded", group: "git", sample: "A" },
+  { key: "gitModified", labelKey: "ui.vbide.themes.color.gitModified", group: "git", sample: "M" },
+  { key: "gitDeleted", labelKey: "ui.vbide.themes.color.gitDeleted", group: "git", sample: "D" },
+  { key: "gitConflict", labelKey: "ui.vbide.themes.color.gitConflict", group: "git", sample: "!" },
+  { key: "tagTodo", labelKey: "ui.vbide.themes.color.tagTodo", group: "tags", sample: "TODO" },
+  { key: "tagBug", labelKey: "ui.vbide.themes.color.tagBug", group: "tags", sample: "BUG" },
+  { key: "tagFixme", labelKey: "ui.vbide.themes.color.tagFixme", group: "tags", sample: "FIXME" },
+  { key: "tagHack", labelKey: "ui.vbide.themes.color.tagHack", group: "tags", sample: "HACK" },
+  { key: "tagNote", labelKey: "ui.vbide.themes.color.tagNote", group: "tags", sample: "NOTE" },
 ];
 
 function systemPrefersLight(): boolean {
@@ -251,6 +261,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     makeTab("syntax", uiT("ui.vbide.themes.tab.syntax")),
     makeTab("editor", uiT("ui.vbide.themes.tab.editor")),
     makeTab("badges", uiT("ui.vbide.themes.tab.badges")),
+    makeTab("gitTags", uiT("ui.vbide.themes.tab.gitTags")),
   );
   card.appendChild(tabsBar);
 
@@ -788,8 +799,57 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       statusStrip.appendChild(icon);
     }
 
+    const gitSep = document.createElement("span");
+    gitSep.className = "theme-preview-status-sep";
+    gitSep.setAttribute("aria-hidden", "true");
+    statusStrip.appendChild(gitSep);
+
+    const gitSamples: readonly [CustomColorKey, string][] = [
+      ["gitAdded", "A"],
+      ["gitModified", "M"],
+      ["gitDeleted", "D"],
+      ["gitConflict", "!"],
+    ];
+    for (const [key, glyph] of gitSamples) {
+      const marker = document.createElement("span");
+      marker.className = "theme-preview-git";
+      marker.style.color = draft.colors[key];
+      marker.textContent = glyph;
+      statusStrip.appendChild(marker);
+    }
+
+    const tagSep = document.createElement("span");
+    tagSep.className = "theme-preview-status-sep";
+    tagSep.setAttribute("aria-hidden", "true");
+    statusStrip.appendChild(tagSep);
+
+    const tagSamples: readonly [CustomColorKey, string][] = [
+      ["tagTodo", "TODO"],
+      ["tagBug", "BUG"],
+      ["tagFixme", "FIXME"],
+      ["tagHack", "HACK"],
+      ["tagNote", "NOTE"],
+    ];
+    for (const [key, label] of tagSamples) {
+      const pill = document.createElement("span");
+      pill.className = "theme-preview-tag";
+      pill.style.color = draft.colors[key];
+      pill.style.background = hexToRgba(draft.colors[key], 0.16);
+      pill.textContent = label;
+      statusStrip.appendChild(pill);
+    }
+
+    const todoTag = document.createElement("span");
+    todoTag.style.color = draft.colors.tagTodo;
+    todoTag.style.fontWeight = "700";
+    todoTag.textContent = "TODO";
+
     preview.replaceChildren(
-      makeLine(1, [tok("comment", "' Summarize values on the active sheet")]),
+      makeLine(1, [
+        tok("comment", "' "),
+        todoTag,
+        tok("comment", ": Summarize values on the active sheet"),
+      ]),
       codeLensRow,
       makeLine(2, [
         tok("keyword", "Public Sub "),
@@ -1074,6 +1134,58 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
             draft.colors[spec.key] = hex;
             markDirtyAndPreview();
           }),
+        );
+      }
+      return;
+    }
+
+    if (activeTab === "gitTags") {
+      const gitGrid = addSection("ui.vbide.themes.sectionGit");
+      for (const spec of COLOR_ROWS.filter((c) => c.group === "git")) {
+        const sample = document.createElement("span");
+        sample.className = "theme-preview-git";
+        sample.setAttribute("aria-hidden", "true");
+        sample.textContent = spec.sample ?? "";
+        const syncSample = (hex: string): void => {
+          sample.style.color = hex;
+        };
+        syncSample(draft.colors[spec.key]);
+        gitGrid.appendChild(
+          buildColorControl(
+            uiT(spec.labelKey),
+            draft.colors[spec.key],
+            (hex) => {
+              draft.colors[spec.key] = hex;
+              syncSample(hex);
+              markDirtyAndPreview();
+            },
+            [sample],
+          ),
+        );
+      }
+
+      const tagsGrid = addSection("ui.vbide.themes.sectionCommentTags");
+      for (const spec of COLOR_ROWS.filter((c) => c.group === "tags")) {
+        const sample = document.createElement("span");
+        sample.className = "theme-preview-tag";
+        sample.setAttribute("aria-hidden", "true");
+        sample.textContent = spec.sample ?? "";
+        const syncSample = (hex: string): void => {
+          sample.style.color = hex;
+          sample.style.background = hexToRgba(hex, 0.16);
+        };
+        syncSample(draft.colors[spec.key]);
+        tagsGrid.appendChild(
+          buildColorControl(
+            uiT(spec.labelKey),
+            draft.colors[spec.key],
+            (hex) => {
+              draft.colors[spec.key] = hex;
+              syncSample(hex);
+              markDirtyAndPreview();
+            },
+            [sample],
+          ),
         );
       }
       return;

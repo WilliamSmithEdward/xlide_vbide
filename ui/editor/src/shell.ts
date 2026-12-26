@@ -12,6 +12,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import {
   defaultBadgeTypeForPane,
+  formatBadgeCount,
   isBadgeCapablePane,
   type BadgeType,
   type ProblemBadgeType,
@@ -135,6 +136,8 @@ export class Shell {
       hostCommand: (id, project) => this.hostCommand(id, project),
       getHostApp: () => this.hostApp,
       restorePaneDefaults: () => this.docks.restoreDefaults(),
+      hideExplorerProblemBadges: () => handlers.hideExplorerProblemBadges?.(),
+      showExplorerProblemBadges: () => handlers.showExplorerProblemBadges?.(),
       getExplorer: () => this.explorer,
     });
 
@@ -225,13 +228,25 @@ export class Shell {
         open: (name, project) => handlers.activateModule(name, project),
         context: (name, kind, x, y, project) =>
           this.modalsAndMenus.componentMenu(name, kind, x, y, project),
-        badgeContext: (x, y) =>
-          showContextMenu(x, y, [
-            {
-              label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
-              run: () => handlers.hideExplorerProblemBadges?.(),
-            },
-          ]),
+        emptyContext: (x, y) => {
+          if (currentSettings().explorerHideProblemBadges) {
+            if (handlers.showExplorerProblemBadges) {
+              showContextMenu(x, y, [
+                {
+                  label: uiT("ui.vbide.settings.explorerShowProblemBadges.label"),
+                  run: () => handlers.showExplorerProblemBadges?.(),
+                },
+              ]);
+            }
+          } else if (handlers.hideExplorerProblemBadges) {
+            showContextMenu(x, y, [
+              {
+                label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+                run: () => handlers.hideExplorerProblemBadges?.(),
+              },
+            ]);
+          }
+        },
         projectContext: (project, x, y) => this.modalsAndMenus.projectMenu(project, x, y),
         projectAdd: (project, x, y) =>
           showContextMenu(x, y, this.modalsAndMenus.newComponentItems(project)),
@@ -527,10 +542,8 @@ export class Shell {
       const badge = tab.querySelector<HTMLElement>(".tab-badge");
       const title = this.docks.seatTitle(panel) ?? tab.textContent ?? panel;
       if (badge && !hidden.has(panel)) {
-        tab.setAttribute(
-          "aria-label",
-          uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }),
-        );
+        const exactCount = badge.dataset.count ?? badge.textContent ?? "0";
+        tab.setAttribute("aria-label", uiT("ui.vbide.pane.shownCount", { title, count: exactCount }));
       } else {
         tab.setAttribute("aria-label", title);
       }
@@ -558,12 +571,12 @@ export class Shell {
       tab.appendChild(badge);
     }
     badge.dataset.badgeType = badgeType ?? defaultBadgeTypeForPane(panel);
-    badge.textContent = String(count);
+    badge.dataset.count = String(count);
+    badge.textContent = formatBadgeCount(count);
+    const fullCountLabel = uiT("ui.vbide.pane.shownCount", { title, count });
+    badge.title = fullCountLabel;
     const isHidden = currentSettings().hiddenPaneBadges.includes(panel);
-    tab.setAttribute(
-      "aria-label",
-      isHidden ? title : uiT("ui.vbide.pane.shownCount", { title, count }),
-    );
+    tab.setAttribute("aria-label", isHidden ? title : fullCountLabel);
   }
 
   /**

@@ -3,6 +3,7 @@ import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { ComponentKind, type Explorer } from "../explorer.js";
 import { isImeComposing, uiT } from "../i18n.js";
 import { openConfirmModal, openModal } from "../modal.js";
+import { currentSettings } from "../settings.js";
 import { kindWord, tabKey, type TabIdentity } from "../shellTypes.js";
 
 export interface ShellModalsAndMenusHandlers {
@@ -17,6 +18,8 @@ export interface ShellModalsAndMenusHandlers {
   hostCommand(id: string, project?: string): void;
   getHostApp(): string;
   restorePaneDefaults(): void;
+  hideExplorerProblemBadges?(): void;
+  showExplorerProblemBadges?(): void;
   getExplorer(): Explorer;
 }
 
@@ -117,6 +120,29 @@ export class ShellModalsAndMenus {
     });
   }
 
+  private explorerBadgeToggleItems(): ContextMenuItem[] {
+    if (currentSettings().explorerHideProblemBadges) {
+      return this.handlers.showExplorerProblemBadges
+        ? [
+            {},
+            {
+              label: uiT("ui.vbide.settings.explorerShowProblemBadges.label"),
+              run: () => this.handlers.showExplorerProblemBadges?.(),
+            },
+          ]
+        : [];
+    }
+    return this.handlers.hideExplorerProblemBadges
+      ? [
+          {},
+          {
+            label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+            run: () => this.handlers.hideExplorerProblemBadges?.(),
+          },
+        ]
+      : [];
+  }
+
   /**
    * The menu for one explorer item, shaped by what the component is. Options that make no sense
    * for the class are left out rather than disabled; the host's own operations arrive as the
@@ -186,6 +212,8 @@ export class ShellModalsAndMenus {
       );
     }
 
+    items.push(...this.explorerBadgeToggleItems());
+
     // The tree marked the row this menu is about, and that mark is part of the gesture. It comes
     // back when the menu goes, however it goes, or a right-click leaves a grey row pointing at a
     // module nobody is looking at (2026-08-08).
@@ -213,6 +241,8 @@ export class ShellModalsAndMenus {
           run: () => this.handlers.hostCommand("ignoreProject", project),
         };
 
+    const badgeToggleItems = this.explorerBadgeToggleItems();
+
     if (explorer.isProjectLocked(project)) {
       showContextMenu(x, y, [
         {
@@ -221,6 +251,7 @@ export class ShellModalsAndMenus {
         },
         {},
         ignoreItem,
+        ...badgeToggleItems,
       ]);
       return;
     }
@@ -261,6 +292,7 @@ export class ShellModalsAndMenus {
       },
       {},
       ignoreItem,
+      ...badgeToggleItems,
     ]);
   }
 

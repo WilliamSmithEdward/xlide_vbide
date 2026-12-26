@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
+import { formatBadgeCount } from "../badges.js";
 import type { CodeBar } from "../codebar.js";
 import { closeContextMenu } from "../contextmenu.js";
 import {
@@ -465,11 +466,14 @@ export class EditorGroup {
         const badge = document.createElement("span");
         badge.className = "tab-badge";
         badge.dataset.badgeType = badgeType;
-        badge.textContent = String(count);
-        badge.title =
+        badge.dataset.count = String(count);
+        badge.textContent = formatBadgeCount(count);
+        const fullTitle =
           count === 1
             ? uiT("ui.vbide.tabs.problemOne", { module: id.module })
             : uiT("ui.vbide.tabs.problemMany", { count, module: id.module });
+        badge.title = fullTitle;
+        badge.setAttribute("aria-label", fullTitle);
         tab.appendChild(badge);
       }
 

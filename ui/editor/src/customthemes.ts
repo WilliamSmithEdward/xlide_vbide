@@ -44,7 +44,7 @@ export const CUSTOM_TOKEN_KEYS = [
 
 export type CustomTokenKey = (typeof CUSTOM_TOKEN_KEYS)[number];
 
-/** The 20 granular editor/debug/indent/badge/status color roles exposed in the Theme Editor (#473, #509). */
+/** The 29 granular editor/debug/indent/badge/status/git/tag color roles exposed in the Theme Editor (#473, #509). */
 export const CUSTOM_COLOR_KEYS = [
   "background",
   "foreground",
@@ -66,6 +66,15 @@ export const CUSTOM_COLOR_KEYS = [
   "warning",
   "info",
   "success",
+  "gitAdded",
+  "gitModified",
+  "gitDeleted",
+  "gitConflict",
+  "tagTodo",
+  "tagBug",
+  "tagFixme",
+  "tagHack",
+  "tagNote",
 ] as const;
 
 export type CustomColorKey = (typeof CUSTOM_COLOR_KEYS)[number];
@@ -117,6 +126,15 @@ const DEFAULT_DARK_DRAFT: ResolvedThemeDraft = {
     warning: "#cca700",
     info: "#3794ff",
     success: "#73c991",
+    gitAdded: "#81b88b",
+    gitModified: "#e2c08d",
+    gitDeleted: "#ee9383",
+    gitConflict: "#e4676b",
+    tagTodo: "#f0a030",
+    tagBug: "#f46b6b",
+    tagFixme: "#e8834a",
+    tagHack: "#c586c0",
+    tagNote: "#4fc1ff",
   },
 };
 
@@ -158,6 +176,15 @@ const DEFAULT_LIGHT_DRAFT: ResolvedThemeDraft = {
     warning: "#7a4f00",
     info: "#005fb8",
     success: "#1f6b26",
+    gitAdded: "#1f6b26",
+    gitModified: "#7a4f00",
+    gitDeleted: "#b3121a",
+    gitConflict: "#b3121a",
+    tagTodo: "#a14700",
+    tagBug: "#c62828",
+    tagFixme: "#b83b00",
+    tagHack: "#7e22ce",
+    tagNote: "#005fb8",
   },
 };
 
@@ -414,6 +441,15 @@ export function resolveThemeDraft(
         warning: roles.warning,
         info: roles.info,
         success: roles.passed,
+        gitAdded: roles.added,
+        gitModified: roles.modified,
+        gitDeleted: roles.deleted,
+        gitConflict: roles.deleted,
+        tagTodo: roles.warning,
+        tagBug: roles.error,
+        tagFixme: roles.warning,
+        tagHack: roles.purple,
+        tagNote: roles.info,
       },
     };
   }
@@ -569,27 +605,27 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
       rule("comment.annotation", draft.tokens.type.color, cmtStyle || "italic"),
       {
         token: "comment.tag",
-        foreground: draft.base === "light" ? "a14700" : "f0a030",
+        foreground: bare(draft.colors.tagTodo),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.bug",
-        foreground: draft.base === "light" ? "c62828" : "f46b6b",
+        foreground: bare(draft.colors.tagBug),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.fixme",
-        foreground: draft.base === "light" ? "b83b00" : "e8834a",
+        foreground: bare(draft.colors.tagFixme),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.hack",
-        foreground: draft.base === "light" ? "7e22ce" : "c586c0",
+        foreground: bare(draft.colors.tagHack),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.note",
-        foreground: draft.base === "light" ? "005fb8" : "4fc1ff",
+        foreground: bare(draft.colors.tagNote),
         fontStyle: "bold",
       },
       rule("keyword", draft.tokens.keyword.color, kwStyle),
@@ -675,6 +711,15 @@ export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<strin
     "--vscode-charts-blue": draft.colors.info,
     "--vscode-testing-iconPassed": draft.colors.success,
     "--vscode-charts-green": draft.colors.success,
+    "--vscode-gitDecoration-addedResourceForeground": draft.colors.gitAdded,
+    "--vscode-gitDecoration-modifiedResourceForeground": draft.colors.gitModified,
+    "--vscode-gitDecoration-deletedResourceForeground": draft.colors.gitDeleted,
+    "--vscode-gitDecoration-conflictingResourceForeground": draft.colors.gitConflict,
+    "--xl-tag-todo": draft.colors.tagTodo,
+    "--xl-tag-bug": draft.colors.tagBug,
+    "--xl-tag-fixme": draft.colors.tagFixme,
+    "--xl-tag-hack": draft.colors.tagHack,
+    "--xl-tag-note": draft.colors.tagNote,
   };
   if (usesStandardChrome) {
     // Keep the built-in Dark or Light workbench chrome intact so tweaking a syntax token

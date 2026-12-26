@@ -545,6 +545,10 @@ try {
     const tab = document.querySelector('#settings-card .settings-tab[data-settings-category="badges"]');
     tab?.click();
     const visibleRows = [...document.querySelectorAll('#settings-rows .settings-row')].filter((r) => !r.hidden);
+    const explorerToggle = document.getElementById('setting-explorerHideProblemBadges');
+    const tabToggle = document.getElementById('setting-editorHideTabProblemBadges');
+    const explorerLabel = explorerToggle?.closest('.settings-row')?.querySelector('.settings-label')?.textContent?.trim() ?? null;
+    const tabLabel = tabToggle?.closest('.settings-row')?.querySelector('.settings-label')?.textContent?.trim() ?? null;
     const paneInputs = [...document.querySelectorAll('#settings-rows input[data-pane-badge]')].map((el) => ({
       pane: el.dataset.paneBadge,
       checked: el.checked,
@@ -552,21 +556,211 @@ try {
     return {
       tabText: tab?.textContent?.trim() ?? null,
       visibleRowCount: visibleRows.length,
+      explorerLabel,
+      explorerChecked: explorerToggle?.checked ?? null,
+      tabLabel,
+      tabChecked: tabToggle?.checked ?? null,
       paneInputs,
       hasShowAll: !!document.getElementById('setting-pane-badges-show-all'),
       hasHideAll: !!document.getElementById('setting-pane-badges-hide-all'),
     };
   })()`);
   check(
-    "Settings dialog has dedicated 'Badges' category with Explorer, Editor tab, and all 6 per-pane toggles",
+    "Settings dialog 'Badges' category has positive 'Show ...' toggles (checked = shown) plus all 6 per-pane toggles",
     settingsBadges.tabText === "Badges" &&
       settingsBadges.visibleRowCount === 3 &&
+      settingsBadges.explorerLabel === "Show problem badges in Explorer" &&
+      settingsBadges.explorerChecked === true &&
+      settingsBadges.tabLabel === "Show problem badges on editor tabs" &&
+      settingsBadges.tabChecked === true &&
       settingsBadges.paneInputs.length === 6 &&
       settingsBadges.paneInputs.every((p) => p.checked) &&
       settingsBadges.hasShowAll &&
       settingsBadges.hasHideAll,
     JSON.stringify(settingsBadges),
   );
+
+  // Uncheck 'Show problem badges in Explorer' -> sets explorerHideProblemBadges=true and hides Explorer badges
+  await api.ask(`document.getElementById('setting-explorerHideProblemBadges')?.click()`);
+  const explorerUnchecked = await until(
+    "Explorer badges hidden via positive Settings toggle",
+    async () => {
+      const st = await api.ask(`({
+        checked: document.getElementById('setting-explorerHideProblemBadges')?.checked,
+        attr: document.documentElement.dataset.explorerHideProblemBadges,
+        display: getComputedStyle(document.querySelector('.tree-item[data-component="${MOD_ERR}"] .tree-badge')).display,
+      })`);
+      return st.display === "none" ? st : null;
+    },
+    8000,
+  );
+  check(
+    "Unchecking 'Show problem badges in Explorer' sets explorerHideProblemBadges=true and hides badges",
+    explorerUnchecked.checked === false &&
+      explorerUnchecked.attr === "true" &&
+      explorerUnchecked.display === "none",
+    JSON.stringify(explorerUnchecked),
+  );
+  // Close Settings and test symmetrical right-click restore in Explorer project header menu!
+  await api.act("closeDialogs");
+  await wait(200);
+
+  const explorerRestoreMenu = await api.ask(`(() => {
+    const header = document.querySelector('#sidebar-tree .tree-project');
+    const rect = header.getBoundingClientRect();
+    header.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 8,
+    }));
+    const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
+    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show problem badges in Explorer');
+    if (showItem) {
+      showItem.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      showItem.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    }
+    return items;
+  })()`);
+  check(
+    "Right-clicking Explorer project header while badges are hidden offers 'Show problem badges in Explorer'",
+    explorerRestoreMenu.includes("Show problem badges in Explorer"),
+    JSON.stringify(explorerRestoreMenu),
+  );
+  const explorerRestored = await until(
+    "Explorer badges restored via project header context menu",
+    async () => {
+      const d = await api.ask(
+        `getComputedStyle(document.querySelector('.tree-item[data-component="${MOD_ERR}"] .tree-badge')).display`,
+      );
+      return d === "flex" || d === "inline-flex" ? d : null;
+    },
+    8000,
+  );
+  check("Clicking 'Show problem badges in Explorer' restores Explorer badges", Boolean(explorerRestored), explorerRestored);
+
+  // Confirm unified project header menu switches back to 'Hide problem badges in Explorer' when badges are visible
+  const explorerVisibleMenu = await api.ask(`(() => {
+    const header = document.querySelector('#sidebar-tree .tree-project');
+    const rect = header.getBoundingClientRect();
+    header.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 8,
+    }));
+    const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return items;
+  })()`);
+  check(
+    "Unified Explorer project header menu offers 'Hide problem badges in Explorer' when visible (not 'Show ...')",
+    explorerVisibleMenu.includes("Hide problem badges in Explorer") &&
+      !explorerVisibleMenu.includes("Show problem badges in Explorer"),
+    JSON.stringify(explorerVisibleMenu),
+  );
+
+  // Also confirm right-clicking anywhere on an Explorer module row opens the unified menu with Hide problem badges
+  const explorerModuleMenu = await api.ask(`(() => {
+    const row = document.querySelector('.tree-item[data-component="${MOD_ERR}"]');
+    const rect = row.getBoundingClientRect();
+    row.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: rect.left + 12, clientY: rect.top + 8,
+    }));
+    const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return items;
+  })()`);
+  check(
+    "Unified Explorer module row context menu includes 'Hide problem badges in Explorer' without targeting the badge",
+    explorerModuleMenu.includes("Hide problem badges in Explorer"),
+    JSON.stringify(explorerModuleMenu),
+  );
+
+  // Unified right-click hide & restore anywhere on an Editor tab (no need to click directly on the badge)
+  const tabHideMenu = await api.ask(`(() => {
+    const tab = document.querySelector('.group-tabs .tab[data-module="${MOD_ERR}"]');
+    const rect = tab.getBoundingClientRect();
+    tab.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: rect.left + 12, clientY: rect.top + 8,
+    }));
+    const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
+    const hideItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Hide problem badges on editor tabs');
+    if (hideItem) {
+      hideItem.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      hideItem.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    }
+    return items;
+  })()`);
+  check(
+    "Right-clicking anywhere on an Editor tab opens the unified menu with Close + 'Hide problem badges on editor tabs'",
+    tabHideMenu.includes("Close") && tabHideMenu.includes("Hide problem badges on editor tabs"),
+    JSON.stringify(tabHideMenu),
+  );
+  await until(
+    "Editor tab badges hidden via badge right-click",
+    async () =>
+      (await api.ask(
+        `getComputedStyle(document.querySelector('.group-tabs .tab[data-module="${MOD_ERR}"] .tab-badge')).display`,
+      )) === "none",
+    8000,
+  );
+  const tabRestoreMenu = await api.ask(`(() => {
+    const strip = document.querySelector('.group-tabs');
+    const rect = strip.getBoundingClientRect();
+    strip.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: rect.right - 8, clientY: rect.top + 8,
+    }));
+    const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
+    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show problem badges on editor tabs');
+    if (showItem) {
+      showItem.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      showItem.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    }
+    return items;
+  })()`);
+  check(
+    "Right-clicking empty Editor tab strip while tab badges are hidden offers 'Show problem badges on editor tabs'",
+    tabRestoreMenu.includes("Show problem badges on editor tabs"),
+    JSON.stringify(tabRestoreMenu),
+  );
+  const tabRestored = await until(
+    "Editor tab badges restored via tab-strip context menu",
+    async () => {
+      const d = await api.ask(
+        `getComputedStyle(document.querySelector('.group-tabs .tab[data-module="${MOD_ERR}"] .tab-badge')).display`,
+      );
+      return d === "flex" || d === "inline-flex" ? d : null;
+    },
+    8000,
+  );
+  check("Clicking 'Show problem badges on editor tabs' restores Editor tab badges", Boolean(tabRestored), tabRestored);
+
+  // Check 99+ cap while preserving exact count in tooltip & aria-label
+  const capCheck = await api.ask(`(() => {
+    const shell = window.xlideBridge?.shell;
+    if (!shell) return null;
+    shell.setTabBadge('bookmarks', 'Bookmarks', 142, 'info');
+    const tab = document.querySelector('.panel-tab[data-panel="bookmarks"]');
+    const badge = tab?.querySelector('.tab-badge');
+    const snap = {
+      text: badge?.textContent?.trim() ?? null,
+      dataCount: badge?.dataset?.count ?? null,
+      badgeTitle: badge?.title ?? null,
+      tabAria: tab?.getAttribute('aria-label') ?? null,
+    };
+    shell.setTabBadge('bookmarks', 'Bookmarks', 2, 'info');
+    return snap;
+  })()`);
+  check(
+    "Badge counts >= 100 cap display text at '99+' while preserving exact count (142) in title and aria-label",
+    capCheck !== null &&
+      capCheck.text === "99+" &&
+      capCheck.dataCount === "142" &&
+      capCheck.badgeTitle.includes("142") &&
+      capCheck.tabAria.includes("142"),
+    JSON.stringify(capCheck),
+  );
+
+  // Reopen Settings -> Badges tab for Hide All / individual toggle / Show All checks
+  await api.act("toolbar", { command: "openSettings" });
+  await until("settings modal visible again", () => api.ask(`!!document.getElementById('settings-card')`), 8000);
+  await api.ask(`document.querySelector('#settings-card .settings-tab[data-settings-category="badges"]')?.click()`);
+  await wait(100);
 
   // Click Hide All -> verify all badges hidden
   await api.ask(`document.getElementById('setting-pane-badges-hide-all')?.click()`);
@@ -640,22 +834,64 @@ try {
     const labels = [...document.querySelectorAll('#theme-card .theme-color-label')].map((el) => el.textContent.trim());
     const previewBadges = document.querySelectorAll('#theme-card .theme-preview-badge').length;
     const previewIcons = document.querySelectorAll('#theme-card .theme-preview-status-icon').length;
+    const previewGit = document.querySelectorAll('#theme-card .theme-preview-git').length;
+    const previewTags = document.querySelectorAll('#theme-card .theme-preview-tag').length;
     return {
       tabLabels: tabs.map((t) => t.textContent.trim()),
       headings,
       labels,
       previewBadges,
       previewIcons,
+      previewGit,
+      previewTags,
     };
   })()`);
   check(
-    "Theme Editor exposes 'Badges & Status' tab with 5 badge color rows, 4 status rows, and live preview strip",
+    "Theme Editor exposes 4 tabs including 'Badges & Status' and 'Git & Tags' with full live preview strip",
     themeTabInfo.tabLabels.includes("Badges & Status") &&
+      themeTabInfo.tabLabels.includes("Git & Tags") &&
       themeTabInfo.headings.length === 2 &&
       themeTabInfo.labels.length === 9 &&
       themeTabInfo.previewBadges === 5 &&
-      themeTabInfo.previewIcons === 4,
+      themeTabInfo.previewIcons === 4 &&
+      themeTabInfo.previewGit === 4 &&
+      themeTabInfo.previewTags === 5,
     JSON.stringify(themeTabInfo),
+  );
+
+  // Switch to the 4th tab ("Git & Tags") and test live preview updates for Git Decorations + Comment Tags
+  const gitTagsLive = await api.ask(`(() => {
+    const tabs = [...document.querySelectorAll('#theme-card .theme-tab')];
+    tabs[3]?.click();
+    const headings = [...document.querySelectorAll('#theme-card .theme-section-head')].map((el) => el.textContent.trim());
+    const rows = [...document.querySelectorAll('#theme-card .theme-color-row')];
+    const labels = rows.map((r) => r.querySelector('.theme-color-label')?.textContent?.trim() ?? '');
+    const setRow = (labelText, hex) => {
+      const row = rows.find((r) => r.querySelector('.theme-color-label')?.textContent?.trim() === labelText);
+      const input = row?.querySelector('.theme-hex-input');
+      if (!input) return false;
+      input.value = hex;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    };
+    const setGitAdded = setRow('Added', '#11dd77');
+    const setTagTodo = setRow('TODO tag', '#ff7700');
+    const rootStyle = document.documentElement.style;
+    const gitAddedVar = rootStyle.getPropertyValue('--vscode-gitDecoration-addedResourceForeground').trim();
+    const tagTodoVar = rootStyle.getPropertyValue('--xl-tag-todo').trim();
+    // Switch back to Badges & Status tab for the badge live-update check below
+    tabs[2]?.click();
+    return { headings, labels, setGitAdded, setTagTodo, gitAddedVar, tagTodoVar };
+  })()`);
+  check(
+    "Theme Editor 'Git & Tags' tab has 2 sections (4 Git + 5 Comment Tag rows) and updates CSS tokens live",
+    gitTagsLive.headings.length === 2 &&
+      gitTagsLive.labels.length === 9 &&
+      gitTagsLive.setGitAdded &&
+      gitTagsLive.setTagTodo &&
+      gitTagsLive.gitAddedVar === "#11dd77" &&
+      gitTagsLive.tagTodoVar === "#ff7700",
+    JSON.stringify(gitTagsLive),
   );
 
   // Edit Info & count badge -> bright mint #00ffaa (must auto-compute dark foreground #1b1b1f!)
@@ -752,18 +988,34 @@ try {
   await api.act("toolbar", { command: "openThemes" });
   await until("ja themes visible", () => api.ask(`!!document.getElementById('theme-card')`), 8000);
   const jaThemes = await api.ask(`(() => {
-    const tab = document.querySelectorAll('#theme-card .theme-tab')[2];
+    const tabs = document.querySelectorAll('#theme-card .theme-tab');
+    const tab = tabs[2];
     tab?.click();
     const headings = [...document.querySelectorAll('#theme-card .theme-section-head')].map((el) => el.textContent.trim());
     const labels = [...document.querySelectorAll('#theme-card .theme-color-label')].map((el) => el.textContent.trim());
-    return { tabText: tab?.textContent?.trim() ?? '', headings, labels };
+    const gitTab = tabs[3];
+    gitTab?.click();
+    const gitHeadings = [...document.querySelectorAll('#theme-card .theme-section-head')].map((el) => el.textContent.trim());
+    const gitLabels = [...document.querySelectorAll('#theme-card .theme-color-label')].map((el) => el.textContent.trim());
+    return {
+      tabText: tab?.textContent?.trim() ?? '',
+      headings,
+      labels,
+      gitTabText: gitTab?.textContent?.trim() ?? '',
+      gitHeadings,
+      gitLabels,
+    };
   })()`);
   check(
-    "Japanese Theme Editor 'Badges & Status' tab and all 9 color labels are localized",
+    "Japanese Theme Editor 'Badges & Status' and 'Git & Tags' tabs and all 18 color labels are localized",
     /[\u3040-\u30FF\u4E00-\u9FFF]/.test(jaThemes.tabText) &&
       jaThemes.headings.every((h) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(h)) &&
       jaThemes.labels.length === 9 &&
-      jaThemes.labels.every((l) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(l)),
+      jaThemes.labels.every((l) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(l)) &&
+      /[\u3040-\u30FF\u4E00-\u9FFF]/.test(jaThemes.gitTabText) &&
+      jaThemes.gitHeadings.every((h) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(h)) &&
+      jaThemes.gitLabels.length === 9 &&
+      jaThemes.gitLabels.every((l) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(l)),
     JSON.stringify(jaThemes),
   );
   await api.act("closeDialogs");

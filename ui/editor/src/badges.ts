@@ -7,6 +7,21 @@ export type BadgeType = "error" | "warn" | "info" | "debug" | "success";
 
 export type ProblemBadgeType = "error" | "warn" | "info";
 
+/** Maximum exact integer rendered inside a count badge pill before capping at `99+`. */
+export const MAX_BADGE_DISPLAY_COUNT = 99;
+
+/**
+ * Formats a count for display inside a compact badge pill: exact integer up to 99, and `99+`
+ * for 100 and above (callers keep the exact full number in `title` and `aria-label`).
+ */
+export function formatBadgeCount(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) {
+    return "0";
+  }
+  const whole = Math.floor(count);
+  return whole > MAX_BADGE_DISPLAY_COUNT ? `${MAX_BADGE_DISPLAY_COUNT}+` : String(whole);
+}
+
 /** The tool panes that display live item/problem count badges on their tab headers. */
 export const BADGE_CAPABLE_PANES = [
   "problems",

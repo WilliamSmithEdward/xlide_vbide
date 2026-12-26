@@ -890,6 +890,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.tab.syntax": "Syntax",
   "ui.vbide.themes.tab.editor": "Editor & Debug",
   "ui.vbide.themes.tab.badges": "Badges & Status",
+  "ui.vbide.themes.tab.gitTags": "Git & Tags",
   "ui.vbide.themes.bold": "Bold",
   "ui.vbide.themes.italic": "Italic",
   "ui.vbide.themes.sectionBase": "Base & Accent",
@@ -899,6 +900,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.sectionGuides": "Indent Guides",
   "ui.vbide.themes.sectionBadges": "Badge Colors",
   "ui.vbide.themes.sectionStatus": "Diagnostics & Status",
+  "ui.vbide.themes.sectionGit": "Git Decorations",
+  "ui.vbide.themes.sectionCommentTags": "Comment Tags",
   "ui.vbide.themes.statusBuiltIn": "Built-in theme",
   "ui.vbide.themes.statusBuiltInModified":
     "Previewing edits on a built-in theme (click Save as new to keep)",
@@ -934,6 +937,15 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.color.warning": "Warning",
   "ui.vbide.themes.color.info": "Info",
   "ui.vbide.themes.color.success": "Success",
+  "ui.vbide.themes.color.gitAdded": "Added",
+  "ui.vbide.themes.color.gitModified": "Modified",
+  "ui.vbide.themes.color.gitDeleted": "Deleted",
+  "ui.vbide.themes.color.gitConflict": "Conflict",
+  "ui.vbide.themes.color.tagTodo": "TODO tag",
+  "ui.vbide.themes.color.tagBug": "BUG tag",
+  "ui.vbide.themes.color.tagFixme": "FIXME tag",
+  "ui.vbide.themes.color.tagHack": "HACK tag",
+  "ui.vbide.themes.color.tagNote": "NOTE tag",
   "ui.vbide.toolbar.cmd.nativeVbeOptions": "Native VBE Options...",
   "ui.vbide.settings.nativeVbeOptions.tooltip":
     "Open native VBE Options (Error Trapping, Compile On Demand, Background Compile, Notify Before State Loss)",
@@ -950,11 +962,13 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.indentGuideStyle.dotted": "Dotted (solid active)",
   "ui.vbide.settings.indentGuideStyle.off": "Off",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Hide problem badges in Explorer",
-  "ui.vbide.settings.explorerHideProblemBadges.description":
-    "Hide problem count badges on Explorer rows while keeping the Problems pane active.",
+  "ui.vbide.settings.explorerShowProblemBadges.label": "Show problem badges in Explorer",
+  "ui.vbide.settings.explorerShowProblemBadges.description":
+    "Show problem count badges on Explorer rows while keeping the Problems pane active.",
   "ui.vbide.settings.editorHideTabProblemBadges.label": "Hide problem badges on editor tabs",
-  "ui.vbide.settings.editorHideTabProblemBadges.description":
-    "Hide problem count badges on open editor tabs while keeping the Problems pane active.",
+  "ui.vbide.settings.editorShowTabProblemBadges.label": "Show problem badges on editor tabs",
+  "ui.vbide.settings.editorShowTabProblemBadges.description":
+    "Show problem count badges on open editor tabs while keeping the Problems pane active.",
   "ui.vbide.settings.paneBadges.label": "Tool pane tab badges",
   "ui.vbide.settings.paneBadges.description":
     "Choose which tool pane tabs display live item or problem counts. You can also right-click any pane tab to toggle its badge.",

@@ -1,4 +1,4 @@
-import { showContextMenu } from "../contextmenu.js";
+import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { docKeyOf, isPowerQueryFace, knownFace, type DocumentId } from "../documents.js";
 import {
   ALL_ZONES,
@@ -10,6 +10,7 @@ import {
 } from "../dragcompass.js";
 import { uiT } from "../i18n.js";
 import "../i18nCatalog.js";
+import { currentSettings } from "../settings.js";
 import type { EditorGroup } from "./editorgroup.js";
 import type {
   DocumentDragHooks,
@@ -599,20 +600,26 @@ export class WorkspaceDragController {
     });
 
     strip.addEventListener("contextmenu", (event) => {
-      const badge = (event.target as HTMLElement).closest(".tab-badge") as HTMLElement | null;
-      if (badge && this.host.handlers.hideTabProblemBadges) {
-        event.preventDefault();
-        event.stopPropagation();
-        showContextMenu(event.clientX, event.clientY, [
-          {
-            label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
-            run: () => this.host.handlers.hideTabProblemBadges?.(),
-          },
-        ]);
-        return;
-      }
-
       const id = tabIdOf(event.target as HTMLElement);
+      const tabBadgesHidden = currentSettings().editorHideTabProblemBadges;
+      const tabBadgeToggleItems: ContextMenuItem[] =
+        tabBadgesHidden && this.host.handlers.showTabProblemBadges
+          ? [
+              {},
+              {
+                label: uiT("ui.vbide.settings.editorShowTabProblemBadges.label"),
+                run: () => this.host.handlers.showTabProblemBadges?.(),
+              },
+            ]
+          : !tabBadgesHidden && this.host.handlers.hideTabProblemBadges
+            ? [
+                {},
+                {
+                  label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
+                  run: () => this.host.handlers.hideTabProblemBadges?.(),
+                },
+              ]
+            : [];
 
       if (!id) {
         event.preventDefault();
@@ -634,6 +641,7 @@ export class WorkspaceDragController {
             enabled: every.length > 0,
             run: () => every.forEach((tab) => this.host.closeTab(tab.id)),
           },
+          ...tabBadgeToggleItems,
         ]);
         return;
       }
@@ -688,6 +696,7 @@ export class WorkspaceDragController {
             void navigator.clipboard?.writeText(id.module).catch(() => {});
           },
         },
+        ...tabBadgeToggleItems,
       ]);
     });
 

@@ -628,14 +628,6 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
   });
 
   root.addEventListener("contextmenu", (event) => {
-    const badge = (event.target as HTMLElement).closest(".tree-badge") as HTMLElement | null;
-    if (badge && handlers.badgeContext) {
-      event.preventDefault();
-      event.stopPropagation();
-      handlers.badgeContext(event.clientX, event.clientY);
-      return;
-    }
-
     const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
     if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
       event.preventDefault();
@@ -671,6 +663,12 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
     if (project) {
       event.preventDefault();
       handlers.projectContext(project, event.clientX, event.clientY);
+      return;
+    }
+
+    if (handlers.emptyContext) {
+      event.preventDefault();
+      handlers.emptyContext(event.clientX, event.clientY);
     }
   });
 }

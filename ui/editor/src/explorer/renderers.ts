@@ -1,4 +1,4 @@
-import type { ProblemBadgeSummary, ProblemBadgeType } from "../badges.js";
+import { formatBadgeCount, type ProblemBadgeSummary, type ProblemBadgeType } from "../badges.js";
 import { currentSettings } from "../settings.js";
 import { isImeComposing, uiT } from "../i18n.js";
 import type { FolderNode } from "../foldertree.js";
@@ -423,11 +423,14 @@ export function createModuleRow(
     const badge = document.createElement("span");
     badge.className = "tree-badge";
     badge.dataset.badgeType = state.problemBadgeType;
-    badge.textContent = String(problems);
-    badge.title =
+    badge.dataset.count = String(problems);
+    badge.textContent = formatBadgeCount(problems);
+    const fullTitle =
       problems === 1
         ? uiT("ui.vbide.explorer.problemOne")
         : uiT("ui.vbide.explorer.problemMany", { count: problems });
+    badge.title = fullTitle;
+    badge.setAttribute("aria-label", fullTitle);
     button.appendChild(badge);
   }
 

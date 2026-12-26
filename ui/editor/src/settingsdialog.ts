@@ -94,6 +94,8 @@ type SettingRowDefinition =
       label: string;
       description: string;
       detail?: string;
+      /** True when the UI checkbox reads positively ("Show ...") over a legacy negative boolean key ("hide..."). */
+      invert?: boolean;
     }
   | {
       key: "debugInlineValues";
@@ -357,15 +359,17 @@ function buildOptions(): SettingRowDefinition[] {
       key: "explorerHideProblemBadges",
       category: "badges",
       kind: "toggle",
-      label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
-      description: uiT("ui.vbide.settings.explorerHideProblemBadges.description"),
+      invert: true,
+      label: uiT("ui.vbide.settings.explorerShowProblemBadges.label"),
+      description: uiT("ui.vbide.settings.explorerShowProblemBadges.description"),
     },
     {
       key: "editorHideTabProblemBadges",
       category: "badges",
       kind: "toggle",
-      label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
-      description: uiT("ui.vbide.settings.editorHideTabProblemBadges.description"),
+      invert: true,
+      label: uiT("ui.vbide.settings.editorShowTabProblemBadges.label"),
+      description: uiT("ui.vbide.settings.editorShowTabProblemBadges.description"),
     },
 
     // Designer
@@ -1043,13 +1047,15 @@ export function openSettingsDialog(
       const toggle = document.createElement("input");
       toggle.type = "checkbox";
       toggle.id = `setting-${option.key}`;
+      const invert = option.invert === true;
 
       toggle.addEventListener("change", () => {
-        update(option.key, toggle.checked as never);
+        update(option.key, (invert ? !toggle.checked : toggle.checked) as never);
       });
 
       refreshers.push(() => {
-        toggle.checked = currentSettings()[option.key];
+        const value = currentSettings()[option.key];
+        toggle.checked = invert ? !value : value;
       });
       control = toggle;
     }

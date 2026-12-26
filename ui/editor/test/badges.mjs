@@ -48,3 +48,13 @@ assert.equal(customThemes.readableBadgeForeground("#ffe066"), "#1b1b1f");
 assert.equal(customThemes.readableBadgeForeground("#2e7d32"), "#ffffff");
 assert.equal(customThemes.readableBadgeForeground("#99ffaa"), "#1b1b1f");
 console.log("ok   readableBadgeForeground picks high-contrast foreground for any badge fill");
+
+// 4. formatBadgeCount caps at 99+ while preserving 0..99 verbatim
+assert.equal(badges.MAX_BADGE_DISPLAY_COUNT, 99);
+assert.equal(badges.formatBadgeCount(0), "0");
+assert.equal(badges.formatBadgeCount(1), "1");
+assert.equal(badges.formatBadgeCount(99), "99");
+assert.equal(badges.formatBadgeCount(100), "99+");
+assert.equal(badges.formatBadgeCount(1450), "99+");
+assert.equal(badges.formatBadgeCount(-5), "0");
+console.log("ok   formatBadgeCount displays 0..99 verbatim and caps 100+ at 99+");

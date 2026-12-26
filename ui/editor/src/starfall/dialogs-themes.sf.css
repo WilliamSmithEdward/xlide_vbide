@@ -314,8 +314,9 @@
 
   .theme-preview-status {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px 8px;
     margin-top: 6px;
     padding-top: 6px;
     border-top: 1px solid $color.tint | alpha(18%);
@@ -336,6 +337,31 @@
   .theme-preview-status-icon {
     font-size: 14px;
     line-height: 1;
+  }
+
+  .theme-preview-git {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 14px;
+    font-family: $font.mono;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .theme-preview-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: $radius.xs;
+    font-family: $font.mono;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.02em;
   }
 
   .theme-tabs {

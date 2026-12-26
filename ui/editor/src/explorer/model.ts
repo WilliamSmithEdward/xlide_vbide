@@ -159,8 +159,8 @@ export interface ExplorerHandlers {
   changeView(view: ExplorerView): void;
   /** The developer picked another member order in the header: a settings change, echoed back. */
   changeSort(sort: ExplorerSort): void;
-  /** Right-click on a red diagnostic problem badge in Explorer (#470). */
-  badgeContext?(x: number, y: number): void;
+  /** Right-click on empty space in Project Explorer (toggles Explorer problem badges). */
+  emptyContext?(x: number, y: number): void;
   /** A line for the host's log, for the defects only the log's data cadence explains. */
   trace?(text: string): void;
 }

@@ -57,8 +57,10 @@ export interface WorkspaceHandlers {
   isFaceDirty?(id: DocumentId): boolean;
   /** Returns false to skip a closed tab whose underlying query or module no longer exists. */
   canReopenTab?(id: DocumentId): boolean;
-  /** Hides red diagnostic problem count badges on editor tabs via the badge context menu (#470). */
+  /** Hides diagnostic problem count badges on editor tabs via the badge context menu (#470). */
   hideTabProblemBadges?(): void;
+  /** Re-enables diagnostic problem count badges on editor tabs when hidden. */
+  showTabProblemBadges?(): void;
 }
 
 /** How far one arrow key moves a splitter. */

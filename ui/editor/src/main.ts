@@ -590,6 +590,7 @@ function boot(): void {
     activate: (id, fallback) =>
       activeBridge.activateModule(id.module, id.project ?? undefined, id.face, fallback),
     hideTabProblemBadges: () => activeBridge.changeSetting("editorHideTabProblemBadges", true),
+    showTabProblemBadges: () => activeBridge.changeSetting("editorHideTabProblemBadges", false),
     // The native code window's Object and Procedure lists over each editor (#101).
     codeBar: (editor) =>
       new CodeBar(editor, {
@@ -745,6 +746,7 @@ function boot(): void {
     changeView: (view) => activeBridge.changeSetting("explorerView", view),
     changeSort: (sort) => activeBridge.changeSetting("explorerSort", sort),
     hideExplorerProblemBadges: () => activeBridge.changeSetting("explorerHideProblemBadges", true),
+    showExplorerProblemBadges: () => activeBridge.changeSetting("explorerHideProblemBadges", false),
     togglePaneBadgeHidden: (pane) => {
       const current = currentSettings().hiddenPaneBadges;
       const next = current.includes(pane)

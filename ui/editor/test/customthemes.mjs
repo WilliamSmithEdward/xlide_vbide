@@ -38,6 +38,15 @@ monokai.colors.error = "#ff5566";
 monokai.colors.warning = "#ffbb33";
 monokai.colors.info = "#44aaff";
 monokai.colors.success = "#55dd88";
+monokai.colors.gitAdded = "#22cc66";
+monokai.colors.gitModified = "#eeaa22";
+monokai.colors.gitDeleted = "#dd3344";
+monokai.colors.gitConflict = "#ff2266";
+monokai.colors.tagTodo = "#ff9900";
+monokai.colors.tagBug = "#ee2233";
+monokai.colors.tagFixme = "#ff6622";
+monokai.colors.tagHack = "#cc66ff";
+monokai.colors.tagNote = "#33bbff";
 
 const def = mod.draftToCustomThemeDefinition(monokai);
 const store = { "monokai-bold": def };
@@ -52,6 +61,15 @@ assert.equal(reloaded.colors.badgeWarn, "#ffe066");
 assert.equal(reloaded.colors.badgeInfo, "#2266cc");
 assert.equal(reloaded.colors.error, "#ff5566");
 assert.equal(reloaded.colors.success, "#55dd88");
+assert.equal(reloaded.colors.gitAdded, "#22cc66");
+assert.equal(reloaded.colors.gitModified, "#eeaa22");
+assert.equal(reloaded.colors.gitDeleted, "#dd3344");
+assert.equal(reloaded.colors.gitConflict, "#ff2266");
+assert.equal(reloaded.colors.tagTodo, "#ff9900");
+assert.equal(reloaded.colors.tagBug, "#ee2233");
+assert.equal(reloaded.colors.tagFixme, "#ff6622");
+assert.equal(reloaded.colors.tagHack, "#cc66ff");
+assert.equal(reloaded.colors.tagNote, "#33bbff");
 
 const editorData = mod.customThemeEditorData(reloaded);
 assert.equal(editorData.base, "vs-dark");
@@ -62,6 +80,11 @@ assert.equal(editorData.colors["editorIndentGuide.activeBackground1"], "#88aacc"
 assert.equal(editorData.colors["editorError.foreground"], "#ff5566");
 assert.equal(editorData.colors["editorWarning.foreground"], "#ffbb33");
 assert.equal(editorData.colors["editorInfo.foreground"], "#44aaff");
+assert.equal(editorData.rules.find((r) => r.token === "comment.tag")?.foreground, "ff9900");
+assert.equal(editorData.rules.find((r) => r.token === "comment.tag.bug")?.foreground, "ee2233");
+assert.equal(editorData.rules.find((r) => r.token === "comment.tag.fixme")?.foreground, "ff6622");
+assert.equal(editorData.rules.find((r) => r.token === "comment.tag.hack")?.foreground, "cc66ff");
+assert.equal(editorData.rules.find((r) => r.token === "comment.tag.note")?.foreground, "33bbff");
 
 const cssVars = mod.customThemeCssVariables(reloaded);
 assert.equal(cssVars["--vscode-editorCodeLens-foreground"], "#77ccff");
@@ -80,6 +103,15 @@ assert.equal(cssVars["--vscode-editorError-foreground"], "#ff5566");
 assert.equal(cssVars["--vscode-editorWarning-foreground"], "#ffbb33");
 assert.equal(cssVars["--vscode-editorInfo-foreground"], "#44aaff");
 assert.equal(cssVars["--vscode-testing-iconPassed"], "#55dd88");
+assert.equal(cssVars["--vscode-gitDecoration-addedResourceForeground"], "#22cc66");
+assert.equal(cssVars["--vscode-gitDecoration-modifiedResourceForeground"], "#eeaa22");
+assert.equal(cssVars["--vscode-gitDecoration-deletedResourceForeground"], "#dd3344");
+assert.equal(cssVars["--vscode-gitDecoration-conflictingResourceForeground"], "#ff2266");
+assert.equal(cssVars["--xl-tag-todo"], "#ff9900");
+assert.equal(cssVars["--xl-tag-bug"], "#ee2233");
+assert.equal(cssVars["--xl-tag-fixme"], "#ff6622");
+assert.equal(cssVars["--xl-tag-hack"], "#cc66ff");
+assert.equal(cssVars["--xl-tag-note"], "#33bbff");
 console.log(
   "ok   customThemeEditorData and customThemeCssVariables preserve all granular overrides",
 );
