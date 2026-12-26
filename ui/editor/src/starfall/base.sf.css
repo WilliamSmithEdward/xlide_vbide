@@ -53,24 +53,48 @@
     min-width: 0;
   }
 
-  /* Override Chromium/Edge's native black (#101010) UA focus outline with XLIDE's live theme
-  accent across interactive controls so dropdowns and buttons never render a black ring after
-  closing a menu or dropdown in dark mode. Zero-specificity :where() in sf.reset lets every
-  component template or utility rule override freely. */
-  :where(button, select, input, textarea, summary, a, [tabindex]):focus {
-    outline: none;
-  }
-
-  :where(button, select, input, textarea, summary, a, [tabindex]):focus-visible {
-    @include xl-focus-ring-rules();
-  }
-
+  /* StarfallCSS 1.7 includeFocusReset handles zero-specificity :focus / :focus-visible outlines
+  via --sf-color-focus. Preserve outer rings for checkboxes/radios and accent border for selects. */
   :where(input[type="checkbox"], input[type="radio"]):focus-visible {
     @include xl-focus-ring-outer-rules();
   }
 
   :where(select):focus {
     border-color: $color.accent;
+  }
+
+  /* Consistent pointer cursor and subtle hover border across enabled interactive controls
+  (native selects, buttons, checkboxes, radios, color inputs, summaries, links, ARIA widgets,
+  and labels directly wrapping enabled checkboxes/radios). Zero-specificity :where() in sf.reset
+  lets any template or utility rule override cleanly for specialized non-clickable states. */
+  :where(
+      button,
+      select,
+      summary,
+      a[href],
+      input[type="checkbox"],
+      input[type="radio"],
+      input[type="color"],
+      [role="button"],
+      [role="tab"],
+      [role="option"],
+      [role="menuitem"],
+      [role="menuitemcheckbox"],
+      [role="menuitemradio"],
+      [role="combobox"],
+      [role="switch"],
+      label:has(> input[type="checkbox"]:not(:disabled), > input[type="radio"]:not(:disabled))
+  ):not(:disabled):not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :where(select):not(:disabled):hover {
+    border-color: $color.accent;
+  }
+
+  :where(button, select, input, textarea):disabled,
+  :where([aria-disabled="true"]) {
+    cursor: default;
   }
 }
 
@@ -185,11 +209,11 @@
     --xl-sym-enum: #d67e00;
     --xl-sym-constant: #0070c1;
     --xl-sym-param: #005a9e;
-    --xl-tag-todo: #a14700;
-    --xl-tag-bug: #c62828;
-    --xl-tag-fixme: #b83b00;
-    --xl-tag-hack: #7e22ce;
-    --xl-tag-note: #005fb8;
+    --xl-tag-todo: #8f3e00;
+    --xl-tag-bug: #b3121a;
+    --xl-tag-fixme: #9c3100;
+    --xl-tag-hack: #6b21a8;
+    --xl-tag-note: #0054a6;
   }
 
   :root[data-palette][data-theme] {
@@ -219,11 +243,6 @@
 }
 
 @layer sf.overrides {
-  /* Guarantee the HTML hidden attribute always wins over author display: flex/grid/block rules. */
-  [hidden] {
-    display: none !important;
-  }
-
   /* Keep drag-selection started in Immediate log strictly contained within #immediate-log (#491). */
   :root.selecting-immediate * {
     user-select: none;

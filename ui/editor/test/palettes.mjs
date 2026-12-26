@@ -112,6 +112,11 @@ for (const palette of PALETTES) {
     "a changed file": v["--vscode-gitDecoration-modifiedResourceForeground"],
     "a deleted file": v["--vscode-gitDecoration-deletedResourceForeground"],
     "the purple": v["--vscode-charts-purple"],
+    "a TODO tag": v["--xl-tag-todo"],
+    "a BUG tag": v["--xl-tag-bug"],
+    "a FIXME tag": v["--xl-tag-fixme"],
+    "a HACK tag": v["--xl-tag-hack"],
+    "a NOTE tag": v["--xl-tag-note"],
   };
   for (const [where, under] of Object.entries(grounds)) {
     for (const [what, colour] of Object.entries(texts)) {

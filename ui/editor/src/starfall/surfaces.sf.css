@@ -6,17 +6,13 @@
 // 1. Object Browser Surface (xl-objbrowser)
 // ---------------------------------------------------------------------------
 
-@template xl-objbrowser {
+@template xl-objbrowser extends xl-dialog-surface {
   @block layout {
     display: flex;
     flex-direction: column;
     width: min(880px, calc(100vw - 60px));
     height: min(620px, calc(100vh - 80px));
     font-size: 13px;
-  }
-
-  @block surface {
-    @include xl-modal-surface-rules();
   }
 
   @slot head {

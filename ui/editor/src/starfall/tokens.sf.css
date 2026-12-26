@@ -1,4 +1,4 @@
-// XLIDE <-> StarfallCSS single-source runtime token bridge (StarfallCSS 1.6 @theme bridge).
+// XLIDE <-> StarfallCSS single-source runtime token bridge (StarfallCSS 1.7 @theme bridge).
 //
 // Maps XLIDE's live --vscode-* and --xl-* custom properties (driven by theme.ts,
 // palettes.ts, and customthemes.ts across Dark, Light, all 34 palettes, High
@@ -32,6 +32,7 @@
   $color.secondary-hover: var(--vscode-button-secondaryHoverBackground, #45494e);
   $color.button-border: var(--vscode-button-border, transparent);
   $color.accent: var(--vscode-focusBorder, #3794ff);
+  $color.focus: var(--vscode-focusBorder, #3794ff);
   $color.xl-accent: var(--xl-accent, var(--vscode-focusBorder, #3794ff));
   $color.link: var(--vscode-textLink-foreground, #3794ff);
   $color.hover: var(--vscode-list-hoverBackground, #2a2d2e);
@@ -114,9 +115,9 @@
   $color.sym-constant: var(--xl-sym-constant, #4fc1ff);
   $color.sym-param: var(--xl-sym-param, #9cdcfe);
   $color.tag-todo: var(--xl-tag-todo, #f0a030);
-  $color.tag-bug: var(--xl-tag-bug, #f46b6b);
-  $color.tag-fixme: var(--xl-tag-fixme, #e8834a);
-  $color.tag-hack: var(--xl-tag-hack, #c586c0);
+  $color.tag-bug: var(--xl-tag-bug, #ff8282);
+  $color.tag-fixme: var(--xl-tag-fixme, #f3965e);
+  $color.tag-hack: var(--xl-tag-hack, #d69ad1);
   $color.tag-note: var(--xl-tag-note, #4fc1ff);
   $font.mono: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
   $font.code: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);

@@ -207,7 +207,7 @@
   .pq-modal-sidebar {
     @include xl-flex-cell-rules;
     flex-direction: column;
-    border-right: 1px solid $color.border;
+    border-inline-end: 1px solid $color.border;
     background: $color.surface;
   }
 
@@ -555,12 +555,13 @@
   .pq-preview-splitter::after {
     content: "";
     position: absolute;
-    left: 50%;
+    inset-inline: 0;
     top: 50%;
+    margin-inline: auto;
     width: 32px;
     height: 2px;
     border-radius: 1px;
-    transform: translate(-50%, -50%);
+    transform: translateY(-50%);
     background: $color.muted;
     opacity: 0.65;
   }

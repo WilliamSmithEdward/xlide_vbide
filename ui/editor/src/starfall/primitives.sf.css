@@ -16,22 +16,22 @@
 }
 
 @macro xl-focus-ring-rules() {
-  outline: 1px solid $color.accent;
+  outline: 1px solid $color.focus;
   outline-offset: -1px;
 }
 
 @macro xl-focus-ring-outer-rules() {
-  outline: 2px solid $color.accent;
+  outline: 2px solid $color.focus;
   outline-offset: 1px;
 }
 
 @macro xl-focus-ring-inset-rules() {
-  outline: 2px solid $color.accent;
+  outline: 2px solid $color.focus;
   outline-offset: -2px;
 }
 
 @macro xl-focus-ring-strong-rules() {
-  outline: 2px solid $color.accent;
+  outline: 2px solid $color.focus;
   outline-offset: -1px;
 }
 
@@ -355,7 +355,7 @@
 // 2. Buttons (xl-btn)
 // ---------------------------------------------------------------------------
 
-@template xl-btn {
+@template xl-btn implements xl-surface-contract, xl-focusable-contract {
   @use xl-truncate, xl-focus-ring-outer;
 
   @block layout {
@@ -436,7 +436,7 @@
 // 3. Form Fields (xl-field)
 // ---------------------------------------------------------------------------
 
-@template xl-field {
+@template xl-field implements xl-surface-contract, xl-focusable-contract {
   @use xl-focus-ring;
 
   @block layout {
@@ -496,7 +496,7 @@
   vertical-align: middle;
 }
 
-@template xl-badge {
+@template xl-badge implements xl-surface-contract {
   @use xl-truncate;
 
   @block layout {

@@ -183,7 +183,7 @@
   back by a driver, a developer asking an agent to look at "round 4" - so the pane says it too. */
   .changes-number {
     min-width: 18px;
-    text-align: right;
+    text-align: end;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     /* The quietest thing on the row that still has to be read: 0.45 was 3.3:1, this is 4.7:1. */
@@ -297,8 +297,8 @@
 
   .changes-phantom-number {
     flex: 0 0 auto;
-    text-align: right;
-    padding-right: 8px;
+    text-align: end;
+    padding-inline-end: 8px;
     color: $color.line-number;
   }
 
@@ -643,9 +643,9 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 50%;
+    inset-inline: 0;
+    margin-inline: auto;
     width: 1px;
-    transform: translateX(-50%);
     background: $color.border-subtle;
   }
 
@@ -662,9 +662,10 @@
 
   .changes-diff-divider-grip {
     position: absolute;
-    left: 50%;
+    inset-inline: 0;
     top: 50%;
-    transform: translate(-50%, -50%);
+    margin-inline: auto;
+    transform: translateY(-50%);
     width: 4px;
     height: 34px;
     border-radius: $radius.xs;
@@ -738,7 +739,7 @@
   #changes-full-diff .sync-code {
     overflow: hidden;
     text-overflow: clip;
-    padding-right: 16px;
+    padding-inline-end: 16px;
   }
 
   /* -------------------------------------------------------------------------------------------

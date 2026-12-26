@@ -160,7 +160,7 @@
     flex-direction: column;
     flex: 0 0 300px;
     min-width: 0;
-    border-right: 1px solid $color.widget-border;
+    border-inline-end: 1px solid $color.widget-border;
   }
 
   .sync-list-head,
@@ -326,15 +326,15 @@
   holds 4.7:1 or better on the tints and 5.8:1 on the plain ground. It is the light surface's
   figure too, which names it again at the end of the file. */
   .sync-gutter {
-    padding-right: 8px;
-    text-align: right;
+    padding-inline-end: 8px;
+    text-align: end;
     opacity: 0.7;
     user-select: none;
   }
 
   .sync-code {
     min-width: 0;
-    padding-right: 10px;
+    padding-inline-end: 10px;
     overflow: hidden;
     text-overflow: ellipsis;
   }

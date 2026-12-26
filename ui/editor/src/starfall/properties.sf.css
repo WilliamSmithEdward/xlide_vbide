@@ -92,7 +92,7 @@
   difference between these rows and a boolean's is that this one also takes typing. */
   .prop-caret {
     position: absolute;
-    right: 4px;
+    inset-inline-end: 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -127,7 +127,7 @@
   dialog with it and that dialog cannot say "button face". */
   .prop-swatch {
     position: absolute;
-    right: 2px;
+    inset-inline-end: 2px;
     width: 16px;
     height: 14px;
     padding: 0;

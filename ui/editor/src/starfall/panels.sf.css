@@ -7,7 +7,7 @@
 // 1. Panel Container & Scrollable List (xl-panel, xl-panel-list)
 // ---------------------------------------------------------------------------
 
-@template xl-panel {
+@template xl-panel implements xl-panel-container-contract {
   @block layout {
     @include xl-panel-shell-rules();
 
@@ -17,7 +17,7 @@
   }
 }
 
-@template xl-panel-list {
+@template xl-panel-list implements xl-panel-container-contract {
   @block layout {
     @include xl-scroll-list-rules();
 
@@ -35,7 +35,7 @@
 // 2. Panel Tab (xl-panel-tab)
 // ---------------------------------------------------------------------------
 
-@template xl-panel-tab {
+@template xl-panel-tab implements xl-focusable-contract {
   @use xl-focus-ring;
 
   @block layout {
@@ -73,7 +73,7 @@
 // 3. Shared Panel Action Bar (xl-panel-bar)
 // ---------------------------------------------------------------------------
 
-@template xl-panel-bar {
+@template xl-panel-bar implements xl-panel-container-contract {
   @block layout {
     flex: 0 0 auto;
     @include xl-wrap-row-rules();
@@ -364,7 +364,7 @@
 // 6. Properties Panel Header & Rows (xl-prop-header, xl-prop-row)
 // ---------------------------------------------------------------------------
 
-@template xl-prop-header {
+@template xl-prop-header implements xl-prop-header-contract {
   @block layout {
     flex: 0 0 auto;
     display: flex;
@@ -416,7 +416,7 @@
 // 7. Outline Tree Row (xl-outline-row)
 // ---------------------------------------------------------------------------
 
-@template xl-outline-row {
+@template xl-outline-row implements xl-focusable-contract {
   @use xl-focus-ring;
 
   @block layout {

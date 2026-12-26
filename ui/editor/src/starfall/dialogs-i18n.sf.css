@@ -72,7 +72,7 @@
     font-size: 13px;
     box-sizing: border-box;
     direction: ltr;
-    text-align: left;
+    text-align: start;
     @include xl-truncate-rules();
   }
 
@@ -80,7 +80,7 @@
     max-width: 220px;
     min-width: 0;
     direction: ltr;
-    text-align: left;
+    text-align: start;
     @include xl-truncate-rules();
   }
 
@@ -301,8 +301,7 @@
   .toolbar-flyout::before {
     content: "";
     position: absolute;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     top: -6px;
     height: 6px;
   }
@@ -333,11 +332,11 @@
   }
 
   .toolbar-tray-item.drop-before::before {
-    left: -2px;
+    inset-inline-start: -2px;
   }
 
   .toolbar-tray-item.drop-after::after {
-    right: -2px;
+    inset-inline-end: -2px;
   }
 
   .toolbar-tray-add {

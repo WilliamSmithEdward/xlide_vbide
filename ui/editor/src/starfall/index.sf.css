@@ -4,6 +4,7 @@
 
 @import "./tokens.sf.css";
 @import "./base.sf.css";
+@import "./contracts.sf.css";
 @import "./primitives.sf.css";
 @import "./chrome.sf.css";
 @import "./docks.sf.css";

@@ -32,7 +32,15 @@
   }
 }
 
-@template xl-modal-card {
+@abstract template xl-dialog-surface implements xl-surface-contract {
+  @abstract @block layout;
+
+  @block surface {
+    @include xl-modal-surface-rules();
+  }
+}
+
+@template xl-modal-card extends xl-dialog-surface implements xl-modal-surface-contract {
   @block layout {
     box-sizing: border-box;
     max-width: calc(100vw - 40px);
@@ -126,10 +134,6 @@
     }
   }
 
-  @block surface {
-    @include xl-modal-surface-rules();
-  }
-
   @variant tool {
     padding: 16px;
     display: flex;
@@ -182,7 +186,7 @@
   }
 }
 
-@template xl-modal-close {
+@template xl-modal-close implements xl-focusable-contract {
   @block layout {
     @include xl-close-btn-rules();
 
@@ -201,7 +205,7 @@
 // 2. Menu Dropdown & Context Menu Surface (xl-menu-dropdown)
 // ---------------------------------------------------------------------------
 
-@template xl-menu-dropdown {
+@template xl-menu-dropdown implements xl-surface-contract {
   @block layout {
     position: fixed;
     z-index: $z.dropdown;
@@ -225,7 +229,7 @@
 // 3. Floating Find/Replace Search Widget (xl-search-widget)
 // ---------------------------------------------------------------------------
 
-@template xl-search-widget {
+@template xl-search-widget implements xl-surface-contract {
   @block layout {
     position: absolute;
     top: 6px;

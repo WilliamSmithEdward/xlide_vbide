@@ -1,6 +1,6 @@
 // XLIDE Explorer Tree & Outline Controls (#513 Milestone 9)
 
-@template xl-code-bar {
+@template xl-code-bar implements xl-surface-contract {
   @block layout {
     display: flex;
     align-items: center;
@@ -91,6 +91,7 @@
     font-size: 12px;
     opacity: 0.85;
     white-space: nowrap;
+    cursor: pointer;
   }
 
   .explorer-sort-label {
@@ -267,7 +268,7 @@
 
   .member-vis-lock {
     position: absolute;
-    right: -3px;
+    inset-inline-end: -3px;
     bottom: -2px;
     width: 10px;
     height: 10px;
@@ -343,7 +344,7 @@
     height: 22px;
     padding: 0 4px;
     font-size: var(--ui-font-size, 12px);
-    color: inherit;
+    color: $color.dropdown-fg;
     background: $color.dropdown-bg;
     border: 1px solid $color.dropdown-border;
     border-radius: $radius.xs;
@@ -523,7 +524,7 @@
     align-items: center;
     justify-content: center;
     position: sticky;
-    right: 0;
+    inset-inline-end: 0;
     width: 24px;
     height: 24px;
     padding: 0;

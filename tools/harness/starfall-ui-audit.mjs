@@ -407,18 +407,22 @@ const DRIVE = `(async () => {
     const maxCapRight = captions.reduce((m, el) => Math.max(m, el.getBoundingClientRect().right), 0);
     const minKeyLeft = shortcuts.reduce((m, el) => Math.min(m, el.getBoundingClientRect().left), Infinity);
     const shortcutTexts = shortcuts.map((el) => (el.textContent || '').trim());
+    const flyoutItems = flyout ? [...flyout.querySelectorAll('.menu-item:not(.disabled)')] : [];
+    const flyoutItemsPointer = flyoutItems.length >= 5 && flyoutItems.every((el) => getComputedStyle(el).cursor === 'pointer');
     check(
       'Find toolbar flyout aligns labels and shortcuts in non-overlapping subgrid columns',
       flyoutCs?.display === 'grid'
         && shortcuts.length === captions.length
         && shortcuts.length >= 5
         && shortcutTexts.includes('Ctrl+Shift+H')
-        && minKeyLeft >= maxCapRight + 16,
+        && minKeyLeft >= maxCapRight + 16
+        && flyoutItemsPointer,
       JSON.stringify({
         display: flyoutCs?.display,
         captions: captions.length,
         shortcuts: shortcutTexts,
         gapPx: Math.round(minKeyLeft - maxCapRight),
+        flyoutItemsPointer,
       }),
     );
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -427,12 +431,17 @@ const DRIVE = `(async () => {
     check('Find toolbar group button exists', false, 'missing button[data-group="find"]');
   }
 
-  // 4c. Verify zero non-Monaco controls inherit Edge's black UA focus outline in Dark mode.
+  // 4c. Verify zero non-Monaco controls inherit Edge's black UA focus outline in Dark mode
+  //     (via StarfallCSS 1.7 includeFocusReset + --sf-color-focus) and verify interactive cursor
+  //     consistency across all visible enabled controls (selects, buttons, checkboxes, tabs, menus).
   act('settings', { key: 'theme', value: 'dark' });
   await sleep(60);
+  const sfFocusToken = getComputedStyle(document.documentElement).getPropertyValue('--sf-color-focus').trim().toLowerCase();
   const badFocusOutlines = [];
+  const badCursors = [];
   for (const el of [...document.querySelectorAll('select, button, input, textarea, summary, a, [tabindex]')]) {
     if (el.closest('.monaco-editor')) continue;
+    if (el.getClientRects().length === 0) continue;
     const st0 = getComputedStyle(el);
     if (st0.display === 'none' || st0.visibility === 'hidden') continue;
     el.focus();
@@ -450,11 +459,70 @@ const DRIVE = `(async () => {
         color: s.outlineColor,
       });
     }
+    const isPointerControl =
+      el.matches('select, button, summary, a[href], input[type="checkbox"], input[type="radio"], input[type="color"], [role="button"], [role="tab"], [role="menuitem"]')
+      && !el.disabled
+      && el.getAttribute('aria-disabled') !== 'true'
+      && !el.classList.contains('disabled')
+      && !el.classList.contains('current')
+      && !el.classList.contains('tests-install-ok');
+    const allowedCursor = st0.cursor === 'pointer' || (el.classList.contains('settings-more') && st0.cursor === 'help');
+    if (isPointerControl && !allowedCursor) {
+      badCursors.push({
+        tag: el.tagName.toLowerCase(),
+        id: el.id || null,
+        cls: typeof el.className === 'string' ? el.className : '',
+        cursor: st0.cursor,
+      });
+    }
   }
+  // Explicitly verify Outline's sort <select> ("As in code"), Explorer's sort <select>, and
+  // Settings modal <select>/checkbox/button controls all compute cursor: pointer (or help on ?).
+  const outlineSelect = document.querySelector('#outline-actions .outline-select');
+  if (outlineSelect && getComputedStyle(outlineSelect).cursor !== 'pointer') {
+    badCursors.push({
+      tag: 'select',
+      id: outlineSelect.id || null,
+      cls: outlineSelect.className,
+      cursor: getComputedStyle(outlineSelect).cursor,
+    });
+  }
+  const explorerSortSelect = document.querySelector('.explorer-sort select');
+  if (explorerSortSelect && getComputedStyle(explorerSortSelect).cursor !== 'pointer') {
+    badCursors.push({
+      tag: 'select',
+      id: explorerSortSelect.id || null,
+      cls: explorerSortSelect.className,
+      cursor: getComputedStyle(explorerSortSelect).cursor,
+    });
+  }
+  act('settings');
+  await sleep(80);
+  for (const el of [...document.querySelectorAll('#settings-card select, #settings-card input[type="checkbox"], #settings-card button')]) {
+    if (el.getClientRects().length === 0 || el.disabled) continue;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    const allowed = st.cursor === 'pointer' || (el.classList.contains('settings-more') && st.cursor === 'help');
+    if (!allowed) {
+      badCursors.push({
+        tag: el.tagName.toLowerCase(),
+        id: el.id || null,
+        cls: typeof el.className === 'string' ? el.className : '',
+        cursor: st.cursor,
+      });
+    }
+  }
+  act('closeDialogs');
+  await sleep(40);
   check(
     'Zero non-Monaco controls render black or UA-auto focus outlines in Dark mode',
-    badFocusOutlines.length === 0,
-    JSON.stringify(badFocusOutlines),
+    sfFocusToken === '#3794ff' && badFocusOutlines.length === 0,
+    JSON.stringify({ sfFocusToken, badFocusOutlines }),
+  );
+  check(
+    'All visible enabled interactive controls (selects, buttons, checkboxes, tabs, menus) use pointer cursor',
+    badCursors.length === 0,
+    JSON.stringify(badCursors),
   );
 
   // 5. Verify zero uncaught page errors in boot ring.

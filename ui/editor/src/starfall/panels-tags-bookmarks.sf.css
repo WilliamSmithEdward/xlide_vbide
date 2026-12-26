@@ -243,27 +243,27 @@
   .tag-pill.tag-tone-todo,
   .tag-pill.tag-tone-tag {
     color: $color.tag-todo;
-    background: $color.tag-todo | alpha(15%);
+    background: $color.tag-todo | alpha(12%);
   }
 
   .tag-pill.tag-tone-bug {
     color: $color.tag-bug;
-    background: $color.tag-bug | alpha(15%);
+    background: $color.tag-bug | alpha(12%);
   }
 
   .tag-pill.tag-tone-fixme {
     color: $color.tag-fixme;
-    background: $color.tag-fixme | alpha(15%);
+    background: $color.tag-fixme | alpha(12%);
   }
 
   .tag-pill.tag-tone-hack {
     color: $color.tag-hack;
-    background: $color.tag-hack | alpha(15%);
+    background: $color.tag-hack | alpha(12%);
   }
 
   .tag-pill.tag-tone-note {
     color: $color.tag-note;
-    background: $color.tag-note | alpha(15%);
+    background: $color.tag-note | alpha(12%);
   }
 
   .tag-mark.tag-tone-todo,
@@ -285,46 +285,6 @@
 
   .tag-mark.tag-tone-note {
     color: $color.tag-note;
-  }
-
-  :root[data-palette] .tag-pill.tag-tone-todo,
-  :root[data-palette] .tag-pill.tag-tone-tag,
-  :root[data-palette] .tag-pill.tag-tone-fixme {
-    color: $color.warning;
-    background: $color.warning | alpha(14%);
-  }
-
-  :root[data-palette] .tag-pill.tag-tone-bug {
-    color: $color.error;
-    background: $color.error | alpha(14%);
-  }
-
-  :root[data-palette] .tag-pill.tag-tone-hack {
-    color: $color.chart-purple;
-    background: $color.chart-purple | alpha(14%);
-  }
-
-  :root[data-palette] .tag-pill.tag-tone-note {
-    color: $color.info;
-    background: $color.info | alpha(14%);
-  }
-
-  :root[data-palette] .tag-mark.tag-tone-todo,
-  :root[data-palette] .tag-mark.tag-tone-tag,
-  :root[data-palette] .tag-mark.tag-tone-fixme {
-    color: $color.warning;
-  }
-
-  :root[data-palette] .tag-mark.tag-tone-bug {
-    color: $color.error;
-  }
-
-  :root[data-palette] .tag-mark.tag-tone-hack {
-    color: $color.chart-purple;
-  }
-
-  :root[data-palette] .tag-mark.tag-tone-note {
-    color: $color.info;
   }
 
   .bookmark-row .mark {

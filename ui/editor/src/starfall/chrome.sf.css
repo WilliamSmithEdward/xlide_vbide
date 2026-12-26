@@ -2,7 +2,7 @@
 // Covers #toolbar, #menubar, #brand, .toolbar-strip, .toolbar-button,
 // .toolbar-divider, and #status (including debug/problems/position/notice/zoom).
 
-@template xl-toolbar {
+@template xl-toolbar implements xl-surface-contract {
   @block layout {
     display: flex;
     align-items: center;
@@ -67,7 +67,7 @@
   }
 }
 
-@template xl-toolbar-btn {
+@template xl-toolbar-btn implements xl-focusable-contract {
   @block layout {
     display: inline-flex;
     align-items: center;
@@ -113,7 +113,7 @@
   }
 }
 
-@template xl-statusbar {
+@template xl-statusbar implements xl-statusbar-contract {
   @block layout {
     display: flex;
     gap: 16px;

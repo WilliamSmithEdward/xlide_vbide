@@ -97,7 +97,7 @@
     color: inherit;
     font: inherit;
     padding: 3px 9px;
-    cursor: default;
+    cursor: pointer;
   }
 
   /* The icon form, for the one menu this product composes rather than mirrors. Sized and squared to
@@ -110,7 +110,6 @@
     height: 24px;
     padding: 0;
     border-radius: $radius.sm;
-    cursor: pointer;
   }
 
   .menu-top-icon .codicon {
@@ -138,7 +137,7 @@
     padding-block: 4px;
     padding-inline: 8px 12px;
     white-space: nowrap;
-    cursor: default;
+    cursor: pointer;
   }
 
   .menu-item.highlight {
@@ -148,6 +147,7 @@
 
   .menu-item.disabled {
     opacity: 0.45;
+    cursor: default;
   }
 
   .menu-check {
@@ -230,15 +230,15 @@
 
   .toolbar-edge-start,
   .tab-edge-start {
-    border-right: 1px solid $color.border-subtle;
+    border-inline-end: 1px solid $color.border-subtle;
   }
 
   .toolbar-edge-end,
   .tab-edge-end {
-    border-left: 1px solid $color.border-subtle;
+    border-inline-start: 1px solid $color.border-subtle;
   }
 
-  /* Whatever is scrolling — commands or tabs — darkens as it passes beneath the edge. */
+  /* Whatever is scrolling - commands or tabs - darkens as it passes beneath the edge. */
   .toolbar-edge::after,
   .tab-edge::after {
     content: "";
@@ -251,13 +251,13 @@
 
   .toolbar-edge-start::after,
   .tab-edge-start::after {
-    left: 100%;
+    inset-inline-start: 100%;
     background: linear-gradient(to right, $color.scrim | alpha(45%), transparent);
   }
 
   .toolbar-edge-end::after,
   .tab-edge-end::after {
-    right: 100%;
+    inset-inline-end: 100%;
     background: linear-gradient(to left, $color.scrim | alpha(45%), transparent);
   }
 
@@ -275,7 +275,7 @@
   .toolbar-group::after {
     content: "";
     position: absolute;
-    right: 2px;
+    inset-inline-end: 2px;
     bottom: 2px;
     border-style: solid;
     border-width: 0 0 4px 4px;
