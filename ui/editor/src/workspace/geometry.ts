@@ -10,6 +10,7 @@ import {
   type LayoutNode,
   type StoredGroupGeometry,
 } from "./types.js";
+import { sf } from "../sf.js";
 
 export function serializeGeometry(layout: LayoutNode, activeGroup: EditorGroup): string {
   let active = 0;
@@ -124,7 +125,10 @@ function buildSplitter(
 ): HTMLElement {
   const splitter = document.createElement("div");
   splitter.className = `group-splitter split-${node.direction}`;
-  splitter.dataset.sf = `xl-splitter ${node.direction === "row" ? "vertical" : "horizontal"} thin`;
+  splitter.dataset.sf =
+    node.direction === "row"
+      ? sf("xl-splitter", "vertical", "thin")
+      : sf("xl-splitter", "horizontal", "thin");
   splitter.setAttribute("role", "separator");
   splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
   splitter.setAttribute("aria-label", uiT("ui.vbide.tabs.resizeGroupsAria"));

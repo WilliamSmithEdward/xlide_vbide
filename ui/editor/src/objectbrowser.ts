@@ -28,6 +28,7 @@ import {
 import "./i18nCatalog.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { effectiveTheme, isThemeSetting, showTheme, THEME_DARK, THEME_LIGHT } from "./theme.js";
+import { sf, sfSlot } from "./sf.js";
 
 const TYPE_KIND_KEYS: Readonly<Record<string, string>> = {
   module: "ui.vbide.objbrowser.kind.module",
@@ -262,20 +263,20 @@ export function bootObjectBrowserPage(): void {
 
   const root = document.createElement("div");
   root.id = "objbrowser-card";
-  root.dataset.sf = "xl-objbrowser";
+  root.dataset.sf = sf("xl-objbrowser");
 
   const head = document.createElement("div");
   head.id = "objbrowser-head";
-  head.dataset.sf = "@head";
+  head.dataset.sf = sfSlot("xl-objbrowser", "@head");
 
   const picker = document.createElement("select");
   picker.id = "objbrowser-library";
-  picker.dataset.sf = "@picker";
+  picker.dataset.sf = sfSlot("xl-objbrowser", "@picker");
   picker.setAttribute("aria-label", uiT("ui.vbide.objbrowser.libraryAria"));
 
   const search = document.createElement("input");
   search.id = "objbrowser-search";
-  search.dataset.sf = "@search";
+  search.dataset.sf = sfSlot("xl-objbrowser", "@search");
   search.type = "text";
   search.placeholder = uiT("ui.vbide.objbrowser.searchPlaceholder");
   search.setAttribute("aria-label", uiT("ui.vbide.objbrowser.searchAria"));
@@ -283,7 +284,7 @@ export function bootObjectBrowserPage(): void {
   // What the search reads: the left pane's groups, the selected type's members, or both.
   const scopePick = document.createElement("select");
   scopePick.id = "objbrowser-scope";
-  scopePick.dataset.sf = "@picker";
+  scopePick.dataset.sf = sfSlot("xl-objbrowser", "@picker");
   scopePick.setAttribute("aria-label", uiT("ui.vbide.objbrowser.scopeAria"));
   for (const [value, key] of [
     ["group", "ui.vbide.objbrowser.scopeGroup"],
@@ -300,17 +301,17 @@ export function bootObjectBrowserPage(): void {
 
   const body = document.createElement("div");
   body.id = "objbrowser-body";
-  body.dataset.sf = "@body";
+  body.dataset.sf = sfSlot("xl-objbrowser", "@body");
 
   const typesPane = document.createElement("div");
   typesPane.id = "objbrowser-modules";
-  typesPane.dataset.sf = "@modules";
+  typesPane.dataset.sf = sfSlot("xl-objbrowser", "@modules");
   typesPane.setAttribute("role", "listbox");
   typesPane.setAttribute("aria-label", uiT("ui.vbide.objbrowser.typesAria"));
 
   const membersPane = document.createElement("div");
   membersPane.id = "objbrowser-members";
-  membersPane.dataset.sf = "@members";
+  membersPane.dataset.sf = sfSlot("xl-objbrowser", "@members");
   membersPane.setAttribute("role", "listbox");
   membersPane.setAttribute("aria-label", uiT("ui.vbide.objbrowser.membersAria"));
 
@@ -321,7 +322,7 @@ export function bootObjectBrowserPage(): void {
   // lives, then whatever the library documents about it.
   const splitter = document.createElement("div");
   splitter.id = "objbrowser-splitter";
-  splitter.dataset.sf = "xl-splitter horizontal";
+  splitter.dataset.sf = sf("xl-splitter", "horizontal");
   splitter.setAttribute("role", "separator");
   splitter.setAttribute("aria-orientation", "horizontal");
   splitter.setAttribute("aria-label", uiT("ui.vbide.objbrowser.resizeDetailAria"));
@@ -329,20 +330,20 @@ export function bootObjectBrowserPage(): void {
 
   const detail = document.createElement("div");
   detail.id = "objbrowser-detail";
-  detail.dataset.sf = "@detail";
+  detail.dataset.sf = sfSlot("xl-objbrowser", "@detail");
   detail.setAttribute("aria-live", "polite");
 
   const detailSignature = document.createElement("div");
   detailSignature.id = "objbrowser-detail-signature";
-  detailSignature.dataset.sf = "@signature";
+  detailSignature.dataset.sf = sfSlot("xl-objbrowser", "@signature");
 
   const detailContext = document.createElement("div");
   detailContext.id = "objbrowser-detail-context";
-  detailContext.dataset.sf = "@detail-context";
+  detailContext.dataset.sf = sfSlot("xl-objbrowser", "@detail-context");
 
   const detailDescription = document.createElement("div");
   detailDescription.id = "objbrowser-detail-description";
-  detailDescription.dataset.sf = "@description";
+  detailDescription.dataset.sf = sfSlot("xl-objbrowser", "@description");
 
   detail.append(detailSignature, detailContext, detailDescription);
 
@@ -626,7 +627,7 @@ export function bootObjectBrowserPage(): void {
           const isSelected = selectedMemberKey === rowKey;
           const item = document.createElement("div");
           item.className = "objbrowser-row" + (isSelected ? " selected" : "");
-          item.dataset.sf = "@row";
+          item.dataset.sf = sfSlot("xl-objbrowser", "@row");
           item.setAttribute("role", "option");
           item.setAttribute("aria-selected", String(isSelected));
           item.tabIndex = isSelected || (selectedMemberKey === null && shown === 1) ? 0 : -1;
@@ -640,12 +641,12 @@ export function bootObjectBrowserPage(): void {
 
           const label = document.createElement("span");
           label.className = "objbrowser-name";
-          label.dataset.sf = "@name";
+          label.dataset.sf = sfSlot("xl-objbrowser", "@name");
           label.textContent = member.name;
 
           const trailing = document.createElement("span");
           trailing.className = "objbrowser-context";
-          trailing.dataset.sf = "@context";
+          trailing.dataset.sf = sfSlot("xl-objbrowser", "@context");
           trailing.textContent = spanTypes ? type.name : member.kind;
 
           item.append(glyph, label, trailing);
@@ -718,7 +719,7 @@ export function bootObjectBrowserPage(): void {
         const retry = document.createElement("button");
         retry.type = "button";
         retry.className = "modal-button";
-        retry.dataset.sf = "xl-btn";
+        retry.dataset.sf = sf("xl-btn");
         retry.textContent = uiT("ui.vbide.objbrowser.retry");
         retry.addEventListener("click", () => {
           failedMembers.delete(currentKey);
@@ -897,7 +898,7 @@ export function bootObjectBrowserPage(): void {
         message.textContent = uiT("ui.vbide.objbrowser.loadFailed", { name: failedScope.name });
         const retry = document.createElement("button");
         retry.type = "button";
-        retry.dataset.sf = "xl-btn";
+        retry.dataset.sf = sf("xl-btn");
         retry.textContent = uiT("ui.vbide.objbrowser.retry");
         retry.addEventListener("click", () => adoptScope(failedScope));
         placeholder.append(message, retry);
@@ -930,7 +931,7 @@ export function bootObjectBrowserPage(): void {
       const isSelected = type.name === selectedType;
       const item = document.createElement("div");
       item.className = "objbrowser-row" + (isSelected ? " selected" : "");
-      item.dataset.sf = "@row";
+      item.dataset.sf = sfSlot("xl-objbrowser", "@row");
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(isSelected));
       item.tabIndex =
@@ -944,12 +945,12 @@ export function bootObjectBrowserPage(): void {
 
       const label = document.createElement("span");
       label.className = "objbrowser-name";
-      label.dataset.sf = "@name";
+      label.dataset.sf = sfSlot("xl-objbrowser", "@name");
       label.textContent = type.name;
 
       const context = document.createElement("span");
       context.className = "objbrowser-context";
-      context.dataset.sf = "@context";
+      context.dataset.sf = sfSlot("xl-objbrowser", "@context");
       context.textContent = localizeTypeKind(type.kind);
 
       item.append(glyph, label, context);

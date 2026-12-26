@@ -1,6 +1,7 @@
 import { isImeComposing, uiT } from "../i18n.js";
 import "../i18nCatalog.js";
 import type { SearchOptions } from "./types.js";
+import { sf, sfSlot } from "../sf.js";
 
 /** The most lines a box grows to before it scrolls. */
 export const MOST_INPUT_LINES = 6;
@@ -85,7 +86,7 @@ function makeToggle(text: string, title: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "search-toggle";
-  button.dataset.sf = "@toggle";
+  button.dataset.sf = sfSlot("xl-search-widget", "@toggle");
   button.textContent = text;
   button.title = title;
   button.setAttribute("aria-pressed", "false");
@@ -96,7 +97,7 @@ function makeIconButton(icon: string, title: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "search-widget-icon";
-  button.dataset.sf = "@icon";
+  button.dataset.sf = sfSlot("xl-search-widget", "@icon");
   button.title = title;
   button.setAttribute("aria-label", title);
   const glyph = document.createElement("span");
@@ -110,7 +111,7 @@ function makeTextButton(text: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "search-widget-run";
-  button.dataset.sf = "@run";
+  button.dataset.sf = sfSlot("xl-search-widget", "@run");
   button.textContent = text;
   return button;
 }
@@ -121,12 +122,12 @@ export function createSearchWidgetDom(
 ): SearchWidgetElements {
   const root = document.createElement("div");
   root.id = "search-widget";
-  root.dataset.sf = "xl-search-widget";
+  root.dataset.sf = sf("xl-search-widget");
   root.hidden = true;
 
   const findRow = document.createElement("div");
   findRow.className = "search-widget-row";
-  findRow.dataset.sf = "@row";
+  findRow.dataset.sf = sfSlot("xl-search-widget", "@row");
   const findInput = makeInput(
     uiT("ui.webviews.moduleSearch.findPlaceholder"),
     uiT("ui.vbide.search.findAria"),
@@ -138,7 +139,7 @@ export function createSearchWidgetDom(
   const codeOnlyButton = makeToggle("{}", uiT("ui.vbide.search.codeOnly"));
   const scopeSelect = document.createElement("select");
   scopeSelect.id = "search-scope";
-  scopeSelect.dataset.sf = "xl-select compact";
+  scopeSelect.dataset.sf = sf("xl-select", "compact");
   scopeSelect.setAttribute("aria-label", uiT("ui.vbide.search.scopeAria"));
   scopeSelect.title = uiT("ui.vbide.search.scopeTitle");
   for (const [value, key] of [
@@ -157,7 +158,7 @@ export function createSearchWidgetDom(
 
   const counter = document.createElement("span");
   counter.className = "search-widget-counter";
-  counter.dataset.sf = "@counter";
+  counter.dataset.sf = sfSlot("xl-search-widget", "@counter");
   counter.setAttribute("aria-live", "polite");
   const findAllButton = makeTextButton(uiT("ui.vbide.search.findAll"));
   const previousButton = makeIconButton("arrow-up", uiT("ui.vbide.search.previousMatch"));
@@ -179,7 +180,7 @@ export function createSearchWidgetDom(
 
   const replaceRow = document.createElement("div");
   replaceRow.className = "search-widget-row";
-  replaceRow.dataset.sf = "@row";
+  replaceRow.dataset.sf = sfSlot("xl-search-widget", "@row");
   const replaceInput = makeInput(
     uiT("ui.vbide.search.replacePlaceholder"),
     uiT("ui.vbide.search.replaceAria"),
@@ -208,7 +209,7 @@ export function createSearchWidgetDom(
   const expandButton = document.createElement("button");
   expandButton.type = "button";
   expandButton.className = "search-widget-expand";
-  expandButton.dataset.sf = "@expand";
+  expandButton.dataset.sf = sfSlot("xl-search-widget", "@expand");
   expandButton.title = uiT("ui.vbide.search.toggleReplace");
   expandButton.setAttribute("aria-label", uiT("ui.vbide.search.toggleReplace"));
   expandButton.setAttribute("aria-expanded", "false");
@@ -220,17 +221,17 @@ export function createSearchWidgetDom(
 
   const rows = document.createElement("div");
   rows.className = "search-widget-rows";
-  rows.dataset.sf = "@rows";
+  rows.dataset.sf = sfSlot("xl-search-widget", "@rows");
   rows.append(findRow, replaceRow, scopeBar);
 
   const head = document.createElement("div");
   head.className = "search-widget-head";
-  head.dataset.sf = "@head";
+  head.dataset.sf = sfSlot("xl-search-widget", "@head");
   head.append(expandButton, rows);
 
   const results = document.createElement("div");
   results.id = "search-widget-results";
-  results.dataset.sf = "@results";
+  results.dataset.sf = sfSlot("xl-search-widget", "@results");
   results.setAttribute("role", "list");
   results.setAttribute("aria-label", uiT("ui.vbide.search.resultsAria"));
   results.hidden = true;

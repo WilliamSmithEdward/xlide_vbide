@@ -27,6 +27,7 @@ import {
 import { createModalHeader, openModal } from "./modal.js";
 import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
+import { sf } from "./sf.js";
 
 const ALL_TAGS_VALUE = "@all";
 
@@ -477,7 +478,7 @@ export class TagsPane {
     for (const kw of ["TODO", "BUG", "FIXME", "NOTE", "HACK", "TAG"]) {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tagTone(kw)}`;
-      pill.dataset.sf = "xl-tag-pill";
+      pill.dataset.sf = sf("xl-tag-pill");
       pill.textContent = kw;
       pills.appendChild(pill);
     }
@@ -774,7 +775,7 @@ export class TagsPane {
     if (node.kind === "tag") {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tagTone(node.label)}`;
-      pill.dataset.sf = "xl-tag-pill";
+      pill.dataset.sf = sf("xl-tag-pill");
       pill.textContent = node.label;
       header.appendChild(pill);
     } else {
@@ -835,7 +836,7 @@ export class TagsPane {
     if (showFullBadge) {
       const pill = document.createElement("span");
       pill.className = `tag-pill tag-tone-${tone}`;
-      pill.dataset.sf = "xl-tag-pill";
+      pill.dataset.sf = sf("xl-tag-pill");
       pill.textContent = formatTagBadge(item);
       row.appendChild(pill);
     } else {

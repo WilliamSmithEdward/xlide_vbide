@@ -54,9 +54,10 @@ const lightTheme = blockFor(':root[data-theme="light"]', baseSf);
 assert.match(lightTheme, /--vscode-gitDecoration-conflictingResourceForeground\s*:/);
 assert.match(lightTheme, /--vscode-editorGhostText-foreground\s*:/);
 
-// 4. Tag-select popup must inherit fixed positioning from xl-menu-dropdown so .dock-body overflow: hidden cannot clip it.
+// 4. Tag-select popup must inherit fixed positioning from xl-popup-surface via xl-menu-dropdown so .dock-body overflow: hidden cannot clip it.
 assert.match(allSf, /@template xl-tag-select-popup extends xl-menu-dropdown\b/);
-assert.match(modalsSf, /@template xl-menu-dropdown[\s\S]*?position\s*:\s*fixed\s*;/);
+assert.match(modalsSf, /@abstract template xl-popup-surface[\s\S]*?position\s*:\s*fixed\s*;/);
+assert.match(modalsSf, /@template xl-menu-dropdown extends xl-popup-surface\b/);
 
 // 5. Toolbar summary/project labels must ellipsize on a single line.
 for (const selector of [".pq-lineage-link-text", ".pq-inspector-heading"]) {
@@ -118,7 +119,10 @@ assert.match(
   primitivesSf,
   /@macro xl-modal-backdrop-layout-rules\(\)[\s\S]*?z-index\s*:\s*\$z\.modal\s*;/,
 );
-assert.match(modalsSf, /@template xl-menu-dropdown[\s\S]*?z-index\s*:\s*\$z\.dropdown\s*;/);
+assert.match(
+  modalsSf,
+  /@abstract template xl-popup-surface[\s\S]*?z-index\s*:\s*\$z\.dropdown\s*;/,
+);
 assert.ok(
   dropdownZ > modalZ && modalZ > 0,
   `expected $z.dropdown (${dropdownZ}) > $z.modal (${modalZ})`,

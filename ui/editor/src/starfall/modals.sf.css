@@ -205,19 +205,15 @@
 }
 
 // ---------------------------------------------------------------------------
-// 2. Menu Dropdown & Context Menu Surface (xl-menu-dropdown)
+// 2. Floating Popup & Menu Dropdown Surface (xl-popup-surface / xl-menu-dropdown)
 // ---------------------------------------------------------------------------
 
-@template xl-menu-dropdown implements xl-surface-contract {
+@abstract template xl-popup-surface implements xl-popup-contract {
   @block layout {
     position: fixed;
     z-index: $z.dropdown;
-    min-width: 200px;
-    max-width: 420px;
-    max-height: 75vh;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 4px 0;
   }
 
   @block surface {
@@ -225,6 +221,16 @@
     color: $color.menu-fg;
     border: 1px solid $color.menu-border;
     box-shadow: $shadow.menu;
+  }
+}
+
+@template xl-menu-dropdown extends xl-popup-surface {
+  @block layout {
+    @parent;
+    min-width: 200px;
+    max-width: 420px;
+    max-height: 75vh;
+    padding: 4px 0;
   }
 }
 

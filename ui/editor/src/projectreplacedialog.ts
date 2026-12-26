@@ -14,6 +14,7 @@ import {
   type ProjectReplacePlan,
   type ReplaceModuleInput,
 } from "./projectreplace.js";
+import { sf } from "./sf.js";
 
 export interface ProjectReplaceDialogHost {
   getModules(): readonly ReplaceModuleInput[];
@@ -56,13 +57,13 @@ export function openProjectReplaceDialog(host: ProjectReplaceDialogHost): void {
   const findInput = document.createElement("input");
   findInput.type = "text";
   findInput.id = "projreplace-find";
-  findInput.dataset.sf = "xl-field";
+  findInput.dataset.sf = sf("xl-field");
   findInput.placeholder = uiT("ui.vbide.projreplace.findPlaceholder");
 
   const replaceInput = document.createElement("input");
   replaceInput.type = "text";
   replaceInput.id = "projreplace-replace";
-  replaceInput.dataset.sf = "xl-field";
+  replaceInput.dataset.sf = sf("xl-field");
   replaceInput.placeholder = uiT("ui.vbide.projreplace.replacePlaceholder");
 
   inputs.append(findInput, replaceInput);

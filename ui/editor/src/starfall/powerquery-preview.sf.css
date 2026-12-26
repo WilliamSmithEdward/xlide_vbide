@@ -4,12 +4,16 @@
   @block layout {
     display: flex;
     flex-direction: column;
-    flex: 0 1 245px;
+    flex: var(--pq-preview-flex, 0 1 245px);
     min-height: 110px;
     max-height: 46%;
     min-width: 0;
     overflow: hidden;
     container-type: inline-size;
+
+    &.pq-preview-unbounded {
+      max-height: none;
+    }
   }
 
   @block surface {

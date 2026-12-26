@@ -46,6 +46,7 @@ import {
   watchUiPreference,
   writeUiPreference,
 } from "./preferences.js";
+import { sf, sfSlot } from "./sf.js";
 
 export type DockSide = "left" | "right" | "top" | "bottom";
 
@@ -633,9 +634,9 @@ export class PanelDocks {
     const container = document.createElement("div");
     container.className = `dock-split split-${node.direction}`;
     if (node.direction === "row") {
-      container.dataset.sf = "xl-dock-split row";
+      container.dataset.sf = sf("xl-dock-split", "row");
     } else {
-      container.dataset.sf = "xl-dock-split column";
+      container.dataset.sf = sf("xl-dock-split", "column");
     }
 
     node.children.forEach((child, index) => {
@@ -644,7 +645,7 @@ export class PanelDocks {
       }
       const cell = document.createElement("div");
       cell.className = "dock-cell";
-      cell.dataset.sf = "xl-dock-cell";
+      cell.dataset.sf = sf("xl-dock-cell");
       cell.style.flex = `${node.sizes[index] ?? 1} 1 0`;
       cell.appendChild(this.buildNode(side, child, [...path, index]));
       container.appendChild(cell);
@@ -656,20 +657,20 @@ export class PanelDocks {
   private buildGroup(side: DockSide, group: Group, path: number[]): HTMLElement {
     const root = document.createElement("div");
     root.className = "dock-group";
-    root.dataset.sf = "xl-dock-group";
+    root.dataset.sf = sf("xl-dock-group");
 
     const head = document.createElement("div");
     head.className = "dock-head";
-    head.dataset.sf = "@head";
+    head.dataset.sf = sfSlot("xl-dock-group", "@head");
 
     const strip = document.createElement("div");
     strip.className = "dock-tabs";
-    strip.dataset.sf = "@tabs";
+    strip.dataset.sf = sfSlot("xl-dock-group", "@tabs");
     strip.setAttribute("role", "tablist");
 
     const body = document.createElement("div");
     body.className = "dock-body";
-    body.dataset.sf = "@body";
+    body.dataset.sf = sfSlot("xl-dock-group", "@body");
 
     for (const name of group.tabs) {
       const seat = this.seats.get(name);
@@ -717,7 +718,7 @@ export class PanelDocks {
     if (!existing) {
       close.type = "button";
       close.className = "dock-close";
-      close.dataset.sf = "@close";
+      close.dataset.sf = sfSlot("xl-dock-group", "@close");
       const glyph = document.createElement("span");
       glyph.className = "codicon codicon-close";
       glyph.setAttribute("aria-hidden", "true");
@@ -1351,7 +1352,10 @@ export class PanelDocks {
   ): HTMLElement {
     const splitter = document.createElement("div");
     splitter.className = `group-splitter dock-pane-splitter split-${node.direction}`;
-    splitter.dataset.sf = `xl-splitter ${node.direction === "row" ? "vertical" : "horizontal"} thin`;
+    splitter.dataset.sf =
+      node.direction === "row"
+        ? sf("xl-splitter", "vertical", "thin")
+        : sf("xl-splitter", "horizontal", "thin");
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
     splitter.setAttribute("aria-label", uiT("ui.vbide.pane.resizePanesAria"));

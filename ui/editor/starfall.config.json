@@ -12,6 +12,7 @@
   "autoMotionReduce": true,
   "rtlSelector": "attr",
   "treeShakeStdlib": true,
+  "treeShakeTemplates": true,
   "contrastThemesFile": "src/starfall/contrast-themes.json",
   "contrastPairs": [
     {
@@ -120,7 +121,10 @@
   "budget": {
     "maxKb": 330,
     "maxGzipKb": 42,
-    "maxUtilityPct": 70
+    "maxRules": 2150,
+    "maxSelectors": 2600,
+    "maxUtilityPct": 70,
+    "maxUtilityKb": 225
   },
   "lint": {
     "forbidVarPrefixes": {
@@ -154,13 +158,17 @@
         "::-webkit-outer-spin-button"
       ]
     },
+    "noInlineStyles": {
+      "enabled": true,
+      "mode": "static-values"
+    },
     "preferLogicalProperties": {
       "enabled": true,
       "includeUtilities": true,
       "allowFiles": [
         "src/starfall/designer.sf.css",
         "src/starfall/designer-controls.sf.css",
-        "src/starfall/powerquery-shell.sf.css"
+        "src/starfall/powerquery-resize.sf.css"
       ]
     },
     "warnDynamicSf": true,
@@ -179,6 +187,60 @@
         "tree-pq-step"
       ],
       "ignoreDomQueryHooks": true
+    },
+    "unusedCssSelectors": {
+      "enabled": true,
+      "ignoreDomQueryHooks": true,
+      "ignorePrefixes": ["codicon", "monaco", "xlide"],
+      "safelist": [
+        "#*-card",
+        "#*-backdrop",
+        "#*-close",
+        "#status-vim-*",
+        "#status-zoom-level",
+        "#problems-scope",
+        "#pq-prompt",
+        "#pq-modal",
+        "#tests-tags",
+        "#snippet-keyword",
+        "#snippet-body",
+        ".toolbar-edge-*",
+        ".tab-edge*",
+        ".member-tone-*",
+        ".tests-*",
+        ".sync-*",
+        ".depgraph-*",
+        ".ch-icon-*",
+        ".tree-twisty",
+        ".outline-twisty-empty",
+        ".ignored",
+        ".help-section",
+        ".update-muted",
+        ".passed-over",
+        ".tags-help-title",
+        ".warning",
+        ".info",
+        ".hint",
+        ".designer-block-mark",
+        ".design",
+        ".history",
+        ".changes-line-added",
+        ".agent-lit-*",
+        ".health-title",
+        ".quickopen-icon",
+        ".pq",
+        ".pq-tree-icon",
+        ".warn",
+        ".has-error",
+        ".has-warning",
+        ".previewing",
+        ".result",
+        ".recording",
+        ".customized",
+        ".pinned",
+        ".theme-picker-check",
+        ".theme-preview-status-icon"
+      ]
     },
     "validateSlotContracts": {
       "enabled": true,

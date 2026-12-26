@@ -220,20 +220,22 @@ export type SfStateFor<T extends SfTemplateName> = SfStateMap[T];
 
 export type SfTokenName = 'color.accent' | 'color.badge-debug-bg' | 'color.badge-debug-fg' | 'color.badge-error-bg' | 'color.badge-error-fg' | 'color.badge-info-bg' | 'color.badge-info-fg' | 'color.badge-success-bg' | 'color.badge-success-fg' | 'color.badge-warn-bg' | 'color.badge-warn-fg' | 'color.bg' | 'color.border' | 'color.border-subtle' | 'color.brand' | 'color.brand-hover' | 'color.breakpoint' | 'color.button-border' | 'color.chart-blue' | 'color.chart-green' | 'color.chart-purple' | 'color.code-block' | 'color.danger' | 'color.danger-surface' | 'color.danger-surface-border' | 'color.diff-added' | 'color.diff-removed' | 'color.dropdown-bg' | 'color.dropdown-border' | 'color.dropdown-fg' | 'color.edge' | 'color.editor-bg' | 'color.editor-fg' | 'color.error' | 'color.error-bg' | 'color.error-border' | 'color.failed' | 'color.fg' | 'color.find-match' | 'color.focus' | 'color.ghost-text' | 'color.git-added' | 'color.git-conflict' | 'color.git-deleted' | 'color.git-modified' | 'color.git-renamed' | 'color.hover' | 'color.hover-bg' | 'color.hover-fg' | 'color.info' | 'color.input-bg' | 'color.input-fg' | 'color.keybinding-bg' | 'color.line-number' | 'color.link' | 'color.menu-bg' | 'color.menu-border' | 'color.menu-fg' | 'color.menu-selection-bg' | 'color.menu-selection-fg' | 'color.menu-separator' | 'color.muted' | 'color.on-brand' | 'color.on-secondary' | 'color.on-selection' | 'color.on-solid' | 'color.option-active-bg' | 'color.option-active-border' | 'color.option-active-fg' | 'color.panel-bg' | 'color.primary' | 'color.problems-error' | 'color.problems-info' | 'color.problems-warning' | 'color.progress' | 'color.quote-bg' | 'color.scrim' | 'color.scrollbar' | 'color.scrollbar-active' | 'color.scrollbar-hover' | 'color.secondary' | 'color.secondary-hover' | 'color.selection' | 'color.selection-highlight' | 'color.selection-inactive' | 'color.selection-subtle' | 'color.success' | 'color.surface' | 'color.surface-2' | 'color.sym-constant' | 'color.sym-enum' | 'color.sym-method' | 'color.sym-param' | 'color.sym-property' | 'color.tabs' | 'color.tag-bug' | 'color.tag-fixme' | 'color.tag-hack' | 'color.tag-note' | 'color.tag-todo' | 'color.testing-error' | 'color.text' | 'color.tint' | 'color.toolbar-active' | 'color.toolbar-hover' | 'color.vis-friend' | 'color.vis-private' | 'color.vis-public' | 'color.warning' | 'color.widget-border' | 'color.xl-accent' | 'color.xl-border' | 'font.code' | 'font.mono' | 'font.ui' | 'radius.lg' | 'radius.md' | 'radius.pill' | 'radius.sm' | 'radius.xl' | 'radius.xs' | 'shadow.drawer' | 'shadow.menu' | 'shadow.modal' | 'shadow.petal' | 'shadow.popover' | 'shadow.swatch-inset' | 'shadow.widget' | 'z.base' | 'z.compass' | 'z.dialog' | 'z.divider' | 'z.drag-dim' | 'z.drawer' | 'z.dropdown' | 'z.guide' | 'z.modal' | 'z.overlay' | 'z.popover' | 'z.raised' | 'z.selection' | 'z.splitter' | 'z.sticky' | 'z.sticky-head' | 'z.theme-picker' | 'z.tray-picker' | 'z.widget';
 
-export type SfAbstractTemplateName = 'xl-dialog-surface';
+export type SfAbstractTemplateName = 'xl-dialog-surface' | 'xl-popup-surface';
 
 export interface SfSubclassMap {
   readonly 'xl-dialog-surface': 'xl-modal-card' | 'xl-objbrowser' | 'xl-pq-shell' | 'xl-settings-card' | 'xl-sync-card';
+  readonly 'xl-popup-surface': 'xl-colour-picker' | 'xl-menu-dropdown' | 'xl-prop-options' | 'xl-tag-select-popup' | 'xl-theme-picker';
 }
 
 export type SfSubclasses<A extends SfAbstractTemplateName> = SfSubclassMap[A];
 
-export type SfInterfaceName = 'xl-focusable-contract' | 'xl-modal-surface-contract' | 'xl-panel-container-contract' | 'xl-prop-header-contract' | 'xl-statusbar-contract' | 'xl-surface-contract';
+export type SfInterfaceName = 'xl-focusable-contract' | 'xl-modal-surface-contract' | 'xl-panel-container-contract' | 'xl-popup-contract' | 'xl-prop-header-contract' | 'xl-statusbar-contract' | 'xl-surface-contract';
 
 export interface SfInterfaceImplementorsMap {
   readonly 'xl-focusable-contract': 'xl-btn' | 'xl-field' | 'xl-icon-btn' | 'xl-list-row' | 'xl-modal-close' | 'xl-outline-row' | 'xl-panel-tab' | 'xl-select' | 'xl-toolbar-btn';
   readonly 'xl-modal-surface-contract': 'xl-modal-card' | 'xl-pq-shell' | 'xl-settings-card' | 'xl-sync-card';
   readonly 'xl-panel-container-contract': 'xl-panel' | 'xl-panel-bar' | 'xl-panel-list';
+  readonly 'xl-popup-contract': 'xl-colour-picker' | 'xl-menu-dropdown' | 'xl-prop-options' | 'xl-tag-select-popup' | 'xl-theme-picker';
   readonly 'xl-prop-header-contract': 'xl-prop-header';
   readonly 'xl-statusbar-contract': 'xl-statusbar';
   readonly 'xl-surface-contract': 'xl-badge' | 'xl-btn' | 'xl-code-bar' | 'xl-colour-picker' | 'xl-field' | 'xl-menu-dropdown' | 'xl-modal-card' | 'xl-objbrowser' | 'xl-pq-shell' | 'xl-prop-options' | 'xl-search-widget' | 'xl-select' | 'xl-settings-card' | 'xl-statusbar' | 'xl-sync-card' | 'xl-tag-pill' | 'xl-tag-select-popup' | 'xl-theme-picker' | 'xl-toolbar';
@@ -245,6 +247,7 @@ export interface SfInterfaceSlotMap {
   readonly 'xl-focusable-contract': never;
   readonly 'xl-modal-surface-contract': never;
   readonly 'xl-panel-container-contract': never;
+  readonly 'xl-popup-contract': never;
   readonly 'xl-prop-header-contract': '@kind' | '@name' | '@none';
   readonly 'xl-statusbar-contract': '@debug' | '@notice' | '@position' | '@problems' | '@segment' | '@zoom';
   readonly 'xl-surface-contract': never;
@@ -256,6 +259,7 @@ export interface SfInterfaceStateMap {
   readonly 'xl-focusable-contract': never;
   readonly 'xl-modal-surface-contract': never;
   readonly 'xl-panel-container-contract': never;
+  readonly 'xl-popup-contract': never;
   readonly 'xl-prop-header-contract': never;
   readonly 'xl-statusbar-contract': never;
   readonly 'xl-surface-contract': never;

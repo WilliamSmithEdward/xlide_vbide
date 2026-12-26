@@ -2,6 +2,7 @@ import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
 import { getActiveUiLanguage, isImeComposing, uiT } from "../i18n.js";
 import { buildLocalExpression, isLocalRowEditable, normalizeLocalEditInput } from "../localedit.js";
+import { sfSlot } from "../sf.js";
 
 export interface LocalRow {
   expression: string;
@@ -147,7 +148,7 @@ export class DebugPanels {
     if (rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
-      empty.dataset.sf = "@empty";
+      empty.dataset.sf = sfSlot("xl-subgrid-table", "@empty");
       empty.textContent = stopped
         ? uiT("ui.vbide.locals.emptyStopped")
         : uiT("ui.vbide.locals.emptyIdle");
@@ -158,7 +159,7 @@ export class DebugPanels {
     const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row locals-header";
-    header.dataset.sf = "@header";
+    header.dataset.sf = sfSlot("xl-subgrid-table", "@header");
     header.setAttribute("role", "row");
     for (const title of [
       uiT("ui.vbide.locals.colExpression"),
@@ -183,7 +184,7 @@ export class DebugPanels {
 
       const line = document.createElement("div");
       line.className = "locals-row";
-      line.dataset.sf = "@row";
+      line.dataset.sf = sfSlot("xl-subgrid-table", "@row");
       line.tabIndex = 0;
       line.dataset.local = localKey;
       line.dataset.depth = String(depth);
@@ -195,13 +196,13 @@ export class DebugPanels {
 
       const nameCell = document.createElement("span");
       nameCell.className = "locals-name";
-      nameCell.dataset.sf = "@name";
+      nameCell.dataset.sf = sfSlot("xl-subgrid-table", "@name");
       nameCell.setAttribute("role", "cell");
       nameCell.style.paddingInlineStart = `${Math.min(depth, 12) * 14}px`;
       if (row.expandable) {
         const toggle = document.createElement("button");
         toggle.className = "locals-toggle";
-        toggle.dataset.sf = "@toggle";
+        toggle.dataset.sf = sfSlot("xl-subgrid-table", "@toggle");
         toggle.type = "button";
         toggle.textContent = row.expanded ? "▾" : "▸";
         toggle.setAttribute(
@@ -219,7 +220,7 @@ export class DebugPanels {
       } else {
         const spacer = document.createElement("span");
         spacer.className = "locals-toggle-spacer";
-        spacer.dataset.sf = "@spacer";
+        spacer.dataset.sf = sfSlot("xl-subgrid-table", "@spacer");
         nameCell.appendChild(spacer);
       }
       const name = document.createElement("span");
@@ -244,7 +245,7 @@ export class DebugPanels {
       valueCell.textContent = displayValue;
       if (editable) {
         valueCell.className = "locals-value locals-value-editable";
-        valueCell.dataset.sf = "@value";
+        valueCell.dataset.sf = sfSlot("xl-subgrid-table", "@value");
         valueCell.title = uiT("ui.vbide.locals.editValueHint");
       }
       line.appendChild(valueCell);
@@ -315,7 +316,7 @@ export class DebugPanels {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "locals-value-input";
-    input.dataset.sf = "@value-input";
+    input.dataset.sf = sfSlot("xl-subgrid-table", "@value-input");
     input.value = initialValue;
     input.setAttribute("aria-label", uiT("ui.vbide.locals.editValueAria", { expression }));
 
@@ -461,7 +462,7 @@ export class DebugPanels {
     if (rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
-      empty.dataset.sf = "@empty";
+      empty.dataset.sf = sfSlot("xl-subgrid-table", "@empty");
       empty.textContent = stopped
         ? uiT("ui.vbide.watch.emptyStopped")
         : uiT("ui.vbide.watch.emptyIdle");
@@ -472,7 +473,7 @@ export class DebugPanels {
     const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row watch-row locals-header";
-    header.dataset.sf = "@header";
+    header.dataset.sf = sfSlot("xl-subgrid-table", "@header");
     header.setAttribute("role", "row");
     for (const title of [
       uiT("ui.vbide.locals.colExpression"),
@@ -491,7 +492,7 @@ export class DebugPanels {
       const watchKey = `${index}|${row.expression}|${row.context}`;
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
-      line.dataset.sf = "@row";
+      line.dataset.sf = sfSlot("xl-subgrid-table", "@row");
       line.tabIndex = 0;
       line.dataset.watch = watchKey;
       line.setAttribute("role", "row");

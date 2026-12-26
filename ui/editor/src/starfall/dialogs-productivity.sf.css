@@ -303,7 +303,7 @@
     padding: 1px 5px;
     border-radius: $radius.xs;
     background: $color.keybinding-bg;
-    color: $color.muted;
+    color: $color.fg;
   }
 
   .template-item.active .template-item-ext,

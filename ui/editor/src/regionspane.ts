@@ -19,6 +19,7 @@ import { wireListKeyboardNav } from "./listnav.js";
 import { createPanelEmpty } from "./panelempty.js";
 import { ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 import { extractVbaRegions } from "./vbafolding.js";
+import { sf } from "./sf.js";
 
 export interface RegionDocumentSource {
   module: string;
@@ -435,7 +436,7 @@ export class RegionsPane {
         const collapsed = this.host.isLineFolded(entry.startLine);
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
-        toggleBtn.dataset.sf = "xl-icon-btn sm";
+        toggleBtn.dataset.sf = sf("xl-icon-btn", "sm");
         toggleBtn.className = "region-fold-toggle";
         toggleBtn.dataset.startLine = String(entry.startLine);
         toggleBtn.setAttribute("aria-pressed", String(collapsed));

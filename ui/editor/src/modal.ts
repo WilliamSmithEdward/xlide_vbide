@@ -19,6 +19,7 @@ import {
   watchUiPreference,
   type PreferenceKey,
 } from "./preferences.js";
+import { sf } from "./sf.js";
 
 /** Configuration for making any `openModal` card resizable with persisted viewport-clamped geometry. */
 export interface ModalResizeConfig {
@@ -168,15 +169,17 @@ export function openModal(options: ModalOptions): OpenModal {
   const backdrop = document.createElement("div");
   backdrop.id = options.backdropId;
   backdrop.className = "modal-backdrop";
-  backdrop.dataset.sf = "xl-modal-backdrop";
+  backdrop.dataset.sf = sf("xl-modal-backdrop");
 
   const card = document.createElement("div");
   card.id = options.cardId;
   card.className = "modal-card";
   if (options.variant === "tool") {
-    card.dataset.sf = options.resizable ? "xl-modal-card tool resizable" : "xl-modal-card tool";
+    card.dataset.sf = options.resizable
+      ? sf("xl-modal-card", "tool", "resizable")
+      : sf("xl-modal-card", "tool");
   } else {
-    card.dataset.sf = options.resizable ? "xl-modal-card resizable" : "xl-modal-card";
+    card.dataset.sf = options.resizable ? sf("xl-modal-card", "resizable") : sf("xl-modal-card");
   }
   card.setAttribute("role", options.role ?? "dialog");
   card.setAttribute("aria-modal", "true");
@@ -459,7 +462,7 @@ export function createModalCloseButton(options: {
     close.id = options.id;
   }
   close.className = "modal-close";
-  close.dataset.sf = "xl-modal-close";
+  close.dataset.sf = sf("xl-modal-close");
   close.title = options.title ?? uiT("ui.vbide.settings.closeEsc");
   close.setAttribute("aria-label", options.ariaLabel ?? uiT("ui.vbide.tabs.menuClose"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
@@ -560,7 +563,7 @@ export function attachModalResizeHandle(options: ModalResizeHandleOptions): {
 
   const handle = document.createElement("div");
   handle.id = handleId;
-  handle.dataset.sf = "xl-resize-handle";
+  handle.dataset.sf = sf("xl-resize-handle");
   handle.title = uiT("ui.vbide.references.resizeHandle");
   handle.setAttribute("aria-hidden", "true");
 

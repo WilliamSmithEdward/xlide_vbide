@@ -26,6 +26,7 @@ import {
   type SeverityGroup,
   type ShellFinding,
 } from "../shellTypes.js";
+import { sf } from "../sf.js";
 
 export interface ProblemsPanelHandlers {
   navigate(
@@ -743,7 +744,7 @@ export class ProblemsPanel {
     if (sorted.length > drawn.length) {
       const more = document.createElement("div");
       more.className = "panel-more";
-      more.dataset.sf = "xl-panel-more";
+      more.dataset.sf = sf("xl-panel-more");
       more.textContent = uiT("ui.vbide.shell.problemsOverflow", {
         total: formatLocaleNumber(sorted.length),
         shown: formatLocaleNumber(drawn.length),

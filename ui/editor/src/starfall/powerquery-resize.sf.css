@@ -1,0 +1,96 @@
+// Physical 2D compass resize handles for the floating Power Query workbench modal.
+// Kept isolated from powerquery-shell.sf.css so the remaining modal layout enforces
+// strict logical RTL/LTR properties.
+
+@layer sf.utilities {
+  .pq-resize-handle {
+    position: absolute;
+    z-index: $z.overlay;
+    touch-action: none;
+  }
+
+  #pq-modal.pq-modal-maximized .pq-resize-handle {
+    display: none;
+  }
+
+  .pq-resize-n {
+    top: 0;
+    left: 8px;
+    right: 8px;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  .pq-resize-s {
+    bottom: 0;
+    left: 8px;
+    right: 8px;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  .pq-resize-e {
+    top: 8px;
+    right: 0;
+    bottom: 8px;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  .pq-resize-w {
+    top: 8px;
+    left: 0;
+    bottom: 8px;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  .pq-resize-ne {
+    top: 0;
+    right: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nesw-resize;
+  }
+
+  .pq-resize-nw {
+    top: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nwse-resize;
+  }
+
+  .pq-resize-sw {
+    bottom: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    cursor: nesw-resize;
+  }
+
+  .pq-resize-se {
+    bottom: 0;
+    right: 0;
+    width: 14px;
+    height: 14px;
+    cursor: nwse-resize;
+  }
+
+  .pq-resize-se::after {
+    content: "";
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid $color.muted;
+    border-bottom: 2px solid $color.muted;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .pq-resize-se:hover::after {
+    opacity: 1;
+  }
+}

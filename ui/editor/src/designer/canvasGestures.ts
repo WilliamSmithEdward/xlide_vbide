@@ -688,7 +688,7 @@ export class CanvasGestureController {
     drag.element.classList.remove("dc-dragging");
     this.host.canvasScroll.classList.remove("dragging");
     clearGuides(this.host.canvasScroll);
-    this.host.canvasScroll.style.cursor = "";
+    this.host.canvasScroll.style.removeProperty("cursor");
     try {
       this.host.canvasScroll.releasePointerCapture(drag.pointerId);
     } catch {

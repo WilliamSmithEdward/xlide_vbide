@@ -221,10 +221,14 @@
     flex-direction: column;
     height: var(--pq-drawer-height, 240px);
     min-height: 120px;
-    max-height: var(--pq-drawer-max-height, 75%);
+    max-height: 75%;
     border-top: 1px solid $color.border;
     background: $color.bg;
     overflow: hidden;
+  }
+
+  .pq-code-preview-drawer.pq-drawer-unbounded {
+    max-height: none;
   }
 
   /* collapsed drawer override moved to @layer sf.overrides below */

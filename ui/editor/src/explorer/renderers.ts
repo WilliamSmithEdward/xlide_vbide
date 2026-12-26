@@ -20,6 +20,7 @@ import {
   type ExplorerView,
 } from "./model.js";
 import type { ExplorerPowerQuerySection } from "./powerQuery.js";
+import { sf } from "../sf.js";
 
 export interface ExplorerHeaderCallbacks {
   onChangeView(view: ExplorerView): void;
@@ -51,7 +52,7 @@ export function createExplorerHeader(
   sortText.textContent = uiT("ui.vbide.explorer.sortLabel");
   const sortSelect = document.createElement("select");
   sortSelect.id = "explorer-sort";
-  sortSelect.dataset.sf = "xl-select compact";
+  sortSelect.dataset.sf = sf("xl-select", "compact");
   sortSelect.title = uiT("ui.vbide.explorer.sortTitle");
   for (const [value, key] of [
     ["code", "ui.vbide.explorer.sortCode"],

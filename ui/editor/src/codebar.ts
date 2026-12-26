@@ -20,6 +20,7 @@ import type { DocumentId } from "./documents.js";
 import "./i18nCatalog.js";
 import { compareLocaleStrings, uiT } from "./i18n.js";
 import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
+import { sf } from "./sf.js";
 
 export interface CodeBarDeps {
   /** The objects a module can handle events of, given its text on screen; null when no answer came. */
@@ -63,15 +64,15 @@ export class CodeBar {
   ) {
     this.root = document.createElement("div");
     this.root.className = "code-bar";
-    this.root.dataset.sf = "xl-code-bar";
+    this.root.dataset.sf = sf("xl-code-bar");
     this.root.hidden = true;
 
     this.objectSelect = document.createElement("select");
     this.objectSelect.className = "code-bar-object";
-    this.objectSelect.dataset.sf = "xl-select inline";
+    this.objectSelect.dataset.sf = sf("xl-select", "inline");
     this.procedureSelect = document.createElement("select");
     this.procedureSelect.className = "code-bar-procedure";
-    this.procedureSelect.dataset.sf = "xl-select inline";
+    this.procedureSelect.dataset.sf = sf("xl-select", "inline");
     this.applyAriaLabels();
     this.root.append(this.objectSelect, this.procedureSelect);
 

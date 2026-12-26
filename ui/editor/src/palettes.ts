@@ -952,7 +952,7 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     muted: hex(read(mix(text, ground, 0.38))),
     lineNumber: hex(readable(mix(text, ground, 0.55), lineHighlight, most(4.5), far)),
     link: hex(read(accent)),
-    focus: hex(readable(accent, widget, edgeLeast, far)),
+    focus: hex(readable(accent, widget, most(4.5), far)),
     button: hex(button),
     buttonHover: hex(mix(button, deep, 0.34)),
     buttonText: "#ffffff",

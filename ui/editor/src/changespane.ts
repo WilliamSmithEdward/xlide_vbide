@@ -27,6 +27,7 @@ import {
 } from "./i18n.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { createModalCloseButton, openModal } from "./modal.js";
+import { sf } from "./sf.js";
 
 /** One module's before and after within a round, as the host reports it. */
 export interface ChangeEntry {
@@ -631,7 +632,7 @@ export class ChangesPane {
       message.textContent = text;
       const retry = document.createElement("button");
       retry.type = "button";
-      retry.dataset.sf = "xl-btn";
+      retry.dataset.sf = sf("xl-btn");
       retry.textContent = uiT("ui.vbide.changes.retry");
       retry.addEventListener("click", () => void this.reload());
       box.append(message, retry);
@@ -1048,7 +1049,7 @@ export class ChangesPane {
     if (rows.length > 0) {
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
-      copyBtn.dataset.sf = "xl-icon-btn";
+      copyBtn.dataset.sf = sf("xl-icon-btn");
       copyBtn.className = "changes-grow";
       const copyDiffLabel = uiT("ui.vbide.changes.copyUnifiedDiff");
       copyBtn.title = copyDiffLabel;
@@ -1064,7 +1065,7 @@ export class ChangesPane {
       const grow = document.createElement("button");
       grow.type = "button";
       grow.id = "changes-expand";
-      grow.dataset.sf = "xl-icon-btn";
+      grow.dataset.sf = sf("xl-icon-btn");
       grow.className = "changes-grow";
       const fullSizeLabel = uiT("ui.vbide.changes.showFullSize");
       grow.title = fullSizeLabel;
@@ -1174,7 +1175,7 @@ export class ChangesPane {
     toggle.type = "button";
     toggle.id = "changes-full-toggle";
     toggle.className = "toolbar-button";
-    toggle.dataset.sf = "xl-toolbar-btn";
+    toggle.dataset.sf = sf("xl-toolbar-btn");
     toggle.setAttribute("aria-controls", "changes-full-list");
     toggle.innerHTML = '<span class="codicon codicon-list-flat" aria-hidden="true"></span>';
     toggle.addEventListener("click", () => this.showRail(this.railHidden));
@@ -1188,7 +1189,7 @@ export class ChangesPane {
     restoreOne.type = "button";
     restoreOne.id = "changes-full-restore";
     restoreOne.className = "toolbar-button changes-full-action";
-    restoreOne.dataset.sf = "xl-toolbar-btn";
+    restoreOne.dataset.sf = sf("xl-toolbar-btn");
     const restoreIcon = document.createElement("span");
     restoreIcon.className = "codicon codicon-history";
     restoreIcon.setAttribute("aria-hidden", "true");
@@ -1215,7 +1216,7 @@ export class ChangesPane {
     const copyFull = document.createElement("button");
     copyFull.type = "button";
     copyFull.className = "toolbar-button changes-full-action";
-    copyFull.dataset.sf = "xl-toolbar-btn";
+    copyFull.dataset.sf = sf("xl-toolbar-btn");
     copyFull.title = uiT("ui.vbide.changes.copyUnifiedDiff");
     const copyIcon = document.createElement("span");
     copyIcon.className = "codicon codicon-copy";

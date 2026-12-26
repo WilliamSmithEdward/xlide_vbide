@@ -63,7 +63,7 @@ export function installPreviewSplitter(opts: {
     const pane = getPreviewPane();
     if (!pane) return;
     pane.root.style.removeProperty("--pq-preview-flex");
-    pane.root.style.removeProperty("--pq-preview-max-height");
+    pane.root.classList.remove("pq-preview-unbounded");
     layoutEditor();
   });
   previewSplitter.addEventListener("keydown", (ev) => {
@@ -79,12 +79,12 @@ export function installPreviewSplitter(opts: {
         Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))),
       );
       pane.root.style.setProperty("--pq-preview-flex", `0 0 ${nextH}px`);
-      pane.root.style.setProperty("--pq-preview-max-height", "none");
+      pane.root.classList.add("pq-preview-unbounded");
       layoutEditor();
     } else if (ev.key === "Home") {
       ev.preventDefault();
       pane.root.style.removeProperty("--pq-preview-flex");
-      pane.root.style.removeProperty("--pq-preview-max-height");
+      pane.root.classList.remove("pq-preview-unbounded");
       layoutEditor();
     }
   });
@@ -107,7 +107,7 @@ export function installPreviewSplitter(opts: {
       dragHeight -= delta;
       const nextH = Math.max(110, Math.min(dragMaxH, Math.round(dragHeight)));
       pane.root.style.setProperty("--pq-preview-flex", `0 0 ${nextH}px`);
-      pane.root.style.setProperty("--pq-preview-max-height", "none");
+      pane.root.classList.add("pq-preview-unbounded");
     },
     settle: () => layoutEditor(),
   });

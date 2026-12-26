@@ -14,6 +14,7 @@ import {
   type PreviewRequestOptions,
 } from "./pqpreview.js";
 import { loadTargetLabel, type PowerQueryPreviewReply, type PowerQueryStore } from "./pqStore.js";
+import { sf, sfSlot } from "../sf.js";
 
 export interface PqCodeBarActions {
   readonly applyQuery: (project: string, queryName: string) => void | Promise<void>;
@@ -68,7 +69,7 @@ export class PqCodeBar {
   ) {
     this.root = document.createElement("div");
     this.root.className = "pq-codebar";
-    this.root.dataset.sf = "xl-pq-codebar";
+    this.root.dataset.sf = sf("xl-pq-codebar");
     this.root.hidden = true;
 
     this.previewDrawer = document.createElement("div");
@@ -77,7 +78,7 @@ export class PqCodeBar {
 
     const left = document.createElement("div");
     left.className = "pq-codebar-left";
-    left.dataset.sf = "@left";
+    left.dataset.sf = sfSlot("xl-pq-codebar", "@left");
 
     this.iconEl = document.createElement("span");
     this.iconEl.className = "codicon codicon-table member-tone-struct pq-codebar-icon";
@@ -85,11 +86,11 @@ export class PqCodeBar {
 
     this.titleEl = document.createElement("span");
     this.titleEl.className = "pq-codebar-title";
-    this.titleEl.dataset.sf = "@title";
+    this.titleEl.dataset.sf = sfSlot("xl-pq-codebar", "@title");
     left.appendChild(this.titleEl);
 
     this.stepSelect = document.createElement("select");
-    this.stepSelect.dataset.sf = "xl-select compact";
+    this.stepSelect.dataset.sf = sf("xl-select", "compact");
     this.stepSelect.className = "pq-codebar-steps";
     this.stepSelect.setAttribute("aria-label", uiT("ui.vbide.pq.bar.appliedStepAria"));
     this.stepSelect.addEventListener("change", () => {
@@ -121,7 +122,7 @@ export class PqCodeBar {
 
     const right = document.createElement("div");
     right.className = "pq-codebar-actions";
-    right.dataset.sf = "@actions";
+    right.dataset.sf = sfSlot("xl-pq-codebar", "@actions");
 
     const runAction = (fn: () => void | Promise<void>): void => {
       if (this.busy) return;
@@ -521,10 +522,10 @@ export class PqCodeBar {
   private applySavedDrawerHeight(): void {
     if (this.savedDrawerHeight) {
       this.previewDrawer.style.setProperty("--pq-drawer-height", this.savedDrawerHeight);
-      this.previewDrawer.style.setProperty("--pq-drawer-max-height", "none");
+      this.previewDrawer.classList.add("pq-drawer-unbounded");
     } else {
       this.previewDrawer.style.removeProperty("--pq-drawer-height");
-      this.previewDrawer.style.removeProperty("--pq-drawer-max-height");
+      this.previewDrawer.classList.remove("pq-drawer-unbounded");
     }
   }
 

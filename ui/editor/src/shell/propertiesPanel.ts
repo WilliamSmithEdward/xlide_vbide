@@ -9,6 +9,7 @@ import { isImeComposing, uiT } from "../i18n.js";
 import { registerModalBeforeOpen } from "../modal.js";
 import { positionAnchoredPopup } from "../popupPosition.js";
 import type { ShellProperty } from "../shellTypes.js";
+import { sf, sfSlot } from "../sf.js";
 
 export interface PropertiesPanelHandlers {
   editProperty(component: string, name: string, value: string): void;
@@ -311,11 +312,13 @@ export class PropertiesPanel {
     this.objectElement.replaceChildren();
     const objectName = document.createElement("span");
     objectName.className = this.component ? "prop-object-name" : "prop-object-none";
-    objectName.dataset.sf = this.component ? "@name" : "@none";
+    objectName.dataset.sf = this.component
+      ? sfSlot("xl-prop-header", "@name")
+      : sfSlot("xl-prop-header", "@none");
     objectName.textContent = this.component || uiT("ui.vbide.properties.nothingSelected");
     const objectKind = document.createElement("span");
     objectKind.className = "prop-object-kind";
-    objectKind.dataset.sf = "@kind";
+    objectKind.dataset.sf = sfSlot("xl-prop-header", "@kind");
     objectKind.textContent = this.kind;
     this.objectElement.append(objectName, objectKind);
 
@@ -344,7 +347,7 @@ export class PropertiesPanel {
     for (const property of shownProperties) {
       const row = document.createElement("div");
       row.className = "prop-row";
-      row.dataset.sf = "xl-prop-row";
+      row.dataset.sf = sf("xl-prop-row");
       row.setAttribute("role", "listitem");
       // Named on the element, so a probe aims at the row a developer would click rather than
       // counting children.
@@ -352,7 +355,7 @@ export class PropertiesPanel {
 
       const name = document.createElement("span");
       name.className = "prop-name";
-      name.dataset.sf = "@name";
+      name.dataset.sf = sfSlot("xl-prop-row", "@name");
       name.textContent = property.name;
       name.title = property.name;
 
@@ -508,7 +511,7 @@ export class PropertiesPanel {
 
     const list = document.createElement("div");
     list.className = "prop-options";
-    list.dataset.sf = "xl-prop-options";
+    list.dataset.sf = sf("xl-prop-options");
     list.setAttribute("role", "listbox");
     list.tabIndex = -1;
     list.hidden = true;
@@ -794,7 +797,7 @@ export class PropertiesPanel {
     const swatch = document.createElement("button");
     swatch.type = "button";
     swatch.className = "prop-swatch";
-    swatch.style.background = property.swatch ?? "#000000";
+    swatch.style.background = property.swatch ?? "var(--sf-color-scrim)";
     swatch.tabIndex = -1;
     swatch.title = uiT("ui.vbide.shell.pickPropertyColor", { property: property.name });
     swatch.setAttribute("aria-label", swatch.title);

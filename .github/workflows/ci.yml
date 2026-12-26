@@ -236,6 +236,7 @@ jobs:
           npm run lint
           npm run lint:css
           npm run lint:sf
+          npm run audit:sf
 
       - name: Check page formatting
         working-directory: ui/editor
@@ -245,7 +246,9 @@ jobs:
 
       - name: Typecheck the page
         working-directory: ui/editor
-        run: npm run typecheck
+        run: |
+          npm run types:sf:check
+          npm run typecheck
 
       - name: Build the page
         working-directory: ui/editor
@@ -257,6 +260,9 @@ jobs:
 
       - name: Run headless i18n completeness probe
         run: node tools/harness/i18n-completeness-probe.mjs
+
+      - name: Run headless Starfall UI live DOM audit
+        run: node tools/harness/starfall-ui-audit.mjs
 
       - name: Audit the xlide api's routes
         run: node tools/harness/audit-routes.mjs

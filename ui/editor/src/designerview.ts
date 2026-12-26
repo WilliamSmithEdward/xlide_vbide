@@ -1161,7 +1161,7 @@ export class DesignerView {
       "aria-orientation",
       orientation === "stacked" ? "horizontal" : "vertical",
     );
-    this.chrome.markupHalf.style.flex = "";
+    this.chrome.markupHalf.style.removeProperty("flex");
     this.layout();
   }
 

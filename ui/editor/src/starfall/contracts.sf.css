@@ -20,6 +20,11 @@
   @variant resizable;
 }
 
+@interface xl-popup-contract extends xl-surface-contract {
+  @block layout;
+  @block surface;
+}
+
 @interface xl-statusbar-contract extends xl-surface-contract {
   @slot debug;
   @slot problems;

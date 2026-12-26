@@ -122,7 +122,7 @@ export function renderFormCanvas(opts: {
 
     const ground = payload.form?.backColor;
     if (ground) {
-      form.style.background = `color-mix(in srgb, ${ground} 78%, #6b6b6b)`;
+      form.style.background = `color-mix(in srgb, ${ground} 78%, var(--sf-color-tint))`;
       client.style.background = ground;
     } else {
       form.classList.add("ringed");

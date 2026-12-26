@@ -8,6 +8,7 @@
  */
 
 import { positionPointerPopup } from "./popupPosition.js";
+import { sf } from "./sf.js";
 
 export interface ContextMenuItem {
   /** Absent on a separator. */
@@ -102,7 +103,7 @@ export function showContextMenu(
 
   const menu = document.createElement("div");
   menu.className = "menu-dropdown";
-  menu.dataset.sf = "xl-menu-dropdown";
+  menu.dataset.sf = sf("xl-menu-dropdown");
   menu.setAttribute("role", "menu");
   let pointerDownInMenu = false;
   menu.addEventListener("pointerdown", (event) => {

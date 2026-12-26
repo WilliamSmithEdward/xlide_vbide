@@ -2,6 +2,7 @@ import { isImeComposing, uiT } from "../../i18n.js";
 import { createModalCloseButton } from "../../modal.js";
 import { TEMPLATES } from "./dialogs.js";
 import type { ModalDomRefs } from "./types.js";
+import { sf, sfSlot } from "../../sf.js";
 
 export interface ModalLayoutCallbacks {
   readonly initialInspectorTab: "steps" | "lineage";
@@ -37,7 +38,7 @@ export function buildPowerQueryModalLayout(
   // --- Header ---
   const head = document.createElement("div");
   head.className = "modal-head pq-modal-head";
-  head.dataset.sf = "@pq-head";
+  head.dataset.sf = sfSlot("xl-pq-shell", "@pq-head");
 
   const titleWrap = document.createElement("div");
   titleWrap.className = "pq-modal-title-wrap";
@@ -48,7 +49,7 @@ export function buildPowerQueryModalLayout(
   titleEl.textContent = uiT("ui.vbide.toolbar.cmd.openPowerQuery");
 
   const wbSelect = document.createElement("select");
-  wbSelect.dataset.sf = "xl-select";
+  wbSelect.dataset.sf = sf("xl-select");
   wbSelect.className = "pq-wb-select";
   wbSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.workbookAria"));
   wbSelect.addEventListener("change", () => cb.onWorkbookChange(wbSelect.value));
@@ -64,7 +65,7 @@ export function buildPowerQueryModalLayout(
   headActions.className = "pq-modal-head-actions";
 
   const templateSelect = document.createElement("select");
-  templateSelect.dataset.sf = "xl-select";
+  templateSelect.dataset.sf = sf("xl-select");
   templateSelect.className = "pq-template-select";
   templateSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.newTemplateAria"));
   for (const tpl of TEMPLATES) {
@@ -140,7 +141,7 @@ export function buildPowerQueryModalLayout(
   // --- 3-Pane Body ---
   const modalBodyEl = document.createElement("div");
   modalBodyEl.className = "pq-modal-body";
-  modalBodyEl.dataset.sf = "@pq-body";
+  modalBodyEl.dataset.sf = sfSlot("xl-pq-shell", "@pq-body");
 
   // Left: Explorer Sidebar
   const sidebar = document.createElement("div");
@@ -321,11 +322,11 @@ export function buildPowerQueryModalLayout(
   // Right: Applied Steps (Outline + Step Time Travel) & Lineage / Load Destination
   const inspectorEl = document.createElement("div");
   inspectorEl.className = "pq-modal-inspector";
-  inspectorEl.dataset.sf = "xl-pq-inspector";
+  inspectorEl.dataset.sf = sf("xl-pq-inspector");
 
   const inspTabs = document.createElement("div");
   inspTabs.className = "pq-inspector-tabs";
-  inspTabs.dataset.sf = "@tabs";
+  inspTabs.dataset.sf = sfSlot("xl-pq-inspector", "@tabs");
   inspTabs.setAttribute("role", "tablist");
   inspTabs.setAttribute("aria-label", uiT("ui.vbide.pq.layout.inspectorAria"));
 
@@ -350,7 +351,7 @@ export function buildPowerQueryModalLayout(
   const inspectorBody = document.createElement("div");
   inspectorBody.id = "pq-inspector-panel";
   inspectorBody.className = "pq-inspector-body";
-  inspectorBody.dataset.sf = "@body";
+  inspectorBody.dataset.sf = sfSlot("xl-pq-inspector", "@body");
   inspectorBody.setAttribute("role", "tabpanel");
   inspectorBody.setAttribute(
     "aria-labelledby",

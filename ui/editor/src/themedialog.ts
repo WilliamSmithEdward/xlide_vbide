@@ -28,6 +28,7 @@ import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { applyPreviewTheme, preferredTheme, THEME_LIGHT } from "./theme.js";
+import { sf, sfSlot } from "./sf.js";
 
 export interface ThemeDialogCallbacks {
   saveSettings: (patch: Partial<EditorSettings>) => void;
@@ -437,7 +438,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     selectPills.replaceChildren(
       ...colors.map((hex, i) => {
         const pill = document.createElement("span");
-        pill.dataset.sf = "xl-color-pill compact";
+        pill.dataset.sf = sf("xl-color-pill", "compact");
         pill.style.background = i === 0 ? displayBgForPill(hex) : hex;
         return pill;
       }),
@@ -491,14 +492,14 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     pickerSections = buildPickerSections();
     const popup = document.createElement("div");
     popup.className = "theme-picker-popup";
-    popup.dataset.sf = "xl-theme-picker";
+    popup.dataset.sf = sf("xl-theme-picker");
     popup.setAttribute("role", "listbox");
     popup.setAttribute("aria-label", uiT("ui.vbide.settings.theme.label"));
 
     // Sticky column header with labels directly above the 5 aligned color pills
     const header = document.createElement("div");
     header.className = "theme-picker-header";
-    header.dataset.sf = "@header";
+    header.dataset.sf = sfSlot("xl-theme-picker", "@header");
     const nameHead = document.createElement("span");
     nameHead.className = "theme-picker-header-name";
     nameHead.textContent = uiT("ui.vbide.settings.theme.label");
@@ -511,7 +512,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     }
     const listBody = document.createElement("div");
     listBody.className = "theme-picker-list";
-    listBody.dataset.sf = "@list";
+    listBody.dataset.sf = sfSlot("xl-theme-picker", "@list");
     // Place the sticky column header inside the scroll container so it shares the
     // exact inner width (accounting for the scrollbar) with every option row below.
     listBody.appendChild(header);
@@ -521,7 +522,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     for (const section of pickerSections) {
       const groupHeading = document.createElement("div");
       groupHeading.className = "theme-picker-group";
-      groupHeading.dataset.sf = "@group";
+      groupHeading.dataset.sf = sfSlot("xl-theme-picker", "@group");
       groupHeading.textContent = section.label;
       listBody.appendChild(groupHeading);
 
@@ -534,7 +535,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
         const row = document.createElement("button");
         row.type = "button";
         row.className = "theme-picker-option";
-        row.dataset.sf = "@option";
+        row.dataset.sf = sfSlot("xl-theme-picker", "@option");
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(isCurrent));
         row.dataset.value = item.value;
@@ -554,7 +555,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
         for (let i = 0; i < item.colors.length; i++) {
           const pill = document.createElement("span");
-          pill.dataset.sf = "xl-color-pill";
+          pill.dataset.sf = sf("xl-color-pill");
           pill.style.background = i === 0 ? displayBgForPill(item.colors[i]!) : item.colors[i]!;
           pill.title = `${SWATCH_COLUMNS[i]!.label}: ${item.colors[i]!}`;
           row.appendChild(pill);
@@ -1090,7 +1091,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
     const addSection = (headingKey: string): HTMLDivElement => {
       const h = document.createElement("div");
-      h.dataset.sf = "xl-section-head";
+      h.dataset.sf = sf("xl-section-head");
       h.className = "theme-section-head";
       h.textContent = uiT(headingKey);
       controlsHost.appendChild(h);

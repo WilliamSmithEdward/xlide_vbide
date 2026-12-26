@@ -15,6 +15,7 @@ import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { readLocalCache, writeLocalCache } from "./preferences.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
+import { sf, sfSlot } from "./sf.js";
 
 export interface OutlinePaneHandlers {
   navigate(module: string, line: number, project?: string, face?: string): void;
@@ -215,7 +216,7 @@ export class OutlinePane {
 
     const sort = document.createElement("select");
     sort.id = "outline-sort";
-    sort.dataset.sf = "xl-select compact";
+    sort.dataset.sf = sf("xl-select", "compact");
     sort.className = "outline-select";
     sort.setAttribute("aria-label", uiT("ui.vbide.outline.sortTitle"));
     sort.title = uiT("ui.vbide.outline.sortTitle");
@@ -291,7 +292,7 @@ export class OutlinePane {
     expandAll.type = "button";
     expandAll.id = "outline-expand-all";
     expandAll.className = "outline-icon-btn";
-    expandAll.dataset.sf = "@icon-btn";
+    expandAll.dataset.sf = sfSlot("xl-panel-bar", "@icon-btn");
     expandAll.title = uiT("ui.vbide.outline.expandAll");
     expandAll.setAttribute("aria-label", uiT("ui.vbide.outline.expandAll"));
     expandAll.innerHTML = '<span class="codicon codicon-expand-all" aria-hidden="true"></span>';
@@ -301,7 +302,7 @@ export class OutlinePane {
     collapseAll.type = "button";
     collapseAll.id = "outline-collapse-all";
     collapseAll.className = "outline-icon-btn";
-    collapseAll.dataset.sf = "@icon-btn";
+    collapseAll.dataset.sf = sfSlot("xl-panel-bar", "@icon-btn");
     collapseAll.title = uiT("ui.vbide.outline.collapseAll");
     collapseAll.setAttribute("aria-label", uiT("ui.vbide.outline.collapseAll"));
     collapseAll.innerHTML = '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
@@ -310,7 +311,7 @@ export class OutlinePane {
     const modLabel = document.createElement("span");
     modLabel.id = "outline-module";
     modLabel.className = "outline-module";
-    modLabel.dataset.sf = "@summary";
+    modLabel.dataset.sf = sfSlot("xl-panel-bar", "@summary");
     this.moduleLabel = modLabel;
 
     this.actions.append(sort, filter, expandAll, collapseAll, modLabel);
@@ -816,7 +817,7 @@ export class OutlinePane {
       (depth > 0 ? " outline-child" : "") +
       (sym.kind === "Region" ? " outline-region" : "") +
       (isCurrent ? " current" : "");
-    row.dataset.sf = "xl-outline-row";
+    row.dataset.sf = sf("xl-outline-row");
     row.setAttribute("role", "treeitem");
     row.dataset.outlineKey = key;
     row.dataset.outlineLine = String(sym.line);

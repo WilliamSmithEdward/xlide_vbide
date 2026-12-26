@@ -34,6 +34,7 @@ import { toExplorerOutline, type PowerQueryRuntime } from "./powerQueryRuntime.j
 import type { VbaCodeActionsRegistration } from "./vbaCodeActions.js";
 import type { VbaLanguageProvidersResult } from "./vbaLanguageProviders.js";
 import type { ViewsAndChangesController } from "./viewsAndChanges.js";
+import { sf } from "../sf.js";
 
 export interface DragHandlers {
   dragProjectFromTree(project: string, start: PointerEvent, became: () => void): void;
@@ -104,7 +105,7 @@ export function installTreeDragHandlers(deps: {
         clearResumedProjectMapGhost();
         resumedProjectMapGhost = document.createElement("div");
         resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
-        resumedProjectMapGhost.dataset.sf = "xl-drag-ghost";
+        resumedProjectMapGhost.dataset.sf = sf("xl-drag-ghost");
         resumedProjectMapGhost.textContent = uiT("ui.vbide.shell.referenceMapDragGhost", {
           project: payload.project ?? "",
         });
@@ -201,7 +202,7 @@ export function installTreeDragHandlers(deps: {
           became();
           ghost = document.createElement("div");
           ghost.className = "drag-ghost drag-ghost-copy";
-          ghost.dataset.sf = "xl-drag-ghost";
+          ghost.dataset.sf = sf("xl-drag-ghost");
           ghost.textContent = uiT("ui.vbide.shell.referenceMapDragGhost", { project });
           document.body.appendChild(ghost);
         }

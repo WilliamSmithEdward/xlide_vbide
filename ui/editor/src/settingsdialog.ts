@@ -35,6 +35,7 @@ import {
   MIN_UI_FONT_SIZE,
   type EditorSettings,
 } from "./settings.js";
+import { sf, sfSlot } from "./sf.js";
 
 interface SettingChoiceItem {
   value: string;
@@ -428,7 +429,7 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
   const menu = document.createElement("div");
   menu.id = "panes-menu";
   menu.className = "menu-dropdown";
-  menu.dataset.sf = "xl-menu-dropdown";
+  menu.dataset.sf = sf("xl-menu-dropdown");
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", uiT("ui.vbide.toolbar.cmd.openPanes"));
 
@@ -574,7 +575,7 @@ export function openSettingsDialog(
       closed();
     },
   });
-  card.dataset.sf = "xl-settings-card";
+  card.dataset.sf = sf("xl-settings-card");
 
   const head = document.createElement("div");
   head.id = "settings-head";
@@ -638,7 +639,7 @@ export function openSettingsDialog(
 
   const controls = document.createElement("div");
   controls.className = "settings-controls";
-  controls.dataset.sf = "@controls";
+  controls.dataset.sf = sfSlot("xl-settings-card", "@controls");
 
   const filterRow = document.createElement("div");
   filterRow.className = "settings-filter-row";
@@ -682,7 +683,7 @@ export function openSettingsDialog(
 
   const rowsHost = document.createElement("div");
   rowsHost.id = "settings-rows";
-  rowsHost.dataset.sf = "@rows";
+  rowsHost.dataset.sf = sfSlot("xl-settings-card", "@rows");
   card.appendChild(rowsHost);
 
   const emptyFilter = document.createElement("div");
@@ -790,7 +791,7 @@ export function openSettingsDialog(
     const def = SETTINGS_CATEGORIES.find((entry) => entry.id === category);
     const labelKey = def?.labelKey ?? "ui.vbide.settings.cat.all";
     const heading = document.createElement("div");
-    heading.dataset.sf = "xl-section-head band";
+    heading.dataset.sf = sf("xl-section-head", "band");
     heading.className = "settings-section-head";
     heading.dataset.settingsSection = category;
     heading.textContent = uiT(labelKey);
@@ -867,7 +868,7 @@ export function openSettingsDialog(
         cancelHide();
         more.setAttribute("aria-expanded", String(open));
         detail.classList.remove("above");
-        detail.style.transform = "";
+        detail.style.removeProperty("transform");
         detail.classList.toggle("shown", open);
 
         if (!open) {
@@ -950,7 +951,7 @@ export function openSettingsDialog(
     if (option.kind === "choice") {
       const select = document.createElement("select");
       select.id = `setting-${option.key}`;
-      select.dataset.sf = "xl-select";
+      select.dataset.sf = sf("xl-select");
       if (option.forceLtr) {
         select.dir = "ltr";
       }

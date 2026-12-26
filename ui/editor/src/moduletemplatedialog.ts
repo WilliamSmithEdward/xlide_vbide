@@ -17,6 +17,7 @@ import {
   type CustomModuleTemplate,
 } from "./moduletemplates.js";
 import { readUiPreference, writeUiPreference } from "./preferences.js";
+import { sf } from "./sf.js";
 
 const CUSTOM_TEMPLATES_PREF = "customModuleTemplates";
 
@@ -68,13 +69,13 @@ export function openModuleTemplateDialog(host: ModuleTemplateDialogHost): void {
   nameInput.type = "text";
   nameInput.id = "template-name-input";
   nameInput.className = "template-name-input";
-  nameInput.dataset.sf = "xl-field";
+  nameInput.dataset.sf = sf("xl-field");
   nameInput.value = MODULE_TEMPLATES[0]!.defaultName;
 
   const kindSelect = document.createElement("select");
   kindSelect.id = "template-kind-select";
   kindSelect.className = "template-kind-select";
-  kindSelect.dataset.sf = "xl-select";
+  kindSelect.dataset.sf = sf("xl-select");
   const optBas = document.createElement("option");
   optBas.value = "1";
   optBas.textContent = ".bas";

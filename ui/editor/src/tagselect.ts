@@ -25,6 +25,7 @@ import {
 import "./i18nCatalog.js";
 import { registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
+import { sf, sfSlot } from "./sf.js";
 
 /** One tag the facet can press, with how many scoped tests wear it right now. */
 export interface TagEntry {
@@ -75,7 +76,7 @@ export class TagSelect {
 
     this.popup = document.createElement("div");
     this.popup.className = "tag-select-popup";
-    this.popup.dataset.sf = "xl-tag-select-popup";
+    this.popup.dataset.sf = sf("xl-tag-select-popup");
     this.popup.setAttribute("role", "group");
     this.popup.setAttribute("aria-label", uiT("ui.vbide.tags.filterTestsByTagAria"));
     this.popup.hidden = true;
@@ -323,7 +324,7 @@ export class TagSelect {
   ): HTMLElement {
     const label = document.createElement("label");
     label.className = "tag-select-row";
-    label.dataset.sf = "@row";
+    label.dataset.sf = sfSlot("xl-tag-select-popup", "@row");
 
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -333,12 +334,12 @@ export class TagSelect {
 
     const said = document.createElement("span");
     said.className = "tag-select-name";
-    said.dataset.sf = "@name";
+    said.dataset.sf = sfSlot("xl-tag-select-popup", "@name");
     said.textContent = displayLabel;
 
     const tally = document.createElement("span");
     tally.className = "tag-select-count";
-    tally.dataset.sf = "@count";
+    tally.dataset.sf = sfSlot("xl-tag-select-popup", "@count");
     tally.textContent = `(${count})`;
 
     label.append(box, said, tally);

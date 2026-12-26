@@ -51,6 +51,7 @@ import { PropertiesPanel } from "./shell/propertiesPanel.js";
 import type { ProcedureComplexity } from "./complexity.js";
 import { computeWorkbookHealth, type HealthProblemInput } from "./workbookhealth.js";
 import { openWorkbookHealthDialog } from "./workbookhealthdialog.js";
+import { sf } from "./sf.js";
 
 export type { ShellFinding, ShellProperty } from "./shellTypes.js";
 import type { ShellFinding, ShellHandlers, ShellProperty } from "./shellTypes.js";
@@ -517,7 +518,7 @@ export class Shell {
     const tab = document.createElement("button");
     tab.type = "button";
     tab.className = "panel-tab";
-    tab.dataset.sf = "xl-panel-tab";
+    tab.dataset.sf = sf("xl-panel-tab");
     tab.dataset.panel = name;
     tab.textContent = title;
     tab.setAttribute("role", "tab");

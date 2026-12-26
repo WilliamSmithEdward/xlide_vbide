@@ -18,6 +18,7 @@ import {
   type ReferenceMapData,
   type ReferenceMapFormat,
 } from "./referencemap.js";
+import { sf } from "./sf.js";
 
 export interface ReferenceMapDialogOptions {
   projects: readonly string[];
@@ -87,7 +88,7 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
   projCaption.textContent = uiT("ui.vbide.refmap.project");
   const projSelect = document.createElement("select");
   projSelect.id = "refmap-project";
-  projSelect.dataset.sf = "xl-select";
+  projSelect.dataset.sf = sf("xl-select");
   projSelect.className = "refmap-select";
   for (const name of options.projects) {
     const opt = document.createElement("option");
@@ -106,7 +107,7 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
   fmtCaption.textContent = uiT("ui.vbide.refmap.format");
   const fmtSelect = document.createElement("select");
   fmtSelect.id = "refmap-format";
-  fmtSelect.dataset.sf = "xl-select";
+  fmtSelect.dataset.sf = sf("xl-select");
   fmtSelect.className = "refmap-select refmap-select-narrow";
   const formatChoices: [ReferenceMapFormat, string][] = [
     ["markdown", "Markdown (.md)"],

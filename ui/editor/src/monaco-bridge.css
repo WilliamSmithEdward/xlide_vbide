@@ -219,3 +219,13 @@ html.drag-live * {
   margin-left: 1.5em;
   pointer-events: none;
 }
+
+/* The minimap's canvas repaints a frame behind the layout that moves it during live resizes. */
+.minimap {
+  transition: opacity 120ms ease-out;
+}
+
+body.live-resize .minimap {
+  opacity: 0;
+  transition: opacity 50ms ease-out;
+}

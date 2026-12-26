@@ -15,6 +15,7 @@ import type { ControlHeaderLocation } from "../markupblock.js";
 import { openModal } from "../modal.js";
 import { currentSettings } from "../settings.js";
 import { blockOf, type HeaderLineIndex } from "./documentOps.js";
+import { sf, sfSlot } from "../sf.js";
 
 export interface DesignerChrome {
   root: HTMLElement;
@@ -48,13 +49,13 @@ export function buildDesignerChrome(opts: {
 
   const root = document.createElement("div");
   root.className = "designer-view";
-  root.dataset.sf = "xl-designer-view";
+  root.dataset.sf = sf("xl-designer-view");
   root.dataset.module = id.module;
   root.dataset.project = id.project ?? "";
 
   const markupHost = document.createElement("div");
   markupHost.className = "designer-markup";
-  markupHost.dataset.sf = "@markup";
+  markupHost.dataset.sf = sfSlot("xl-designer-view", "@markup");
 
   const splitter = document.createElement("div");
   splitter.className = "designer-splitter";
@@ -96,7 +97,7 @@ export function buildDesignerChrome(opts: {
 
   const canvasHalf = document.createElement("div");
   canvasHalf.className = "designer-canvas-half";
-  canvasHalf.dataset.sf = "@canvas-half";
+  canvasHalf.dataset.sf = sfSlot("xl-designer-view", "@canvas-half");
 
   const toolboxRow = document.createElement("div");
   toolboxRow.className = "designer-toolbox";
@@ -202,25 +203,25 @@ export function buildDesignerChrome(opts: {
 
   const canvasScroll = document.createElement("div");
   canvasScroll.className = "designer-canvas-scroll";
-  canvasScroll.dataset.sf = "@canvas-scroll";
+  canvasScroll.dataset.sf = sfSlot("xl-designer-view", "@canvas-scroll");
   canvasScroll.tabIndex = -1;
   canvasHalf.appendChild(canvasScroll);
 
   const notice = document.createElement("div");
   notice.className = "designer-notice";
-  notice.dataset.sf = "xl-designer-notice";
+  notice.dataset.sf = sf("xl-designer-notice");
   notice.hidden = true;
   canvasHalf.appendChild(notice);
 
   const errorStrip = document.createElement("div");
   errorStrip.className = "designer-error";
-  errorStrip.dataset.sf = "@error";
+  errorStrip.dataset.sf = sfSlot("xl-designer-view", "@error");
   errorStrip.setAttribute("role", "alert");
   errorStrip.hidden = true;
 
   const markupHalf = document.createElement("div");
   markupHalf.className = "designer-markup-half";
-  markupHalf.dataset.sf = "@markup-half";
+  markupHalf.dataset.sf = sfSlot("xl-designer-view", "@markup-half");
   markupHalf.append(markupHost, errorStrip);
 
   root.append(markupHalf, splitter, canvasHalf);
@@ -445,7 +446,7 @@ export class MarkupAnnotationsController {
     fieldLabel.textContent = uiT("ui.vbide.designer.newControlNameLabel");
     const input = document.createElement("input");
     input.type = "text";
-    input.dataset.sf = "xl-field";
+    input.dataset.sf = sf("xl-field");
     input.value = name;
     input.autocomplete = "off";
     input.spellcheck = false;

@@ -19,6 +19,7 @@ import type {
   Tab,
   WorkspaceHandlers,
 } from "./types.js";
+import { sf } from "../sf.js";
 
 export interface WorkspaceDragHost {
   readonly handlers: WorkspaceHandlers;
@@ -300,7 +301,7 @@ export class WorkspaceDragController {
       hooks.became?.();
       ghost = document.createElement("div");
       ghost.className = "drag-ghost";
-      ghost.dataset.sf = "xl-drag-ghost";
+      ghost.dataset.sf = sf("xl-drag-ghost");
       ghost.textContent = label;
       ghost.style.transform = `translate3d(${x + 12}px, ${y + 12}px, 0)`;
       document.body.appendChild(ghost);
