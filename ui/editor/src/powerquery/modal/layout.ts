@@ -48,6 +48,7 @@ export function buildPowerQueryModalLayout(
   titleEl.textContent = uiT("ui.vbide.toolbar.cmd.openPowerQuery");
 
   const wbSelect = document.createElement("select");
+  wbSelect.dataset.sf = "xl-select";
   wbSelect.className = "pq-wb-select";
   wbSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.workbookAria"));
   wbSelect.addEventListener("change", () => cb.onWorkbookChange(wbSelect.value));
@@ -63,6 +64,7 @@ export function buildPowerQueryModalLayout(
   headActions.className = "pq-modal-head-actions";
 
   const templateSelect = document.createElement("select");
+  templateSelect.dataset.sf = "xl-select";
   templateSelect.className = "pq-template-select";
   templateSelect.setAttribute("aria-label", uiT("ui.vbide.pq.layout.newTemplateAria"));
   for (const tpl of TEMPLATES) {

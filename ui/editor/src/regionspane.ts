@@ -435,6 +435,7 @@ export class RegionsPane {
         const collapsed = this.host.isLineFolded(entry.startLine);
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
+        toggleBtn.dataset.sf = "xl-icon-btn sm";
         toggleBtn.className = "region-fold-toggle";
         toggleBtn.dataset.startLine = String(entry.startLine);
         toggleBtn.setAttribute("aria-pressed", String(collapsed));

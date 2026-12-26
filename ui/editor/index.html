@@ -243,9 +243,9 @@
             >
               <span class="codicon codicon-edit" aria-hidden="true"></span>
             </button>
-            <span id="immediate-prompt" aria-hidden="true">&gt;</span>
-            <div id="immediate-input"></div>
-            <span id="immediate-free-hint" class="immediate-free-hint" hidden
+            <span id="immediate-prompt" data-sf="@group" aria-hidden="true">&gt;</span>
+            <div id="immediate-input" data-sf="@group"></div>
+            <span id="immediate-free-hint" data-sf="@group" class="immediate-free-hint" hidden
               >Enter: run line · Ctrl+Enter: new line</span
             >
           </div>
@@ -339,6 +339,7 @@
           >
             <button
               id="changes-snapshot"
+              data-sf="@action"
               type="button"
               title="End the current round. Later writes are counted separately from these."
             >
@@ -347,6 +348,7 @@
             </button>
             <button
               id="changes-accept"
+              data-sf="@action"
               type="button"
               title="Mark these rounds as reviewed. They stay in the log, and new ones appear above them."
             >
@@ -355,6 +357,7 @@
             </button>
             <button
               id="changes-reject"
+              data-sf="@action"
               type="button"
               title="Put every module back the way it was at the accept mark."
             >
@@ -363,12 +366,14 @@
             </button>
             <button
               id="changes-summary"
+              data-sf="@action"
               type="button"
               hidden
               title="Everything since the accept mark, summed. Click for the changed modules; click a module to see its changes highlighted in the editor."
             ></button>
             <select
               id="changes-file"
+              data-sf="xl-select compact"
               class="scope-select scope-select-file"
               aria-label="Show changes from"
             ></select>
@@ -388,6 +393,7 @@
           >
             <button
               id="scm-refresh"
+              data-sf="@action"
               type="button"
               title="Read the repository again"
               aria-label="Read the repository again"
@@ -396,6 +402,7 @@
             </button>
             <button
               id="scm-commit"
+              data-sf="@action"
               type="button"
               disabled
               title="Save, export, and commit the ticked modules with the message"
@@ -405,6 +412,7 @@
             </button>
             <button
               id="scm-export"
+              data-sf="@action"
               type="button"
               disabled
               title="Write every module to the folder (project to folder)"
@@ -414,6 +422,7 @@
             </button>
             <button
               id="scm-import"
+              data-sf="@action"
               type="button"
               disabled
               title="Read the Folder rows into the project (folder to project)"
@@ -421,29 +430,43 @@
               <span class="codicon codicon-arrow-up" aria-hidden="true"></span
               ><span class="scm-label-text">Import</span>
             </button>
-            <button id="scm-fetch" type="button" disabled title="git fetch">
+            <button id="scm-fetch" data-sf="@action" type="button" disabled title="git fetch">
               <span class="codicon codicon-cloud-download" aria-hidden="true"></span
               ><span class="scm-label-text">Fetch</span>
             </button>
-            <button id="scm-pull" type="button" disabled title="git pull, then import what changed">
+            <button
+              id="scm-pull"
+              data-sf="@action"
+              type="button"
+              disabled
+              title="git pull, then import what changed"
+            >
               <span class="codicon codicon-repo-pull" aria-hidden="true"></span
               ><span class="scm-label-text">Pull</span>
             </button>
-            <button id="scm-push" type="button" disabled title="git push">
+            <button id="scm-push" data-sf="@action" type="button" disabled title="git push">
               <span class="codicon codicon-repo-push" aria-hidden="true"></span
               ><span class="scm-label-text">Push</span>
             </button>
             <button
               id="scm-blame"
+              data-sf="@action"
               type="button"
               title="Show who last touched each line of the active module"
             >
               <span class="codicon codicon-person" aria-hidden="true"></span
               ><span class="scm-label-text">Blame</span>
             </button>
-            <select id="scm-branch" class="scope-select" aria-label="Branch" hidden></select>
+            <select
+              id="scm-branch"
+              data-sf="xl-select compact"
+              class="scope-select"
+              aria-label="Branch"
+              hidden
+            ></select>
             <select
               id="scm-file"
+              data-sf="xl-select compact"
               class="scope-select scope-select-file"
               aria-label="Show the repository of"
             ></select>
@@ -487,21 +510,33 @@
             role="toolbar"
             aria-label="Code tags"
           >
-            <select id="tags-group" class="scope-select" aria-label="Group tags">
+            <select
+              id="tags-group"
+              data-sf="xl-select compact"
+              class="scope-select"
+              aria-label="Group tags"
+            >
               <option value="tag">By Tag</option>
               <option value="module">By Module</option>
               <option value="flat">Flat List</option>
             </select>
-            <select id="tags-kind" class="scope-select" aria-label="Filter by tag"></select>
-            <span id="tags-scope-seat"></span>
+            <select
+              id="tags-kind"
+              data-sf="xl-select compact"
+              class="scope-select"
+              aria-label="Filter by tag"
+            ></select>
+            <span id="tags-scope-seat" data-sf="@group"></span>
             <input
               id="tags-search"
+              data-sf="@group"
               type="search"
               aria-label="Filter tags"
               placeholder="Filter tags..."
             />
             <button
               id="tags-refresh"
+              data-sf="@action"
               type="button"
               title="Rescan open projects for tags"
               aria-label="Rescan open projects for tags"
@@ -531,6 +566,7 @@
           >
             <button
               id="bookmarks-clear"
+              data-sf="@action"
               type="button"
               title="Clear all bookmarks (Ctrl+Alt+Shift+K)"
             >
@@ -555,6 +591,7 @@
           >
             <button
               id="regions-fold-all"
+              data-sf="@action"
               type="button"
               disabled
               title="Fold all regions in the active module"
@@ -563,6 +600,7 @@
             </button>
             <button
               id="regions-unfold-all"
+              data-sf="@action"
               type="button"
               disabled
               title="Unfold all regions in the active module"
@@ -571,6 +609,7 @@
             </button>
             <input
               id="regions-filter"
+              data-sf="@group"
               type="search"
               aria-label="Filter regions"
               placeholder="Filter regions..."
@@ -593,6 +632,7 @@
           >
             <button
               id="breakpoints-clear"
+              data-sf="@action"
               type="button"
               title="Clear all breakpoints (Ctrl+Shift+F9)"
             >
@@ -617,6 +657,7 @@
           >
             <button
               id="callstack-native"
+              data-sf="@action"
               type="button"
               disabled
               title="Open native VBE Call Stack dialog (Ctrl+L)"
@@ -642,6 +683,7 @@
           >
             <button
               id="callhierarchy-incoming"
+              data-sf="@action"
               type="button"
               aria-pressed="true"
               title="Show Incoming Calls"
@@ -651,6 +693,7 @@
             </button>
             <button
               id="callhierarchy-outgoing"
+              data-sf="@action"
               type="button"
               aria-pressed="false"
               title="Show Outgoing Calls"
@@ -660,6 +703,7 @@
             </button>
             <button
               id="callhierarchy-refresh"
+              data-sf="@action"
               type="button"
               title="Refresh Call Hierarchy"
               aria-label="Refresh Call Hierarchy"
@@ -682,24 +726,42 @@
             role="toolbar"
             aria-label="Profiler"
           >
-            <button id="profiler-run" type="button" title="Profile current procedure">
+            <button
+              id="profiler-run"
+              data-sf="@action"
+              type="button"
+              title="Profile current procedure"
+            >
               <span class="codicon codicon-play" aria-hidden="true"></span><span>Profile</span>
             </button>
             <button
               id="profiler-stop"
+              data-sf="@action"
               type="button"
               hidden
               title="Stop waiting for the profiler run"
             >
               <span class="codicon codicon-debug-stop" aria-hidden="true"></span><span>Stop</span>
             </button>
-            <button id="profiler-copy" type="button" disabled title="Copy Markdown report">
+            <button
+              id="profiler-copy"
+              data-sf="@action"
+              type="button"
+              disabled
+              title="Copy Markdown report"
+            >
               <span class="codicon codicon-copy" aria-hidden="true"></span><span>Copy</span>
             </button>
-            <button id="profiler-clear" type="button" disabled title="Clear profiler results">
+            <button
+              id="profiler-clear"
+              data-sf="@action"
+              type="button"
+              disabled
+              title="Clear profiler results"
+            >
               <span class="codicon codicon-clear-all" aria-hidden="true"></span><span>Clear</span>
             </button>
-            <span class="profiler-timeout-group">
+            <span class="profiler-timeout-group" data-sf="@group">
               <label
                 id="profiler-timeout-label"
                 class="profiler-timeout-label"
@@ -708,6 +770,7 @@
               >
               <select
                 id="profiler-timeout"
+                data-sf="xl-select compact"
                 class="scope-select profiler-timeout-select"
                 aria-label="Profiler timeout"
                 title="Maximum time to wait for the profiled procedure to finish"
@@ -732,7 +795,7 @@
       <div id="status" data-sf="xl-statusbar">
         <span id="status-debug" data-sf="@debug" hidden></span
         ><span id="status-problems" data-sf="@problems" role="button" tabindex="0" hidden></span
-        ><span id="status-vim" hidden></span
+        ><span id="status-vim" data-sf="@segment" hidden></span
         ><span id="status-position" data-sf="@position" role="button" tabindex="0">Ln 1, Col 1</span
         ><span id="status-module" data-sf="@segment" role="button" tabindex="0"></span
         ><span id="status-procedure" data-sf="@segment" role="button" tabindex="0"></span

@@ -1574,6 +1574,7 @@ export function openHotkeysDialog(
     const makePinButton = (entry: HotkeyEntry, isPinned: boolean): HTMLButtonElement => {
       const pinBtn = document.createElement("button");
       pinBtn.type = "button";
+      pinBtn.dataset.sf = "xl-icon-btn md";
       pinBtn.className = "hotkeys-pin-btn" + (isPinned ? " pinned" : "");
       const tip = isPinned ? uiT("ui.vbide.hotkeys.unpin") : uiT("ui.vbide.hotkeys.pin");
       pinBtn.title = tip;
@@ -1615,6 +1616,7 @@ export function openHotkeysDialog(
         section.className = "hotkeys-quick-section" + (group.id === "pinned" ? " pinned" : "");
 
         const heading = document.createElement("h3");
+        heading.dataset.sf = "xl-section-head";
         heading.className = "hotkeys-quick-head";
         heading.textContent = uiT(group.labelKey);
         section.appendChild(heading);
@@ -1774,6 +1776,7 @@ export function openHotkeysDialog(
         if (isCustom) {
           const resetBtn = document.createElement("button");
           resetBtn.type = "button";
+          resetBtn.dataset.sf = "xl-icon-btn md";
           resetBtn.className = "hotkeys-reset-btn";
           resetBtn.title = uiT("ui.vbide.hotkeys.resetOne");
           resetBtn.setAttribute("aria-label", uiT("ui.vbide.hotkeys.resetOne"));
@@ -1834,6 +1837,7 @@ export function openHotkeysDialog(
 
     if (readonlyEntries.length > 0) {
       const heading = document.createElement("div");
+      heading.dataset.sf = "xl-section-head band";
       heading.className = "hotkeys-section-head";
       heading.textContent = uiT("ui.vbide.hotkeys.sectionReadonly");
       fragment.appendChild(heading);

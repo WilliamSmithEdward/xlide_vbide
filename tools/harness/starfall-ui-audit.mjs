@@ -321,9 +321,10 @@ const DRIVE = `(async () => {
         const cs = getComputedStyle(el);
         const padL = parseFloat(cs.paddingLeft);
         const padT = parseFloat(cs.paddingTop);
-        const opacity = parseFloat(cs.opacity);
-        if (el.dataset.sf !== 'xl-panel-empty' || padL < 8 || padT < 8 || opacity >= 0.95) {
-          emptyFailures.push({ pid, sf: el.dataset.sf || null, cls: el.className, padL, padT, opacity });
+        const fgColor = getComputedStyle(document.body).color;
+        const isMuted = cs.color !== fgColor || parseFloat(cs.opacity) < 0.95;
+        if (el.dataset.sf !== 'xl-panel-empty' || padL < 8 || padT < 8 || !isMuted) {
+          emptyFailures.push({ pid, sf: el.dataset.sf || null, cls: el.className, padL, padT, color: cs.color, fgColor });
         }
       }
       for (const row of list.querySelectorAll('[role="listitem"], [role="treeitem"]')) {

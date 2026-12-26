@@ -182,10 +182,10 @@ export function renderFormControl(
     box.style.fontSize = `${row.fontSize * PT}px`;
   }
   if (row.fontBold) {
-    box.style.fontWeight = "bold";
+    box.classList.add("dc-font-bold");
   }
   if (row.fontItalic) {
-    box.style.fontStyle = "italic";
+    box.classList.add("dc-font-italic");
   }
   if (row.backColor && row.type !== "Label") {
     box.style.background = row.backColor;
@@ -217,7 +217,6 @@ export function renderFormControl(
       const legend = document.createElement("div");
       legend.className = "dc-frame-caption";
       legend.textContent = caption;
-      legend.style.top = "0px";
       box.appendChild(legend);
 
       if (row.picture) {
@@ -365,7 +364,6 @@ export function applyCanvasZoom(
     return;
   }
 
-  form.style.transformOrigin = "top left";
   form.style.transform = drawnZoom === 1 ? "" : `scale(${drawnZoom})`;
   stage.style.width = `${form.offsetWidth * drawnZoom}px`;
   stage.style.height = `${form.offsetHeight * drawnZoom}px`;

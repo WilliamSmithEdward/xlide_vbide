@@ -86,10 +86,12 @@ export class ScopeSelect {
 
     this.files = document.createElement("select");
     this.files.id = `${id}-file`;
+    this.files.dataset.sf = "xl-select compact";
     this.files.className = "scope-select scope-select-file";
 
     this.modules = document.createElement("select");
     this.modules.id = `${id}-module`;
+    this.modules.dataset.sf = "xl-select compact";
     this.modules.className = "scope-select";
     this.refreshAriaLabels();
 

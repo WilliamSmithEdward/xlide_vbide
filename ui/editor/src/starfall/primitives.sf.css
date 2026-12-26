@@ -56,8 +56,7 @@
   border: 1px solid transparent;
   border-radius: $radius.sm;
   background: transparent;
-  color: inherit;
-  opacity: 0.78;
+  color: $color.muted;
   font: inherit;
   font-size: 12px;
   @include xl-truncate-rules();
@@ -65,12 +64,12 @@
 }
 
 @macro xl-control-hover-rules() {
-  opacity: 1;
+  color: $color.fg;
   background: $color.toolbar-hover;
 }
 
 @macro xl-pill-tab-active-rules() {
-  opacity: 1;
+  color: $color.fg;
   border-color: $color.accent;
   background: $color.accent | alpha(16%);
 }
@@ -87,7 +86,7 @@
 }
 
 @macro xl-option-active-rules() {
-  opacity: 1;
+  color: $color.option-active-fg;
   background: $color.option-active-bg;
   border-color: $color.option-active-border;
 }
@@ -117,6 +116,21 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: $color.muted;
+}
+
+@macro xl-icon-btn-rules() {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: $radius.sm;
+  background: transparent;
+  color: $color.muted;
+  cursor: pointer;
 }
 
 @macro xl-metric-rules() {
@@ -277,7 +291,7 @@
   align-items: center;
   justify-content: center;
   font-size: 12px;
-  opacity: 0.7;
+  color: $color.muted;
 }
 
 @macro xl-outline-current-rules() {
@@ -306,7 +320,7 @@
 
 @macro xl-meta-timestamp-rules() {
   font-size: 11px;
-  opacity: 0.6;
+  color: $color.muted;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -314,13 +328,13 @@
 @macro xl-small-badge-meta-rules() {
   flex: 0 0 auto;
   font-size: 11px;
-  opacity: 0.75;
+  color: $color.muted;
 }
 
 @macro xl-subtle-icon-rules() {
   flex: 0 0 auto;
   font-size: 12px;
-  opacity: 0.7;
+  color: $color.muted;
 }
 
 @macro xl-trunc-label-rules() {
@@ -471,6 +485,162 @@
   @variant select {
     padding-inline-end: 24px;
     cursor: pointer;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3b. Unified Select Dropdowns (xl-select)
+// ---------------------------------------------------------------------------
+
+@template xl-select implements xl-surface-contract, xl-focusable-contract {
+  @block layout {
+    box-sizing: border-box;
+    height: 28px;
+    padding: 0 8px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    @include xl-truncate-rules();
+
+    & option {
+      background: $color.menu-bg;
+      color: $color.menu-fg;
+    }
+
+    &:hover:not(:disabled) {
+      border-color: $color.accent;
+    }
+
+    &:focus {
+      outline: none;
+      border-color: $color.accent;
+    }
+
+    &:focus-visible {
+      @include xl-focus-ring-rules();
+      border-color: $color.accent;
+    }
+  }
+
+  @block surface {
+    background: $color.dropdown-bg;
+    color: $color.dropdown-fg;
+    border: 1px solid $color.dropdown-border;
+    border-radius: $radius.sm;
+  }
+
+  @state disabled {
+    @include xl-disabled-rules();
+  }
+
+  @variant compact {
+    height: 22px;
+    padding: 0 4px;
+    border-radius: $radius.xs;
+    font-size: var(--ui-font-size, 12px);
+  }
+
+  @variant inline {
+    height: 24px;
+    padding: 0 6px;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3c. Section Headings (xl-section-head), Icon Buttons (xl-icon-btn), List Rows (xl-list-row)
+// ---------------------------------------------------------------------------
+
+@template xl-section-head {
+  @block layout {
+    @include xl-section-heading-rules();
+    flex: 0 0 auto;
+    line-height: 1.4;
+    @include xl-truncate-rules();
+  }
+
+  @variant band {
+    padding: 9px 14px 5px;
+    background: $color.tint | alpha(8%);
+    border-top: 1px solid $color.widget-border;
+    border-bottom: 1px solid $color.tint | alpha(14%);
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+}
+
+@template xl-icon-btn implements xl-focusable-contract {
+  @block layout {
+    @include xl-icon-btn-rules();
+
+    & .codicon {
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    &:hover:not(:disabled) {
+      @include xl-control-hover-rules();
+    }
+
+    &:focus-visible {
+      @include xl-focus-ring-strong-rules();
+    }
+  }
+
+  @state disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  @variant sm {
+    width: 20px;
+    height: 20px;
+  }
+
+  @variant md {
+    width: 24px;
+    height: 24px;
+  }
+
+  @variant lg {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@template xl-list-row implements xl-focusable-contract {
+  @block layout {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--ui-font-size, 12px);
+    text-align: start;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover {
+      background: $color.hover;
+    }
+
+    &:focus-visible {
+      @include xl-focus-ring-rules();
+    }
+
+    &.selected,
+    &[aria-selected="true"] {
+      background: $color.selection;
+      color: $color.on-selection;
+    }
   }
 }
 

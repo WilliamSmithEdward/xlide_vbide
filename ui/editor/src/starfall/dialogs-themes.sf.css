@@ -179,9 +179,7 @@
   }
 
   .theme-select-chevron {
-    flex: 0 0 auto;
-    font-size: 12px;
-    opacity: 0.78;
+    @include xl-subtle-icon-rules();
   }
 
   .theme-picker-header-name {
@@ -290,6 +288,20 @@
     align-items: center;
   }
 
+  .theme-preview-codelens {
+    font-size: 0.88em;
+  }
+
+  .theme-tok-bold,
+  .theme-style-bold {
+    font-weight: 700;
+  }
+
+  .theme-tok-italic,
+  .theme-style-italic {
+    font-style: italic;
+  }
+
   .theme-preview-indent {
     display: inline-block;
     width: 18px;
@@ -378,8 +390,7 @@
     border: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
-    color: inherit;
-    opacity: 0.72;
+    color: $color.muted;
     font-size: 12px;
     cursor: pointer;
     min-width: 0;
@@ -388,11 +399,11 @@
   }
 
   .theme-tab:hover {
-    opacity: 1;
+    color: $color.fg;
   }
 
   .theme-tab.active {
-    opacity: 1;
+    color: $color.fg;
     border-bottom-color: $color.accent;
     font-weight: 600;
   }
@@ -408,11 +419,7 @@
   }
 
   .theme-section-head {
-    @include xl-section-heading-rules();
-    flex: 0 0 auto;
-    line-height: 1.4;
     margin-top: 4px;
-    @include xl-truncate-rules();
   }
 
   .theme-section-head:first-child {
@@ -497,15 +504,13 @@
     border: 1px solid $color.edge;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font-size: 11px;
     cursor: pointer;
-    opacity: 0.82;
     @include xl-truncate-rules();
   }
 
   .settings-reset-all-btn:hover {
-    opacity: 1;
     border-color: $color.error-border;
     color: $color.danger;
   }
@@ -555,20 +560,13 @@
 
   .refmap-field-label {
     font-size: 12px;
-    opacity: 0.8;
+    color: $color.muted;
     white-space: nowrap;
   }
 
   .refmap-select {
     flex: 1 1 auto;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.sm;
-    background: $color.dropdown-bg;
-    color: $color.dropdown-fg;
-    font-size: 12px;
   }
 
   .refmap-select-narrow {
@@ -594,11 +592,9 @@
   }
 
   .refmap-stats {
+    @include xl-subtle-icon-rules();
     padding: 8px 18px 0;
-    font-size: 12px;
-    opacity: 0.78;
     @include xl-truncate-rules();
-    flex: 0 0 auto;
   }
 
   .refmap-preview {
@@ -635,18 +631,16 @@
     border: 1px solid $color.edge;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font-size: 12px;
     cursor: pointer;
-    opacity: 0.72;
   }
 
   .theme-style-btn:hover {
-    opacity: 1;
+    @include xl-control-hover-rules();
   }
 
   .theme-style-btn.active {
-    opacity: 1;
     @include xl-active-selection-rules;
   }
 
@@ -661,11 +655,8 @@
   }
 
   .theme-status {
-    flex: 1 1 auto;
-    min-width: 0;
+    @include xl-muted-trunc-rules();
     font-size: 12px;
-    opacity: 0.76;
-    @include xl-truncate-rules();
   }
 }
 

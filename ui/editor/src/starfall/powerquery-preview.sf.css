@@ -114,16 +114,10 @@
   }
 
   .pq-preview-select {
-    height: 22px;
     padding: 0 5px;
     font-size: 11px;
-    color: $color.dropdown-fg;
-    background: $color.dropdown-bg;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.sm;
     flex: 0 1 auto;
     min-width: 58px;
-    @include xl-truncate-rules();
   }
 
   .pq-preview-run,

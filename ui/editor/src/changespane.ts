@@ -1048,6 +1048,7 @@ export class ChangesPane {
     if (rows.length > 0) {
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
+      copyBtn.dataset.sf = "xl-icon-btn";
       copyBtn.className = "changes-grow";
       const copyDiffLabel = uiT("ui.vbide.changes.copyUnifiedDiff");
       copyBtn.title = copyDiffLabel;
@@ -1063,6 +1064,7 @@ export class ChangesPane {
       const grow = document.createElement("button");
       grow.type = "button";
       grow.id = "changes-expand";
+      grow.dataset.sf = "xl-icon-btn";
       grow.className = "changes-grow";
       const fullSizeLabel = uiT("ui.vbide.changes.showFullSize");
       grow.title = fullSizeLabel;

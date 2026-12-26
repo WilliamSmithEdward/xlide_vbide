@@ -42,13 +42,13 @@
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.14em;
-    opacity: 0.42;
+    color: $color.muted;
   }
 
   @slot version {
     font-size: 10px;
     font-variant-numeric: tabular-nums;
-    opacity: 0.3;
+    color: $color.muted;
   }
 }
 
@@ -78,8 +78,7 @@
     border: 0;
     border-radius: $radius.md;
     background: transparent;
-    color: inherit;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
     cursor: pointer;
 
     & .codicon {

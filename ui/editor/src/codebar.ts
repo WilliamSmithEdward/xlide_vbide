@@ -319,7 +319,7 @@ export class CodeBar {
               return object.events.map((event) => {
                 const entry = option(event.name, event.name);
                 if (handled.has(`${object.name}_${event.name}`.toLowerCase())) {
-                  entry.style.fontWeight = "bold";
+                  entry.className = "code-bar-handled";
                 }
                 return entry;
               });

@@ -17,8 +17,7 @@
   border: 0;
   border-radius: $radius.md;
   background: transparent;
-  color: inherit;
-  opacity: 0.75;
+  color: $color.muted;
   cursor: pointer;
 }
 
@@ -71,7 +70,7 @@
 
     & .modal-detail {
       margin-top: 6px;
-      opacity: 0.7;
+      color: $color.muted;
       font-size: 12px;
     }
 
@@ -195,7 +194,7 @@
     }
 
     &:focus-visible {
-      opacity: 1;
+      color: $color.fg;
       @include xl-focus-ring-inset-rules();
     }
   }
@@ -290,9 +289,8 @@
     border: 1px solid transparent;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     cursor: pointer;
-    opacity: 0.75;
 
     &:hover {
       @include xl-control-hover-rules;
@@ -348,14 +346,17 @@
     border: 1px solid transparent;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font-size: 11px;
     cursor: pointer;
-    opacity: 0.7;
+
+    &:hover {
+      @include xl-control-hover-rules;
+    }
 
     &[aria-pressed="true"] {
       background: $color.option-active-bg;
-      opacity: 1;
+      color: $color.option-active-fg;
     }
   }
 
@@ -371,7 +372,7 @@
   @slot counter {
     min-width: 58px;
     text-align: end;
-    opacity: 0.7;
+    color: $color.muted;
     white-space: nowrap;
   }
 
@@ -385,9 +386,8 @@
     border: 1px solid transparent;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     cursor: pointer;
-    opacity: 0.75;
 
     &:disabled {
       opacity: 0.4;

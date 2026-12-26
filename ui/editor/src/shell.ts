@@ -543,7 +543,10 @@ export class Shell {
       const title = this.docks.seatTitle(panel) ?? tab.textContent ?? panel;
       if (badge && !hidden.has(panel)) {
         const exactCount = badge.dataset.count ?? badge.textContent ?? "0";
-        tab.setAttribute("aria-label", uiT("ui.vbide.pane.shownCount", { title, count: exactCount }));
+        tab.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.pane.shownCount", { title, count: exactCount }),
+        );
       } else {
         tab.setAttribute("aria-label", title);
       }

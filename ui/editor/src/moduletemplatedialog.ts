@@ -74,7 +74,7 @@ export function openModuleTemplateDialog(host: ModuleTemplateDialogHost): void {
   const kindSelect = document.createElement("select");
   kindSelect.id = "template-kind-select";
   kindSelect.className = "template-kind-select";
-  kindSelect.dataset.sf = "xl-field";
+  kindSelect.dataset.sf = "xl-select";
   const optBas = document.createElement("option");
   optBas.value = "1";
   optBas.textContent = ".bas";

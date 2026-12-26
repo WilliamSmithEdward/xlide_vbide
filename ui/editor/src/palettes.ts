@@ -1087,10 +1087,7 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--xl-menu-selection-text": role.selectionText,
     "--xl-menu-ring": role.focus,
     // A button on a high contrast ground is told from it by its edge.
-    // And its quiet text is dimmed less than the stylesheet's floor for the others.
-    ...(palette.group === "contrast"
-      ? { "--vscode-button-border": role.focus, "--xl-quiet-opacity": "0.88" }
-      : {}),
+    ...(palette.group === "contrast" ? { "--vscode-button-border": role.focus } : {}),
 
     "--vscode-editorError-foreground": role.error,
     "--vscode-editorWarning-foreground": role.warning,

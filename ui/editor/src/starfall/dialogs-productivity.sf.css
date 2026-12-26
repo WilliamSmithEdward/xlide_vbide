@@ -47,10 +47,8 @@
   }
 
   .depgraph-focus-info {
-    flex: 1 1 auto;
+    @include xl-muted-trunc-rules();
     font-size: 12px;
-    color: $color.muted;
-    @include xl-truncate-rules();
   }
 
   .depgraph-edge {
@@ -184,7 +182,7 @@
     height: 16px;
     flex: 0 0 16px;
     cursor: pointer;
-    opacity: 0.8;
+    color: $color.muted;
   }
 
   .ch-icon-cycle {
@@ -200,9 +198,7 @@
   }
 
   .profiler-timeout-label {
-    font-size: 11px;
-    color: $color.muted;
-    white-space: nowrap;
+    @include xl-meta-timestamp-rules();
   }
 
   .profiler-timeout-select {
@@ -307,7 +303,12 @@
     padding: 1px 5px;
     border-radius: $radius.xs;
     background: $color.keybinding-bg;
-    opacity: 0.9;
+    color: $color.muted;
+  }
+
+  .template-item.active .template-item-ext,
+  .template-item.active .template-item-desc {
+    color: $color.on-selection | alpha(85%);
   }
 
   .projreplace-summary-row {
@@ -368,7 +369,7 @@
 
   .template-item-desc {
     font-size: 11px;
-    opacity: 0.8;
+    color: $color.muted;
     @include xl-truncate-rules();
   }
 
@@ -405,7 +406,7 @@
     width: 16px;
     height: 16px;
     border-radius: $radius.xs;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   .template-item-del:hover {

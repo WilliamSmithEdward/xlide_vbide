@@ -128,6 +128,7 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   filterWrap.append(filterInput, filterClearBtn);
 
   const modeSelect = document.createElement("select");
+  modeSelect.dataset.sf = "xl-select compact";
   modeSelect.className = "pq-preview-select";
   modeSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.sourceModeAria"));
   const modeOptions: { val: PreviewMode; key: string; opt: HTMLOptionElement }[] = [];
@@ -146,6 +147,7 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   modeSelect.addEventListener("change", () => cb.onModeChange(modeSelect.value as PreviewMode));
 
   const rowsSelect = document.createElement("select");
+  rowsSelect.dataset.sf = "xl-select compact";
   rowsSelect.className = "pq-preview-select";
   rowsSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.rowLimitAria"));
   const rowOptions: { count: number; opt: HTMLOptionElement }[] = [];

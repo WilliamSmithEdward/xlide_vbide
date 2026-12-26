@@ -161,6 +161,7 @@ export function openDatabaseWizardModal(
 
     const kindSelect = document.createElement("select");
     kindSelect.id = "pq-db-kind";
+    kindSelect.dataset.sf = "xl-select";
     kindSelect.className = "pq-template-select";
     for (const opt of DB_CONNECTOR_OPTIONS) {
       const el = document.createElement("option");

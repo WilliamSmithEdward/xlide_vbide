@@ -14,7 +14,7 @@
 
   @slot message {
     text-align: center;
-    opacity: 0.55;
+    color: $color.muted;
     user-select: none;
 
     & .codicon {
@@ -28,7 +28,7 @@
 
   @slot hint {
     font-size: 12px;
-    opacity: 0.8;
+    color: $color.muted;
   }
 }
 
@@ -166,10 +166,12 @@
   }
 
   .menu-shortcut {
-    flex: 0 0 auto;
+    @include xl-subtle-icon-rules();
     margin-inline-start: 24px;
-    opacity: 0.6;
-    font-size: 12px;
+  }
+
+  .menu-item.highlight .menu-shortcut {
+    color: $color.on-selection | alpha(82%);
   }
 
   .menu-sub {
@@ -184,7 +186,7 @@
 
   .menu-empty {
     padding: 4px 12px;
-    opacity: 0.5;
+    color: $color.muted;
     font-style: italic;
   }
 
@@ -225,7 +227,7 @@
   .tab-edge .codicon {
     font-size: 12px;
     line-height: 1;
-    opacity: 0.9;
+    color: $color.fg | alpha(90%);
   }
 
   .toolbar-edge-start,
@@ -376,14 +378,14 @@
   #help-version {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   .help-blurb,
   .sponsor-blurb {
     margin: 0;
     padding: 0 14px 12px;
-    opacity: 0.8;
+    color: $color.muted;
     line-height: 1.5;
   }
 
@@ -398,7 +400,7 @@
   /* The label column never wraps. It is two short words at most, and letting a long value squeeze
   it turned "Loaded from" into two lines beside a path that had plenty of room. */
   .help-facts dt {
-    opacity: 0.6;
+    color: $color.muted;
     white-space: nowrap;
   }
 
@@ -419,13 +421,13 @@
     display: block;
     margin-top: 1px;
     font-size: 11px;
-    opacity: 0.55;
+    color: $color.muted;
   }
 
   .help-section {
     padding: 0 14px 6px;
     font-weight: 600;
-    opacity: 0.75;
+    color: $color.muted;
   }
 
   #help-foot {
@@ -438,10 +440,8 @@
   }
 
   .help-repo {
-    flex: 1 1 auto;
-    @include xl-truncate-rules();
+    @include xl-muted-trunc-rules();
     font-size: 12px;
-    opacity: 0.7;
   }
 
   .help-copy,
@@ -526,21 +526,19 @@
 
   .sponsor-detail {
     font-size: 11px;
-    opacity: 0.65;
+    color: $color.muted;
     @include xl-truncate-rules();
   }
 
   .sponsor-away {
-    flex: 0 0 auto;
-    opacity: 0.5;
-    font-size: 12px;
+    @include xl-subtle-icon-rules();
   }
 
   .sponsor-thanks {
     margin: 0;
     padding: 0 14px 12px;
     font-size: 12px;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   /* The whole row is the target, not the label: a destination this small is easier to hit as a band
@@ -689,12 +687,13 @@
     height: 16px;
     border-radius: $radius.sm;
     font-size: 13px;
+    color: $color.muted;
     opacity: 0;
   }
 
   .tab:hover .tab-close,
   .tab.active .tab-close {
-    opacity: 0.7;
+    opacity: 1;
   }
 
   /* The unsaved dot wears the close box's seat: the dot while the workbook is dirty, the X the
@@ -709,7 +708,7 @@
     width: 16px;
     height: 16px;
     font-size: 9px;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
   }
 
   .tab.dirty:not(:hover) .tab-dirty {

@@ -24,8 +24,16 @@ function blockFor(selector, source = allSf) {
 // 1. HTML [hidden] must always win over author display: flex/grid/block rules via StarfallCSS 1.7
 //    native includeHiddenReset, and zero-specificity focus reset must be enabled via includeFocusReset.
 const sfConfig = JSON.parse(await readFile(path.join(root, "starfall.config.json"), "utf8"));
-assert.equal(sfConfig.includeHiddenReset, true, "starfall.config.json must enable includeHiddenReset");
-assert.equal(sfConfig.includeFocusReset, true, "starfall.config.json must enable includeFocusReset");
+assert.equal(
+  sfConfig.includeHiddenReset,
+  true,
+  "starfall.config.json must enable includeHiddenReset",
+);
+assert.equal(
+  sfConfig.includeFocusReset,
+  true,
+  "starfall.config.json must enable includeFocusReset",
+);
 const builtCss = await readFile(path.join(root, "dist/editor.css"), "utf8");
 assert.match(
   builtCss,

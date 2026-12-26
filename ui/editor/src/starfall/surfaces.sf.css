@@ -98,11 +98,11 @@
   }
 
   @slot detail-context {
-    opacity: 0.65;
+    color: $color.muted;
   }
 
   @slot description {
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
     white-space: pre-wrap;
     max-width: 72ch;
     unicode-bidi: plaintext;
@@ -124,11 +124,19 @@
     &.selected {
       background: $color.selection;
       color: $color.on-selection;
+
+      & .objbrowser-context {
+        color: $color.on-selection | alpha(82%);
+      }
     }
 
     & .codicon {
       flex: none;
-      opacity: 0.85;
+      color: $color.muted;
+    }
+
+    &.selected .codicon {
+      color: $color.on-selection;
     }
   }
 
@@ -140,14 +148,14 @@
     flex: 0 1 auto;
     margin-inline-start: auto;
     padding-inline-start: 12px;
-    opacity: 0.55;
+    color: $color.muted;
     font-size: 12px;
     @include xl-truncate-rules();
   }
 
   @slot empty {
     padding: 10px 14px;
-    opacity: 0.55;
+    color: $color.muted;
   }
 }
 

@@ -134,6 +134,7 @@ export function openLanguageDialog(
 
   const select = document.createElement("select");
   select.id = "language-welcome-select";
+  select.dataset.sf = "xl-select";
   select.dir = "ltr";
   for (const option of XLIDE_LANGUAGE_OPTIONS) {
     const entry = document.createElement("option");

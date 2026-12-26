@@ -68,7 +68,7 @@
   }
 
   .agent-lit-off {
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   /* THE SENTENCE THAT MATTERS. Full width, above the paste, in the body colour rather than a muted
@@ -78,7 +78,7 @@
     margin: 0;
     padding: 6px 14px 10px;
     line-height: 1.5;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
   }
 
   #agent-paste {
@@ -165,7 +165,7 @@
   /* Shut: the box still stands, holding the sentence that says how to fill it. Emptying the card
   instead would leave the switch looking like the whole feature. */
   .agent-paste-shut #agent-text {
-    opacity: 0.6;
+    color: $color.muted;
     font-family: inherit;
     white-space: normal;
   }
@@ -175,14 +175,14 @@
     min-height: 18px;
     padding-top: 6px;
     font-size: 11px;
-    opacity: 0.8;
+    color: $color.muted;
   }
 
   /* "the newest 200 of 401" - the list saying it stopped. Quiet, at the end of the rounds, where a
   reader arrives after scrolling rather than before starting. */
   .changes-more {
     font-size: 11px;
-    opacity: 0.6;
+    color: $color.muted;
     border-top: 1px dashed $color.border-subtle;
     margin-top: 4px;
   }
@@ -546,8 +546,6 @@
   }
 
   .health-section-head {
-    @include xl-section-heading-rules();
-    flex: 0 0 auto;
     margin: 2px 0 0;
   }
 
@@ -564,31 +562,8 @@
   }
 
   .health-hotspot-row {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 5px 8px;
-    border: 0;
     border-radius: $radius.xs;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    text-align: start;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .health-hotspot-row:hover {
-    background: $color.hover;
-  }
-
-  .health-hotspot-row:focus-visible {
-    @include xl-focus-ring-rules();
   }
 
   .health-hotspot-name {

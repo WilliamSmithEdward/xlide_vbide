@@ -267,6 +267,7 @@ export function openSyncDialog(
 
   const projectSelect = document.createElement("select");
   projectSelect.id = "sync-project";
+  projectSelect.dataset.sf = "xl-select";
   projectSelect.className = "sync-mode";
   for (const name of session.names) {
     const option = document.createElement("option");
@@ -351,6 +352,7 @@ export function openSyncDialog(
 
   const modeSelect = document.createElement("select");
   modeSelect.id = "sync-mode";
+  modeSelect.dataset.sf = "xl-select";
   modeSelect.className = "sync-mode";
 
   /*
@@ -398,6 +400,7 @@ export function openSyncDialog(
 
   const layoutSelect = document.createElement("select");
   layoutSelect.id = "sync-layout";
+  layoutSelect.dataset.sf = "xl-select";
   layoutSelect.className = "sync-mode";
   for (const choice of [
     { value: "folders", label: uiT("ui.vbide.sync.layoutFolders") },
@@ -611,6 +614,7 @@ export function openSyncDialog(
 
   const copyDiffBtn = document.createElement("button");
   copyDiffBtn.type = "button";
+  copyDiffBtn.dataset.sf = "xl-icon-btn";
   copyDiffBtn.className = "sync-copy-diff";
   copyDiffBtn.title = uiT("ui.vbide.sync.copyUnifiedDiff");
   copyDiffBtn.setAttribute("aria-label", uiT("ui.vbide.sync.copyUnifiedDiff"));
@@ -753,6 +757,7 @@ export function openSyncDialog(
 
     items.forEach((item, index) => {
       const row = document.createElement("div");
+      row.dataset.sf = "xl-list-row";
       row.className = "sync-item";
       row.dataset.id = item.id;
       row.id = `sync-row-${index}`;

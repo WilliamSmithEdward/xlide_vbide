@@ -321,6 +321,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   loadForm.className = "pq-load-form";
 
   const targetSelect = document.createElement("select");
+  targetSelect.dataset.sf = "xl-select";
   targetSelect.className = "pq-load-select";
   targetSelect.setAttribute("aria-label", uiT("ui.vbide.pq.inspector.loadDestAria"));
   for (const [val, labelKey] of [

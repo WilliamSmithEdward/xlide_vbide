@@ -21,7 +21,7 @@
   }
 
   #immediate-prompt {
-    opacity: 0.6;
+    color: $color.muted;
     font-family: $font.code;
     font-size: var(--tool-pane-font-size, 12px);
   }
@@ -39,7 +39,7 @@
     padding: 3px 10px;
     font-family: $font.code;
     font-size: var(--tool-pane-font-size, 12px);
-    opacity: 0.7;
+    color: $color.muted;
     border-bottom: 1px solid $color.border-subtle;
     @include xl-truncate-rules();
   }
@@ -103,7 +103,7 @@
   /* Explanatory prose in the Tags reference modal wraps naturally. */
   .tags-help-intro {
     margin: 0;
-    opacity: 0.9;
+    color: $color.fg | alpha(90%);
     white-space: normal;
   }
 
@@ -113,7 +113,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    opacity: 0.78;
+    color: $color.muted;
   }
 
   .tags-help-pills {
@@ -146,7 +146,7 @@
   /* Description text beside each example wraps naturally. */
   .tags-help-examples dd {
     margin: 0;
-    opacity: 0.85;
+    color: $color.muted;
     white-space: normal;
   }
 
@@ -173,7 +173,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    opacity: 0.88;
+    color: $color.fg | alpha(88%);
     white-space: normal;
   }
 
@@ -203,7 +203,7 @@
   .tag-group-icon {
     font-size: 13px;
     flex: 0 0 auto;
-    opacity: 0.8;
+    color: $color.muted;
   }
 
   .tag-group-name {
@@ -211,10 +211,8 @@
   }
 
   .tag-group-count {
-    font-size: 11px;
+    @include xl-small-badge-meta-rules();
     font-weight: 400;
-    opacity: 0.65;
-    flex: 0 0 auto;
     white-space: nowrap;
   }
 
@@ -231,7 +229,7 @@
 
   .tag-row .tag-blank {
     font-style: italic;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   .tag-mark {
@@ -312,7 +310,7 @@
   .bookmark-row .bookmark-blank {
     font-family: inherit;
     font-style: italic;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   .row.region-row {
@@ -337,24 +335,11 @@
 
   .region-row .region-unnamed {
     font-style: italic;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   .region-fold-toggle {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
     margin-inline-start: auto;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: $color.muted;
-    cursor: pointer;
-    opacity: 0.72;
   }
 
   .region-row:hover .region-fold-toggle,

@@ -675,8 +675,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       const span = document.createElement("span");
       const style = draft.tokens[key];
       span.style.color = style.color;
-      if (style.bold) span.style.fontWeight = "700";
-      if (style.italic) span.style.fontStyle = "italic";
+      if (style.bold) span.classList.add("theme-tok-bold");
+      if (style.italic) span.classList.add("theme-tok-italic");
       span.textContent = text;
       return span;
     };
@@ -755,9 +755,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     const codeLensGutter = document.createElement("span");
     codeLensGutter.className = "theme-preview-gutter";
     const codeLensText = document.createElement("span");
-    codeLensText.className = "theme-preview-code";
+    codeLensText.className = "theme-preview-code theme-preview-codelens";
     codeLensText.style.color = draft.colors.codeLens;
-    codeLensText.style.fontSize = "0.88em";
     codeLensText.textContent = uiT("ui.vbide.lens.referencesMany", { count: 2 });
     codeLensRow.append(codeLensGutter, codeLensText);
 
@@ -840,8 +839,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     }
 
     const todoTag = document.createElement("span");
+    todoTag.className = "theme-tok-bold";
     todoTag.style.color = draft.colors.tagTodo;
-    todoTag.style.fontWeight = "700";
     todoTag.textContent = "TODO";
 
     preview.replaceChildren(
@@ -1042,12 +1041,11 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
         const boldBtn = document.createElement("button");
         boldBtn.type = "button";
-        boldBtn.className = "theme-style-btn" + (style.bold ? " active" : "");
+        boldBtn.className = "theme-style-btn theme-style-bold" + (style.bold ? " active" : "");
         boldBtn.textContent = "B";
         boldBtn.title = uiT("ui.vbide.themes.bold");
         boldBtn.setAttribute("aria-label", `${uiT(spec.labelKey)} ${uiT("ui.vbide.themes.bold")}`);
         boldBtn.setAttribute("aria-pressed", String(style.bold));
-        boldBtn.style.fontWeight = "700";
         boldBtn.addEventListener("click", () => {
           style.bold = !style.bold;
           boldBtn.classList.toggle("active", style.bold);
@@ -1057,7 +1055,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
         const italicBtn = document.createElement("button");
         italicBtn.type = "button";
-        italicBtn.className = "theme-style-btn" + (style.italic ? " active" : "");
+        italicBtn.className =
+          "theme-style-btn theme-style-italic" + (style.italic ? " active" : "");
         italicBtn.textContent = "I";
         italicBtn.title = uiT("ui.vbide.themes.italic");
         italicBtn.setAttribute(
@@ -1065,7 +1064,6 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
           `${uiT(spec.labelKey)} ${uiT("ui.vbide.themes.italic")}`,
         );
         italicBtn.setAttribute("aria-pressed", String(style.italic));
-        italicBtn.style.fontStyle = "italic";
         italicBtn.addEventListener("click", () => {
           style.italic = !style.italic;
           italicBtn.classList.toggle("active", style.italic);
@@ -1092,6 +1090,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
     const addSection = (headingKey: string): HTMLDivElement => {
       const h = document.createElement("div");
+      h.dataset.sf = "xl-section-head";
       h.className = "theme-section-head";
       h.textContent = uiT(headingKey);
       controlsHost.appendChild(h);

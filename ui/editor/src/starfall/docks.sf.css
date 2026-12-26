@@ -189,10 +189,9 @@
     border: 0;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font-size: 13px;
     line-height: 1;
-    opacity: 0.55;
     cursor: pointer;
 
     & .codicon {

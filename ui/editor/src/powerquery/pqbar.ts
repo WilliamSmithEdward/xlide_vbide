@@ -89,6 +89,7 @@ export class PqCodeBar {
     left.appendChild(this.titleEl);
 
     this.stepSelect = document.createElement("select");
+    this.stepSelect.dataset.sf = "xl-select compact";
     this.stepSelect.className = "pq-codebar-steps";
     this.stepSelect.setAttribute("aria-label", uiT("ui.vbide.pq.bar.appliedStepAria"));
     this.stepSelect.addEventListener("change", () => {

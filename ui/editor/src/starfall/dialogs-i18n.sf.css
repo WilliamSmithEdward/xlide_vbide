@@ -62,19 +62,12 @@
 
   #language-welcome-select {
     width: 100%;
-    min-width: 0;
     min-height: 30px;
     padding: 4px 8px;
-    border: 1px solid $color.dropdown-border;
     border-radius: $radius.md;
-    background: $color.dropdown-bg;
-    color: $color.dropdown-fg;
-    font: inherit;
     font-size: 13px;
-    box-sizing: border-box;
     direction: ltr;
     text-align: start;
-    @include xl-truncate-rules();
   }
 
   #setting-language {
@@ -83,18 +76,6 @@
     direction: ltr;
     text-align: start;
     @include xl-truncate-rules();
-  }
-
-  #language-welcome-select option,
-  #setting-language option {
-    background: $color.menu-bg;
-    color: $color.menu-fg;
-  }
-
-  :root[data-theme="light"] #language-welcome-select option,
-  :root[data-theme="light"] #setting-language option {
-    background: $color.menu-bg;
-    color: $color.menu-fg;
   }
 
   .language-welcome-checkbox {
@@ -341,12 +322,12 @@
   }
 
   .toolbar-tray-add {
-    opacity: 0.78;
+    color: $color.muted;
   }
 
   .toolbar-tray-add:hover,
   .toolbar-tray-add[aria-expanded="true"] {
-    opacity: 1;
+    color: $color.fg;
   }
 
   .toolbar-tray-picker {
@@ -420,7 +401,7 @@
   .toolbar-tray-picker-empty {
     padding: 14px 10px;
     text-align: center;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   .toolbar-tray-picker-foot {
@@ -435,7 +416,7 @@
   .toolbar-tray-picker-count {
     flex: 1 1 auto;
     min-width: 0;
-    opacity: 0.75;
+    color: $color.muted;
     @include xl-truncate-rules();
   }
 
@@ -550,7 +531,7 @@
   }
 
   .hotkeys-row.readonly {
-    opacity: 0.62;
+    color: $color.muted;
     cursor: default;
   }
 
@@ -559,18 +540,8 @@
   }
 
   .hotkeys-section-head {
-    flex: 0 0 auto;
-    padding: 10px 14px 6px;
     margin-top: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    opacity: 0.7;
-    background: $color.tint | alpha(8%);
-    border-top: 1px solid $color.widget-border;
-    border-bottom: 1px solid $color.tint | alpha(15%);
-    @include xl-truncate-rules();
+    padding: 10px 14px 6px;
   }
 
   .hotkeys-info {
@@ -584,7 +555,7 @@
   .hotkeys-cat {
     min-width: 0;
     font-size: 11px;
-    opacity: 0.6;
+    color: $color.muted;
     text-align: end;
     @include xl-truncate-rules();
   }
@@ -646,7 +617,7 @@
     border: 1px dashed $color.tint | alpha(35%);
     border-radius: $radius.sm;
     background: $color.tint | alpha(8%);
-    opacity: 0.88;
+    color: $color.muted;
     cursor: not-allowed;
     @include xl-truncate-rules();
   }
@@ -666,39 +637,11 @@
   }
 
   .hotkeys-unbound {
-    opacity: 0.55;
+    color: $color.muted;
     font-style: italic;
   }
 
-  .hotkeys-reset-btn,
-  .hotkeys-pin-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    opacity: 0.6;
-    cursor: pointer;
-  }
-
-  .hotkeys-reset-btn:hover,
-  .hotkeys-pin-btn:hover {
-    @include xl-control-hover-rules;
-  }
-
-  .hotkeys-reset-btn:focus-visible,
-  .hotkeys-pin-btn:focus-visible {
-    @include xl-focus-ring-rules();
-  }
-
   .hotkeys-pin-btn.pinned {
-    opacity: 1;
     color: $color.accent;
   }
 
@@ -734,14 +677,8 @@
   .hotkeys-quick-head {
     margin: 0;
     padding: 6px 10px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    opacity: 0.78;
     background: $color.tint | alpha(8%);
     border-bottom: 1px solid $color.widget-border;
-    @include xl-truncate-rules();
   }
 
   .hotkeys-quick-rows {
@@ -789,7 +726,7 @@
   .hotkeys-empty {
     padding: 20px 14px;
     text-align: center;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   .hotkeys-foot {
@@ -802,11 +739,8 @@
   }
 
   .hotkeys-summary {
-    flex: 1 1 auto;
-    min-width: 0;
+    @include xl-muted-trunc-rules();
     font-size: 12px;
-    opacity: 0.75;
-    @include xl-truncate-rules();
   }
 
   /* Explorer, editor tab, and per-pane badge visibility options (#470). */
@@ -836,7 +770,7 @@
     min-width: 0;
     margin-inline-start: 6px;
     font-size: 11px;
-    opacity: 0.62;
+    color: $color.muted;
     @include xl-truncate-rules();
   }
 

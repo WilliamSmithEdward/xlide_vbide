@@ -275,6 +275,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       row.type = "button";
       row.tabIndex = -1;
       row.id = `quickopen-opt-${idx}`;
+      row.dataset.sf = "xl-list-row";
       row.className = "quickopen-row" + (idx === 0 ? " selected" : "");
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", String(idx === 0));

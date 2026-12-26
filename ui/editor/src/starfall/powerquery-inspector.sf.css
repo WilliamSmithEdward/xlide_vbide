@@ -146,13 +146,11 @@
     background: transparent;
     color: $color.muted;
     cursor: pointer;
-    opacity: 0.78;
   }
 
   .pq-step-item:hover .pq-step-preview-btn,
-  .pq-step-item:focus-within .pq-step-preview-btn,
-  .pq-step-preview-btn.active {
-    opacity: 1;
+  .pq-step-item:focus-within .pq-step-preview-btn {
+    color: $color.text;
   }
 
   .pq-step-preview-btn:hover {
@@ -252,16 +250,9 @@
 
   .pq-load-select {
     width: 100%;
-    min-width: 0;
     height: 24px;
     padding: 0 6px;
     font-size: 11px;
-    color: $color.dropdown-fg;
-    background: $color.dropdown-bg;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.sm;
-    box-sizing: border-box;
-    @include xl-truncate-rules();
   }
 
   .pq-load-sheet-row {

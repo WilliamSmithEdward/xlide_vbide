@@ -43,12 +43,84 @@
       "fg": "$color.badge-success-fg",
       "bg": "$color.badge-success-bg",
       "threshold": 4.5
+    },
+    {
+      "label": "Primary button",
+      "fg": "$color.on-brand",
+      "bg": "$color.brand",
+      "threshold": 4.5
+    },
+    {
+      "label": "Primary button hover",
+      "fg": "$color.on-brand",
+      "bg": "$color.brand-hover",
+      "threshold": 4.5
+    },
+    {
+      "label": "Secondary button",
+      "fg": "$color.on-secondary",
+      "bg": "$color.secondary",
+      "threshold": 4.5
+    },
+    {
+      "label": "Danger button",
+      "fg": "$color.on-solid",
+      "bg": "$color.error-border",
+      "threshold": 4.5
+    },
+    {
+      "label": "Menu text",
+      "fg": "$color.menu-fg",
+      "bg": "$color.menu-bg",
+      "threshold": 4.5
+    },
+    {
+      "label": "Menu selection",
+      "fg": "$color.menu-selection-fg",
+      "bg": "$color.menu-selection-bg",
+      "threshold": 4.5
+    },
+    {
+      "label": "Active list selection",
+      "fg": "$color.on-selection",
+      "bg": "$color.selection",
+      "threshold": 4.5
+    },
+    {
+      "label": "Input field text",
+      "fg": "$color.input-fg",
+      "bg": "$color.input-bg",
+      "threshold": 4.5
+    },
+    {
+      "label": "Dropdown text",
+      "fg": "$color.dropdown-fg",
+      "bg": "$color.dropdown-bg",
+      "threshold": 4.5
+    },
+    {
+      "label": "Primary text on editor ground",
+      "fg": "$color.fg",
+      "bg": "$color.bg",
+      "threshold": 4.5
+    },
+    {
+      "label": "Muted text on editor ground",
+      "fg": "$color.muted",
+      "bg": "$color.bg",
+      "threshold": 4.5
+    },
+    {
+      "label": "Muted text on sidebar surface",
+      "fg": "$color.muted",
+      "bg": "$color.surface",
+      "threshold": 4.5
     }
   ],
   "budget": {
-    "maxKb": 340,
-    "maxGzipKb": 45,
-    "maxUtilityPct": 72
+    "maxKb": 330,
+    "maxGzipKb": 42,
+    "maxUtilityPct": 70
   },
   "lint": {
     "forbidVarPrefixes": {
@@ -66,6 +138,22 @@
     },
     "noRawZIndex": true,
     "preferColorPipe": true,
+    "noContainerOpacity": {
+      "enabled": true,
+      "ignoreSelectors": [
+        ".dragging",
+        ".dragging-source",
+        ".dc-dragging",
+        ".lifting",
+        ".disabled",
+        ".depgraph-",
+        ".pq-qual-empty",
+        "xl-resize-handle",
+        ".changes-diff-divider-grip",
+        "::-webkit-inner-spin-button",
+        "::-webkit-outer-spin-button"
+      ]
+    },
     "preferLogicalProperties": {
       "enabled": true,
       "includeUtilities": true,
@@ -92,7 +180,10 @@
       ],
       "ignoreDomQueryHooks": true
     },
-    "validateSlotContracts": true,
+    "validateSlotContracts": {
+      "enabled": true,
+      "warnUnstyledSiblings": true
+    },
     "noDuplicates": {
       "enabled": true,
       "minDeclarations": 3,

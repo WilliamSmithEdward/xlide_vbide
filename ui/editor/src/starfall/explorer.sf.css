@@ -38,6 +38,10 @@
       background: $color.menu-bg;
       color: $color.menu-fg;
     }
+
+    & option.code-bar-handled {
+      font-weight: 700;
+    }
   }
 
   @block surface {
@@ -69,15 +73,9 @@
     gap: 2px;
   }
 
-  .explorer-sort option,
-  #outline-actions .outline-select option {
-    background: $color.menu-bg;
-    color: $color.menu-fg;
-  }
-
   /* A sheet's tab name beside its code name (#98), quieter than the name itself. */
   .tree-caption {
-    opacity: 0.7;
+    color: $color.muted;
     white-space: pre;
   }
 
@@ -89,7 +87,7 @@
     overflow: hidden;
     margin-inline-start: auto;
     font-size: 12px;
-    opacity: 0.85;
+    color: $color.muted;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -101,26 +99,9 @@
 
   .explorer-sort select {
     flex: 1 1 auto;
-    font: inherit;
-    font-size: 12px;
     min-width: 24px;
     max-width: 100%;
-    @include xl-truncate-rules();
-    color: $color.dropdown-fg;
-    background: $color.dropdown-bg;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.xs;
     padding: 0 2px;
-  }
-
-  .explorer-sort select:focus {
-    outline: none;
-    border-color: $color.accent;
-  }
-
-  .explorer-sort select:focus-visible {
-    @include xl-focus-ring-rules();
-    border-color: $color.accent;
   }
 
   .explorer-view {
@@ -128,11 +109,10 @@
     border: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font: inherit;
     font-size: 12px;
     @include xl-truncate-rules();
-    opacity: 0.7;
     cursor: pointer;
   }
 
@@ -142,7 +122,7 @@
 
   /* The showing layout: full strength and underlined, so it reads without the colour. */
   .explorer-view.selected {
-    opacity: 1;
+    color: $color.fg;
     border-bottom-color: $color.accent;
   }
 
@@ -199,7 +179,11 @@
   .tree-item .codicon {
     flex: 0 0 auto;
     font-size: 14px;
-    opacity: 0.8;
+    color: $color.muted;
+  }
+
+  .tree-item.active .codicon {
+    color: $color.on-selection;
   }
 
   .tree-item-label {
@@ -216,16 +200,21 @@
 
   /* The kind beside a module's name, the way the companion editor's tree spells it. */
   .tree-item .tree-kind {
-    flex: 0 0 auto;
+    @include xl-small-badge-meta-rules();
     margin-inline-start: 6px;
-    font-size: 11px;
-    opacity: 0.55;
   }
 
   /* The twisty on a module row: a target of its own, so unfolding is never also an open. */
   .tree-item .tree-twisty {
     font-size: 12px;
-    opacity: 0.6;
+    color: $color.muted;
+  }
+
+  .tree-item.active .tree-caption,
+  .tree-item.active .tree-kind,
+  .tree-item.active .tree-proc-kind,
+  .tree-item.active .tree-twisty {
+    color: $color.on-selection | alpha(82%);
   }
 
   /* A procedure under its unfolded module, one level deeper. */
@@ -242,10 +231,8 @@
   }
 
   .tree-proc-kind {
-    flex: 0 0 auto;
+    @include xl-small-badge-meta-rules();
     margin-inline-start: 6px;
-    font-size: 11px;
-    opacity: 0.72;
     white-space: nowrap;
   }
 
@@ -341,14 +328,6 @@
     flex: 0 1 auto;
     min-width: 0;
     max-width: 112px;
-    height: 22px;
-    padding: 0 4px;
-    font-size: var(--ui-font-size, 12px);
-    color: $color.dropdown-fg;
-    background: $color.dropdown-bg;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.xs;
-    text-overflow: ellipsis;
   }
 
   #outline-actions .outline-filter {
@@ -371,7 +350,7 @@
 
   #outline-actions .outline-module {
     font-size: 11px;
-    opacity: 0.65;
+    color: $color.muted;
   }
 
   .outline-twisty {
@@ -392,15 +371,19 @@
     min-width: 0;
     margin-inline-start: 4px;
     font-size: 11px;
-    opacity: 0.62;
+    color: $color.muted;
     @include xl-truncate-rules();
+  }
+
+  .outline-row.current .outline-detail {
+    color: $color.on-selection | alpha(82%);
   }
 
   /* Explanation text wraps when narrow so the message stays readable. */
   .outline-empty {
     padding: 12px 10px;
     font-size: var(--ui-font-size, 12px);
-    opacity: 0.68;
+    color: $color.muted;
     white-space: normal;
   }
 
@@ -434,12 +417,12 @@
 
   .tree-folder .codicon {
     font-size: 14px;
-    opacity: 0.8;
+    color: $color.muted;
   }
 
   .tree-folder .tree-twisty {
     font-size: 12px;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   .tree-folder-name {
@@ -449,7 +432,7 @@
   .tree-folder .tree-kind {
     margin-inline-start: 6px;
     font-size: 11px;
-    opacity: 0.55;
+    color: $color.muted;
   }
 
   /* A workbook's row: the twisty, the name, and the plus that adds to it. A treeitem rather than a
@@ -499,11 +482,11 @@
 
   .tree-project .codicon {
     font-size: 14px;
-    opacity: 0.8;
+    color: $color.muted;
   }
 
   .tree-project.ignored {
-    opacity: 0.55;
+    color: $color.muted;
   }
 
   /* The plus, on the workbook the pointer is over (the developer, 2026-08-09). 24px square, the

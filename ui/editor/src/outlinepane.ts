@@ -215,6 +215,7 @@ export class OutlinePane {
 
     const sort = document.createElement("select");
     sort.id = "outline-sort";
+    sort.dataset.sf = "xl-select compact";
     sort.className = "outline-select";
     sort.setAttribute("aria-label", uiT("ui.vbide.outline.sortTitle"));
     sort.title = uiT("ui.vbide.outline.sortTitle");

@@ -43,17 +43,9 @@
 
   .pq-wb-select,
   .pq-template-select {
-    height: 28px;
-    padding: 0 8px;
-    font-size: 12px;
-    color: $color.dropdown-fg;
-    background: $color.dropdown-bg;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.sm;
     flex: 0 1 170px;
     min-width: 105px;
     max-width: 210px;
-    @include xl-truncate-rules();
   }
 
   .pq-wb-select:focus-visible,
@@ -282,7 +274,7 @@
 
   .pq-tree-group {
     font-weight: 600;
-    opacity: 0.9;
+    color: $color.fg | alpha(90%);
   }
 
   .pq-tree-group:hover,
@@ -320,8 +312,12 @@
   .pq-tree-badge {
     flex: 0 0 auto;
     font-size: 10px;
-    opacity: 0.72;
+    color: $color.muted;
     white-space: nowrap;
+  }
+
+  .pq-tree-row.active .pq-tree-badge {
+    color: $color.on-selection | alpha(82%);
   }
 
   .pq-tree-err {
@@ -471,7 +467,7 @@
   }
 
   .pq-pill.muted {
-    opacity: 0.78;
+    color: $color.muted;
   }
 
   .pq-delta-pill {
@@ -650,7 +646,7 @@
 
   .pq-db-row label {
     font-size: 11px;
-    opacity: 0.85;
+    color: $color.muted;
   }
 
   .pq-db-sql {

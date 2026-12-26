@@ -790,6 +790,7 @@ export function openSettingsDialog(
     const def = SETTINGS_CATEGORIES.find((entry) => entry.id === category);
     const labelKey = def?.labelKey ?? "ui.vbide.settings.cat.all";
     const heading = document.createElement("div");
+    heading.dataset.sf = "xl-section-head band";
     heading.className = "settings-section-head";
     heading.dataset.settingsSection = category;
     heading.textContent = uiT(labelKey);
@@ -949,6 +950,7 @@ export function openSettingsDialog(
     if (option.kind === "choice") {
       const select = document.createElement("select");
       select.id = `setting-${option.key}`;
+      select.dataset.sf = "xl-select";
       if (option.forceLtr) {
         select.dir = "ltr";
       }
