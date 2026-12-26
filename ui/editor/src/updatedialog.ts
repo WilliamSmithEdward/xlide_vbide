@@ -11,6 +11,7 @@
  * pressed Install watches the same box fill in rather than a sequence of dialogs.
  */
 
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
@@ -409,7 +410,11 @@ function draw(
 
     case "failed":
       title.textContent = uiT("ui.vbide.update.title");
-      line(state.failure ?? uiT("ui.vbide.update.failedFallback"));
+      line(
+        state.failure
+          ? localizeHostMessage(state.failure, uiT)
+          : uiT("ui.vbide.update.failedFallback"),
+      );
       if (state.version) {
         line(
           uiT("ui.vbide.update.failedAvailable", {

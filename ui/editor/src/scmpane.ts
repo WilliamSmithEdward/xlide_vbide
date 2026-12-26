@@ -15,7 +15,7 @@
 
 import type { OpenFiles } from "./changespane.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { ScmListSplitter, installBranchSelect } from "./scm/controls.js";
 import { ScmDiffController } from "./scm/diff.js";
 import { ScmModals } from "./scm/modals.js";
@@ -223,6 +223,9 @@ export class ScmPane {
 
     this.message.addEventListener("input", () => this.enable());
     this.message.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !this.commit.disabled) {
         event.preventDefault();
         this.commit.click();
@@ -230,6 +233,10 @@ export class ScmPane {
     });
 
     this.draw();
+    onDidChangeUiLanguage(() => {
+      this.draw();
+      this.diffView.draw();
+    });
   }
 
   /**
@@ -716,7 +723,7 @@ export class ScmPane {
       renderSection(
         uiT("ui.vbide.scm.sectionChanges"),
         state.rows.length,
-        state.covers,
+        state.covers ? localizeHostMessage(state.covers, uiT) : "",
         toggleAction,
         "changes",
       ),

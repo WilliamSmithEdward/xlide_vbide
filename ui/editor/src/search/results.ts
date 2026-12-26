@@ -294,7 +294,11 @@ export function renderScopedPayloadToContainer(
 
   if (replaced > 0) {
     fragment.appendChild(
-      createSearchNote(`${replaced} occurrence${replaced === 1 ? "" : "s"} replaced.`),
+      createSearchNote(
+        replaced === 1
+          ? uiT("ui.vbide.search.replacedOne")
+          : uiT("ui.vbide.search.replacedMany", { count: replaced }),
+      ),
     );
   }
 
@@ -302,9 +306,9 @@ export function renderScopedPayloadToContainer(
     fragment.appendChild(
       createSearchNote(
         replaced > 0 && truncated
-          ? "More matches remain. Replace All again for the rest."
+          ? uiT("ui.vbide.search.moreMatchesRemain")
           : replaced > 0
-            ? "No matches remain."
+            ? uiT("ui.vbide.search.noMatchesRemain")
             : uiT("ui.vbide.search.noMatches"),
       ),
     );
@@ -338,9 +342,11 @@ export function renderScopedPayloadToContainer(
     },
   }));
 
-  const summaryText =
-    `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}` +
-    (truncated ? " (narrow the query for the rest)" : "");
+  const summaryText = truncated
+    ? uiT("ui.vbide.search.matchCountTruncated", { count: matches.length })
+    : matches.length === 1
+      ? uiT("ui.vbide.search.matchCountOne")
+      : uiT("ui.vbide.search.matchCountMany", { count: matches.length });
   appendGroupedMatchResults(resultsContainer, fragment, items, summaryText);
   resultsContainer.replaceChildren(fragment);
 }
@@ -370,9 +376,7 @@ export function renderLocalResultsToContainer(
   resultsContainer.hidden = false;
 
   if (params.emptySelectionScope) {
-    resultsContainer.replaceChildren(
-      createSearchNote("Select text in the editor to search within a selection."),
-    );
+    resultsContainer.replaceChildren(createSearchNote(uiT("ui.vbide.search.selectTextPrompt")));
     return;
   }
 
@@ -394,8 +398,14 @@ export function renderLocalResultsToContainer(
   const fragment = document.createDocumentFragment();
   const shown = Math.min(params.matches.length, 500);
   const summaryText =
-    `${params.matches.length} match${params.matches.length === 1 ? "" : "es"}` +
-    (shown < params.matches.length ? ` (showing the first ${shown})` : "");
+    shown < params.matches.length
+      ? uiT("ui.vbide.search.showingFirstMatches", {
+          count: params.matches.length,
+          shown,
+        })
+      : params.matches.length === 1
+        ? uiT("ui.vbide.search.matchCountOne")
+        : uiT("ui.vbide.search.matchCountMany", { count: params.matches.length });
 
   const namedMatcher =
     params.previewReplace && params.regex && params.query.includes("(?<")

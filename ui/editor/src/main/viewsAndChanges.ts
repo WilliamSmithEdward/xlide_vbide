@@ -11,6 +11,8 @@ import {
   type DocumentId,
 } from "../documents.js";
 import { addZoomActions } from "../editorzoom.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { uiT } from "../i18n.js";
 import type { EditorSettings } from "../settings.js";
 import type { Shell } from "../shell.js";
 import { VBA_LANGUAGE_ID } from "../vba.js";
@@ -90,7 +92,9 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
 
       const outcome = await view.saveNow();
       if (outcome !== null && !outcome.ok) {
-        refused.push(`${view.id.module}: ${outcome.refused ?? "The form could not be updated."}`);
+        refused.push(
+          `${view.id.module}: ${outcome.refused ?? uiT("ui.vbide.designer.updateFailed")}`,
+        );
       } else {
         saved.push(view.id.module);
       }
@@ -215,7 +219,7 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
       readOnly: true,
       domReadOnly: true,
       readOnlyMessage: {
-        value: `${id.module} @ ${short} is a past version. Restore it from the Source Control pane.`,
+        value: uiT("ui.vbide.scm.historyPastVersionMessage", { module: id.module, short }),
       },
       glyphMargin: false,
     });
@@ -238,7 +242,7 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
         const text = typeof answer.text === "string" ? answer.text : null;
         model.setValue(
           text ??
-            `' ${typeof answer.error === "string" ? answer.error : "This version could not be loaded."}`,
+            `' ${typeof answer.error === "string" ? localizeHostMessage(answer.error, uiT) : uiT("ui.vbide.scm.historyLoadFailed")}`,
         );
       });
 

@@ -6,7 +6,7 @@
 
 import type { CallStackFrame, CallStackStore } from "./callstack.js";
 import "./i18nCatalog.js";
-import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { onDidChangeUiLanguage, uiT, uiTPlural } from "./i18n.js";
 import { wireListKeyboardNav } from "./listnav.js";
 import { createPanelEmpty } from "./panelempty.js";
 
@@ -70,7 +70,9 @@ export class CallStackPane {
     this.host.badge(count);
     this.nativeBtn.disabled = !stopped;
     this.summary.textContent =
-      count === 0 ? "" : uiT("ui.vbide.callstack.summary", { count: String(count) });
+      count === 0
+        ? ""
+        : uiTPlural("ui.vbide.callstack.summaryOne", "ui.vbide.callstack.summary", count);
 
     if (count === 0) {
       this.list.replaceChildren(

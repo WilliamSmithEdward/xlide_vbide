@@ -17,12 +17,17 @@ import { open, reporter, waitFor } from "./xlide-api.mjs";
 
 const api = await open();
 const { check, done } = reporter();
-const fixture = (await api.project()).projectId;
+const nonPersonal = (list) => list.filter((one) => !/^personal\.xlsb$/i.test(one.project ?? ""));
+const beforeCount = (await api.projects()).projects.length;
+const fixture = (
+  nonPersonal((await api.projects()).projects)[0]?.project ??
+  (await api.project()).projectId
+);
 
 try {
   await api.immediate("Workbooks.Add");
   await waitFor("the new workbook to reach the tree", async () =>
-    (await api.projects()).projects.length >= 2);
+    (await api.projects()).projects.length > beforeCount);
 
   const rows = (await api.projects()).projects;
   const book = rows.find((one) => /^Book\d+$/i.test(one.project));
@@ -56,10 +61,11 @@ try {
     closed.closed === true, JSON.stringify(closed));
 
   await waitFor("the tree to let the workbook go", async () =>
-    (await api.projects()).projects.length === 1);
+    nonPersonal((await api.projects()).projects).length === 1);
+  const remaining = nonPersonal((await api.projects()).projects);
   check("and the fixture is the one project left standing",
-    (await api.projects()).projects[0]?.project?.toLowerCase() === fixture.toLowerCase(),
-    (await api.projects()).projects.map((one) => one.project).join(", "));
+    remaining[0]?.project?.toLowerCase() === fixture.toLowerCase(),
+    remaining.map((one) => one.project).join(", "));
 } finally {
   // A failed run may leave Book1 standing. The close is the cleanup AND the feature, so a
   // second attempt costs nothing, and a workbook already gone refuses harmlessly.

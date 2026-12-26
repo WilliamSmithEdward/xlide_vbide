@@ -24,7 +24,7 @@ export interface ParsedVbaProcedure {
 }
 
 const HEADER_START_RE =
-  /^([ \t]*)(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(Sub|Function|Property[ \t]+(?:Get|Let|Set))[ \t]+([A-Za-z_][A-Za-z0-9_]*)\s*\(/i;
+  /^([ \t]*)(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(Sub|Function|Property[ \t]+(?:Get|Let|Set))[ \t]+([\p{L}_][\p{L}\p{N}\p{M}_]*)\s*\(/iu;
 const END_PROC_RE = /^\s*End\s+(?:Sub|Function|Property)\b/i;
 
 /** Joins VBA line continuations (` _`) starting at `startIndex` (0-based). */
@@ -96,7 +96,7 @@ function parseSingleParam(raw: string): ParsedVbaParam | null {
     rest = rest.slice(mod[0].length).trim();
   }
 
-  const nameMatch = /^([A-Za-z_][A-Za-z0-9_]*)(?:\s*\(\s*\))?/.exec(rest);
+  const nameMatch = /^([\p{L}_][\p{L}\p{N}\p{M}_]*)(?:\s*\(\s*\))?/u.exec(rest);
   if (!nameMatch) {
     return null;
   }

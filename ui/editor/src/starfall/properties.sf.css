@@ -3,7 +3,7 @@
 @template xl-prop-options extends xl-menu-dropdown {
   @block layout {
     @parent;
-    z-index: 60;
+    z-index: $z.overlay;
     min-width: 0;
     max-width: none;
     max-height: 220px;
@@ -16,14 +16,14 @@
     border: 1px solid $color.xl-border;
     border-radius: $radius.sm;
     background: $color.dropdown-bg;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    box-shadow: $shadow.menu;
   }
 }
 
 @template xl-colour-picker extends xl-menu-dropdown {
   @block layout {
     @parent;
-    z-index: 70;
+    z-index: $z.popover;
     min-width: 0;
     max-width: none;
     max-height: none;
@@ -37,7 +37,7 @@
     border: 1px solid $color.xl-border;
     border-radius: $radius.md;
     background: $color.dropdown-bg;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    box-shadow: $shadow.popover;
   }
 }
 
@@ -77,13 +77,11 @@
   sits at its end, inside the field's own box rather than stealing width from it. */
   .prop-cell {
     position: relative;
-    display: flex;
-    align-items: center;
-    min-width: 0;
+    @include xl-flex-center-rules;
   }
 
   .prop-cell input.prop-value {
-    padding-right: 18px;
+    padding-inline-end: 18px;
   }
 
   /* ALWAYS VISIBLE, and shaped like the arrow on the True/False rows beside it (the owner,
@@ -147,7 +145,7 @@
   .colour-swatch {
     height: 18px;
     padding: 0;
-    border: 1px solid rgba(128, 128, 128, 0.35);
+    border: 1px solid $color.tint | alpha(35%);
     border-radius: $radius.xs;
     cursor: pointer;
   }
@@ -158,8 +156,7 @@
 
   .colour-swatch.current,
   .colour-system-row.current {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   .colour-swatch:focus-visible,
@@ -193,7 +190,7 @@
     color: inherit;
     font: inherit;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -205,7 +202,7 @@
     flex: none;
     width: 14px;
     height: 12px;
-    border: 1px solid rgba(128, 128, 128, 0.5);
+    border: 1px solid $color.tint | alpha(50%);
     border-radius: $radius.xs;
   }
 
@@ -269,11 +266,11 @@
 
   .prop-thumb.has-picture {
     border-style: solid;
-    background-color: #ffffff;
+    background-color: $color.on-solid;
     background-image:
       var(--prop-thumb-picture, none),
-      linear-gradient(45deg, rgba(128, 128, 128, 0.25) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, 0.25) 75%),
-      linear-gradient(45deg, rgba(128, 128, 128, 0.25) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, 0.25) 75%);
+      linear-gradient(45deg, $color.tint | alpha(25%) 25%, transparent 25%, transparent 75%, $color.tint | alpha(25%) 75%),
+      linear-gradient(45deg, $color.tint | alpha(25%) 25%, transparent 25%, transparent 75%, $color.tint | alpha(25%) 75%);
     background-size: contain, 8px 8px, 8px 8px;
     background-position: center, 0 0, 4px 4px;
   }

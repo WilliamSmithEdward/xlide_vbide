@@ -13,7 +13,7 @@ import { dismissPopups, registerPopupDisposer, showContextMenu } from "./context
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { effectiveHotkeyFor } from "./hotkeys.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import { currentSettings } from "./settings.js";
@@ -1189,6 +1189,9 @@ function openTrayPicker(
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -1219,6 +1222,9 @@ function openTrayPicker(
 
   search.addEventListener("input", renderList);
   search.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       const first = list.querySelector<HTMLButtonElement>(".toolbar-tray-picker-row");
       if (first) {

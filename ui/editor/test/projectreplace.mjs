@@ -41,4 +41,41 @@ const bad = planProjectReplace(mods, "[unclosed", "x", { regex: true });
 assert.ok(bad.error);
 assert.equal(bad.matches.length, 0);
 
+// Unicode whole-word replacement across Japanese, German, Cyrillic, Arabic, and combining marks.
+const unicodeMods = [
+  {
+    project: "Intl.xlsm",
+    module: "ModIntl",
+    source: [
+      "Dim 売上 As Long",
+      "売上合計 = 売上 + 1",
+      "Übersicht = Übersicht2 + 1",
+      "Call Сумма(Сумма_2)",
+      "المجموع = المجموع_الفرعي + 1",
+      "Dim e\u0301tape As Long",
+    ].join("\n"),
+  },
+];
+
+const jpPlan = planProjectReplace(unicodeMods, "売上", "実績", { wholeWord: true });
+assert.equal(jpPlan.matches.length, 2);
+assert.equal(jpPlan.matches[0].after, "Dim 実績 As Long");
+assert.equal(jpPlan.matches[1].after, "売上合計 = 実績 + 1");
+
+const dePlan = planProjectReplace(unicodeMods, "Übersicht", "Bericht", { wholeWord: true });
+assert.equal(dePlan.matches.length, 1);
+assert.equal(dePlan.matches[0].after, "Bericht = Übersicht2 + 1");
+
+const ruPlan = planProjectReplace(unicodeMods, "Сумма", "Итог", { wholeWord: true });
+assert.equal(ruPlan.matches.length, 1);
+assert.equal(ruPlan.matches[0].after, "Call Итог(Сумма_2)");
+
+const arPlan = planProjectReplace(unicodeMods, "المجموع", "الإجمالي", { wholeWord: true });
+assert.equal(arPlan.matches.length, 1);
+assert.equal(arPlan.matches[0].after, "الإجمالي = المجموع_الفرعي + 1");
+
+const nfdPlan = planProjectReplace(unicodeMods, "e\u0301tape", "phase", { wholeWord: true });
+assert.equal(nfdPlan.matches.length, 1);
+assert.equal(nfdPlan.matches[0].after, "Dim phase As Long");
+
 console.log("projectreplace.mjs: all assertions passed");

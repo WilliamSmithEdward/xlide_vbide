@@ -1,5 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
-import { uiT } from "../../i18n.js";
+import { formatLocaleNumber, uiT, uiTPlural } from "../../i18n.js";
 import { memberGlyphElement, pqQueryGlyphClass } from "../../membericons.js";
 import { applyPowerQueryMarkers, getModelMParse } from "../mLanguage.js";
 import { computeWorkbookLineage } from "../mLineage.js";
@@ -55,11 +55,23 @@ export function renderDiagnosticsBar(opts: {
     (errors.length > 0 ? " has-error" : warnings.length > 0 ? " has-warning" : "");
   const parts: string[] = [];
   if (errors.length > 0 || warnings.length > 0) {
-    parts.push(`${errors.length} error${errors.length === 1 ? "" : "s"}`);
-    parts.push(`${warnings.length} warning${warnings.length === 1 ? "" : "s"}`);
+    parts.push(
+      uiTPlural(
+        "ui.vbide.pq.inspector.errorsCountOne",
+        "ui.vbide.pq.inspector.errorsCount",
+        errors.length,
+      ),
+    );
+    parts.push(
+      uiTPlural(
+        "ui.vbide.pq.inspector.warningsCountOne",
+        "ui.vbide.pq.inspector.warningsCount",
+        warnings.length,
+      ),
+    );
   }
   if (infos.length > 0) {
-    parts.push(`${infos.length} info`);
+    parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infos.length }));
   }
   summary.textContent =
     ordered.length === 0 ? uiT("ui.vbide.pq.inspector.noIssues") : parts.join(", ");
@@ -167,7 +179,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
         const isCurrent = caretLine >= item.line && caretLine <= item.endLine;
         btn.className =
           "pq-step-row" + (isCurrent ? " current" : "") + (item.isResultStep ? " result" : "");
-        btn.style.paddingLeft = `${10 + depth * 14}px`;
+        btn.style.paddingInlineStart = `${10 + depth * 14}px`;
         btn.dataset.stepLine = String(item.line);
         btn.dataset.stepEndLine = String(item.endLine);
 
@@ -289,14 +301,14 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   };
 
   addSection(
-    "Upstream Dependencies",
+    uiT("ui.vbide.pq.inspector.upstreamHeading"),
     lineage.upstream,
-    "No references to other queries in this workbook.",
+    uiT("ui.vbide.pq.inspector.upstreamEmpty"),
   );
   addSection(
-    "Referenced By (Downstream)",
+    uiT("ui.vbide.pq.inspector.downstreamHeading"),
     lineage.downstream,
-    "No other queries in this workbook reference this query.",
+    uiT("ui.vbide.pq.inspector.downstreamEmpty"),
   );
 
   // Load Destination controls (`action=load`)
@@ -311,15 +323,15 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   const targetSelect = document.createElement("select");
   targetSelect.className = "pq-load-select";
   targetSelect.setAttribute("aria-label", uiT("ui.vbide.pq.inspector.loadDestAria"));
-  for (const [val, label] of [
-    ["connectionOnly", "Connection only"],
-    ["worksheet", "Worksheet table"],
-    ["dataModel", "Data Model"],
-    ["worksheetAndModel", "Worksheet + Data Model"],
+  for (const [val, labelKey] of [
+    ["connectionOnly", "ui.vbide.pq.inspector.loadConnectionOnly"],
+    ["worksheet", "ui.vbide.pq.inspector.loadWorksheet"],
+    ["dataModel", "ui.vbide.pq.inspector.loadDataModel"],
+    ["worksheetAndModel", "ui.vbide.pq.inspector.loadWorksheetAndModel"],
   ] as const) {
     const opt = document.createElement("option");
     opt.value = val;
-    opt.textContent = label;
+    opt.textContent = uiT(labelKey);
     targetSelect.appendChild(opt);
   }
   const initialTarget =
@@ -376,24 +388,40 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   connHead.textContent = uiT("ui.vbide.pq.inspector.connectionDetails");
   frag.appendChild(connHead);
 
+  const noneLabel = uiT("ui.vbide.pq.inspector.none");
   const rows: [string, string][] = [
-    ["Load target", loadTargetLabel(q.connection)],
-    ["Connection", q.connection.name ?? "(none)"],
+    [uiT("ui.vbide.pq.inspector.propLoadTarget"), loadTargetLabel(q.connection)],
+    [uiT("ui.vbide.pq.inspector.propConnection"), q.connection.name ?? noneLabel],
     [
-      "Worksheet ranges",
-      q.connection.ranges.length > 0 ? q.connection.ranges.join(", ") : "(none)",
+      uiT("ui.vbide.pq.inspector.propWorksheetRanges"),
+      q.connection.ranges.length > 0 ? q.connection.ranges.join(", ") : noneLabel,
     ],
     [
-      "Data Model",
+      uiT("ui.vbide.pq.inspector.propDataModel"),
       q.connection.inModel
         ? typeof q.connection.recordCount === "number"
-          ? `Yes (${q.connection.recordCount.toLocaleString()} rows)`
-          : "Yes"
-        : "No",
+          ? uiT("ui.vbide.pq.inspector.yesRows", {
+              count: formatLocaleNumber(q.connection.recordCount),
+            })
+          : uiT("ui.vbide.pq.inspector.yes")
+        : uiT("ui.vbide.pq.inspector.no"),
     ],
-    ["Last refreshed", q.connection.refreshDate ?? "(never / unknown)"],
-    ["Refresh All", q.connection.refreshWithRefreshAll ? "Included" : "Excluded"],
-    ["Background refresh", q.connection.backgroundQuery ? "Enabled" : "Synchronous"],
+    [
+      uiT("ui.vbide.pq.inspector.propLastRefreshed"),
+      q.connection.refreshDate ?? uiT("ui.vbide.pq.inspector.neverUnknown"),
+    ],
+    [
+      uiT("ui.vbide.pq.inspector.propRefreshAll"),
+      q.connection.refreshWithRefreshAll
+        ? uiT("ui.vbide.pq.inspector.included")
+        : uiT("ui.vbide.pq.inspector.excluded"),
+    ],
+    [
+      uiT("ui.vbide.pq.inspector.propBackgroundRefresh"),
+      q.connection.backgroundQuery
+        ? uiT("ui.vbide.pq.inspector.enabled")
+        : uiT("ui.vbide.pq.inspector.synchronous"),
+    ],
   ];
 
   const dl = document.createElement("div");

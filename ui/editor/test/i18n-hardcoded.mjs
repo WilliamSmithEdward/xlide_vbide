@@ -82,7 +82,10 @@ function walkTsFiles(dir, out = []) {
 function isLocalizedCall(node) {
   if (!ts.isCallExpression(node)) return false;
   const expr = node.expression;
-  if (ts.isIdentifier(expr) && (expr.text === "uiT" || expr.text === "t")) {
+  if (
+    ts.isIdentifier(expr) &&
+    (expr.text === "uiT" || expr.text === "uiTPlural" || expr.text === "t")
+  ) {
     return true;
   }
   if (
@@ -194,6 +197,18 @@ function scanFile(fullPath, relPath) {
       node.arguments.length >= 1
     ) {
       record(node, "createTextNode", node.arguments[0]);
+    }
+
+    // 4. Toast / status sinks: notify(...), setStatus(...)
+    if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+      const callee = ts.isIdentifier(node.expression)
+        ? node.expression.text
+        : ts.isPropertyAccessExpression(node.expression)
+          ? node.expression.name.text
+          : "";
+      if (callee === "notify" || callee === "setStatus") {
+        record(node, `${callee}()`, node.arguments[0]);
+      }
     }
 
     ts.forEachChild(node, visit);

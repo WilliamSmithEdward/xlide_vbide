@@ -26,6 +26,7 @@ import {
     type ExprNode,
     type ProcedureNode,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import { assembleContext } from './moduleContext';
 import { lineStarts, toLineColumn } from './navigation';
 import {
@@ -44,19 +45,17 @@ export function extractVariableFor(
     const { source, newName } = params;
 
     if (!IDENTIFIER.test(newName)) {
-        return refuse(
-            `'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`,
-        );
+        return refuse(engineUiT('ui.engine.refactor.invalidVbaName', { newName }));
     }
 
     if (RESERVED.has(newName.toLowerCase())) {
-        return refuse(`'${newName}' is a VBA keyword.`);
+        return refuse(engineUiT('ui.engine.refactor.isVbaKeyword', { newName }));
     }
 
     const rawStart = Math.min(params.startOffset, params.endOffset);
     const rawEnd = Math.max(params.startOffset, params.endOffset);
     if (rawStart < 0 || rawEnd > source.length || rawStart === rawEnd) {
-        return refuse('Select the expression to give a name to.');
+        return refuse(engineUiT('ui.engine.extractVar.selectExpression'));
     }
 
     let start = rawStart;
@@ -68,7 +67,7 @@ export function extractVariableFor(
         end -= 1;
     }
     if (start === end) {
-        return refuse('Select the expression to give a name to.');
+        return refuse(engineUiT('ui.engine.extractVar.selectExpression'));
     }
 
     const module = parseModule(source);
@@ -78,9 +77,7 @@ export function extractVariableFor(
     );
 
     if (!procedure) {
-        return refuse(
-            'Select an expression inside a procedure. A declaration outside one has nowhere to put the variable.',
-        );
+        return refuse(engineUiT('ui.engine.extractVar.outsideProcedure'));
     }
 
     // The statement the selection sits in, which is what the declaration goes above. The INNERMOST
@@ -88,19 +85,17 @@ export function extractVariableFor(
     // line inside it would move the expression out of the branch that guards it.
     const statement = innermost(procedure.body, start, end);
     if (!statement) {
-        return refuse('Select an expression inside a statement.');
+        return refuse(engineUiT('ui.engine.extractVar.insideStatement'));
     }
 
     if (statement.kind === 'VariableGroup') {
-        return refuse('That is part of a declaration, not an expression that can be given a name.');
+        return refuse(engineUiT('ui.engine.extractVar.partOfDeclaration'));
     }
 
     // Inserting a declaration above an ElseIf or Case header places it at the tail of the
     // preceding branch (or before the first Case, which does not compile).
     if (statement.kind === 'Statement' && /^\s*(?:ElseIf|Else\s+If|Case)\b/i.test(statement.raw)) {
-        return refuse(
-            'Cannot extract a variable from an ElseIf or Case header, because a declaration above it would land in the wrong branch.',
-        );
+        return refuse(engineUiT('ui.engine.extractVar.elseIfOrCaseHeader'));
     }
 
     // Hoisting an expression out of a single-line If branch would evaluate it unconditionally
@@ -111,9 +106,7 @@ export function extractVariableFor(
             statement.kind === 'Statement') &&
         statement.singleLineIfTail
     ) {
-        return refuse(
-            'Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.',
-        );
+        return refuse(engineUiT('ui.engine.extractVar.singleLineIf'));
     }
 
     if (
@@ -122,9 +115,7 @@ export function extractVariableFor(
         statement.singleLineIfBranches.length > 0 &&
         start >= (statement.singleLineIfBranches[0] as { start: number }).start
     ) {
-        return refuse(
-            'Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.',
-        );
+        return refuse(engineUiT('ui.engine.extractVar.singleLineIf'));
     }
 
     // The target of an assignment (including Mid/Mid$, LSet, RSet, Erase, ReDim, Input #,
@@ -151,7 +142,9 @@ export function extractVariableFor(
         )
     ) {
         return refuse(
-            `'${source.slice(start, end).trim()}' is the name being assigned to, not a value. Select what is on the right of the '='.`,
+            engineUiT('ui.engine.extractVar.assignmentTarget', {
+                selection: source.slice(start, end).trim(),
+            }),
         );
     }
 
@@ -160,7 +153,9 @@ export function extractVariableFor(
     // across higher-precedence operators are refused before invoking the isolated type resolver.
     if (!matchesExpressionInStatement(statement, statementText, start, end)) {
         return refuse(
-            `'${source.slice(start, end).trim()}' is not a whole expression. Select all of one - a partial expression cannot be given a name.`,
+            engineUiT('ui.engine.extractVar.notWholeExpression', {
+                selection: source.slice(start, end).trim(),
+            }),
         );
     }
 
@@ -169,21 +164,17 @@ export function extractVariableFor(
     const line = toLineColumn(starts, statement.span.start).line;
     const lineStart = starts[line - 1] as number;
     if (source.slice(lineStart, statement.span.start).trim().length > 0) {
-        return refuse(
-            'Cannot extract a variable from a statement that shares its line with a label, Else, or another statement.',
-        );
+        return refuse(engineUiT('ui.engine.extractVar.sharedStatementLine'));
     }
 
     const taken = declaredNames(module, procedure);
     if (taken.has(newName.toLowerCase())) {
-        return refuse(`'${newName}' is already declared here.`);
+        return refuse(engineUiT('ui.engine.refactor.alreadyDeclaredHere', { newName }));
     }
 
     const expression = source.slice(start, end).trim();
     if (bareNamesInExpression(expression).has(newName.toLowerCase())) {
-        return refuse(
-            `'${newName}' is used in the extracted expression, so declaring a local with that name would shadow it.`,
-        );
+        return refuse(engineUiT('ui.engine.extractVar.shadowedInExpression', { newName }));
     }
 
     const context = assembleContext(seeded, { ...params, moduleName: params.moduleName });
@@ -215,12 +206,14 @@ export function extractVariableFor(
     );
 
     if (!resolved) {
-        return refuse('The analyzer could not read that as an expression.');
+        return refuse(engineUiT('ui.engine.extractVar.unreadableExpression'));
     }
 
     if (!resolved.complete) {
         return refuse(
-            `'${source.slice(start, end).trim()}' is not a whole expression. Select all of one - a partial expression cannot be given a name.`,
+            engineUiT('ui.engine.extractVar.notWholeExpression', {
+                selection: source.slice(start, end).trim(),
+            }),
         );
     }
 

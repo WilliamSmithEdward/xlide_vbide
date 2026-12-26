@@ -771,6 +771,55 @@ export function demoTransport(): HostTransport {
         }
         send({ type: "referenceCountResult", id: message.id, count: Math.max(0, mentions - 1) });
       }
+      if (message.type === "referenceMap") {
+        send({
+          type: "referenceMapResult",
+          id: message.id,
+          map: {
+            project: message.project ?? DEMO_PROJECT,
+            modules: [
+              { name: "Module1", kind: "standard" },
+              { name: "Module2", kind: "standard" },
+            ],
+            procedures: [
+              {
+                module: "Module1",
+                name: "Recalculate",
+                kind: "Sub",
+                visibility: "Public",
+                line: 10,
+                isEventHandler: false,
+              },
+              {
+                module: "Module1",
+                name: "Describe",
+                kind: "Function",
+                visibility: "Public",
+                line: 44,
+                isEventHandler: false,
+              },
+              {
+                module: "Module2",
+                name: "Report",
+                kind: "Sub",
+                visibility: "Public",
+                line: 5,
+                isEventHandler: false,
+              },
+            ],
+            edges: [
+              {
+                fromModule: "Module2",
+                fromProcedure: "Report",
+                toModule: "Module1",
+                toProcedure: "Describe",
+                line: 9,
+                crossModule: true,
+              },
+            ],
+          },
+        });
+      }
       if (message.type === "semanticTokens") {
         const text = message.module === "Module2" ? DEMO_MODULE_2 : DEMO_MODULE;
         const tokens: HostSemanticToken[] = [];

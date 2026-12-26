@@ -89,6 +89,13 @@ internal sealed partial class AddInSession
                 {
                     _editorSurface?.ShowImmediateResult(result.Text, result.Failed);
                 }
+
+                // Guarantee profiler completion notification after Application.Run unwinds even if
+                // the macro executed VBA `End` or the native Immediate reader was unavailable (#541).
+                if (!result.Failed && ExtractProfilerDoneMarker(line) is { } doneMarker)
+                {
+                    _editorSurface?.ShowImmediateResult(doneMarker, failed: false);
+                }
             }
 
             if (!silent) _editorSurface?.Focus();
@@ -103,6 +110,24 @@ internal sealed partial class AddInSession
                 _immediateEvaluationBusy = false;
             }
         }
+    }
+
+    private static string? ExtractProfilerDoneMarker(string line)
+    {
+        const string prefix = "[XLIDE_PROF_DONE]|";
+        var idx = line.IndexOf(prefix, StringComparison.Ordinal);
+
+        if (idx < 0) return null;
+
+        var start = idx + prefix.Length;
+        var end = start;
+
+        while (end < line.Length && (char.IsLetterOrDigit(line[end]) || line[end] is '_' or '-'))
+        {
+            end++;
+        }
+
+        return end > start ? line[idx..end] : null;
     }
 
     private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly, bool autoDismissNotices)
@@ -1251,6 +1276,7 @@ internal sealed partial class AddInSession
         // host thread before the engine is asked.
         var shownProject = _shownProject;
         var projectId = forModule is null ? shownProject : ProjectIdFromDisplay(forProject) ?? shownProject;
+        var declareVariablePosition = _settings.DeclareVariablePosition;
         string? forSource = null;
 
         if (forModule is not null)
@@ -1271,7 +1297,14 @@ internal sealed partial class AddInSession
             async (analysis, module, source, token) =>
             {
                 var answered = await analysis
-                    .CodeActionsAsync(module, start, end, token, projectId: forModule is null ? null : projectId)
+                    .CodeActionsAsync(
+                        module,
+                        start,
+                        end,
+                        token,
+                        projectId: forModule is null ? null : projectId,
+                        declareVariablePosition: declareVariablePosition
+                    )
                     .ConfigureAwait(false);
                 return
                 [

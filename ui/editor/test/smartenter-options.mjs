@@ -149,3 +149,34 @@ assert.equal(decreaseIndentPattern.test("    EndIfCount = 1"), false);
 console.log(
   "ok   vbaLanguageConfiguration indentationRules keep consecutive Case/Else/ElseIf/#Else clauses aligned (#524)",
 );
+
+// 7. Snippet blank padding lines keep enclosing block indentation (#537)
+assert.equal(
+  mod.indentSnippetBlankLines("If ${1:condition} Then\n\n    $0\n\nEnd If"),
+  "If ${1:condition} Then\n    \n    $0\n    \nEnd If",
+);
+assert.equal(
+  mod.indentSnippetBlankLines("If ${1:condition} Then\n\n    $2\n\nElse\n\n    $0\n\nEnd If"),
+  "If ${1:condition} Then\n    \n    $2\n    \nElse\n    \n    $0\n    \nEnd If",
+);
+assert.equal(
+  mod.indentSnippetBlankLines("Sub ${1:Name}($2)\n\n    $0\n\nEnd Sub"),
+  "Sub ${1:Name}($2)\n    \n    $0\n    \nEnd Sub",
+);
+assert.equal(
+  mod.indentSnippetBlankLines(
+    "Select Case ${1:expr}\n\n    Case ${2:v}\n\n        $0\n\nEnd Select",
+  ),
+  "Select Case ${1:expr}\n    \n    Case ${2:v}\n        \n        $0\n        \nEnd Select",
+);
+assert.equal(
+  mod.indentSnippetBlankLines(
+    "With ${1:ws}\n    .Cells(1, 1) = 1\n\n    .Cells(2, 1) = 2\nEnd With",
+  ),
+  "With ${1:ws}\n    .Cells(1, 1) = 1\n    \n    .Cells(2, 1) = 2\nEnd With",
+);
+assert.equal(
+  mod.indentSnippetBlankLines("CleanExit:\n    Exit Sub\n\nErrHandler:\n    Resume CleanExit"),
+  "CleanExit:\n    Exit Sub\n\nErrHandler:\n    Resume CleanExit",
+);
+console.log("ok   indentSnippetBlankLines indents interior blank padding lines in snippets (#537)");

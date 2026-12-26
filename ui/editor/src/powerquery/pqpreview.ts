@@ -1,5 +1,6 @@
 import { closeContextMenu } from "../contextmenu.js";
-import { uiT } from "../i18n.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { formatLocaleNumber, uiT } from "../i18n.js";
 import type {
   PowerQueryDrillStep,
   PowerQueryPreviewColumn,
@@ -202,12 +203,12 @@ export class PqPreviewPane {
   private copyToClipboard(text: string, successMsg: string): void {
     const clip = navigator.clipboard;
     if (!clip?.writeText) {
-      this.callbacks.onStatus?.("Clipboard is unavailable in this host.", true);
+      this.callbacks.onStatus?.(uiT("ui.vbide.pq.preview.clipboardUnavailable"), true);
       return;
     }
     void clip.writeText(text).then(
       () => this.callbacks.onStatus?.(successMsg),
-      () => this.callbacks.onStatus?.("Could not write to clipboard.", true),
+      () => this.callbacks.onStatus?.(uiT("ui.vbide.pq.preview.clipboardWriteFailed"), true),
     );
   }
 
@@ -223,6 +224,17 @@ export class PqPreviewPane {
     this.hdr.filterInput.value = val;
     this.filterQuery = val;
     this.syncFilterClearBtn();
+    this.renderBody();
+  }
+
+  retranslate(maximized = false): void {
+    this.hdr.retranslate({
+      busy: this.busy,
+      autoPreview: this.autoPreview,
+      maximized,
+    });
+    this.renderHeader();
+    this.renderCrumbs();
     this.renderBody();
   }
 
@@ -671,7 +683,9 @@ export class PqPreviewPane {
       const box = document.createElement("div");
       box.className = "pq-preview-empty";
       const msg = document.createElement("span");
-      msg.textContent = r.refusal ?? uiT("ui.vbide.pq.preview.unavailable");
+      msg.textContent = r.refusal
+        ? localizeHostMessage(r.refusal, uiT)
+        : uiT("ui.vbide.pq.preview.unavailable");
       box.appendChild(msg);
       if (r.source === "loaded") {
         const liveBtn = document.createElement("button");
@@ -712,8 +726,15 @@ export class PqPreviewPane {
       const view = this.getDisplayedTable(r);
       this.filteredCountLabel = view.needle
         ? view.colOnlyFilter
-          ? `${view.displayColIndices.length} of ${view.cols.length} cols · ${view.allRows.length} rows`
-          : `${view.displayRows.length} of ${view.allRows.length} rows`
+          ? uiT("ui.vbide.pq.preview.filteredColsRows", {
+              shownCols: formatLocaleNumber(view.displayColIndices.length),
+              totalCols: formatLocaleNumber(view.cols.length),
+              rows: formatLocaleNumber(view.allRows.length),
+            })
+          : uiT("ui.vbide.pq.preview.filteredRows", {
+              shown: formatLocaleNumber(view.displayRows.length),
+              total: formatLocaleNumber(view.allRows.length),
+            })
         : null;
       this.renderHeader();
       this.renderProfileBar(r, view.cols, view.allRows);
@@ -815,7 +836,7 @@ export class PqPreviewPane {
       pill.textContent = uiT("ui.vbide.pq.preview.binary");
       const val = document.createElement("code");
       val.textContent = uiT("ui.vbide.pq.preview.bytes", {
-        count: (r.byteLength ?? 0).toLocaleString(),
+        count: formatLocaleNumber(r.byteLength ?? 0),
       });
       card.append(pill, val);
       this.bodyEl.replaceChildren(card);
@@ -836,7 +857,7 @@ export class PqPreviewPane {
     copyBtn.className = "pq-mini-btn";
     copyBtn.textContent = uiT("ui.vbide.edit.copy");
     copyBtn.addEventListener("click", () => {
-      this.copyToClipboard(formatCellText(r.value), "Copied scalar preview value.");
+      this.copyToClipboard(formatCellText(r.value), uiT("ui.vbide.pq.preview.copiedScalarValue"));
     });
     card.append(pill, val, copyBtn);
     this.bodyEl.replaceChildren(card);

@@ -1,3 +1,4 @@
+import { formatLocaleNumber, uiT } from "../i18n.js";
 import { parseMDocument, type MDocumentAnalysis } from "./mParser.js";
 import type { MDiagnostic } from "./pqDiagnosticsProvider.js";
 
@@ -184,32 +185,34 @@ export function pqStepPreviewKey(project: string, queryName: string, step: strin
 }
 
 export function loadTargetLabel(conn: PowerQueryConnection | undefined): string {
-  if (!conn) return "Connection only";
+  if (!conn) return uiT("ui.vbide.pq.load.connectionOnly");
   switch (conn.loadTarget) {
     case "worksheetAndModel":
-      return conn.ranges[0] ? `${conn.ranges[0]} + Model` : "Sheet + Model";
+      return conn.ranges[0]
+        ? uiT("ui.vbide.pq.load.rangePlusModel", { range: conn.ranges[0] })
+        : uiT("ui.vbide.pq.load.sheetPlusModel");
     case "worksheet":
-      return conn.ranges[0] ?? "Worksheet";
+      return conn.ranges[0] ?? uiT("ui.vbide.pq.load.worksheet");
     case "dataModel":
       return typeof conn.recordCount === "number"
-        ? `Data Model (${conn.recordCount.toLocaleString()} rows)`
-        : "Data Model";
+        ? uiT("ui.vbide.pq.load.dataModelRows", { count: formatLocaleNumber(conn.recordCount) })
+        : uiT("ui.vbide.pq.load.dataModel");
     default:
-      return "Connection only";
+      return uiT("ui.vbide.pq.load.connectionOnly");
   }
 }
 
 export function loadTargetBadge(conn: PowerQueryConnection | undefined): string {
-  if (!conn) return "Conn";
+  if (!conn) return uiT("ui.vbide.pq.load.badgeConn");
   switch (conn.loadTarget) {
     case "worksheetAndModel":
-      return "Sheet+Model";
+      return uiT("ui.vbide.pq.load.badgeSheetModel");
     case "worksheet":
-      return "Sheet";
+      return uiT("ui.vbide.pq.load.badgeSheet");
     case "dataModel":
-      return "Model";
+      return uiT("ui.vbide.pq.load.badgeModel");
     default:
-      return "Conn";
+      return uiT("ui.vbide.pq.load.badgeConn");
   }
 }
 

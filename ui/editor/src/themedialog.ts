@@ -21,7 +21,7 @@ import {
   type ResolvedThemeDraft,
 } from "./customthemes.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { compareLocaleStrings, isImeComposing, uiT } from "./i18n.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
@@ -353,7 +353,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   const buildPickerSections = (): ThemePickerSection[] => {
     const customThemes = currentSettings().customThemes;
     const customEntries = Object.entries(customThemes).sort((a, b) =>
-      (a[1].name || a[0]).localeCompare(b[1].name || b[0], undefined, { sensitivity: "base" }),
+      compareLocaleStrings(a[1].name || a[0], b[1].name || b[0]),
     );
 
     const sections: ThemePickerSection[] = [];
@@ -592,6 +592,9 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       closeThemePicker();
     };
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -690,7 +693,6 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       }
 
       const numSpan = document.createElement("span");
-      numSpan.className = "theme-preview-num";
       numSpan.textContent = String(num);
       gutter.appendChild(numSpan);
 
@@ -1155,6 +1157,9 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   nameConfirmBtn.addEventListener("click", commitNameBar);
   nameCancelBtn.addEventListener("click", closeNameBar);
   nameInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       commitNameBar();

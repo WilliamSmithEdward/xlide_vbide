@@ -752,10 +752,10 @@ internal sealed partial class AddInSession
             );
             _editorSurface?.Notify(
                 _designModeStuck
-                    ? "Excel is in design mode and will not leave it, so that command is greyed. That "
-                        + "usually means this workbook's macros are disabled - close it and reopen it "
+                    ? $"{Engine.HostApp.DisplayName} is in design mode and will not leave it, so that command is greyed. That "
+                        + "usually means this file's macros are disabled - close it and reopen it "
                         + "with macros enabled."
-                    : "Excel is in design mode, so that command is greyed. Press Design Mode to leave it."
+                    : $"{Engine.HostApp.DisplayName} is in design mode, so that command is greyed. Press Design Mode to leave it."
             );
         }
 

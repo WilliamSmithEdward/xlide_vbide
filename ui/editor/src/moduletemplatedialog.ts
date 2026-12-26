@@ -156,7 +156,7 @@ export function openModuleTemplateDialog(host: ModuleTemplateDialogHost): void {
     for (const custom of customTemplates) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "template-item template-item-custom";
+      btn.className = "template-item";
       btn.dataset.tplId = custom.id;
       btn.setAttribute("role", "option");
 

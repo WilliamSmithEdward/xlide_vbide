@@ -47,7 +47,11 @@ const stale = `SyncStale${process.pid}`;
 
 const folder = mkdtempSync(join(tmpdir(), 'xlide-sync-'));
 
-const project = (await api.projects()).projects[0];
+const projectRows = (await api.projects()).projects;
+const project =
+  projectRows.find((one) => /debugfixture/i.test(one.project ?? "")) ??
+  projectRows.find((one) => !/^personal\.xlsb$/i.test(one.project ?? "")) ??
+  projectRows[0];
 const made = [];
 // The one FIXTURE module this suite edits (section 5 imports a Helper.bas with a sub appended),
 // held so the cleanup can put it back. `made` cannot cover it: Helper is not added, only changed.

@@ -577,7 +577,8 @@ internal sealed partial class AddInSession
 
         if (_activeDesignerTab is { } activeDesign)
         {
-            shown = $"{activeDesign.Module} [Design]";
+            var designTag = HostTitleText("ui.vbide.native.tabSuffix.design", "Design");
+            shown = $"{activeDesign.Module} [{designTag}]";
             projectId = activeDesign.ProjectId;
         }
 
@@ -606,7 +607,13 @@ internal sealed partial class AddInSession
             ? cased
             : DisplayFromProjectId(projectId);
 
-        chrome.Mode = _titleMode;
+        chrome.Mode = _titleMode switch
+        {
+            "running" => HostTitleText("ui.vbide.native.mode.running", "running"),
+            "break" => HostTitleText("ui.vbide.native.mode.break", "break"),
+            "design" => HostTitleText("ui.vbide.native.mode.design", "design"),
+            _ => _titleMode
+        };
         chrome.Workbook = workbook;
         chrome.Module = shown;
         chrome.Apply();

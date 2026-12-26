@@ -40,7 +40,11 @@ import { contrastByTheme, contrastSaid } from "./contrast.mjs";
 const api = await open();
 const { check, done } = comparingReporter();
 
-const project = (await api.projects()).projects[0];
+const projectRows = (await api.projects()).projects;
+const project =
+  projectRows.find((one) => /scmfixture/i.test(one.project ?? "")) ??
+  projectRows.find((one) => !/^personal\.xlsb$/i.test(one.project ?? "")) ??
+  projectRows[0];
 console.log(`project: ${project.project}\n`);
 
 // IT WRITES, COMMITS, IMPORTS AND SAVES, so it checks whose workbook it is in. Every check
@@ -328,45 +332,68 @@ try {
     return (await paneShown()).listWidth;
   };
 
-  const placed = await api.act("scmPane", { width: 240 });
-  check("the divider goes where the act asks, as a drag there would leave it",
-    [placed.did, (await paneShown()).listWidth], [true, 240]);
-  await api.ask(`document.getElementById('scm-splitter').dispatchEvent(`
-    + `new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
-  check("and the arrow keys move it a step", (await paneShown()).listWidth, 264);
+  // On narrow screens (for example a 704px portrait display), the left dock beside #dock-bottom
+  // leaves #scm-body narrower than 544px so the 180px floor and `width - 260` ceiling leave too
+  // little room to drag from 264. Temporarily hide #dock-left for the divider checks and restore
+  // it immediately afterwards.
+  const leftDockWasHidden = await api.ask(`(() => {
+    const body = document.getElementById('scm-body');
+    const left = document.getElementById('dock-left');
+    if (!body || !left || body.clientWidth - 260 >= 284) return null;
+    const prev = left.hidden;
+    left.hidden = true;
+    return prev;
+  })()`);
+  try {
+    const placed = await api.act("scmPane", { width: 240 });
+    check("the divider goes where the act asks, as a drag there would leave it",
+      [placed.did, (await paneShown()).listWidth], [true, 240]);
+    await api.ask(`document.getElementById('scm-splitter').dispatchEvent(`
+      + `new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
+    check("and the arrow keys move it a step", (await paneShown()).listWidth, 264);
 
-  const ceiling = Number(await api.ask(
-    `Math.max(180, document.getElementById('scm-body').clientWidth - 260)`));
-  const room = Math.min(80, ceiling - 264);
-  check(`the pane is wide enough to have a drag to test (ceiling ${ceiling})`, room >= 20, true);
-  check("the divider drags", await pull(room), 264 + room);
-  check("and stops before the rows are too narrow to read", await pull(-4000), 180);
-  check("and before they have eaten the comparison", await pull(4000), ceiling);
+    const ceiling = Number(await api.ask(
+      `Math.max(180, document.getElementById('scm-body').clientWidth - 260)`));
+    const room = Math.min(80, ceiling - 264);
+    check(`the pane is wide enough to have a drag to test (ceiling ${ceiling})`, room >= 20, true);
+    check("the divider drags", await pull(room), 264 + room);
+    check("and stops before the rows are too narrow to read", await pull(-4000), 180);
+    check("and before they have eaten the comparison", await pull(4000), ceiling);
 
-  const dividerRaw = await api.ask(`JSON.stringify((() => {
-    const bar = document.getElementById('scm-splitter');
-    let kept = null;
-    try {
-      kept = JSON.parse(localStorage.getItem('xlide.scm.v1') ?? 'null')?.listWidth ?? null;
-    } catch {
-      kept = null;
+    const dividerRaw = await api.ask(`JSON.stringify((() => {
+      const bar = document.getElementById('scm-splitter');
+      let kept = null;
+      try {
+        kept = JSON.parse(localStorage.getItem('xlide.scm.v1') ?? 'null')?.listWidth ?? null;
+      } catch {
+        kept = null;
+      }
+      return {
+        role: bar.getAttribute('role'),
+        orient: bar.getAttribute('aria-orientation'),
+        now: Number(bar.getAttribute('aria-valuenow')),
+        grip: !!document.getElementById('scm-grip')?.offsetParent,
+        reachable: bar.tabIndex >= 0,
+        kept,
+      };
+    })())`);
+    const divider = JSON.parse(typeof dividerRaw === "string" ? dividerRaw : JSON.stringify(dividerRaw));
+    check("and says what it is, with a grip to say it can be pulled",
+      { role: divider.role, orient: divider.orient, grip: divider.grip, reachable: divider.reachable },
+      { role: "separator", orient: "vertical", grip: true, reachable: true });
+    check("reports where it stands", divider.now, ceiling);
+    check("and keeps it for the next load", divider.kept, ceiling);
+    await api.act("scmPane", { width: 300 });
+  } finally {
+    if (leftDockWasHidden !== null && leftDockWasHidden !== undefined) {
+      await api.ask(`(() => {
+        const left = document.getElementById('dock-left');
+        if (!left) return false;
+        left.hidden = ${Boolean(leftDockWasHidden)};
+        return true;
+      })()`);
     }
-    return {
-      role: bar.getAttribute('role'),
-      orient: bar.getAttribute('aria-orientation'),
-      now: Number(bar.getAttribute('aria-valuenow')),
-      grip: !!document.getElementById('scm-grip')?.offsetParent,
-      reachable: bar.tabIndex >= 0,
-      kept,
-    };
-  })())`);
-  const divider = JSON.parse(typeof dividerRaw === "string" ? dividerRaw : JSON.stringify(dividerRaw));
-  check("and says what it is, with a grip to say it can be pulled",
-    { role: divider.role, orient: divider.orient, grip: divider.grip, reachable: divider.reachable },
-    { role: "separator", orient: "vertical", grip: true, reachable: true });
-  check("reports where it stands", divider.now, ceiling);
-  check("and keeps it for the next load", divider.kept, ceiling);
-  await api.act("scmPane", { width: 300 });
+  }
 
   // ---- what a read costs, in git processes -----------------------------------------------------
   //
@@ -624,7 +651,9 @@ try {
   // ---- the past-version tab --------------------------------------------------------------------
 
   const opened = await scm({ action: "open", module: "Ledger", ref: first.short });
-  check("open answers the status", opened.state, "ready");
+  check("open answers with the opened detail",
+    typeof opened.detail === "string" && opened.detail.includes(`Ledger at ${first.short}`) && !opened.error,
+    true);
 
   const tabOf = (ui) => (ui.workspace?.groups ?? []).flatMap((group) => group.tabs ?? [])
     .find((tab) => tab.label === `Ledger @ ${first.short}`);

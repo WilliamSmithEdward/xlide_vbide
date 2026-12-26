@@ -5,7 +5,7 @@ import {
   openColourPicker,
 } from "../colourpicker.js";
 import { dismissPopups, registerPopupDisposer, showContextMenu } from "../contextmenu.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { registerModalBeforeOpen } from "../modal.js";
 import { positionAnchoredPopup } from "../popupPosition.js";
 import type { ShellProperty } from "../shellTypes.js";
@@ -80,6 +80,9 @@ export class PropertiesPanel {
       this.render();
     });
     this.filterElement.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         if (this.filterElement.value.length > 0) {
@@ -414,7 +417,7 @@ export class PropertiesPanel {
           // False or &H00FF0000& sat in the field until the next republish took it away. After
           // the control's own handler, which prevents the default of every key it used.
           input.addEventListener("keydown", (event) => {
-            if (event.defaultPrevented) {
+            if (isImeComposing(event) || event.defaultPrevented) {
               return;
             }
             if (event.key === "Enter") {
@@ -445,6 +448,9 @@ export class PropertiesPanel {
         // Committed when the developer is done, not per keystroke: Enter commits and stays,
         // leaving commits, Escape puts the truth back.
         input.addEventListener("keydown", (event) => {
+          if (isImeComposing(event)) {
+            return;
+          }
           if (event.key === "Enter") {
             event.preventDefault();
             this.commitProperty(property, input);
@@ -649,6 +655,9 @@ export class PropertiesPanel {
     });
 
     input.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         if (list.hidden) {
@@ -759,7 +768,7 @@ export class PropertiesPanel {
     if (property.value !== "(None)") {
       const clear = document.createElement("button");
       clear.type = "button";
-      clear.className = "prop-browse prop-clear";
+      clear.className = "prop-browse";
       clear.innerHTML =
         '<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">' +
         '<path d="M2 2l6 6M8 2l-6 6" fill="none" stroke="currentColor" stroke-width="1.4" ' +
@@ -814,6 +823,9 @@ export class PropertiesPanel {
     // is a mouse target, and a colour row that can only be picked with a pointer is a row half
     // the keyboard cannot reach. Typing a value into the field still works and always did.
     input.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "ArrowDown") {
         event.preventDefault();
         pick(true);

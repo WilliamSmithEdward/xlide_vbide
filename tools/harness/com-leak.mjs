@@ -319,7 +319,10 @@ await repeat("reading the breakpoints", 0, async () => {
 // answers "no repository" with nothing on disk, which is the answer that lets this row run on
 // whatever fixture is standing. The rest of the sweep never sees the folder.
 const scmFolder = join(tmpdir(), `xlide-leak-scm-${process.pid}`);
-const scmProject = (await api.projects()).projects[0]?.projectId;
+const scmProject = (
+  (await api.projects()).projects.find((one) => !/^personal\.xlsb$/i.test(one.project ?? "")) ??
+  (await api.projects()).projects[0]
+)?.projectId;
 if (scmProject) {
   await api.scm({ action: "settings", folder: scmFolder, project: scmProject }).catch(() => {});
 }

@@ -1,5 +1,5 @@
 import { currentSettings } from "../settings.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import type { FolderNode } from "../foldertree.js";
 import { memberGlyphElement, scrollRowWithLookahead } from "../membericons.js";
 import { orderMembers } from "../memberorder.js";
@@ -111,6 +111,9 @@ export function createExplorerHeader(
     }
   });
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       if (filterTimer !== null) {
@@ -435,7 +438,7 @@ export function createModuleRow(
 export function createDesignerRow(module: string, project: string, depth = 0): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "tree-item tree-proc tree-designer";
+  button.className = "tree-item tree-proc";
   indent(button, depth);
   button.dataset.designerModule = module;
   button.dataset.designerProject = project;
@@ -479,7 +482,7 @@ export function createProcedureRow(
 
   const visPrefix = procedure.visibility ? `${procedure.visibility} ` : "";
   const detailSuffix = procedure.detail ? ` ${procedure.detail}` : "";
-  button.title = `${visPrefix}${procedure.kind} ${procedure.name}${detailSuffix} (Line ${procedure.line})`;
+  button.title = `${visPrefix}${procedure.kind} ${procedure.name}${detailSuffix} ${uiT("ui.vbide.common.lineParen", { line: procedure.line })}`;
 
   const glyph = memberGlyphElement(procedure.kind, procedure.visibility);
   const nameEl = document.createElement("span");

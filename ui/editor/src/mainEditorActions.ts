@@ -14,6 +14,7 @@ import {
   parseProcedureAtLine,
 } from "./doccomment.js";
 import { generateClassProperties, wrapProcedureInErrorHandler } from "./vbarefactors.js";
+import { indentSnippetBlankLines } from "./smartenteroptions.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 import {
   SUPPRESSION_DIRECTIVE_CODE,
@@ -1184,7 +1185,9 @@ export function toSuggestion(
   item: HostCompletionItem,
   range: monaco.Range,
 ): monaco.languages.CompletionItem {
-  const insertText = item.insertText ?? item.label;
+  const rawInsertText = item.insertText ?? item.label;
+  const isSnippet = rawInsertText.includes("${") || rawInsertText.includes("$0");
+  const insertText = isSnippet ? indentSnippetBlankLines(rawInsertText) : rawInsertText;
   // Show enum/color numeric values inline on every row (Monaco only shows `detail` on the
   // focused row, whereas CompletionItemLabel.description renders on every visible row).
   let label: string | monaco.languages.CompletionItemLabel = item.label;
@@ -1222,7 +1225,7 @@ export function toSuggestion(
 
   // The engine's snippet placeholders use the editor's own snippet syntax; plain text must not
   // be parsed as it, or a literal dollar sign in an insertion would vanish.
-  if (insertText.includes("${") || insertText.includes("$0")) {
+  if (isSnippet) {
     suggestion.insertTextRules = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
   }
 

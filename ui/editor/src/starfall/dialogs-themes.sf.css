@@ -17,8 +17,8 @@
   }
 
   @block surface {
-    border: 1px solid color-mix(in srgb, $color.text 24%, transparent);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    border: 1px solid $color.text | alpha(24%);
+    box-shadow: $shadow.swatch-inset;
   }
 
   @variant compact {
@@ -30,7 +30,7 @@
 @template xl-theme-picker extends xl-menu-dropdown {
   @block layout {
     @parent;
-    z-index: 140;
+    z-index: $z.theme-picker;
     display: flex;
     flex-direction: column;
     max-width: calc(100vw - 16px);
@@ -43,13 +43,13 @@
     @parent;
     border-color: $color.widget-border;
     border-radius: $radius.lg;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+    box-shadow: $shadow.popover;
   }
 
   @slot header {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: $z.sticky-head;
     @include xl-theme-picker-grid-rules();
     padding: 7px 14px 6px 12px;
     border-bottom: 1px solid $color.border;
@@ -93,7 +93,7 @@
     color: inherit;
     font: inherit;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     box-sizing: border-box;
 
@@ -137,9 +137,7 @@
   }
 
   .theme-select-wrap {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    @include xl-flex-row(8px);
     flex-wrap: wrap;
   }
 
@@ -147,7 +145,8 @@
     flex: 1 1 260px;
     min-width: 0;
     height: 30px;
-    padding: 0 8px 0 10px;
+    padding-block: 0;
+    padding-inline: 10px 8px;
     border: 1px solid $color.dropdown-border;
     border-radius: $radius.md;
     background: $color.dropdown-bg;
@@ -158,7 +157,7 @@
     align-items: center;
     gap: 8px;
     cursor: pointer;
-    text-align: left;
+    text-align: start;
   }
 
   .theme-select:hover {
@@ -176,10 +175,7 @@
   }
 
   .theme-select-pills {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex: 0 0 auto;
+    @include xl-inline-row(4px);
   }
 
   .theme-select-chevron {
@@ -189,7 +185,7 @@
   }
 
   .theme-picker-header-name {
-    padding-left: 20px;
+    padding-inline-start: 20px;
     @include xl-truncate-rules();
   }
 
@@ -199,9 +195,7 @@
   }
 
   .theme-picker-option-name {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
     min-width: 0;
   }
 
@@ -218,9 +212,7 @@
   }
 
   .theme-top-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
     flex-wrap: wrap;
   }
 
@@ -234,9 +226,7 @@
   }
 
   .theme-name-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
   }
 
   .theme-name-bar[hidden] {
@@ -384,21 +374,16 @@
   }
 
   .theme-color-row {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     justify-content: space-between;
     gap: 8px;
-    min-width: 0;
     padding: 4px 6px;
     border-radius: $radius.sm;
     background: $color.hover;
   }
 
   .theme-color-label {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: 12px;
-    @include xl-truncate-rules();
+    @include xl-trunc-label-rules();
   }
 
   .theme-color-inputs {
@@ -504,11 +489,9 @@
   }
 
   .refmap-field {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 8px;
     flex: 1 1 220px;
-    min-width: 0;
   }
 
   .refmap-field-label {
@@ -605,9 +588,7 @@
 
   .theme-style-btn.active {
     opacity: 1;
-    border-color: $color.accent;
-    background: $color.selection;
-    color: $color.on-selection;
+    @include xl-active-selection-rules;
   }
 
   .theme-foot {

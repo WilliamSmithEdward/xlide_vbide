@@ -2,7 +2,7 @@
 
 @layer sf.utilities {
   #language-welcome-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #language-welcome-card {
@@ -37,8 +37,8 @@
   .language-welcome-banner {
     padding: 10px 12px;
     border-radius: 5px;
-    background: color-mix(in srgb, $color.quote-bg 85%, transparent);
-    border: 1px solid color-mix(in srgb, $color.accent 45%, transparent);
+    background: $color.quote-bg | alpha(85%);
+    border: 1px solid $color.accent | alpha(45%);
     font-size: 12px;
     line-height: 1.5;
     /* Announcement prose wraps intentionally so contributors can read the full message. */
@@ -97,10 +97,8 @@
   }
 
   .language-welcome-checkbox {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 8px;
-    min-width: 0;
     font-size: 12px;
     cursor: pointer;
     user-select: none;
@@ -142,7 +140,7 @@
     border: 0;
     background: none;
     font: inherit;
-    color: $color.link;
+    color: $color.primary;
     text-decoration: none;
     cursor: pointer;
     unicode-bidi: isolate;
@@ -203,14 +201,29 @@
   :root[dir="rtl"] #agent-paste:not(.agent-paste-shut) #agent-text,
   :root[dir="rtl"] .references-group,
   :root[dir="rtl"] #quickopen-input,
-  :root[dir="rtl"] .quickopen-row {
+  :root[dir="rtl"] .quickopen-row,
+  :root[dir="rtl"] .theme-preview,
+  :root[dir="rtl"] #depgraph-stage,
+  :root[dir="rtl"] .depgraph-svg,
+  :root[dir="rtl"] #projreplace-find,
+  :root[dir="rtl"] #projreplace-replace,
+  :root[dir="rtl"] .projreplace-loc,
+  :root[dir="rtl"] .projreplace-before,
+  :root[dir="rtl"] .projreplace-after,
+  :root[dir="rtl"] .health-hotspot-name,
+  :root[dir="rtl"] #template-name-input,
+  :root[dir="rtl"] #template-preview {
     direction: ltr;
     text-align: left;
     unicode-bidi: isolate;
   }
 
   :root[dir="rtl"] #quickopen-input:placeholder-shown,
-  :root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .bookmarks-empty, .tags-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, #panel-list .message) {
+  :root[dir="rtl"] #projreplace-find:placeholder-shown,
+  :root[dir="rtl"] #projreplace-replace:placeholder-shown,
+  :root[dir="rtl"] #depgraph-filter:placeholder-shown,
+  :root[dir="rtl"] #template-name-input:placeholder-shown,
+  :root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .panel-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, .health-empty, #panel-list .message) {
     direction: rtl;
     text-align: right;
   }
@@ -223,29 +236,18 @@
     text-align: right;
   }
 
-  :root[dir="rtl"] .toolbar-flyout .toolbar-flyout-item {
-    text-align: right;
-  }
-
   :root[dir="rtl"] .menu-sub {
     transform: scaleX(-1);
   }
 
   :root[dir="rtl"] .menu-shortcut {
-    margin-left: 0;
-    margin-right: 24px;
     direction: ltr;
     unicode-bidi: isolate;
   }
 
   /* Tall Indic, Arabic/Nastaliq, and stacked-diacritic Vietnamese scripts receive extra
-  vertical line-height headroom so ascenders, matras, and tone marks never clip. */
-  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .modal-card,
-  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .settings-description,
-  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) #panel-list .message {
-    line-height: 1.55;
-  }
-
+  vertical line-height headroom via StarfallCSS `includeScriptLineHeight` in `sf.reset`;
+  keep the floating search textarea's compact explicit pixel row height below. */
   :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .search-widget-row textarea {
     line-height: 18px;
   }
@@ -255,7 +257,18 @@
   :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) input {
     line-height: 1.35;
   }
+}
 
+@layer sf.overrides {
+  /* Cursive Arabic/Urdu and ligature-heavy Indic scripts must never receive positive
+  letter-spacing, which disconnects joined glyphs and breaks conjunct shaping in DirectWrite.
+  The ASCII "XLIDE" wordmark (#help-name and xl-brand @name) is intentionally excluded. */
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te)) *:not(#help-name):not([data-sf="@name"]) {
+    letter-spacing: 0;
+  }
+}
+
+@layer sf.utilities {
   /* Custom toolbar tray (#463) */
   .toolbar-custom-tray {
     display: inline-flex;
@@ -270,13 +283,13 @@
 
   .toolbar-custom-tray.tray-drop-active {
     border-color: $color.accent;
-    background: rgba(0, 120, 212, 0.1);
+    background: $color.accent | alpha(10%);
   }
 
   .toolbar-custom-tray.tray-drop-over {
     border-style: solid;
     border-color: $color.accent;
-    background: rgba(0, 120, 212, 0.2);
+    background: $color.accent | alpha(20%);
   }
 
   .toolbar-button.dragging,
@@ -338,7 +351,7 @@
 
   .toolbar-tray-picker {
     position: fixed;
-    z-index: 98;
+    z-index: $z.tray-picker;
     width: min(320px, calc(100vw - 16px));
     max-height: min(420px, calc(100vh - 56px));
     display: flex;
@@ -347,7 +360,7 @@
     color: $color.menu-fg;
     border: 1px solid $color.menu-border;
     border-radius: $radius.lg;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: $shadow.popover;
     overflow: hidden;
     font-size: 12px;
   }
@@ -373,10 +386,8 @@
 
   .toolbar-tray-picker-row {
     width: 100%;
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 8px;
-    min-width: 0;
     padding: 5px 8px;
     border: 0;
     border-radius: $radius.sm;
@@ -394,8 +405,8 @@
 
   .toolbar-tray-picker-row:hover,
   .toolbar-tray-picker-row:focus-visible {
-    background: var(--vscode-menu-selectionBackground, $color.hover);
-    color: var(--vscode-menu-selectionForeground, inherit);
+    background: $color.menu-selection-bg;
+    color: $color.menu-selection-fg;
     outline: none;
   }
 
@@ -488,7 +499,7 @@
   }
 
   .hotkeys-tabs {
-    @include xl-pill-tabs-rules();
+    @include xl-wrap-row-rules();
   }
 
   .hotkeys-tab {
@@ -498,7 +509,7 @@
   }
 
   .hotkeys-tab:hover {
-    @include xl-pill-tab-hover-rules();
+    @include xl-control-hover-rules();
   }
 
   .hotkeys-tab.active {
@@ -510,7 +521,7 @@
     padding: 6px 8px;
     border-radius: $radius.sm;
     border: 1px solid $color.warning;
-    background: rgba(204, 167, 0, 0.12);
+    background: $color.warning | alpha(12%);
     font-size: 12px;
     line-height: 1.4;
   }
@@ -527,15 +538,15 @@
     align-items: center;
     gap: 14px;
     padding: 7px 14px;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.1);
+    border-bottom: 1px solid $color.tint | alpha(10%);
   }
 
   .hotkeys-row:hover {
-    background: rgba(128, 128, 128, 0.06);
+    background: $color.tint | alpha(6%);
   }
 
   .hotkeys-row.recording {
-    background: rgba(0, 120, 212, 0.12);
+    background: $color.accent | alpha(12%);
   }
 
   .hotkeys-row.readonly {
@@ -555,9 +566,9 @@
     letter-spacing: 0.02em;
     text-transform: uppercase;
     opacity: 0.7;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
     border-top: 1px solid $color.widget-border;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+    border-bottom: 1px solid $color.tint | alpha(15%);
     @include xl-truncate-rules();
   }
 
@@ -631,18 +642,16 @@
     max-width: 100%;
     box-sizing: border-box;
     padding: 3px 8px;
-    border: 1px dashed rgba(128, 128, 128, 0.35);
+    border: 1px dashed $color.tint | alpha(35%);
     border-radius: $radius.sm;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
     opacity: 0.88;
     cursor: not-allowed;
     @include xl-truncate-rules();
   }
 
   .hotkeys-ref-lock {
-    flex: 0 0 auto;
-    font-size: 11px;
-    opacity: 0.75;
+    @include xl-small-badge-meta-rules();
   }
 
   @media (max-width: 520px) {
@@ -679,8 +688,7 @@
 
   .hotkeys-reset-btn:hover,
   .hotkeys-pin-btn:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   .hotkeys-reset-btn:focus-visible,
@@ -707,7 +715,7 @@
     min-width: 0;
     border: 1px solid $color.widget-border;
     border-radius: $radius.sm;
-    background: rgba(128, 128, 128, 0.04);
+    background: $color.tint | alpha(4%);
     overflow: hidden;
   }
 
@@ -730,7 +738,7 @@
     letter-spacing: 0.03em;
     text-transform: uppercase;
     opacity: 0.78;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
     border-bottom: 1px solid $color.widget-border;
     @include xl-truncate-rules();
   }
@@ -742,30 +750,22 @@
   }
 
   .hotkeys-quick-item {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     justify-content: space-between;
     gap: 8px;
-    min-width: 0;
     padding: 4px 8px 4px 10px;
   }
 
   .hotkeys-quick-item:hover {
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
   }
 
   .hotkeys-quick-label {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: 12px;
-    @include xl-truncate-rules();
+    @include xl-trunc-label-rules();
   }
 
   .hotkeys-quick-right {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+    @include xl-inline-row(4px);
   }
 
   .hotkeys-quick-kbd {

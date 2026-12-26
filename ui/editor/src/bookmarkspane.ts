@@ -14,7 +14,13 @@
 import type { BookmarkEntry, Bookmarks } from "./bookmarks.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  compareLocaleStrings,
+  getActiveUiLanguage,
+  onDidChangeUiLanguage,
+  uiT,
+  uiTPlural,
+} from "./i18n.js";
 import { wireListKeyboardNav } from "./listnav.js";
 import { createPanelEmpty } from "./panelempty.js";
 import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
@@ -238,10 +244,8 @@ export class BookmarksPane {
       .map((entry) => ({ ...entry, project: this.host.projectName(entry.projectKey) }))
       .sort(
         (a, b) =>
-          (a.project ?? a.projectKey).localeCompare(b.project ?? b.projectKey, undefined, {
-            sensitivity: "base",
-          }) ||
-          a.module.localeCompare(b.module, undefined, { sensitivity: "base" }) ||
+          compareLocaleStrings(a.project ?? a.projectKey, b.project ?? b.projectKey) ||
+          compareLocaleStrings(a.module, b.module) ||
           a.line - b.line,
       );
 
@@ -293,7 +297,11 @@ export class BookmarksPane {
     this.summary.textContent =
       this.entries.length === 0
         ? ""
-        : uiT("ui.vbide.bookmarks.summary", { count: String(this.entries.length) });
+        : uiTPlural(
+            "ui.vbide.bookmarks.summaryOne",
+            "ui.vbide.bookmarks.summary",
+            this.entries.length,
+          );
 
     if (this.entries.length === 0) {
       const empty =
@@ -343,7 +351,7 @@ export class BookmarksPane {
       where.className = "where";
       where.textContent =
         (nameFiles ? `${entry.project ?? entry.projectKey} - ` : "") +
-        `${entry.module}, line ${entry.line}`;
+        uiT("ui.vbide.common.moduleLine", { module: entry.module, line: entry.line });
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";

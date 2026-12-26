@@ -11,6 +11,8 @@ const allSf = (await Promise.all(sfFiles.map((f) => readFile(path.join(sfDir, f)
 );
 const baseSf = await readFile(path.join(sfDir, "base.sf.css"), "utf8");
 const modalsSf = await readFile(path.join(sfDir, "modals.sf.css"), "utf8");
+const primitivesSf = await readFile(path.join(sfDir, "primitives.sf.css"), "utf8");
+const tokensSf = await readFile(path.join(sfDir, "tokens.sf.css"), "utf8");
 
 function blockFor(selector, source = allSf) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -69,9 +71,19 @@ assert.match(
 // 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
 assert.match(blockFor("& .modal-button:disabled", modalsSf), /@include xl-disabled-rules\(\)/);
 assert.match(blockFor(".pq-tree-err"), /\$color\.danger-bg/);
-assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor(".pq-mini-btn.danger:hover"), /color\s*:\s*#ffffff\s*;/);
-assert.match(blockFor("& .modal-button.danger", modalsSf), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/);
+assert.match(
+  blockFor(".pq-mini-btn.danger:hover"),
+  /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/,
+);
+assert.match(
+  blockFor("& .modal-button.danger", modalsSf),
+  /(?:color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;|@include\s+xl-btn-danger-rules\(\)\s*;)/,
+);
+assert.match(
+  blockFor("@macro xl-btn-danger-rules()", primitivesSf),
+  /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/,
+);
 assert.match(blockFor("& .modal-button.danger:hover", modalsSf), /\$color\.error-border/);
 assert.ok(
   !allSf.includes("--vscode-symbolIcon-structForeground"),
@@ -83,15 +95,16 @@ assert.ok(
 );
 
 // 7. Context menus must layer above modals so right-click menus inside #pq-modal are visible.
-const backdropZ = Number(
-  modalsSf.match(/@template xl-modal-backdrop[\s\S]*?z-index\s*:\s*(\d+)/)?.[1] ?? 0,
+const modalZ = Number(tokensSf.match(/\$z\.modal\s*:\s*(\d+)\s*;/)?.[1] ?? 0);
+const dropdownZ = Number(tokensSf.match(/\$z\.dropdown\s*:\s*(\d+)\s*;/)?.[1] ?? 0);
+assert.match(
+  primitivesSf,
+  /@macro xl-modal-backdrop-layout-rules\(\)[\s\S]*?z-index\s*:\s*\$z\.modal\s*;/,
 );
-const menuZ = Number(
-  modalsSf.match(/@template xl-menu-dropdown[\s\S]*?z-index\s*:\s*(\d+)/)?.[1] ?? 0,
-);
+assert.match(modalsSf, /@template xl-menu-dropdown[\s\S]*?z-index\s*:\s*\$z\.dropdown\s*;/);
 assert.ok(
-  menuZ > backdropZ,
-  `expected xl-menu-dropdown z-index (${menuZ}) > xl-modal-backdrop (${backdropZ})`,
+  dropdownZ > modalZ && modalZ > 0,
+  `expected $z.dropdown (${dropdownZ}) > $z.modal (${modalZ})`,
 );
 
 // 8. Sticky preview row-number column must stay opaque over scrolling data cells, and drawer collapse must shrink via @layer sf.overrides (zero !important).
@@ -118,81 +131,7 @@ assert.match(
   "index.html inline boot <style> must be wrapped in @layer sf.reset",
 );
 
-// 10. Dead CSS class guardrail: every static `.className = "..."` assigned on a non-Starfall
-//     element in `src/**/*.ts` must match a selector in StarfallCSS / monaco-bridge.css (or be
-//     an explicit JS/semantic marker hook). Catches dead/invented classes like `.bookmarks-empty`
-//     or `.modal-input` before they ship unstyled.
-const monacoBridge = await readFile(path.join(root, "src/monaco-bridge.css"), "utf8");
-const definedClasses = new Set();
-const allCssSources = `${allSf}\n${monacoBridge}`.replace(/\/\*[\s\S]*?\*\//g, "");
-for (const m of allCssSources.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g)) {
-  definedClasses.add(m[1]);
-}
-
-const tsFiles = [];
-async function collectTs(dir) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name !== "starfall") await collectTs(full);
-    } else if (entry.name.endsWith(".ts")) {
-      tsFiles.push(full);
-    }
-  }
-}
-await collectTs(path.join(root, "src"));
-
-const allTs = (await Promise.all(tsFiles.map((f) => readFile(f, "utf8")))).join("\n");
-const jsQueriedClasses = new Set();
-for (const m of allTs.matchAll(
-  /(?:querySelector(?:All)?|closest|matches)\([^)]*\.([A-Za-z_-][A-Za-z0-9_-]*)/g,
-)) {
-  jsQueriedClasses.add(m[1]);
-}
-
-// Semantic / DOM-hook classes intentionally attached without direct CSS rules.
-const ALLOWED_MARKER_CLASSES = new Set([
-  "code-bar-object",
-  "code-bar-procedure",
-  "dc-Page",
-  "pq-cell-error",
-  "pq-cell-nested",
-  "pq-cell-text",
-  "pq-modal-maximize",
-  "prop-clear",
-  "scm-diff-body",
-  "scope-select-module",
-  "tag-select",
-  "template-item-custom",
-  "theme-preview-num",
-  "tree-designer",
-  "tree-pq-group",
-  "tree-pq-step",
-]);
-
-const deadClasses = [];
-for (const file of tsFiles) {
-  const lines = (await readFile(file, "utf8")).split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/(\b[A-Za-z_$][A-Za-z0-9_$]*)\.className\s*=\s*"([^"]+)"/);
-    if (!m) continue;
-    const varName = m[1];
-    const nearby = lines.slice(Math.max(0, i - 2), Math.min(lines.length, i + 6)).join("\n");
-    const hasSf = new RegExp(`\\b${varName}\\.dataset\\.sf\\s*=`).test(nearby);
-    if (hasSf) continue;
-    for (const cls of m[2].trim().split(/\s+/)) {
-      if (!cls || cls.startsWith("codicon") || cls.startsWith("monaco-")) continue;
-      if (definedClasses.has(cls) || jsQueriedClasses.has(cls) || ALLOWED_MARKER_CLASSES.has(cls)) {
-        continue;
-      }
-      deadClasses.push(`${cls} (${path.relative(root, file)}:${i + 1})`);
-    }
-  }
-}
-assert.deepEqual(
-  deadClasses,
-  [],
-  `Found unstyled/dead static CSS classes without data-sf: ${deadClasses.join(", ")}`,
-);
+// Note: Dead CSS class detection across both index.html and src/**/*.ts is enforced natively
+// by StarfallCSS 1.6 (`noDeadClasses` in starfall.config.json) inside test/starfall-metrics.mjs.
 
 console.log("CSS layout and theme invariants passed");

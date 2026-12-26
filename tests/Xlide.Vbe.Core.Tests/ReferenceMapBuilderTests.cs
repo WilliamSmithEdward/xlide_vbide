@@ -120,4 +120,110 @@ public sealed class ReferenceMapBuilderTests
         Assert.Contains("`ModMain.UnusedEntry`", md);
         Assert.DoesNotContain("Class_Initialize", md);
     }
+
+    [Fact]
+    public void BuildTracksUnicodeProceduresClassesAndEdges()
+    {
+        var sources = new[]
+        {
+            new ReferenceMapSourceModule(
+                "Mod主処理",
+                1,
+                """
+                Public Sub sb試験()
+                    Dim 顧客 As 顧客クラス
+                    Set 顧客 = New 顧客クラス
+                    顧客.集計
+                    Mod補助.sbCafé
+                End Sub
+                """
+            ),
+            new ReferenceMapSourceModule(
+                "顧客クラス",
+                2,
+                """
+                Public Sub 集計()
+                End Sub
+                """
+            ),
+            new ReferenceMapSourceModule(
+                "Mod補助",
+                1,
+                """
+                Public Sub sbCafé()
+                End Sub
+                """
+            )
+        };
+
+        var map = ReferenceMapBuilder.Build("UnicodeBook.xlsm", sources);
+
+        Assert.Contains(map.Procedures, p => p.Module == "Mod主処理" && p.Name == "sb試験");
+        Assert.Contains(map.Procedures, p => p.Module == "顧客クラス" && p.Name == "集計");
+        Assert.Contains(map.Procedures, p => p.Module == "Mod補助" && p.Name == "sbCafé");
+
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Mod主処理"
+                && e.FromProcedure == "sb試験"
+                && e.ToModule == "顧客クラス"
+                && e.ToProcedure == "集計"
+                && e.CrossModule
+        );
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Mod主処理"
+                && e.FromProcedure == "sb試験"
+                && e.ToModule == "Mod補助"
+                && e.ToProcedure == "sbCafé"
+                && e.CrossModule
+        );
+    }
+
+    [Fact]
+    public void BuildTracksJapaneseSameModuleCallsAndCombiningMarksIssue542()
+    {
+        var sources = new[]
+        {
+            new ReferenceMapSourceModule(
+                "Module1",
+                1,
+                """
+                Sub Main()
+                    Call 印刷
+                End Sub
+
+                Sub 集計()
+                    Call 印刷
+                End Sub
+
+                Static Public Sub 印刷()
+                End Sub
+                """
+            )
+        };
+
+        var map = ReferenceMapBuilder.Build("JpBook.xlsm", sources);
+
+        Assert.Contains(map.Procedures, p => p.Module == "Module1" && p.Name == "Main");
+        Assert.Contains(map.Procedures, p => p.Module == "Module1" && p.Name == "集計");
+        Assert.Contains(map.Procedures, p => p.Module == "Module1" && p.Name == "印刷");
+
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Module1"
+                && e.FromProcedure == "Main"
+                && e.ToModule == "Module1"
+                && e.ToProcedure == "印刷"
+                && !e.CrossModule
+        );
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Module1"
+                && e.FromProcedure == "集計"
+                && e.ToModule == "Module1"
+                && e.ToProcedure == "印刷"
+                && !e.CrossModule
+        );
+    }
 }

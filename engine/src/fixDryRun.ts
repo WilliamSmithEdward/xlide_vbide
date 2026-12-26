@@ -31,6 +31,15 @@ const SURFACES_ERRORS = new Set(['option-explicit-missing', 'vbe-attribute-line'
  */
 const EXPECTED_AFTER: Readonly<Record<string, readonly string[]>> = {
     'argument-count': ['undeclared-variable'],
+    // Declaring a previously undeclared variable enables flow-sensitive unassigned-value checks
+    // on that variable (such as `With x`, `x.Value = 1`, or `Cells(x, 1)` before assigning `x`).
+    // Those diagnostics guide the next step rather than indicating a broken `Dim` insertion;
+    // genuine syntax or type-mismatch errors still fail the dry run (#539).
+    'undeclared-variable': [
+        'object-variable-not-set',
+        'variant-value-misuse',
+        'host-argument-out-of-range',
+    ],
 };
 
 /** The text a fix would leave. Edits are spans into `source`, applied in a single linear pass. */

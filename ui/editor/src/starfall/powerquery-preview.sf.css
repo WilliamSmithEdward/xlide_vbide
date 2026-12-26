@@ -18,8 +18,7 @@
   }
 
   @slot head {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 6px 8px;
@@ -28,25 +27,15 @@
     border-bottom: 1px solid $color.border;
     background: $color.surface-2;
     flex: 0 0 auto;
-    min-width: 0;
   }
 
   @slot head-left {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
+    @include xl-flex-row-fill(6px);
   }
 
   @slot title {
     flex: 0 0 auto;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: $color.muted;
+    @include xl-section-heading-rules;
     white-space: nowrap;
   }
 
@@ -59,12 +48,10 @@
   }
 
   @slot head-right {
-    display: flex;
+    @include xl-flex-center-rules;
     flex-wrap: wrap;
-    align-items: center;
     gap: 5px;
     flex: 0 1 auto;
-    min-width: 0;
     max-width: 100%;
   }
 }
@@ -85,7 +72,7 @@
   }
 
   .pq-preview-head-left .pq-icon-btn {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 
   .pq-filter-wrap {
@@ -180,8 +167,7 @@
   }
 
   .pq-crumb-btn:focus-visible {
-    outline: 2px solid $color.accent;
-    outline-offset: -1px;
+    @include xl-focus-ring-strong-rules;
   }
 
   .pq-crumb-btn.current {
@@ -206,9 +192,7 @@
   }
 
   .pq-profile-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    @include xl-flex-row(8px);
     min-width: 0;
   }
 
@@ -218,16 +202,11 @@
   }
 
   .pq-profile-metrics {
-    flex: 1 1 auto;
-    min-width: 0;
-    color: $color.muted;
-    @include xl-truncate-rules();
+    @include xl-muted-trunc-rules();
   }
 
   .pq-profile-dist {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    @include xl-wrap-row-rules;
   }
 
   .pq-profile-chip {
@@ -250,9 +229,7 @@
   }
 
   .pq-profile-chip.active {
-    border-color: $color.accent;
-    background: $color.selection;
-    color: $color.on-selection;
+    @include xl-active-selection-rules();
   }
 
   .pq-profile-chip:focus-visible {
@@ -264,7 +241,7 @@
     left: 0;
     top: 0;
     bottom: 0;
-    background: color-mix(in srgb, $color.chart-blue 22%, transparent);
+    background: $color.chart-blue | alpha(22%);
     pointer-events: none;
   }
 
@@ -281,8 +258,8 @@
     gap: 8px;
     padding: 5px 10px;
     border-bottom: 1px solid $color.error-border;
-    border-left: 3px solid $color.error-border;
-    background: color-mix(in srgb, $color.error 10%, $color.surface-2);
+    border-inline-start: 3px solid $color.error-border;
+    background: $color.surface-2 | mix($color.error, 10%);
     color: $color.text;
     font-size: 11px;
     flex: 0 0 auto;
@@ -296,11 +273,7 @@
   }
 
   .pq-preview-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
+    @include xl-panel-shell-rules();
   }
 
   .pq-preview-empty {
@@ -323,7 +296,7 @@
     padding: 10px 12px;
     border-radius: $radius.md;
     border: 1px solid $color.error-border;
-    background: color-mix(in srgb, $color.error 12%, transparent);
+    background: $color.error | alpha(12%);
     overflow-y: auto;
   }
 
@@ -404,7 +377,7 @@
   .pq-grid thead th {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: $z.sticky-head;
     padding: 4px 8px 3px;
     text-align: left;
     font-weight: 600;
@@ -430,10 +403,8 @@
   }
 
   .pq-colhead-top {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 5px;
-    min-width: 0;
   }
 
   .pq-colhead-name {
@@ -504,13 +475,13 @@
   .pq-grid tbody td {
     padding: 3px 8px;
     border-right: 1px solid $color.border;
-    border-bottom: 1px solid color-mix(in srgb, $color.border 65%, transparent);
+    border-bottom: 1px solid $color.border | alpha(65%);
     max-width: 280px;
     @include xl-truncate-rules();
   }
 
   .pq-grid tbody tr:nth-child(even) td {
-    background: color-mix(in srgb, $color.hover 40%, transparent);
+    background: $color.hover | alpha(40%);
   }
 
   .pq-grid tbody tr:hover td {
@@ -525,20 +496,20 @@
     background: $color.surface-2;
     position: sticky;
     left: 0;
-    z-index: 1;
+    z-index: $z.sticky;
   }
 
   /* Keep sticky row-number column 100% opaque across striped and hovered rows so scrolled cell text never bleeds through. */
   .pq-grid tbody tr:nth-child(even) td.pq-grid-rownum {
-    background: color-mix(in srgb, $color.hover 35%, $color.surface-2);
+    background: $color.surface-2 | mix($color.hover, 35%);
   }
 
   .pq-grid tbody tr:hover td.pq-grid-rownum {
-    background: color-mix(in srgb, $color.hover 85%, $color.surface-2);
+    background: $color.surface-2 | mix($color.hover, 85%);
   }
 
   .pq-grid thead .pq-grid-rownum {
-    z-index: 3;
+    z-index: $z.divider;
   }
 
   .pq-grid-empty-row {
@@ -590,31 +561,29 @@
   }
 
   .pq-cell-pill.nested {
-    border: 1px solid color-mix(in srgb, $color.link 55%, transparent);
-    background: color-mix(in srgb, $color.link 10%, $color.bg);
+    border: 1px solid $color.link | alpha(55%);
+    background: $color.bg | mix($color.link, 10%);
     color: $color.link;
   }
 
   .pq-cell-pill.nested:hover {
-    background: color-mix(in srgb, $color.link 20%, $color.bg);
+    background: $color.bg | mix($color.link, 20%);
   }
 
   .pq-cell-pill.error {
     border: 1px solid $color.error-border;
-    background: color-mix(in srgb, $color.error 12%, $color.bg);
+    background: $color.bg | mix($color.error, 12%);
     color: $color.text;
   }
 
   .pq-diag-bar {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 10px;
     min-height: 26px;
     padding: 3px 14px;
     border-top: 1px solid $color.border;
     background: $color.surface-2;
     font-size: 11px;
-    min-width: 0;
     flex: 0 0 auto;
   }
 
@@ -644,10 +613,7 @@
   }
 
   .pq-diag-first {
-    flex: 1 1 auto;
-    min-width: 0;
-    color: $color.muted;
-    @include xl-truncate-rules();
+    @include xl-muted-trunc-rules();
   }
 }
 

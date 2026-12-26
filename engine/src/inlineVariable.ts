@@ -29,6 +29,7 @@ import {
     type ProcedureNode,
     type VariableGroupNode,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import {
     definitionsFor,
     lineStarts,
@@ -91,22 +92,20 @@ export function inlineVariableFor(
     );
 
     if (!procedure) {
-        return refuse('Put the caret on a local variable inside a procedure.');
+        return refuse(engineUiT('ui.engine.refactor.caretOnLocal'));
     }
 
     const named = identifierAt(source, offset);
     if (!named) {
-        return refuse('There is no name here to inline.');
+        return refuse(engineUiT('ui.engine.inlineVar.noName'));
     }
 
     if (precededByMemberOp(source, named.start)) {
-        return refuse(`'${named.name}' is a member access, not a local variable.`);
+        return refuse(engineUiT('ui.engine.refactor.memberAccessNotLocal', { name: named.name }));
     }
 
     if (procedure.params.some((one) => one.name.toLowerCase() === named.name.toLowerCase())) {
-        return refuse(
-            `'${named.name}' is a parameter, whose value comes from the caller. Inlining it would mean deciding what every caller passes.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.isParameter', { name: named.name }));
     }
 
     const starts = lineStarts(source);
@@ -139,28 +138,27 @@ export function inlineVariableFor(
 
     if (!group || !declared) {
         return refuse(
-            `'${named.name}' is not a local declared in '${procedure.name}'. Only a local can be inlined.`,
+            engineUiT('ui.engine.inlineVar.notLocalInProc', {
+                name: named.name,
+                procedure: procedure.name,
+            }),
         );
     }
 
     if (group.isConst) {
-        return refuse(
-            `'${declared.name}' is a Const, which is already a name for a value. Removing it is an edit, not a refactoring.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.isConst', { name: declared.name }));
     }
 
     if (
         /^static$/i.test(group.modifier ?? '') ||
         procedure.modifiers.some((one) => /^static$/i.test(one ?? ''))
     ) {
-        return refuse(
-            `'${declared.name}' is Static, so its value persists across calls and cannot be inlined.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.isStatic', { name: declared.name }));
     }
 
     if (group.declarations.length > 1) {
         return refuse(
-            `'${declared.name}' shares its declaration with other names. Give it a line of its own first.`,
+            engineUiT('ui.engine.refactor.sharedDeclarationWithOthers', { name: declared.name }),
         );
     }
 
@@ -187,7 +185,10 @@ export function inlineVariableFor(
         });
     if (!caretOnLocal) {
         return refuse(
-            `'${named.name}' here does not refer to the local variable '${declared.name}'.`,
+            engineUiT('ui.engine.refactor.notReferringToLocal', {
+                name: named.name,
+                declared: declared.name,
+            }),
         );
     }
 
@@ -199,21 +200,20 @@ export function inlineVariableFor(
     const reads = uses.filter((one) => one.kind === 'read' || one.kind === 'readwrite');
 
     if (writes.length === 0) {
-        return refuse(
-            `'${declared.name}' is never assigned, so there is nothing to inline in its place.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.neverAssigned', { name: declared.name }));
     }
 
     if (writes.length > 1) {
         return refuse(
-            `'${declared.name}' is assigned ${writes.length} times, so it does not stand for one value. Inlining it would have to choose which.`,
+            engineUiT('ui.engine.inlineVar.assignedMultipleTimes', {
+                name: declared.name,
+                count: writes.length,
+            }),
         );
     }
 
     if (reads.length === 0) {
-        return refuse(
-            `'${declared.name}' is assigned and never read, so inlining it would leave nothing behind. Remove it instead.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.neverRead', { name: declared.name }));
     }
 
     const assignment = writes[0] as LocationPayload;
@@ -224,15 +224,11 @@ export function inlineVariableFor(
                 (one.line === assignment.line && one.column < assignment.column),
         )
     ) {
-        return refuse(
-            `'${declared.name}' is read before it is assigned, so its value is not the same everywhere it appears.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.readBeforeAssign', { name: declared.name }));
     }
 
     if (reads.some((one) => one.line === assignment.line)) {
-        return refuse(
-            `'${declared.name}' references itself in its own assignment, so it cannot be inlined.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.selfReference', { name: declared.name }));
     }
 
     const byRefLocalCallee = findByRefArgumentCallee(
@@ -244,7 +240,10 @@ export function inlineVariableFor(
     );
     if (byRefLocalCallee) {
         return refuse(
-            `'${declared.name}' is passed ByRef to '${byRefLocalCallee}', so inlining it could change what gets modified.`,
+            engineUiT('ui.engine.inlineVar.passedByRef', {
+                name: declared.name,
+                callee: byRefLocalCallee,
+            }),
         );
     }
 
@@ -259,7 +258,7 @@ export function inlineVariableFor(
 
     if (!ATOMIC.test(value)) {
         return refuse(
-            `'${declared.name}' stands for '${value}', which is not a literal or a plain name. Inlining it would need brackets, and in VBA brackets around an argument pass it by value instead of by reference - so this one has to be done by hand.`,
+            engineUiT('ui.engine.inlineVar.nonAtomicValue', { name: declared.name, value }),
         );
     }
 
@@ -267,16 +266,14 @@ export function inlineVariableFor(
     // arm, Select Case arm, or single-line If) that does not enclose every read.
     const assignOffset = lineStart + assignment.column - 1;
     if (isInsideSingleLineIf(procedure.body, assignOffset)) {
-        return refuse(
-            `'${declared.name}' is assigned inside a single-line If branch, so it cannot be inlined safely.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.singleLineIf', { name: declared.name }));
     }
     const enclosing = enclosingScopesAt(procedure.body, assignOffset);
     for (const read of reads) {
         const readOffset = (starts[read.line - 1] as number) + read.column - 1;
         if (enclosing.some((scope) => readOffset < scope.start || readOffset > scope.end)) {
             return refuse(
-                `'${declared.name}' is assigned inside a conditional or loop block that does not enclose all of its reads.`,
+                engineUiT('ui.engine.inlineVar.conditionalOrLoop', { name: declared.name }),
             );
         }
     }
@@ -291,7 +288,11 @@ export function inlineVariableFor(
                 (suffix === '!' && !/[\p{L}_[]/u.test(source[readEnd + 1] ?? '')))
         ) {
             return refuse(
-                `'${declared.name}' is read with a type suffix ('${suffix}'), so inlining '${value}' would produce invalid syntax.`,
+                engineUiT('ui.engine.inlineVar.typeSuffixRead', {
+                    name: declared.name,
+                    suffix,
+                    value,
+                }),
             );
         }
     }
@@ -306,7 +307,10 @@ export function inlineVariableFor(
             const target = (match[1] as string).toLowerCase();
             if (target !== '0' && postLabels.has(target)) {
                 return refuse(
-                    `'${declared.name}' can be bypassed by GoTo '${match[1]}', so it cannot be inlined safely.`,
+                    engineUiT('ui.engine.inlineVar.bypassedByGoTo', {
+                        name: declared.name,
+                        label: match[1] as string,
+                    }),
                 );
             }
         }
@@ -322,7 +326,10 @@ export function inlineVariableFor(
             }
             if (source[probe] === '^') {
                 return refuse(
-                    `'${declared.name}' is negative and raised to a power ('^'), where inlining '${value}' would change operator precedence.`,
+                    engineUiT('ui.engine.inlineVar.negativePowerPrecedence', {
+                        name: declared.name,
+                        value,
+                    }),
                 );
             }
         }
@@ -344,9 +351,7 @@ export function inlineVariableFor(
                     segments[0]!.toLowerCase() === 'vba' &&
                     IMPURE_RUNTIME_FUNCTIONS.has(lastSeg));
             if (isImpureRuntime) {
-                return refuse(
-                    `'${value}' is a function call whose value can change or have side effects across reads, so it cannot be inlined.`,
-                );
+                return refuse(engineUiT('ui.engine.inlineVar.impureRuntimeCall', { value }));
             }
 
             const leafAbsStart =
@@ -354,9 +359,7 @@ export function inlineVariableFor(
             if (
                 resolvesToCallable(symbols, moduleName, source, segments, rhsAbsStart, leafAbsStart)
             ) {
-                return refuse(
-                    `'${value}' resolves to a Function or Property Get call, so inlining it could repeat side effects or change evaluation count.`,
-                );
+                return refuse(engineUiT('ui.engine.inlineVar.callableSideEffects', { value }));
             }
 
             const lastRead = reads[reads.length - 1] as LocationPayload;
@@ -389,7 +392,10 @@ export function inlineVariableFor(
                 });
                 if (mutated) {
                     return refuse(
-                        `'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`,
+                        engineUiT('ui.engine.inlineVar.modifiedBeforeRead', {
+                            value,
+                            name: declared.name,
+                        }),
                     );
                 }
                 segPos += segment.length + 1;
@@ -405,7 +411,11 @@ export function inlineVariableFor(
             );
             if (byRefRhsCallee) {
                 return refuse(
-                    `'${value}' is passed ByRef to '${byRefRhsCallee}' before '${declared.name}' finishes being read, so inlining it could change the value.`,
+                    engineUiT('ui.engine.inlineVar.rhsPassedByRef', {
+                        value,
+                        callee: byRefRhsCallee,
+                        name: declared.name,
+                    }),
                 );
             }
 
@@ -422,7 +432,10 @@ export function inlineVariableFor(
                 );
                 if (writeRe.test(windowCode)) {
                     return refuse(
-                        `'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`,
+                        engineUiT('ui.engine.inlineVar.modifiedBeforeRead', {
+                            value,
+                            name: declared.name,
+                        }),
                     );
                 }
             }
@@ -445,15 +458,11 @@ export function inlineVariableFor(
     const declaredFrom = toLineColumn(starts, group.span.start).line;
     const declaredTo = toLineColumn(starts, Math.max(group.span.start, group.span.end - 1)).line;
     if (declaredFrom !== declaredTo) {
-        return refuse(
-            `'${declared.name}' is declared over more than one line, which this cannot rewrite safely.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.multilineDecl', { name: declared.name }));
     }
 
     if (hasSiblingStatementOnLine(source, starts, declaredFrom, group.span.start, group.span.end)) {
-        return refuse(
-            `'${declared.name}' shares its declaration line with another statement. Put it on its own line first.`,
-        );
+        return refuse(engineUiT('ui.engine.inlineVar.sharedDeclLine', { name: declared.name }));
     }
 
     edits.push({

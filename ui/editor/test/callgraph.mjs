@@ -163,4 +163,73 @@ assert.equal(refDep.edges.length, 1);
 assert.equal(refDep.edges[0].from, "Runner");
 assert.equal(refDep.edges[0].to, "Helper");
 
+// DepGraph label truncation keeps wide CJK/emoji module names inside the fixed SVG node box.
+const { truncateGraphLabel } = await importTsModule("src/depgraphdialog.ts");
+assert.equal(truncateGraphLabel("Module1"), "Module1");
+assert.equal(truncateGraphLabel("Module12345678901"), "Module12345678901");
+assert.equal(truncateGraphLabel("VeryLongModuleNameHere"), "VeryLongModuleN\u2026");
+const jpTrimmed = truncateGraphLabel("売上データ集計モジュール");
+assert.ok(
+  jpTrimmed.endsWith("\u2026"),
+  `Expected wide Japanese label to truncate, got ${jpTrimmed}`,
+);
+assert.ok(
+  Array.from(jpTrimmed).length <= 9,
+  `Expected <=9 chars for wide CJK label in 136px box, got ${jpTrimmed}`,
+);
+// Must never split surrogate pairs
+const emojiTrimmed = truncateGraphLabel("🔥🚀🎉🌟💡🔧📊📈🎯📌");
+assert.ok(!/[\uD800-\uDFFF]/.test(emojiTrimmed.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "")));
+
+// Japanese / non-ASCII Call Hierarchy & collision-free Mermaid export (#542).
+const jpModules = [
+  {
+    module: "集計",
+    source: [
+      "Sub Main()",
+      "    Call 印刷",
+      "End Sub",
+      "",
+      "Sub 集計()",
+      "    Call 印刷",
+      "End Sub",
+      "",
+      "Sub 印刷()",
+      "    出力",
+      "End Sub",
+    ].join("\n"),
+  },
+  {
+    module: "印刷",
+    source: "Public Sub 出力()\nEnd Sub\n",
+  },
+];
+const jpGraph = buildProjectCallGraph(jpModules);
+assert.ok(jpGraph.procedures.some((p) => p.module === "集計" && p.name === "集計"));
+assert.ok(jpGraph.procedures.some((p) => p.module === "集計" && p.name === "印刷"));
+
+const jpMainOut = buildCallHierarchy(jpGraph, "集計", "Main", "outgoing");
+assert.ok(jpMainOut);
+assert.equal(jpMainOut.children.length, 1);
+assert.equal(jpMainOut.children[0].procedure, "印刷");
+
+const jpAggOut = buildCallHierarchy(jpGraph, "集計", "集計", "outgoing");
+assert.ok(jpAggOut);
+assert.equal(jpAggOut.children.length, 1);
+assert.equal(jpAggOut.children[0].procedure, "印刷");
+
+const jpPrintIn = buildCallHierarchy(jpGraph, "集計", "印刷", "incoming");
+assert.ok(jpPrintIn);
+assert.deepEqual(jpPrintIn.children.map((c) => c.procedure).sort(), ["Main", "集計"]);
+
+// Two equal-length Japanese module names (`集計` and `印刷`) must not collide in Mermaid IDs.
+const jpDep = buildModuleDependencyGraph(jpModules, jpGraph);
+const jpMermaid = formatDependencyGraphMermaid(jpDep);
+assert.ok(jpMermaid.includes('M1["集計 (3)"]') || jpMermaid.includes('M2["集計 (3)"]'));
+assert.ok(jpMermaid.includes('M1["印刷 (1)"]') || jpMermaid.includes('M2["印刷 (1)"]'));
+assert.ok(
+  !jpMermaid.includes("__["),
+  `Non-ASCII Mermaid node IDs must not collapse to __: ${jpMermaid}`,
+);
+
 console.log("callgraph.mjs: all assertions passed");

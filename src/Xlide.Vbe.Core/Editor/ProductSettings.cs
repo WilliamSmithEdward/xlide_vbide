@@ -241,6 +241,14 @@ public sealed record ProductSettings
     public bool AutoAlignAsKeywords { get; set; }
 
     /// <summary>
+    /// Where the "Declare '&lt;var&gt;' As &lt;Type&gt; in this procedure" quick fix inserts its
+    /// `Dim` statement (#540): "top" (default, below existing declarations) or "aboveUsage"
+    /// (directly above the first usage of the undeclared variable in the procedure).
+    /// </summary>
+    [JsonPropertyName("editor.declareVariablePosition")]
+    public string DeclareVariablePosition { get; set; } = "top";
+
+    /// <summary>
     /// Legacy boolean flag for pinning PERSONAL.XLSB to the bottom of the Explorer tree (#470).
     /// Superseded by <see cref="ExplorerPersonalWorkbookMode"/> (#514) and kept synchronized for
     /// backward compatibility.
@@ -614,6 +622,13 @@ public sealed record ProductSettings
             BlockLayout = string.Equals(BlockLayout, "compact", StringComparison.OrdinalIgnoreCase)
                 ? "compact"
                 : "comfy",
+            DeclareVariablePosition = string.Equals(
+                DeclareVariablePosition,
+                "aboveUsage",
+                StringComparison.OrdinalIgnoreCase
+            )
+                ? "aboveUsage"
+                : "top",
             FormatIndentSize = Math.Clamp(FormatIndentSize, 1, 8),
             // Zero is a settings file that names the key with nothing usable in it, not a request
             // for invisible text.

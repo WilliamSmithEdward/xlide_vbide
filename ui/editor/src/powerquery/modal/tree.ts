@@ -1,4 +1,4 @@
-import { uiT } from "../../i18n.js";
+import { uiT, uiTPlural } from "../../i18n.js";
 import { pqQueryGlyphClass } from "../../membericons.js";
 import {
   buildWorkbookQueryHierarchy,
@@ -110,7 +110,7 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
     btn.className = "pq-tree-row" + (isSelected ? " active" : "") + (isDirty ? " dirty" : "");
     btn.dataset.queryName = q.name;
     if (isSelected) btn.setAttribute("aria-current", "true");
-    btn.style.paddingLeft = `${10 + depth * 14}px`;
+    btn.style.paddingInlineStart = `${10 + depth * 14}px`;
 
     const icon = document.createElement("span");
     const kindIcon = pqQueryGlyphClass(q.isParameterQuery, analysis.queryKind);
@@ -130,10 +130,24 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
       err.className = "pq-tree-err" + (errCount > 0 ? "" : warnCount > 0 ? " warn" : " info");
       err.textContent = String(issueCount);
       const parts: string[] = [];
-      if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
-      if (warnCount > 0) parts.push(`${warnCount} warning${warnCount === 1 ? "" : "s"}`);
+      if (errCount > 0)
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.errorsCountOne",
+            "ui.vbide.pq.inspector.errorsCount",
+            errCount,
+          ),
+        );
+      if (warnCount > 0)
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.warningsCountOne",
+            "ui.vbide.pq.inspector.warningsCount",
+            warnCount,
+          ),
+        );
       const infoCount = issueCount - errCount - warnCount;
-      if (infoCount > 0) parts.push(`${infoCount} info`);
+      if (infoCount > 0) parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infoCount }));
       err.title = parts.join(", ");
       btn.appendChild(err);
     }
@@ -173,7 +187,7 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
       gBtn.className = "pq-tree-group";
       gBtn.dataset.groupId = g.id;
       gBtn.setAttribute("aria-expanded", String(isOpen));
-      gBtn.style.paddingLeft = `${8 + depth * 14}px`;
+      gBtn.style.paddingInlineStart = `${8 + depth * 14}px`;
       const chev = document.createElement("span");
       chev.className = `codicon codicon-chevron-${isOpen ? "down" : "right"}`;
       const folder = document.createElement("span");
@@ -247,9 +261,23 @@ export function updateTreeRowBadgesInPlace(opts: {
       }
       const infoCount = issueCount - errCount - warnCount;
       const parts: string[] = [];
-      if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
-      if (warnCount > 0) parts.push(`${warnCount} warning${warnCount === 1 ? "" : "s"}`);
-      if (infoCount > 0) parts.push(`${infoCount} info`);
+      if (errCount > 0)
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.errorsCountOne",
+            "ui.vbide.pq.inspector.errorsCount",
+            errCount,
+          ),
+        );
+      if (warnCount > 0)
+        parts.push(
+          uiTPlural(
+            "ui.vbide.pq.inspector.warningsCountOne",
+            "ui.vbide.pq.inspector.warningsCount",
+            warnCount,
+          ),
+        );
+      if (infoCount > 0) parts.push(uiT("ui.vbide.pq.inspector.infoCount", { count: infoCount }));
       if (!errEl) {
         errEl = document.createElement("span");
         const badge = btn.querySelector(".pq-tree-badge");

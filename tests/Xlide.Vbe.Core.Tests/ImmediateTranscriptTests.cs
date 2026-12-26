@@ -121,6 +121,26 @@ public class ImmediateTranscriptTests
     }
 
     [Fact]
+    public void SplitLinesPreservesBlankLinesFromDebugPrintAndConsecutiveLineBreaks()
+    {
+        // Reproduces #532: Debug.Print "USA" / Debug.Print "" / Debug.Print "Japan"
+        Assert.Equal(["USA", "", "Japan"], ImmediateTranscript.SplitLines("USA\r\n\r\nJapan\r\n"));
+
+        // Standalone blank print between two polls when previous baseline ended with a newline
+        Assert.Equal([""], ImmediateTranscript.SplitLines("\r\n", previousEndedWithNewline: true));
+        Assert.Equal(["", ""], ImmediateTranscript.SplitLines("\r\n\r\n", previousEndedWithNewline: true));
+
+        // Consecutive vbCrLf inside one Debug.Print
+        Assert.Equal(["A", "", "", "B"], ImmediateTranscript.SplitLines("A\r\n\r\n\r\nB\r\n"));
+
+        // Leading separator stripped when previous baseline had no trailing newline
+        Assert.Equal(["Japan"], ImmediateTranscript.SplitLines("\r\nJapan", previousEndedWithNewline: false));
+        Assert.Equal(["", "Japan"], ImmediateTranscript.SplitLines("\r\n\r\nJapan", previousEndedWithNewline: false));
+        Assert.Empty(ImmediateTranscript.SplitLines("\r\n", previousEndedWithNewline: false));
+        Assert.Empty(ImmediateTranscript.SplitLines("", previousEndedWithNewline: true));
+    }
+
+    [Fact]
     public void WholeLineChunkingAvoidsDbcsBoundaryCorruptionAndRolloverReplay()
     {
         // Reproduces #528 (1): 200 Japanese lines ("行番号1".."行番号100" twice) rolled by 1 line

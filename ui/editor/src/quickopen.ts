@@ -4,7 +4,7 @@
  */
 
 import { ComponentKind, type ExplorerProject } from "./explorer.js";
-import { uiT } from "./i18n.js";
+import { compareLocaleStrings, isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
@@ -227,7 +227,6 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     }
   };
 
-  const nameCollator = new Intl.Collator(undefined, { sensitivity: "base" });
   const render = (): void => {
     const raw = input.value.trim().toLowerCase();
     const terms = raw.length > 0 ? raw.split(/\s+/).filter(Boolean) : [];
@@ -237,7 +236,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
             if (a.openRank !== b.openRank) {
               return a.openRank - b.openRank;
             }
-            return nameCollator.compare(a.name, b.name);
+            return compareLocaleStrings(a.name, b.name);
           })
         : entries
             .filter((entry) => terms.every((t) => entry.haystack.includes(t)))
@@ -250,7 +249,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
               if (a.openRank !== b.openRank) {
                 return a.openRank - b.openRank;
               }
-              return nameCollator.compare(a.name, b.name);
+              return compareLocaleStrings(a.name, b.name);
             });
 
     if (shown.length === 0) {
@@ -333,6 +332,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
 
   input.addEventListener("input", render);
   input.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && input.value.length > 0) {
       event.preventDefault();
       input.value = "";

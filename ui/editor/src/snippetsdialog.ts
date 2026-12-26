@@ -7,7 +7,7 @@
  * one has, no code - says why under the fields, and what was last saved stays as it was.
  */
 
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import {
   createModalCloseButton,
@@ -251,6 +251,9 @@ export function openSnippetsDialog(closed: () => void): void {
 
   filter.addEventListener("input", renderList);
   filter.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && filter.value.length > 0) {
       event.preventDefault();
       filter.value = "";
@@ -405,6 +408,9 @@ export function openSnippetsDialog(closed: () => void): void {
   // Tab in the code box is a tab in the code. The way out by keyboard is Escape, or
   // Shift+Tab back to the fields above.
   code.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       event.stopPropagation();

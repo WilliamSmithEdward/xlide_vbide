@@ -11,6 +11,7 @@ export interface ComplexityModuleInput {
   source: string;
 }
 
+import { compareLocaleStrings } from "./i18n.js";
 import {
   stripVbaLineStringsAndComments,
   VBA_PROC_END_RE,
@@ -145,7 +146,7 @@ export function analyzeModuleComplexity(
     // Boolean operators & IIf / On Error branches.
     const boolOps = trimmed.match(/\b(?:And|Or|Xor|IIf)\b/gi);
     if (boolOps) active.complexity += boolOps.length;
-    if (/\bOn\s+Error\s+GoTo\s+[A-Za-z_]/i.test(trimmed)) {
+    if (/\bOn\s+Error\s+GoTo\s+[\p{L}_]/iu.test(trimmed)) {
       active.complexity++;
     }
   }
@@ -166,7 +167,7 @@ export function analyzeProjectComplexity(
       b.complexity - a.complexity ||
       b.maxNesting - a.maxNesting ||
       b.loc - a.loc ||
-      a.module.localeCompare(b.module),
+      compareLocaleStrings(a.module, b.module),
   );
 }
 

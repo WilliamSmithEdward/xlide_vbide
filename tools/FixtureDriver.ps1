@@ -126,6 +126,9 @@ function Invoke-FixtureBuild {
     # The module texts go to node as JSON, so that quoting, CRLFs and VBA's own doubled quotes
     # cross once rather than being escaped through two shells.
     $plan = @{
+        # NAMED, because Excel may have PERSONAL.XLSB open in XLSTART beside the fixture:
+        # unnamed, the components land in whichever project the editor considers active.
+        project = (Split-Path -Leaf $Path)
         modules = @(
             foreach ($name in $Modules.Keys) {
                 @{ name = $name; kind = $Modules[$name].Kind; code = $Modules[$name].Code }

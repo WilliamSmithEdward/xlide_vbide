@@ -7,6 +7,7 @@
  */
 
 import { copyWithButtonFeedback } from "./clipboard.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
@@ -187,7 +188,7 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
 
   const renderPreview = (): void => {
     if (currentError) {
-      stats.textContent = currentError;
+      stats.textContent = localizeHostMessage(currentError, uiT);
       preview.textContent = "";
       currentOutput = "";
       copyBtn.disabled = true;

@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { uiT } from "../i18n.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { isImeComposing, onDidChangeUiLanguage, uiT } from "../i18n.js";
 import { openModal, type OpenModal } from "../modal.js";
 import {
   currentSettings,
@@ -70,6 +71,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let unsubStore: (() => void) | null = null;
   let unsubPreview: (() => void) | null = null;
   let unsubSettings: (() => void) | null = null;
+  let unsubLanguage: (() => void) | null = null;
   let editTimer: ReturnType<typeof setTimeout> | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let abortSplitterDrag: (() => void) | null = null;
@@ -96,7 +98,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
   const setStatus = (text: string, isError = false): void => {
     if (!dom) return;
-    dom.statusEl.textContent = text;
+    dom.statusEl.textContent = text ? localizeHostMessage(text, uiT) : "";
     dom.statusEl.classList.toggle("error", isError);
   };
 
@@ -110,7 +112,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     } catch (err) {
       if (modal && openSeq === mySeq) {
         const msg = err instanceof Error ? err.message : String(err);
-        setStatus(msg || "Power Query operation failed.", true);
+        setStatus(msg || uiT("ui.vbide.pq.operationFailed"), true);
       }
       return undefined;
     } finally {
@@ -510,7 +512,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     modal = openModal({
       backdropId: "pq-modal-backdrop",
       cardId: "pq-modal",
-      label: "Power Query Explorer and Editor",
+      label: uiT("ui.vbide.toolbar.cmd.openPowerQuery"),
       shouldDismissOnEscape: () => {
         if (isNarrowModal() && inspectorOpen) {
           inspectorOpen = false;
@@ -541,6 +543,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         unsubPreview = null;
         unsubSettings?.();
         unsubSettings = null;
+        unsubLanguage?.();
+        unsubLanguage = null;
         previewPane?.dispose();
         previewPane = null;
         for (const action of editorActionDisposables.splice(0)) {
@@ -581,6 +585,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     // Card-level keyboard shortcuts so Ctrl+S, Ctrl+Enter, and Ctrl+Shift+F work even when focus is outside Monaco
     card.addEventListener("keydown", (ev) => {
+      if (isImeComposing(ev)) return;
       if (ev.defaultPrevented) return;
       const mod = ev.ctrlKey || ev.metaKey;
       if (!mod) return;
@@ -631,7 +636,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
             elapsedMs: 0,
             draft: false,
             truncated: false,
-            refusal: "No query selected.",
+            refusal: uiT("ui.vbide.pq.status.noQuerySelected"),
           };
         }
         const effectiveFormula =
@@ -656,7 +661,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           indent,
         );
         if (!inserted) {
-          setStatus("Step insertion requires a top-level 'let ... in <Step>' M query.", true);
+          setStatus(uiT("ui.vbide.pq.status.stepRequiresLet"), true);
           return false;
         }
         editor.pushUndoStop();
@@ -665,9 +670,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         ]);
         editor.pushUndoStop();
         editor.focus();
-        setStatus(
-          `Inserted step '${inserted.stepName}'. Press Ctrl+Enter to preview or Ctrl+S to apply.`,
-        );
+        setStatus(uiT("ui.vbide.pq.status.insertedStep", { step: inserted.stepName }));
         return true;
       },
       onStatus: (text, isErr) => setStatus(text, isErr),
@@ -785,12 +788,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const qName = selectedQuery;
         const clip = navigator.clipboard;
         if (!clip?.writeText) {
-          setStatus("Clipboard is unavailable in this host.", true);
+          setStatus(uiT("ui.vbide.pq.status.clipboardUnavailable"), true);
           return;
         }
         void clip.writeText(text).then(
-          () => setStatus(`Copied M formula for '${qName}'.`),
-          () => setStatus("Could not write M formula to clipboard.", true),
+          () => setStatus(uiT("ui.vbide.pq.status.copiedFormula", { name: qName })),
+          () => setStatus(uiT("ui.vbide.pq.status.copyFormulaFailed"), true),
         );
       },
       onDelete: () => deleteSelectedQuery(actionCtx),
@@ -836,7 +839,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         }
         loadSelectedIntoEditor(false);
         updateTreeRowBadgesInPlace();
-        setStatus(`Reverted unsaved changes to '${qName}'.`);
+        setStatus(uiT("ui.vbide.pq.status.reverted", { name: qName }));
       },
       onFormat: formatActiveFormula,
       onRefreshQuery: () => refreshSelectedQuery(actionCtx),
@@ -918,7 +921,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     editorActionDisposables.push(
       editor.addAction({
         id: "xlide.pqModal.apply",
-        label: "Apply Power Query",
+        label: uiT("ui.vbide.pq.action.apply"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
         precondition: "xlidePqModalEditor",
         run: () => {
@@ -934,7 +937,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }),
       editor.addAction({
         id: "xlide.pqModal.preview",
-        label: "Refresh Power Query Preview",
+        label: uiT("ui.vbide.pq.action.preview"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
         precondition: "xlidePqModalEditor",
         run: () => {
@@ -943,7 +946,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }),
       editor.addAction({
         id: "xlide.pqModal.format",
-        label: "Format Power Query M Formula",
+        label: uiT("ui.vbide.pq.action.format"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF],
         precondition: "xlidePqModalEditor",
         run: () => {
@@ -990,6 +993,23 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     syncWorkbooksDropdown();
     renderTree();
+    unsubLanguage = onDidChangeUiLanguage(() => {
+      dom?.retranslate();
+      if (dom) {
+        dom.inspectorToggleEl.title = inspectorOpen
+          ? uiT("ui.vbide.pq.modal.hideInspector")
+          : uiT("ui.vbide.pq.modal.showInspector");
+        dom.maximizeBtnEl.title = modalMaximized
+          ? uiT("ui.vbide.pq.modal.restoreWindow")
+          : uiT("ui.vbide.pq.modal.maximizeWindow");
+      }
+      syncWorkbooksDropdown();
+      renderTree();
+      renderDiagnosticsBar();
+      renderInspector();
+      previewPane?.retranslate(previewMaximized);
+      syncActionDisabled();
+    });
     loadSelectedIntoEditor(true);
 
     // Set initial accessible focus inside the modal
@@ -1031,10 +1051,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         if (!host.store.isDirty(wb.display, q.name)) {
           loadSelectedIntoEditor(false);
         } else {
-          setStatus(
-            `'${q.name}' changed in Excel while you have unsaved edits. Click Discard to reload or Apply to overwrite.`,
-            true,
-          );
+          setStatus(uiT("ui.vbide.pq.changedInExcelConflict", { name: q.name }), true);
         }
       } else {
         // Refresh metadata pills (load target, refresh date, group) without resetting editor or active form inputs

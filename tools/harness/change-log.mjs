@@ -32,7 +32,11 @@ import { open, waitFor, comparingReporter } from "./xlide-api.mjs";
 const api = await open();
 const { check, done } = comparingReporter();
 
-const project = (await api.projects()).projects[0];
+const projectRows = (await api.projects()).projects;
+const project =
+  projectRows.find((one) => /changefixture/i.test(one.project ?? "")) ??
+  projectRows.find((one) => !/^personal\.xlsb$/i.test(one.project ?? "")) ??
+  projectRows[0];
 console.log(`project: ${project.project}\n`);
 
 // IT WRITES, SO IT CHECKS WHOSE WORKBOOK IT IS IN. Every check below appends to a module and puts

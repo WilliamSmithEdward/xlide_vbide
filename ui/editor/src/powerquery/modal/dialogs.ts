@@ -1,5 +1,5 @@
-import { uiT } from "../../i18n.js";
-import { openModal, type OpenModal } from "../../modal.js";
+import { isImeComposing, uiT } from "../../i18n.js";
+import { createModalCloseButton, openModal, type OpenModal } from "../../modal.js";
 import { escapeMStringLiteral } from "../mCatalog.js";
 import { computeWorkbookLineage } from "../mLineage.js";
 import type { PowerQueryStore } from "../pqStore.js";
@@ -34,7 +34,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "sqlserver":
       return {
         defaultName: "SqlServerQuery1",
-        description: "SQL Server database query.",
+        description: uiT("ui.vbide.pq.db.desc.sqlserver"),
         formula: sql
           ? `let\r\n    Source = Sql.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = Sql.Database("${server}", "${database}")\r\nin\r\n    Source`,
@@ -49,7 +49,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
       );
       return {
         defaultName: "SqliteQuery1",
-        description: "SQLite database query via ODBC.",
+        description: uiT("ui.vbide.pq.db.desc.sqlite"),
         formula: sql
           ? `let\r\n    Source = Odbc.Query("${sqliteConn}", "${sqlEsc}")\r\nin\r\n    Source`
           : `let\r\n    Source = Odbc.DataSource("${sqliteConn}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
@@ -58,7 +58,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "odbc":
       return {
         defaultName: "OdbcQuery1",
-        description: "ODBC data source query.",
+        description: uiT("ui.vbide.pq.db.desc.odbc"),
         formula: sql
           ? `let\r\n    Source = Odbc.Query("${connStr}", "${sqlEsc}")\r\nin\r\n    Source`
           : `let\r\n    Source = Odbc.DataSource("${connStr}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
@@ -66,7 +66,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "oledb":
       return {
         defaultName: "OleDbQuery1",
-        description: "OLE DB data source query.",
+        description: uiT("ui.vbide.pq.db.desc.oledb"),
         formula: sql
           ? `let\r\n    Source = OleDb.Query("${connStr}", "${sqlEsc}")\r\nin\r\n    Source`
           : `let\r\n    Source = OleDb.DataSource("${connStr}")\r\nin\r\n    Source`,
@@ -74,13 +74,13 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "access":
       return {
         defaultName: "AccessQuery1",
-        description: "Microsoft Access database query.",
+        description: uiT("ui.vbide.pq.db.desc.access"),
         formula: `let\r\n    Source = Access.Database(File.Contents("${filePath}"), [CreateNavigationProperties=true])\r\nin\r\n    Source`,
       };
     case "postgresql":
       return {
         defaultName: "PostgresQuery1",
-        description: "PostgreSQL database query.",
+        description: uiT("ui.vbide.pq.db.desc.postgresql"),
         formula: sql
           ? `let\r\n    Source = PostgreSQL.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = PostgreSQL.Database("${server}", "${database}")\r\nin\r\n    Source`,
@@ -88,7 +88,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "mysql":
       return {
         defaultName: "MySqlQuery1",
-        description: "MySQL database query.",
+        description: uiT("ui.vbide.pq.db.desc.mysql"),
         formula: sql
           ? `let\r\n    Source = MySQL.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = MySQL.Database("${server}", "${database}")\r\nin\r\n    Source`,
@@ -96,7 +96,7 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
     case "oracle":
       return {
         defaultName: "OracleQuery1",
-        description: "Oracle database query.",
+        description: uiT("ui.vbide.pq.db.desc.oracle"),
         formula: sql
           ? `let\r\n    Source = Oracle.Database("${server}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
           : `let\r\n    Source = Oracle.Database("${server}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
@@ -104,10 +104,18 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
   }
 }
 
-const DB_CONNECTOR_OPTIONS: readonly { kind: DatabaseConnectorKind; label: string }[] = [
+const DB_CONNECTOR_OPTIONS: readonly {
+  kind: DatabaseConnectorKind;
+  label: string;
+  labelKey?: string;
+}[] = [
   { kind: "sqlserver", label: "SQL Server" },
   { kind: "sqlite", label: "SQLite (ODBC)" },
-  { kind: "odbc", label: "ODBC (DSN / Connection String)" },
+  {
+    kind: "odbc",
+    label: "ODBC (DSN / Connection String)",
+    labelKey: "ui.vbide.pq.db.label.odbc",
+  },
   { kind: "oledb", label: "OLE DB" },
   { kind: "access", label: "Microsoft Access" },
   { kind: "postgresql", label: "PostgreSQL" },
@@ -132,7 +140,7 @@ export function openDatabaseWizardModal(
     const dlg = openModal({
       backdropId: "pq-db-wizard-backdrop",
       cardId: "pq-db-wizard-card",
-      label: "New Database Power Query",
+      label: uiT("ui.vbide.pq.dbWizard.title"),
       role: "dialog",
       closed: () => finish(null),
     });
@@ -142,11 +150,10 @@ export function openDatabaseWizardModal(
     const title = document.createElement("h3");
     title.className = "modal-title";
     title.textContent = uiT("ui.vbide.pq.dbWizard.title");
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "modal-close codicon codicon-close";
-    closeBtn.setAttribute("aria-label", uiT("ui.vbide.pq.close"));
-    closeBtn.addEventListener("click", () => dlg.dismiss());
+    const closeBtn = createModalCloseButton({
+      ariaLabel: uiT("ui.vbide.pq.close"),
+      onClose: () => dlg.dismiss(),
+    });
     head.append(title, closeBtn);
 
     const form = document.createElement("div");
@@ -158,7 +165,7 @@ export function openDatabaseWizardModal(
     for (const opt of DB_CONNECTOR_OPTIONS) {
       const el = document.createElement("option");
       el.value = opt.kind;
-      el.textContent = opt.label;
+      el.textContent = opt.labelKey ? uiT(opt.labelKey) : opt.label;
       kindSelect.appendChild(el);
     }
 
@@ -298,7 +305,7 @@ export function openDatabaseWizardModal(
     };
 
     form.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter") return;
+      if (isImeComposing(ev) || ev.key !== "Enter") return;
       if (ev.target === sqlInput) {
         if (ev.ctrlKey || ev.metaKey) {
           ev.preventDefault();
@@ -325,13 +332,16 @@ export function openDatabaseWizardModal(
 export const TEMPLATES: readonly {
   id: string;
   label: string;
+  labelKey: string;
   defaultName: string;
   formula: string;
   description: string;
+  descriptionKey?: string;
 }[] = [
   {
     id: "blank",
     label: "Blank Query",
+    labelKey: "ui.vbide.pq.template.blank",
     defaultName: "Query1",
     formula: 'let\r\n    Source = ""\r\nin\r\n    Source',
     description: "",
@@ -339,25 +349,31 @@ export const TEMPLATES: readonly {
   {
     id: "table",
     label: "From Excel Table",
+    labelKey: "ui.vbide.pq.template.table",
     defaultName: "TableQuery1",
     formula:
       'let\r\n    Source = Excel.CurrentWorkbook(){[Name="Table1"]}[Content]\r\nin\r\n    Source',
     description: "Loads an Excel table from the current workbook.",
+    descriptionKey: "ui.vbide.pq.template.tableDesc",
   },
   {
     id: "parameter",
     label: "Parameter",
+    labelKey: "ui.vbide.pq.template.parameter",
     defaultName: "Param1",
     formula: '"Value" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]',
     description: "Power Query parameter.",
+    descriptionKey: "ui.vbide.pq.template.parameterDesc",
   },
   {
     id: "function",
     label: "Custom Function",
+    labelKey: "ui.vbide.pq.template.function",
     defaultName: "fnTransform",
     formula:
       "(input as text) as text =>\r\nlet\r\n    Cleaned = Text.Trim(input)\r\nin\r\n    Cleaned",
     description: "Reusable M function.",
+    descriptionKey: "ui.vbide.pq.template.functionDesc",
   },
 ];
 
@@ -395,7 +411,7 @@ export function confirmDeletePowerQuery(
     const dlg = openModal({
       backdropId: "pq-delete-backdrop",
       cardId: "pq-delete-card",
-      label: `Delete Power Query ${queryName}`,
+      label: uiT("ui.vbide.pq.delete.title", { name: queryName }),
       role: "alertdialog",
       closed: () => finish(false, false),
     });
@@ -424,7 +440,9 @@ export function confirmDeletePowerQuery(
       depWarn.className = "pq-confirm-warn";
       const listPreview =
         downstream.slice(0, 6).join(", ") +
-        (downstream.length > 6 ? `, +${downstream.length - 6} more` : "");
+        (downstream.length > 6
+          ? `, ${uiT("ui.vbide.pq.delete.moreCount", { count: downstream.length - 6 })}`
+          : "");
       depWarn.textContent =
         downstream.length === 1
           ? uiT("ui.vbide.pq.delete.downstreamOne", { queries: listPreview })
@@ -487,7 +505,7 @@ export function confirmCloseWithDirtyDrafts(
   const dlg = openModal({
     backdropId: "pq-unsaved-backdrop",
     cardId: "pq-unsaved-card",
-    label: "Unsaved Power Query changes",
+    label: uiT("ui.vbide.pq.unsaved.title"),
     role: "alertdialog",
   });
 

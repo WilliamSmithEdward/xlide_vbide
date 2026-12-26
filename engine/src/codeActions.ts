@@ -17,7 +17,13 @@ import {
 import { HOST_LIBRARIES } from '../../../xlide_vscode/src/vba/vbaProjectReferences';
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
 import { engineUiT } from './engineI18n';
-import { createLazyModuleParser, declareLoopVariableData } from './declareLoopVariable';
+import {
+    createLazyModuleParser,
+    declareLoopVariableData,
+    declareUndeclaredVariableData,
+    repositionDeclareVariableEdit,
+    type DeclareVariablePosition,
+} from './declareLoopVariable';
 import { liveAttributeCodeActions } from './liveAttributes';
 import type { CodeActionPayload } from './protocol';
 
@@ -25,6 +31,7 @@ export function codeActionsFor(
     source: string,
     diagnostics: readonly VbaModuleAnalysisDiagnostic[],
     span: { start: number; end: number },
+    declareVariablePosition: DeclareVariablePosition = 'top',
 ): CodeActionPayload[] {
     const actions: CodeActionPayload[] = liveAttributeCodeActions(source, diagnostics, span);
     const seen = new Set<string>(actions.map((a) => JSON.stringify([a.title, a.edits])));
@@ -42,9 +49,47 @@ export function codeActionsFor(
 
         let data = diagnostic.data;
         if (code === 'undeclared-variable') {
-            const loopDecl = declareLoopVariableData(source, diagnostic.span, getParsedModule);
+            const loopDecl = declareLoopVariableData(
+                source,
+                diagnostic.span,
+                getParsedModule,
+                declareVariablePosition,
+            );
             if (loopDecl) {
-                data = { ...data, declareVariable: loopDecl };
+                const resolvedLoop =
+                    data?.declareVariable &&
+                    loopDecl.declaredType === 'Variant' &&
+                    data.declareVariable.declaredType !== 'Variant'
+                        ? repositionDeclareVariableEdit(
+                              source,
+                              diagnostic.span,
+                              data.declareVariable,
+                              getParsedModule,
+                              declareVariablePosition,
+                          )
+                        : loopDecl;
+                data = { ...data, declareVariable: resolvedLoop };
+            } else if (data?.declareVariable) {
+                data = {
+                    ...data,
+                    declareVariable: repositionDeclareVariableEdit(
+                        source,
+                        diagnostic.span,
+                        data.declareVariable,
+                        getParsedModule,
+                        declareVariablePosition,
+                    ),
+                };
+            } else {
+                const generalDecl = declareUndeclaredVariableData(
+                    source,
+                    diagnostic.span,
+                    getParsedModule,
+                    declareVariablePosition,
+                );
+                if (generalDecl) {
+                    data = { ...data, declareVariable: generalDecl };
+                }
             }
         }
 

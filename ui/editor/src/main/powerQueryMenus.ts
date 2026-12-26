@@ -1,7 +1,7 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
 import { showContextMenu } from "../contextmenu.js";
 import { POWER_QUERY_FACE, isPowerQueryFace, type DocumentStore } from "../documents.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { openModal } from "../modal.js";
 import { unquoteMIdentifier } from "../powerquery/mCatalog.js";
 import { formatMDocument } from "../powerquery/mFormat.js";
@@ -95,13 +95,14 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
         await onSubmit(input.value);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        getShell()?.notify(`Power Query action failed: ${message}`);
+        getShell()?.notify(uiT("ui.vbide.pq.actionFailed", { message }));
       }
     };
     ok.addEventListener("click", () => {
       void submit();
     });
     input.addEventListener("keydown", (e) => {
+      if (isImeComposing(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         void submit();
@@ -125,20 +126,28 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
 
   const promptNewPowerQuery = (project: string): void => {
     const defName = uniquePqName(project, "Query1");
-    openQuickPqPrompt("New Power Query", "Query name", defName, "Create", async (raw) => {
-      const name = raw.trim();
-      if (!name) return;
-      const reply = await pqRuntime.createQuery(
-        project,
-        name,
-        'let\r\n    Source = ""\r\nin\r\n    Source',
-        "",
-      );
-      getShell()?.notify(
-        reply.ok ? (reply.detail ?? `Created '${name}'.`) : (reply.refusal ?? "Create failed."),
-      );
-      if (reply.ok) pqRuntime.openCodeTab(project, name);
-    });
+    openQuickPqPrompt(
+      uiT("ui.vbide.pq.prompt.newQueryTitle"),
+      uiT("ui.vbide.pq.prompt.queryName"),
+      defName,
+      uiT("ui.vbide.pq.prompt.create"),
+      async (raw) => {
+        const name = raw.trim();
+        if (!name) return;
+        const reply = await pqRuntime.createQuery(
+          project,
+          name,
+          'let\r\n    Source = ""\r\nin\r\n    Source',
+          "",
+        );
+        getShell()?.notify(
+          reply.ok
+            ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
+            : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
+        );
+        if (reply.ok) pqRuntime.openCodeTab(project, name);
+      },
+    );
   };
 
   const registerExplorerMenus = (shell: Shell): void => {
@@ -157,22 +166,28 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
             label: uiT("ui.vbide.pq.menu.newBlankQuery"),
             run: () => {
               const defName = uniquePqName(project, "Query1");
-              openQuickPqPrompt("New Power Query", "Query name", defName, "Create", async (raw) => {
-                const name = raw.trim();
-                if (!name) return;
-                const reply = await pqRuntime.createQuery(
-                  project,
-                  name,
-                  'let\r\n    Source = ""\r\nin\r\n    Source',
-                  "",
-                );
-                getShell()?.notify(
-                  reply.ok
-                    ? (reply.detail ?? `Created '${name}'.`)
-                    : (reply.refusal ?? "Create failed."),
-                );
-                if (reply.ok) pqRuntime.openCodeTab(project, name);
-              });
+              openQuickPqPrompt(
+                uiT("ui.vbide.pq.prompt.newQueryTitle"),
+                uiT("ui.vbide.pq.prompt.queryName"),
+                defName,
+                uiT("ui.vbide.pq.prompt.create"),
+                async (raw) => {
+                  const name = raw.trim();
+                  if (!name) return;
+                  const reply = await pqRuntime.createQuery(
+                    project,
+                    name,
+                    'let\r\n    Source = ""\r\nin\r\n    Source',
+                    "",
+                  );
+                  getShell()?.notify(
+                    reply.ok
+                      ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
+                      : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
+                  );
+                  if (reply.ok) pqRuntime.openCodeTab(project, name);
+                },
+              );
             },
           },
           {
@@ -180,10 +195,10 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
             run: () => {
               const defName = uniquePqName(project, "Param1");
               openQuickPqPrompt(
-                "New Power Query Parameter",
-                "Parameter name",
+                uiT("ui.vbide.pq.prompt.newParamTitle"),
+                uiT("ui.vbide.pq.prompt.paramName"),
                 defName,
-                "Create",
+                uiT("ui.vbide.pq.prompt.create"),
                 async (raw) => {
                   const name = raw.trim();
                   if (!name) return;
@@ -193,12 +208,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                     project,
                     name,
                     formula,
-                    "Power Query parameter.",
+                    uiT("ui.vbide.pq.template.parameterDesc"),
                   );
                   getShell()?.notify(
                     reply.ok
-                      ? (reply.detail ?? `Created '${name}'.`)
-                      : (reply.refusal ?? "Create failed."),
+                      ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
+                      : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
                   );
                   if (reply.ok) pqRuntime.openCodeTab(project, name);
                 },
@@ -210,10 +225,10 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
             run: () => {
               const defName = uniquePqName(project, "fnCustom1");
               openQuickPqPrompt(
-                "New Power Query Function",
-                "Function name",
+                uiT("ui.vbide.pq.prompt.newFuncTitle"),
+                uiT("ui.vbide.pq.prompt.funcName"),
                 defName,
-                "Create",
+                uiT("ui.vbide.pq.prompt.create"),
                 async (raw) => {
                   const name = raw.trim();
                   if (!name) return;
@@ -223,12 +238,12 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                     project,
                     name,
                     formula,
-                    "Custom Power Query M function.",
+                    uiT("ui.vbide.pq.template.customFunctionDesc"),
                   );
                   getShell()?.notify(
                     reply.ok
-                      ? (reply.detail ?? `Created '${name}'.`)
-                      : (reply.refusal ?? "Create failed."),
+                      ? (reply.detail ?? uiT("ui.vbide.pq.createdNotice", { name }))
+                      : (reply.refusal ?? uiT("ui.vbide.pq.createFailed")),
                   );
                   if (reply.ok) pqRuntime.openCodeTab(project, name);
                 },
@@ -272,10 +287,10 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
             label: uiT("ui.vbide.pq.menu.renameQuery"),
             run: () => {
               openQuickPqPrompt(
-                "Rename Power Query",
-                "New name (references in other queries will be updated)",
+                uiT("ui.vbide.pq.prompt.renameTitle"),
+                uiT("ui.vbide.pq.prompt.renameLabel"),
                 queryName,
-                "Rename",
+                uiT("ui.vbide.pq.prompt.rename"),
                 async (raw) => {
                   const newName = raw.trim();
                   if (!newName || newName === queryName) return;
@@ -317,8 +332,9 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   }
                   getShell()?.notify(
                     reply.ok
-                      ? (reply.detail ?? `Renamed '${queryName}' to '${newName}'.`)
-                      : (reply.refusal ?? "Rename failed."),
+                      ? (reply.detail ??
+                          uiT("ui.vbide.pq.renamedNotice", { oldName: queryName, newName }))
+                      : (reply.refusal ?? uiT("ui.vbide.pq.renameFailed")),
                   );
                 },
               );
@@ -328,18 +344,18 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
             label: uiT("ui.vbide.pq.menu.editDescription"),
             run: () => {
               openQuickPqPrompt(
-                "Query Description",
-                `Description for ${queryName}`,
+                uiT("ui.vbide.pq.prompt.descTitle"),
+                uiT("ui.vbide.pq.prompt.descLabel", { name: queryName }),
                 found?.query.description ?? "",
-                "Save",
+                uiT("ui.vbide.themes.save"),
                 async (desc) => {
                   const reply = await pqRuntime.updateQuery(project, queryName, {
                     description: desc,
                   });
                   getShell()?.notify(
                     reply.ok
-                      ? `Updated description for '${queryName}'.`
-                      : (reply.refusal ?? "Update failed."),
+                      ? uiT("ui.vbide.pq.updatedDescNotice", { name: queryName })
+                      : (reply.refusal ?? uiT("ui.vbide.pq.updateFailed")),
                   );
                 },
               );
@@ -355,8 +371,8 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                 .then((reply) => {
                   getShell()?.notify(
                     reply.ok
-                      ? `Duplicated '${queryName}' as '${copyName}'.`
-                      : (reply.refusal ?? "Duplicate failed."),
+                      ? uiT("ui.vbide.pq.duplicatedNotice", { name: queryName, copyName })
+                      : (reply.refusal ?? uiT("ui.vbide.pq.duplicateFailed")),
                   );
                   if (reply.ok) pqRuntime.openCodeTab(project, copyName);
                 });
@@ -368,7 +384,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
               void navigator.clipboard
                 ?.writeText(pqStore.getEffectiveFormula(project, queryName))
                 .catch(() => {});
-              getShell()?.notify(`Copied M formula for '${queryName}'.`);
+              getShell()?.notify(uiT("ui.vbide.pq.copiedMNotice", { name: queryName }));
             },
           },
           {
@@ -408,8 +424,8 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
                   .then((reply) => {
                     getShell()?.notify(
                       reply.ok
-                        ? (reply.detail ?? `Deleted '${queryName}'.`)
-                        : (reply.refusal ?? "Delete failed."),
+                        ? (reply.detail ?? uiT("ui.vbide.pq.deletedNotice", { name: queryName }))
+                        : (reply.refusal ?? uiT("ui.vbide.pq.deleteFailed")),
                     );
                   });
               });
@@ -483,7 +499,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
     },
     openPowerQueryExplorer: () => {
       if (!pqStore.isSupported()) {
-        getShell()?.notify("Power Query is only available in Microsoft Excel.");
+        getShell()?.notify(uiT("ui.vbide.pq.onlyInMicrosoftExcel"));
         return;
       }
       const activeDoc = getWorkspace()?.activeDocument();
@@ -494,7 +510,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
     },
     refreshAllPowerQueries: () => {
       if (!pqStore.isSupported()) {
-        getShell()?.notify("Power Query is only available in Microsoft Excel.");
+        getShell()?.notify(uiT("ui.vbide.pq.onlyInMicrosoftExcel"));
         return;
       }
       const proj =
@@ -506,7 +522,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
       const active = getWorkspace()?.activeDocument();
       if (!active || !isPowerQueryFace(active) || !active.project) return;
       if (!pqStore.isDirty(active.project, active.module)) {
-        getShell()?.notify(`No unapplied changes in '${active.module}'.`);
+        getShell()?.notify(uiT("ui.vbide.pq.noUnappliedChanges", { name: active.module }));
         return;
       }
       void pqRuntime.applyTabDraft(active.project, active.module, false);
@@ -538,7 +554,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
     },
     newPowerQuery: () => {
       if (!pqStore.isSupported()) {
-        getShell()?.notify("Power Query is only available in Microsoft Excel.");
+        getShell()?.notify(uiT("ui.vbide.pq.onlyInMicrosoftExcel"));
         return;
       }
       const proj =
@@ -550,7 +566,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
       if (!pqStore.isSupported()) return;
       void pqRuntime
         .refreshList()
-        .then(() => getShell()?.notify("Reloaded Power Query list from Excel."));
+        .then(() => getShell()?.notify(uiT("ui.vbide.pq.reloadedListNotice")));
     },
     isPowerQueryHost: () => pqStore.isSupported(),
     registerHostContextRefresher: (fn: () => void) => {

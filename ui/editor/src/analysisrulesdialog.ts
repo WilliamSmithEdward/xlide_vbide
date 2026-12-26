@@ -15,7 +15,7 @@
  */
 
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import type { HostAnalysisRule, HostAnalysisRules } from "./bridge.js";
 
@@ -281,6 +281,9 @@ export function openAnalysisRulesDialog(
 
   search.addEventListener("input", draw);
   search.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && search.value.length > 0) {
       event.preventDefault();
       search.value = "";

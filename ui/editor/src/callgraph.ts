@@ -8,6 +8,7 @@
  *      circular dependency detection, hub/isolated classification, and Mermaid/SVG export.
  */
 
+import { compareLocaleStrings } from "./i18n.js";
 import {
   stripVbaLineStringsAndComments,
   VBA_PROC_END_RE,
@@ -279,7 +280,7 @@ export function buildProjectCallGraph(modules: readonly CallGraphModuleInput[]):
   }
 
   const callSites: CallSite[] = [];
-  const identRe = /(?:([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*)?([A-Za-z_][A-Za-z0-9_]*)/g;
+  const identRe = /(?:([\p{L}_][\p{L}\p{N}\p{M}_]*)\s*\.\s*)?([\p{L}_][\p{L}\p{N}\p{M}_]*)/gu;
 
   for (const caller of procedures) {
     const entry = linesByModule.get(caller.module.toLowerCase());
@@ -549,12 +550,12 @@ export function buildModuleDependencyGraph(
         scc.push(w);
       } while (w !== v);
       if (scc.length > 1) {
-        cycles.push(scc.sort((a, b) => a.localeCompare(b)));
+        cycles.push(scc.sort((a, b) => compareLocaleStrings(a, b)));
       }
     }
   };
 
-  for (const mod of [...canonicalName.values()].sort((a, b) => a.localeCompare(b))) {
+  for (const mod of [...canonicalName.values()].sort((a, b) => compareLocaleStrings(a, b))) {
     if (!indices.has(mod)) {
       strongConnect(mod);
     }
@@ -568,7 +569,7 @@ export function buildModuleDependencyGraph(
   const inDeg = new Map<string, number>();
   const outDeg = new Map<string, number>();
   const edges = [...edgeMap.values()].sort(
-    (a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
+    (a, b) => compareLocaleStrings(a.from, b.from) || compareLocaleStrings(a.to, b.to),
   );
   for (const e of edges) {
     if (cycleNodes.has(e.from) && cycleNodes.has(e.to)) {
@@ -596,7 +597,8 @@ export function buildModuleDependencyGraph(
     })
     .sort(
       (a, b) =>
-        b.inDegree + b.outDegree - (a.inDegree + a.outDegree) || a.module.localeCompare(b.module),
+        b.inDegree + b.outDegree - (a.inDegree + a.outDegree) ||
+        compareLocaleStrings(a.module, b.module),
     );
 
   return { nodes, edges, cycles };
@@ -664,10 +666,25 @@ export function buildModuleDependencyGraphFromReferenceMap(
 /** Formats a ModuleDependencyGraph as a Mermaid flowchart diagram. */
 export function formatDependencyGraphMermaid(depGraph: ModuleDependencyGraph): string {
   const lines: string[] = ["flowchart LR"];
-  const safeId = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_");
+  const idByModule = new Map<string, string>();
+  const usedIds = new Set<string>();
+  let nextFallback = 1;
+  const safeId = (name: string): string => {
+    const existing = idByModule.get(name);
+    if (existing) return existing;
+    const ascii = name.replace(/[^A-Za-z0-9_]/g, "_");
+    let candidate = /^[A-Za-z][A-Za-z0-9_]*$/.test(ascii) ? ascii : `M${nextFallback++}`;
+    while (usedIds.has(candidate)) {
+      candidate = `M${nextFallback++}`;
+    }
+    usedIds.add(candidate);
+    idByModule.set(name, candidate);
+    return candidate;
+  };
   for (const node of depGraph.nodes) {
     const id = safeId(node.module);
-    lines.push(`  ${id}["${node.module} (${node.procedureCount})"]`);
+    const label = node.module.replace(/"/g, "&quot;");
+    lines.push(`  ${id}["${label} (${node.procedureCount})"]`);
   }
   for (const edge of depGraph.edges) {
     const arrow = edge.inCycle ? "-.->" : "-->";

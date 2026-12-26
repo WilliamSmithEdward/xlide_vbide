@@ -18,12 +18,13 @@
 
 import { open, reporter, wait } from "./xlide-api.mjs";
 import { loopbackUrl } from "./loopback-url.mjs";
+import { isEditorTarget } from "./cdp-targets.mjs";
 
 const api = await open({});
 const { check, done } = reporter();
 
 const targets = await (await fetch(loopbackUrl(api.devtoolsPort, "/json"), { redirect: "error" })).json();
-const page = targets.find((row) => row.title === "xlide editor");
+const page = targets.find(isEditorTarget);
 if (!page) {
   throw new Error("the editor page's DevTools target is not listed");
 }

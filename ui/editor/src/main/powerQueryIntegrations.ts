@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { POWER_QUERY_FACE, isPowerQueryFace, type DocumentStore } from "../documents.js";
 import type { ExplorerProcedure } from "../explorer.js";
+import { uiT } from "../i18n.js";
 import { pqQueryGlyphClass } from "../membericons.js";
 import { setPowerQueryLanguageCallbacks } from "../powerquery/mLanguage.js";
 import { computeLineStarts, positionToOffset } from "../powerquery/mLexer.js";
@@ -203,9 +204,7 @@ export function buildPowerQueryQuickFixes(
           existing !== openModel ||
           existing.getVersionId() !== openVersion
         ) {
-          getShell()?.notify(
-            "The query changed before the fix could be applied. Right-click again.",
-          );
+          getShell()?.notify(uiT("ui.vbide.pq.queryChangedBeforeFix"));
           return;
         }
         existing.pushStackElement();
@@ -230,7 +229,7 @@ export function buildPowerQueryQuickFixes(
       // Apply edit to draft when the query is not open in a code tab (respecting mixed \r\n / \n line endings).
       const current = pqStore.getEffectiveFormula(canonProj, module);
       if (closedFormula !== null && current !== closedFormula) {
-        getShell()?.notify("The query changed before the fix could be applied. Right-click again.");
+        getShell()?.notify(uiT("ui.vbide.pq.queryChangedBeforeFix"));
         return;
       }
       const lineStarts = computeLineStarts(current);
@@ -249,7 +248,7 @@ export function buildPowerQueryQuickFixes(
       getWorkspace()?.setFaceDirty({ module, project: canonProj, face: POWER_QUERY_FACE }, dirty);
       analyzeWithEngine(canonProj, module, updated);
       pushFindingsToShell();
-      getShell()?.notify(`Applied quick fix in '${module}' (unapplied draft).`);
+      getShell()?.notify(uiT("ui.vbide.pq.appliedQuickFixDraft", { name: module }));
     },
   }));
 }

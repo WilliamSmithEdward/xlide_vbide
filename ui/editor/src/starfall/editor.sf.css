@@ -28,9 +28,8 @@
 @template xl-drag-ghost {
   @block layout {
     position: fixed;
-    top: 0;
-    left: 0;
-    z-index: 70;
+    inset: 0 auto auto 0;
+    z-index: $z.popover;
     pointer-events: none;
     padding: 3px 10px;
     font-size: 12px;
@@ -49,9 +48,7 @@
 @layer sf.utilities {
   #editor-area,
   #empty-view {
-    flex: 1 1 auto;
-    min-height: 0;
-    min-width: 0;
+    @include xl-flex-fill-rules();
   }
 
   #editor-area {
@@ -63,16 +60,12 @@
   }
 
   #editor-area > * {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 0;
+    @include xl-flex-slot-rules();
   }
 
   .group-split {
-    display: flex;
+    @include xl-flex-cell-rules;
     align-items: stretch;
-    min-height: 0;
-    min-width: 0;
   }
 
   .group-split.split-row {
@@ -84,15 +77,11 @@
   }
 
   .group-cell {
-    display: flex;
-    min-height: 0;
-    min-width: 0;
+    @include xl-flex-cell-rules();
   }
 
   .group-cell > * {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 0;
+    @include xl-flex-slot-rules();
   }
 
   .tab-drop-indicator {

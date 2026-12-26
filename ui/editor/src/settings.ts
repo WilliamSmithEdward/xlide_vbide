@@ -23,6 +23,9 @@ export type ThemeSetting = string;
 /** How PERSONAL.XLSB is shown in the Project Explorer and UI surface (#514). */
 export type PersonalWorkbookMode = "noChange" | "pinToBottom" | "hidden";
 
+/** Where the "Declare variable" quick fix inserts `Dim` (#540). */
+export type DeclareVariablePosition = "top" | "aboveUsage";
+
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
   return (
@@ -137,6 +140,8 @@ export interface EditorSettings {
   smartEnterAutoOnErrorGoto0: boolean;
   /** Automatically aligns `As` keywords on line commit and Format Document (#468). */
   autoAlignAsKeywords: boolean;
+  /** Where the "Declare variable" quick fix inserts `Dim`: "top" or "aboveUsage" (#540). */
+  declareVariablePosition: DeclareVariablePosition;
   /** User-defined custom color themes keyed by slug id (#473). */
   customThemes: Record<string, CustomThemeDefinition>;
 }
@@ -366,6 +371,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   smartEnterOmitNextVariable: false,
   smartEnterAutoOnErrorGoto0: false,
   autoAlignAsKeywords: false,
+  declareVariablePosition: "top",
   customThemes: {},
 };
 
@@ -539,6 +545,13 @@ export function applySettings(next: IncomingSettings): void {
       next.autoAlignAsKeywords !== undefined
         ? next.autoAlignAsKeywords === true
         : current.autoAlignAsKeywords,
+    declareVariablePosition:
+      next.declareVariablePosition !== undefined
+        ? typeof next.declareVariablePosition === "string" &&
+          next.declareVariablePosition.trim().toLowerCase() === "aboveusage"
+          ? "aboveUsage"
+          : "top"
+        : current.declareVariablePosition,
     customThemes:
       next.customThemes !== undefined &&
       typeof next.customThemes === "object" &&

@@ -131,23 +131,6 @@
     text-underline-offset: 2px;
   }
 
-  .menu-dropdown {
-    /* Shell menus live outside Monaco's themed element, so give them the same
-    selection colors as the editor menu's shadow host below. */
-    --vscode-menu-selectionBackground: #094771;
-    --vscode-menu-selectionForeground: #ffffff;
-  }
-
-  :root[data-palette][data-theme] .menu-dropdown {
-    --vscode-menu-selectionBackground: var(--xl-menu-selection);
-    --vscode-menu-selectionForeground: var(--xl-menu-selection-text);
-  }
-
-  :root[data-theme="light"] .menu-dropdown {
-    --vscode-menu-selectionBackground: #cce8ff;
-    --vscode-menu-selectionForeground: #1b1b1f;
-  }
-
   .menu-item {
     display: flex;
     align-items: center;
@@ -159,8 +142,8 @@
   }
 
   .menu-item.highlight {
-    background: var(--vscode-menu-selectionBackground, #04395e);
-    color: var(--vscode-menu-selectionForeground, #ffffff);
+    background: $color.menu-selection-bg;
+    color: $color.menu-selection-fg;
   }
 
   .menu-item.disabled {
@@ -184,15 +167,13 @@
 
   .menu-shortcut {
     flex: 0 0 auto;
-    margin-left: 24px;
+    margin-inline-start: 24px;
     opacity: 0.6;
     font-size: 12px;
   }
 
   .menu-sub {
-    flex: 0 0 auto;
-    font-size: 12px;
-    opacity: 0.7;
+    @include xl-subtle-icon-rules();
   }
 
   .menu-separator {
@@ -224,20 +205,20 @@
     padding: 0;
     border: 0;
     border-radius: 0;
-    background: rgba(128, 128, 128, 0.3);
+    background: $color.tint | alpha(30%);
     color: inherit;
     cursor: pointer;
-    z-index: 1;
+    z-index: $z.sticky;
   }
 
   .toolbar-edge:hover,
   .tab-edge:hover {
-    background: rgba(128, 128, 128, 0.45);
+    background: $color.tint | alpha(45%);
   }
 
   .toolbar-edge:active,
   .tab-edge:active {
-    background: rgba(128, 128, 128, 0.6);
+    background: $color.tint | alpha(60%);
   }
 
   .toolbar-edge .codicon,
@@ -271,13 +252,13 @@
   .toolbar-edge-start::after,
   .tab-edge-start::after {
     left: 100%;
-    background: linear-gradient(to right, rgba(0, 0, 0, 0.45), transparent);
+    background: linear-gradient(to right, $color.scrim | alpha(45%), transparent);
   }
 
   .toolbar-edge-end::after,
   .tab-edge-end::after {
     right: 100%;
-    background: linear-gradient(to left, rgba(0, 0, 0, 0.45), transparent);
+    background: linear-gradient(to left, $color.scrim | alpha(45%), transparent);
   }
 
   .toolbar-edge[hidden],
@@ -328,7 +309,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -342,8 +323,8 @@
 
   /* The chosen row, by class: :focus does not match while the keyboard is in the host. */
   .toolbar-flyout .toolbar-flyout-item.highlight {
-    background: var(--vscode-menu-selectionBackground, #04395e);
-    color: var(--vscode-menu-selectionForeground, #ffffff);
+    background: $color.menu-selection-bg;
+    color: $color.menu-selection-fg;
   }
 
   .toolbar-flyout .toolbar-flyout-item:focus-visible {
@@ -362,7 +343,7 @@
   /* The scaffold rides .modal-backdrop / .modal-card; below the dialogs sit at 90 so the
   remove confirm at 95 can stand over any of them. */
   #help-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #help-card {
@@ -406,8 +387,7 @@
     line-height: 1.5;
   }
 
-  .help-facts,
-  .help-keys {
+  .help-facts {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 4px 14px;
@@ -417,22 +397,17 @@
 
   /* The label column never wraps. It is two short words at most, and letting a long value squeeze
   it turned "Loaded from" into two lines beside a path that had plenty of room. */
-  .help-facts dt,
-  .help-keys dt {
+  .help-facts dt {
     opacity: 0.6;
     white-space: nowrap;
   }
 
-  .help-facts dd,
-  .help-keys dd {
+  .help-facts dd {
     margin: 0;
     min-width: 0;
     font-variant-numeric: tabular-nums;
-  }
-
-  /* A path that must break should break anywhere rather than at whatever hyphen happens to be in a
-  folder name, which reads as a typo. */
-  .help-facts dd {
+    /* A path that must break should break anywhere rather than at whatever hyphen happens to be in a
+    folder name, which reads as a typo. */
     overflow-wrap: anywhere;
   }
 
@@ -451,18 +426,6 @@
     padding: 0 14px 6px;
     font-weight: 600;
     opacity: 0.75;
-  }
-
-  .help-keys kbd {
-    display: inline-block;
-    min-width: 78px;
-    padding: 1px 6px;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.sm;
-    background: $color.keybinding-bg;
-    font-family: inherit;
-    font-size: 11px;
-    text-align: center;
   }
 
   #help-foot {
@@ -503,7 +466,7 @@
   /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
   it is the same kind of thing: one card, a few facts, and a way to take an address away with you. */
   #sponsor-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #sponsor-card {
@@ -540,28 +503,6 @@
     gap: 6px;
   }
 
-  /* The whole row is the target, not the label: a destination this small is easier to hit as a band
-  than as a word, and the external-link mark on the right says where pressing it goes. */
-  .sponsor-open {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    padding: 8px 10px;
-    border: 1px solid $color.widget-border;
-    border-radius: $radius.md;
-    background: $color.secondary;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-
-  .sponsor-open:hover {
-    background: $color.toolbar-hover;
-  }
-
   /* An emoji standing in for a codicon: the same 16px box, so a row that uses one lines its label up
   with the rows that do not. Emoji sit large for their point size, hence the smaller font. */
   .sponsor-emoji {
@@ -576,10 +517,7 @@
   }
 
   .sponsor-words {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1 1 auto;
+    @include xl-flex-col-fill-rules();
   }
 
   .sponsor-label {
@@ -603,6 +541,26 @@
     padding: 0 14px 12px;
     font-size: 12px;
     opacity: 0.6;
+  }
+
+  /* The whole row is the target, not the label: a destination this small is easier to hit as a band
+  than as a word, and the external-link mark on the right says where pressing it goes. */
+  .sponsor-open {
+    flex: 1 1 auto;
+    @include xl-flex-center-rules;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid $color.widget-border;
+    border-radius: $radius.md;
+    background: $color.secondary;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .sponsor-open:hover {
+    background: $color.toolbar-hover;
   }
 
   /* Vim mode's line (#173): the mode, the : or / prompt while one is open, what Vim last said, and
@@ -669,21 +627,20 @@
     flex: 0 0 auto;
     padding: 5px 12px;
     border: 0;
-    border-right: 1px solid $color.border-subtle;
+    border-inline-end: 1px solid $color.border-subtle;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font: inherit;
-    opacity: 0.7;
     cursor: pointer;
     white-space: nowrap;
   }
 
   .tab:hover {
-    opacity: 1;
+    color: $color.fg;
   }
 
   .tab.active {
-    opacity: 1;
+    color: $color.fg;
     background: $color.bg;
     /* The active tab is marked by a rule as well as by its background, so it is still identifiable
     where a background difference is not. */
@@ -700,7 +657,7 @@
     border-radius: $radius.xl;
     font-size: 11px;
     background: $color.danger-bg;
-    color: #ffffff;
+    color: $color.on-solid;
   }
 
   /* The close affordance appears when the tab could plausibly be closed right now: under the
@@ -746,8 +703,7 @@
   }
 
   .tab .tab-close:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   .tab.dragging {

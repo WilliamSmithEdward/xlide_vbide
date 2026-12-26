@@ -39,7 +39,6 @@
   :where(:root[data-theme="light"], :root[data-palette]) .designer-taborder,
   :where(:root[data-theme="light"], :root[data-palette]) .dock-close,
   :where(:root[data-theme="light"], :root[data-palette]) .help-facts dt,
-  :where(:root[data-theme="light"], :root[data-palette]) .help-keys dt,
   :where(:root[data-theme="light"], :root[data-palette]) .help-kind,
   :where(:root[data-theme="light"], :root[data-palette]) .immediate-line.echo,
   :where(:root[data-theme="light"], :root[data-palette]) .locals-empty,
@@ -47,7 +46,6 @@
   :where(:root[data-theme="light"], :root[data-palette]) .menu-shortcut,
   :where(:root[data-theme="light"], :root[data-palette]) .objbrowser-context,
   :where(:root[data-theme="light"], :root[data-palette]) .objbrowser-empty,
-  :where(:root[data-theme="light"], :root[data-palette]) .panel-tab,
   :where(:root[data-theme="light"], :root[data-palette]) .problems-filter,
   :where(:root[data-theme="light"], :root[data-palette]) .prop-empty,
   :where(:root[data-theme="light"], :root[data-palette]) .prop-object-kind,
@@ -177,7 +175,7 @@
   }
 
   .scm-section-act {
-    margin-left: auto;
+    margin-inline-start: auto;
     padding: 0 4px;
     border: 0;
     background: transparent;
@@ -192,9 +190,7 @@
   }
 
   .tests-module {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
   }
 
   .tests-module-name {
@@ -214,7 +210,7 @@
 
   .bookmark-remove {
     flex: 0 0 auto;
-    margin-left: auto;
+    margin-inline-start: auto;
     padding: 2px 4px;
     border: 0;
     background: transparent;
@@ -235,10 +231,8 @@
   /* Wave 3 QoL styles */
 
   .explorer-views-top {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 4px;
-    min-width: 0;
   }
 
   .explorer-collapse-btn {
@@ -317,7 +311,7 @@
     border-radius: $radius.sm;
     background: transparent;
     color: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     font-size: var(--ui-font-size, 12px);
   }
@@ -366,7 +360,7 @@
     border: 0;
     background: transparent;
     color: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -376,14 +370,12 @@
   }
 
   .search-group-count {
-    flex: 0 0 auto;
-    font-size: 11px;
-    opacity: 0.75;
+    @include xl-small-badge-meta-rules();
   }
 
   .search-collapse-all {
     flex: 0 0 auto;
-    margin-left: auto;
+    margin-inline-start: auto;
     border: 0;
     background: transparent;
     color: $color.link;
@@ -508,8 +500,8 @@
   }
 
   .analysis-rules-btn[aria-pressed="true"] {
-    background: $color.primary;
-    color: $color.on-primary;
+    background: $color.brand;
+    color: $color.on-brand;
   }
 
   .analysis-rules-btn:disabled {
@@ -522,18 +514,6 @@
   }
 
   /* Wave 4 QoL styles */
-  #help-keys-filter {
-    display: block;
-    width: calc(100% - 28px);
-    margin: 4px 14px 8px;
-  }
-
-  .help-keys-empty {
-    grid-column: 1 / -1;
-    color: $color.muted;
-    padding: 6px 0;
-  }
-
   #snippets-filter {
     margin-bottom: 6px;
   }
@@ -562,8 +542,7 @@
 
   .scm-diff-head .scm-diff-copy:hover,
   .sync-copy-diff:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   .sync-copy-diff:disabled {
@@ -575,7 +554,7 @@
     flex: 0 1 auto;
     align-self: center;
     min-width: 0;
-    margin-left: auto;
+    margin-inline-start: auto;
     padding: 0 6px;
     font-size: 11px;
     font-variant-numeric: tabular-nums;

@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wait } from "./xlide-api.mjs";
 import { loopbackUrl } from "./loopback-url.mjs";
+import { isEditorTarget } from "./cdp-targets.mjs";
 
 /** The DevTools port of the session the api client is aimed at. */
 export function devtoolsPort(api) {
@@ -51,7 +52,7 @@ export async function connectToEditorPage(port) {
   });
 
   const targets = await (await fetch(loopbackUrl(port, "/json"), { redirect: "error" })).json();
-  const page = targets.find((one) => one.type === "page" && one.title === "xlide editor");
+  const page = targets.find(isEditorTarget);
   if (!page) { throw new Error(`no editor page; saw ${targets.map((one) => one.title).join("|")}`); }
   const { sessionId } = await send("Target.attachToTarget", { targetId: page.id, flatten: true });
   return { socket, send: (method, params) => send(method, params, sessionId) };

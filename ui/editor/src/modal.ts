@@ -12,7 +12,7 @@
 
 import { closeContextMenu, dismissPopups, hasOpenContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import {
   mergeJsonPreference,
   readJsonObjectPreference,
@@ -173,10 +173,11 @@ export function openModal(options: ModalOptions): OpenModal {
   const card = document.createElement("div");
   card.id = options.cardId;
   card.className = "modal-card";
-  const cardSf = ["xl-modal-card"];
-  if (options.variant) cardSf.push(options.variant);
-  if (options.resizable) cardSf.push("resizable");
-  card.dataset.sf = cardSf.join(" ");
+  if (options.variant === "tool") {
+    card.dataset.sf = options.resizable ? "xl-modal-card tool resizable" : "xl-modal-card tool";
+  } else {
+    card.dataset.sf = options.resizable ? "xl-modal-card resizable" : "xl-modal-card";
+  }
   card.setAttribute("role", options.role ?? "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-label", options.label);
@@ -227,6 +228,9 @@ export function openModal(options: ModalOptions): OpenModal {
     // listener there is not stopped by another's stopPropagation: Escape on a confirm opened
     // from inside a card closed the confirm and the card under it.
     if (standingCards[standingCards.length - 1] !== card) {
+      return;
+    }
+    if (isImeComposing(event)) {
       return;
     }
 
@@ -435,7 +439,7 @@ export function openConfirmModal<T>(options: ConfirmModalOptions<T>): OpenModal 
 }
 
 /**
- * Shared 24x24 modal close button using `.modal-close` (styled by StarfallCSS `xl-modal-card`).
+ * Shared 24x24 modal close button using StarfallCSS `xl-modal-close` (plus `.modal-close` hook).
  * Keeps Escape tooltip, accessible label, and codicon rendering uniform across all dialogs.
  */
 export function createModalCloseButton(options: {
@@ -450,6 +454,7 @@ export function createModalCloseButton(options: {
     close.id = options.id;
   }
   close.className = "modal-close";
+  close.dataset.sf = "xl-modal-close";
   close.title = options.title ?? uiT("ui.vbide.settings.closeEsc");
   close.setAttribute("aria-label", options.ariaLabel ?? uiT("ui.vbide.tabs.menuClose"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';

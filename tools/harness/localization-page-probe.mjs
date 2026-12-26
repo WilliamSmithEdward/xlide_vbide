@@ -32,6 +32,7 @@ const DRIVE = `(async () => {
     ];
     const RTL_CODES = new Set(['ar', 'arz', 'he', 'ur']);
     const TALL_CODES = new Set(['bn', 'hi', 'mr', 'te', 'ar', 'arz', 'ur', 'vi']);
+    const SHAPED_SCRIPT_CODES = new Set(['ar', 'arz', 'ur', 'hi', 'mr', 'bn', 'te']);
 
     const checks = [];
     const check = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail ?? null });
@@ -432,6 +433,19 @@ const DRIVE = `(async () => {
           }
         } else if (document.documentElement.dir !== 'ltr') {
           auditFailures.push(code + '/' + theme + ':expected-ltr-got-' + document.documentElement.dir);
+        }
+
+        // Cursive Arabic/Urdu and Indic ligature shaping check: no visible non-wordmark element may have >0px letter-spacing.
+        if (SHAPED_SCRIPT_CODES.has(code)) {
+          for (const el of document.querySelectorAll('body *')) {
+            if (!(el instanceof HTMLElement) || el.getClientRects().length === 0) continue;
+            if (el.id === 'help-name' || el.getAttribute('data-sf') === '@name' || el.closest('.monaco-editor')) continue;
+            const ls = parseFloat(getComputedStyle(el).letterSpacing);
+            if (Number.isFinite(ls) && ls > 0.05) {
+              auditFailures.push(code + '/' + theme + ':positive-letter-spacing=' + (el.id || el.className || el.tagName) + '(' + ls + 'px)');
+              break;
+            }
+          }
         }
 
         // Tall-script vertical clipping check on buttons, tabs, and selects.

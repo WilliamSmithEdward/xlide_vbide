@@ -158,9 +158,20 @@ try {
     const enPqDivZero = enPq.diagnostics.find((d) => d.code === 'pq-division-by-zero');
     const enWithheld = enSpoiledActions.actions.find((a) => typeof a.refused === 'string');
     const enAddRef = enMissingLibActions.actions.find((a) => a.command === 'addLibraryReference');
+    const enExtractRefusal = await call('textDocument/extractMethod', {
+        ...sampleParams,
+        startLine: 2,
+        endLine: 3,
+        newName: 'Extracted',
+    });
+    const enRenameKeywordRefusal = await call('textDocument/rename', {
+        ...sampleParams,
+        offset: localVarHoverOffset,
+        newName: 'Sub',
+    });
 
     check(
-        'baseline English diagnostics, rules, hover details, PQ findings, addReference, and dry-run refusal are present',
+        'baseline English diagnostics, rules, hover details, PQ findings, addReference, dry-run refusal, and refactoring refusals are present',
         () => {
             assert.ok(
                 enOptExplicit,
@@ -180,6 +191,11 @@ try {
                 `expected addLibraryReference action in ${JSON.stringify(enMissingLibActions.actions)}`,
             );
             assert.match(enAddRef.title, /^Add a reference to the /);
+            assert.match(
+                enExtractRefusal.refused ?? '',
+                /^This module does not declare Option Explicit/,
+            );
+            assert.equal(enRenameKeywordRefusal.refused, "'Sub' is a VBA keyword.");
         },
     );
 
@@ -269,6 +285,34 @@ try {
             assert.notEqual(locAddRef.title, enAddRef.title);
             assert.match(locAddRef.title, scriptPattern);
         });
+
+        const locExtractRefusal = await call('textDocument/extractMethod', {
+            ...sampleParams,
+            startLine: 2,
+            endLine: 3,
+            newName: 'Extracted',
+        });
+        const locRenameKeywordRefusal = await call('textDocument/rename', {
+            ...sampleParams,
+            offset: localVarHoverOffset,
+            newName: 'Sub',
+        });
+        check(`refactoring refusals (extractMethod & rename) are localized in ${locale}`, () => {
+            assert.ok(locExtractRefusal.refused, `extractMethod refusal missing in ${locale}`);
+            assert.notEqual(locExtractRefusal.refused, enExtractRefusal.refused);
+            assert.match(locExtractRefusal.refused, scriptPattern);
+            assert.ok(
+                locExtractRefusal.refused.includes('Option Explicit'),
+                `Option Explicit token dropped in ${locale}: ${locExtractRefusal.refused}`,
+            );
+            assert.ok(locRenameKeywordRefusal.refused, `rename refusal missing in ${locale}`);
+            assert.notEqual(locRenameKeywordRefusal.refused, enRenameKeywordRefusal.refused);
+            assert.match(locRenameKeywordRefusal.refused, scriptPattern);
+            assert.ok(
+                locRenameKeywordRefusal.refused.includes('VBA'),
+                `VBA token dropped in ${locale}: ${locRenameKeywordRefusal.refused}`,
+            );
+        });
     }
 
     // Switch to Japanese and verify code actions on the dry-run spoiled module:
@@ -333,8 +377,15 @@ try {
     const restoredOptExplicit = restoredDiag.diagnostics.find(
         (d) => d.code === 'option-explicit-missing',
     );
-    check('English fallback restores canonical diagnostic messages', () => {
+    const restoredExtractRefusal = await call('textDocument/extractMethod', {
+        ...sampleParams,
+        startLine: 2,
+        endLine: 3,
+        newName: 'Extracted',
+    });
+    check('English fallback restores canonical diagnostic and refactoring messages', () => {
         assert.equal(restoredOptExplicit?.message, enOptExplicit.message);
+        assert.equal(restoredExtractRefusal.refused, enExtractRefusal.refused);
     });
 } finally {
     await stop();

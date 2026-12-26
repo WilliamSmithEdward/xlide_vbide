@@ -9,15 +9,22 @@ import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { wireListKeyboardNav } from "./listnav.js";
 import { createPanelEmpty } from "./panelempty.js";
+import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
 import {
   aggregateProfilerSamples,
+  DEFAULT_PROFILER_TIMEOUT_MS,
   formatProfilerReport,
+  normalizeProfilerTimeoutMs,
+  PROFILER_TIMEOUT_OPTIONS_MS,
+  profilerTimeoutLabelKey,
   type ProfilerRow,
   type ProfilerSample,
+  type ProfilerTimeoutMs,
 } from "./profiler.js";
 
 export interface ProfilerPaneHost {
   runProfile(): Promise<void>;
+  stopProfile?: () => void;
   navigateToProcedure(module: string, procedure: string): void;
   focusEditor?: () => void;
 }
@@ -25,14 +32,17 @@ export interface ProfilerPaneHost {
 export class ProfilerPane {
   private readonly list: HTMLElement;
   private readonly runBtn: HTMLButtonElement;
+  private readonly stopBtn: HTMLButtonElement | null;
   private readonly copyBtn: HTMLButtonElement;
   private readonly clearBtn: HTMLButtonElement;
+  private readonly timeoutSelect: HTMLSelectElement | null;
   private readonly summary: HTMLElement;
 
   private samples: ProfilerSample[] = [];
   private rows: ProfilerRow[] = [];
   private running = false;
   private statusMessage = "";
+  private timeoutMs: ProfilerTimeoutMs = DEFAULT_PROFILER_TIMEOUT_MS;
 
   constructor(
     root: HTMLElement,
@@ -40,12 +50,26 @@ export class ProfilerPane {
   ) {
     this.list = root.querySelector("#profiler-list") as HTMLElement;
     this.runBtn = root.querySelector("#profiler-run") as HTMLButtonElement;
+    this.stopBtn = root.querySelector<HTMLButtonElement>("#profiler-stop");
     this.copyBtn = root.querySelector("#profiler-copy") as HTMLButtonElement;
     this.clearBtn = root.querySelector("#profiler-clear") as HTMLButtonElement;
+    this.timeoutSelect = root.querySelector<HTMLSelectElement>("#profiler-timeout");
     this.summary = root.querySelector("#profiler-summary") as HTMLElement;
+
+    const savedTimeout = readUiPreference("profilerTimeout");
+    if (savedTimeout !== null) {
+      this.timeoutMs = normalizeProfilerTimeoutMs(savedTimeout);
+    }
+    watchUiPreference("profilerTimeout", (value) => {
+      this.timeoutMs = normalizeProfilerTimeoutMs(value);
+      this.syncTimeoutSelect();
+    });
 
     this.runBtn.addEventListener("click", () => {
       void this.host.runProfile();
+    });
+    this.stopBtn?.addEventListener("click", () => {
+      this.host.stopProfile?.();
     });
     this.clearBtn.addEventListener("click", () => {
       this.clear();
@@ -55,8 +79,15 @@ export class ProfilerPane {
       const md = formatProfilerReport(this.rows, "markdown");
       void writeClipboardText(md);
     });
+    this.timeoutSelect?.addEventListener("change", () => {
+      if (!this.timeoutSelect) return;
+      this.setTimeoutMs(normalizeProfilerTimeoutMs(this.timeoutSelect.value));
+    });
 
-    onDidChangeUiLanguage(() => this.render());
+    onDidChangeUiLanguage(() => {
+      this.syncTimeoutOptionLabels();
+      this.render();
+    });
 
     this.list.addEventListener("click", (event) => {
       const row = (event.target as HTMLElement).closest<HTMLElement>("[data-prof-i]");
@@ -79,7 +110,36 @@ export class ProfilerPane {
       onEscape: () => this.host.focusEditor?.(),
     });
 
+    this.syncTimeoutOptionLabels();
+    this.syncTimeoutSelect();
     this.render();
+  }
+
+  getTimeoutMs(): ProfilerTimeoutMs {
+    return this.timeoutMs;
+  }
+
+  setTimeoutMs(ms: ProfilerTimeoutMs): void {
+    const normalized = normalizeProfilerTimeoutMs(ms);
+    this.timeoutMs = normalized;
+    this.syncTimeoutSelect();
+    writeUiPreference("profilerTimeout", String(normalized));
+  }
+
+  private syncTimeoutSelect(): void {
+    if (this.timeoutSelect) {
+      this.timeoutSelect.value = String(this.timeoutMs);
+    }
+  }
+
+  private syncTimeoutOptionLabels(): void {
+    if (!this.timeoutSelect) return;
+    for (const ms of PROFILER_TIMEOUT_OPTIONS_MS) {
+      const opt = this.timeoutSelect.querySelector<HTMLOptionElement>(`option[value="${ms}"]`);
+      if (opt) {
+        opt.textContent = uiT(profilerTimeoutLabelKey(ms));
+      }
+    }
   }
 
   setRunning(running: boolean, status = ""): void {
@@ -109,17 +169,30 @@ export class ProfilerPane {
 
   render(): void {
     this.runBtn.disabled = this.running;
+    if (this.stopBtn) {
+      this.stopBtn.hidden = !this.running;
+      this.stopBtn.disabled = !this.running;
+    }
+    if (this.timeoutSelect) {
+      this.timeoutSelect.disabled = this.running;
+    }
     this.copyBtn.disabled = this.rows.length === 0;
-    this.clearBtn.disabled = this.rows.length === 0 && !this.statusMessage;
+    this.clearBtn.disabled = this.running || (this.rows.length === 0 && !this.statusMessage);
 
     if (this.running) {
       this.summary.textContent = this.statusMessage || uiT("ui.vbide.profiler.running");
     } else if (this.rows.length > 0) {
       const totalCalls = this.rows.reduce((sum, r) => sum + r.calls, 0);
-      this.summary.textContent = uiT("ui.vbide.profiler.summary", {
+      const baseSummary = uiT("ui.vbide.profiler.summary", {
         procs: String(this.rows.length),
         calls: String(totalCalls),
       });
+      this.summary.textContent = this.statusMessage
+        ? uiT("ui.vbide.profiler.summaryWithStatus", {
+            summary: baseSummary,
+            status: this.statusMessage,
+          })
+        : baseSummary;
     } else {
       this.summary.textContent = this.statusMessage;
     }
@@ -127,7 +200,9 @@ export class ProfilerPane {
     if (this.rows.length === 0) {
       this.list.replaceChildren(
         createPanelEmpty(
-          this.running ? uiT("ui.vbide.profiler.running") : uiT("ui.vbide.profiler.empty"),
+          this.running
+            ? this.statusMessage || uiT("ui.vbide.profiler.running")
+            : this.statusMessage || uiT("ui.vbide.profiler.empty"),
         ),
       );
       return;

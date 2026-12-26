@@ -1054,6 +1054,7 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.SmartEnterOmitNextVariable,
                     settings.SmartEnterAutoOnErrorGoto0,
                     settings.AutoAlignAsKeywords,
+                    settings.DeclareVariablePosition,
                     settings.CustomThemes ?? new(StringComparer.Ordinal)
                 ),
                 EditorMessageContext.Default.SetSettingsMessage

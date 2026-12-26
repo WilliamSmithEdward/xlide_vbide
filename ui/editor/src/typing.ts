@@ -298,20 +298,25 @@ class TypingAutomation {
     const backspaceCommand = `xlide.typing.backspace.${scope}`;
     editor.createContextKey(scope, true);
 
+    // Also exclude `!inReferenceSearchEditor && !isInEmbeddedEditor` (#538): Monaco's Peek
+    // Definition (`EmbeddedCodeEditorWidget`) creates a child context inheriting the outer
+    // editor's `scope` key and sets `inReferenceSearchEditor` (not `isInEmbeddedEditor`, which
+    // Monaco only sets for walkthrough/chat URIs). Without `!inReferenceSearchEditor`, Tab and
+    // Backspace inside Peek Definition matched the outer editor's rule and mutated the outer file.
     const registrations: monaco.IDisposable[] = [
       monaco.editor.registerCommand(tabCommand, () => this.smartTab()),
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyCode.Tab,
         command: tabCommand,
         when:
-          `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode` +
+          `${scope} && !inReferenceSearchEditor && !isInEmbeddedEditor && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode` +
           " && !editorTabMovesFocus && !inlineSuggestionVisible",
       }),
       monaco.editor.registerCommand(backspaceCommand, () => this.smartBackspace()),
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyCode.Backspace,
         command: backspaceCommand,
-        when: `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`,
+        when: `${scope} && !inReferenceSearchEditor && !isInEmbeddedEditor && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`,
       }),
     ];
 
@@ -788,6 +793,9 @@ class TypingAutomation {
    * stays an ordinary tab. An empty continued-comment marker is cleared first either way.
    */
   private smartTab(): void {
+    if (!this.editor.hasTextFocus()) {
+      return;
+    }
     const model = this.editor.getModel();
     if (!model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
       this.editor.trigger("xlide", "tab", null);
@@ -822,6 +830,9 @@ class TypingAutomation {
    * level. Anything else stays an ordinary Backspace.
    */
   private smartBackspace(): void {
+    if (!this.editor.hasTextFocus()) {
+      return;
+    }
     const model = this.editor.getModel();
     if (!model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
       this.editor.trigger("xlide", "deleteLeft", null);

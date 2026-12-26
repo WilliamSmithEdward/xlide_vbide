@@ -108,6 +108,22 @@ public class ProductSettingsTests
         Assert.Equal(kept, settings.ExplorerView);
     }
 
+    [Theory]
+    [InlineData("top", "top")]
+    [InlineData("aboveUsage", "aboveUsage")]
+    [InlineData("ABOVEUSAGE", "aboveUsage")]
+    [InlineData("whatever", "top")]
+    public void DeclareVariablePositionDefaultsToTopAndNormalizesAboveUsage(string asked, string kept)
+    {
+        Assert.Equal("top", ProductSettings.Default.DeclareVariablePosition);
+
+        var settings = ProductSettings.Parse($"{{ \"editor.declareVariablePosition\": \"{asked}\" }}");
+
+        Assert.Equal(kept, settings.DeclareVariablePosition);
+        var roundTripped = ProductSettings.Parse(settings.ToJson());
+        Assert.Equal(kept, roundTripped.DeclareVariablePosition);
+    }
+
     /// <summary>
     /// A settings file written before the tabs option was removed still reads, and reads as
     /// spaces. The option could not be honoured: VBA's code store will not hold a tab, and

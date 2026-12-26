@@ -6,6 +6,8 @@
  * projects or modules close.
  */
 
+import { compareLocaleStrings } from "./i18n.js";
+
 export interface BreakpointRule {
   condition?: string;
   hitCount?: number;
@@ -237,11 +239,9 @@ export class BreakpointStore {
       rows.push(...entries);
     }
     rows.sort((a, b) => {
-      const p = (a.project ?? "").localeCompare(b.project ?? "", undefined, {
-        sensitivity: "base",
-      });
+      const p = compareLocaleStrings(a.project ?? "", b.project ?? "");
       if (p !== 0) return p;
-      const m = a.module.localeCompare(b.module, undefined, { sensitivity: "base" });
+      const m = compareLocaleStrings(a.module, b.module);
       if (m !== 0) return m;
       return a.line - b.line;
     });

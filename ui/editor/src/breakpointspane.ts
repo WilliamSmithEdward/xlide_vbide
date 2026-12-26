@@ -6,7 +6,7 @@
 import type { BreakpointEntry, BreakpointStore } from "./breakpoints.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { onDidChangeUiLanguage, uiT, uiTPlural } from "./i18n.js";
 import { wireListKeyboardNav } from "./listnav.js";
 import { createModalHeader, openModal } from "./modal.js";
 import { createPanelEmpty } from "./panelempty.js";
@@ -215,7 +215,9 @@ export class BreakpointsPane {
     this.host.badge(count);
     this.clear.disabled = count === 0;
     this.summary.textContent =
-      count === 0 ? "" : uiT("ui.vbide.breakpoints.summary", { count: String(count) });
+      count === 0
+        ? ""
+        : uiTPlural("ui.vbide.breakpoints.summaryOne", "ui.vbide.breakpoints.summary", count);
 
     if (count === 0) {
       this.list.replaceChildren(createPanelEmpty(uiT("ui.vbide.breakpoints.empty")));
@@ -241,7 +243,6 @@ export class BreakpointsPane {
           ? "mark codicon codicon-debug-breakpoint-conditional"
           : "mark codicon codicon-debug-breakpoint";
       icon.setAttribute("aria-hidden", "true");
-      icon.style.color = "var(--vscode-debugIcon-breakpointForeground, #e51400)";
 
       const body = document.createElement("div");
       body.className = "body";

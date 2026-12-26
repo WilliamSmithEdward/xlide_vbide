@@ -3,10 +3,8 @@
 @layer sf.utilities {
   #problems-filters {
     flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
+    @include xl-wrap-row-rules;
     align-items: center;
-    gap: 4px;
     padding: 2px 10px 4px;
     background: $color.tabs;
   }
@@ -47,10 +45,8 @@
   notice - and outlined the moment it is narrowing, because an unnoticed filter turns a hidden
   row into a row the developer believes does not exist. */
   .scope-select-pair {
-    display: flex;
-    flex-wrap: wrap;
+    @include xl-wrap-row-rules;
     align-items: center;
-    gap: 4px;
     min-width: 0;
     max-width: 100%;
   }
@@ -112,18 +108,11 @@
   /* The Problems row ends with its scope; the severity toggles keep the left, where they have
   always been. */
   #problems-scope {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .panel-empty-act {
-    padding: 1px 8px;
-    border: 1px solid $color.border-subtle;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
+    @include xl-panel-empty-act-rules();
   }
 
   .panel-empty-act:hover {
@@ -259,13 +248,14 @@
     display: flex;
     gap: 10px;
     width: 100%;
-    padding: 2px 10px 2px 20px;
+    padding-block: 2px;
+    padding-inline: 20px 10px;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     font-size: 12px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -281,7 +271,7 @@
     flex: 0 0 auto;
     min-width: 34px;
     opacity: 0.55;
-    text-align: right;
+    text-align: end;
     font-family: $font.code;
   }
 
@@ -307,7 +297,7 @@
   }
 
   .search-hit-ins {
-    margin-left: 2px;
+    margin-inline-start: 2px;
     padding: 0 2px;
     border-radius: $radius.xs;
     background: $color.diff-added;
@@ -317,10 +307,8 @@
 
   /* Bounded sub-module search context bar (Selection and Procedure scopes). */
   .search-scope-bar {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
-    min-width: 0;
     padding: 2px 6px;
     border-radius: $radius.sm;
     border: 1px solid $color.option-active-border;
@@ -363,7 +351,7 @@
   /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that
   are nearly the same shape read as a mistake rather than a family. */
   #references-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #references-card {
@@ -417,13 +405,14 @@
     align-items: baseline;
     gap: 10px;
     width: 100%;
-    padding: calc(3px * var(--references-scale, 1)) 14px calc(3px * var(--references-scale, 1)) 26px;
+    padding-block: calc(3px * var(--references-scale, 1));
+    padding-inline: 26px 14px;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     font-size: calc(12px * var(--references-scale, 1));
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -441,7 +430,7 @@
   .references-line {
     flex: 0 0 auto;
     min-width: 34px;
-    text-align: right;
+    text-align: end;
     opacity: 0.6;
     font-variant-numeric: tabular-nums;
   }
@@ -450,6 +439,7 @@
   harder to recognise than the code it came from. */
   .references-preview {
     flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: pre;

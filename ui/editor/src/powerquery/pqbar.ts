@@ -1,7 +1,8 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { DocumentId } from "../documents.js";
 import { isPowerQueryFace } from "../documents.js";
-import { uiT } from "../i18n.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { onDidChangeUiLanguage, uiT } from "../i18n.js";
 import { installSplitterDrag } from "../livedrag.js";
 import { pqQueryGlyphClass } from "../membericons.js";
 import { currentSettings } from "../settings.js";
@@ -58,6 +59,7 @@ export class PqCodeBar {
   private readonly disposables: monaco.IDisposable[] = [];
   private readonly unsubscribeStore: () => void;
   private readonly unsubscribePreview: () => void;
+  private readonly unsubscribeLanguage: () => void;
 
   constructor(
     private readonly editor: monaco.editor.IStandaloneCodeEditor,
@@ -127,7 +129,8 @@ export class PqCodeBar {
       Promise.resolve()
         .then(fn)
         .catch((err) => {
-          this.actions.onStatus?.(err instanceof Error ? err.message : String(err), true);
+          const msg = err instanceof Error ? err.message : String(err);
+          this.actions.onStatus?.(localizeHostMessage(msg, uiT), true);
         })
         .finally(() => {
           this.busy = false;
@@ -136,9 +139,9 @@ export class PqCodeBar {
     };
 
     this.applyBtn = this.makeBtn(
-      "Apply",
+      uiT("ui.vbide.pq.apply"),
       "codicon-save",
-      "Apply M formula to workbook (Ctrl+S)",
+      uiT("ui.vbide.pq.bar.applyTitle"),
       () => {
         if (
           this.activeId?.project &&
@@ -153,9 +156,9 @@ export class PqCodeBar {
     this.applyBtn.classList.add("primary");
 
     this.discardBtn = this.makeBtn(
-      "Discard",
+      uiT("ui.vbide.pq.bar.discard"),
       "codicon-discard",
-      "Discard unsaved Power Query edits",
+      uiT("ui.vbide.pq.bar.discardTitle"),
       () => {
         if (
           this.activeId?.project &&
@@ -168,9 +171,9 @@ export class PqCodeBar {
     this.discardBtn.hidden = true;
 
     this.formatBtn = this.makeBtn(
-      "Format",
+      uiT("ui.vbide.pq.bar.format"),
       "codicon-list-flat",
-      "Format Power Query M formula",
+      uiT("ui.vbide.pq.bar.formatTitle"),
       () => {
         const model = this.editor.getModel();
         if (!model) return;
@@ -189,9 +192,9 @@ export class PqCodeBar {
     );
 
     this.previewBtn = this.makeBtn(
-      "Preview",
+      uiT("ui.vbide.pq.bar.preview"),
       "codicon-preview",
-      "Toggle live Power Query data preview (Ctrl+Enter)",
+      uiT("ui.vbide.pq.bar.previewTitle"),
       () => {
         this.togglePreviewDrawer();
       },
@@ -199,9 +202,9 @@ export class PqCodeBar {
     this.previewBtn.setAttribute("aria-pressed", "false");
 
     this.refreshBtn = this.makeBtn(
-      "Refresh",
+      uiT("ui.vbide.pq.bar.refresh"),
       "codicon-refresh",
-      "Refresh this query in Excel",
+      uiT("ui.vbide.pq.bar.refreshTitle"),
       () => {
         if (this.activeId?.project) {
           const proj = this.activeId.project;
@@ -215,9 +218,9 @@ export class PqCodeBar {
     );
 
     this.modalBtn = this.makeBtn(
-      "Workbench",
+      uiT("ui.vbide.pq.bar.workbench"),
       "codicon-window",
-      "Open in full Power Query Explorer & Editor modal",
+      uiT("ui.vbide.pq.bar.workbenchTitle"),
       () => {
         if (this.activeId?.project) {
           this.actions.openModal(this.activeId.project, this.activeId.module);
@@ -255,7 +258,7 @@ export class PqCodeBar {
               elapsedMs: 0,
               draft: false,
               truncated: false,
-              refusal: "No active Power Query tab.",
+              refusal: uiT("ui.vbide.host.pq.noActiveTab"),
             };
           }
           const proj = this.activeId.project;
@@ -421,6 +424,9 @@ export class PqCodeBar {
         this.previewPane?.refreshStaleIndicator();
       }
     });
+    this.unsubscribeLanguage = onDidChangeUiLanguage(() => {
+      this.refreshLocalization();
+    });
   }
 
   runOrOpenPreview(): void {
@@ -463,6 +469,52 @@ export class PqCodeBar {
       }
     }
     this.editor.layout();
+  }
+
+  private setBtnText(btn: HTMLButtonElement, label: string, title: string): void {
+    btn.title = title;
+    const span = btn.querySelector(".pq-codebar-btn-label");
+    if (span) {
+      span.textContent = label;
+    }
+  }
+
+  refreshLocalization(): void {
+    this.stepSelect.setAttribute("aria-label", uiT("ui.vbide.pq.bar.appliedStepAria"));
+    this.loadBadge.title = uiT("ui.vbide.pq.bar.loadBadgeTitle");
+    if (this.drawerSplitter) {
+      this.drawerSplitter.setAttribute("aria-label", uiT("ui.vbide.pq.bar.resizeDrawerAria"));
+      this.drawerSplitter.title = uiT("ui.vbide.pq.bar.resizeDrawerTitle");
+    }
+    this.applyBtn.title = uiT("ui.vbide.pq.bar.applyTitle");
+    this.setBtnText(
+      this.discardBtn,
+      uiT("ui.vbide.pq.bar.discard"),
+      uiT("ui.vbide.pq.bar.discardTitle"),
+    );
+    this.setBtnText(
+      this.formatBtn,
+      uiT("ui.vbide.pq.bar.format"),
+      uiT("ui.vbide.pq.bar.formatTitle"),
+    );
+    this.setBtnText(
+      this.previewBtn,
+      uiT("ui.vbide.pq.bar.preview"),
+      uiT("ui.vbide.pq.bar.previewTitle"),
+    );
+    this.setBtnText(
+      this.refreshBtn,
+      uiT("ui.vbide.pq.bar.refresh"),
+      uiT("ui.vbide.pq.bar.refreshTitle"),
+    );
+    this.setBtnText(
+      this.modalBtn,
+      uiT("ui.vbide.pq.bar.workbench"),
+      uiT("ui.vbide.pq.bar.workbenchTitle"),
+    );
+    this.lastStepsSig = null;
+    this.renderMeta();
+    this.refreshStepsFromModel();
   }
 
   private applySavedDrawerHeight(): void {
@@ -627,6 +679,7 @@ export class PqCodeBar {
     }
     this.unsubscribeStore();
     this.unsubscribePreview();
+    this.unsubscribeLanguage();
     this.previewPane?.dispose();
     for (const d of this.disposables) {
       d.dispose();

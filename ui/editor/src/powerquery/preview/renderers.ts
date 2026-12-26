@@ -47,7 +47,6 @@ export function populatePreviewCell(
     return;
   }
   if (typeof cell === "string") {
-    td.className = "pq-cell-text";
     td.textContent = cell;
     return;
   }
@@ -55,7 +54,6 @@ export function populatePreviewCell(
   const tag = asTaggedCell(cell);
   if (tag) {
     if (tag.__xlide === "error") {
-      td.className = "pq-cell-error";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pq-cell-pill error";
@@ -65,8 +63,8 @@ export function populatePreviewCell(
       btn.title = tag.message ?? uiT("ui.vbide.pq.preview.evalErrorTitle");
       btn.addEventListener("click", () => {
         handlers.onInspectError({
-          reason: tag.reason ?? "Error",
-          message: tag.message ?? "Evaluation error",
+          reason: tag.reason ?? uiT("ui.vbide.pq.preview.errorFallback"),
+          message: tag.message ?? uiT("ui.vbide.pq.preview.evalErrorTitle"),
           detail: tag.detail ?? null,
         });
       });
@@ -75,7 +73,6 @@ export function populatePreviewCell(
     }
 
     if (tag.__xlide === "table" || tag.__xlide === "record" || tag.__xlide === "list") {
-      td.className = "pq-cell-nested";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pq-cell-pill nested";
@@ -105,7 +102,6 @@ export function populatePreviewCell(
     return;
   }
 
-  td.className = "pq-cell-text";
   td.textContent = formatCellText(cell);
 }
 
@@ -204,13 +200,13 @@ export function renderPreviewProfileBar(opts: {
   const metrics = document.createElement("span");
   metrics.className = "pq-profile-metrics";
   metrics.textContent = [
-    `${stats.valid} valid`,
-    `${stats.empty} empty`,
-    `${stats.errors} errors`,
-    `${stats.distinct} distinct`,
-    `${stats.unique} unique`,
-    stats.min !== null ? `min: ${stats.min}` : "",
-    stats.max !== null ? `max: ${stats.max}` : "",
+    uiT("ui.vbide.pq.preview.profileValid", { count: stats.valid }),
+    uiT("ui.vbide.pq.preview.profileEmpty", { count: stats.empty }),
+    uiT("ui.vbide.pq.preview.profileErrors", { count: stats.errors }),
+    uiT("ui.vbide.pq.preview.profileDistinct", { count: stats.distinct }),
+    uiT("ui.vbide.pq.preview.profileUnique", { count: stats.unique }),
+    stats.min !== null ? uiT("ui.vbide.pq.preview.profileMin", { value: stats.min }) : "",
+    stats.max !== null ? uiT("ui.vbide.pq.preview.profileMax", { value: stats.max }) : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -521,7 +517,17 @@ export function renderPreviewRecord(opts: {
   table.className = "pq-grid";
 
   const thead = document.createElement("thead");
-  thead.innerHTML = "<tr><th>Field</th><th>Type</th><th>Value</th></tr>";
+  const headRow = document.createElement("tr");
+  for (const labelKey of [
+    "ui.vbide.pq.preview.colField",
+    "ui.vbide.pq.preview.colType",
+    "ui.vbide.pq.preview.colValue",
+  ]) {
+    const th = document.createElement("th");
+    th.textContent = uiT(labelKey);
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
@@ -553,7 +559,12 @@ export function renderPreviewRecord(opts: {
   table.appendChild(tbody);
   wrap.appendChild(table);
   opts.bodyEl.replaceChildren(wrap);
-  return needle ? `${fields.length} of ${allFields.length} fields` : null;
+  return needle
+    ? uiT("ui.vbide.pq.preview.filteredFields", {
+        shown: fields.length,
+        total: allFields.length,
+      })
+    : null;
 }
 
 export function renderPreviewList(opts: {
@@ -578,7 +589,17 @@ export function renderPreviewList(opts: {
   table.className = "pq-grid";
 
   const thead = document.createElement("thead");
-  thead.innerHTML = '<tr><th class="pq-grid-rownum">#</th><th>Type</th><th>Value</th></tr>';
+  const headRow = document.createElement("tr");
+  const numTh = document.createElement("th");
+  numTh.className = "pq-grid-rownum";
+  numTh.textContent = "#";
+  headRow.appendChild(numTh);
+  for (const labelKey of ["ui.vbide.pq.preview.colType", "ui.vbide.pq.preview.colValue"]) {
+    const th = document.createElement("th");
+    th.textContent = uiT(labelKey);
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
@@ -615,7 +636,12 @@ export function renderPreviewList(opts: {
   table.appendChild(tbody);
   wrap.appendChild(table);
   opts.bodyEl.replaceChildren(wrap);
-  return needle ? `${items.length} of ${allItems.length} items` : null;
+  return needle
+    ? uiT("ui.vbide.pq.preview.filteredItems", {
+        shown: items.length,
+        total: allItems.length,
+      })
+    : null;
 }
 
 export function renderPreviewFunction(bodyEl: HTMLElement, r: PowerQueryPreviewReply): void {

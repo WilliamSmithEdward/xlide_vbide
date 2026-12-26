@@ -173,7 +173,7 @@ export class DragCompass {
     }
 
     this.overlay.className = `drop-overlay drop-overlay-${kind}`;
-    this.overlay.dataset.sf = `xl-drop-overlay ${kind}`;
+    this.overlay.dataset.sf = kind === "new" ? "xl-drop-overlay new" : "xl-drop-overlay join";
     this.overlay.style.left = `${rect.x}px`;
     this.overlay.style.top = `${rect.y}px`;
     this.overlay.style.width = `${rect.width}px`;

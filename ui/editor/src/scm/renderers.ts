@@ -1,9 +1,10 @@
 import { showContextMenu } from "../contextmenu.js";
-import { uiT } from "../i18n.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { shortenPath } from "../pathlabel.js";
 import {
   NEW_BRANCH,
-  STATUS_WORD,
+  scmStatusWord,
   whenOf,
   type ScmCommit,
   type ScmCommitFile,
@@ -201,7 +202,7 @@ export function renderRow(row: ScmRow, opts: RenderRowOptions): HTMLElement {
   status.className = `scm-status scm-status-${row.status}`;
   status.textContent = row.from
     ? uiT("ui.vbide.scm.renamedFrom", { from: row.from })
-    : (STATUS_WORD[row.status] ?? row.status);
+    : scmStatusWord(row.status);
 
   entry.append(tick, name, status);
   entry.title = uiT("ui.vbide.scm.rowTitle", {
@@ -265,10 +266,11 @@ export function renderOutsideRow(row: ScmOutsideRow): HTMLElement {
 
   const status = document.createElement("span");
   status.className = `scm-status scm-status-${row.status}`;
-  status.textContent = STATUS_WORD[row.status] ?? row.status;
+  const statusLabel = scmStatusWord(row.status);
+  status.textContent = statusLabel;
 
   entry.append(name, status);
-  entry.title = `${row.file}: ${STATUS_WORD[row.status] ?? row.status}`;
+  entry.title = `${row.file}: ${statusLabel}`;
   return entry;
 }
 
@@ -368,7 +370,9 @@ export function renderCommit(commit: ScmCommit, opts: RenderCommitOptions): HTML
     undo.disabled = opts.busy || state.undoBlocked !== "";
     undo.title =
       state.undoBlocked !== ""
-        ? uiT("ui.vbide.scm.cannotUndoTitle", { reason: state.undoBlocked })
+        ? uiT("ui.vbide.scm.cannotUndoTitle", {
+            reason: localizeHostMessage(state.undoBlocked, uiT),
+          })
         : uiT("ui.vbide.scm.undoTitle");
     undo.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -419,7 +423,7 @@ function renderCommitFile(
 
   const status = document.createElement("span");
   status.className = `scm-status scm-status-${file.status}`;
-  status.textContent = STATUS_WORD[file.status] ?? file.status;
+  status.textContent = scmStatusWord(file.status);
 
   entry.append(name, status);
   entry.title = uiT("ui.vbide.scm.commitFileTitle", {
@@ -498,6 +502,9 @@ export function renderRemote(state: ScmStatus, opts: RenderRemoteOptions): HTMLE
     },
   );
   input.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       attach.click();
@@ -611,6 +618,9 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
         opts.onRun({ action: "identity", name: askedName, email: askedEmail });
       };
       name.addEventListener("keydown", (event) => {
+        if (isImeComposing(event)) {
+          return;
+        }
         if (event.key === "Enter") {
           event.preventDefault();
           if (!email.value.trim()) {
@@ -621,6 +631,9 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
         }
       });
       email.addEventListener("keydown", (event) => {
+        if (isImeComposing(event)) {
+          return;
+        }
         if (event.key === "Enter") {
           event.preventDefault();
           submitIdentity();
@@ -643,16 +656,41 @@ export function renderState(state: ScmStatus, opts: RenderStateOptions): HTMLEle
       break;
     }
     default:
-      text.textContent = state.detail || uiT("ui.vbide.scm.stateUnknown", { state: state.state });
+      text.textContent = state.detail
+        ? localizeHostMessage(state.detail, uiT)
+        : uiT("ui.vbide.scm.stateUnknown", { state: state.state });
       break;
   }
 
   box.prepend(text);
-  if (state.detail && state.state !== "noRepository") {
-    const detail = document.createElement("div");
-    detail.className = "scm-state-detail";
-    detail.textContent = state.detail;
-    box.appendChild(detail);
+  // Built-in empty states already explain themselves via localized `text` above; suppress the
+  // host's default boilerplate or internal "read" detail so localized and raw English sentences
+  // never appear back-to-back (#535).
+  const rawDetail = state.detail?.trim() ?? "";
+  const isKnownState =
+    state.state === "noGit" ||
+    state.state === "noProject" ||
+    state.state === "unsaved" ||
+    state.state === "noFolder" ||
+    state.state === "noRepository" ||
+    state.state === "noIdentity" ||
+    state.state === "conflicted";
+  if (isKnownState && rawDetail.length > 0 && rawDetail.toLowerCase() !== "read") {
+    const localizedDetail = localizeHostMessage(rawDetail, uiT).trim();
+    const primaryText = (text.textContent ?? "").trim();
+    const isBoilerplateNoRepository =
+      state.state === "noRepository" &&
+      rawDetail === "This folder is not a git repository yet. Initialize makes it one.";
+    if (
+      localizedDetail.length > 0 &&
+      localizedDetail !== primaryText &&
+      !isBoilerplateNoRepository
+    ) {
+      const detail = document.createElement("div");
+      detail.className = "scm-state-detail";
+      detail.textContent = localizedDetail;
+      box.appendChild(detail);
+    }
   }
   if (acts.childElementCount > 0) {
     box.appendChild(acts);

@@ -17,7 +17,11 @@
 import { open, reporter, waitFor, scratchModule } from "./xlide-api.mjs";
 
 const api = await open({});
-const project = (await api.projects()).projects[0];
+const projectRows = (await api.projects()).projects;
+const project =
+  projectRows.find((one) => /debugfixture/i.test(one.project ?? "")) ??
+  projectRows.find((one) => !/^personal\.xlsb$/i.test(one.project ?? "")) ??
+  projectRows[0];
 const { check, done } = reporter();
 
 const name = `LocalsTail${process.pid}`;

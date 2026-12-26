@@ -140,3 +140,25 @@ assert.deepEqual(
   "non-declaration Quick Fix unchanged",
 );
 console.log("ok   alignAsInTextEdits leaves non-declaration Quick Fixes untouched (#505)");
+
+const aboveSrc = [
+  "Option Explicit",
+  "Sub Sample()",
+  "    Dim a As Long",
+  "    a = 1",
+  "    b = 2",
+  "End Sub",
+].join("\r\n");
+const bLineStart = aboveSrc.indexOf("    b = 2");
+const alignedAbove = alignAsInTextEdits(aboveSrc, [
+  { start: bLineStart, end: bLineStart, text: "    Dim b As Long\r\n" },
+]);
+assert.equal(alignedAbove.length, 1);
+const aboveResult =
+  aboveSrc.slice(0, alignedAbove[0].start) +
+  alignedAbove[0].text +
+  aboveSrc.slice(alignedAbove[0].end);
+assert.ok(aboveResult.includes("    Dim b                   As Long\r\n    b = 2"));
+console.log(
+  "ok   alignAsInTextEdits aligns above-usage Dim without altering the usage line (#540)",
+);

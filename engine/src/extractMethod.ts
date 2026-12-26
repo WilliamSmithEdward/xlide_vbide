@@ -27,6 +27,7 @@ import {
     type ProcedureNode,
     type VariableGroupNode,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import {
     IDENTIFIER,
@@ -110,28 +111,24 @@ export function extractMethodFor(
     const refuse = (why: string): ExtractMethodResult => ({ refused: why });
 
     if (!IDENTIFIER.test(newName)) {
-        return refuse(
-            `'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`,
-        );
+        return refuse(engineUiT('ui.engine.refactor.invalidVbaName', { newName }));
     }
 
     if (RESERVED.has(newName.toLowerCase())) {
-        return refuse(`'${newName}' is a VBA keyword.`);
+        return refuse(engineUiT('ui.engine.refactor.isVbaKeyword', { newName }));
     }
 
     const starts = lineStarts(source);
     const lineCount = starts.length;
     if (startLine < 1 || endLine < startLine || endLine > lineCount) {
-        return refuse('That is not a range of lines in this module.');
+        return refuse(engineUiT('ui.engine.extractMethod.invalidRange'));
     }
 
     // Option Explicit off makes an undeclared name an implicit Variant at procedure scope, so
     // extraction would move its scope and with it its lifetime. That is a behaviour change hiding
     // inside a refactoring, and the developer would have no way of seeing it.
     if (!/^[ \t]*Option[ \t]+Explicit\b/im.test(source)) {
-        return refuse(
-            'This module does not declare Option Explicit, so an undeclared name is an implicit variable whose lifetime extraction would change. Add Option Explicit first.',
-        );
+        return refuse(engineUiT('ui.engine.extractMethod.missingOptionExplicit'));
     }
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
@@ -148,14 +145,15 @@ export function extractMethodFor(
     );
 
     if (!procedure) {
-        return refuse(
-            'Select statements inside one procedure. A selection that reaches outside a procedure, or across two of them, has no single caller to extract from.',
-        );
+        return refuse(engineUiT('ui.engine.extractMethod.outsideOneProcedure'));
     }
 
     if (!procedure.closed) {
         return refuse(
-            `'${procedure.name}' has no closing ${closerOf(procedure)}, so there is nothing whole to extract from.`,
+            engineUiT('ui.engine.extractMethod.noCloser', {
+                name: procedure.name,
+                closer: closerOf(procedure),
+            }),
         );
     }
 
@@ -169,7 +167,12 @@ export function extractMethodFor(
         : toLineColumn(starts, Math.max(procedure.span.start, procedure.span.end - 1)).line;
     if (startLine <= headerEndLine || endLine >= closerStartLine) {
         return refuse(
-            `Select statements inside '${procedure.name}', not its ${procedure.procKind === 'Sub' ? 'Sub' : 'header'} line or its ${closerOf(procedure)}.`,
+            engineUiT(
+                procedure.procKind === 'Sub'
+                    ? 'ui.engine.extractMethod.includesHeaderOrCloserSub'
+                    : 'ui.engine.extractMethod.includesHeaderOrCloser',
+                { name: procedure.name, closer: closerOf(procedure) },
+            ),
         );
     }
 
@@ -177,13 +180,11 @@ export function extractMethodFor(
         (startLine > 1 && endsWithLineContinuation(lineTextAt(source, starts, startLine - 1))) ||
         endsWithLineContinuation(lineTextAt(source, starts, endLine))
     ) {
-        return refuse(
-            "The selection starts or ends in the middle of a line continuation ('_'). Select the entire continued statement.",
-        );
+        return refuse(engineUiT('ui.engine.extractMethod.midLineContinuation'));
     }
 
     if (!/[^\s]/.test(stripComments(selected))) {
-        return refuse('There are no statements in that selection.');
+        return refuse(engineUiT('ui.engine.extractMethod.noStatements'));
     }
 
     const nodes = flattenBody(procedure.body);
@@ -219,7 +220,7 @@ export function extractMethodFor(
             .filter((one) => one.kind === 'write' || one.kind === 'readwrite');
         if (procWrites.length > 0) {
             return refuse(
-                `The selection assigns the return value of '${procedure.name}'. Extracting it would drop that return value.`,
+                engineUiT('ui.engine.extractMethod.assignsReturnValue', { name: procedure.name }),
             );
         }
     }
@@ -234,9 +235,7 @@ export function extractMethodFor(
                 usedIn(local, symbols, moduleName, source, startLine, endLine),
         )
     ) {
-        return refuse(
-            'The selection uses a Static local, whose value outlives the call. Extracting it would change that, so this one has to be done by hand.',
-        );
+        return refuse(engineUiT('ui.engine.extractMethod.usesStaticLocal'));
     }
 
     // A name already used by a module-level declaration, another module, or a local/parameter of
@@ -244,17 +243,20 @@ export function extractMethodFor(
     const newLower = newName.toLowerCase();
     const collisionKind = moduleNameCollisionKind(module, newLower);
     if (collisionKind === 'procedure') {
-        return refuse(`'${newName}' is already a procedure in this module.`);
+        return refuse(engineUiT('ui.engine.extractMethod.alreadyProcedure', { newName }));
     }
     if (collisionKind === 'declaration') {
-        return refuse(`'${newName}' is already declared in this module.`);
+        return refuse(engineUiT('ui.engine.extractMethod.alreadyDeclaredInModule', { newName }));
     }
     if (symbols.byModule.has(newLower)) {
-        return refuse(`This workbook already has a module called '${newName}'.`);
+        return refuse(engineUiT('ui.engine.refactor.workbookHasModule', { newName }));
     }
     if (locals.some((local) => local.name.toLowerCase() === newLower)) {
         return refuse(
-            `'${newName}' is already a local or parameter of '${procedure.name}', which would shadow the extracted call.`,
+            engineUiT('ui.engine.extractMethod.shadowsLocalOrParam', {
+                newName,
+                procedure: procedure.name,
+            }),
         );
     }
 
@@ -287,7 +289,9 @@ export function extractMethodFor(
 
         if (declaredInside && (usage.usedBefore || usage.usedAfter)) {
             return refuse(
-                `'${local.name}' is declared inside the selection and used outside it. Move its declaration above the selection first.`,
+                engineUiT('ui.engine.extractMethod.localDeclaredInsideUsedOutside', {
+                    name: local.name,
+                }),
             );
         }
 
@@ -366,9 +370,7 @@ export function extractMethodFor(
         Boolean(local.fixedLength),
     );
     if (fixedParam) {
-        return refuse(
-            `'${fixedParam.name}' is a fixed-length String, which VBA does not allow as a parameter or Function return type.`,
-        );
+        return refuse(engineUiT('ui.engine.extractMethod.fixedString', { name: fixedParam.name }));
     }
 
     const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
@@ -515,13 +517,15 @@ function crossings(
                 continue;
             }
 
-            return 'The selection is inside a With block, so its leading dots would have no receiver once they move. Select the whole With block, or take the statements that do not use it.';
+            return engineUiT('ui.engine.extractMethod.insideWithBlock');
         }
 
         // A block half in and half out: `If` without its `End If`, a `For` whose `Next` is below
         // the selection. Leaf statements have no inside to be half of.
         if ((node as { body?: readonly BodyNode[] }).body && opens !== closes) {
-            return `The selection starts inside ${blockName(node.kind)} and ends outside it. Select whole blocks.`;
+            return engineUiT('ui.engine.extractMethod.crossesBlock', {
+                block: blockName(node.kind),
+            });
         }
 
         // Selecting across an ElseIf/Else branch boundary inside an enclosing If block extracts
@@ -537,7 +541,7 @@ function crossings(
                 );
                 if (headerFirst <= endLine && headerLast >= startLine) {
                     const arm = branch.branchKind === 'elseif' ? 'ElseIf' : 'Else';
-                    return `The selection crosses an ${arm} branch inside an If block. Select statements inside one branch, or select the whole If block.`;
+                    return engineUiT('ui.engine.extractMethod.crossesIfBranch', { arm });
                 }
             }
             for (const child of node.body) {
@@ -550,7 +554,7 @@ function crossings(
                 const childFirst = lineOf(child.span.start);
                 const childLast = lineOf(Math.max(child.span.start, child.span.end - 1));
                 if (childFirst <= endLine && childLast >= startLine) {
-                    return 'The selection crosses an Else or ElseIf branch inside an If block. Select statements inside one branch, or select the whole If block.';
+                    return engineUiT('ui.engine.extractMethod.crossesElseOrElseIf');
                 }
             }
         }
@@ -565,14 +569,14 @@ function crossings(
                 const childFirst = lineOf(child.span.start);
                 const childLast = lineOf(Math.max(child.span.start, child.span.end - 1));
                 if (childFirst <= endLine && childLast >= startLine) {
-                    return 'The selection crosses a Case arm inside a Select Case block. Select statements inside one Case arm, or select the whole Select Case block.';
+                    return engineUiT('ui.engine.extractMethod.crossesCaseArm');
                 }
             }
         }
     }
 
     if (/\bExit\s+(Sub|Function|Property)\b/i.test(body)) {
-        return 'The selection leaves the procedure with Exit, which in a new procedure would only leave that one. Select code that runs to its end.';
+        return engineUiT('ui.engine.extractMethod.exitProcedure');
     }
 
     // An Exit that leaves a loop is fine only when an enclosing loop of that kind came too.
@@ -590,24 +594,24 @@ function crossings(
                 lineOf(Math.max(node.span.start, node.span.end - 1)) <= endLine,
         );
         if (!enclosing) {
-            return `The selection leaves a loop with Exit ${match[1]}, and the loop is outside it. Select the loop too.`;
+            return engineUiT('ui.engine.extractMethod.exitLoop', { loop: match[1] as string });
         }
     }
 
     if (/\bResume\b/i.test(body)) {
-        return 'The selection carries Resume, which resumes the procedure that handled the error. Extracting it would move where it resumes to.';
+        return engineUiT('ui.engine.extractMethod.carriesResume');
     }
 
     if (
         /(?:^|[\r\n:]|\bThen[ \t]+|\bElse[ \t]+)[ \t]*Return(?![\p{L}\p{M}\p{N}_])/imu.test(body) &&
         !/\bGoSub\b/i.test(body)
     ) {
-        return 'The selection carries Return without a matching GoSub inside it. Select the GoSub and its subroutine together.';
+        return engineUiT('ui.engine.extractMethod.returnWithoutGoSub');
     }
 
     const onErrorReset = /\bOn\s+(?:Local\s+)?Error\s+GoTo\s+(?:0|-1)\b/i.exec(body);
     if (onErrorReset && !/\bOn\s+(?:Local\s+)?Error\b/i.test(body.slice(0, onErrorReset.index))) {
-        return 'The selection resets error handling with On Error GoTo 0 without its matching On Error handler. Select the whole error-handling block.';
+        return engineUiT('ui.engine.extractMethod.resetsOnError');
     }
 
     // A jump whose landing place is not coming with it, and a landing place jumped to from
@@ -616,7 +620,7 @@ function crossings(
     for (const match of body.matchAll(/\b(?:GoTo|GoSub)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
         const target = (match[1] as string).toLowerCase();
         if (target !== '0' && !labelsInside.has(target)) {
-            return `The selection jumps to '${match[1]}', which is outside it. Select the label too, or leave the jump behind.`;
+            return engineUiT('ui.engine.extractMethod.jumpsOutside', { label: match[1] as string });
         }
     }
 
@@ -630,7 +634,9 @@ function crossings(
             /\b(?:GoTo|GoSub|Resume)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu,
         )) {
             if (labelsInside.has((match[1] as string).toLowerCase())) {
-                return `'${match[1]}' is jumped to from outside the selection, so its label has to stay where it is.`;
+                return engineUiT('ui.engine.extractMethod.jumpedToFromOutside', {
+                    label: match[1] as string,
+                });
             }
         }
     }
@@ -642,19 +648,19 @@ function crossings(
 function blockName(kind: string): string {
     switch (kind) {
         case 'IfBlock':
-            return 'an If block';
+            return engineUiT('ui.engine.extractMethod.block.if');
         case 'ForBlock':
-            return 'a For loop';
+            return engineUiT('ui.engine.extractMethod.block.for');
         case 'DoBlock':
-            return 'a Do loop';
+            return engineUiT('ui.engine.extractMethod.block.do');
         case 'WhileBlock':
-            return 'a While loop';
+            return engineUiT('ui.engine.extractMethod.block.while');
         case 'WithBlock':
-            return 'a With block';
+            return engineUiT('ui.engine.extractMethod.block.with');
         case 'SelectBlock':
-            return 'a Select Case block';
+            return engineUiT('ui.engine.extractMethod.block.select');
         default:
-            return 'a block';
+            return engineUiT('ui.engine.extractMethod.block.generic');
     }
 }
 

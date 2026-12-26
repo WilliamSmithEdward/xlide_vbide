@@ -8,9 +8,11 @@ import {
   findCustomHotkeyCommand,
   findDisplacedDefaultHotkey,
   hotkeyFromKeyboardEvent,
+  isAltGraphEvent,
   isHotkeysRecording,
+  shortcutKeyFromEvent,
 } from "../hotkeys.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { foldPeekIntoTheMenu } from "../mainEditorActions.js";
 import { hasOpenModal } from "../modal.js";
 import { isQuickOpenOpen } from "../quickopen.js";
@@ -134,7 +136,7 @@ export function installContextMenuBackstop(notify: (message: string) => void): v
               field.dispatchEvent(new Event("input", { bubbles: true }));
             },
             () => {
-              notify("Paste from the menu is blocked here. Use Ctrl+V.");
+              notify(uiT("ui.vbide.edit.pasteMenuBlocked"));
             },
           );
         },
@@ -316,6 +318,9 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
   document.addEventListener(
     "keydown",
     (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       // Quick Reference cheat sheet toggle (#508): works when no modal is open OR when the
       // Keyboard Shortcuts modal itself is open (unless actively recording a new keystroke).
       const cheatSheetKey = effectiveHotkeyFor(
@@ -335,16 +340,28 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       }
 
       // Custom keybindings (#477): checked before built-in shortcuts when no modal is open and
-      // focus is not inside a standalone non-Monaco input/select/textarea.
+      // focus is not inside a standalone input/select/textarea or Monaco's inline Find/Rename/Peek
+      // embedded widgets (#538).
       if (!hasOpenModal()) {
         const target = event.target as HTMLElement | null;
-        const inStandaloneInput =
+        const inMonacoOverlayInput =
           target instanceof HTMLElement &&
-          !target.closest(".monaco-editor") &&
+          (target.closest(".find-widget") !== null ||
+            target.closest(".rename-box") !== null ||
+            target.closest(".zone-widget") !== null ||
+            target.closest(".peekview-widget") !== null);
+        const isEditableTarget =
+          target instanceof HTMLElement &&
           (target.tagName === "INPUT" ||
             target.tagName === "TEXTAREA" ||
             target.tagName === "SELECT" ||
-            target.isContentEditable);
+            target.isContentEditable ||
+            target.classList.contains("native-edit-context") ||
+            Boolean((target as HTMLElement & { editContext?: unknown }).editContext));
+        const inStandaloneInput =
+          target instanceof HTMLElement &&
+          (inMonacoOverlayInput || !target.closest(".monaco-editor")) &&
+          isEditableTarget;
         const inImmediatePanel =
           target instanceof HTMLElement && target.closest("#immediate") !== null;
         const keybindings = currentSettings().editorKeybindings;
@@ -371,9 +388,17 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
         }
       }
 
+      const pressedKey = shortcutKeyFromEvent(event);
+
       // Ctrl+P opens/toggles Quick Open and always blocks the browser's Print dialog, even when a
       // modal is open. Stop propagation so Monaco's bubble-phase keybinding service never double-fires.
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") {
+      if (
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !isAltGraphEvent(event) &&
+        pressedKey === "P"
+      ) {
         event.preventDefault();
         event.stopPropagation();
         if (
@@ -386,12 +411,12 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
         return;
       }
 
-      if (hasOpenModal() || !event.ctrlKey || event.altKey) {
+      if (hasOpenModal() || !event.ctrlKey || event.altKey || isAltGraphEvent(event)) {
         return;
       }
 
       // Ctrl+Shift+T reopens the most recently closed tab (skipping deleted PQ queries and modules).
-      if (event.shiftKey && event.code === "KeyT") {
+      if (event.shiftKey && pressedKey === "T") {
         const last = workspace.popClosedTab();
         if (last) {
           event.preventDefault();
@@ -405,13 +430,13 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       }
 
       // Ctrl+\ splits, the studio's own key for it.
-      if (event.code === "Backslash") {
+      if (pressedKey === "\\") {
         event.preventDefault();
         workspace.splitActive("right");
         return;
       }
 
-      if (event.code !== "KeyW" && event.code !== "F4") {
+      if (pressedKey !== "W" && pressedKey !== "F4") {
         return;
       }
 

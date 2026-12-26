@@ -18,10 +18,7 @@
   }
 
   @slot splitter {
-    position: relative;
-    flex: 0 0 6px;
-    cursor: ew-resize;
-    background: $color.border-subtle;
+    @include xl-vsplitter-bar-rules();
 
     &::before {
       @include xl-vsplitter-hit-rules();
@@ -35,11 +32,9 @@
   }
 
   @slot detail {
-    display: flex;
+    @include xl-flex-cell-rules;
     flex-direction: column;
     flex: 1;
-    min-width: 0;
-    min-height: 0;
     overflow: hidden;
   }
 }
@@ -109,7 +104,7 @@
   .scm-diff-head {
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: $z.sticky;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -130,14 +125,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 1px 8px;
-    border: 1px solid $color.border-subtle;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
+    @include xl-panel-empty-act-rules;
     white-space: nowrap;
     flex-shrink: 0;
   }
@@ -173,13 +161,14 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 2px 10px 2px 16px;
+    padding-block: 2px;
+    padding-inline: 16px 10px;
     background: none;
     border: none;
-    border-left: 2px solid transparent;
+    border-inline-start: 2px solid transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -196,8 +185,8 @@
   /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
   to everybody. */
   .scm-entry-showing {
-    background: $color.selection;
-    border-left-color: $color.accent;
+    background: $color.selection-subtle;
+    border-inline-start-color: $color.accent;
   }
 
   /* A row nothing happens on when clicked: the Folder section's, which Import and Export act on
@@ -266,10 +255,10 @@
     padding: 3px 10px;
     background: none;
     border: none;
-    border-left: 2px solid transparent;
+    border-inline-start: 2px solid transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -291,12 +280,13 @@
   }
 
   .scm-commit-open > .scm-commit-top > .scm-commit-head {
-    border-left-color: $color.accent;
+    border-inline-start-color: $color.accent;
   }
 
   .scm-undo {
     flex: 0 0 auto;
-    margin: 2px 8px 2px 0;
+    margin-block: 2px;
+    margin-inline: 0 8px;
     padding: 0 8px;
     border: 1px solid $color.button-border;
     border-radius: $radius.sm;
@@ -310,8 +300,7 @@
   }
 
   .scm-undo:hover:not(:disabled) {
-    background: $color.toolbar-hover;
-    opacity: 1;
+    @include xl-control-hover-rules;
   }
 
   .scm-undo:disabled {
@@ -321,10 +310,7 @@
 
   .scm-short {
     font-family: $font.mono;
-    font-size: 11px;
-    opacity: 0.6;
-    flex-shrink: 0;
-    white-space: nowrap;
+    @include xl-meta-timestamp-rules;
   }
 
   .scm-subject {
@@ -334,14 +320,11 @@
 
   .scm-when,
   .scm-author {
-    font-size: 11px;
-    opacity: 0.6;
-    flex-shrink: 0;
-    white-space: nowrap;
+    @include xl-meta-timestamp-rules();
   }
 
   .scm-commit-file {
-    padding-left: 28px;
+    padding-inline-start: 28px;
   }
 
   .scm-empty {
@@ -371,10 +354,8 @@
   }
 
   .scm-state-acts {
-    display: flex;
+    @include xl-flex-row(6px);
     flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
   }
 
   .scm-state input {
@@ -479,11 +460,7 @@
 
   /* A past version's editor fills the group the way the designer does. */
   .history-view {
-    display: flex;
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    background: $color.editor-bg;
+    @include xl-surface-fill-rules();
   }
 
   .history-view > .history-editor {

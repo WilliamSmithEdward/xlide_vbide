@@ -18,7 +18,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { HostCodeObject } from "./bridge.js";
 import type { DocumentId } from "./documents.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, uiT } from "./i18n.js";
+import { compareLocaleStrings, uiT } from "./i18n.js";
 import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
 
 export interface CodeBarDeps {
@@ -330,7 +330,7 @@ export class CodeBar {
                 .filter((one) => !this.handlerOf(one.name))
                 .map(procedureValue)
                 // By name, as the native list orders them, a property's legs Get, Let, Set.
-                .sort((a, b) => a.localeCompare(b, getActiveUiLanguage(), { sensitivity: "base" }))
+                .sort((a, b) => compareLocaleStrings(a, b))
                 .map((value) => option(value, value)),
             ];
         this.procedureSelect.replaceChildren(...entries);

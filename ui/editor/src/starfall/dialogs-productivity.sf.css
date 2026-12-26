@@ -9,9 +9,7 @@
   }
 
   .depgraph-controls {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    @include xl-flex-row(8px);
     flex-wrap: wrap;
   }
 
@@ -153,12 +151,6 @@
     opacity: 0.16;
   }
 
-  .health-foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
   /* ---- Call Hierarchy & Profiler panes --------------------------------------------------------- */
 
   .bp-row {
@@ -203,6 +195,22 @@
     color: $color.success;
   }
 
+  .profiler-timeout-group {
+    @include xl-inline-row(5px);
+  }
+
+  .profiler-timeout-label {
+    font-size: 11px;
+    color: $color.muted;
+    white-space: nowrap;
+  }
+
+  .profiler-timeout-select {
+    width: auto;
+    min-width: 80px;
+    max-width: 140px;
+  }
+
   .profiler-row {
     align-items: center;
     gap: 10px;
@@ -221,7 +229,7 @@
 
   .profiler-ms {
     min-width: 68px;
-    text-align: right;
+    text-align: end;
     color: $color.text;
   }
 
@@ -287,11 +295,9 @@
   }
 
   .template-item-head {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     justify-content: space-between;
     gap: 6px;
-    min-width: 0;
   }
 
   .template-item-ext {
@@ -305,10 +311,8 @@
   }
 
   .projreplace-summary-row {
-    display: flex;
-    align-items: center;
+    @include xl-flex-row(10px);
     justify-content: space-between;
-    gap: 10px;
   }
 
   .health-cx-high .health-hotspot-counts {
@@ -343,7 +347,7 @@
     background: $color.surface-2;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     min-width: 0;
   }
@@ -353,9 +357,7 @@
   }
 
   .template-item.active {
-    border-color: $color.accent;
-    background: $color.selection;
-    color: $color.on-selection;
+    @include xl-active-selection-rules();
   }
 
   .template-item-title {
@@ -393,10 +395,7 @@
   }
 
   .template-item-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex: 0 0 auto;
+    @include xl-inline-row(4px);
   }
 
   .template-item-del {
@@ -410,8 +409,7 @@
   }
 
   .template-item-del:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   /* Code preview wraps only by scroll, preserves monospace formatting, and grows with modal resize. */
@@ -474,10 +472,7 @@
   }
 
   .projreplace-row-body {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
+    @include xl-flex-col-fill-rules;
     gap: 2px;
     font-family: $font.code;
     font-size: 11px;

@@ -90,7 +90,7 @@ export class ScopeSelect {
 
     this.modules = document.createElement("select");
     this.modules.id = `${id}-module`;
-    this.modules.className = "scope-select scope-select-module";
+    this.modules.className = "scope-select";
     this.refreshAriaLabels();
 
     // A file choice changes WHICH MODULES EXIST, so the module list is rebuilt under it before

@@ -1,4 +1,5 @@
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "../diffview.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { uiT } from "../i18n.js";
 import { asString, type ScmCommit, type ScmStatus, type Showing } from "./model.js";
 
@@ -307,14 +308,15 @@ export class ScmDiffController {
     this.host.diff.appendChild(head);
 
     const body = document.createElement("div");
-    body.className = "scm-diff-body";
     if (rows.length === 0) {
       const hint = document.createElement("div");
       hint.className = "scm-empty";
-      hint.textContent = detail || uiT("ui.vbide.scm.nothingDiffers");
+      hint.textContent = detail
+        ? localizeHostMessage(detail, uiT)
+        : uiT("ui.vbide.scm.nothingDiffers");
       body.appendChild(hint);
     } else {
-      drawDiffRows(body, rows, "sync");
+      drawDiffRows(body, rows, "sync", (raw) => localizeHostMessage(raw, uiT));
     }
 
     this.host.diff.appendChild(body);

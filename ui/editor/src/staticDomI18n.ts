@@ -60,6 +60,7 @@ export function translateStaticShellDom(): void {
     return;
   }
 
+  document.title = uiT("ui.vbide.shell.pageTitle");
   setAttr("#toolbar", "aria-label", "ui.vbide.shell.editorCommandsAria");
   setAttr("#menubar", "aria-label", "ui.vbide.shell.menusAria");
   setAttr("#dock-left-splitter", "aria-label", "ui.vbide.shell.resizeLeftPanes");
@@ -85,6 +86,7 @@ export function translateStaticShellDom(): void {
   setAttr("#problems-filters", "aria-label", "ui.vbide.shell.filterProblemsAria");
 
   setAttr("#immediate-log", "aria-label", "ui.vbide.shell.immediateOutputAria");
+  setAttr("#immediate-buffer", "aria-label", "ui.vbide.shell.immediateBufferAria");
   setTitleAndAria(
     "#immediate-clear",
     "ui.vbide.shell.clearImmediateTitle",
@@ -121,10 +123,22 @@ export function translateStaticShellDom(): void {
 
   setAttr("#tests-actions", "aria-label", "ui.vbide.shell.testRunnerAria");
   setButtonLabelKeepIcon(
+    "#tests-run",
+    ".tests-label",
+    "ui.vbide.shell.runAllTests",
+    "ui.vbide.shell.runAllTestsTitle",
+  );
+  setButtonLabelKeepIcon(
     "#tests-run-failed",
     ".tests-label",
     "ui.vbide.shell.runFailedTests",
     "ui.vbide.shell.runFailedTestsTitle",
+  );
+  setButtonLabelKeepIcon(
+    "#tests-run-displayed",
+    ".tests-label",
+    "ui.vbide.shell.runDisplayedTests",
+    "ui.vbide.shell.runDisplayedTestsTitle",
   );
   setTitleAndAria("#tests-refresh", "ui.vbide.shell.rediscoverTests");
   setAttr("#tests-filters", "aria-label", "ui.vbide.shell.filterTestsOutcomeAria");
@@ -219,6 +233,8 @@ export function translateStaticShellDom(): void {
   setAttr("#tags-list", "aria-label", "ui.vbide.pane.tags");
 
   setAttr("#bookmarks-actions", "aria-label", "ui.vbide.pane.bookmarks");
+  setAttr("#bookmarks-clear", "title", "ui.vbide.shell.bookmarksClearAllTitle");
+  setText("#bookmarks-clear > span:last-child", "ui.vbide.shell.bookmarksClearAll");
   setAttr("#bookmarks-list", "aria-label", "ui.vbide.pane.bookmarks");
   setAttr("#breakpoints-actions", "aria-label", "ui.vbide.pane.breakpoints");
   setAttr("#breakpoints-clear", "title", "ui.vbide.margin.clearAllBreakpoints");
@@ -239,10 +255,35 @@ export function translateStaticShellDom(): void {
   setAttr("#profiler-actions", "aria-label", "ui.vbide.pane.profiler");
   setAttr("#profiler-run", "title", "ui.vbide.profiler.runTitle");
   setText("#profiler-run > span:last-child", "ui.vbide.profiler.run");
+  setAttr("#profiler-stop", "title", "ui.vbide.profiler.stopTitle");
+  setText("#profiler-stop > span:last-child", "ui.vbide.profiler.stop");
   setAttr("#profiler-copy", "title", "ui.vbide.profiler.copyTitle");
   setText("#profiler-copy > span:last-child", "ui.vbide.profiler.copy");
   setAttr("#profiler-clear", "title", "ui.vbide.profiler.clearTitle");
   setText("#profiler-clear > span:last-child", "ui.vbide.profiler.clear");
+  setText("#profiler-timeout-label", "ui.vbide.profiler.timeoutLabel");
+  setAttr("#profiler-timeout", "aria-label", "ui.vbide.profiler.timeoutAria");
+  setAttr("#profiler-timeout", "title", "ui.vbide.profiler.timeoutTitle");
+  const profOpt10 = document.querySelector<HTMLOptionElement>(
+    '#profiler-timeout option[value="10000"]',
+  );
+  if (profOpt10) profOpt10.textContent = uiT("ui.vbide.profiler.timeout.10s");
+  const profOpt30 = document.querySelector<HTMLOptionElement>(
+    '#profiler-timeout option[value="30000"]',
+  );
+  if (profOpt30) profOpt30.textContent = uiT("ui.vbide.profiler.timeout.30s");
+  const profOpt60 = document.querySelector<HTMLOptionElement>(
+    '#profiler-timeout option[value="60000"]',
+  );
+  if (profOpt60) profOpt60.textContent = uiT("ui.vbide.profiler.timeout.1m");
+  const profOpt300 = document.querySelector<HTMLOptionElement>(
+    '#profiler-timeout option[value="300000"]',
+  );
+  if (profOpt300) profOpt300.textContent = uiT("ui.vbide.profiler.timeout.5m");
+  const profOptNone = document.querySelector<HTMLOptionElement>(
+    '#profiler-timeout option[value="0"]',
+  );
+  if (profOptNone) profOptNone.textContent = uiT("ui.vbide.profiler.timeout.none");
   setAttr("#profiler-list", "aria-label", "ui.vbide.pane.profiler");
   setAttr("#status-zoom", "aria-label", "ui.vbide.shell.codeZoomAria");
 }

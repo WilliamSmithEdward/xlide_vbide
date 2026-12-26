@@ -19,6 +19,8 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupKind, FormMarkupProperty } from "./bridge.js";
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { scanTagAttributes } from "./markupblock.js";
 
 /** The markup's own language id, for the designer tab's document. */
@@ -439,7 +441,7 @@ function documentationOf(property: FormMarkupProperty): string[] {
 
   const untouched = spelledDefault(property);
   if (untouched !== null) {
-    lines.push(`Default \`${untouched}\`.`);
+    lines.push(uiT("ui.vbide.formMarkup.defaultValue", { value: untouched }));
   }
 
   if (property.members && property.members.length > 0) {
@@ -447,7 +449,7 @@ function documentationOf(property: FormMarkupProperty): string[] {
       property.members.map((member) => `- \`${member.name}\` = ${member.value}`).join("\n"),
     );
   } else if (property.colour) {
-    lines.push("A colour: `#rrggbb`, or a system colour like `&H8000000F&`.");
+    lines.push(uiT("ui.vbide.formMarkup.colourDoc"));
   }
 
   return lines;
@@ -513,7 +515,7 @@ export function completionsAt(
         items.push({
           label: untouched,
           kind: monaco.languages.CompletionItemKind.Value,
-          detail: "default",
+          detail: uiT("ui.vbide.formMarkup.detailDefault"),
           insertText: untouched,
           range,
         });
@@ -555,7 +557,10 @@ export function completionsAt(
         items.push({
           label: universal,
           kind: monaco.languages.CompletionItemKind.Property,
-          detail: universal === "Name" || universal === "Caption" ? "text" : "points",
+          detail:
+            universal === "Name" || universal === "Caption"
+              ? uiT("ui.vbide.formMarkup.detailText")
+              : uiT("ui.vbide.formMarkup.detailPoints"),
           insertText: `${universal}="$1"`,
           insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
           range,
@@ -648,7 +653,14 @@ function kindCompletion(
   return {
     label: kind,
     kind: monaco.languages.CompletionItemKind.Class,
-    ...(size ? { detail: `${size.width}x${size.height} points` } : {}),
+    ...(size
+      ? {
+          detail: uiT("ui.vbide.formMarkup.sizePoints", {
+            width: size.width,
+            height: size.height,
+          }),
+        }
+      : {}),
     ...(documentation.length > 0 ? { documentation: { value: documentation.join("  \n") } } : {}),
     insertText,
     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
@@ -658,13 +670,13 @@ function kindCompletion(
 
 /** The six every element carries, which no type library describes because they are the
  * document's own scaffolding rather than MSForms properties. */
-const UNIVERSAL_ATTRIBUTES: Readonly<Record<string, string>> = {
-  name: "The control's identity, and how the code-behind reaches it.",
-  caption: "The text the control shows.",
-  left: "Points from the container's left edge.",
-  top: "Points from the container's top edge.",
-  width: "Width in points.",
-  height: "Height in points.",
+const UNIVERSAL_ATTRIBUTE_KEYS: Readonly<Record<string, string>> = {
+  name: "ui.vbide.formMarkup.attrName",
+  caption: "ui.vbide.formMarkup.attrCaption",
+  left: "ui.vbide.formMarkup.attrLeft",
+  top: "ui.vbide.formMarkup.attrTop",
+  width: "ui.vbide.formMarkup.attrWidth",
+  height: "ui.vbide.formMarkup.attrHeight",
 };
 
 /* -------------------------------------------------------------- hover */
@@ -736,11 +748,11 @@ export function hoverAt(
 
     // The universals carry no type library entry of their own, and saying nothing about `Left`
     // would leave the hole where the commonest attributes are.
-    const said = UNIVERSAL_ATTRIBUTES[token.toLowerCase()];
-    if (said !== undefined) {
+    const saidKey = UNIVERSAL_ATTRIBUTE_KEYS[token.toLowerCase()];
+    if (saidKey !== undefined) {
       return contents(
         "```vba\n" + `${spot.header.name || spot.header.kind}.${token}` + "\n```",
-        said,
+        uiT(saidKey),
       );
     }
   }

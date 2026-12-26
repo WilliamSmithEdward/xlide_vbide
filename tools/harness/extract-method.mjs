@@ -155,14 +155,14 @@ try {
   const atCaret = await api.act("quickFixes", { line: 7, column: 5 });
   const titlesAt = (answer) => (answer.data ?? []).map((one) => one.title);
   check("a bare caret is not offered Extract method",
-    !titlesAt(atCaret).includes("Extract method..."), titlesAt(atCaret).join(" | ") || "(none)");
+    !titlesAt(atCaret).includes("Extract Method..."), titlesAt(atCaret).join(" | ") || "(none)");
 
   const made2 = await api.act("select", { startLine: 9, endLine: 14 });
   check("the door can make a selection", made2.did, made2.detail);
   await wait(300);
   const selected = await api.act("quickFixes", { line: 9, column: 5 });
   check("and a selection is offered it",
-    titlesAt(selected).includes("Extract method..."),
+    titlesAt(selected).includes("Extract Method..."),
     titlesAt(selected).join(" | ") || "(none)");
 
   // A selection that half-takes a block is not: the lightbulb asks the planner before it offers
@@ -171,9 +171,9 @@ try {
   await api.act("select", { startLine: 11, endLine: 12 });
   await wait(300);
   const halfBlock = await api.act("quickFixes", { line: 11, column: 5 });
-  const halfWithheld = (halfBlock.withheld ?? []).find((one) => one.title === "Extract method...");
+  const halfWithheld = (halfBlock.withheld ?? []).find((one) => one.title === "Extract Method...");
   check("but a selection that half-takes a block is not, with the planner's refusal beside it",
-    !titlesAt(halfBlock).includes("Extract method...") && /If block/i.test(String(halfWithheld?.refused)),
+    !titlesAt(halfBlock).includes("Extract Method...") && /If block/i.test(String(halfWithheld?.refused)),
     `${titlesAt(halfBlock).join(" | ") || "(none)"}; withheld: ${halfWithheld?.refused}`);
 
   await api.act("select", { clear: 1 });

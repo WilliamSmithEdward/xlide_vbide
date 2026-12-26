@@ -30,7 +30,10 @@ import { connectToEditorPage, devtoolsPort, pageKeyboard } from "./page-keys.mjs
 
 const api = await open({});
 const { check, done } = reporter();
-const project = await api.project();
+const projectRows = (await api.projects()).projects;
+const project =
+  projectRows.find((one) => !/^personal\.xlsb$/i.test(one.project ?? "")) ??
+  (await api.project());
 
 const stamp = process.pid % 100000;
 const probe = `VimProbe${stamp}`;
@@ -399,6 +402,9 @@ try {
   await api.act("closeDialogs").catch(() => {});
   await api.settings({ vimMode: switchWas, formatIndentSize: indentWas }).catch((error) => console.log(`  (the switch was left as it was: ${error.message})`));
   await probeModule.dispose();
+  // :w and :wq saved the fixture while the probe module was in it; save once more after
+  // removing the probe so the fixture on disk does not accumulate leftover VimProbe modules.
+  await api.command("save").catch(() => {});
 }
 
 process.exit(done());

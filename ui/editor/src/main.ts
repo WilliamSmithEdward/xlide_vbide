@@ -80,8 +80,16 @@ import {
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { registerFormatting } from "./format.js";
-import { loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  isPseudolocaleEnabled,
+  loadAndApplyUiLanguage,
+  onDidChangeUiLanguage,
+  setPseudolocaleEnabled,
+  uiT,
+  uiTPlural,
+} from "./i18n.js";
 import "./i18nCatalog.js";
+import { installMonacoChromeLocalization } from "./monacoChromeI18n.js";
 import { Lenses } from "./lenses.js";
 import {
   installMarginMenu,
@@ -182,6 +190,7 @@ function boot(): void {
   registerVba();
   registerPowerQueryLanguage();
   withdrawBlockCommentActions();
+  installMonacoChromeLocalization();
   defineThemes();
 
   // The formatter reads the developer's choices at each run, so a change in the settings
@@ -829,10 +838,24 @@ function boot(): void {
     selectComponent: (name, project) => activeBridge.selectComponent(name, project),
     renameModule: (name, project, newName) => {
       void activeBridge.requestModuleRename(name, project, newName).then((answer) => {
+        const mentions = uiTPlural(
+          "ui.vbide.refactor.mentionCountOne",
+          "ui.vbide.refactor.mentionCountMany",
+          answer.replaced,
+        );
+        const modules = uiTPlural(
+          "ui.vbide.changes.moduleCountOne",
+          "ui.vbide.changes.moduleCountMany",
+          answer.modules.length,
+        );
         activeBridge.shell?.notify(
           answer.refused ??
-            `Renamed ${name} to ${newName}: ${answer.replaced} mention${answer.replaced === 1 ? "" : "s"}` +
-              ` in ${answer.modules.length} module${answer.modules.length === 1 ? "" : "s"}.`,
+            uiT("ui.vbide.refactor.renamedModuleNotice", {
+              oldName: name,
+              newName,
+              mentions,
+              modules,
+            }),
         );
       });
     },
@@ -1020,6 +1043,52 @@ function boot(): void {
 // Both documents get the one thing every surface owes: whatever ends in an ellipsis says the
 // rest on hover (#193). A listener on the document, so it needs nothing either boot builds.
 installOverflowTips();
+
+// Opt-in i18n completeness audit hook for headless Edge and live Excel harnesses (zero cost when unused).
+{
+  type I18nMissBucket = { enabled: boolean; monaco: Set<string>; host: Set<string> };
+  const hostGlobal = globalThis as {
+    __xlideI18nMisses?: I18nMissBucket;
+    xlideI18nDebug?: {
+      setPseudolocale(enabled: boolean): void;
+      isPseudolocale(): boolean;
+      enableMissTracking(enabled: boolean): void;
+      getMisses(): { monaco: string[]; host: string[] };
+      clearMisses(): void;
+    };
+  };
+  const bucket = (): I18nMissBucket => {
+    if (!hostGlobal.__xlideI18nMisses) {
+      hostGlobal.__xlideI18nMisses = {
+        enabled: false,
+        monaco: new Set<string>(),
+        host: new Set<string>(),
+      };
+    }
+    return hostGlobal.__xlideI18nMisses;
+  };
+  hostGlobal.xlideI18nDebug = {
+    setPseudolocale: (enabled) => setPseudolocaleEnabled(enabled),
+    isPseudolocale: () => isPseudolocaleEnabled(),
+    enableMissTracking: (enabled) => {
+      bucket().enabled = enabled;
+    },
+    getMisses: () => {
+      const b = hostGlobal.__xlideI18nMisses;
+      return {
+        monaco: b ? [...b.monaco].sort() : [],
+        host: b ? [...b.host].sort() : [],
+      };
+    },
+    clearMisses: () => {
+      const b = hostGlobal.__xlideI18nMisses;
+      if (b) {
+        b.monaco.clear();
+        b.host.clear();
+      }
+    },
+  };
+}
 
 const entry =
   new URLSearchParams(window.location.search).get("view") === "objbrowser"

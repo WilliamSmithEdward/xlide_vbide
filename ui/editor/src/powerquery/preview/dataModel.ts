@@ -1,3 +1,11 @@
+import "../../i18nCatalog.js";
+import {
+  compareLocaleStrings,
+  compareLocaleStringsNumeric,
+  formatLocaleNumber,
+  uiT,
+  uiTPlural,
+} from "../../i18n.js";
 import type {
   PowerQueryDrillStep,
   PowerQueryPreviewColumn,
@@ -107,19 +115,23 @@ export function formatCellText(val: unknown): string {
       case "type":
         return tag.text ?? "";
       case "table":
-        return `Table (${tag.cols ?? 0} cols)`;
+        return uiT("ui.vbide.pq.preview.nestedTable", { count: tag.cols ?? 0 });
       case "record":
-        return `Record (${tag.fields ?? 0} fields)`;
+        return uiT("ui.vbide.pq.preview.nestedRecord", { count: tag.fields ?? 0 });
       case "list":
-        return `List (${tag.count ?? 0}${tag.hasMore ? "+" : ""} items)`;
+        return uiT("ui.vbide.pq.preview.nestedList", {
+          count: `${tag.count ?? 0}${tag.hasMore ? "+" : ""}`,
+        });
       case "binary":
         return typeof tag.bytes === "number"
-          ? `Binary (${tag.bytes.toLocaleString()} B)`
-          : "Binary";
+          ? uiT("ui.vbide.pq.preview.nestedBinaryBytes", { bytes: formatLocaleNumber(tag.bytes) })
+          : uiT("ui.vbide.pq.preview.nestedBinary");
       case "function":
-        return "Function";
+        return uiT("ui.vbide.pq.preview.nestedFunction");
       case "error":
-        return `Error: ${tag.reason ?? "Error"}`;
+        return uiT("ui.vbide.pq.preview.errorCell", {
+          reason: tag.reason ?? uiT("ui.vbide.pq.preview.errorFallback"),
+        });
     }
   }
   try {
@@ -224,7 +236,7 @@ export function computeColumnProfile(
   }
 
   const topValues = Array.from(freq.entries())
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .sort((a, b) => b[1] - a[1] || compareLocaleStrings(a[0], b[0]))
     .slice(0, 5)
     .map(([label, count]) => ({ label, count }));
 
@@ -275,15 +287,41 @@ export function computePreviewDelta(
   const errorDiff = countErrors(cur.rows) - countErrors(prev.rows);
 
   const badges: string[] = [];
-  if (colDiff !== 0)
-    badges.push(`${colDiff > 0 ? "+" : ""}${colDiff} col${Math.abs(colDiff) === 1 ? "" : "s"}`);
-  if (rowDiff !== null && rowDiff !== 0)
-    badges.push(`${rowDiff > 0 ? "+" : ""}${rowDiff} row${Math.abs(rowDiff) === 1 ? "" : "s"}`);
-  if (typeChanges > 0) badges.push(`${typeChanges} type${typeChanges === 1 ? "" : "s"} changed`);
-  if (errorDiff !== 0)
+  if (colDiff !== 0) {
     badges.push(
-      `${errorDiff > 0 ? "+" : ""}${errorDiff} error${Math.abs(errorDiff) === 1 ? "" : "s"}`,
+      uiTPlural("ui.vbide.pq.preview.deltaColsOne", "ui.vbide.pq.preview.deltaColsMany", colDiff, {
+        signed: `${colDiff > 0 ? "+" : ""}${colDiff}`,
+      }),
     );
+  }
+  if (rowDiff !== null && rowDiff !== 0) {
+    badges.push(
+      uiTPlural("ui.vbide.pq.preview.deltaRowsOne", "ui.vbide.pq.preview.deltaRowsMany", rowDiff, {
+        signed: `${rowDiff > 0 ? "+" : ""}${rowDiff}`,
+      }),
+    );
+  }
+  if (typeChanges > 0) {
+    badges.push(
+      uiTPlural(
+        "ui.vbide.pq.preview.deltaTypesOne",
+        "ui.vbide.pq.preview.deltaTypesMany",
+        typeChanges,
+      ),
+    );
+  }
+  if (errorDiff !== 0) {
+    badges.push(
+      uiTPlural(
+        "ui.vbide.pq.preview.deltaErrorsOne",
+        "ui.vbide.pq.preview.deltaErrorsMany",
+        errorDiff,
+        {
+          signed: `${errorDiff > 0 ? "+" : ""}${errorDiff}`,
+        },
+      ),
+    );
+  }
 
   return { colDiff, rowDiff, typeChanges, errorDiff, badges };
 }
@@ -386,8 +424,5 @@ export function comparePreviewCells(a: unknown, b: unknown): number {
   if (typeof a === "boolean" && typeof b === "boolean") {
     return (a ? 1 : 0) - (b ? 1 : 0);
   }
-  return formatCellText(a).localeCompare(formatCellText(b), undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
+  return compareLocaleStringsNumeric(formatCellText(a), formatCellText(b));
 }

@@ -27,7 +27,7 @@ export interface InlineDiffSegment {
   changed: boolean;
 }
 
-const INLINE_TOKEN_RE = /[A-Za-z0-9_]+|[ \t]+|[^A-Za-z0-9_ \t]/gu;
+const INLINE_TOKEN_RE = /[\p{L}\p{N}_]+|[ \t]+|[^\p{L}\p{N}_ \t]/gu;
 const MAX_INLINE_LCS_CELLS = 4096;
 
 function tokenizeInline(line: string): string[] {
@@ -175,6 +175,7 @@ export function drawDiffRows(
   into: HTMLElement,
   lines: readonly SyncDiffLine[],
   prefix = "sync",
+  formatGap?: (raw: string) => string,
 ): void {
   const fragment = document.createDocumentFragment();
 
@@ -188,7 +189,7 @@ export function drawDiffRows(
     if (line.kind === "gap") {
       const span = document.createElement("span");
       span.className = `${prefix}-gap`;
-      span.textContent = line.left;
+      span.textContent = formatGap ? formatGap(line.left) : line.left;
       row.appendChild(span);
       fragment.appendChild(row);
       continue;

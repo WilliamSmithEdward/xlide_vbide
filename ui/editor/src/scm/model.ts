@@ -1,3 +1,5 @@
+import { formatLocaleDate, formatLocaleTime, uiT } from "../i18n.js";
+
 /** One module live against the branch head, as the host reports it. */
 export interface ScmRow {
   module: string;
@@ -185,6 +187,24 @@ export const STATUS_WORD: Record<string, string> = {
   missingInProject: "not in the project",
 };
 
+const STATUS_KEY: Readonly<Record<string, string>> = {
+  modified: "ui.vbide.scm.statusModified",
+  added: "ui.vbide.scm.statusAdded",
+  deleted: "ui.vbide.scm.statusDeleted",
+  renamed: "ui.vbide.scm.statusRenamed",
+  folderNewer: "ui.vbide.scm.statusFolderNewer",
+  missingInFolder: "ui.vbide.scm.statusMissingInFolder",
+  missingInProject: "ui.vbide.scm.statusMissingInProject",
+};
+
+/** Localized status word for a Source Control row or outside-folder entry. */
+export function scmStatusWord(status: string): string {
+  const key = Object.prototype.hasOwnProperty.call(STATUS_KEY, status)
+    ? STATUS_KEY[status]
+    : undefined;
+  return key ? uiT(key) : (STATUS_WORD[status] ?? status);
+}
+
 /** How many commits the history lists. The list says when there are more. */
 export const LOG_LIMIT = 50;
 
@@ -237,12 +257,12 @@ export function whenOf(iso: string): string {
 
   const today = new Date();
   if (at.toDateString() === today.toDateString()) {
-    return at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return formatLocaleTime(at, { hour: "numeric", minute: "2-digit" });
   }
 
   return at.getFullYear() === today.getFullYear()
-    ? at.toLocaleDateString([], { month: "short", day: "numeric" })
-    : at.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    ? formatLocaleDate(at, { month: "short", day: "numeric" })
+    : formatLocaleDate(at, { month: "short", day: "numeric", year: "numeric" });
 }
 
 export const asString = (value: unknown, fallback = ""): string =>

@@ -1,5 +1,6 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
 import type { DocumentId, DocumentStore } from "../documents.js";
+import { uiT, uiTPlural } from "../i18n.js";
 import type { Shell } from "../shell.js";
 import type { Workspace } from "../workspace.js";
 import type {
@@ -137,7 +138,7 @@ export class BridgeRefactorings {
     // undoRename while the first is still in flight, and so a stale reply cannot clear a newer rename.
     this.renameUndoable = null;
     return this.hooks.pending.renames.ask(
-      () => ({ modules: [], replaced: 0, refused: "The undo timed out, so nothing changed." }),
+      () => ({ modules: [], replaced: 0, refused: uiT("ui.vbide.refactor.undoTimedOut") }),
       30000,
       (id) => this.hooks.transport.post({ type: "undoRename", id }),
     );
@@ -155,8 +156,11 @@ export class BridgeRefactorings {
       .getShell()
       ?.notify(
         answer.refused ??
-          `Rename put back: ${answer.modules.length} module` +
-            `${answer.modules.length === 1 ? "" : "s"}.`,
+          uiTPlural(
+            "ui.vbide.refactor.renameUndoneOne",
+            "ui.vbide.refactor.renameUndoneMany",
+            answer.modules.length,
+          ),
       );
   }
 
@@ -186,7 +190,7 @@ export class BridgeRefactorings {
   ): Promise<HostRenameAnswer> {
     return this.hooks.pending.renames
       .ask(
-        () => ({ modules: [], replaced: 0, refused: "The rename timed out, so nothing changed." }),
+        () => ({ modules: [], replaced: 0, refused: uiT("ui.vbide.refactor.renameTimedOut") }),
         30000,
         (id) =>
           this.hooks.transport.post({
@@ -221,7 +225,7 @@ export class BridgeRefactorings {
           from: null,
           signature: null,
           module: null,
-          refused: "The extraction timed out, so nothing changed.",
+          refused: uiT("ui.vbide.refactor.extractionTimedOut"),
         }),
         30000,
         (id) =>
@@ -254,7 +258,7 @@ export class BridgeRefactorings {
           interfaces: [],
           added: [],
           module: null,
-          refused: "The request timed out, so nothing changed.",
+          refused: uiT("ui.vbide.refactor.requestTimedOut"),
         }),
         30000,
         (id) =>
@@ -292,7 +296,7 @@ export class BridgeRefactorings {
           backingField: null,
           accessors: [],
           module: null,
-          refused: "The request timed out, so nothing changed.",
+          refused: uiT("ui.vbide.refactor.requestTimedOut"),
         }),
         30000,
         (id) => this.hooks.transport.post({ type: "encapsulateField", id, fieldName }),
@@ -330,7 +334,7 @@ export class BridgeRefactorings {
           isObject: false,
           expression: null,
           module: null,
-          refused: "The extraction timed out, so nothing changed.",
+          refused: uiT("ui.vbide.refactor.extractionTimedOut"),
         }),
         30000,
         (id) =>
@@ -368,7 +372,7 @@ export class BridgeRefactorings {
           value: null,
           replaced: 0,
           module: null,
-          refused: "The request timed out, so nothing changed.",
+          refused: uiT("ui.vbide.refactor.requestTimedOut"),
         }),
         30000,
         (id) => this.hooks.transport.post({ type: "inlineVariable", id, offset }),
@@ -401,7 +405,7 @@ export class BridgeRefactorings {
           to: null,
           modules: [],
           requalified: 0,
-          refused: "The move timed out, so nothing changed.",
+          refused: uiT("ui.vbide.refactor.moveTimedOut"),
         }),
         30000,
         (id) => this.hooks.transport.post({ type: "moveToModule", id, offset, targetModule }),
@@ -434,7 +438,7 @@ export class BridgeRefactorings {
           procedure: null,
           modules: [],
           callSites: 0,
-          refused: "The request timed out, so nothing changed.",
+          refused: uiT("ui.vbide.refactor.requestTimedOut"),
         }),
         30000,
         (id) => this.hooks.transport.post({ type: "introduceParameter", id, offset }),
@@ -456,7 +460,7 @@ export class BridgeRefactorings {
     const project = this.activeProject();
     return this.hooks.pending.renames
       .ask(
-        () => ({ modules: [], replaced: 0, refused: "The rename timed out, so nothing changed." }),
+        () => ({ modules: [], replaced: 0, refused: uiT("ui.vbide.refactor.renameTimedOut") }),
         30000,
         (id) => this.hooks.transport.post({ type: "rename", id, offset, newName }),
       )
@@ -534,7 +538,9 @@ export class BridgeRefactorings {
         verdicts.length !== candidates.length
           ? null
           : verdicts.map((one) =>
-              one.applies === true ? null : (one.refused ?? "Refused without a reason."),
+              one.applies === true
+                ? null
+                : (one.refused ?? uiT("ui.vbide.refactor.refusedNoReason")),
             ),
       );
   }

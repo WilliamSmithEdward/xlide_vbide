@@ -29,7 +29,7 @@ import {
   setMarkupVocabulary,
 } from "./formmarkuplang.js";
 import type { PictureLayer } from "./formpicture.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   currentSettings,
   editorFontFamilyCss,
@@ -111,6 +111,7 @@ export class DesignerView {
   private readonly unwatchApplySave: () => void;
   private readonly unwatchVocabulary: () => void;
   private readonly unwatchSettings: () => void;
+  private readonly unwatchLanguage: () => void;
   private readonly endSplitterDrag: () => void;
   private readonly disposables: monaco.IDisposable[] = [];
 
@@ -205,6 +206,9 @@ export class DesignerView {
     this.root.addEventListener(
       "keydown",
       (event) => {
+        if (isImeComposing(event)) {
+          return;
+        }
         if (
           (event.ctrlKey || event.metaKey) &&
           !event.altKey &&
@@ -340,11 +344,15 @@ export class DesignerView {
     const applyCommand = `xlide.designer.apply.${markupKey}`;
     this.editor.createContextKey(markupKey, true);
     this.disposables.push(
-      monaco.editor.registerCommand(applyCommand, () => this.applyNow()),
+      monaco.editor.registerCommand(applyCommand, () => {
+        if (this.editor.hasTextFocus()) {
+          this.applyNow();
+        }
+      }),
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
         command: applyCommand,
-        when: `${markupKey} && editorTextFocus`,
+        when: `${markupKey} && !inReferenceSearchEditor && !isInEmbeddedEditor && editorTextFocus`,
       }),
     );
 
@@ -387,6 +395,7 @@ export class DesignerView {
       this.lintTimer = undefined;
       if (this.canonical !== null && !nowDirty) {
         monaco.editor.setModelMarkers(this.model, "xlide-form", []);
+        this.previewDraft([], null);
         return;
       }
 
@@ -435,6 +444,10 @@ export class DesignerView {
         fontSize: editorFontPixels(next),
       });
       this.applyZoom();
+    });
+    this.unwatchLanguage = onDidChangeUiLanguage(() => {
+      this.chrome.retranslate();
+      this.showGrid();
     });
     this.showGrid();
 
@@ -507,6 +520,7 @@ export class DesignerView {
     }
     if (this.canonical !== null && !this.dirty) {
       monaco.editor.setModelMarkers(this.model, "xlide-form", []);
+      this.previewDraft([], null);
       return;
     }
     this.pendingLintVersions.push(this.model.getVersionId());
@@ -552,9 +566,14 @@ export class DesignerView {
       return `line ${line} is outside the document's ${lines}`;
     }
 
+    this.lastCursorSyncLine = 0;
     this.editor.focus();
     this.editor.setPosition({ lineNumber: line, column: 1 });
     this.editor.revealLineInCenterIfOutsideViewport(line);
+    if (this.lastCursorSyncLine !== line) {
+      this.lastCursorSyncLine = line;
+      this.selectFromMarkup(line);
+    }
     return `caret on line ${line}, selecting ${this.selectedName === "" ? "the form" : this.selectedName}`;
   }
 
@@ -742,6 +761,7 @@ export class DesignerView {
     }
 
     this.setDraftShown(true);
+    this.lastCursorSyncLine = 0;
     this.renderCanvas(dressDraftPayload(draft, this.lastPayload));
   }
 
@@ -1170,6 +1190,7 @@ export class DesignerView {
     this.unwatchApplySave();
     this.unwatchVocabulary();
     this.unwatchSettings();
+    this.unwatchLanguage();
     this.chrome.toolboxEdges.dispose();
     for (const one of this.disposables) {
       one.dispose();

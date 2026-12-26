@@ -23,6 +23,8 @@ import {
   type BlameReading,
 } from "./blameformat.js";
 import { docKeyOf, type DocumentId } from "./documents.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 
 /** How the layer reaches the host: the `scm` route's arguments. */
 export type BlameRequest = (args: Record<string, string>) => Promise<Record<string, unknown>>;
@@ -236,9 +238,14 @@ export class Blame {
           }
         }
       }),
-      editor.addAction({
+    ];
+
+    let blameAction: monaco.IDisposable | null = null;
+    const registerAction = (): void => {
+      blameAction?.dispose();
+      blameAction = editor.addAction({
         id: "xlide.blame.toggle",
-        label: "Toggle Blame",
+        label: uiT("ui.vbide.action.toggleBlame"),
         contextMenuGroupId: "3_xlide_source",
         contextMenuOrder: 1,
         precondition: "editorLangId == vba",
@@ -248,10 +255,14 @@ export class Blame {
             this.toggle(target);
           }
         },
-      }),
-    ];
+      });
+    };
+    registerAction();
+    const stopLang = onDidChangeUiLanguage(registerAction);
 
     editor.onDidDispose(() => {
+      stopLang();
+      blameAction?.dispose();
       for (const one of disposables) {
         one.dispose();
       }
@@ -318,11 +329,12 @@ export class Blame {
     // module with nothing painted claims a state the host just declined, and the words are the
     // only way to learn that there is no repository, no git, or nothing committed yet.
     if (typeof answer.error === "string") {
+      const shownError = localizeHostMessage(answer.error, uiT);
       this.on.delete(docKeyOf(id.module, id.project));
       this.clearTimer(model);
       this.decorate(model, null);
-      this.refusals.set(model.uri.toString(), answer.error);
-      this.onError?.(answer.error);
+      this.refusals.set(model.uri.toString(), shownError);
+      this.onError?.(shownError);
       this.onChanged?.();
       return;
     }

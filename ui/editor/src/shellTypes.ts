@@ -4,11 +4,14 @@ import {
   type ExplorerSort,
   type ExplorerView,
 } from "./explorer.js";
+import { compareLocaleStrings } from "./i18n.js";
 import type { ToolbarCommand } from "./toolbar.js";
 
 export type FindingSeverity = "error" | "warning" | "info" | "hint";
 
-export const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+export const NAME_COLLATOR: Pick<Intl.Collator, "compare"> = {
+  compare: (left: string, right: string) => compareLocaleStrings(left, right),
+};
 
 export function findingsEqual(
   left: readonly ShellFinding[],

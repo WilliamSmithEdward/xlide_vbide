@@ -38,8 +38,8 @@ internal sealed class ImmediateReader : IDisposable
 
     private ImmediateReader(nint window) => _window = window;
 
-    /// <summary>Raised with each run of text the window has gained.</summary>
-    public Action<string>? Appended { get; set; }
+    /// <summary>Raised with each run of text the window has gained and whether the prior baseline ended with a newline.</summary>
+    public Action<string, bool>? Appended { get; set; }
 
     /// <summary>
     /// Prepares a reader for a window, or null when the accessibility interface cannot be reached.
@@ -196,12 +196,13 @@ internal sealed class ImmediateReader : IDisposable
             return;
         }
 
+        var previousEndedWithNewline = _seen.Length == 0 || _seen.EndsWith('\n');
         var addition = Xlide.Vbe.Core.Editor.ImmediateTranscript.Added(_seen, current);
         _seen = current;
 
         if (addition is { Length: > 0 })
         {
-            Appended?.Invoke(addition);
+            Appended?.Invoke(addition, previousEndedWithNewline);
         }
     }
 
@@ -309,13 +310,22 @@ internal sealed class ImmediateReader : IDisposable
                 .NewGuid()
                 .ToString("N");
         var command = line.Trim() + " " + marker;
+        var ansi = Xlide.Vbe.Core.Vba.AnsiText.For((int)Win32.GetACP());
 
-        if (command.Length > 1023 || line.Any(char.IsControl))
+        if (command.Length > 1023 || ansi.GetByteCount(command) > 1023 || line.Any(char.IsControl))
         {
             return new(
                 "Enter one Immediate line, at most "
                     + (1023 - marker.Length - 1)
                     + " characters, without control characters.",
+                true
+            );
+        }
+
+        if (Xlide.Vbe.Core.Editor.ModuleText.FirstUnrepresentableCharacter(line, ansi) is { } lost)
+        {
+            return new(
+                $"This machine's VBA Immediate window cannot accept {lost.Describe()} (outside the active Windows ANSI code page).",
                 true
             );
         }

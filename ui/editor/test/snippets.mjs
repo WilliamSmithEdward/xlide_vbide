@@ -154,5 +154,18 @@ check(
   },
 );
 
+check("Unicode snippet keywords and word prefixes are accepted (#534)", () => {
+  const jp = {
+    keyword: "集計処理",
+    description: "集計テンプレート",
+    body: "Sub 集計()\n\n    $0\n\nEnd Sub",
+  };
+  assert.equal(snippetProblem(jp, []), null);
+  assert.deepEqual(parseSnippets(serialiseSnippets([jp])), [jp]);
+  assert.equal(snippetWordAt("    集計"), "集計");
+  assert.equal(startsStatement("    集計"), true);
+  assert.equal(snippetWordAt("    obj.集計"), null);
+});
+
 console.log(failed === 0 ? "\nsnippets: all passed" : `\nsnippets: ${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

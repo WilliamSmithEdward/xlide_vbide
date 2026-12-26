@@ -17,7 +17,6 @@ import {
   type ExplorerProcedure,
   type ExplorerProject,
 } from "./explorer.js";
-import { localizeHostMessage } from "./hostmessagei18n.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import type { ImmediateEntry } from "./immediateentry.js";
 import { Menubar, type MenuItem } from "./menubar.js";
@@ -28,6 +27,7 @@ import "./i18nCatalog.js";
 import { translateStaticShellDom } from "./staticDomI18n.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
+import { parseProfilerDoneLine } from "./profiler.js";
 import { currentSettings } from "./settings.js";
 import {
   buildToolbar,
@@ -658,20 +658,37 @@ export class Shell {
     this.docks.reveal(name);
   }
 
-  private immediateInterceptor: ((text: string) => boolean) | null = null;
+  private immediateInterceptor: ((text: string, kind: "result" | "failed") => boolean) | null =
+    null;
+  private readonly debugModeListeners = new Set<(mode: string) => void>();
 
   /** Installs or clears an interceptor for structured Immediate output lines (used by Profiler). */
-  setImmediateInterceptor(fn: ((text: string) => boolean) | null): void {
+  setImmediateInterceptor(fn: ((text: string, kind: "result" | "failed") => boolean) | null): void {
     this.immediateInterceptor = fn;
+  }
+
+  /** Returns the current host debug mode ("design", "run", or "break"). */
+  getDebugMode(): string {
+    return this.debugMode;
+  }
+
+  /** Subscribes to host debug mode changes; returns an unsubscribe callback. */
+  onDebugModeChange(listener: (mode: string) => void): () => void {
+    this.debugModeListeners.add(listener);
+    return () => {
+      this.debugModeListeners.delete(listener);
+    };
   }
 
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
-    if (kind === "result" && this.immediateInterceptor?.(text)) {
+    if ((kind === "result" || kind === "failed") && this.immediateInterceptor?.(text, kind)) {
       return;
     }
-    const shown = kind === "failed" ? localizeHostMessage(text, uiT) : text;
-    this.immediatePanel.append(shown, kind);
+    if (kind === "result" && parseProfilerDoneLine(text) !== null) {
+      return;
+    }
+    this.immediatePanel.append(text, kind);
   }
 
   /** Opens the Workbook Health & Dead-Code Audit modal using live projects and Monaco markers. */
@@ -852,6 +869,10 @@ export class Shell {
 
     // Rows opened at a break do not outlive it.
     closeGroupIfDisabled();
+
+    for (const listener of this.debugModeListeners) {
+      listener(mode);
+    }
   }
 
   /**
@@ -1201,6 +1222,7 @@ export class Shell {
     this.problemsPanel.refreshLocalization();
     this.propertiesPanel.refreshLocalization();
     this.debugPanels.refreshLocalization();
+    this.immediatePanel.refreshLocalization();
   }
 
   /** Attaches the Power Query store to the Explorer tree (Excel host). */

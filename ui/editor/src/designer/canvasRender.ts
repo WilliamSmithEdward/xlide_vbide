@@ -273,7 +273,7 @@ export function renderFormControl(
 
       if (first) {
         const body = document.createElement("div");
-        body.className = "dc dc-Page dc-page-body";
+        body.className = "dc dc-page-body";
         body.dataset.control = first.name;
         body.dataset.kind = "Page";
         body.title = uiT("ui.vbide.designer.pageTitle", { name: first.name });

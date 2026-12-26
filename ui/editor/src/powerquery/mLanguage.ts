@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { uiT, uiTPlural } from "../i18n.js";
 import {
   M_CONTEXTUAL_KEYWORDS,
   M_INTRINSICS,
@@ -9,6 +10,7 @@ import {
   decodeMEscapes,
   formatMFieldSelector,
   formatMIdentifier,
+  getMIntrinsicSummary,
   getMLibraryCatalog,
   unquoteMIdentifier,
   type MConstantSymbol,
@@ -291,7 +293,7 @@ function functionHoverMarkdown(fn: MFunctionSymbol): string {
   parts.push(fn.summary);
   if (fn.params.length > 0) {
     const paramLines = fn.params.map((p) => {
-      const opt = p.optional ? " *(optional)*" : "";
+      const opt = p.optional ? ` *(${uiT("ui.vbide.pq.lang.hoverOptional")})*` : "";
       const typeText = p.enumNamespace
         ? `${p.enumNamespace}.Type`
         : p.nullable && p.type !== "any"
@@ -694,7 +696,7 @@ function matchFieldSelectorCompletion(
     }
     const trailingWord = endsWithQuotedIdent
       ? undefined
-      : /([A-Za-z_][A-Za-z0-9_]*)$/.exec(beforeBracket)?.[1];
+      : /([\p{L}_][\p{L}\p{N}_]*)$/u.exec(beforeBracket)?.[1];
     if (trailingWord && M_KEYWORD_SET.has(trailingWord) && trailingWord !== "each") {
       return null;
     }
@@ -744,46 +746,46 @@ function isUnclosedQuotedIdentPrefix(prefix: string): boolean {
   return true;
 }
 
-const M_SNIPPETS: readonly { label: string; detail: string; insertText: string }[] = [
+const M_SNIPPETS: readonly { label: string; detailKey: string; insertText: string }[] = [
   {
     label: "let ... in",
-    detail: "Power Query let/in expression block",
+    detailKey: "ui.vbide.pq.snippet.letIn",
     insertText:
       "let\n    ${1:Source} = ${2:Excel.CurrentWorkbook()},\n    ${3:Result} = ${1:Source}\nin\n    ${3:Result}",
   },
   {
     label: "Excel.CurrentWorkbook (table)",
-    detail: "Load a named Excel table from the current workbook",
+    detailKey: "ui.vbide.pq.snippet.currentWorkbookTable",
     insertText: 'Excel.CurrentWorkbook(){[Name="${1:Table1}"]}[Content]',
   },
   {
     label: "try ... otherwise",
-    detail: "Error-handling fallback expression",
+    detailKey: "ui.vbide.pq.snippet.tryOtherwise",
     insertText: "try ${1:expr} otherwise ${2:null}",
   },
   {
     label: "try ... catch",
-    detail: "Error-handling expression with error handler",
+    detailKey: "ui.vbide.pq.snippet.tryCatch",
     insertText: "try ${1:expr} catch (${2:e}) => ${3:e[Message]}",
   },
   {
     label: "if ... then ... else",
-    detail: "Conditional expression",
+    detailKey: "ui.vbide.pq.snippet.ifThenElse",
     insertText: "if ${1:condition} then ${2:trueValue} else ${3:falseValue}",
   },
   {
     label: "Table.TransformColumnTypes (snippet)",
-    detail: "Apply column data types to a table",
+    detailKey: "ui.vbide.pq.snippet.transformColumnTypes",
     insertText: 'Table.TransformColumnTypes(${1:Source}, {{"${2:Column}", ${3:type text}}})',
   },
   {
     label: "Table.AddColumn (snippet)",
-    detail: "Add a computed column using each",
+    detailKey: "ui.vbide.pq.snippet.addColumn",
     insertText: 'Table.AddColumn(${1:Source}, "${2:NewColumn}", each ${3:[Column]}, ${4:type any})',
   },
   {
     label: "Table.SelectRows (snippet)",
-    detail: "Filter table rows using each predicate",
+    detailKey: "ui.vbide.pq.snippet.selectRows",
     insertText: "Table.SelectRows(${1:Source}, each ${2:[Column] <> null})",
   },
 ];
@@ -833,6 +835,10 @@ export function registerPowerQueryLanguage(): void {
     readonly insertTextNoParen?: string;
     readonly insertTextRules?: monaco.languages.CompletionItemInsertTextRule;
     readonly detail?: string;
+    readonly detailKey?: string;
+    readonly nsName?: string;
+    readonly nsCount?: number;
+    readonly intrinsicName?: string;
     readonly documentation?: string;
     readonly sortText: string;
     readonly isType?: boolean;
@@ -843,14 +849,14 @@ export function registerPowerQueryLanguage(): void {
   for (const ns of catalog.namespaces) {
     const count = catalog.byNamespace.get(ns)?.length ?? 0;
     staticTemplates.push({
-      label: { label: ns, description: `${count} members` },
+      label: ns,
+      nsName: ns,
+      nsCount: count,
       lowerLabel: ns.toLowerCase(),
       kind: catalog.enumsByNamespace.has(ns)
         ? monaco.languages.CompletionItemKind.Enum
         : monaco.languages.CompletionItemKind.Class,
       insertText: ns,
-      detail: `${ns} namespace`,
-      documentation: catalog.namespaceDescription(ns),
       sortText: `03_${ns}`,
     });
   }
@@ -901,7 +907,7 @@ export function registerPowerQueryLanguage(): void {
       lowerLabel: t.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.TypeParameter,
       insertText: t,
-      detail: "M primitive type",
+      detailKey: "ui.vbide.pq.lang.primitiveType",
       sortText: `07_${t}`,
       isType: true,
     });
@@ -915,7 +921,7 @@ export function registerPowerQueryLanguage(): void {
       insertTextNoParen: intr.name,
       insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
       detail: intr.signature,
-      documentation: intr.summary,
+      intrinsicName: intr.name,
       sortText: `07_${intr.name}`,
     });
   }
@@ -926,7 +932,7 @@ export function registerPowerQueryLanguage(): void {
       kind: monaco.languages.CompletionItemKind.Snippet,
       insertText: snip.insertText,
       insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-      detail: snip.detail,
+      detailKey: snip.detailKey,
       sortText: `08_${snip.label}`,
     });
   }
@@ -974,7 +980,12 @@ export function registerPowerQueryLanguage(): void {
                 kind: monaco.languages.CompletionItemKind.Field,
                 insertText: col.name.replace(/"/g, '""'),
                 range: replaceRange,
-                detail: `Column of '${fromQuery}' (${col.typeName}${col.nullable ? ", nullable" : ""})`,
+                detail: col.nullable
+                  ? uiT("ui.vbide.pq.lang.columnOfNullable", {
+                      query: fromQuery,
+                      type: col.typeName,
+                    })
+                  : uiT("ui.vbide.pq.lang.columnOf", { query: fromQuery, type: col.typeName }),
                 sortText: `00_${String(idx).padStart(4, "0")}_${col.name}`,
               }),
             );
@@ -1014,7 +1025,12 @@ export function registerPowerQueryLanguage(): void {
               insertText: formatted,
               filterText: `${col.name} ${formatted}`,
               range: replaceRange,
-              detail: `Column of '${fromQuery}' (${col.typeName}${col.nullable ? ", nullable" : ""})`,
+              detail: col.nullable
+                ? uiT("ui.vbide.pq.lang.columnOfNullable", {
+                    query: fromQuery,
+                    type: col.typeName,
+                  })
+                : uiT("ui.vbide.pq.lang.columnOf", { query: fromQuery, type: col.typeName }),
               sortText: `00_${String(idx).padStart(4, "0")}_${col.name}`,
             });
           }
@@ -1030,7 +1046,7 @@ export function registerPowerQueryLanguage(): void {
       const tailWordLen = tailWordMatch ? tailWordMatch[0]!.length : 0;
 
       // Case A: After `Namespace.` (anchored so `Foo.Table.` does not trigger `Table.*`)
-      const nsDotMatch = /(?:^|[^A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z0-9_]*)$/.exec(
+      const nsDotMatch = /(?:^|[^\p{L}\p{N}_.])([\p{L}_][\p{L}\p{N}_]*)\.([\p{L}\p{N}_]*)$/u.exec(
         linePrefix,
       );
       if (nsDotMatch) {
@@ -1130,7 +1146,7 @@ export function registerPowerQueryLanguage(): void {
               : { insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet }),
             range: defaultRange,
             detail: intr.signature,
-            documentation: intr.summary,
+            documentation: getMIntrinsicSummary(intr.name),
             sortText: `0_${intr.name}`,
           });
         }
@@ -1208,8 +1224,10 @@ export function registerPowerQueryLanguage(): void {
           range: defaultRange,
           detail:
             b.kind === "param"
-              ? `parameter ${b.preview}`
-              : `step ${b.rawName}${b.detail ? ` (${b.detail})` : ""}`,
+              ? uiT("ui.vbide.pq.lang.paramDetail", { preview: b.preview })
+              : b.detail
+                ? uiT("ui.vbide.pq.lang.stepDetailTyped", { name: b.rawName, type: b.detail })
+                : uiT("ui.vbide.pq.lang.stepDetail", { name: b.rawName }),
           ...(b.preview
             ? { documentation: { value: `\`\`\`powerquery\n${b.preview}\n\`\`\`` } }
             : {}),
@@ -1224,12 +1242,15 @@ export function registerPowerQueryLanguage(): void {
           const insert = formatMIdentifier(q.name);
           const load = loadTargetLabel(q.connection);
           suggestions.push({
-            label: { label: q.name, description: `Query (${load})` },
+            label: {
+              label: q.name,
+              description: uiT("ui.vbide.pq.lang.queryLoadDesc", { load }),
+            },
             kind: monaco.languages.CompletionItemKind.Module,
             insertText: insert,
             filterText: `${q.name} ${insert}`,
             range: defaultRange,
-            detail: `Workbook Query in ${ctx.project}`,
+            detail: uiT("ui.vbide.pq.lang.workbookQueryIn", { project: ctx.project }),
             sortText: `02_${q.name}`,
           });
         }
@@ -1248,8 +1269,17 @@ export function registerPowerQueryLanguage(): void {
             continue;
           }
           const useNoParen = hasFollowingParen && tmpl.insertTextNoParen !== undefined;
+          const resolvedLabel =
+            tmpl.nsName !== undefined
+              ? {
+                  label: tmpl.nsName,
+                  description: uiT("ui.vbide.pq.lang.namespaceMembers", {
+                    count: tmpl.nsCount ?? 0,
+                  }),
+                }
+              : tmpl.label;
           const item: LazyCompletionItem = {
-            label: tmpl.label,
+            label: resolvedLabel,
             kind: tmpl.kind,
             insertText: useNoParen ? tmpl.insertTextNoParen! : tmpl.insertText,
             range: defaultRange,
@@ -1258,8 +1288,19 @@ export function registerPowerQueryLanguage(): void {
           if (!useNoParen && tmpl.insertTextRules !== undefined) {
             item.insertTextRules = tmpl.insertTextRules;
           }
-          if (tmpl.detail !== undefined) item.detail = tmpl.detail;
-          if (tmpl.documentation !== undefined) item.documentation = tmpl.documentation;
+          if (tmpl.nsName !== undefined) {
+            item.detail = uiT("ui.vbide.pq.lang.namespaceDetail", { ns: tmpl.nsName });
+            item.documentation = getMLibraryCatalog().namespaceDescription(tmpl.nsName);
+          } else if (tmpl.detailKey !== undefined) {
+            item.detail = uiT(tmpl.detailKey);
+          } else if (tmpl.detail !== undefined) {
+            item.detail = tmpl.detail;
+          }
+          if (tmpl.intrinsicName !== undefined) {
+            item.documentation = getMIntrinsicSummary(tmpl.intrinsicName);
+          } else if (tmpl.documentation !== undefined) {
+            item.documentation = tmpl.documentation;
+          }
           if (tmpl._xlideSymName !== undefined) item._xlideSymName = tmpl._xlideSymName;
           suggestions.push(item);
         }
@@ -1270,7 +1311,7 @@ export function registerPowerQueryLanguage(): void {
     resolveCompletionItem(item) {
       const symName = (item as LazyCompletionItem)._xlideSymName;
       if (symName) {
-        const sym = catalog.byName.get(symName);
+        const sym = getMLibraryCatalog().byName.get(symName);
         if (sym) {
           item.documentation = {
             value:
@@ -1321,14 +1362,19 @@ export function registerPowerQueryLanguage(): void {
         }
       }
 
-      const lib = catalog.byName.get(callee);
+      const liveCatalog = getMLibraryCatalog();
+      const lib = liveCatalog.byName.get(callee);
       if (lib?.kind === "function") {
         const parameters: monaco.languages.ParameterInformation[] = lib.params.map((p) => {
           const opt = p.optional ? "optional " : "";
           const nul = p.nullable && p.type !== "any" ? "nullable " : "";
           const typeStr = p.enumNamespace ? `${p.enumNamespace}.Type` : p.type;
           const enumHint = p.enumNamespace
-            ? `Allowed values: ${(catalog.enumsByNamespace.get(p.enumNamespace) ?? []).map((e) => `\`${e.name}\``).join(", ")}`
+            ? uiT("ui.vbide.pq.lang.allowedValues", {
+                values: (liveCatalog.enumsByNamespace.get(p.enumNamespace) ?? [])
+                  .map((e) => `\`${e.name}\``)
+                  .join(", "),
+              })
             : undefined;
           return {
             label: `${opt}${p.name} as ${nul}${typeStr}`,
@@ -1360,7 +1406,11 @@ export function registerPowerQueryLanguage(): void {
         return {
           value: {
             signatures: [
-              { label: intr.signature, documentation: intr.summary, parameters: params },
+              {
+                label: intr.signature,
+                documentation: getMIntrinsicSummary(intr.name),
+                parameters: params,
+              },
             ],
             activeSignature: 0,
             activeParameter: active.activeParam,
@@ -1385,7 +1435,8 @@ export function registerPowerQueryLanguage(): void {
                 {
                   label: sig,
                   documentation:
-                    targetQuery.description || `Workbook function query in ${ctx.project}`,
+                    targetQuery.description ||
+                    uiT("ui.vbide.pq.lang.workbookFunctionIn", { project: ctx.project }),
                   parameters: paramBindings.map((p) => ({ label: p.preview })),
                 },
               ],
@@ -1429,6 +1480,18 @@ export function registerPowerQueryLanguage(): void {
           if (hit) {
             const startPos = model.getPositionAt(enclosing.start);
             const endPos = model.getPositionAt(enclosing.end);
+            const colHeader = hit.col.nullable
+              ? uiT("ui.vbide.pq.lang.hoverColumnHeaderNullable", {
+                  column: formatMFieldSelector(hit.col.name),
+                  type: hit.col.typeName,
+                })
+              : uiT("ui.vbide.pq.lang.hoverColumnHeader", {
+                  column: formatMFieldSelector(hit.col.name),
+                  type: hit.col.typeName,
+                });
+            const discovered = uiT("ui.vbide.pq.lang.hoverDiscoveredFrom", {
+              query: hit.fromQuery,
+            });
             return {
               range: {
                 startLineNumber: startPos.lineNumber,
@@ -1436,11 +1499,7 @@ export function registerPowerQueryLanguage(): void {
                 endLineNumber: endPos.lineNumber,
                 endColumn: endPos.column,
               },
-              contents: [
-                {
-                  value: `**Column** \`[${formatMFieldSelector(hit.col.name)}]\` : \`${hit.col.typeName}\`${hit.col.nullable ? " *(nullable)*" : ""}\n\nDiscovered from \`${hit.fromQuery}\`.`,
-                },
-              ],
+              contents: [{ value: `${colHeader}\n\n${discovered}` }],
             };
           }
         }
@@ -1455,7 +1514,11 @@ export function registerPowerQueryLanguage(): void {
       if (intr) {
         return {
           range,
-          contents: [{ value: `\`\`\`powerquery\n${intr.signature}\n\`\`\`\n\n${intr.summary}` }],
+          contents: [
+            {
+              value: `\`\`\`powerquery\n${intr.signature}\n\`\`\`\n\n${getMIntrinsicSummary(intr.name)}`,
+            },
+          ],
         };
       }
 
@@ -1467,29 +1530,46 @@ export function registerPowerQueryLanguage(): void {
           return {
             range,
             contents: [
-              { value: `**Record field** \`${binding.rawName}\` *(line ${binding.startLine})*` },
+              {
+                value: uiT("ui.vbide.pq.lang.hoverRecordField", {
+                  name: binding.rawName,
+                  line: binding.startLine,
+                }),
+              },
             ],
           };
         }
         const roleLabel =
           binding.kind === "param"
-            ? "Parameter"
+            ? uiT("ui.vbide.pq.lang.roleParam")
             : binding.kind === "shared"
-              ? "Shared member"
-              : "Applied step";
-        const typeNote = binding.detail ? `: \`${binding.detail}\`` : "";
+              ? uiT("ui.vbide.pq.lang.roleShared")
+              : uiT("ui.vbide.pq.lang.roleStep");
+        const heading = binding.detail
+          ? uiT("ui.vbide.pq.lang.hoverBindingTyped", {
+              role: roleLabel,
+              name: binding.rawName,
+              type: binding.detail,
+              line: binding.startLine,
+            })
+          : uiT("ui.vbide.pq.lang.hoverBinding", {
+              role: roleLabel,
+              name: binding.rawName,
+              line: binding.startLine,
+            });
         return {
           range,
           contents: [
             {
-              value: `**${roleLabel}** \`${binding.rawName}\`${typeNote} *(line ${binding.startLine})*\n\n\`\`\`powerquery\n${binding.preview}\n\`\`\``,
+              value: `${heading}\n\n\`\`\`powerquery\n${binding.preview}\n\`\`\``,
             },
           ],
         };
       }
 
       // Standard library symbol (functions, enums, types, constants)
-      const lib = catalog.byName.get(text);
+      const liveCatalog = getMLibraryCatalog();
+      const lib = liveCatalog.byName.get(text);
       if (lib) {
         return {
           range,
@@ -1503,13 +1583,19 @@ export function registerPowerQueryLanguage(): void {
       }
 
       // Namespace hover (`Table`, `JoinKind`, `Excel`, ...)
-      const nsMembers = catalog.byNamespace.get(text);
+      const nsMembers = liveCatalog.byNamespace.get(text);
       if (nsMembers && nsMembers.length > 0) {
+        const nsHeader = uiTPlural(
+          "ui.vbide.pq.lang.hoverNamespaceOne",
+          "ui.vbide.pq.lang.hoverNamespaceMany",
+          nsMembers.length,
+          { name: text },
+        );
         return {
           range,
           contents: [
             {
-              value: `**${text}** *(Power Query namespace, ${nsMembers.length} members)*\n\n${catalog.namespaceDescription(text)}`,
+              value: `${nsHeader}\n\n${liveCatalog.namespaceDescription(text)}`,
             },
           ],
         };
@@ -1523,8 +1609,11 @@ export function registerPowerQueryLanguage(): void {
           targetQuery.formula;
         const load = loadTargetLabel(targetQuery.connection);
         const lines: string[] = [
-          `**Workbook Query** \`${targetQuery.name}\` *(${ctx.project})*`,
-          `**Load target:** ${load}`,
+          uiT("ui.vbide.pq.lang.hoverWorkbookQuery", {
+            name: targetQuery.name,
+            project: ctx.project,
+          }),
+          uiT("ui.vbide.pq.lang.hoverLoadTarget", { load }),
         ];
         if (targetQuery.description) lines.push(targetQuery.description);
         lines.push(`\`\`\`powerquery\n${effectiveFormula.slice(0, 320)}\n\`\`\``);
@@ -1606,7 +1695,7 @@ export function registerPowerQueryLanguage(): void {
         return {
           range,
           text,
-          rejectReason: "Cannot rename inside a string, comment, or field selector.",
+          rejectReason: uiT("ui.vbide.pq.lang.renameInLiteral"),
         };
       }
 
@@ -1616,8 +1705,7 @@ export function registerPowerQueryLanguage(): void {
         return {
           range,
           text: logicalName,
-          rejectReason:
-            "Only local Power Query steps and parameters can be renamed inline (use Explorer/Modal to rename a workbook query).",
+          rejectReason: uiT("ui.vbide.pq.lang.renameLocalOnly"),
         };
       }
       return { range, text: binding.name };
@@ -1625,7 +1713,7 @@ export function registerPowerQueryLanguage(): void {
     provideRenameEdits(model, position, newName) {
       const trimmed = unquoteMIdentifier(newName.trim()).trim();
       if (!trimmed) {
-        return { edits: [], rejectReason: "New name cannot be empty." };
+        return { edits: [], rejectReason: uiT("ui.vbide.pq.lang.renameEmpty") };
       }
       const offset = model.getOffsetAt(position);
       const analysis = getModelMParse(model);
@@ -1647,7 +1735,12 @@ export function registerPowerQueryLanguage(): void {
       if (trimmed !== binding.name && declScope?.bindingsByName.has(trimmed)) {
         return {
           edits: [],
-          rejectReason: `A ${binding.kind === "param" ? "parameter" : "step"} named '${trimmed}' already exists in this scope.`,
+          rejectReason: uiT(
+            binding.kind === "param"
+              ? "ui.vbide.pq.lang.renameDuplicateParam"
+              : "ui.vbide.pq.lang.renameDuplicateStep",
+            { name: trimmed },
+          ),
         };
       }
       const localRefs = collectLocalBindingReferences(analysis, binding);
@@ -1670,7 +1763,10 @@ export function registerPowerQueryLanguage(): void {
           if (capturedBy && isStrictDescendantScope(capturedBy.scopeId, binding.scopeId)) {
             return {
               edits: [],
-              rejectReason: `Renaming to '${trimmed}' would be shadowed by an inner binding at line ${capturedBy.token.startLine}.`,
+              rejectReason: uiT("ui.vbide.pq.lang.renameShadowed", {
+                name: trimmed,
+                line: capturedBy.token.startLine,
+              }),
             };
           }
         }

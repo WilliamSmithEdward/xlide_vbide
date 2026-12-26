@@ -7,6 +7,7 @@ import type * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupPayload } from "../bridge.js";
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { MIN_CONTROL, type Box, type DesignerViewDeps } from "../designerTypes.js";
+import { uiT } from "../i18n.js";
 import { currentSettings } from "../settings.js";
 import { showTabOrder, type OpenTabOrder } from "../taborderdialog.js";
 import {
@@ -69,17 +70,20 @@ export class ArrangeClipboardController {
       this.host.openTab(tab);
     }
 
-    const what = strip.dataset.kind === "TabStrip" ? "Tab" : "Page";
+    const isTab = strip.dataset.kind === "TabStrip";
+    const what = isTab ? "Tab" : "Page";
     const open = this.host.openChildOf(container);
     showContextMenu(event.clientX, event.clientY, [
       {
-        label: `New ${what}`,
+        label: uiT(isTab ? "ui.vbide.designer.menu.newTab" : "ui.vbide.designer.menu.newPage"),
         run: () => {
           this.addChild(container, what);
         },
       },
       {
-        label: `Delete ${what}`,
+        label: uiT(
+          isTab ? "ui.vbide.designer.menu.deleteTab" : "ui.vbide.designer.menu.deletePage",
+        ),
         enabled: open !== "",
         run: () => {
           this.host.deleteFromDocument(open);
@@ -113,13 +117,13 @@ export class ArrangeClipboardController {
 
     const depth: ContextMenuItem[] = [
       {
-        label: "Bring to Front",
+        label: uiT("ui.vbide.designer.menu.bringToFront"),
         run: () => {
           this.zorder(chosen, true);
         },
       },
       {
-        label: "Send to Back",
+        label: uiT("ui.vbide.designer.menu.sendToBack"),
         run: () => {
           this.zorder(chosen, false);
         },
@@ -129,32 +133,32 @@ export class ArrangeClipboardController {
     const clipboard: ContextMenuItem[] = [
       {},
       {
-        label: "Cut",
+        label: uiT("ui.vbide.designer.menu.cut"),
         run: () => {
           this.say(this.cutSelection());
         },
       },
       {
-        label: "Copy",
+        label: uiT("ui.vbide.designer.menu.copy"),
         run: () => {
           this.say(this.copySelection());
         },
       },
       {
-        label: "Paste",
+        label: uiT("ui.vbide.designer.menu.paste"),
         enabled: this.clipboard !== null,
         run: () => {
           this.say(this.pasteClipboard());
         },
       },
       {
-        label: "Duplicate",
+        label: uiT("ui.vbide.designer.menu.duplicate"),
         run: () => {
           this.say(this.duplicateSelection());
         },
       },
       {
-        label: "Delete",
+        label: uiT("ui.vbide.designer.menu.delete"),
         run: () => {
           this.host.deleteSelection();
         },
@@ -164,25 +168,25 @@ export class ArrangeClipboardController {
     const shaping: ContextMenuItem[] = [
       {},
       {
-        label: "Center in Container (across)",
+        label: uiT("ui.vbide.designer.menu.centerAcross"),
         run: () => {
           void this.sayLater(this.format("centreX"));
         },
       },
       {
-        label: "Center in Container (down)",
+        label: uiT("ui.vbide.designer.menu.centerDown"),
         run: () => {
           void this.sayLater(this.format("centreY"));
         },
       },
       {
-        label: "Size to Fit",
+        label: uiT("ui.vbide.designer.menu.sizeToFit"),
         run: () => {
           void this.sayLater(this.format("fit"));
         },
       },
       {
-        label: "Size to Grid",
+        label: uiT("ui.vbide.designer.menu.sizeToGrid"),
         run: () => {
           void this.sayLater(this.format("grid"));
         },
@@ -192,7 +196,7 @@ export class ArrangeClipboardController {
     const order: ContextMenuItem[] = [
       {},
       {
-        label: "Tab Order...",
+        label: uiT("ui.vbide.designer.menu.tabOrder"),
         run: () => {
           this.showTabOrder();
         },
@@ -210,18 +214,18 @@ export class ArrangeClipboardController {
       ...shaping,
       ...order,
       {},
-      item("Align Left", "left"),
-      item("Align Center", "centreX"),
-      item("Align Right", "right"),
-      item("Align Top", "top"),
-      item("Align Middle", "centreY"),
-      item("Align Bottom", "bottom"),
+      item(uiT("ui.vbide.designer.menu.alignLeft"), "left"),
+      item(uiT("ui.vbide.designer.menu.alignCenter"), "centreX"),
+      item(uiT("ui.vbide.designer.menu.alignRight"), "right"),
+      item(uiT("ui.vbide.designer.menu.alignTop"), "top"),
+      item(uiT("ui.vbide.designer.menu.alignMiddle"), "centreY"),
+      item(uiT("ui.vbide.designer.menu.alignBottom"), "bottom"),
       {},
-      item("Same Width", "width"),
-      item("Same Height", "height"),
+      item(uiT("ui.vbide.designer.menu.sameWidth"), "width"),
+      item(uiT("ui.vbide.designer.menu.sameHeight"), "height"),
       {},
-      item("Space Across", "across"),
-      item("Space Down", "down"),
+      item(uiT("ui.vbide.designer.menu.spaceAcross"), "across"),
+      item(uiT("ui.vbide.designer.menu.spaceDown"), "down"),
     ]);
   }
 
@@ -251,7 +255,9 @@ export class ArrangeClipboardController {
       }));
 
     if (controls.length === 0) {
-      return `${container === "" ? "the form" : container} holds nothing to order`;
+      return uiT("ui.vbide.designer.status.nothingToOrder", {
+        container: container === "" ? uiT("ui.vbide.designer.status.theForm") : container,
+      });
     }
 
     const from =
@@ -277,7 +283,7 @@ export class ArrangeClipboardController {
 
   zorder(names: string[], front: boolean): string {
     if (names.length === 0) {
-      return "Select a control first.";
+      return uiT("ui.vbide.designer.status.selectControlFirst");
     }
 
     for (const name of front ? names : [...names].reverse()) {
@@ -290,7 +296,7 @@ export class ArrangeClipboardController {
   async format(how: string): Promise<string> {
     const names = this.host.selection().filter((one) => one !== "");
     if (names.length === 0) {
-      return "Select a control first.";
+      return uiT("ui.vbide.designer.status.selectControlFirst");
     }
 
     const step = Math.max(1, currentSettings().designerGridSize);
@@ -301,7 +307,7 @@ export class ArrangeClipboardController {
       const header = headerOf(this.host.model, this.host.index, name);
       const element = this.host.elementFor(name);
       if (!header || !element) {
-        return "Some of the selected controls cannot be changed here.";
+        return uiT("ui.vbide.designer.status.cannotChangeSelected");
       }
 
       const box = baseBox(header, element);
@@ -310,7 +316,7 @@ export class ArrangeClipboardController {
       if (how === "centreX" || how === "centreY") {
         const room = roomForElement(element);
         if (!room) {
-          return `${name} has no container to centre in.`;
+          return uiT("ui.vbide.designer.status.noContainerToCenter", { name });
         }
 
         if (how === "centreX") {
@@ -321,13 +327,13 @@ export class ArrangeClipboardController {
       } else if (how === "fit") {
         const natural = await this.host.deps.autoSize(name);
         if (this.host.model.isDisposed()) {
-          return "The designer tab closed.";
+          return uiT("ui.vbide.designer.status.tabClosed");
         }
         if (this.host.model.getAlternativeVersionId() !== startVersion) {
-          return "The document changed while measuring.";
+          return uiT("ui.vbide.designer.status.docChangedMeasuring");
         }
         if (!natural) {
-          return `${name} has no contents to size to.`;
+          return uiT("ui.vbide.designer.status.noContentsToSize", { name });
         }
 
         wanted.width = Math.max(MIN_CONTROL, natural.width);
@@ -344,7 +350,7 @@ export class ArrangeClipboardController {
           Math.ceil((box.top + box.height) / step) * step - wanted.top,
         );
       } else {
-        return `${how} is not a format this knows`;
+        return uiT("ui.vbide.designer.status.unknownFormat", { how });
       }
 
       moves.push({
@@ -355,7 +361,7 @@ export class ArrangeClipboardController {
     }
 
     if (!this.host.writeBoxes(moves)) {
-      return "The change could not be applied.";
+      return uiT("ui.vbide.designer.status.couldNotApplyChange");
     }
 
     this.host.lintNow();
@@ -365,7 +371,7 @@ export class ArrangeClipboardController {
   arrange(how: string): string {
     const names = this.host.selection().filter((one) => one !== "");
     if (names.length < 2) {
-      return "lining up takes two or more controls";
+      return uiT("ui.vbide.designer.status.needTwoControls");
     }
 
     const placed = names.map((name) => {
@@ -374,13 +380,13 @@ export class ArrangeClipboardController {
       return header && element ? { name, box: baseBox(header, element), element } : null;
     });
     if (placed.some((one) => one === null)) {
-      return "Some of the selected controls cannot be changed here.";
+      return uiT("ui.vbide.designer.status.cannotChangeSelected");
     }
 
     const all = placed as { name: string; box: Box; element: HTMLElement }[];
     const anchor = all[0]?.box;
     if (!anchor) {
-      return "lining up takes two or more controls";
+      return uiT("ui.vbide.designer.status.needTwoControls");
     }
 
     const sized = how === "width" || how === "height";
@@ -448,7 +454,7 @@ export class ArrangeClipboardController {
     }
 
     if (!this.host.writeBoxes(moves)) {
-      return "the document refused the move";
+      return uiT("ui.vbide.designer.status.documentRefusedMove");
     }
 
     this.host.dressSelection();
@@ -458,7 +464,10 @@ export class ArrangeClipboardController {
   addChild(container: string, what: "Page" | "Tab"): string {
     const kind = this.host.kindOf(container);
     if (what === "Page" ? kind !== "MultiPage" : kind !== "TabStrip") {
-      return `${container} is not a ${what === "Page" ? "MultiPage" : "TabStrip"}`;
+      return uiT("ui.vbide.designer.status.notContainerKind", {
+        container,
+        kind: what === "Page" ? "MultiPage" : "TabStrip",
+      });
     }
 
     const lines = this.host.model.getLinesContent();
@@ -472,7 +481,7 @@ export class ArrangeClipboardController {
       (childIndent) => [`${" ".repeat(childIndent)}<${what} Name="${name}" Caption="${name}" />`],
     );
     if (!edit) {
-      return `${container} is not a line this can add to`;
+      return uiT("ui.vbide.designer.status.cannotAddToLine", { container });
     }
 
     this.host.model.pushStackElement();
@@ -492,7 +501,7 @@ export class ArrangeClipboardController {
     try {
       this.say(await said);
     } catch {
-      this.host.deps.notify("Could not complete the form operation.");
+      this.host.deps.notify(uiT("ui.vbide.designer.status.operationFailed"));
     }
   }
 
@@ -525,7 +534,7 @@ export class ArrangeClipboardController {
   copySelection(): string {
     const blocks = this.selectionBlocks();
     if (!blocks) {
-      return "Select a control to copy.";
+      return uiT("ui.vbide.designer.status.selectToCopy");
     }
 
     this.clipboard = blocks;
@@ -541,13 +550,13 @@ export class ArrangeClipboardController {
 
     return this.host.deleteSelection()
       ? copied.replace("copied", "cut")
-      : "The selected controls could not be removed.";
+      : uiT("ui.vbide.designer.status.couldNotRemoveSelected");
   }
 
   duplicateSelection(): string {
     const blocks = this.selectionBlocks();
     if (!blocks) {
-      return "Select a control to duplicate.";
+      return uiT("ui.vbide.designer.status.selectToDuplicate");
     }
 
     return this.pasteBlocks(blocks);
@@ -555,7 +564,7 @@ export class ArrangeClipboardController {
 
   pasteClipboard(): string {
     return this.clipboard === null
-      ? "Nothing to paste. Copy a control first."
+      ? uiT("ui.vbide.designer.status.nothingToPaste")
       : this.pasteBlocks(this.clipboard);
   }
 
@@ -581,11 +590,14 @@ export class ArrangeClipboardController {
       const kind = /^\s*<([A-Za-z][\w.]*)/.exec(block)?.[1] ?? "";
       const wants = kind === "Page" ? "MultiPage" : kind === "Tab" ? "TabStrip" : null;
       if (wants !== null && hostKind !== wants) {
-        return `A ${kind} can only be pasted into a ${wants}.`;
+        return uiT("ui.vbide.designer.status.pasteOnlyInto", { kind, wants });
       }
 
       if (wants === null && (hostKind === "MultiPage" || hostKind === "TabStrip")) {
-        return `A ${hostKind} can only contain ${hostKind === "MultiPage" ? "Pages" : "Tabs"}.`;
+        return uiT("ui.vbide.designer.status.containerOnlyHolds", {
+          hostKind,
+          allowed: hostKind === "MultiPage" ? "Pages" : "Tabs",
+        });
       }
     }
 
@@ -613,8 +625,8 @@ export class ArrangeClipboardController {
     );
     if (!edit) {
       return hostContainer === ""
-        ? "Cannot paste into this form."
-        : `Cannot paste into ${hostContainer}.`;
+        ? uiT("ui.vbide.designer.status.cannotPasteIntoForm")
+        : uiT("ui.vbide.designer.status.cannotPasteIntoContainer", { container: hostContainer });
     }
 
     this.host.model.pushStackElement();

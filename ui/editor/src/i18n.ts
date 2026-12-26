@@ -589,6 +589,25 @@ const PLACEHOLDER_RE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 const canonicalUiMessages = new Map<string, string>();
 let activeUiOverrides: Map<string, string> | null = null;
 let activeUiLanguage: XlideLanguage = DEFAULT_XLIDE_LANGUAGE;
+let pseudolocaleEnabled = false;
+let cachedLocaleCollator: { lang: XlideLanguage; collator: Intl.Collator } | null = null;
+let cachedPluralRules: { lang: XlideLanguage; rules: Intl.PluralRules } | null = null;
+
+/**
+ * Toggles test-only pseudolocalization (`⟪...⟫` wrapping around every `uiT(...)` return)
+ * and fires `onDidChangeUiLanguage` so the live DOM re-renders for completeness auditing.
+ */
+export function setPseudolocaleEnabled(enabled: boolean): void {
+  if (pseudolocaleEnabled === enabled) {
+    return;
+  }
+  pseudolocaleEnabled = enabled;
+  notifyUiLanguageChanged();
+}
+
+export function isPseudolocaleEnabled(): boolean {
+  return pseudolocaleEnabled;
+}
 
 type UiLanguageChangeListener = (language: XlideLanguage) => void;
 const uiLanguageChangeListeners = new Set<UiLanguageChangeListener>();
@@ -662,16 +681,21 @@ export function extractUiPlaceholders(template: string): Set<string> {
  */
 export function uiT(key: string, params?: UiMessageParams): string {
   const template = activeUiOverrides?.get(key) ?? canonicalUiMessages.get(key) ?? key;
-  if (!params) {
-    return template;
+  const formatted = !params
+    ? template
+    : template.replace(PLACEHOLDER_RE, (whole, name: string) =>
+        Object.prototype.hasOwnProperty.call(params, name) &&
+        params[name] !== undefined &&
+        params[name] !== null
+          ? String(params[name])
+          : whole,
+      );
+  if (!pseudolocaleEnabled) {
+    return formatted;
   }
-  return template.replace(PLACEHOLDER_RE, (whole, name: string) =>
-    Object.prototype.hasOwnProperty.call(params, name) &&
-    params[name] !== undefined &&
-    params[name] !== null
-      ? String(params[name])
-      : whole,
-  );
+  // Strip any inner markers from nested uiT(...) params so every translated span is a clean
+  // flat `⟪...⟫` marker; any text left outside `⟪...⟫` in the DOM is immediately detectable.
+  return `⟪${formatted.replace(/[⟪⟫]/g, "")}⟫`;
 }
 
 export function validateUiLocaleCatalog(
@@ -814,4 +838,108 @@ export async function loadAndApplyUiLanguage(rawLanguage: unknown): Promise<Xlid
     notifyUiLanguageChanged();
   }
   return target;
+}
+
+/**
+ * True while a CJK or dead-key IME composition is active so custom `keydown` handlers let the
+ * IME own Enter, Escape, arrows, and shortcut keys instead of prematurely committing or closing UI.
+ */
+export function isImeComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+/** Formats a number using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleNumber(value: number): string {
+  try {
+    return value.toLocaleString(activeUiLanguage);
+  } catch {
+    return value.toLocaleString();
+  }
+}
+
+/** Formats a time using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleTime(date: Date, options?: Intl.DateTimeFormatOptions): string {
+  try {
+    return date.toLocaleTimeString(activeUiLanguage, options);
+  } catch {
+    return date.toLocaleTimeString(undefined, options);
+  }
+}
+
+/** Formats a date using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleDate(date: Date, options?: Intl.DateTimeFormatOptions): string {
+  try {
+    return date.toLocaleDateString(activeUiLanguage, options);
+  } catch {
+    return date.toLocaleDateString(undefined, options);
+  }
+}
+
+/** Formats a date and time using XLIDE's active UI language rather than the host OS locale. */
+export function formatLocaleDateTime(date: Date, options?: Intl.DateTimeFormatOptions): string {
+  try {
+    return date.toLocaleString(activeUiLanguage, options);
+  } catch {
+    return date.toLocaleString(undefined, options);
+  }
+}
+
+/** Returns a cached base-sensitivity `Intl.Collator` bound to XLIDE's active UI language. */
+export function getLocaleCollator(): Intl.Collator {
+  if (!cachedLocaleCollator || cachedLocaleCollator.lang !== activeUiLanguage) {
+    let collator: Intl.Collator;
+    try {
+      collator = new Intl.Collator(activeUiLanguage, { sensitivity: "base" });
+    } catch {
+      collator = new Intl.Collator(undefined, { sensitivity: "base" });
+    }
+    cachedLocaleCollator = { lang: activeUiLanguage, collator };
+  }
+  return cachedLocaleCollator.collator;
+}
+
+/** Case-insensitive string comparison using XLIDE's active UI language collator. */
+export function compareLocaleStrings(left: string, right: string): number {
+  return getLocaleCollator().compare(left, right);
+}
+
+let cachedNumericCollator: { lang: XlideLanguage; collator: Intl.Collator } | null = null;
+
+/** Case-insensitive numeric string comparison using XLIDE's active UI language collator. */
+export function compareLocaleStringsNumeric(left: string, right: string): number {
+  if (!cachedNumericCollator || cachedNumericCollator.lang !== activeUiLanguage) {
+    let collator: Intl.Collator;
+    try {
+      collator = new Intl.Collator(activeUiLanguage, { numeric: true, sensitivity: "base" });
+    } catch {
+      collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    }
+    cachedNumericCollator = { lang: activeUiLanguage, collator };
+  }
+  return cachedNumericCollator.collator.compare(left, right);
+}
+
+/**
+ * Selects singular (`oneKey`) or plural (`otherKey`) according to `Intl.PluralRules` for
+ * XLIDE's active UI language, interpolating `{count}` plus any extra params.
+ */
+export function uiTPlural(
+  oneKey: string,
+  otherKey: string,
+  count: number,
+  params?: UiMessageParams,
+): string {
+  let category: Intl.LDMLPluralRule;
+  try {
+    if (!cachedPluralRules || cachedPluralRules.lang !== activeUiLanguage) {
+      cachedPluralRules = {
+        lang: activeUiLanguage,
+        rules: new Intl.PluralRules(activeUiLanguage),
+      };
+    }
+    category = cachedPluralRules.rules.select(Math.abs(count));
+  } catch {
+    category = Math.abs(count) === 1 ? "one" : "other";
+  }
+  return uiT(category === "one" ? oneKey : otherKey, { count, ...params });
 }

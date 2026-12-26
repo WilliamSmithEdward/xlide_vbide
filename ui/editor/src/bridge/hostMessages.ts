@@ -9,6 +9,8 @@ import {
   type DocumentStore,
 } from "../documents.js";
 import { setInstallPath } from "../helpdialog.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { uiT } from "../i18n.js";
 import { restoreUiPreferences } from "../preferences.js";
 import type { ReferenceMapData } from "../referencemap.js";
 import type { SearchWidget } from "../searchwidget.js";
@@ -216,7 +218,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
     case "notice":
       // A refusal notice from OnDesignerEventStub means no setCaret will follow.
       ctx.clearStubReveal();
-      shell?.notify(message.text, message.sticky === true);
+      shell?.notify(localizeHostMessage(message.text, uiT), message.sticky === true);
       return;
     case "editorCommand":
       ctx.runEditorCommand(message.id);

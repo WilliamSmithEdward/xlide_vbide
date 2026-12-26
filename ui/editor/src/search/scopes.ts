@@ -136,13 +136,13 @@ export class SearchScopeResolver {
             endPos.lineNumber,
             model.getLineMaxColumn(endPos.lineNumber),
           ),
-          label: `Step ${chosen.name}`,
+          label: uiT("ui.vbide.search.scopeStep", { name: chosen.name }),
           isDeclarations: false,
         };
       }
       return {
         range: model.getFullModelRange(),
-        label: "(Query)",
+        label: uiT("ui.vbide.search.scopeQuery"),
         isDeclarations: true,
       };
     }

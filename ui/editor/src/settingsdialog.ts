@@ -6,7 +6,13 @@
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { XLIDE_LANGUAGE_OPTIONS, getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  XLIDE_LANGUAGE_OPTIONS,
+  getActiveUiLanguage,
+  isImeComposing,
+  onDidChangeUiLanguage,
+  uiT,
+} from "./i18n.js";
 import {
   createModalCloseButton,
   focusExistingModal,
@@ -53,6 +59,7 @@ type SettingRowDefinition =
         | "editorFontFamily"
         | "indentGuideStyle"
         | "blockLayout"
+        | "declareVariablePosition"
         | "explorerPersonalWorkbookMode";
       category: SettingsCategory;
       kind: "choice";
@@ -251,6 +258,20 @@ function buildOptions(): SettingRowDefinition[] {
       description: uiT("ui.vbide.settings.autoAlignAsKeywords.description"),
     },
     {
+      key: "declareVariablePosition",
+      category: "editor",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.declareVariablePosition.label"),
+      description: uiT("ui.vbide.settings.declareVariablePosition.description"),
+      choices: [
+        { value: "top", label: uiT("ui.vbide.settings.declareVariablePosition.top") },
+        {
+          value: "aboveUsage",
+          label: uiT("ui.vbide.settings.declareVariablePosition.aboveUsage"),
+        },
+      ],
+    },
+    {
       key: "continueCommentOnNewline",
       category: "editor",
       kind: "toggle",
@@ -419,6 +440,9 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
   };
 
   const onKey = (event: KeyboardEvent): void => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -1112,6 +1136,9 @@ export function openSettingsDialog(
 
     addButton.addEventListener("click", addEntry);
     input.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
       if (event.key === "Enter") {
         event.preventDefault();
         addEntry();
@@ -1202,6 +1229,9 @@ export function openSettingsDialog(
 
   filterInput.addEventListener("input", applyFilter);
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && filterInput.value.length > 0) {
       event.preventDefault();
       event.stopPropagation();

@@ -133,7 +133,7 @@
   that says "this is where it is landing" should not read as another selection. */
   .dc-guide {
     position: absolute;
-    z-index: 7;
+    z-index: $z.guide;
     pointer-events: none;
     background: #e5556b;
   }
@@ -294,7 +294,7 @@
   at a box the eye has already seen, and a tint when it is over somewhere it can land. */
   .designer-tool-ghost {
     position: fixed;
-    z-index: 40;
+    z-index: $z.widget;
     pointer-events: none;
     box-sizing: border-box;
     padding: 1px 3px;
@@ -342,10 +342,6 @@
     cursor: pointer;
   }
 
-  .dc-selected {
-    cursor: move;
-  }
-
   /* A control wearing a picture BESIDE its caption. The direction and the cross alignment are the
   twelve fmPicturePosition values and are set inline; what belongs here is only that the box
   becomes a flex line and the picture never outgrows it. */
@@ -389,22 +385,28 @@
     outline-offset: 1px;
   }
 
-  /* Under the pointer during a drag: above its siblings, so a control being placed is never
-  hidden by the one it passes over, and lightly lifted so the gesture reads as in-flight. */
-  .dc-dragging {
-    z-index: 5;
-    opacity: 0.85;
-    /* And transparent to the POINTER, because the drag asks what is underneath: a control being
-    carried sits under the pointer by definition, so a hit test that could see it would answer
-    "itself" and no drag could ever find the container it is heading for. */
-    pointer-events: none;
-  }
-
   /* While a gesture runs, every child inherits the canvas's cursor - the pointer may travel over
   the form's ground or another control, and the gesture does not change because of what it
   passes over. Which cursor that is depends on the gesture, so the canvas is given it in code:
   the move cursor for a drag, the grabbed edge's own for a resize. */
   .designer-canvas-scroll.dragging * {
     cursor: inherit;
+  }
+}
+
+@layer sf.states {
+  .dc-selected {
+    cursor: move;
+  }
+
+  /* Under the pointer during a drag: above its siblings, so a control being placed is never
+  hidden by the one it passes over, and lightly lifted so the gesture reads as in-flight. */
+  .dc-dragging {
+    z-index: $z.raised;
+    opacity: 0.85;
+    /* And transparent to the POINTER, because the drag asks what is underneath: a control being
+    carried sits under the pointer by definition, so a hit test that could see it would answer
+    "itself" and no drag could ever find the container it is heading for. */
+    pointer-events: none;
   }
 }

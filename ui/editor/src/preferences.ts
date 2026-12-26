@@ -14,7 +14,8 @@ export type PreferenceKey =
   | "hotkeyPins"
   | "debugInlineValues"
   | "builtinSnippets"
-  | "customModuleTemplates";
+  | "customModuleTemplates"
+  | "profilerTimeout";
 const legacyKeys: Record<PreferenceKey, string> = {
   paneLayout: "xlide.docks.v1",
   sourceControl: "xlide.scm.v1",
@@ -32,6 +33,7 @@ const legacyKeys: Record<PreferenceKey, string> = {
   debugInlineValues: "xlide.debugInlineValues.v1",
   builtinSnippets: "xlide.builtinSnippets.v1",
   customModuleTemplates: "xlide.customModuleTemplates.v1",
+  profilerTimeout: "xlide.profilerTimeout.v1",
 };
 const values = new Map<PreferenceKey, string>();
 const foundOnLoad = new Set<PreferenceKey>();

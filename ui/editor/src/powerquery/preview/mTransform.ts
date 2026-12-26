@@ -10,14 +10,34 @@ export function formatMColumnSelector(columnName: string): string {
   return `[${formatMFieldSelector(columnName)}]`;
 }
 
-export const CHANGE_TYPE_TARGETS: readonly { label: string; mType: string }[] = [
-  { label: "Text (type text)", mType: "type text" },
-  { label: "Whole Number (Int64.Type)", mType: "Int64.Type" },
-  { label: "Decimal Number (type number)", mType: "type number" },
-  { label: "Currency (Currency.Type)", mType: "Currency.Type" },
-  { label: "Date (type date)", mType: "type date" },
-  { label: "DateTime (type datetime)", mType: "type datetime" },
-  { label: "Logical (type logical)", mType: "type logical" },
+export const CHANGE_TYPE_TARGETS: readonly { label: string; labelKey: string; mType: string }[] = [
+  { label: "Text (type text)", labelKey: "ui.vbide.pq.preview.typeText", mType: "type text" },
+  {
+    label: "Whole Number (Int64.Type)",
+    labelKey: "ui.vbide.pq.preview.typeWholeNumber",
+    mType: "Int64.Type",
+  },
+  {
+    label: "Decimal Number (type number)",
+    labelKey: "ui.vbide.pq.preview.typeDecimal",
+    mType: "type number",
+  },
+  {
+    label: "Currency (Currency.Type)",
+    labelKey: "ui.vbide.pq.preview.typeCurrency",
+    mType: "Currency.Type",
+  },
+  { label: "Date (type date)", labelKey: "ui.vbide.pq.preview.typeDate", mType: "type date" },
+  {
+    label: "DateTime (type datetime)",
+    labelKey: "ui.vbide.pq.preview.typeDateTime",
+    mType: "type datetime",
+  },
+  {
+    label: "Logical (type logical)",
+    labelKey: "ui.vbide.pq.preview.typeLogical",
+    mType: "type logical",
+  },
 ];
 
 export function buildInsertedStepSnippet(

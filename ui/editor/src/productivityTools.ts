@@ -22,12 +22,16 @@ import { analyzeProjectComplexity } from "./complexity.js";
 import { openDepGraphDialog } from "./depgraphdialog.js";
 import { parseProcedureAtLine } from "./doccomment.js";
 import { isPowerQueryFace } from "./documents.js";
+import { localizeImmediateResult } from "./hostmessagei18n.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { uiT, uiTPlural } from "./i18n.js";
 import { openModuleTemplateDialog } from "./moduletemplatedialog.js";
 import {
+  buildProfilerEvalCommand,
   instrumentModuleForProfiling,
+  parseProfilerDoneLine,
   parseProfilerLine,
+  profilerTimeoutLabelKey,
   type ProfilerSample,
 } from "./profiler.js";
 import type { ProfilerPane } from "./profilerpane.js";
@@ -48,6 +52,7 @@ export interface ProductivityToolsApi {
   openDependencyGraph(project?: string): Promise<void>;
   fixMissingOptionExplicit(): number;
   profileActiveProcedure(targetProc?: string): Promise<readonly ProfilerSample[]>;
+  stopActiveProfile(): void;
   openWorkbookHealth(): void;
   openModuleTemplates(): void;
   openProjectReplace(): void;
@@ -196,15 +201,50 @@ export function createProductivityTools(deps: {
     }
     shell.notify(
       fixed > 0
-        ? uiT("ui.vbide.refactor.optionExplicitFixed", { count: String(fixed) })
+        ? uiTPlural(
+            "ui.vbide.refactor.optionExplicitFixedOne",
+            "ui.vbide.refactor.optionExplicitFixed",
+            fixed,
+          )
         : uiT("ui.vbide.refactor.optionExplicitClean"),
     );
     return fixed;
   };
 
+  let activeProfilerCancel: (() => void) | null = null;
+  let pendingProfilerRestore: { module: string; dispose: () => void } | null = null;
+
+  const formatProfilerElapsed = (elapsedMs: number): string => {
+    const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+    if (totalSeconds < 60) {
+      return uiT("ui.vbide.profiler.elapsedSeconds", { seconds: String(totalSeconds) });
+    }
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return uiT("ui.vbide.profiler.elapsedMinutesSeconds", {
+      minutes: String(minutes),
+      seconds: String(seconds),
+    });
+  };
+
+  const stopActiveProfile = (): void => {
+    activeProfilerCancel?.();
+  };
+
   const profileActiveProcedure = async (
     targetProc?: string,
   ): Promise<readonly ProfilerSample[]> => {
+    if (activeProfilerCancel) {
+      shell.notify(uiT("ui.vbide.profiler.alreadyRunning"));
+      return [];
+    }
+    if (pendingProfilerRestore) {
+      shell.notify(
+        uiT("ui.vbide.profiler.pendingRestore", { module: pendingProfilerRestore.module }),
+      );
+      return [];
+    }
+
     const editor = workspace.activeEditor();
     const model = editor.getModel();
     const doc = workspace.activeDocument();
@@ -241,29 +281,111 @@ export function createProductivityTools(deps: {
       return [];
     }
 
+    const fullProc = `${doc.module}.${procName}`;
+    const timeoutMs = profilerPane.getTimeoutMs();
+    const timeoutLabel = uiT(profilerTimeoutLabelKey(timeoutMs));
+    const runId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
     shell.showPane("profiler");
-    profilerPane.setRunning(
-      true,
-      uiT("ui.vbide.profiler.runningProc", { procedure: `${doc.module}.${procName}` }),
-    );
+    profilerPane.setRunning(true, uiT("ui.vbide.profiler.runningProc", { procedure: fullProc }));
 
     const samples: ProfilerSample[] = [];
-    let lastSampleAt = 0;
-
     const instrumented = instrumentModuleForProfiling(originalSource, doc.module);
+    let restored = false;
+
     const applyText = (text: string): void => {
       if (model.isDisposed()) return;
       const range = model.getFullModelRange();
       model.pushEditOperations([], [{ range, text }], () => null);
     };
+    const restoreOriginalOnce = (): void => {
+      if (restored) return;
+      restored = true;
+      applyText(originalSource);
+    };
+
+    type RunOutcome =
+      | { kind: "done" }
+      | { kind: "failed"; message: string }
+      | { kind: "timedOut" }
+      | { kind: "stopped" }
+      | { kind: "modeReturned" };
+
+    let settled = false;
+    let resolveOutcome!: (outcome: RunOutcome) => void;
+    const completion = new Promise<RunOutcome>((resolve) => {
+      resolveOutcome = (outcome) => {
+        if (settled) return;
+        settled = true;
+        resolve(outcome);
+      };
+    });
+
+    const startedAt = Date.now();
+    let sawNonDesignMode = false;
+    let modeReturnTimer: ReturnType<typeof setTimeout> | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const updateProgress = (): void => {
+      if (settled) return;
+      const elapsedMs = Date.now() - startedAt;
+      if (elapsedMs < 1000 && samples.length === 0) return;
+      profilerPane.setRunning(
+        true,
+        uiT("ui.vbide.profiler.runningProgress", {
+          procedure: fullProc,
+          elapsed: formatProfilerElapsed(elapsedMs),
+          samples: uiTPlural(
+            "ui.vbide.profiler.sampleCountOne",
+            "ui.vbide.profiler.sampleCountMany",
+            samples.length,
+          ),
+        }),
+      );
+    };
+
+    const unsubscribeMode = shell.onDebugModeChange((mode) => {
+      if (mode !== "design") {
+        sawNonDesignMode = true;
+        if (modeReturnTimer !== null) {
+          clearTimeout(modeReturnTimer);
+          modeReturnTimer = null;
+        }
+        return;
+      }
+      if (sawNonDesignMode && !settled && modeReturnTimer === null) {
+        // Give final Immediate output lines a brief window to flush before concluding VBA exited
+        // (for example via an abrupt `End` or toolbar Reset).
+        modeReturnTimer = setTimeout(() => {
+          modeReturnTimer = null;
+          resolveOutcome({ kind: "modeReturned" });
+        }, 450);
+      }
+    });
+
+    activeProfilerCancel = () => resolveOutcome({ kind: "stopped" });
+    const progressTimer = setInterval(updateProgress, 1000);
+    if (timeoutMs > 0) {
+      timeoutTimer = setTimeout(() => resolveOutcome({ kind: "timedOut" }), timeoutMs);
+    }
+
+    let evalDispatched = false;
+    let handedOffRestore = false;
 
     try {
       applyText(instrumented);
-      shell.setImmediateInterceptor((line) => {
+      shell.setImmediateInterceptor((line, kind) => {
+        if (kind === "failed") {
+          resolveOutcome({ kind: "failed", message: localizeImmediateResult(line, uiT) });
+          return false;
+        }
+        if (parseProfilerDoneLine(line) === runId) {
+          resolveOutcome({ kind: "done" });
+          return true;
+        }
         const parsed = parseProfilerLine(line);
         if (parsed) {
           samples.push(parsed);
-          lastSampleAt = Date.now();
           return true;
         }
         return false;
@@ -271,22 +393,119 @@ export function createProductivityTools(deps: {
 
       // Allow host document sync to flush instrumented code before invoking.
       await new Promise((r) => setTimeout(r, 320));
-      bridge.evaluate(`${doc.module}.${procName}`);
-
-      // Collect samples until 350ms of quiet after first sample or 2200ms overall timeout.
-      const start = Date.now();
-      while (Date.now() - start < 2200) {
-        await new Promise((r) => setTimeout(r, 80));
-        if (samples.length > 0 && Date.now() - lastSampleAt >= 350) {
-          break;
-        }
+      if (!settled) {
+        evalDispatched = true;
+        bridge.evaluate(buildProfilerEvalCommand(doc.module, procName, runId));
       }
 
-      profilerPane.setSamples(samples);
+      const outcome = await completion;
+
+      if (outcome.kind === "done" || outcome.kind === "modeReturned") {
+        if (samples.length > 0) {
+          profilerPane.setSamples(samples);
+        } else {
+          profilerPane.setSamples([], uiT("ui.vbide.profiler.noSamples", { procedure: fullProc }));
+        }
+        return samples;
+      }
+
+      if (outcome.kind === "failed") {
+        const msg = uiT("ui.vbide.profiler.failed", { error: outcome.message });
+        profilerPane.setSamples(samples, msg);
+        shell.notify(msg);
+        return samples;
+      }
+
+      // Timed out or stopped by user: report clearly and keep original source restoration safe
+      // if the host macro is still executing (never write while VBA is in Run mode).
+      const fullMsg =
+        outcome.kind === "timedOut"
+          ? uiT("ui.vbide.profiler.timedOut", { timeout: timeoutLabel, procedure: fullProc })
+          : uiT("ui.vbide.profiler.stopped", { procedure: fullProc });
+      const partialMsg =
+        outcome.kind === "timedOut"
+          ? uiT("ui.vbide.profiler.timedOutPartial", { timeout: timeoutLabel })
+          : uiT("ui.vbide.profiler.stoppedPartial");
+      profilerPane.setSamples(samples, samples.length > 0 ? partialMsg : fullMsg);
+      shell.notify(fullMsg);
+
+      // On a live WebView2 host, a tight VBA loop without DoEvents can block debug-mode polling
+      // while Application.Run is still executing, so always defer restoration until the host emits
+      // our completion sentinel, an error, or a return to design mode.
+      const hasLiveHost =
+        typeof window !== "undefined" &&
+        Boolean((window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview);
+      if (
+        evalDispatched &&
+        (hasLiveHost || shell.getDebugMode() !== "design" || sawNonDesignMode)
+      ) {
+        handedOffRestore = true;
+        let finishedDeferred = false;
+        let deferredModeTimer: ReturnType<typeof setTimeout> | null = null;
+        let deferredUnsub: (() => void) | null = null;
+        const completeDeferredRestore = (): void => {
+          if (finishedDeferred) return;
+          finishedDeferred = true;
+          if (deferredModeTimer !== null) {
+            clearTimeout(deferredModeTimer);
+            deferredModeTimer = null;
+          }
+          deferredUnsub?.();
+          deferredUnsub = null;
+          shell.setImmediateInterceptor(null);
+          if (pendingProfilerRestore?.module === doc.module) {
+            pendingProfilerRestore = null;
+          }
+          restoreOriginalOnce();
+          if (samples.length > 0 && !activeProfilerCancel) {
+            profilerPane.setSamples(samples);
+          }
+          shell.notify(uiT("ui.vbide.profiler.restoredAfterRun", { module: doc.module }));
+        };
+
+        shell.setImmediateInterceptor((line, kind) => {
+          if (kind === "failed") {
+            completeDeferredRestore();
+            return false;
+          }
+          if (parseProfilerDoneLine(line) === runId) {
+            completeDeferredRestore();
+            return true;
+          }
+          const parsed = parseProfilerLine(line);
+          if (parsed) {
+            samples.push(parsed);
+            return true;
+          }
+          return false;
+        });
+
+        deferredUnsub = shell.onDebugModeChange((mode) => {
+          if (mode === "design" && deferredModeTimer === null) {
+            deferredModeTimer = setTimeout(completeDeferredRestore, 250);
+          } else if (mode !== "design" && deferredModeTimer !== null) {
+            clearTimeout(deferredModeTimer);
+            deferredModeTimer = null;
+          }
+        });
+
+        pendingProfilerRestore = {
+          module: doc.module,
+          dispose: completeDeferredRestore,
+        };
+      }
+
       return samples;
     } finally {
-      shell.setImmediateInterceptor(null);
-      applyText(originalSource);
+      activeProfilerCancel = null;
+      clearInterval(progressTimer);
+      if (timeoutTimer !== null) clearTimeout(timeoutTimer);
+      if (modeReturnTimer !== null) clearTimeout(modeReturnTimer);
+      unsubscribeMode();
+      if (!handedOffRestore) {
+        shell.setImmediateInterceptor(null);
+        restoreOriginalOnce();
+      }
     }
   };
 
@@ -403,7 +622,13 @@ export function createProductivityTools(deps: {
           );
           count += item.replacedLines;
         }
-        shell.notify(uiT("ui.vbide.projreplace.appliedNotice", { count: String(count) }));
+        shell.notify(
+          uiTPlural(
+            "ui.vbide.projreplace.appliedNoticeOne",
+            "ui.vbide.projreplace.appliedNotice",
+            count,
+          ),
+        );
         return count;
       },
     });
@@ -422,6 +647,7 @@ export function createProductivityTools(deps: {
     openDependencyGraph,
     fixMissingOptionExplicit,
     profileActiveProcedure,
+    stopActiveProfile,
     openWorkbookHealth,
     openModuleTemplates,
     openProjectReplace,

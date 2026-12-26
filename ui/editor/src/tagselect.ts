@@ -15,7 +15,13 @@
  */
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
-import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  compareLocaleStrings,
+  getActiveUiLanguage,
+  onDidChangeUiLanguage,
+  uiT,
+  uiTPlural,
+} from "./i18n.js";
 import "./i18nCatalog.js";
 import { registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
@@ -129,7 +135,7 @@ export class TagSelect {
       }
     }
 
-    this.entries = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
+    this.entries = [...merged.values()].sort((a, b) => compareLocaleStrings(a.name, b.name));
     this.untaggedCount = untaggedCount;
     this.element.hidden = this.entries.length === 0 && !this.untaggedChosen;
     if (this.element.hidden && !this.popup.hidden) {
@@ -191,9 +197,12 @@ export class TagSelect {
       parts.push(uiT("ui.vbide.tags.untagged"));
     }
 
-    return getActiveUiLanguage() === "en"
-      ? `tag${parts.length === 1 ? "" : "s"} ${parts.join(", ")}`
-      : parts.join(", ");
+    return uiTPlural(
+      "ui.vbide.tags.selectedWordsOne",
+      "ui.vbide.tags.selectedWordsMany",
+      parts.length,
+      { tags: parts.join(", ") },
+    );
   }
 
   /** Presses one tag in or out - the row chips' own gesture. */

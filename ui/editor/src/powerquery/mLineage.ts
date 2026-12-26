@@ -1,3 +1,4 @@
+import { compareLocaleStrings } from "../i18n.js";
 import { formatMIdentifier } from "./mCatalog";
 import { parseMDocument, resolveBindingInScope, type MDocumentAnalysis } from "./mParser";
 
@@ -48,7 +49,7 @@ export function computeWorkbookLineage(
         deps.push(ref);
       }
     }
-    deps.sort((a, b) => a.localeCompare(b));
+    deps.sort((a, b) => compareLocaleStrings(a, b));
     upstreamMap.set(q.name, deps);
     for (const dep of deps) {
       downstreamMap.get(dep)?.push(q.name);
@@ -56,7 +57,7 @@ export function computeWorkbookLineage(
   }
 
   for (const list of downstreamMap.values()) {
-    list.sort((a, b) => a.localeCompare(b));
+    list.sort((a, b) => compareLocaleStrings(a, b));
   }
 
   const hasCycle = (start: string): boolean => {

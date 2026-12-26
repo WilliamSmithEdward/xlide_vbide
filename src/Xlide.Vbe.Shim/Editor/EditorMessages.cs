@@ -372,6 +372,8 @@ public sealed record SetSettingsMessage(
     [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false,
     /// <summary>Automatically aligns `As` keywords on line commit and Format Document (#468).</summary>
     [property: JsonPropertyName("autoAlignAsKeywords")] bool AutoAlignAsKeywords = false,
+    /// <summary>Where the Declare variable quick fix inserts Dim: "top" or "aboveUsage" (#540).</summary>
+    [property: JsonPropertyName("declareVariablePosition")] string DeclareVariablePosition = "top",
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
     [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null
 );

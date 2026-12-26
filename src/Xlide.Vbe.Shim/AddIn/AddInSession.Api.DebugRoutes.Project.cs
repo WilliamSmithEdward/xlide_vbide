@@ -131,6 +131,12 @@ internal sealed partial class AddInSession
                                 settings.SmartEnterAutoOnErrorGoto0
                             ),
                             AutoAlignAsKeywords = Flag("autoAlignAsKeywords", settings.AutoAlignAsKeywords),
+                            DeclareVariablePosition = request.Query.TryGetValue(
+                                "declareVariablePosition",
+                                out var declareVarPos
+                            )
+                                ? declareVarPos
+                                : settings.DeclareVariablePosition,
                             EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                                 && int.TryParse(zoom, out var zoomAsked)
                                 ? zoomAsked
@@ -207,6 +213,7 @@ internal sealed partial class AddInSession
                             settings.SmartEnterOmitNextVariable,
                             settings.SmartEnterAutoOnErrorGoto0,
                             settings.AutoAlignAsKeywords,
+                            settings.DeclareVariablePosition,
                             settings.CustomThemes ?? new(StringComparer.Ordinal)
                         ),
                         DebugJsonContext.Default.DebugSettingsReply

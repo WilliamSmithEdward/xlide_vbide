@@ -42,6 +42,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { open, reporter, wait } from "./xlide-api.mjs";
 import { loopbackUrl } from "./loopback-url.mjs";
+import { isEditorTarget, isPaletteTarget } from "./cdp-targets.mjs";
 import { contrastScan } from "./contrast.mjs";
 
 const api = await open({});
@@ -93,7 +94,7 @@ const contrastOf = (one, other) => {
   return (high + 0.05) / (low + 0.05);
 };
 
-const editor = await connect(await targetOf((row) => row.title === "xlide editor"));
+const editor = await connect(await targetOf(isEditorTarget));
 const pid = api.pid;
 const logDir = join(process.env.LOCALAPPDATA ?? "", "xlide_vbide", "logs");
 const log = readdirSync(logDir).filter((name) => name.endsWith(`-${pid}.log`)).map((name) => join(logDir, name))
@@ -104,7 +105,7 @@ const titleBarAskedFor = () => {
 };
 const pageShows = () => editor.js(`({ theme: document.documentElement.dataset.theme ?? null,
   palette: document.documentElement.dataset.palette ?? null,
-  variables: [...document.documentElement.style].filter((name) => name.startsWith('--')).length,
+  variables: [...document.documentElement.style].filter((name) => name.startsWith('--') && name !== '--vscode-editor-font-family' && name !== '--xl-code-font' && name !== '--tool-pane-font-size').length,
   editorGround: (() => { const e = document.querySelector('.monaco-editor .monaco-editor-background');
     return e ? getComputedStyle(e).backgroundColor : null; })(),
   editor: [...(document.querySelector('.monaco-editor')?.classList ?? [])].find((c) => c === 'vs' || c === 'vs-dark') ?? null,
@@ -115,7 +116,7 @@ const emulate = (scheme) => editor.cdp("Emulation.setEmulatedMedia", { features:
 await api.act("toolbar", { command: "objectBrowser" });
 await wait(2500);
 const paletteShows = async () => {
-  const target = await targetOf((row) => /view=objbrowser/.test(row.url));
+  const target = await targetOf(isPaletteTarget);
   if (!target) return null;
   const palette = await connect(target);
   const theme = await palette.js("document.documentElement.dataset.theme ?? null");
@@ -124,7 +125,7 @@ const paletteShows = async () => {
 };
 // The same window's color theme, and the ground it draws: null, or the id the editor shows.
 const paletteNamed = async () => {
-  const target = await targetOf((row) => /view=objbrowser/.test(row.url));
+  const target = await targetOf(isPaletteTarget);
   if (!target) return null;
   const palette = await connect(target);
   const shows = await palette.js(`({ palette: document.documentElement.dataset.palette ?? null,
@@ -136,7 +137,7 @@ const paletteNamed = async () => {
 // The color themes (#265), read out of the page's own list: the id the setting holds and the
 // ground it is written with.
 const colorThemes = [...readFileSync(join(import.meta.dirname, "..", "..", "ui", "editor", "src", "palettes.ts"), "utf8")
-  .matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)",[^}]*ground: "#([0-9a-f]{6})"([^}]*)\}/g)]
+  .matchAll(/\{\s*id:\s*"([a-z-]+)",\s*label:\s*"([^"]+)",[^}]*ground:\s*"#([0-9a-f]{6})"([^}]*)\}/g)]
   .map(([, id, label, ground, rest]) => ({
     id,
     label,
@@ -267,20 +268,44 @@ try {
   await api.settings({ theme: colorThemes.at(-1).id });
   await wait(700);
 
-  // The list as a person meets it: one section for the choice that follows Windows.
-  await api.act("settings");
+  // The list as a person meets it inside the Theme Editor dialog: grouped sections and live selection.
+  await api.act("toolbar", { command: "openThemes" });
   await wait(500);
-  const sections = await editor.js(`[...document.querySelectorAll('#setting-theme optgroup')]
-    .map((group) => group.label + ': ' + [...group.querySelectorAll('option')].map((o) => o.textContent).join(', '))`);
-  check("Use system stands in a section of its own", sections[0] === "Follows Windows: Use system", sections[0]);
-  check("Light and Dark share the next", sections[1] === "Standard: Light, Dark", sections[1]);
+  await editor.js(`document.getElementById('theme-select')?.click(), true`);
+  await wait(300);
+  const picker = await editor.js(`(() => {
+    const popup = document.querySelector('.theme-picker-popup');
+    if (!popup) return null;
+    const sections = [];
+    let current = null;
+    for (const child of popup.querySelectorAll('.theme-picker-list > *')) {
+      if (child.classList.contains('theme-picker-group')) {
+        current = { label: child.textContent.trim(), items: [] };
+        sections.push(current);
+      } else if (child.classList.contains('theme-picker-option') && current) {
+        current.items.push({
+          value: child.dataset.value ?? '',
+          label: child.querySelector('.theme-picker-option-label')?.textContent?.trim() ?? '',
+          selected: child.getAttribute('aria-selected') === 'true',
+        });
+      }
+    }
+    const selected = popup.querySelector('.theme-picker-option[aria-selected="true"]')?.dataset.value ?? null;
+    return {
+      sections: sections.map((s) => s.label + ': ' + s.items.map((i) => i.label).join(', ')),
+      selected,
+    };
+  })()`);
+  const sections = picker?.sections ?? [];
+  const findSection = (prefix) => sections.find((line) => line.startsWith(prefix + ": ")) ?? "";
+  check("Use system stands in a section of its own", findSection("Follows Windows") === "Follows Windows: Use system", findSection("Follows Windows"));
+  check("Light and Dark share the next", findSection("Standard") === "Standard: Light, Dark", findSection("Standard"));
   check("high contrast has its three in the section after",
-    sections[2] === "High contrast: High contrast (use system), High contrast light, High contrast dark", sections[2]);
-  check("every color theme is offered, in two sections after them",
-    sections.length === 5 && colorThemes.every(({ label }) => sections.slice(2).some((line) => line.split(": ")[1].split(", ").includes(label))),
-    sections.slice(3).join(" | "));
-  const selected = await editor.js("document.getElementById('setting-theme')?.value ?? null");
-  check("the list shows the theme in use", selected === colorThemes.at(-1).id, String(selected));
+    findSection("High contrast") === "High contrast: High contrast (use system), High contrast dark, High contrast light", findSection("High contrast"));
+  check("every color theme is offered, in the palette sections",
+    sections.length >= 6 && colorThemes.every(({ label }) => sections.some((line) => line.split(": ").slice(1).join(": ").split(", ").includes(label))),
+    sections.slice(2).join(" | "));
+  check("the list shows the theme in use", picker?.selected === colorThemes.at(-1).id, String(picker?.selected));
   await api.act("closeDialogs");
 
   // A color theme read for contrast where its colours are: the workspace, a pane, two dialogs

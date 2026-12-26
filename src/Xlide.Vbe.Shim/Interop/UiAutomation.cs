@@ -591,4 +591,7 @@ internal static class UiAutomationIds
     /// child window with no richer role (measured 2026-08-05).
     /// </summary>
     public const int PaneControl = 50033;
+
+    /// <summary>UIA_HeaderItemControlTypeId: column headers of native Locals and Watches lists (#533).</summary>
+    public const int HeaderItemControl = 50035;
 }

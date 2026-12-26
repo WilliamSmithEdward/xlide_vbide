@@ -22,6 +22,8 @@ internal sealed class WatchReader : GhostWindowReader
     /// <summary>One row of the Watches window, its four columns separated.</summary>
     public readonly record struct WatchRow(string Expression, string Value, string Type, string Context);
 
+    private Xlide.Vbe.Core.Editor.DebuggerRowParser.WatchRowHeaders? _liveHeaders;
+
     private WatchReader(nint window) : base(window, "watch") { }
 
     /// <summary>
@@ -50,76 +52,52 @@ internal sealed class WatchReader : GhostWindowReader
     public IReadOnlyList<WatchRow>? Read()
     {
         List<WatchRow>? rows = null;
+        List<string>? headerNames = null;
 
-        var walked = TryWalk(type => type == UiAutomationIds.ListItemControl, element =>
-        {
-            if (ParseRow(element.Text) is { } row)
+        var walked = TryWalk(
+            type => type is UiAutomationIds.ListItemControl or UiAutomationIds.HeaderItemControl,
+            element =>
             {
-                (rows ??= []).Add(row);
+                if (element.ControlType == UiAutomationIds.HeaderItemControl)
+                {
+                    var trimmedHeader = element.Text.Trim();
+
+                    if (trimmedHeader.Length > 0)
+                    {
+                        (headerNames ??= []).Add(trimmedHeader);
+
+                        if (headerNames.Count == 4)
+                        {
+                            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.WatchRowHeaders(
+                                headerNames[1],
+                                headerNames[2],
+                                headerNames[3]
+                            );
+                        }
+                    }
+
+                    return;
+                }
+
+                if (ParseRow(element.Text, _liveHeaders) is { } row)
+                {
+                    (rows ??= []).Add(row);
+                }
             }
-        });
+        );
 
         return walked ? rows is null ? [] : rows : null;
     }
 
     /// <summary>
-    /// One row's columns, split back apart.
-    ///
-    /// A REAL watch row's accessible name carries no "Expression" header word - measured
-    /// 2026-08-05 against a watch added through the native dialog: " counter Value
-    /// &lt;Out of context&gt; Type Empty Context BreakProbe.BreakHere " - the leading space is
-    /// the watch-type icon column's empty cell. The expression is everything before the FIRST
-    /// " Value " (a watch expression can contain spaces: "counter &gt; 40"); the value can be
-    /// anything, including the header words inside a string literal, so it takes everything
-    /// between that first " Value " and the LAST " Type " that still sits before the LAST
-    /// " Context ". A name with the headers missing or out of order parses as nothing.
+    /// One row's columns, split back apart using live UIA column headers when available and
+    /// falling back to known localized VBE header tables (#533).
     /// </summary>
-    internal static WatchRow? ParseRow(string text)
-    {
-        const string valueHeader = " Value ";
-        const string typeHeader = " Type ";
-        const string contextHeader = " Context ";
-
-        var valueAt = text.IndexOf(valueHeader, StringComparison.Ordinal);
-
-        if (valueAt < 0)
-        {
-            return null;
-        }
-
-        var expression = text[..valueAt].Trim();
-
-        if (expression.Length == 0)
-        {
-            return null;
-        }
-
-        var valueStart = valueAt + valueHeader.Length;
-        var contextAt = text.LastIndexOf(contextHeader, StringComparison.Ordinal);
-
-        if (contextAt < valueStart - 1)
-        {
-            return null;
-        }
-
-        var typeAt = text.LastIndexOf(typeHeader, contextAt, StringComparison.Ordinal);
-
-        if (typeAt < valueStart - 1)
-        {
-            return null;
-        }
-
-        var typeStart = typeAt + typeHeader.Length;
-
-        if (typeStart - 1 > contextAt)
-        {
-            return null;
-        }
-
-        var value = typeAt >= valueStart ? text[valueStart..typeAt].TrimEnd() : string.Empty;
-        var type = contextAt >= typeStart ? text[typeStart..contextAt].TrimEnd() : string.Empty;
-        var context = text[(contextAt + contextHeader.Length)..].TrimEnd();
-
-        return new WatchRow(expression, value, type, context);
-    }
+    internal static WatchRow? ParseRow(
+        string text,
+        Xlide.Vbe.Core.Editor.DebuggerRowParser.WatchRowHeaders? liveHeaders = null
+    ) =>
+        Xlide.Vbe.Core.Editor.DebuggerRowParser.ParseWatchRow(text, liveHeaders) is { } parsed
+            ? new WatchRow(parsed.Expression, parsed.Value, parsed.Type, parsed.Context)
+            : null;
 }

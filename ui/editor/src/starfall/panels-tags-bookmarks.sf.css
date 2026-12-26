@@ -20,10 +20,6 @@
     opacity: 1;
   }
 
-  .panel-tabs {
-    user-select: none;
-  }
-
   #immediate-prompt {
     opacity: 0.6;
     font-family: $font.code;
@@ -71,7 +67,7 @@
   }
 
   #tags-help-backdrop {
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #tags-help-card {
@@ -171,7 +167,7 @@
   /* Bullet explanations wrap naturally. */
   .tags-help-notes {
     margin: 0;
-    padding-left: 18px;
+    padding-inline-start: 18px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -180,15 +176,14 @@
   }
 
   .tag-group-row {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 6px;
-    padding: 3px 10px 3px calc(10px + var(--tag-depth, 0) * 16px);
+    padding-block: 3px;
+    padding-inline: calc(10px + var(--tag-depth, 0) * 16px) 10px;
     cursor: pointer;
     user-select: none;
     font-size: var(--tool-pane-font-size, 12px);
     font-weight: 600;
-    min-width: 0;
   }
 
   .tag-group-row:hover {
@@ -200,9 +195,7 @@
   }
 
   .tag-twisty {
-    font-size: 12px;
-    flex: 0 0 auto;
-    opacity: 0.7;
+    @include xl-subtle-icon-rules();
   }
 
   .tag-group-icon {
@@ -226,7 +219,7 @@
   /* Specificity higher than `.row` (defined later) so nested item rows stay indented under their
   parent tag, category, or subcategory header. */
   .row.tag-row {
-    padding-left: calc(10px + var(--tag-depth, 0) * 16px);
+    padding-inline-start: calc(10px + var(--tag-depth, 0) * 16px);
     align-items: center;
   }
 
@@ -247,118 +240,71 @@
 
   .tag-pill.tag-tone-todo,
   .tag-pill.tag-tone-tag {
-    color: #f0a030;
-    background: rgba(240, 160, 48, 0.16);
+    color: $color.tag-todo;
+    background: $color.tag-todo | alpha(15%);
   }
 
   .tag-pill.tag-tone-bug {
-    color: #f46b6b;
-    background: rgba(244, 107, 107, 0.16);
+    color: $color.tag-bug;
+    background: $color.tag-bug | alpha(15%);
   }
 
   .tag-pill.tag-tone-fixme {
-    color: #e8834a;
-    background: rgba(232, 131, 74, 0.16);
+    color: $color.tag-fixme;
+    background: $color.tag-fixme | alpha(15%);
   }
 
   .tag-pill.tag-tone-hack {
-    color: #c586c0;
-    background: rgba(197, 134, 192, 0.16);
+    color: $color.tag-hack;
+    background: $color.tag-hack | alpha(15%);
   }
 
   .tag-pill.tag-tone-note {
-    color: #4fc1ff;
-    background: rgba(79, 193, 255, 0.16);
+    color: $color.tag-note;
+    background: $color.tag-note | alpha(15%);
   }
 
   .tag-mark.tag-tone-todo,
   .tag-mark.tag-tone-tag {
-    color: #f0a030;
+    color: $color.tag-todo;
   }
 
   .tag-mark.tag-tone-bug {
-    color: #f46b6b;
+    color: $color.tag-bug;
   }
 
   .tag-mark.tag-tone-fixme {
-    color: #e8834a;
+    color: $color.tag-fixme;
   }
 
   .tag-mark.tag-tone-hack {
-    color: #c586c0;
+    color: $color.tag-hack;
   }
 
   .tag-mark.tag-tone-note {
-    color: #4fc1ff;
-  }
-
-  :root[data-theme="light"] .tag-pill.tag-tone-todo,
-  :root[data-theme="light"] .tag-pill.tag-tone-tag {
-    color: #a14700;
-    background: rgba(161, 71, 0, 0.12);
-  }
-
-  :root[data-theme="light"] .tag-pill.tag-tone-bug {
-    color: #c62828;
-    background: rgba(198, 40, 40, 0.12);
-  }
-
-  :root[data-theme="light"] .tag-pill.tag-tone-fixme {
-    color: #b83b00;
-    background: rgba(184, 59, 0, 0.12);
-  }
-
-  :root[data-theme="light"] .tag-pill.tag-tone-hack {
-    color: #7e22ce;
-    background: rgba(126, 34, 206, 0.12);
-  }
-
-  :root[data-theme="light"] .tag-pill.tag-tone-note {
-    color: #005fb8;
-    background: rgba(0, 95, 184, 0.12);
-  }
-
-  :root[data-theme="light"] .tag-mark.tag-tone-todo,
-  :root[data-theme="light"] .tag-mark.tag-tone-tag {
-    color: #a14700;
-  }
-
-  :root[data-theme="light"] .tag-mark.tag-tone-bug {
-    color: #c62828;
-  }
-
-  :root[data-theme="light"] .tag-mark.tag-tone-fixme {
-    color: #b83b00;
-  }
-
-  :root[data-theme="light"] .tag-mark.tag-tone-hack {
-    color: #7e22ce;
-  }
-
-  :root[data-theme="light"] .tag-mark.tag-tone-note {
-    color: #005fb8;
+    color: $color.tag-note;
   }
 
   :root[data-palette] .tag-pill.tag-tone-todo,
   :root[data-palette] .tag-pill.tag-tone-tag,
   :root[data-palette] .tag-pill.tag-tone-fixme {
     color: $color.warning;
-    background: color-mix(in srgb, $color.warning 14%, transparent);
+    background: $color.warning | alpha(14%);
   }
 
   :root[data-palette] .tag-pill.tag-tone-bug {
     color: $color.error;
-    background: color-mix(in srgb, $color.error 14%, transparent);
+    background: $color.error | alpha(14%);
   }
 
   :root[data-palette] .tag-pill.tag-tone-hack {
     color: $color.chart-purple;
-    background: color-mix(in srgb, $color.chart-purple 14%, transparent);
+    background: $color.chart-purple | alpha(14%);
   }
 
   :root[data-palette] .tag-pill.tag-tone-note {
     color: $color.info;
-    background: color-mix(in srgb, $color.info 14%, transparent);
+    background: $color.info | alpha(14%);
   }
 
   :root[data-palette] .tag-mark.tag-tone-todo,
@@ -385,7 +331,12 @@
     align-self: center;
   }
 
+  .bp-row .mark {
+    color: $color.breakpoint;
+  }
+
   .bookmark-row .message {
+    min-width: 0;
     font-family: $font.mono;
     white-space: pre;
     overflow: hidden;

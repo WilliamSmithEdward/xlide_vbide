@@ -13,7 +13,8 @@
  */
 
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
-import { uiT } from "./i18n.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 
@@ -321,6 +322,9 @@ export function openSyncDialog(
     void refresh();
   });
   folderInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       folder = folderInput.value.trim();
@@ -491,6 +495,9 @@ export function openSyncDialog(
 
   filterInput.addEventListener("input", () => drawList());
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && filterInput.value.length > 0) {
       event.preventDefault();
       filterInput.value = "";
@@ -753,12 +760,13 @@ export function openSyncDialog(
       row.setAttribute("aria-selected", String(item.id === selectedId));
       row.classList.toggle("selected", item.id === selectedId);
 
+      const localizedDetail = localizeHostMessage(item.detail, uiT);
       const tick = document.createElement("input");
       tick.type = "checkbox";
       tick.className = "sync-tick";
       tick.checked = ticked.has(item.id);
       tick.disabled = !actionable(item);
-      tick.setAttribute("aria-label", `${item.detail}: ${item.file}`);
+      tick.setAttribute("aria-label", `${localizedDetail}: ${item.file}`);
       tick.addEventListener("click", (event) => event.stopPropagation());
       tick.addEventListener("change", () => {
         if (tick.checked) {
@@ -779,7 +787,7 @@ export function openSyncDialog(
 
       const detail = document.createElement("span");
       detail.className = "sync-item-detail";
-      detail.textContent = item.detail;
+      detail.textContent = localizedDetail;
 
       text.append(name, detail);
 
@@ -794,7 +802,7 @@ export function openSyncDialog(
       if (item.warning) {
         const warn = document.createElement("span");
         warn.className = "codicon codicon-warning sync-item-warning";
-        warn.title = item.warning;
+        warn.title = localizeHostMessage(item.warning, uiT);
         row.appendChild(warn);
       }
 
@@ -871,8 +879,8 @@ export function openSyncDialog(
       return;
     }
 
-    leftTitle.textContent = item.leftTitle;
-    rightTitle.textContent = item.rightTitle;
+    leftTitle.textContent = localizeHostMessage(item.leftTitle, uiT);
+    rightTitle.textContent = localizeHostMessage(item.rightTitle, uiT);
 
     const lines = showHeaders ? item.diffWithHeaders : item.diff;
     copyDiffBtn.disabled = lines.length === 0;
@@ -886,13 +894,13 @@ export function openSyncDialog(
 
     // Drawn by the shared renderer, which the Changes pane uses too: one idea of what a removed
     // line looks like, in one place.
-    drawDiffRows(diff, lines, "sync");
+    drawDiffRows(diff, lines, "sync", (raw) => localizeHostMessage(raw, uiT));
   }
 
   function drawWarnings(): void {
     const warnings = plan?.warnings ?? [];
     if (warnings.length > 0) {
-      say(warnings.join("  "), "error");
+      say(warnings.map((w) => localizeHostMessage(w, uiT)).join("  "), "error");
     }
   }
 
@@ -967,7 +975,7 @@ export function openSyncDialog(
       title.textContent = uiT("ui.vbide.sync.title");
       drawList();
       drawDiff();
-      say(answer.error, "error");
+      say(localizeHostMessage(answer.error, uiT), "error");
       return false;
     }
 
@@ -1053,7 +1061,7 @@ export function openSyncDialog(
     }
 
     if (typeof answer.error === "string") {
-      say(answer.error, "error");
+      say(localizeHostMessage(answer.error, uiT), "error");
       apply.disabled = !plan || ticked.size === 0;
     } else if (typeof answer.folder === "string" && answer.folder.length > 0) {
       folder = answer.folder;
@@ -1223,7 +1231,7 @@ export function openSyncDialog(
         apply.disabled = ticked.size === 0;
       }
       if (!disposed) {
-        say(answer.error, "error");
+        say(localizeHostMessage(answer.error, uiT), "error");
       }
       return;
     }

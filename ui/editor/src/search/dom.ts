@@ -1,4 +1,4 @@
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import "../i18nCatalog.js";
 import type { SearchOptions } from "./types.js";
 
@@ -390,5 +390,10 @@ export function wireSearchWidgetControls(
     callbacks.onReplacePreviewChanged();
   });
 
-  ui.root.addEventListener("keydown", (event) => callbacks.onKeyDown(event));
+  ui.root.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
+    callbacks.onKeyDown(event);
+  });
 }

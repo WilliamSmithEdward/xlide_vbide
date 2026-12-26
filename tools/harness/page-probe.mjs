@@ -84,15 +84,35 @@ export function serveDist(override, directory = dist) {
 }
 
 function findEdge() {
-  return [
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-  ].find((path) => existsSync(path));
+  const candidates =
+    process.platform === "win32"
+      ? [
+          process.env.XLIDE_BROWSER,
+          "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+          "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+        ]
+      : [
+          process.env.XLIDE_BROWSER,
+          "/usr/bin/google-chrome",
+          "/usr/bin/google-chrome-stable",
+          "/usr/bin/chromium-browser",
+          "/usr/bin/chromium",
+          "/usr/bin/microsoft-edge",
+        ];
+  const found = candidates.find((candidate) => candidate && existsSync(candidate));
+  if (!found) {
+    throw new Error(
+      `No supported Chromium/Edge browser found (checked: ${candidates.filter(Boolean).join(", ")})`,
+    );
+  }
+  return found;
 }
 
 function launchEdge(profile) {
-  const edge = spawn(findEdge(), [
-    "--headless", "--remote-debugging-port=0", "--remote-allow-origins=*",
+  const args = [
+    "--headless",
+    "--remote-debugging-port=0",
+    "--remote-allow-origins=*",
     // THE VIEWPORT IS STATED, NOT INHERITED. These probes assert on geometry - a 24px hit target,
     // a pane that must be on screen, a splitter that must have room to grow - and the window they
     // measured was whatever headless Edge defaults to, which was 800x600 giving a 756x488
@@ -102,16 +122,37 @@ function launchEdge(profile) {
     // read below the fold of a short editor (#17) and a divider that could not travel its asserted
     // 80px in a narrow card.
     "--window-size=1280,900",
-    `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-    "--disable-gpu", "--disable-extensions",
+    `--user-data-dir=${profile}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-gpu",
+    "--disable-extensions",
     // EVERY HEADLESS EDGE COST A FAILED WINDOWS SIGN-IN (#29). The browser behind WebView2 152
     // to 154 calls LogonUser with an invalid password as the current user on launch, headless or
     // not, and ten in ten minutes lock the account: one probe moved the count from 1 to 2, and
     // the gate runs a dozen of them back to back (measured 2026-09-22). The same feature the shim
     // turns off for its surfaces.
     "--disable-features=AutofillAiWalletPrivatePasses",
-    "about:blank",
-  ]);
+  ];
+  if (process.platform === "linux") {
+    args.push(
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--password-store=basic",
+      "--use-mock-keychain",
+      "--disable-background-networking",
+      "--disable-sync",
+      "--metrics-recording-only",
+      "--mute-audio",
+    );
+  }
+  args.push("about:blank");
+  const browser = findEdge();
+  const env = { ...process.env };
+  if (process.platform === "linux" && env.DBUS_SESSION_BUS_ADDRESS === "disabled:") {
+    delete env.DBUS_SESSION_BUS_ADDRESS;
+  }
+  const edge = spawn(browser, args, { env });
 
   // THE ENDPOINT IS READ FROM THE PROFILE AS WELL AS FROM STDERR. The browser announces its
   // DevTools endpoint on stderr, and it also writes it to DevToolsActivePort in the user data
@@ -151,8 +192,8 @@ function launchEdge(profile) {
       if (done) { return; }
       done = true;
       clearInterval(poll);
-      reject(new Error(`no DevTools announcement in 15s: ${heard}`));
-    }, 15000).unref();
+      reject(new Error(`no DevTools announcement in 45s (${browser}): ${heard}`));
+    }, 45000).unref();
   });
 }
 

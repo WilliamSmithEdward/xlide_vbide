@@ -11,16 +11,14 @@
 
   @slot list {
     overflow: auto;
-    border-right: 1px solid $color.border-subtle;
+    border-inline-end: 1px solid $color.border-subtle;
     padding: 4px 0;
     font-size: var(--tool-pane-font-size, 12px);
   }
 
   @slot diff {
-    display: flex;
+    @include xl-flex-cell-rules;
     flex-direction: column;
-    min-width: 0;
-    min-height: 0;
     overflow: auto;
     font-family: $font.mono;
     font-size: var(--tool-pane-font-size, 12px);
@@ -39,7 +37,7 @@
     }
 
     #changes-list {
-      border-right: none;
+      border-inline-end: none;
       border-bottom: 1px solid $color.border-subtle;
     }
   }
@@ -47,7 +45,7 @@
   .changes-diff-head {
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: $z.sticky;
     padding: 4px 10px;
     color: $color.muted;
     background: $color.bg;
@@ -92,10 +90,7 @@
   }
 
   .changes-when {
-    opacity: 0.6;
-    font-size: 11px;
-    white-space: nowrap;
-    flex-shrink: 0;
+    @include xl-meta-timestamp-rules();
   }
 
   .changes-entry {
@@ -103,13 +98,14 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 2px 10px 2px 16px;
+    padding-block: 2px;
+    padding-inline: 16px 10px;
     background: none;
     border: none;
-    border-left: 2px solid transparent;
+    border-inline-start: 2px solid transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
 
@@ -120,8 +116,8 @@
   /* The bar, not the fill alone: the same cue the card's rail uses, and for the same reason - a
   selection said only in colour is not said to everybody. */
   .changes-entry-showing {
-    background: $color.selection;
-    border-left-color: $color.accent;
+    background: $color.selection-subtle;
+    border-inline-start-color: $color.accent;
   }
 
   .changes-module {
@@ -222,9 +218,9 @@
     padding: 2px 10px;
     /* A resting outline and a whisper of ground, so it reads as a button before the pointer
     proves it. */
-    border: 1px solid rgba(140, 140, 140, 0.45);
+    border: 1px solid $color.tint | alpha(45%);
     border-radius: $radius.md;
-    background: rgba(128, 128, 128, 0.08);
+    background: $color.tint | alpha(8%);
   }
 
   /* AT FULL STRENGTH, where the strip's other buttons rest at 0.8. This one carries readings
@@ -240,7 +236,7 @@
   /* Air between the two counts: the green and the red are one reading, not one word (the owner:
   "need padding to left of the red"). */
   #changes-summary .changes-removed {
-    margin-left: 3px;
+    margin-inline-start: 3px;
   }
 
   /* An upright rule between the counts and the module tally, so the two readings do not run
@@ -249,9 +245,9 @@
   #changes-summary .changes-summary-files {
     opacity: 0.75;
     /* Symmetric air around the rule: the red count was sitting against it (the owner, twice). */
-    margin-left: 5px;
-    padding-left: 11px;
-    border-left: 1px solid rgba(150, 150, 150, 0.7);
+    margin-inline-start: 5px;
+    padding-inline-start: 11px;
+    border-inline-start: 1px solid $color.tint | alpha(70%);
   }
 
   #changes-summary.changes-summary-open {
@@ -273,14 +269,14 @@
     display: grid;
     grid-template-columns: subgrid;
     align-items: baseline;
-    text-align: left;
+    text-align: start;
   }
 
   /* The editor's own reading of a change: green where lines arrived or changed, a red top edge
   where lines left. Backgrounds, not text colour, so the syntax colouring stays legible under
   them - and quiet enough to read code through. */
   .changes-line-added {
-    background: rgba(63, 185, 80, 0.14);
+    background: $color.git-added | alpha(18%);
   }
 
   /* A deleted line's ghost, drawn the way inline diffs draw them: the text at full strength on a
@@ -295,7 +291,7 @@
 
   .changes-phantom-line {
     display: flex;
-    background: rgba(248, 81, 73, 0.14);
+    background: $color.git-deleted | alpha(18%);
     color: $color.editor-fg;
   }
 
@@ -334,8 +330,7 @@
   }
 
   .changes-restore:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   .changes-restore:focus-visible {
@@ -406,7 +401,7 @@
   }
 
   .changes-full-action .changes-label-text {
-    margin-left: 4px;
+    margin-inline-start: 4px;
     @include xl-truncate-rules();
   }
 
@@ -432,8 +427,7 @@
   }
 
   .changes-grow:hover {
-    opacity: 1;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules;
   }
 
   .changes-grow:focus-visible {
@@ -441,13 +435,11 @@
   }
 
   .changes-diff-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    @include xl-flex-row(6px);
   }
 
   .changes-diff-head > span {
-    margin-right: auto;
+    margin-inline-end: auto;
     @include xl-truncate-rules();
   }
 
@@ -459,7 +451,7 @@
   #changes-full-backdrop {
     align-items: center;
     padding: 0;
-    z-index: 90;
+    z-index: $z.dialog;
   }
 
   #changes-full-card {
@@ -514,10 +506,7 @@
   be dragged, and one chevron to put the rail away. It STAYS when the rail is gone - it is the way
   home, and a control that removes the only thing which could undo it is a trapdoor. */
   #changes-full-splitter {
-    position: relative;
-    flex: 0 0 6px;
-    cursor: ew-resize;
-    background: $color.border-subtle;
+    @include xl-vsplitter-bar-rules();
   }
 
   #changes-full-splitter::before {
@@ -581,8 +570,9 @@
     align-items: center;
     gap: 6px;
     min-height: 24px;
-    padding: 2px 8px 2px 14px;
-    border-left: 2px solid transparent;
+    padding-block: 2px;
+    padding-inline: 14px 8px;
+    border-inline-start: 2px solid transparent;
     font-size: 11px;
     cursor: pointer;
   }
@@ -594,8 +584,8 @@
   /* WHICH ONE IS OPEN, said three ways: the bar, the weight, and the fill. A fill on its own is a
   colour, and a reader who cannot separate it from the row above learns nothing from it. */
   .changes-full-showing {
-    background: $color.selection;
-    border-left-color: $color.accent;
+    background: $color.selection-subtle;
+    border-inline-start-color: $color.accent;
     font-weight: 600;
   }
 
@@ -611,9 +601,7 @@
   .changes-diff-wrap {
     position: relative;
     flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
+    @include xl-flex-cell-rules;
     flex-direction: column;
     overflow: hidden;
   }
@@ -642,7 +630,7 @@
     width: 14px;
     transform: translateX(-50%);
     cursor: ew-resize;
-    z-index: 3;
+    z-index: $z.divider;
     background: transparent;
   }
 
@@ -724,15 +712,15 @@
 
   /* display: contents dissolves the row's own box, so the kind's tint moves to the cells. */
   #changes-full-diff .sync-diff-row[data-kind="changed"] > span {
-    background: rgba(226, 192, 141, 0.12);
+    background: $color.git-modified | alpha(12%);
   }
 
   #changes-full-diff .sync-diff-row[data-kind="added"] > span {
-    background: rgba(129, 184, 139, 0.14);
+    background: $color.git-added | alpha(14%);
   }
 
   #changes-full-diff .sync-diff-row[data-kind="removed"] > span {
-    background: rgba(199, 78, 57, 0.14);
+    background: $color.git-deleted | alpha(14%);
   }
 
   /* The gap's stripe lived on the row's own box; the box is gone, so the span wears it. */

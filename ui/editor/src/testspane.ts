@@ -13,8 +13,17 @@
 
 import type { SetTestsState, TestRow } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import {
+  compareLocaleStrings,
+  formatLocaleDate,
+  formatLocaleDateTime,
+  formatLocaleTime,
+  getActiveUiLanguage,
+  onDidChangeUiLanguage,
+  uiT,
+} from "./i18n.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
 import { TagSelect, type TagEntry } from "./tagselect.js";
 
@@ -38,7 +47,7 @@ function moduleKey(file: string, module: string): string {
 interface StatusShape {
   icon: string;
   className: string;
-  word: string;
+  wordKey: string;
 }
 
 /** What a control in the list is, in words that outlive a repaint: its test, its kind, its text. */
@@ -62,21 +71,33 @@ function focusKeyOf(element: HTMLElement): string {
 const UNKNOWN_STATUS: StatusShape = {
   icon: "circle-large-outline",
   className: "tests-none",
-  word: "not run",
+  wordKey: "ui.vbide.tests.statusNotRun",
 };
 
 const STATUS_GLYPH: Record<string, StatusShape> = {
   none: UNKNOWN_STATUS,
-  running: { icon: "loading codicon-modifier-spin", className: "tests-running", word: "running" },
-  passed: { icon: "pass", className: "tests-passed", word: "passed" },
-  failed: { icon: "error", className: "tests-failed", word: "failed" },
-  error: { icon: "warning", className: "tests-error", word: "errored" },
-  skipped: { icon: "circle-slash", className: "tests-skipped", word: "skipped" },
-  "skip-marked": { icon: "circle-slash", className: "tests-skipped", word: "marked skip" },
+  running: {
+    icon: "loading codicon-modifier-spin",
+    className: "tests-running",
+    wordKey: "ui.vbide.tests.statusRunning",
+  },
+  passed: { icon: "pass", className: "tests-passed", wordKey: "ui.vbide.tests.statusPassed" },
+  failed: { icon: "error", className: "tests-failed", wordKey: "ui.vbide.tests.statusFailed" },
+  error: { icon: "warning", className: "tests-error", wordKey: "ui.vbide.tests.statusErrored" },
+  skipped: {
+    icon: "circle-slash",
+    className: "tests-skipped",
+    wordKey: "ui.vbide.tests.statusSkipped",
+  },
+  "skip-marked": {
+    icon: "circle-slash",
+    className: "tests-skipped",
+    wordKey: "ui.vbide.tests.statusMarkedSkip",
+  },
   // An expected failure is EXPECTED: a muted check, never the pass green - a green check over
   // a red message read as a contradiction (the owner, 2026-08-20). Its message mutes too.
-  xfail: { icon: "pass", className: "tests-xfail", word: "expected failure" },
-  xpass: { icon: "error", className: "tests-failed", word: "unexpected pass" },
+  xfail: { icon: "pass", className: "tests-xfail", wordKey: "ui.vbide.tests.statusXFail" },
+  xpass: { icon: "error", className: "tests-failed", wordKey: "ui.vbide.tests.statusXPass" },
 };
 
 /** The filter groups, the Problems pane's own idea: pressed shows, pressed-out hides. */
@@ -128,7 +149,7 @@ function describeRun(iso: string | null): string {
     return "";
   }
 
-  const clock = at.toLocaleTimeString(undefined, {
+  const clock = formatLocaleTime(at, {
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
@@ -141,7 +162,7 @@ function describeRun(iso: string | null): string {
   return sameDay
     ? uiT("ui.vbide.tests.ranToday", { clock })
     : uiT("ui.vbide.tests.ranDate", {
-        date: at.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        date: formatLocaleDate(at, { month: "short", day: "numeric" }),
         clock,
       });
 }
@@ -386,7 +407,7 @@ export class TestsPane {
       this.activeModule && this.activeFile ? moduleKey(this.activeFile, this.activeModule) : null;
     this.scope.setEntries(
       [...scopes.values()].sort(
-        (a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name),
+        (a, b) => compareLocaleStrings(a.file, b.file) || compareLocaleStrings(a.name, b.name),
       ),
       activeKey && this.activeModule && this.activeFile
         ? { key: activeKey, name: this.activeModule, file: this.activeFile }
@@ -550,7 +571,7 @@ export class TestsPane {
     this.ran.title =
       state.ranAt !== null && !state.running
         ? uiT("ui.vbide.tests.lastRunFinishedTitle", {
-            when: new Date(state.ranAt).toLocaleString(),
+            when: formatLocaleDateTime(new Date(state.ranAt)),
           })
         : "";
 
@@ -855,9 +876,10 @@ export class TestsPane {
     line.setAttribute("role", "treeitem");
     line.dataset.test = `${row.file.toLowerCase()}!${row.id.toLowerCase()}`;
 
+    const statusWord = uiT(shape.wordKey);
     const glyph = document.createElement("span");
     glyph.className = `codicon codicon-${shape.icon} tests-glyph`;
-    glyph.setAttribute("aria-label", shape.word);
+    glyph.setAttribute("aria-label", statusWord);
 
     const name = document.createElement("button");
     name.type = "button";
@@ -866,7 +888,7 @@ export class TestsPane {
     name.title = uiT("ui.vbide.tests.openTestTitle", {
       file: row.file,
       id: row.id,
-      status: shape.word,
+      status: statusWord,
     });
     name.addEventListener("click", () => this.deps.navigate(row.module, row.line, row.file));
 
@@ -895,11 +917,11 @@ export class TestsPane {
 
     const facts: string[] = [];
     if (row.timeoutMs !== null) {
-      facts.push(`timeout:${row.timeoutMs}ms`);
+      facts.push(uiT("ui.vbide.tests.timeoutMs", { ms: row.timeoutMs }));
     }
 
     if (row.expectedError !== null) {
-      facts.push(`expects error ${row.expectedError}`);
+      facts.push(uiT("ui.vbide.tests.expectsError", { error: row.expectedError }));
     }
 
     for (const fact of facts) {
@@ -969,10 +991,11 @@ export class TestsPane {
         },
       ];
       if (row.message) {
+        const failureText = row.message;
         items.push({
           label: uiT("ui.vbide.tests.menuCopyFailureDetails"),
           run: () => {
-            const detail = `${row.id}: ${row.message}`;
+            const detail = `${row.id}: ${localizeHostMessage(failureText, uiT)}`;
             void navigator.clipboard?.writeText(detail).catch(() => {});
           },
         });
@@ -987,7 +1010,7 @@ export class TestsPane {
       if (row.message) {
         const message = document.createElement("div");
         message.className = "tests-message";
-        message.textContent = row.message;
+        message.textContent = localizeHostMessage(row.message, uiT);
         holder.appendChild(message);
       }
       for (const said of row.output) {

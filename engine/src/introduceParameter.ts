@@ -23,6 +23,7 @@ import {
     type ProcedureNode,
     type VariableGroupNode,
 } from '../../../xlide_vscode/src/analyzer';
+import { engineUiT } from './engineI18n';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import {
     applyOffsetEdits,
@@ -70,20 +71,25 @@ export function introduceParameterFor(
     );
 
     if (!procedure) {
-        return refuse('Put the caret on a local variable inside a procedure.');
+        return refuse(engineUiT('ui.engine.introduceParameter.notInProcedure'));
     }
 
     const named = identifierAt(source, offset);
     if (!named) {
-        return refuse('There is no name here to make a parameter.');
+        return refuse(engineUiT('ui.engine.introduceParameter.noName'));
     }
 
     if (precededByMemberOp(source, named.start)) {
-        return refuse(`'${named.name}' is a member access, not a local variable.`);
+        return refuse(engineUiT('ui.engine.introduceParameter.memberAccess', { name: named.name }));
     }
 
     if (procedure.params.some((one) => one.name.toLowerCase() === named.name.toLowerCase())) {
-        return refuse(`'${named.name}' is already a parameter of '${procedure.name}'.`);
+        return refuse(
+            engineUiT('ui.engine.introduceParameter.alreadyParameter', {
+                name: named.name,
+                procedure: procedure.name,
+            }),
+        );
     }
 
     /* ---- whose signature is this to change ------------------------------------------------------ */
@@ -96,37 +102,34 @@ export function introduceParameterFor(
     const group = declarationOf(procedure, named.name, starts);
     if (!group) {
         return refuse(
-            `'${named.name}' is not a local declared in '${procedure.name}'. Only a local can become a parameter.`,
+            engineUiT('ui.engine.introduceParameter.notDeclaredLocal', {
+                name: named.name,
+                procedure: procedure.name,
+            }),
         );
     }
 
     if (group.group.isConst) {
-        return refuse(
-            `'${group.declared}' is a Const, whose value is fixed at compile time. A parameter is not.`,
-        );
+        return refuse(engineUiT('ui.engine.introduceParameter.isConst', { name: group.declared }));
     }
 
     if (group.isStatic || procedure.modifiers.some((one) => /^static$/i.test(one ?? ''))) {
-        return refuse(
-            `'${group.declared}' is Static, so its value persists across calls and cannot become a parameter.`,
-        );
+        return refuse(engineUiT('ui.engine.introduceParameter.isStatic', { name: group.declared }));
     }
 
     if (group.fixedLength) {
         return refuse(
-            `'${group.declared}' is a fixed-length String, which VBA does not allow as a parameter type.`,
+            engineUiT('ui.engine.introduceParameter.fixedLengthString', { name: group.declared }),
         );
     }
 
     if (group.isArray) {
-        return refuse(
-            `'${group.declared}' is an array; add an array parameter by hand so ByRef semantics stay explicit.`,
-        );
+        return refuse(engineUiT('ui.engine.introduceParameter.isArray', { name: group.declared }));
     }
 
     if (group.group.declarations.length > 1) {
         return refuse(
-            `'${group.declared}' shares its declaration with other names. Give it a line of its own first.`,
+            engineUiT('ui.engine.introduceParameter.sharedDeclaration', { name: group.declared }),
         );
     }
 
@@ -146,13 +149,18 @@ export function introduceParameterFor(
         )
     ) {
         return refuse(
-            `'${group.declared}' shares its declaration line with other code or spans multiple lines. Put it on its own line first.`,
+            engineUiT('ui.engine.introduceParameter.sharedDeclarationLine', {
+                name: group.declared,
+            }),
         );
     }
 
     if (procedure.procKind === 'PropertyLet' || procedure.procKind === 'PropertySet') {
         return refuse(
-            `'${procedure.name}' is a ${procedure.procKind === 'PropertyLet' ? 'Property Let' : 'Property Set'}, whose last parameter is the assigned value.`,
+            engineUiT('ui.engine.introduceParameter.propertyLetOrSet', {
+                procedure: procedure.name,
+                kind: procedure.procKind === 'PropertyLet' ? 'Property Let' : 'Property Set',
+            }),
         );
     }
 
@@ -179,7 +187,10 @@ export function introduceParameterFor(
             controlPrefix
         ) {
             return refuse(
-                `'${procedure.name}' is bound by its name to '${before}' (an event handler or interface member), so its signature is not this project's to change.`,
+                engineUiT('ui.engine.introduceParameter.boundSignature', {
+                    procedure: procedure.name,
+                    prefix: before,
+                }),
             );
         }
     }
@@ -205,7 +216,10 @@ export function introduceParameterFor(
         });
     if (!caretOnLocal) {
         return refuse(
-            `'${named.name}' here does not refer to the local variable '${group.declared}'.`,
+            engineUiT('ui.engine.introduceParameter.notLocalRef', {
+                name: named.name,
+                local: group.declared,
+            }),
         );
     }
 
@@ -217,13 +231,16 @@ export function introduceParameterFor(
     const reads = uses.filter((one) => one.kind === 'read' || one.kind === 'readwrite');
     if (writes.length === 0) {
         return refuse(
-            `'${group.declared}' is never assigned, so there is no value for a caller to pass.`,
+            engineUiT('ui.engine.introduceParameter.neverAssigned', { name: group.declared }),
         );
     }
 
     if (writes.length > 1) {
         return refuse(
-            `'${group.declared}' is assigned ${writes.length} times, so it does not hold one value the caller could supply.`,
+            engineUiT('ui.engine.introduceParameter.assignedMultipleTimes', {
+                name: group.declared,
+                count: writes.length,
+            }),
         );
     }
 
@@ -236,14 +253,18 @@ export function introduceParameterFor(
         )
     ) {
         return refuse(
-            `'${group.declared}' is read before or during its assignment, so supplying it from the caller would change its value.`,
+            engineUiT('ui.engine.introduceParameter.readBeforeAssignment', {
+                name: group.declared,
+            }),
         );
     }
 
     const assignOffset = (starts[assignment.line - 1] as number) + assignment.column - 1;
     if (isInsideConditionalOrLoop(procedure.body, assignOffset)) {
         return refuse(
-            `'${group.declared}' is assigned inside a conditional or loop block, so hoisting its value to callers would change when it runs.`,
+            engineUiT('ui.engine.introduceParameter.assignedInControlFlow', {
+                name: group.declared,
+            }),
         );
     }
 
@@ -255,7 +276,10 @@ export function introduceParameterFor(
     const blankedValue = blankStringsAndComments(value.text!);
     if (/(?:^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_[]/u.test(blankedValue)) {
         return refuse(
-            `'${group.declared}' is assigned from '${value.text}', which depends on an enclosing With block and is not valid at call sites.`,
+            engineUiT('ui.engine.introduceParameter.dependsOnWith', {
+                name: group.declared,
+                value: value.text!,
+            }),
         );
     }
 
@@ -264,7 +288,10 @@ export function introduceParameterFor(
     const bareNames = bareNamesInExpression(value.text!);
     if (bareNames.has('me')) {
         return refuse(
-            `'${group.declared}' is assigned from '${value.text}', which uses 'Me' and is not valid at call sites.`,
+            engineUiT('ui.engine.introduceParameter.usesMe', {
+                name: group.declared,
+                value: value.text!,
+            }),
         );
     }
 
@@ -278,12 +305,14 @@ export function introduceParameterFor(
 
     if (stranded.length > 0) {
         return refuse(
-            `'${group.declared}' is assigned from '${value.text}', which uses ${stranded
-                .slice(0, 3)
-                .map((one) => `'${one}'`)
-                .join(
-                    ', ',
-                )} - not visible where the callers are. A parameter's value has to be one a caller can write.`,
+            engineUiT('ui.engine.introduceParameter.strandedNames', {
+                name: group.declared,
+                value: value.text!,
+                names: stranded
+                    .slice(0, 3)
+                    .map((one) => `'${one}'`)
+                    .join(', '),
+            }),
         );
     }
 
@@ -291,7 +320,9 @@ export function introduceParameterFor(
 
     if (procedure.params.some((one) => one.optional || one.paramArray)) {
         return refuse(
-            `'${procedure.name}' has Optional or ParamArray parameters, so a required parameter cannot be added at the end.`,
+            engineUiT('ui.engine.introduceParameter.optionalOrParamArray', {
+                procedure: procedure.name,
+            }),
         );
     }
 
@@ -311,7 +342,11 @@ export function introduceParameterFor(
 
     const withParameter = insertParameterInHeader(header.text!, procedure.name, parameter);
     if (withParameter === null) {
-        return refuse(`'${procedure.name}' has no parameter list this can add to.`);
+        return refuse(
+            engineUiT('ui.engine.introduceParameter.noParameterList', {
+                procedure: procedure.name,
+            }),
+        );
     }
 
     // EVERY EDIT AGAINST THE ORIGINAL TEXT, including the call sites in this same module. The
@@ -338,10 +373,15 @@ export function introduceParameterFor(
         const unreachableMembers = [...bareNames].filter((one) => instanceMembers.has(one));
         if (unreachableMembers.length > 0) {
             return refuse(
-                `'${group.declared}' is assigned from '${value.text}', which uses ${unreachableMembers
-                    .slice(0, 3)
-                    .map((one) => `'${one}'`)
-                    .join(', ')} on '${moduleName}' - not visible at external call sites.`,
+                engineUiT('ui.engine.introduceParameter.unreachableMembers', {
+                    name: group.declared,
+                    value: value.text!,
+                    names: unreachableMembers
+                        .slice(0, 3)
+                        .map((one) => `'${one}'`)
+                        .join(', '),
+                    module: moduleName,
+                }),
             );
         }
     }
@@ -356,7 +396,10 @@ export function introduceParameterFor(
         )
     ) {
         return refuse(
-            `'${group.declared}' is assigned using a recursive call to '${procedure.name}', which cannot be rewritten in place.`,
+            engineUiT('ui.engine.introduceParameter.recursiveAssignment', {
+                name: group.declared,
+                procedure: procedure.name,
+            }),
         );
     }
 
@@ -484,7 +527,9 @@ function headerOf(
 
     if (/_\s*$/.test(text.replace(/\r|\n/g, ''))) {
         return {
-            refused: `'${procedure.name}' declares its parameters over more than one line. Put the header on one line first.`,
+            refused: engineUiT('ui.engine.introduceParameter.multilineHeader', {
+                procedure: procedure.name,
+            }),
         };
     }
 
@@ -552,7 +597,9 @@ function passAtCallSites(
                 here: [],
                 count: 0,
                 hasNonMeQualifiedLocalCall: false,
-                refused: `Could not read caller module '${named}', so call sites cannot be updated safely.`,
+                refused: engineUiT('ui.engine.introduceParameter.cannotReadCaller', {
+                    module: named,
+                }),
             };
         }
 
@@ -594,7 +641,10 @@ function passAtCallSites(
                     here: [],
                     count: 0,
                     hasNonMeQualifiedLocalCall: false,
-                    refused: `Call site at '${named}' line ${row.line} uses named arguments, line continuation, or syntax this cannot rewrite safely.`,
+                    refused: engineUiT('ui.engine.introduceParameter.unsupportedCallSite', {
+                        module: named,
+                        line: row.line,
+                    }),
                 };
             }
 

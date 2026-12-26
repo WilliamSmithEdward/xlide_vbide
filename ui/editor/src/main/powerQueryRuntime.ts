@@ -7,6 +7,8 @@ import {
   type DocumentId,
   type DocumentStore,
 } from "../documents.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
+import { uiT } from "../i18n.js";
 import { applyPowerQueryMarkers } from "../powerquery/mLanguage.js";
 import {
   computeRelatedQueryRewrites,
@@ -197,7 +199,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     const badgeKey = [...counts.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map(([k, v]) => `${k}=${v}`)
       .join("|");
     if (badgeKey !== lastPqBadgeKey) {
@@ -435,7 +437,13 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       syncCleanOpenPqModelsFromSnapshot(reply.state);
       analyzeWorkbookWithEngine(reply.state);
     }
-    return reply ?? { ok: false, action: "unknown", refusal: "Unexpected Power Query response." };
+    return (
+      reply ?? {
+        ok: false,
+        action: "unknown",
+        refusal: uiT("ui.vbide.host.pq.unexpectedResponse"),
+      }
+    );
   };
 
   const createQuery = async (
@@ -519,21 +527,29 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
   const refreshWithNotice = async (project: string, queryName?: string): Promise<void> => {
     const shell = getShell();
     if (queryName !== undefined) {
-      shell?.notify(`Refreshing Power Query '${queryName}'...`);
+      shell?.notify(uiT("ui.vbide.pq.refreshingQuery", { name: queryName }));
       const reply = await refreshQuery(project, queryName);
       getShell()?.notify(
         reply.ok
-          ? (reply.detail ?? `Refreshed '${queryName}'.`)
-          : (reply.refusal ?? "Refresh failed."),
+          ? reply.detail
+            ? localizeHostMessage(reply.detail, uiT)
+            : uiT("ui.vbide.pq.refreshedQuery", { name: queryName })
+          : reply.refusal
+            ? localizeHostMessage(reply.refusal, uiT)
+            : uiT("ui.vbide.pq.refreshFailed"),
       );
       return;
     }
-    shell?.notify(`Refreshing all queries in ${project}...`);
+    shell?.notify(uiT("ui.vbide.pq.refreshingAll", { project }));
     const reply = await refreshAll(project);
     getShell()?.notify(
       reply.ok
-        ? (reply.detail ?? "Refreshed all queries.")
-        : (reply.refusal ?? "RefreshAll failed."),
+        ? reply.detail
+          ? localizeHostMessage(reply.detail, uiT)
+          : uiT("ui.vbide.pq.refreshedAll")
+        : reply.refusal
+          ? localizeHostMessage(reply.refusal, uiT)
+          : uiT("ui.vbide.pq.refreshAllFailed"),
     );
   };
 
@@ -625,13 +641,13 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
     const found = pqStore.findQuery(canonProj, queryName);
     if (!found) return;
     if (!pqStore.isDirty(canonProj, queryName)) {
-      getShell()?.notify(`No unapplied changes in '${queryName}'.`);
+      getShell()?.notify(uiT("ui.vbide.pq.noUnappliedChanges", { name: queryName }));
       return;
     }
     clearDiagTimer(canonProj, queryName);
     pqStore.clearDraft(canonProj, queryName);
     syncOpenCodeModel(canonProj, queryName, found.query.formula);
-    getShell()?.notify(`Discarded unapplied changes in '${queryName}'.`);
+    getShell()?.notify(uiT("ui.vbide.pq.discardedChanges", { name: queryName }));
   };
 
   const ensureModel = (id: DocumentId): monaco.editor.ITextModel | null => {
@@ -719,7 +735,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
             pendingPqJump = null;
           }
           if (reply.refusal) {
-            getShell()?.notify(reply.refusal);
+            getShell()?.notify(localizeHostMessage(reply.refusal, uiT));
           }
           return;
         }
@@ -778,7 +794,11 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
         ...(relatedUpdates && relatedUpdates.length > 0 ? { relatedUpdates } : {}),
       });
       if (!reply.ok) {
-        getShell()?.notify(reply.refusal ?? `Could not apply '${queryName}'.`);
+        getShell()?.notify(
+          reply.refusal
+            ? localizeHostMessage(reply.refusal, uiT)
+            : uiT("ui.vbide.pq.couldNotApply", { name: queryName }),
+        );
         return false;
       }
 
@@ -824,7 +844,11 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       } else {
         syncOpenCodeModel(canonProj, queryName, finalFormula);
       }
-      getShell()?.notify(reply.detail ?? `Applied '${targetName}'.`);
+      getShell()?.notify(
+        reply.detail
+          ? localizeHostMessage(reply.detail, uiT)
+          : uiT("ui.vbide.pq.appliedNotice", { name: targetName }),
+      );
       if (thenSaveWorkbook) {
         bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
       }

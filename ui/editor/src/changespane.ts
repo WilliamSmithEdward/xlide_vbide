@@ -17,7 +17,14 @@
 
 import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
-import { uiT } from "./i18n.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
+import {
+  formatLocaleDateTime,
+  formatLocaleTime,
+  onDidChangeUiLanguage,
+  uiT,
+  uiTPlural,
+} from "./i18n.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { createModalCloseButton, openModal } from "./modal.js";
 
@@ -150,12 +157,34 @@ export interface ChangesPaneProbe {
   expand(open: boolean): boolean;
 }
 
-const KIND_WORD: Record<string, string> = {
-  written: "changed",
-  added: "added",
-  removed: "removed",
-  renamed: "renamed",
+const KIND_KEY: Readonly<Record<string, string>> = {
+  written: "ui.vbide.changes.kindChanged",
+  added: "ui.vbide.changes.kindAdded",
+  removed: "ui.vbide.changes.kindRemoved",
+  renamed: "ui.vbide.changes.kindRenamed",
 };
+
+function kindWord(kind: string): string {
+  const key = Object.prototype.hasOwnProperty.call(KIND_KEY, kind) ? KIND_KEY[kind] : undefined;
+  return key ? uiT(key) : kind;
+}
+
+function actorLabel(by: string): string {
+  const lower = by.toLowerCase();
+  if (lower === "developer") {
+    return uiT("ui.vbide.changes.actorDeveloper");
+  }
+  if (lower === "agent") {
+    return uiT("ui.vbide.changes.actorAgent");
+  }
+  return by;
+}
+
+function moduleCountLabel(count: number): string {
+  return count === 1
+    ? uiT("ui.vbide.changes.moduleCountOne")
+    : uiT("ui.vbide.changes.moduleCountMany", { count });
+}
 
 /** "2:04 PM", or the date as well once it is not today. */
 function when(iso: string): string {
@@ -167,8 +196,13 @@ function when(iso: string): string {
   const today = new Date();
   const sameDay = at.toDateString() === today.toDateString();
   return sameDay
-    ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : at.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    ? formatLocaleTime(at, { hour: "numeric", minute: "2-digit" })
+    : formatLocaleDateTime(at, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
 }
 
 let livePane: ChangesPaneProbe | null = null;
@@ -339,6 +373,28 @@ export class ChangesPane {
     });
 
     this.draw();
+    onDidChangeUiLanguage(() => {
+      if (this.showing) {
+        this.showingTitle = uiT("ui.vbide.changes.diffTitle", {
+          module: this.showing.module,
+          round: this.showing.round,
+        });
+      }
+      if (this.full) {
+        const restoreLabel = this.full.restoreOne.querySelector(".changes-label-text");
+        if (restoreLabel) {
+          restoreLabel.textContent = uiT("ui.vbide.changes.restoreThisModule");
+        }
+        const copyLabel = this.full.copyFull.querySelector(".changes-label-text");
+        if (copyLabel) {
+          copyLabel.textContent = uiT("ui.vbide.changes.copyDiff");
+        }
+        this.full.copyFull.title = uiT("ui.vbide.changes.copyUnifiedDiff");
+      }
+      this.renderedDockedDiff = null;
+      this.renderedFullDiff = null;
+      this.draw();
+    });
   }
 
   /**
@@ -489,7 +545,7 @@ export class ChangesPane {
       const answer = await this.ask(asked ? { project: asked, ...args } : args);
       if (this.file.value === asked) {
         if (typeof answer.error === "string") {
-          this.loadError = answer.error;
+          this.loadError = localizeHostMessage(answer.error, uiT);
         } else if (Array.isArray(answer.rounds)) {
           this.state = answer as unknown as ChangeLogState;
           this.loadError = null;
@@ -673,7 +729,7 @@ export class ChangesPane {
 
     const who = document.createElement("span");
     who.className = `changes-by changes-by-${round.by.toLowerCase() === "developer" ? "developer" : "agent"}`;
-    who.textContent = round.by;
+    who.textContent = actorLabel(round.by);
 
     const said = document.createElement("span");
     said.className = "changes-label";
@@ -681,14 +737,18 @@ export class ChangesPane {
       round.label ??
       (round.open
         ? uiT("ui.vbide.changes.inProgress")
-        : uiT("ui.vbide.changes.moduleCount", { count: round.entries.length }));
+        : uiTPlural(
+            "ui.vbide.changes.moduleCountOne",
+            "ui.vbide.changes.moduleCountMany",
+            round.entries.length,
+          ));
 
     const clock = document.createElement("span");
     clock.className = "changes-when";
     clock.textContent = when(round.ended || round.started);
     clock.title = uiT("ui.vbide.changes.roundTimeTitle", {
       round: round.round,
-      started: new Date(round.started).toLocaleString(),
+      started: formatLocaleDateTime(new Date(round.started)),
     });
 
     head.append(number, who, said, clock);
@@ -746,7 +806,7 @@ export class ChangesPane {
     // module under a name that is no longer in the tree.
     what.textContent = entry.from
       ? uiT("ui.vbide.changes.renamedFrom", { from: entry.from })
-      : (KIND_WORD[entry.kind] ?? entry.kind);
+      : kindWord(entry.kind);
 
     const counts = document.createElement("span");
     counts.className = "changes-counts";
@@ -874,7 +934,7 @@ export class ChangesPane {
       }
       const message = failed instanceof Error ? failed.message : String(failed);
       this.drawn = { round, module, detail: message };
-      this.drawDiff([], `${module}, round ${round}`, message);
+      this.drawDiff([], uiT("ui.vbide.changes.diffTitle", { module, round }), message);
       return;
     }
 
@@ -887,13 +947,14 @@ export class ChangesPane {
       return;
     }
 
-    const detail =
+    const rawDetail =
       typeof answer.error === "string"
         ? answer.error
         : ((answer.detail as string | undefined) ?? "");
+    const detail = rawDetail ? localizeHostMessage(rawDetail, uiT) : "";
     const rows = Array.isArray(answer.rows) ? (answer.rows as SyncDiffLine[]) : [];
     this.drawn = { round, module, detail };
-    this.drawDiff(rows, `${module}, round ${round}`, detail);
+    this.drawDiff(rows, uiT("ui.vbide.changes.diffTitle", { module, round }), detail);
   }
 
   private drawDiff(rows?: SyncDiffLine[], title?: string, detail?: string): void {
@@ -996,11 +1057,13 @@ export class ChangesPane {
       const hint = document.createElement("div");
       hint.className = "changes-empty";
       hint.textContent =
-        detail && detail !== "held" ? detail : uiT("ui.vbide.changes.nothingOnEitherSide");
+        detail && detail !== "held"
+          ? localizeHostMessage(detail, uiT)
+          : uiT("ui.vbide.changes.nothingOnEitherSide");
       body.appendChild(hint);
       wrap.appendChild(body);
     } else {
-      drawDiffRows(body, rows, "sync");
+      drawDiffRows(body, rows, "sync", (raw) => localizeHostMessage(raw, uiT));
       const divider = this.createDiffDivider("changes-diff-divider");
       wrap.append(body, divider);
       const handle = this.attachDiffSplitter(
@@ -1095,9 +1158,13 @@ export class ChangesPane {
     restoreOne.id = "changes-full-restore";
     restoreOne.className = "toolbar-button changes-full-action";
     restoreOne.dataset.sf = "xl-toolbar-btn";
-    restoreOne.innerHTML =
-      '<span class="codicon codicon-history" aria-hidden="true"></span>' +
-      '<span class="changes-label-text">Restore this module</span>';
+    const restoreIcon = document.createElement("span");
+    restoreIcon.className = "codicon codicon-history";
+    restoreIcon.setAttribute("aria-hidden", "true");
+    const restoreText = document.createElement("span");
+    restoreText.className = "changes-label-text";
+    restoreText.textContent = uiT("ui.vbide.changes.restoreThisModule");
+    restoreOne.append(restoreIcon, restoreText);
     restoreOne.addEventListener("click", () => {
       const showing = this.showing;
       if (!showing) {
@@ -1119,9 +1186,13 @@ export class ChangesPane {
     copyFull.className = "toolbar-button changes-full-action";
     copyFull.dataset.sf = "xl-toolbar-btn";
     copyFull.title = uiT("ui.vbide.changes.copyUnifiedDiff");
-    copyFull.innerHTML =
-      '<span class="codicon codicon-copy" aria-hidden="true"></span>' +
-      '<span class="changes-label-text">Copy diff</span>';
+    const copyIcon = document.createElement("span");
+    copyIcon.className = "codicon codicon-copy";
+    copyIcon.setAttribute("aria-hidden", "true");
+    const copyText = document.createElement("span");
+    copyText.className = "changes-label-text";
+    copyText.textContent = uiT("ui.vbide.changes.copyDiff");
+    copyFull.append(copyIcon, copyText);
     copyFull.addEventListener("click", () => {
       if (this.showingRows.length > 0) {
         void navigator.clipboard
@@ -1438,7 +1509,7 @@ export class ChangesPane {
       group.setAttribute("role", "group");
       group.setAttribute(
         "aria-label",
-        uiT("ui.vbide.changes.roundGroupAria", { round: round.round, by: round.by }),
+        uiT("ui.vbide.changes.roundGroupAria", { round: round.round, by: actorLabel(round.by) }),
       );
       group.dataset.round = String(round.round);
 
@@ -1528,7 +1599,7 @@ export class ChangesPane {
       : uiT("ui.vbide.changes.railEntryTitle", {
           module: entry.module,
           round: round.round,
-          kind: KIND_WORD[entry.kind] ?? entry.kind,
+          kind: kindWord(entry.kind),
         });
 
     option.append(name, counts);
@@ -1623,10 +1694,14 @@ export class ChangesPane {
       const empty = document.createElement("div");
       empty.className = "changes-empty";
       empty.textContent =
-        detail && detail !== "held" ? detail : uiT("ui.vbide.changes.nothingOnEitherSide");
+        detail && detail !== "held"
+          ? localizeHostMessage(detail, uiT)
+          : uiT("ui.vbide.changes.nothingOnEitherSide");
       this.full.body.appendChild(empty);
     } else {
-      drawDiffRows(this.full.body, this.showingRows, "sync");
+      drawDiffRows(this.full.body, this.showingRows, "sync", (raw) =>
+        localizeHostMessage(raw, uiT),
+      );
     }
     this.renderedFullDiff = { rows: this.showingRows, title: this.showingTitle, detail };
     this.full.diffDivider.hidden = this.showingRows.length === 0;
@@ -1660,7 +1735,7 @@ export class ChangesPane {
     removed.textContent = `-${since.removed}`;
     const files = document.createElement("span");
     files.className = "changes-summary-files";
-    files.textContent = `${since.files} module${since.files === 1 ? "" : "s"}`;
+    files.textContent = moduleCountLabel(since.files);
     this.summary.append(added, removed, files);
     this.summary.setAttribute(
       "aria-label",
@@ -1890,10 +1965,15 @@ export class ChangesPane {
     summary.id = "changes-restore-summary";
     summary.className = "modal-title";
     summary.setAttribute("role", "status");
-    summary.textContent =
+    const rawOutcomeSummary =
       typeof outcome.error === "string" && outcome.error
         ? outcome.error
-        : String(outcome.detail ?? "Done.");
+        : typeof outcome.detail === "string" && outcome.detail
+          ? outcome.detail
+          : "";
+    summary.textContent = rawOutcomeSummary
+      ? localizeHostMessage(rawOutcomeSummary, uiT)
+      : uiT("ui.vbide.changes.done");
 
     const list = document.createElement("div");
     list.id = "changes-restore-outcomes";

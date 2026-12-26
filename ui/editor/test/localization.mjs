@@ -52,17 +52,24 @@ const DISALLOWED_CHAR_RE =
   // eslint-disable-next-line no-control-regex
   /[\x00-\x08\x0B\x0C\x0E-\x1F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFFD]/;
 
-function walkTsFiles(dir) {
+function walkFiles(dir, ext) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "bin" || entry.name === "obj" || entry.name === "node_modules") {
+      continue;
+    }
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      out.push(...walkTsFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith(".ts")) {
+      out.push(...walkFiles(full, ext));
+    } else if (entry.isFile() && entry.name.endsWith(ext)) {
       out.push(full);
     }
   }
   return out;
+}
+
+function walkTsFiles(dir) {
+  return walkFiles(dir, ".ts");
 }
 
 check("24 supported languages are strictly sorted A to Z by English spelling everywhere", () => {
@@ -157,12 +164,15 @@ check(
     const sourceFiles = [
       ...walkTsFiles(path.join(editorRoot, "src")).filter((f) => !f.endsWith("i18nCatalog.ts")),
       ...walkTsFiles(path.join(repoRoot, "engine", "src")),
+      ...walkFiles(path.join(repoRoot, "src", "Xlide.Vbe.Shim"), ".cs"),
     ];
     const missing = [];
     const referenced = new Set();
     for (const file of sourceFiles) {
       const text = readFileSync(file, "utf8");
-      for (const match of text.matchAll(/\b(?:uiT|engineUiT)\(\s*["'](ui\.[A-Za-z0-9_.]+)["']/g)) {
+      for (const match of text.matchAll(
+        /\b(?:uiT|engineUiT|HostText|HostTitleText)\(\s*["'](ui\.[A-Za-z0-9_.]+)["']/g,
+      )) {
         const key = match[1];
         referenced.add(key);
         if (!(key in canonical)) {
@@ -301,8 +311,8 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      1515,
-      `expected 1515 canonical UI keys, got ${canonicalKeys.length}`,
+      2969,
+      `expected 2969 canonical UI keys, got ${canonicalKeys.length}`,
     );
 
     for (const rel of [
@@ -463,6 +473,34 @@ check(
     i18n.resetUiMessages();
     assert.equal(i18n.getActiveUiLanguage(), "en");
     assert.equal(i18n.uiT("ui.vbide.tags.buttonPickedOf", { picked: 2, total: 3 }), "Tags: 2 of 3");
+  },
+);
+
+check(
+  "isImeComposing guards CJK IME composition events and locale formatters follow active UI language",
+  () => {
+    assert.equal(i18n.isImeComposing({ isComposing: true, keyCode: 13 }), true);
+    assert.equal(i18n.isImeComposing({ isComposing: false, keyCode: 229 }), true);
+    assert.equal(i18n.isImeComposing({ isComposing: false, keyCode: 13 }), false);
+
+    const sampleDate = new Date(2026, 11, 25, 14, 30, 0);
+    i18n.setUiMessages({ "ui.vbide.pane.explorer": "Explorer" }, "de");
+    const deNum = i18n.formatLocaleNumber(12345);
+    assert.equal(deNum, (12345).toLocaleString("de"));
+    assert.ok(i18n.formatLocaleDate(sampleDate, { month: "short", day: "numeric" }).length > 0);
+    assert.ok(i18n.formatLocaleTime(sampleDate, { hour: "numeric", minute: "2-digit" }).length > 0);
+    assert.ok(i18n.formatLocaleDateTime(sampleDate).length > 0);
+    assert.equal(
+      i18n.uiTPlural("ui.vbide.bookmarks.summaryOne", "ui.vbide.bookmarks.summary", 1),
+      "1 bookmark",
+    );
+    assert.equal(
+      i18n.uiTPlural("ui.vbide.bookmarks.summaryOne", "ui.vbide.bookmarks.summary", 3),
+      "3 bookmarks",
+    );
+    assert.ok(i18n.compareLocaleStrings("alpha", "Beta") < 0);
+    assert.ok(i18n.compareLocaleStringsNumeric("Row 2", "Row 10") < 0);
+    i18n.resetUiMessages();
   },
 );
 

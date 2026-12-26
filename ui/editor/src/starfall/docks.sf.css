@@ -4,15 +4,11 @@
 
 @template xl-dock {
   @block layout {
-    display: flex;
+    @include xl-flex-cell-rules;
     flex: 0 0 auto;
-    min-height: 0;
-    min-width: 0;
 
     & > * {
-      flex: 1 1 auto;
-      min-height: 0;
-      min-width: 0;
+      @include xl-flex-fill-rules();
     }
   }
 
@@ -46,7 +42,7 @@
     outline: none;
 
     &::after {
-      background: #ffffff;
+      background: $color.on-solid;
       opacity: 0.9;
     }
   }
@@ -56,7 +52,7 @@
     outline: none;
 
     &::after {
-      background: #ffffff;
+      background: $color.on-solid;
       opacity: 0.9;
     }
   }
@@ -69,17 +65,16 @@
       content: "";
       position: absolute;
       inset: 0 -4.5px;
-      z-index: 4;
+      z-index: $z.splitter;
     }
 
     &::after {
       content: "";
       position: absolute;
-      left: 50%;
-      top: 50%;
+      inset: 0;
+      margin: auto;
       width: 3px;
       height: 36px;
-      margin: -18px 0 0 -1.5px;
       border-radius: $radius.xs;
       background: $color.editor-fg;
       opacity: 0.35;
@@ -95,17 +90,16 @@
       content: "";
       position: absolute;
       inset: -4.5px 0;
-      z-index: 4;
+      z-index: $z.splitter;
     }
 
     &::after {
       content: "";
       position: absolute;
-      left: 50%;
-      top: 50%;
+      inset: 0;
+      margin: auto;
       width: 36px;
       height: 3px;
-      margin: -1.5px 0 0 -18px;
       border-radius: $radius.xs;
       background: $color.editor-fg;
       opacity: 0.35;
@@ -134,9 +128,7 @@
   @block layout {
     display: flex;
     align-items: stretch;
-    min-height: 0;
-    min-width: 0;
-    flex: 1 1 auto;
+    @include xl-flex-fill-rules;
   }
 
   @variant row {
@@ -150,14 +142,10 @@
 
 @template xl-dock-cell {
   @block layout {
-    display: flex;
-    min-height: 0;
-    min-width: 0;
+    @include xl-flex-cell-rules();
 
     & > * {
-      flex: 1 1 0;
-      min-height: 0;
-      min-width: 0;
+      @include xl-flex-slot-rules();
     }
   }
 }
@@ -166,16 +154,12 @@
   @block layout {
     display: grid;
     grid-template-rows: auto 1fr;
-    min-height: 0;
-    min-width: 0;
-    flex: 1 1 auto;
+    @include xl-flex-fill-rules();
   }
 
   @slot head {
-    display: flex;
-    align-items: center;
+    @include xl-flex-center-rules;
     gap: 4px;
-    min-width: 0;
     padding: 2px 8px 2px 6px;
     background: $color.tabs;
   }
@@ -217,8 +201,7 @@
     }
 
     &:hover {
-      opacity: 1;
-      background: $color.toolbar-hover;
+      @include xl-control-hover-rules;
     }
 
     &:focus-visible {
@@ -227,10 +210,8 @@
   }
 
   @slot body {
-    display: flex;
+    @include xl-flex-cell-rules;
     flex-direction: column;
-    min-height: 0;
-    min-width: 0;
     overflow: hidden;
   }
 }
@@ -238,12 +219,12 @@
 @template xl-drop-overlay {
   @block layout {
     position: fixed;
-    z-index: 60;
+    z-index: $z.overlay;
     pointer-events: none;
   }
 
   @block surface {
-    background: color-mix(in srgb, $color.accent 8%, transparent);
+    background: $color.accent | alpha(8%);
   }
 
   @variant join {
@@ -253,7 +234,7 @@
   @variant new {
     outline: 2px dashed $color.accent;
     outline-offset: -3px;
-    background: color-mix(in srgb, $color.accent 5%, transparent);
+    background: $color.accent | alpha(5%);
   }
 }
 
@@ -261,19 +242,19 @@
   @block layout {
     position: fixed;
     inset: 0;
-    z-index: 55;
+    z-index: $z.drag-dim;
     pointer-events: none;
   }
 
   @block surface {
-    background: rgba(0, 0, 0, 0.2);
+    background: $color.scrim | alpha(20%);
   }
 }
 
 @template xl-drop-compass {
   @block layout {
     position: fixed;
-    z-index: 61;
+    z-index: $z.compass;
     pointer-events: none;
     display: grid;
     grid-template-columns: repeat(3, 54px);
@@ -285,8 +266,8 @@
   @slot petal {
     border: 1px solid $color.accent;
     border-radius: $radius.md;
-    background: color-mix(in srgb, $color.surface-2 88%, transparent);
-    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+    background: $color.surface-2 | alpha(88%);
+    box-shadow: $shadow.petal;
 
     &.drop-petal-top {
       grid-area: 1 / 2;
@@ -310,7 +291,7 @@
 
     &.lit {
       background: $color.accent;
-      border-color: #ffffff;
+      border-color: $color.on-solid;
     }
   }
 }

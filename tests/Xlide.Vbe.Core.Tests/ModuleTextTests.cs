@@ -191,4 +191,27 @@ public class ModuleTextConversionTests
         // was meant to contain it, so it is named by number alone.
         Assert.Equal("U+0301", new LostCharacter("́", 0x0301, 1).Describe());
     }
+
+    [Fact]
+    public void FirstUnrepresentableCharacterChecksActiveCodePageCleanly()
+    {
+        var cp1252 = Xlide.Vbe.Core.Vba.AnsiText.For(1252);
+        var cp932 = Xlide.Vbe.Core.Vba.AnsiText.For(932);
+
+        // Western Latin characters survive CP1252; Japanese and astral emoji do not.
+        Assert.Null(ModuleText.FirstUnrepresentableCharacter("? \"café Straße\"", cp1252));
+        var jpOn1252 = ModuleText.FirstUnrepresentableCharacter("? \"こんにちは\"", cp1252);
+        Assert.NotNull(jpOn1252);
+        Assert.Equal("こ", jpOn1252.Value.Text);
+        Assert.Equal(0x3053, jpOn1252.Value.CodePoint);
+
+        var emojiOn1252 = ModuleText.FirstUnrepresentableCharacter("? \"\U0001F600\"", cp1252);
+        Assert.NotNull(emojiOn1252);
+        Assert.Equal("\U0001F600", emojiOn1252.Value.Text);
+        Assert.Equal(0x1F600, emojiOn1252.Value.CodePoint);
+
+        // Japanese survives CP932 cleanly, while emoji is still flagged before sending WM_CHAR.
+        Assert.Null(ModuleText.FirstUnrepresentableCharacter("? \"こんにちは\"", cp932));
+        Assert.NotNull(ModuleText.FirstUnrepresentableCharacter("? \"\U0001F600\"", cp932));
+    }
 }

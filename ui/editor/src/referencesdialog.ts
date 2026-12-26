@@ -13,7 +13,7 @@
 
 import type { HostLocation } from "./bridge.js";
 import { copyWithButtonFeedback } from "./clipboard.js";
-import { uiT } from "./i18n.js";
+import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { clampModalSize, createModalCloseButton, openModal } from "./modal.js";
 import { mergeJsonPreference, readJsonObjectPreference } from "./preferences.js";
@@ -324,6 +324,9 @@ export function openReferencesDialog(
 
   filterInput.addEventListener("input", renderBody);
   filterInput.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape" && filterInput.value.length > 0) {
       event.preventDefault();
       filterInput.value = "";

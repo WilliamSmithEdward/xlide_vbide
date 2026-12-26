@@ -1,5 +1,11 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
-import { uiT } from "../i18n.js";
+import {
+  isImmediateResultPlaceholder,
+  localizeHostMessage,
+  localizeImmediateResult,
+} from "../hostmessagei18n.js";
+import { isAltGraphEvent, shortcutKeyFromEvent } from "../hotkeys.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import {
   insertBufferResult,
   insertPlainNewline,
@@ -56,13 +62,29 @@ export class ImmediatePanel {
     );
 
     this.buffer.addEventListener("keydown", (event) => {
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyG") {
+      if (isImeComposing(event)) {
+        return;
+      }
+      const key = shortcutKeyFromEvent(event);
+      if (
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !isAltGraphEvent(event) &&
+        key === "G"
+      ) {
         event.preventDefault();
         event.stopPropagation();
         handlers.toggleImmediateFocus();
         return;
       }
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyK") {
+      if (
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !isAltGraphEvent(event) &&
+        key === "K"
+      ) {
         event.preventDefault();
         event.stopPropagation();
         this.clear();
@@ -115,7 +137,14 @@ export class ImmediatePanel {
 
     // Ctrl+A inside the Immediate log selects only the Immediate output instead of the whole page (#491).
     const selectAllImmediateLog = (event: KeyboardEvent): void => {
-      if (!event.ctrlKey || event.altKey || event.shiftKey || event.code !== "KeyA") {
+      if (
+        isImeComposing(event) ||
+        !event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        isAltGraphEvent(event) ||
+        shortcutKeyFromEvent(event) !== "A"
+      ) {
         return;
       }
       if (this.freeEdit) {
@@ -257,8 +286,19 @@ export class ImmediatePanel {
     this.input.setPlaceholder(text);
   }
 
+  private formatOutput(rawText: string, kind: "echo" | "result" | "failed"): string {
+    if (kind === "failed") {
+      return localizeHostMessage(rawText, uiT);
+    }
+    if (kind === "result") {
+      return localizeImmediateResult(rawText, uiT);
+    }
+    return rawText;
+  }
+
   /** Appends a line to the Immediate panel's output. */
   append(text: string, kind: "echo" | "result" | "failed" = "result"): void {
+    const shown = this.formatOutput(text, kind);
     if (this.freeEdit) {
       if (kind === "echo") {
         return;
@@ -267,7 +307,7 @@ export class ImmediatePanel {
         this.buffer.scrollHeight - this.buffer.scrollTop - this.buffer.clientHeight <= 24;
       const offset = this.awaitingResult ? this.bufferPendingOffset : null;
       this.bufferPendingOffset = null;
-      const inserted = insertBufferResult(this.buffer.value, text, offset);
+      const inserted = insertBufferResult(this.buffer.value, shown, offset);
       this.buffer.value = inserted.nextValue;
       if (this.awaitingResult) {
         this.awaitingResult = false;
@@ -282,9 +322,13 @@ export class ImmediatePanel {
       return;
     }
 
-    const line = document.createElement("div");
-    line.className = `immediate-line ${kind}`;
-    line.textContent = text;
+    const lines = shown.split(/\r\n|\r|\n/);
+    const trackKind =
+      kind === "failed"
+        ? "failed"
+        : kind === "result" && isImmediateResultPlaceholder(text)
+          ? "result"
+          : null;
 
     // Keep pinned to the bottom only when already near the bottom (or when echoing a command),
     // coalesced to one layout per frame so Debug.Print bursts do not force O(N^2) synchronous reflows.
@@ -292,7 +336,20 @@ export class ImmediatePanel {
       kind === "echo" ||
       this.scrollQueued ||
       this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight <= 24;
-    this.log.appendChild(line);
+    for (let i = 0; i < lines.length; i++) {
+      const line = document.createElement("div");
+      line.className = `immediate-line ${kind}`;
+      line.textContent = lines[i]!;
+      if (trackKind !== null) {
+        if (i === 0) {
+          line.dataset.rawHostText = text;
+          line.dataset.rawHostKind = trackKind;
+        } else {
+          line.dataset.rawHostCont = "1";
+        }
+      }
+      this.log.appendChild(line);
+    }
     while (this.log.childElementCount > ImmediatePanel.MAX_IMMEDIATE_LINES) {
       this.log.firstElementChild?.remove();
     }
@@ -318,6 +375,51 @@ export class ImmediatePanel {
       if (!at || at === document.body || document.getElementById("immediate")?.contains(at)) {
         this.input.focus();
       }
+    }
+  }
+
+  /** Re-translates dynamic Immediate pane hints, button tooltips, and logged host output on UI language change. */
+  refreshLocalization(): void {
+    if (this.freeHint) {
+      this.freeHint.textContent = uiT("ui.vbide.immediate.freeEditHint");
+    }
+    if (this.modeToggle) {
+      const tip = uiT("ui.vbide.immediate.freeEditToggle");
+      this.modeToggle.title = tip;
+      this.modeToggle.setAttribute("aria-label", tip);
+    }
+    const children = [...this.log.children] as HTMLElement[];
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i]!;
+      const rawText = el.dataset.rawHostText;
+      const rawKind = el.dataset.rawHostKind;
+      if (rawText === undefined || (rawKind !== "failed" && rawKind !== "result")) {
+        continue;
+      }
+      const conts: HTMLElement[] = [];
+      let j = i + 1;
+      while (j < children.length && children[j]!.dataset.rawHostCont === "1") {
+        conts.push(children[j]!);
+        j++;
+      }
+      const parts = this.formatOutput(rawText, rawKind).split(/\r\n|\r|\n/);
+      el.textContent = parts[0] ?? "";
+      let anchor: HTMLElement = el;
+      for (let k = 1; k < parts.length; k++) {
+        let nextEl = conts[k - 1];
+        if (!nextEl) {
+          nextEl = document.createElement("div");
+          nextEl.className = `immediate-line ${rawKind}`;
+          nextEl.dataset.rawHostCont = "1";
+          anchor.after(nextEl);
+        }
+        nextEl.textContent = parts[k]!;
+        anchor = nextEl;
+      }
+      for (let k = Math.max(0, parts.length - 1); k < conts.length; k++) {
+        conts[k]!.remove();
+      }
+      i = j - 1;
     }
   }
 

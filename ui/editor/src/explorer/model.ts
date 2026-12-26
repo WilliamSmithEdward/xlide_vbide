@@ -1,3 +1,4 @@
+import { compareLocaleStrings } from "../i18n.js";
 import type { EditorSettings, PersonalWorkbookMode } from "../settings.js";
 import type { FolderNode } from "../foldertree.js";
 
@@ -226,7 +227,7 @@ export function componentOrder(a: ExplorerComponent, b: ExplorerComponent): numb
   if (left.order !== right.order) {
     return left.order - right.order;
   }
-  return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  return compareLocaleStrings(a.name, b.name);
 }
 
 /** Module comparator for the active explorer sort setting. */
@@ -234,7 +235,7 @@ export function moduleOrder(
   sort: ExplorerSort,
 ): (a: ExplorerComponent, b: ExplorerComponent) => number {
   if (sort === "name") {
-    return (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+    return (a, b) => compareLocaleStrings(a.name, b.name);
   }
   return componentOrder;
 }

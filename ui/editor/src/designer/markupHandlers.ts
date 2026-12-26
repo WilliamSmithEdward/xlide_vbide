@@ -9,7 +9,7 @@ import { SHORT_KIND, TOOL_ICON, type DesignerViewDeps } from "../designerTypes.j
 import type { DocumentId } from "../documents.js";
 import { installEdgeScroll, type EdgeScroll } from "../edgescroll.js";
 import { TOOLBOX } from "../formmarkuplang.js";
-import { uiT } from "../i18n.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import { installSplitterDrag } from "../livedrag.js";
 import type { ControlHeaderLocation } from "../markupblock.js";
 import { openModal } from "../modal.js";
@@ -32,6 +32,7 @@ export interface DesignerChrome {
   alignToggle: HTMLButtonElement;
   boundsReadout: HTMLSpanElement;
   zoomButton: HTMLButtonElement;
+  retranslate(): void;
 }
 
 /** Builds the designer tab's DOM chrome: markup pane, splitter, toolbox strip, and canvas scroll. */
@@ -186,7 +187,7 @@ export function buildDesignerChrome(opts: {
       })),
       {},
       {
-        label: "Fit",
+        label: uiT("ui.vbide.designer.zoomFit"),
         run: () => {
           onSetZoom("fit");
         },
@@ -224,6 +225,21 @@ export function buildDesignerChrome(opts: {
 
   root.append(markupHalf, splitter, canvasHalf);
 
+  const retranslate = (): void => {
+    splitter.setAttribute("aria-label", uiT("ui.vbide.designer.splitterAria"));
+    splitter.title = uiT("ui.vbide.designer.splitterTitle");
+    toolbox.setAttribute("aria-label", uiT("ui.vbide.designer.toolboxAria"));
+    for (const btn of toolbox.querySelectorAll<HTMLButtonElement>(".designer-tool")) {
+      const kind = btn.dataset.kind;
+      if (kind) {
+        btn.title = uiT("ui.vbide.designer.dragControlTitle", { kind });
+      }
+    }
+    tabOrder.title = uiT("ui.vbide.designer.tabOrderTitle");
+    tabOrder.setAttribute("aria-label", uiT("ui.vbide.designer.tabOrderAria"));
+    zoomButton.title = uiT("ui.vbide.designer.zoomTitle");
+  };
+
   return {
     root,
     markupHost,
@@ -240,6 +256,7 @@ export function buildDesignerChrome(opts: {
     alignToggle,
     boundsReadout,
     zoomButton,
+    retranslate,
   };
 }
 
@@ -279,6 +296,9 @@ export function installDesignerSplitter(opts: {
   });
 
   splitter.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     const orientation = getOrientation();
     if (event.key === "Enter") {
       event.preventDefault();
@@ -374,20 +394,20 @@ export class MarkupAnnotationsController {
     const isTab = lowerTag === "tab";
     const handlers = this.handlerLines.get(line) ?? [];
     const items: ContextMenuItem[] = handlers.map((handler) => ({
-      label: `Go to ${handler.name}`,
+      label: uiT("ui.vbide.designer.menu.goToHandler", { name: handler.name }),
       run: () => this.deps.openHandler(handler.line),
     }));
 
     if (!isTab) {
       items.push({
-        label: "Add event",
+        label: uiT("ui.vbide.designer.menu.addEvent"),
         run: () => this.deps.eventStub(isForm ? null : name),
       });
     }
 
     if (!isForm && !isTab) {
       items.push({
-        label: `Rename ${name}...`,
+        label: uiT("ui.vbide.designer.menu.renameControl", { name }),
         run: () => this.openRenameControlDialog(name),
       });
     }
@@ -457,6 +477,9 @@ export class MarkupAnnotationsController {
     ok.addEventListener("click", submit);
 
     input.addEventListener("keydown", (e) => {
+      if (isImeComposing(e)) {
+        return;
+      }
       if (e.key === "Enter") {
         e.preventDefault();
         submit();

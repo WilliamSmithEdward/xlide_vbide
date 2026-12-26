@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { importTsModule } from "./_bundle.mjs";
 
 const hotkeys = await importTsModule("src/hotkeys.ts");
@@ -206,3 +209,116 @@ assert.equal(
 console.log(
   "ok   Quick Reference cheat sheet groups, Alt+/ default, and pin deduplication work cleanly (#508)",
 );
+
+// #538 regression guard: Monaco Peek Definition sets `inReferenceSearchEditor` (not only
+// `isInEmbeddedEditor`) and uses `.native-edit-context` inside `.zone-widget`/`.peekview-widget`.
+// Ensure scoped outer-editor keybindings exclude Peek Definition and verify live focus before editing.
+const here = dirname(fileURLToPath(import.meta.url));
+const typingSrc = readFileSync(resolve(here, "../src/typing.ts"), "utf8");
+assert.ok(
+  typingSrc.includes("!inReferenceSearchEditor && !isInEmbeddedEditor"),
+  "typing.ts Tab/Backspace keybinding rules must exclude Peek Definition (inReferenceSearchEditor)",
+);
+assert.ok(
+  (typingSrc.match(/!inReferenceSearchEditor && !isInEmbeddedEditor/g) ?? []).length >= 2,
+  "both Tab and Backspace rules in typing.ts must exclude Peek Definition",
+);
+assert.ok(
+  (typingSrc.match(/if \(!this\.editor\.hasTextFocus\(\)\)/g) ?? []).length >= 2,
+  "smartTab and smartBackspace must verify outer editor text focus before mutating",
+);
+const designerSrc = readFileSync(resolve(here, "../src/designerview.ts"), "utf8");
+assert.ok(
+  designerSrc.includes("!inReferenceSearchEditor && !isInEmbeddedEditor"),
+  "designerview.ts Ctrl+S rule must exclude Peek Definition",
+);
+const inputHotkeysSrc = readFileSync(resolve(here, "../src/main/inputAndHotkeys.ts"), "utf8");
+assert.ok(
+  inputHotkeysSrc.includes('.closest(".peekview-widget")') &&
+    inputHotkeysSrc.includes('.closest(".zone-widget")') &&
+    inputHotkeysSrc.includes('.contains("native-edit-context")'),
+  "inputAndHotkeys.ts must guard Monaco inline/Peek widgets including NativeEditContext",
+);
+console.log(
+  "ok   Peek Definition and embedded editor keybinding isolation guards are intact (#538)",
+);
+
+// Non-US keyboard layouts (AZERTY, QWERTZ, Cyrillic, Arabic) & AltGr protection
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "z",
+    code: "KeyW",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "French AZERTY Ctrl+Z (physical KeyW) must resolve to Ctrl+Z, not Ctrl+W",
+);
+assert.equal(
+  hotkeys.shortcutKeyFromEvent({ key: "w", code: "KeyZ" }),
+  "W",
+  "French AZERTY W key (physical KeyZ) must resolve to W",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "z",
+    code: "KeyY",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "German QWERTZ Ctrl+Z (physical KeyY) must resolve to Ctrl+Z, not Ctrl+Y",
+);
+assert.equal(
+  hotkeys.shortcutKeyFromEvent({ key: "#", code: "Backslash" }),
+  "#",
+  "German QWERTZ '#' on physical Backslash must not masquerade as '\\'",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "я",
+    code: "KeyZ",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "Russian Cyrillic Ctrl+Я (physical KeyZ) must fall back to Ctrl+Z",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "ئ",
+    code: "KeyZ",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "Arabic Ctrl+ئ (physical KeyZ) must fall back to Ctrl+Z",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "à",
+    code: "Digit0",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+0",
+  "French AZERTY unshifted Digit0 ('à') must fall back to Ctrl+0",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "}",
+    code: "KeyN",
+    ctrlKey: true,
+    altKey: true,
+    shiftKey: false,
+    getModifierState: (mod) => mod === "AltGraph",
+  }),
+  null,
+  "European AltGr character input (ctrlKey+altKey+AltGraph) must never trigger Ctrl+Alt shortcuts",
+);
+console.log("ok   non-US keyboard layouts (AZERTY/QWERTZ/Cyrillic/Arabic) and AltGr guard work");

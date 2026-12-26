@@ -1,11 +1,12 @@
-// XLIDE <-> StarfallCSS semantic token bridge (#513 Milestone 1 & full adoption).
+// XLIDE <-> StarfallCSS single-source runtime token bridge (StarfallCSS 1.6 @theme bridge).
 //
 // Maps XLIDE's live --vscode-* and --xl-* custom properties (driven by theme.ts,
 // palettes.ts, and customthemes.ts across Dark, Light, all 34 palettes, High
-// Contrast, and Custom Themes) into StarfallCSS @theme tokens so every Starfall
-// template and utility stays 100% synchronized with the active workbench theme.
+// Contrast, and Custom Themes) into StarfallCSS @theme bridge tokens so every
+// Starfall template and utility stays 100% synchronized without duplicating a
+// dark-mode mirror block.
 
-@theme {
+@theme bridge {
   $color.bg: var(--vscode-editor-background, #1e1e1e);
   $color.editor-bg: var(--xl-editor-bg, var(--vscode-editor-background, #1e1e1e));
   $color.editor-fg: var(--vscode-editor-foreground, #d4d4d4);
@@ -13,6 +14,7 @@
   $color.surface-2: var(--vscode-editorWidget-background, #252526);
   $color.panel-bg: var(--vscode-panel-background, #1e1e1e);
   $color.tabs: var(--vscode-editorGroupHeader-tabsBackground, #2d2d2d);
+  $color.fg: var(--vscode-foreground, #d4d4d4);
   $color.text: var(--vscode-foreground, #d4d4d4);
   $color.muted: var(--vscode-descriptionForeground, #9d9d9d);
   $color.line-number: var(--vscode-editorLineNumber-foreground, #858585);
@@ -21,20 +23,22 @@
   $color.xl-border: var(--xl-border, var(--vscode-panel-border, #3c3c3c));
   $color.border-subtle: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
   $color.edge: var(--vscode-input-border, #3c3c3c);
-  $color.primary: var(--vscode-button-background, #007acc);
-  $color.on-primary: var(--vscode-button-foreground, #ffffff);
-  $color.primary-hover: var(--vscode-button-hoverBackground, #1177bb);
+  $color.brand: var(--vscode-button-background, #007acc);
+  $color.on-brand: var(--vscode-button-foreground, #ffffff);
+  $color.brand-hover: var(--vscode-button-hoverBackground, #1177bb);
+  $color.primary: var(--vscode-textLink-foreground, #3794ff);
   $color.secondary: var(--vscode-button-secondaryBackground, #3a3d41);
   $color.on-secondary: var(--vscode-button-secondaryForeground, #cccccc);
   $color.secondary-hover: var(--vscode-button-secondaryHoverBackground, #45494e);
   $color.button-border: var(--vscode-button-border, transparent);
-  $color.accent: var(--vscode-focusBorder, #007fd4);
-  $color.xl-accent: var(--xl-accent, var(--vscode-focusBorder, #007fd4));
+  $color.accent: var(--vscode-focusBorder, #3794ff);
+  $color.xl-accent: var(--xl-accent, var(--vscode-focusBorder, #3794ff));
   $color.link: var(--vscode-textLink-foreground, #3794ff);
   $color.hover: var(--vscode-list-hoverBackground, #2a2d2e);
   $color.hover-bg: var(--vscode-editorHoverWidget-background, #252526);
   $color.hover-fg: var(--vscode-editorHoverWidget-foreground, inherit);
   $color.selection: var(--vscode-list-activeSelectionBackground, #094771);
+  $color.selection-subtle: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
   $color.on-selection: var(--vscode-list-activeSelectionForeground, #ffffff);
   $color.selection-inactive: var(--vscode-list-inactiveSelectionBackground, #37373d);
   $color.selection-highlight: var(--vscode-editor-selectionHighlightBackground, rgba(100, 160, 255, 0.14));
@@ -43,6 +47,8 @@
   $color.menu-fg: var(--vscode-menu-foreground, #d4d4d4);
   $color.menu-border: var(--vscode-menu-border, #454545);
   $color.menu-separator: var(--vscode-menu-separatorBackground, #454545);
+  $color.menu-selection-bg: var(--vscode-menu-selectionBackground, #094771);
+  $color.menu-selection-fg: var(--vscode-menu-selectionForeground, #ffffff);
   $color.option-active-bg: var(--vscode-inputOption-activeBackground, rgba(0, 127, 212, 0.35));
   $color.option-active-fg: var(--vscode-inputOption-activeForeground, #ffffff);
   $color.option-active-border: var(--vscode-inputOption-activeBorder, #007fd4);
@@ -63,7 +69,7 @@
   $color.chart-purple: var(--vscode-charts-purple, #b180d7);
   $color.git-added: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
   $color.git-modified: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
-  $color.git-deleted: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
+  $color.git-deleted: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
   $color.git-renamed: var(--vscode-gitDecoration-renamedResourceForeground, #73c991);
   $color.git-conflict: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b);
   $color.diff-added: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.28));
@@ -72,6 +78,7 @@
   $color.badge-fg: var(--vscode-badge-foreground, #ffffff);
   $color.debug-bg: var(--vscode-statusBar-debuggingBackground, #a84718);
   $color.debug-fg: var(--vscode-statusBar-debuggingForeground, #ffffff);
+  $color.breakpoint: var(--vscode-debugIcon-breakpointForeground, #e51400);
   $color.progress: var(--vscode-progressBar-background, #0e70c0);
   $color.code-block: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.18));
   $color.quote-bg: var(--vscode-textBlockQuote-background, rgba(0, 120, 212, 0.14));
@@ -88,6 +95,28 @@
   $color.scrollbar: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.35));
   $color.scrollbar-hover: var(--vscode-scrollbarSlider-hoverBackground, rgba(160, 160, 160, 0.5));
   $color.scrollbar-active: var(--vscode-scrollbarSlider-activeBackground, rgba(180, 180, 180, 0.6));
+  $color.scrim: #000000;
+  $color.tint: #808080;
+  $color.on-solid: #ffffff;
+  $color.on-warn: var(--xl-on-warn, #1b1b1f);
+  $color.danger-surface: #8b2e2e;
+  $color.danger-surface-border: #a94444;
+  $color.tab-badge-bg: var(--xl-tab-badge-bg, var(--xl-badge-bg, #be1100));
+  $color.pq-warn-bg: #7a4f00;
+  $color.pq-info-bg: #0052a3;
+  $color.vis-public: var(--xl-vis-public, #4ec968);
+  $color.vis-private: var(--xl-vis-private, #f14c4c);
+  $color.vis-friend: var(--xl-vis-friend, #cca700);
+  $color.sym-method: var(--xl-sym-method, #b180d7);
+  $color.sym-property: var(--xl-sym-property, #75beff);
+  $color.sym-enum: var(--xl-sym-enum, #ee9d28);
+  $color.sym-constant: var(--xl-sym-constant, #4fc1ff);
+  $color.sym-param: var(--xl-sym-param, #9cdcfe);
+  $color.tag-todo: var(--xl-tag-todo, #f0a030);
+  $color.tag-bug: var(--xl-tag-bug, #f46b6b);
+  $color.tag-fixme: var(--xl-tag-fixme, #e8834a);
+  $color.tag-hack: var(--xl-tag-hack, #c586c0);
+  $color.tag-note: var(--xl-tag-note, #4fc1ff);
   $font.mono: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
   $font.code: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   $font.ui: var(--vscode-font-family, "Segoe UI", system-ui, sans-serif);
@@ -98,91 +127,31 @@
   $radius.xl: 8px;
   $radius.pill: 999px;
   $shadow.modal: 0 8px 28px rgba(0, 0, 0, 0.45);
-  $shadow.popover: 0 6px 20px rgba(0, 0, 0, 0.38);
+  $shadow.popover: 0 6px 20px rgba(0, 0, 0, 0.42);
+  $shadow.menu: 0 4px 12px rgba(0, 0, 0, 0.45);
+  $shadow.widget: 0 2px 8px rgba(0, 0, 0, 0.35);
+  $shadow.petal: 0 1px 6px rgba(0, 0, 0, 0.5);
+  $shadow.swatch-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   $shadow.drawer: -4px 0 18px rgba(0, 0, 0, 0.35);
-}
 
-@theme dark {
-  $color.bg: var(--vscode-editor-background, #1e1e1e);
-  $color.editor-bg: var(--xl-editor-bg, var(--vscode-editor-background, #1e1e1e));
-  $color.editor-fg: var(--vscode-editor-foreground, #d4d4d4);
-  $color.surface: var(--vscode-sideBar-background, #252526);
-  $color.surface-2: var(--vscode-editorWidget-background, #252526);
-  $color.panel-bg: var(--vscode-panel-background, #1e1e1e);
-  $color.tabs: var(--vscode-editorGroupHeader-tabsBackground, #2d2d2d);
-  $color.text: var(--vscode-foreground, #d4d4d4);
-  $color.muted: var(--vscode-descriptionForeground, #9d9d9d);
-  $color.line-number: var(--vscode-editorLineNumber-foreground, #858585);
-  $color.ghost-text: var(--vscode-editorGhostText-foreground, #8b949e);
-  $color.border: var(--vscode-panel-border, #3c3c3c);
-  $color.xl-border: var(--xl-border, var(--vscode-panel-border, #3c3c3c));
-  $color.border-subtle: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-  $color.edge: var(--vscode-input-border, #3c3c3c);
-  $color.primary: var(--vscode-button-background, #007acc);
-  $color.on-primary: var(--vscode-button-foreground, #ffffff);
-  $color.primary-hover: var(--vscode-button-hoverBackground, #1177bb);
-  $color.secondary: var(--vscode-button-secondaryBackground, #3a3d41);
-  $color.on-secondary: var(--vscode-button-secondaryForeground, #cccccc);
-  $color.secondary-hover: var(--vscode-button-secondaryHoverBackground, #45494e);
-  $color.button-border: var(--vscode-button-border, transparent);
-  $color.accent: var(--vscode-focusBorder, #007fd4);
-  $color.xl-accent: var(--xl-accent, var(--vscode-focusBorder, #007fd4));
-  $color.link: var(--vscode-textLink-foreground, #3794ff);
-  $color.hover: var(--vscode-list-hoverBackground, #2a2d2e);
-  $color.hover-bg: var(--vscode-editorHoverWidget-background, #252526);
-  $color.hover-fg: var(--vscode-editorHoverWidget-foreground, inherit);
-  $color.selection: var(--vscode-list-activeSelectionBackground, #094771);
-  $color.on-selection: var(--vscode-list-activeSelectionForeground, #ffffff);
-  $color.selection-inactive: var(--vscode-list-inactiveSelectionBackground, #37373d);
-  $color.selection-highlight: var(--vscode-editor-selectionHighlightBackground, rgba(100, 160, 255, 0.14));
-  $color.find-match: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
-  $color.menu-bg: var(--vscode-menu-background, #252526);
-  $color.menu-fg: var(--vscode-menu-foreground, #d4d4d4);
-  $color.menu-border: var(--vscode-menu-border, #454545);
-  $color.menu-separator: var(--vscode-menu-separatorBackground, #454545);
-  $color.option-active-bg: var(--vscode-inputOption-activeBackground, rgba(0, 127, 212, 0.35));
-  $color.option-active-fg: var(--vscode-inputOption-activeForeground, #ffffff);
-  $color.option-active-border: var(--vscode-inputOption-activeBorder, #007fd4);
-  $color.danger: var(--vscode-errorForeground, #f14c4c);
-  $color.error: var(--vscode-editorError-foreground, #f14c4c);
-  $color.error-bg: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 0, 0.12));
-  $color.danger-bg: var(--xl-badge-bg, #be1100);
-  $color.warning: var(--vscode-editorWarning-foreground, #cca700);
-  $color.info: var(--vscode-editorInfo-foreground, #3794ff);
-  $color.problems-error: var(--vscode-problemsErrorIcon-foreground, #f14c4c);
-  $color.problems-warning: var(--vscode-problemsWarningIcon-foreground, #cca700);
-  $color.problems-info: var(--vscode-problemsInfoIcon-foreground, #3794ff);
-  $color.success: var(--vscode-testing-iconPassed, #73c991);
-  $color.failed: var(--vscode-testing-iconFailed, #f14c4c);
-  $color.testing-error: var(--vscode-testing-message-error-decorationForeground, #f14c4c);
-  $color.chart-green: var(--vscode-charts-green, #89d185);
-  $color.chart-blue: var(--vscode-charts-blue, #75beff);
-  $color.chart-purple: var(--vscode-charts-purple, #b180d7);
-  $color.git-added: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
-  $color.git-modified: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
-  $color.git-deleted: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
-  $color.git-renamed: var(--vscode-gitDecoration-renamedResourceForeground, #73c991);
-  $color.git-conflict: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b);
-  $color.diff-added: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.28));
-  $color.diff-removed: var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.25));
-  $color.badge-bg: var(--vscode-badge-background, #007acc);
-  $color.badge-fg: var(--vscode-badge-foreground, #ffffff);
-  $color.debug-bg: var(--vscode-statusBar-debuggingBackground, #a84718);
-  $color.debug-fg: var(--vscode-statusBar-debuggingForeground, #ffffff);
-  $color.progress: var(--vscode-progressBar-background, #0e70c0);
-  $color.code-block: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.18));
-  $color.quote-bg: var(--vscode-textBlockQuote-background, rgba(0, 120, 212, 0.14));
-  $color.keybinding-bg: var(--vscode-keybindingLabel-background, rgba(128, 128, 128, 0.17));
-  $color.input-bg: var(--vscode-input-background, #252526);
-  $color.input-fg: var(--vscode-input-foreground, #d4d4d4);
-  $color.toolbar-hover: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
-  $color.toolbar-active: var(--vscode-toolbar-activeBackground, rgba(99, 102, 103, 0.31));
-  $color.widget-border: var(--vscode-editorWidget-border, #454545);
-  $color.error-border: var(--vscode-inputValidation-errorBorder, #be1100);
-  $color.dropdown-bg: var(--vscode-dropdown-background, #3c3c3c);
-  $color.dropdown-fg: var(--vscode-dropdown-foreground, #f0f0f0);
-  $color.dropdown-border: var(--vscode-dropdown-border, #3c3c3c);
-  $color.scrollbar: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.35));
-  $color.scrollbar-hover: var(--vscode-scrollbarSlider-hoverBackground, rgba(160, 160, 160, 0.5));
-  $color.scrollbar-active: var(--vscode-scrollbarSlider-activeBackground, rgba(180, 180, 180, 0.6));
+  // Semantic z-index stacking scale (zero magic numbers across workbench surfaces).
+  $z.base: 0;
+  $z.sticky: 1;
+  $z.sticky-head: 2;
+  $z.divider: 3;
+  $z.splitter: 4;
+  $z.raised: 5;
+  $z.selection: 6;
+  $z.guide: 7;
+  $z.widget: 40;
+  $z.drawer: 50;
+  $z.drag-dim: 55;
+  $z.overlay: 60;
+  $z.compass: 61;
+  $z.popover: 70;
+  $z.dialog: 90;
+  $z.modal: 95;
+  $z.tray-picker: 98;
+  $z.dropdown: 110;
+  $z.theme-picker: 140;
 }
