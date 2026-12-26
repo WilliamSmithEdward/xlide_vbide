@@ -54,6 +54,7 @@
   }
 
   #language-welcome-label {
+    flex: 0 0 auto;
     font-size: 12px;
     font-weight: 600;
     @include xl-truncate-rules();
@@ -558,6 +559,7 @@
   }
 
   .hotkeys-section-head {
+    flex: 0 0 auto;
     padding: 10px 14px 6px;
     margin-top: 4px;
     font-size: 11px;

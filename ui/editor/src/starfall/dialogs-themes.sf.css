@@ -409,11 +409,18 @@
 
   .theme-section-head {
     @include xl-section-heading-rules();
-    margin-top: 2px;
+    flex: 0 0 auto;
+    line-height: 1.4;
+    margin-top: 4px;
     @include xl-truncate-rules();
   }
 
+  .theme-section-head:first-child {
+    margin-top: 0;
+  }
+
   .theme-grid {
+    flex: 0 0 auto;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px 16px;

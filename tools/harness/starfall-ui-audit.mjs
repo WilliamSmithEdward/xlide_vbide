@@ -514,6 +514,46 @@ const DRIVE = `(async () => {
   }
   act('closeDialogs');
   await sleep(40);
+
+  // 4d-theme. Verify Theme Editor section headings never vertically clip inside scrolling .theme-controls.
+  const openThemesBtn = document.querySelector('#toolbar button[data-command="openThemes"]');
+  if (openThemesBtn) {
+    openThemesBtn.click();
+    await sleep(80);
+  }
+  const editorDebugTab = document.querySelectorAll('#theme-card .theme-tab')[1];
+  if (editorDebugTab) {
+    editorDebugTab.click();
+    await sleep(60);
+    const themeControls = document.querySelector('#theme-card .theme-controls');
+    if (themeControls) {
+      // Constrain height temporarily so .theme-controls must scroll and flex-shrink bugs surface immediately.
+      const prevMaxH = themeControls.style.maxHeight;
+      themeControls.style.maxHeight = '180px';
+      const heads = [...themeControls.querySelectorAll('.theme-section-head')];
+      const clippedHeads = heads.map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          text: (el.textContent || '').trim(),
+          flexShrink: cs.flexShrink,
+          clientH: el.clientHeight,
+          scrollH: el.scrollHeight,
+        };
+      }).filter((h) => h.flexShrink !== '0' || h.scrollH > h.clientH + 1 || h.clientH < 14);
+      themeControls.style.maxHeight = prevMaxH;
+      check(
+        'Theme Editor section headings never vertically clip when controls overflow',
+        heads.length >= 4 && clippedHeads.length === 0,
+        JSON.stringify({ totalHeads: heads.length, clippedHeads }),
+      );
+    } else {
+      check('Theme Editor controls container exists', false, 'missing .theme-controls');
+    }
+  } else {
+    check('Theme Editor Editor & Debug tab opens cleanly', false, 'missing editor tab');
+  }
+  act('closeDialogs');
+  await sleep(40);
   check(
     'Zero non-Monaco controls render black or UA-auto focus outlines in Dark mode',
     sfFocusToken === '#3794ff' && badFocusOutlines.length === 0,

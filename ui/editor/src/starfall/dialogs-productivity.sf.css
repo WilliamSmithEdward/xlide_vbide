@@ -462,6 +462,7 @@
   }
 
   .projreplace-row {
+    flex: 0 0 auto;
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -479,6 +480,7 @@
   }
 
   .projreplace-loc {
+    flex: 0 0 auto;
     font-family: $font.ui;
     font-weight: 600;
     color: $color.muted;
@@ -486,6 +488,7 @@
   }
 
   .projreplace-before {
+    flex: 0 0 auto;
     background: $color.diff-removed;
     padding: 1px 4px;
     border-radius: $radius.xs;
@@ -493,6 +496,7 @@
   }
 
   .projreplace-after {
+    flex: 0 0 auto;
     background: $color.diff-added;
     padding: 1px 4px;
     border-radius: $radius.xs;
