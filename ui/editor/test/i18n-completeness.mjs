@@ -70,11 +70,63 @@ function checkHtmlStaticBindings() {
     "problems-filters",
   ]);
 
-  // Escape '<' so Annex-B HTML-comment lexers (for example Semgrep --strict) do not treat '<!--' as a comment.
-  const stripped = html
-    .replace(/\x3c!--[\s\S]*?--\x3e/g, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "");
+  // Linear-time index walker to skip comments, <style>, and <script> blocks without regex filtering.
+  const stripHtmlNonContent = (source) => {
+    const lower = source.toLowerCase();
+    const out = [];
+    let pos = 0;
+    while (pos < source.length) {
+      const lt = source.indexOf("<", pos);
+      if (lt === -1) {
+        out.push(source.slice(pos));
+        break;
+      }
+      if (lt > pos) {
+        out.push(source.slice(pos, lt));
+      }
+      if (source.startsWith("!" + "--", lt + 1)) {
+        const end = source.indexOf("--" + ">", lt + 4);
+        pos = end === -1 ? source.length : end + 3;
+        continue;
+      }
+      const skipRawBlock = (name) => {
+        if (!lower.startsWith(name, lt + 1)) return false;
+        const afterName = lower[lt + 1 + name.length] ?? "";
+        if (afterName !== ">" && afterName !== "/" && !/\s/.test(afterName)) return false;
+        const openEnd = source.indexOf(">", lt + 1 + name.length);
+        if (openEnd === -1) {
+          pos = source.length;
+          return true;
+        }
+        let search = openEnd + 1;
+        while (search < source.length) {
+          const closeStart = lower.indexOf(`</${name}`, search);
+          if (closeStart === -1) {
+            pos = source.length;
+            return true;
+          }
+          const afterClose = lower[closeStart + name.length + 2] ?? "";
+          if (afterClose !== ">" && !/\s/.test(afterClose)) {
+            search = closeStart + name.length + 2;
+            continue;
+          }
+          const closeEnd = source.indexOf(">", closeStart + name.length + 2);
+          pos = closeEnd === -1 ? source.length : closeEnd + 1;
+          return true;
+        }
+        pos = source.length;
+        return true;
+      };
+      if (skipRawBlock("style") || skipRawBlock("script")) {
+        continue;
+      }
+      out.push("<");
+      pos = lt + 1;
+    }
+    return out.join("");
+  };
+
+  const stripped = stripHtmlNonContent(html);
 
   const issues = [];
 
