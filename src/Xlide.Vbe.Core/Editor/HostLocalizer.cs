@@ -21,8 +21,7 @@ public sealed class HostLocalizer
     public HostLocalizer(string? baseDirectory) => _baseDirectory = baseDirectory;
 
     /// <summary>True for right-to-left UI locales supported by XLIDE.</summary>
-    public static bool IsRtl(string? language) =>
-        Normalize(language) is "ar" or "arz" or "he" or "ur";
+    public static bool IsRtl(string? language) => Normalize(language) is "ar" or "arz" or "he" or "ur";
 
     /// <summary>
     /// Resolves <paramref name="key"/> for <paramref name="language"/>, substituting
@@ -59,10 +58,7 @@ public sealed class HostLocalizer
         return ApplyReplacements(englishFallback, replacements);
     }
 
-    private static string ApplyReplacements(
-        string template,
-        (string Name, string Value)[] replacements
-    )
+    private static string ApplyReplacements(string template, (string Name, string Value)[] replacements)
     {
         if (replacements.Length == 0)
         {
@@ -102,9 +98,7 @@ public sealed class HostLocalizer
             catalog = _catalog;
         }
 
-        return catalog is not null && catalog.TryGetValue(key, out var value) && value.Length > 0
-            ? value
-            : null;
+        return catalog is not null && catalog.TryGetValue(key, out var value) && value.Length > 0 ? value : null;
     }
 
     private static string Normalize(string? language)
@@ -114,14 +108,20 @@ public sealed class HostLocalizer
             return "en";
         }
 
-        var clean = language.Trim().ToLowerInvariant();
+        var clean = language
+            .Trim()
+            .ToLowerInvariant();
         return clean.Length == 0 ? "en" : clean;
     }
 
     private static Dictionary<string, string>? LoadCatalog(string baseDirectory, string lang)
     {
         // Guard against unexpected path segments if a hand-edited setting passes arbitrary text.
-        for (var i = 0; i < lang.Length; i++)
+        for (
+            var i = 0;
+            i < lang.Length;
+            i++
+        )
         {
             var ch = lang[i];
 
@@ -135,7 +135,7 @@ public sealed class HostLocalizer
         var candidates = new[]
         {
             Path.Combine(baseDirectory, "ui", "editor", "dist", "locales", fileName),
-            Path.Combine(baseDirectory, "locales", fileName),
+            Path.Combine(baseDirectory, "locales", fileName)
         };
 
         foreach (var path in candidates)

@@ -1177,12 +1177,19 @@ internal sealed partial class AddInSession
             {
                 var chosen = FilePicker.Choose(
                     CodePaneTracker.MainWindow(),
-                    HostText("ui.vbide.native.dialog.choosePicture", "Choose a picture for {property}", ("property", property)),
+                    HostText(
+                        "ui.vbide.native.dialog.choosePicture",
+                        "Choose a picture for {property}",
+                        ("property", property)
+                    ),
                     // The kinds OleLoadPicturePath reads, which is the set the native designer's own
                     // dialog offers. Listed apart as well as together, because a developer looking
                     // for one icon among four hundred bitmaps wants the list narrowed.
                     [
-                        (HostText("ui.vbide.native.filter.pictures", "Pictures"), "*.bmp;*.dib;*.gif;*.jpg;*.jpeg;*.png;*.ico;*.cur;*.wmf;*.emf"),
+                        (
+                            HostText("ui.vbide.native.filter.pictures", "Pictures"),
+                            "*.bmp;*.dib;*.gif;*.jpg;*.jpeg;*.png;*.ico;*.cur;*.wmf;*.emf"
+                        ),
                         (HostText("ui.vbide.native.filter.bitmaps", "Bitmaps"), "*.bmp;*.dib"),
                         (HostText("ui.vbide.native.filter.icons", "Icons"), "*.ico;*.cur"),
                         (HostText("ui.vbide.native.filter.metafiles", "Metafiles"), "*.wmf;*.emf"),

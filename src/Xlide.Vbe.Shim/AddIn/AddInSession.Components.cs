@@ -566,7 +566,11 @@ internal sealed partial class AddInSession
 
             chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
-                HostText("ui.vbide.native.dialog.exportBeforeRemove", "Export {name} before removing", ("name", actualName)),
+                HostText(
+                    "ui.vbide.native.dialog.exportBeforeRemove",
+                    "Export {name} before removing",
+                    ("name", actualName)
+                ),
                 [
                     (label, $"*.{ext}"),
                     (HostText("ui.vbide.native.filter.textFile", "Text File"), "*.txt"),
@@ -998,7 +1002,11 @@ internal sealed partial class AddInSession
 
             var chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
-                HostText("ui.vbide.native.dialog.saveRefMap", "Save Reference Map ({project})", ("project", projectName)),
+                HostText(
+                    "ui.vbide.native.dialog.saveRefMap",
+                    "Save Reference Map ({project})",
+                    ("project", projectName)
+                ),
                 [
                     (filterLabel, $"*.{cleanExt}"),
                     (HostText("ui.vbide.native.filter.textFile", "Text File"), "*.txt"),

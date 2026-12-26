@@ -93,11 +93,11 @@ function findEdge() {
         ]
       : [
           process.env.XLIDE_BROWSER,
-          "/usr/bin/microsoft-edge",
           "/usr/bin/google-chrome",
           "/usr/bin/google-chrome-stable",
           "/usr/bin/chromium-browser",
           "/usr/bin/chromium",
+          "/usr/bin/microsoft-edge",
         ];
   const found = candidates.find((candidate) => candidate && existsSync(candidate));
   if (!found) {
@@ -135,10 +135,24 @@ function launchEdge(profile) {
     "--disable-features=AutofillAiWalletPrivatePasses",
   ];
   if (process.platform === "linux") {
-    args.push("--no-sandbox", "--disable-dev-shm-usage");
+    args.push(
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--password-store=basic",
+      "--use-mock-keychain",
+      "--disable-background-networking",
+      "--disable-sync",
+      "--metrics-recording-only",
+      "--mute-audio",
+    );
   }
   args.push("about:blank");
-  const edge = spawn(findEdge(), args);
+  const browser = findEdge();
+  const env = { ...process.env };
+  if (process.platform === "linux" && env.DBUS_SESSION_BUS_ADDRESS === "disabled:") {
+    delete env.DBUS_SESSION_BUS_ADDRESS;
+  }
+  const edge = spawn(browser, args, { env });
 
   // THE ENDPOINT IS READ FROM THE PROFILE AS WELL AS FROM STDERR. The browser announces its
   // DevTools endpoint on stderr, and it also writes it to DevToolsActivePort in the user data
@@ -178,8 +192,8 @@ function launchEdge(profile) {
       if (done) { return; }
       done = true;
       clearInterval(poll);
-      reject(new Error(`no DevTools announcement in 15s: ${heard}`));
-    }, 15000).unref();
+      reject(new Error(`no DevTools announcement in 45s (${browser}): ${heard}`));
+    }, 45000).unref();
   });
 }
 

@@ -99,17 +99,10 @@ internal sealed partial class AddInSession
 
         // The layout keys, snippets (#256), and profiler timeout (#541). Non-layout keys ride
         // the same store so ResetUiLayout above leaves them alone.
-        foreach (
-            var key in new[]
-            {
-                "paneLayout",
-                "sourceControl",
-                "editorGroups",
-                "snippets",
-                "referencesDialog",
-                "profilerTimeout"
-            }
-        )
+        foreach (var key in new[]
+        {
+            "paneLayout", "sourceControl", "editorGroups", "snippets", "referencesDialog", "profilerTimeout"
+        })
         {
             try
             {

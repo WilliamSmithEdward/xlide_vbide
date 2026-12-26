@@ -78,11 +78,8 @@ internal sealed partial class AddInSession : IDisposable
     private HostChrome? _hostChrome;
     private readonly Core.Editor.HostLocalizer _hostLocalizer = new(Interop.ShimModule.SharedDirectory);
 
-    private string HostText(
-        string key,
-        string englishFallback,
-        params (string Name, string Value)[] replacements
-    ) => _hostLocalizer.Format(_settings.EffectiveLanguage, key, englishFallback, replacements);
+    private string HostText(string key, string englishFallback, params (string Name, string Value)[] replacements) =>
+        _hostLocalizer.Format(_settings.EffectiveLanguage, key, englishFallback, replacements);
 
     // VBE7's main frame (wndclass_desked_gsk) converts caption updates through the active ANSI
     // code page internally even when IsWindowUnicode reports true, so always guard against ????
@@ -232,10 +229,12 @@ internal sealed partial class AddInSession : IDisposable
             HostText("ui.vbide.native.returnToXlide", "Return to XLIDE"),
             Core.Editor.HostLocalizer.IsRtl(_settings.EffectiveLanguage)
         );
+
         if (_nativeVbeMode && _nativeReturnBanner is { IsVisible: true })
         {
             _nativeReturnBanner.Follow(_frame, visible: _frame != 0 && Win32.IsWindowVisible(_frame));
         }
+
         RefreshAttributeFindingsForSeverityOverrides();
 
         if (!ProductSettings.SameIgnoredProjects(previousIgnored, _settings.IgnoredProjects))

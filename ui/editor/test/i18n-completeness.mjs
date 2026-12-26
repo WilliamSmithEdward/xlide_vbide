@@ -70,8 +70,9 @@ function checkHtmlStaticBindings() {
     "problems-filters",
   ]);
 
+  // Escape '<' so Annex-B HTML-comment lexers (for example Semgrep --strict) do not treat '<!--' as a comment.
   const stripped = html
-    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\x3c!--[\s\S]*?--\x3e/g, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "");
 

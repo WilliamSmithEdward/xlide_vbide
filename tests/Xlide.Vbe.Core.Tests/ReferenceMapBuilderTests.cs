@@ -153,7 +153,7 @@ public sealed class ReferenceMapBuilderTests
                 Public Sub sbCafé()
                 End Sub
                 """
-            ),
+            )
         };
 
         var map = ReferenceMapBuilder.Build("UnicodeBook.xlsm", sources);
