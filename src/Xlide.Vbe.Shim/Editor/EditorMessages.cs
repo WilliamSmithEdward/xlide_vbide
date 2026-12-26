@@ -526,6 +526,16 @@ public sealed record SetLocalsMessage(
     [property: JsonPropertyName("rows")] SurfaceLocalRow[] Rows
 );
 
+/// <summary>Outcome of an inline variable value edit in the Locals pane during Break Mode (#549).</summary>
+public sealed record SetLocalValueResultMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("ok")] bool Ok,
+    [property: JsonPropertyName("error"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Error = null
+);
+
 /// <summary>One finding as the surface's panel wants it.</summary>
 public sealed record SurfaceFinding(
     [property: JsonPropertyName("module")] string Module,
@@ -1416,6 +1426,7 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(SetModulesMessage))]
 [JsonSerializable(typeof(SetSettingsMessage))]
 [JsonSerializable(typeof(SetLocalsMessage))]
+[JsonSerializable(typeof(SetLocalValueResultMessage))]
 [JsonSerializable(typeof(SurfaceLocalRow))]
 [JsonSerializable(typeof(ConfirmCloseMessage))]
 [JsonSerializable(typeof(ConfirmBreakEditMessage))]

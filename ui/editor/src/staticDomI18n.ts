@@ -236,6 +236,14 @@ export function translateStaticShellDom(): void {
   setAttr("#bookmarks-clear", "title", "ui.vbide.shell.bookmarksClearAllTitle");
   setText("#bookmarks-clear > span:last-child", "ui.vbide.shell.bookmarksClearAll");
   setAttr("#bookmarks-list", "aria-label", "ui.vbide.pane.bookmarks");
+  setAttr("#regions-actions", "aria-label", "ui.vbide.pane.regions");
+  setAttr("#regions-fold-all", "title", "ui.vbide.regions.foldAllTitle");
+  setText("#regions-fold-all > span:last-child", "ui.vbide.regions.foldAll");
+  setAttr("#regions-unfold-all", "title", "ui.vbide.regions.unfoldAllTitle");
+  setText("#regions-unfold-all > span:last-child", "ui.vbide.regions.unfoldAll");
+  setAttr("#regions-filter", "aria-label", "ui.vbide.regions.filterAria");
+  setAttr("#regions-filter", "placeholder", "ui.vbide.regions.filterPlaceholder");
+  setAttr("#regions-list", "aria-label", "ui.vbide.pane.regions");
   setAttr("#breakpoints-actions", "aria-label", "ui.vbide.pane.breakpoints");
   setAttr("#breakpoints-clear", "title", "ui.vbide.margin.clearAllBreakpoints");
   setText("#breakpoints-clear > span:last-child", "ui.vbide.shell.bookmarksClearAll");

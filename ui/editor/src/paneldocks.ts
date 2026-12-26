@@ -471,6 +471,20 @@ export class PanelDocks {
             continue;
           }
         }
+        if (name === "regions") {
+          let bookmarksGroup: Group | null = null;
+          for (const side of ["left", "right", "top", "bottom"] as DockSide[]) {
+            bookmarksGroup = findGroupWith(this.layout[side], "bookmarks");
+            if (bookmarksGroup) {
+              break;
+            }
+          }
+          if (bookmarksGroup) {
+            const idx = bookmarksGroup.tabs.indexOf("bookmarks");
+            bookmarksGroup.tabs.splice(idx + 1, 0, name);
+            continue;
+          }
+        }
         const bottom = this.layout.bottom;
         if (bottom && bottom.kind === "group") {
           bottom.tabs.push(name);

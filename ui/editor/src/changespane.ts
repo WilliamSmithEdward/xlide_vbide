@@ -177,7 +177,27 @@ function actorLabel(by: string): string {
   if (lower === "agent") {
     return uiT("ui.vbide.changes.actorAgent");
   }
+  if (lower === "unattributed") {
+    return uiT("ui.vbide.changes.actorUnattributed");
+  }
   return by;
+}
+
+const RESTORE_OUTCOME_KEY: Readonly<Record<string, string>> = {
+  restored: "ui.vbide.changes.outcomeRestored",
+  deleted: "ui.vbide.changes.outcomeDeleted",
+  skipped: "ui.vbide.changes.outcomeSkipped",
+  failed: "ui.vbide.changes.outcomeFailed",
+  added: "ui.vbide.changes.outcomeAdded",
+  unchanged: "ui.vbide.changes.outcomeUnchanged",
+};
+
+function restoreOutcomeLabel(did: string): string {
+  const lower = did.toLowerCase();
+  const key = Object.prototype.hasOwnProperty.call(RESTORE_OUTCOME_KEY, lower)
+    ? RESTORE_OUTCOME_KEY[lower]
+    : undefined;
+  return key ? uiT(key) : did;
 }
 
 function moduleCountLabel(count: number): string {
@@ -390,6 +410,15 @@ export class ChangesPane {
           copyLabel.textContent = uiT("ui.vbide.changes.copyDiff");
         }
         this.full.copyFull.title = uiT("ui.vbide.changes.copyUnifiedDiff");
+        this.full.rail.setAttribute("aria-label", uiT("ui.vbide.changes.snapshotsAria"));
+        this.full.splitter.setAttribute("aria-label", uiT("ui.vbide.changes.resizeSnapshotsAria"));
+        this.full.splitter.title = uiT("ui.vbide.changes.resizeSnapshotsTitle");
+        this.full.diffDivider.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.changes.resizeDiffColumnsAria"),
+        );
+        this.full.diffDivider.title = uiT("ui.vbide.changes.resizeDiffColumnsTitle");
+        this.showRail(!this.railHidden);
       }
       this.renderedDockedDiff = null;
       this.renderedFullDiff = null;
@@ -1522,7 +1551,7 @@ export class ChangesPane {
 
       const who = document.createElement("span");
       who.className = `changes-by changes-by-${round.by.toLowerCase() === "developer" ? "developer" : "agent"}`;
-      who.textContent = round.by;
+      who.textContent = actorLabel(round.by);
 
       head.append(number, who);
       group.appendChild(head);
@@ -1982,9 +2011,10 @@ export class ChangesPane {
     for (const row of rows) {
       const line = document.createElement("div");
       line.className = `changes-restore-outcome changes-restore-${row.did}`;
+      const didLabel = restoreOutcomeLabel(row.did);
       line.textContent = row.why
-        ? `${row.module}: ${row.did} - ${row.why}`
-        : `${row.module}: ${row.did}`;
+        ? `${row.module}: ${didLabel} - ${localizeHostMessage(row.why, uiT)}`
+        : `${row.module}: ${didLabel}`;
       list.appendChild(line);
     }
 

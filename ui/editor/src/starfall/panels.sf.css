@@ -286,6 +286,45 @@
     flex: 0 0 16px;
     width: 16px;
   }
+
+  @slot value {
+    &.locals-value-editable {
+      cursor: text;
+      border-radius: $radius.sm;
+      padding: 0 3px;
+      margin: 0 -3px;
+
+      &:hover {
+        background: $color.accent | alpha(12%);
+      }
+
+      &.editing {
+        overflow: visible;
+        padding: 0;
+        margin: 0;
+        background: transparent;
+      }
+    }
+  }
+
+  @slot value-input {
+    width: 100%;
+    min-width: 80px;
+    box-sizing: border-box;
+    padding: 0 4px;
+    border: 1px solid $color.accent;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: $color.input-fg;
+    font-family: $font.mono;
+    font-size: inherit;
+    line-height: inherit;
+    outline: none;
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

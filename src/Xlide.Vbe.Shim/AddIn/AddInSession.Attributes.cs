@@ -1381,7 +1381,21 @@ internal sealed partial class AddInSession
                     {
                         if (_inBreak)
                         {
-                            _selectionToPutBack = (module, caretLine, caretColumn, caretLine, caretColumn);
+                            var putBackColumn = caretColumn;
+                            using var putBackPane = FindCodePane(module, owner);
+
+                            if (putBackPane is not null)
+                            {
+                                (putBackColumn, _) = ToVbeByteSelection(
+                                    putBackPane,
+                                    caretLine,
+                                    caretColumn,
+                                    caretLine,
+                                    caretColumn
+                                );
+                            }
+
+                            _selectionToPutBack = (module, caretLine, putBackColumn, caretLine, putBackColumn);
                         }
 
                         foreach (var line in breakpoints.OrderBy(line => line))

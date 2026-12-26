@@ -151,6 +151,8 @@ export interface ShellHandlers {
   evaluate(text: string): void;
   /** The developer expands or collapses an object in the Locals panel. */
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
+  /** The developer edited a variable value inline in the Locals panel during Break Mode (#549). */
+  setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
   /** Which panel is showing, and whether the panel is open at all. */
   panelChanged(name: string, open: boolean): void;
   /** The developer selected a component in the explorer without opening it. */
@@ -194,6 +196,8 @@ export interface ShellHandlers {
   scmShown(): void;
   /** The Tags pane came forward; it ensures project tags are loaded. */
   tagsShown(): void;
+  /** The Regions pane came forward; it refreshes fold states for the active module. */
+  regionsShown?(): void;
   /** The Outline pane came forward; it refreshes symbols for the active module. */
   outlineShown(): void;
   /** Return keyboard focus to the active code editor. */

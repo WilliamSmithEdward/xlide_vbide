@@ -195,6 +195,7 @@ internal sealed class LocalsReader : GhostWindowReader
     {
         var reading = new RowsReading();
         List<string>? headerNames = null;
+        List<(string Text, string? Identity, int State, ComHandle<IUIAutomationElement>? Element)>? rawItems = null;
         var walked = TryWalk(
             type => type is UiAutomationIds.ListItemControl
                 or UiAutomationIds.ListControl
@@ -212,32 +213,19 @@ internal sealed class LocalsReader : GhostWindowReader
                     if (trimmedHeader.Length > 0)
                     {
                         (headerNames ??= []).Add(trimmedHeader);
-
-                        if (headerNames.Count == 3)
-                        {
-                            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.LocalRowHeaders(
-                                headerNames[0],
-                                headerNames[1],
-                                headerNames[2]
-                            );
-                        }
                     }
                 }
 
                 else if (element.ControlType == UiAutomationIds.ListItemControl)
                 {
-                    if (ParseRow(text, _liveHeaders) is { } row)
-                    {
-                        reading.Rows.Add(
-                            new WalkedRow(
-                                row,
-                                text,
-                                element.Identity,
-                                element.State,
-                                needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null
-                            )
-                        );
-                    }
+                    (rawItems ??= []).Add(
+                        (
+                            text,
+                            element.Identity,
+                            element.State,
+                            needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null
+                        )
+                    );
                 }
 
                 else if (element.ControlType == UiAutomationIds.ListControl)
@@ -275,8 +263,49 @@ internal sealed class LocalsReader : GhostWindowReader
 
         if (!walked)
         {
+            if (rawItems is not null)
+            {
+                foreach (var item in rawItems) item.Element?.Dispose();
+            }
+
             reading.Dispose();
             return null;
+        }
+
+        // Resolve live headers AFTER the full walk so UIA tree order never causes first-poll
+        // list items to be parsed before headers arrive (#545).
+        if (headerNames is { Count: >= 3 })
+        {
+            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.LocalRowHeaders(
+                headerNames[^3],
+                headerNames[^2],
+                headerNames[^1]
+            );
+        }
+
+        else if (_liveHeaders is null && ReadWin32HeaderColumnNames() is { Length: >= 3 } win32Headers)
+        {
+            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.LocalRowHeaders(
+                win32Headers[^3],
+                win32Headers[^2],
+                win32Headers[^1]
+            );
+        }
+
+        if (rawItems is not null)
+        {
+            foreach (var item in rawItems)
+            {
+                if (ParseRow(item.Text, _liveHeaders) is { } row)
+                {
+                    reading.Rows.Add(new WalkedRow(row, item.Text, item.Identity, item.State, item.Element));
+                }
+
+                else
+                {
+                    item.Element?.Dispose();
+                }
+            }
         }
 
         try

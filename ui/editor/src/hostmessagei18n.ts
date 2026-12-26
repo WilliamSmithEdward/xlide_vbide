@@ -90,6 +90,12 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "Not read (time limit)": "ui.vbide.host.locals.notReadTimeLimit",
   "<unavailable>": "ui.vbide.host.locals.unavailable",
   Members: "ui.vbide.host.locals.members",
+  "Enter a value.": "ui.vbide.host.locals.enterValue",
+  "Single-line values only (control characters are not allowed).":
+    "ui.vbide.host.locals.singleLineOnly",
+  "Pause execution before editing variable values.": "ui.vbide.host.locals.pauseBeforeEditing",
+  "The host did not respond to the assignment.": "ui.vbide.host.locals.assignNoResponse",
+  "Could not assign that value.": "ui.vbide.host.locals.assignFailed",
   "The analyzer is not available, so nothing was renamed.":
     "ui.vbide.host.rename.analyzerUnavailable",
   "The rename could not be worked out, so nothing was renamed.":

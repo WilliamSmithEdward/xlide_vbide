@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
@@ -56,6 +57,144 @@ internal abstract class GhostWindowReader : IDisposable
     }
 
     protected IUIAutomation? Automation => _automation?.Target;
+    protected nint WindowHandle => _window;
+
+    private bool _win32HeaderProbed;
+    private string[]? _win32HeaderNames;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct HdItemW
+    {
+        public uint Mask;
+        public int Cxy;
+        public char* PszText;
+        public nint Hbm;
+        public int CchTextMax;
+        public int Fmt;
+        public nint LParam;
+        public int IImage;
+        public int IOrder;
+        public uint Type;
+        public nint PvFilter;
+        public uint State;
+    }
+
+    private const uint HdmGetItemCount = 0x1200;
+    private const uint HdmGetItemW = 0x120B;
+    private const uint HdiText = 0x0002;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static unsafe int FindHeaderChildProc(nint hwnd, nint lParam)
+    {
+        if (string.Equals(Win32.ReadClassName(hwnd), "SysHeader32", StringComparison.OrdinalIgnoreCase))
+        {
+            *(nint*)lParam = hwnd;
+            return 0;
+        }
+
+        return 1;
+    }
+
+    /// <summary>
+    /// Reads column header labels directly from a descendant Win32 <c>SysHeader32</c> control when
+    /// UI Automation did not expose <c>HeaderItemControl</c> elements (#545). Cached after the
+    /// first probe so steady-state Break Mode polling pays zero extra cross-thread messages.
+    /// </summary>
+    protected unsafe string[]? ReadWin32HeaderColumnNames()
+    {
+        if (_win32HeaderProbed)
+        {
+            return _win32HeaderNames;
+        }
+
+        _win32HeaderProbed = true;
+
+        if (_window == 0 || !Win32.IsWindow(_window))
+        {
+            return null;
+        }
+
+        try
+        {
+            nint header = 0;
+            delegate* unmanaged[Stdcall]<nint, nint, int> callback = &FindHeaderChildProc;
+            Win32.EnumChildWindows(_window, (nint)callback, (nint)(&header));
+
+            if (header == 0)
+            {
+                return null;
+            }
+
+            if (
+                Win32.SendMessageTimeout(
+                    header,
+                    HdmGetItemCount,
+                    0,
+                    0,
+                    Win32.SmtoBlock | Win32.SmtoAbortIfHung,
+                    250,
+                    out var countResult
+                )
+                == 0
+            )
+            {
+                return null;
+            }
+
+            var count = (int)countResult;
+
+            if (count <= 0 || count > 16)
+            {
+                return null;
+            }
+
+            const int capacity = 128;
+            var buffer = stackalloc char[capacity];
+            var names = new List<string>(count);
+
+            for (var i = 0; i < count; i++)
+            {
+                buffer[0] = '\0';
+                var item = new HdItemW
+                {
+                    Mask = HdiText,
+                    PszText = buffer,
+                    CchTextMax = capacity
+                };
+
+                if (
+                    Win32.SendMessageTimeout(
+                        header,
+                        HdmGetItemW,
+                        (nuint)i,
+                        (nint)(&item),
+                        Win32.SmtoBlock | Win32.SmtoAbortIfHung,
+                        250,
+                        out var ok
+                    )
+                        != 0
+                    && ok != 0
+                )
+                {
+                    var text = new string(buffer).Trim();
+
+                    if (text.Length > 0)
+                    {
+                        names.Add(text);
+                    }
+                }
+            }
+
+            _win32HeaderNames = names.Count > 0 ? [.. names] : null;
+            return _win32HeaderNames;
+        }
+
+        catch (Exception ex)
+        {
+            Log.Verbose($"{_who}: Win32 header probe skipped ({ex.GetType().Name})");
+            return null;
+        }
+    }
 
     protected bool Connect()
     {

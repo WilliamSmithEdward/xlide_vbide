@@ -765,6 +765,7 @@ internal sealed partial class AddInSession : IDisposable
             ResyncFromModule(followHostCaret);
         };
         _editorSurface.EvaluateRequested = EvaluateFromPanel;
+        _editorSurface.SetLocalValueRequested = SetLocalValueFromPanel;
         _editorSurface.ExternalOpenRequested = OpenExternal;
         _editorSurface.UpdateActionRequested = action =>
         {
@@ -1337,7 +1338,8 @@ internal sealed partial class AddInSession : IDisposable
                 Log.Verbose($"navigate: could not set ActiveCodePane for {component} ({ex.GetType().Name})");
             }
 
-            pane.Invoke("SetSelection", line, column, line, column);
+            var (vbeColumn, _) = ToVbeByteSelection(pane, line, column, line, column);
+            pane.Invoke("SetSelection", line, vbeColumn, line, vbeColumn);
 
             // The surface shows one (module, WORKBOOK) pair, and a module name is not unique
             // across workbooks: two open workbooks can each hold a Helpers. Comparing the name

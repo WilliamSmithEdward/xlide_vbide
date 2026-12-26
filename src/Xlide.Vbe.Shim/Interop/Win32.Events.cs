@@ -89,11 +89,11 @@ internal static unsafe partial class Win32
     }
 
     private const uint WmGetText = 0x000D;
-    private const uint SmtoBlock = 0x0001;
-    private const uint SmtoAbortIfHung = 0x0002;
+    public const uint SmtoBlock = 0x0001;
+    public const uint SmtoAbortIfHung = 0x0002;
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
-    private static partial nint SendMessageTimeout(
+    public static partial nint SendMessageTimeout(
         nint window,
         uint message,
         nuint wParam,

@@ -285,6 +285,7 @@ export type HostMessage =
         nativeIndex?: number;
       }[];
     }
+  | { type: "setLocalValueResult"; id: number; ok: boolean; error?: string | null }
   | {
       type: "setWatches";
       stopped: boolean;
@@ -805,6 +806,7 @@ export type ClientMessage =
   | { type: "navigate"; module: string; line: number; column: number; project?: string }
   | { type: "command"; name: string; project?: string }
   | { type: "evaluate"; text: string }
+  | { type: "setLocalValue"; id: number; expression: string; value: string }
   | { type: "openExternal"; url: string }
   /** The update dialog's choice: check, install, skip, notes, cancel or dismiss. */
   | { type: "update"; action: string }

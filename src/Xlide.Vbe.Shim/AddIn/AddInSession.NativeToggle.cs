@@ -88,6 +88,15 @@ internal sealed partial class AddInSession
 
         _editorSurface?.Follow(default, visible: false);
         _browserPalette?.Hide();
+
+        // Stop ghost readers and restore native Locals and Watches palettes back to opaque,
+        // on-screen windows before showing native chrome so View -> Locals / Watch Window work
+        // normally in native VBE mode (#548).
+        _ghostReaders?.Dispose();
+        _ghostReaders = null;
+        RestoreLocalsPalette();
+        RestoreWatchPalette();
+
         SetNativeChromeBands(visible: true);
         ShowNativeChromeForToggle();
 
@@ -111,10 +120,21 @@ internal sealed partial class AddInSession
         _nativeVbeMode = false;
         _nativeReturnBanner?.Hide();
 
-        // Re-hide native windows and toolbars that XLIDE replaces (respecting _nativeImmediateOpen).
+        // Re-hide native windows and toolbars that XLIDE replaces (respecting _nativeImmediateOpen),
+        // then re-ghost Locals and Watches and resume the background reader (#548).
         _windowsHidden = false;
         HideReplacedWindows();
         HideNativeToolbars();
+
+        PrepareLocalsGhost();
+        PrepareWatchGhost();
+        _ghostReaders?.Dispose();
+        _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette);
+
+        if (_inBreak)
+        {
+            _ghostReaders?.RequestRead();
+        }
 
         RefreshSurfacePlacement();
         PublishProjects();

@@ -359,12 +359,113 @@ internal sealed partial class AddInSession
 
             var endLine = useSelection ? surface.CaretEndLine : surface.CaretLine;
             var endColumn = useSelection ? surface.CaretEndColumn : surface.CaretColumn;
-            pane.Invoke("SetSelection", surface.CaretLine, surface.CaretColumn, endLine, endColumn);
+            var (vbeStartColumn, vbeEndColumn) = ToVbeByteSelection(
+                pane,
+                surface.CaretLine,
+                surface.CaretColumn,
+                endLine,
+                endColumn
+            );
+            pane.Invoke("SetSelection", surface.CaretLine, vbeStartColumn, endLine, vbeEndColumn);
         }
 
         catch (Exception ex)
         {
             Log.Error($"caret: could not be moved to {module}({surface.CaretLine},{surface.CaretColumn})", ex);
+        }
+    }
+
+    private static string? ReadCodeModuleLine(DispatchObject? codeModule, int lineNumber)
+    {
+        if (codeModule is null || lineNumber < 1)
+        {
+            return null;
+        }
+
+        try
+        {
+            var lineCount = codeModule.GetInt32("CountOfLines");
+
+            if (lineNumber > lineCount)
+            {
+                return null;
+            }
+
+            return codeModule.GetStringIndexed("Lines", lineNumber, 1);
+        }
+
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Converts 1-based UTF-16 character selection columns (Monaco / XLIDE UI) to 1-based ANSI
+    /// byte columns expected by VBE7's <c>CodePane.SetSelection</c> (#546).
+    /// </summary>
+    private static (int StartColumn, int EndColumn) ToVbeByteSelection(
+        DispatchObject pane,
+        int startLine,
+        int startCharColumn,
+        int endLine,
+        int endCharColumn
+    )
+    {
+        if (startCharColumn <= 1 && endCharColumn <= 1)
+        {
+            return (Math.Max(1, startCharColumn), Math.Max(1, endCharColumn));
+        }
+
+        try
+        {
+            using var codeModule = pane.GetObject("CodeModule");
+            var encoding = Xlide.Vbe.Core.Vba.AnsiText.For((int)Win32.GetACP());
+            var startLineText = ReadCodeModuleLine(codeModule, startLine);
+            var endLineText = endLine == startLine ? startLineText : ReadCodeModuleLine(codeModule, endLine);
+            return (
+                VbeColumnEncoding.CharColumnToByteColumn(startLineText, startCharColumn, encoding),
+                VbeColumnEncoding.CharColumnToByteColumn(endLineText, endCharColumn, encoding)
+            );
+        }
+
+        catch (Exception)
+        {
+            return (Math.Max(1, startCharColumn), Math.Max(1, endCharColumn));
+        }
+    }
+
+    /// <summary>
+    /// Converts 1-based ANSI byte columns returned by VBE7's <c>CodePane.GetSelection</c> to
+    /// 1-based UTF-16 character columns for Monaco / XLIDE UI (#546).
+    /// </summary>
+    private static (int StartColumn, int EndColumn) FromVbeByteSelection(
+        DispatchObject? codeModule,
+        int startLine,
+        int startByteColumn,
+        int endLine,
+        int endByteColumn
+    )
+    {
+        if (startByteColumn <= 1 && endByteColumn <= 1)
+        {
+            return (Math.Max(1, startByteColumn), Math.Max(1, endByteColumn));
+        }
+
+        try
+        {
+            var encoding = Xlide.Vbe.Core.Vba.AnsiText.For((int)Win32.GetACP());
+            var startLineText = ReadCodeModuleLine(codeModule, startLine);
+            var endLineText = endLine == startLine ? startLineText : ReadCodeModuleLine(codeModule, endLine);
+            return (
+                VbeColumnEncoding.ByteColumnToCharColumn(startLineText, startByteColumn, encoding),
+                VbeColumnEncoding.ByteColumnToCharColumn(endLineText, endByteColumn, encoding)
+            );
+        }
+
+        catch (Exception)
+        {
+            return (Math.Max(1, startByteColumn), Math.Max(1, endByteColumn));
         }
     }
 

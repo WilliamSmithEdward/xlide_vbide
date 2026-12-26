@@ -523,7 +523,11 @@ function boot(): void {
         void navigator.clipboard?.writeText(ref).catch(() => {});
       },
     });
+    const hiddenAreasSub = editor.onDidChangeHiddenAreas(() => {
+      panes?.regionsPane.schedule(40);
+    });
     editor.onDidDispose(() => {
+      hiddenAreasSub.dispose();
       minimapAction.dispose();
       wordWrapAction.dispose();
       quickOpenAction.dispose();
@@ -801,6 +805,7 @@ function boot(): void {
     evaluate: (text) => activeBridge.evaluate(text),
     toggleLocal: (index, expression, depth, context) =>
       activeBridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
+    setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),
     menuRequest: (path) => activeBridge.requestMenu(path),
     menuExecute: (path) => activeBridge.executeMenu(path),
@@ -876,6 +881,7 @@ function boot(): void {
     changesShown: () => panes?.changesPane.shown(),
     scmShown: () => panes?.scmPane.shown(),
     tagsShown: () => panes?.tagsPane.shown(),
+    regionsShown: () => panes?.regionsPane.render(),
     outlineShown: () => outline?.refreshNow(true),
     focusEditor: () => workspace.activeEditor().focus(),
     goToLine: () => {
@@ -911,6 +917,7 @@ function boot(): void {
 
   activeBridge.onDocumentTextChanged = (module, project) => {
     outline?.handleDocumentTextChanged(module, project);
+    panes?.regionsPane.schedule();
   };
 
   installContextMenuBackstop((message) => shell?.notify(message));

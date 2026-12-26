@@ -53,7 +53,8 @@ public static class DebuggerRowParser
     private static readonly WatchRowHeaders[] KnownWatchHeaders =
     [
         new("Value", "Type", "Context"), // English
-        new("値", "型", "コンテキスト"), // Japanese
+        new("値", "型", "対象"), // Japanese (Office / Excel VBE7 #545)
+        new("値", "型", "コンテキスト"), // Japanese alt
         new("値", "型", "適用範囲"), // Japanese alt
         new("値", "型", "有効範囲"), // Japanese alt
         new("Wert", "Typ", "Kontext"), // German
@@ -62,10 +63,15 @@ public static class DebuggerRowParser
         new("Valore", "Tipo", "Contesto"), // Italian
         new("Значение", "Тип", "Контекст"), // Russian
         new("值", "类型", "上下文"), // Chinese (Simplified)
+        new("值", "类型", "范围"), // Chinese (Simplified alt)
+        new("值", "类型", "目标"), // Chinese (Simplified alt)
         new("值", "類型", "內容"), // Chinese (Traditional)
+        new("值", "類型", "對象"), // Chinese (Traditional alt)
+        new("值", "類型", "範圍"), // Chinese (Traditional alt)
         new("值", "類型", "情境"), // Chinese (Traditional alt)
         new("值", "型態", "內容"), // Chinese (Traditional alt)
         new("값", "형식", "컨텍스트"), // Korean
+        new("값", "형식", "대상"), // Korean alt
         new("값", "형식", "범위"), // Korean alt
         new("Waarde", "Type", "Context"), // Dutch
         new("Wartość", "Typ", "Kontekst"), // Polish

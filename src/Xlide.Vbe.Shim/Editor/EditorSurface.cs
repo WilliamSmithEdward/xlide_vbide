@@ -170,6 +170,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>Raised when the developer enters a line in the Immediate panel.</summary>
     public Action<string>? EvaluateRequested { get; set; }
 
+    /// <summary>Raised when the developer edits a variable value inline in the Locals panel during Break Mode (#549).</summary>
+    public Action<int, string, string>? SetLocalValueRequested { get; set; }
+
     /// <summary>Raised when the developer asks for the last rename to be put back.</summary>
     public Action<int>? RenameUndoRequested { get; set; }
 
@@ -997,6 +1000,22 @@ internal sealed partial class EditorSurface : IDisposable
             JsonSerializer.Serialize(
                 new CodeObjectsResultMessage("codeObjectsResult", requestId, objects, failed),
                 EditorMessageContext.Default.CodeObjectsResultMessage
+            )
+        );
+    }
+
+    /// <summary>Reports the outcome of an inline Locals value edit request back to the page (#549).</summary>
+    public void ShowSetLocalValueResult(int requestId, bool ok, string? error = null)
+    {
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post(
+            JsonSerializer.Serialize(
+                new SetLocalValueResultMessage("setLocalValueResult", requestId, ok, error),
+                EditorMessageContext.Default.SetLocalValueResultMessage
             )
         );
     }

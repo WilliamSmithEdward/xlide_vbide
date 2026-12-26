@@ -394,6 +394,22 @@ export const COMMANDS: ToolbarCommand[] = [
     labelKey: "ui.vbide.toolbar.cmd.unfoldAll",
     group: "folding",
   },
+  {
+    id: "editor.foldAllMarkerRegions",
+    target: "editor",
+    icon: "fold-down",
+    label: "Fold all regions",
+    labelKey: "ui.vbide.toolbar.cmd.foldAllRegions",
+    group: "folding",
+  },
+  {
+    id: "editor.unfoldAllMarkerRegions",
+    target: "editor",
+    icon: "fold-up",
+    label: "Unfold all regions",
+    labelKey: "ui.vbide.toolbar.cmd.unfoldAllRegions",
+    group: "folding",
+  },
 
   {
     id: "objectBrowser",

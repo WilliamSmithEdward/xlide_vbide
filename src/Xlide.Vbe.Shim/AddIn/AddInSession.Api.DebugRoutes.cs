@@ -305,6 +305,17 @@ internal sealed partial class AddInSession
                         using var component = codeModule?.GetObject("Parent");
                         activeModule = component?.GetString("Name");
 
+                        if (caretLine >= 1 && caretColumn > 1)
+                        {
+                            (caretColumn, _) = FromVbeByteSelection(
+                                codeModule,
+                                caretLine,
+                                caretColumn,
+                                caretLine,
+                                caretColumn
+                            );
+                        }
+
                         // THE PANE'S TEXT, not a proxy for it. Names agreeing is not parity and
                         // neither is a line count: what a developer means by "the editor is in sync"
                         // is that the code is the same code. A surface holding an empty document for

@@ -337,6 +337,10 @@
     color: $color.sym-param;
   }
 
+  .member-tone-region {
+    color: $color.accent;
+  }
+
   #outline-actions .outline-select {
     flex: 0 1 auto;
     min-width: 0;

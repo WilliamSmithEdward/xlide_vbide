@@ -64,7 +64,7 @@ internal sealed partial class AddInSession
             {
                 result = EvaluateImmediateCore(
                     line,
-                    stoppedScopeOnly: nested || caller == ImmediateCaller.Hover,
+                    stoppedScopeOnly: nested || caller is ImmediateCaller.Hover or ImmediateCaller.Locals,
                     autoDismissNotices: autoDismissNotices
                 );
             }

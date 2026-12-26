@@ -13,11 +13,12 @@ import type { EditorBridge } from "../bridge.js";
 import { ChangesPane } from "../changespane.js";
 import { installDevSurface } from "../devsurface.js";
 import { POWER_QUERY_FACE, namesTheSameProject, type DocumentStore } from "../documents.js";
-import { uiT } from "../i18n.js";
+import { onDidChangeUiLanguage, uiT } from "../i18n.js";
 import { languageDialogSnapshot } from "../languagedialog.js";
 import type { Lenses } from "../lenses.js";
 import { referencesAt, showReferencesAt } from "../mainRefactorings.js";
 import { getModelMParse } from "../powerquery/mLanguage.js";
+import { RegionsPane, type RegionDocumentSource } from "../regionspane.js";
 import { ScmPane } from "../scmpane.js";
 import type { SearchWidget } from "../searchwidget.js";
 import { currentSettings, type EditorSettings } from "../settings.js";
@@ -26,6 +27,7 @@ import { openSponsorDialog } from "../sponsordialog.js";
 import { TagsPane } from "../tagspane.js";
 import { TestsPane } from "../testspane.js";
 import { openUpdateDialog, pressUpdateButton } from "../updatedialog.js";
+import { nestOutlineSymbolsInRegions } from "../vbafolding.js";
 import type { VimModeController } from "../vimmode.js";
 import type { Workspace } from "../workspace.js";
 import { toExplorerOutline, type PowerQueryRuntime } from "./powerQueryRuntime.js";
@@ -340,10 +342,25 @@ export function createOutlineController(deps: {
       ) {
         return;
       }
+      const model = documents.get(mod, proj, null);
+      const grouped =
+        model && !model.isDisposed()
+          ? nestOutlineSymbolsInRegions(
+              symbols,
+              model.getLinesContent(),
+              uiT("ui.vbide.regions.untitled"),
+            )
+          : symbols;
       const pos = getWorkspace()?.activeEditor().getPosition();
-      getShell()?.setOutline(mod, proj, symbols, pos?.lineNumber, null);
+      getShell()?.setOutline(mod, proj, grouped, pos?.lineNumber, null);
     });
   };
+
+  onDidChangeUiLanguage(() => {
+    if (outlineModule && outlineFace !== POWER_QUERY_FACE) {
+      refreshNow(false);
+    }
+  });
 
   const scheduleRefresh = (): void => {
     if (!getShell()?.isOutlineVisible()) {
@@ -378,6 +395,7 @@ export function createOutlineController(deps: {
 export interface PanesBundle {
   testsPane: TestsPane;
   bookmarksPane: BookmarksPane;
+  regionsPane: RegionsPane;
   breakpointsPane: BreakpointsPane;
   callStackPane: CallStackPane;
   tagsPane: TagsPane;
@@ -431,6 +449,154 @@ export function wireToolPanes(deps: {
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
+
+  // Custom VBA Regions pane ('@Region / '#region across open VBA modules, #550).
+  interface MonacoFoldingModelLike {
+    readonly textModel?: { uri: { toString(): string } };
+    readonly regions: {
+      readonly length: number;
+      getStartLineNumber(index: number): number;
+      isCollapsed(index: number): boolean;
+      toRegion(index: number): unknown;
+    };
+    toggleCollapseState(toggledRegions: unknown[]): void;
+  }
+  interface MonacoFoldingControllerLike {
+    getFoldingModel?(): Promise<MonacoFoldingModelLike | null>;
+    foldingModel?: MonacoFoldingModelLike | null;
+  }
+
+  let cachedFoldModel: MonacoFoldingModelLike | null = null;
+  let cachedFoldUri: string | null = null;
+
+  const getFoldingController = (): MonacoFoldingControllerLike | null => {
+    const editor = workspace.activeEditor();
+    return (
+      (editor.getContribution("editor.contrib.folding") as MonacoFoldingControllerLike | null) ??
+      null
+    );
+  };
+
+  const syncFoldingModelCache = (rerender: () => void): void => {
+    const model = workspace.activeEditor().getModel();
+    const uri = model ? model.uri.toString() : null;
+    if (!uri) {
+      cachedFoldModel = null;
+      cachedFoldUri = null;
+      return;
+    }
+    const ctrl = getFoldingController();
+    if (!ctrl?.getFoldingModel) {
+      return;
+    }
+    void ctrl.getFoldingModel().then((fm) => {
+      const currentUri = workspace.activeEditor().getModel()?.uri.toString() ?? null;
+      if (currentUri !== uri) {
+        return;
+      }
+      const changed = fm !== cachedFoldModel || cachedFoldUri !== uri;
+      cachedFoldModel = fm;
+      cachedFoldUri = uri;
+      if (changed) {
+        rerender();
+      }
+    });
+  };
+
+  const regionsPane = new RegionsPane(document.querySelector("#regions") as HTMLElement, {
+    documents: (): RegionDocumentSource[] => {
+      const active = workspace.activeDocument();
+      const activeIsVba = Boolean(active && !active.face);
+      const out: RegionDocumentSource[] = [];
+      for (const id of bridge.documents.all()) {
+        if (id.face) {
+          continue;
+        }
+        const model = bridge.documents.get(id.module, id.project, null);
+        if (!model || model.isDisposed()) {
+          continue;
+        }
+        const isActive =
+          activeIsVba &&
+          active !== null &&
+          id.module.toLowerCase() === active.module.toLowerCase() &&
+          ((!id.project && !active.project) ||
+            namesTheSameProject(id.project ?? "", active.project ?? ""));
+        out.push({
+          module: id.module,
+          project: id.project,
+          lines: model.getLinesContent(),
+          active: isActive,
+        });
+      }
+      return out;
+    },
+    activeDocument: () => {
+      const active = workspace.activeDocument();
+      if (!active || active.face) {
+        return null;
+      }
+      return { module: active.module, project: active.project };
+    },
+    files: () =>
+      shell
+        .currentProjects()
+        .map((one) => one.name)
+        .filter((name) => name.length > 0),
+    navigate: (module, line, project) =>
+      bridge.navigate(module, line, 1, false, project ?? undefined),
+    isLineFolded: (startLine) => {
+      const activeUri = workspace.activeEditor().getModel()?.uri.toString() ?? null;
+      const ctrl = getFoldingController();
+      const fm =
+        ctrl?.foldingModel ?? (activeUri && activeUri === cachedFoldUri ? cachedFoldModel : null);
+      if (fm) {
+        for (let i = 0; i < fm.regions.length; i++) {
+          if (fm.regions.getStartLineNumber(i) === startLine) {
+            return fm.regions.isCollapsed(i);
+          }
+        }
+      }
+      const editor = workspace.activeEditor() as unknown as {
+        _getViewModel?: () => {
+          getHiddenAreas?: () => { startLineNumber: number; endLineNumber: number }[];
+        } | null;
+      };
+      const hidden = editor._getViewModel?.()?.getHiddenAreas?.() ?? [];
+      return hidden.some((r) => r.startLineNumber === startLine + 1);
+    },
+    toggleFoldAtLine: async (startLine) => {
+      const editor = workspace.activeEditor();
+      const ctrl = getFoldingController();
+      const foldModel = ctrl?.getFoldingModel ? await ctrl.getFoldingModel() : ctrl?.foldingModel;
+      if (foldModel) {
+        cachedFoldModel = foldModel;
+        cachedFoldUri = editor.getModel()?.uri.toString() ?? null;
+        for (let i = 0; i < foldModel.regions.length; i++) {
+          if (foldModel.regions.getStartLineNumber(i) === startLine) {
+            foldModel.toggleCollapseState([foldModel.regions.toRegion(i)]);
+            return;
+          }
+        }
+      }
+      editor.setPosition({ lineNumber: startLine, column: 1 });
+      await editor.getAction("editor.toggleFold")?.run();
+    },
+    foldAllRegions: () => {
+      void workspace.activeEditor().getAction("editor.foldAllMarkerRegions")?.run();
+    },
+    unfoldAllRegions: () => {
+      void workspace.activeEditor().getAction("editor.unfoldAllMarkerRegions")?.run();
+    },
+    badge: (count) => shell.setTabBadge("regions", uiT("ui.vbide.pane.regions"), count),
+    focusEditor: () => workspace.activeEditor().focus(),
+  });
+
+  monaco.editor.onDidCreateModel(() => {
+    syncFoldingModelCache(() => regionsPane.schedule(40));
+    regionsPane.schedule(80);
+  });
+  monaco.editor.onWillDisposeModel(() => regionsPane.schedule(80));
 
   // Project-wide Breakpoints pane: tracks active breakpoints across visited modules.
   const breakpointStore = new BreakpointStore();
@@ -676,6 +842,8 @@ export function wireToolPanes(deps: {
     const vbaProj = face === POWER_QUERY_FACE ? null : project;
     testsPane.setActiveModule(vbaMod, vbaProj);
     tagsPane.setActiveModule(vbaMod, vbaProj);
+    syncFoldingModelCache(() => regionsPane.render());
+    regionsPane.render();
     scmPane.blameChanged();
   };
 
@@ -712,6 +880,7 @@ export function wireToolPanes(deps: {
     blame.prune(moduleExists);
     bridge.pruneMarkers(moduleExists);
     bookmarksPane.render();
+    regionsPane.schedule(60);
     breakpointsPane.render();
   };
 
@@ -725,6 +894,7 @@ export function wireToolPanes(deps: {
   return {
     testsPane,
     bookmarksPane,
+    regionsPane,
     breakpointsPane,
     callStackPane,
     tagsPane,

@@ -72,6 +72,18 @@ internal sealed partial class EditorSurface : IDisposable
 
                 return true;
 
+            case "setLocalValue":
+                if (
+                    root.GetOptionalInt32("id") is { } localEditId
+                    && root.GetNonEmptyString("expression") is { } localExpr
+                    && root.GetOptionalString("value") is { } localVal
+                )
+                {
+                    SetLocalValueRequested?.Invoke(localEditId, localExpr, localVal);
+                }
+
+                return true;
+
             case "openExternal":
                 if (root.GetNonEmptyString("url") is { } addressAsked)
                 {

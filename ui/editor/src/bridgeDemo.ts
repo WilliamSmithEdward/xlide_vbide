@@ -930,6 +930,9 @@ export function demoTransport(): HostTransport {
       if (message.type === "openExternal") {
         console.info("[xlide demo] openExternal:", message.url);
       }
+      if (message.type === "setLocalValue") {
+        send({ type: "setLocalValueResult", id: message.id, ok: true });
+      }
       // The demo has no engine; answering the recase requests empty keeps a keystroke an
       // ordinary keystroke. Smart Enter, Smart Tab, and loop sync are page-local and need no
       // answers at all, which also makes the demo the place they can be exercised without a host.

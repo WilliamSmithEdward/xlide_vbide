@@ -511,6 +511,11 @@ export class EditorBridge {
     this.transport.post({ type: "evaluate", text });
   }
 
+  /** Asks the host to assign a new value to a paused Locals variable during Break Mode (#549). */
+  setLocalValue(expression: string, value: string): Promise<{ ok: boolean; error?: string }> {
+    return this.lang.setLocalValue(expression, value);
+  }
+
   openExternal(url: string): void {
     this.transport.post({ type: "openExternal", url });
   }

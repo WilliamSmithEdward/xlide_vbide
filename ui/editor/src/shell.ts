@@ -27,7 +27,7 @@ import "./i18nCatalog.js";
 import { translateStaticShellDom } from "./staticDomI18n.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
-import { parseProfilerDoneLine } from "./profiler.js";
+import { isProfilerControlLine } from "./profiler.js";
 import { currentSettings } from "./settings.js";
 import {
   buildToolbar,
@@ -318,6 +318,10 @@ export class Shell {
     this.debugPanels = new DebugPanels(root, {
       toggleLocal: (index, expression, depth, context) =>
         handlers.toggleLocal(index, expression, depth, context),
+      ...(handlers.setLocalValue
+        ? { setLocalValue: (expression, value) => handlers.setLocalValue!(expression, value) }
+        : {}),
+      notify: (text) => this.notify(text),
       runHostCommand: (id) =>
         handlers.command({
           id,
@@ -407,6 +411,13 @@ export class Shell {
       seat("bookmarks", uiT("ui.vbide.pane.bookmarks"), [
         root.querySelector("#bookmarks") as HTMLElement,
       ]),
+      // Custom foldable VBA regions ('@Region / '#region) across open modules (#550).
+      seat(
+        "regions",
+        uiT("ui.vbide.pane.regions"),
+        [root.querySelector("#regions") as HTMLElement],
+        () => handlers.regionsShown?.(),
+      ),
       // Project-wide breakpoints list, drawn by breakpointspane.ts from the session store.
       seat("breakpoints", uiT("ui.vbide.pane.breakpoints"), [
         root.querySelector("#breakpoints") as HTMLElement,
@@ -685,7 +696,7 @@ export class Shell {
     if ((kind === "result" || kind === "failed") && this.immediateInterceptor?.(text, kind)) {
       return;
     }
-    if (kind === "result" && parseProfilerDoneLine(text) !== null) {
+    if (kind === "result" && isProfilerControlLine(text)) {
       return;
     }
     this.immediatePanel.append(text, kind);
@@ -1198,6 +1209,7 @@ export class Shell {
       scm: uiT("ui.vbide.pane.scm"),
       tags: uiT("ui.vbide.pane.tags"),
       bookmarks: uiT("ui.vbide.pane.bookmarks"),
+      regions: uiT("ui.vbide.pane.regions"),
       breakpoints: uiT("ui.vbide.pane.breakpoints"),
       callstack: uiT("ui.vbide.pane.callstack"),
       callhierarchy: uiT("ui.vbide.pane.callhierarchy"),

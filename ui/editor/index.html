@@ -546,6 +546,44 @@
             aria-label="Bookmarks"
           ></div>
         </div>
+        <div id="regions" data-sf="xl-panel">
+          <div
+            id="regions-actions"
+            data-sf="xl-panel-bar wide-end gap-md"
+            role="toolbar"
+            aria-label="Regions"
+          >
+            <button
+              id="regions-fold-all"
+              type="button"
+              disabled
+              title="Fold all regions in the active module"
+            >
+              <span class="codicon codicon-fold" aria-hidden="true"></span><span>Fold All</span>
+            </button>
+            <button
+              id="regions-unfold-all"
+              type="button"
+              disabled
+              title="Unfold all regions in the active module"
+            >
+              <span class="codicon codicon-unfold" aria-hidden="true"></span><span>Unfold All</span>
+            </button>
+            <input
+              id="regions-filter"
+              type="search"
+              aria-label="Filter regions"
+              placeholder="Filter regions..."
+            />
+            <span id="regions-summary" data-sf="@summary" aria-live="polite"></span>
+          </div>
+          <div
+            id="regions-list"
+            data-sf="xl-panel-list tool"
+            role="list"
+            aria-label="Regions"
+          ></div>
+        </div>
         <div id="breakpoints" data-sf="xl-panel">
           <div
             id="breakpoints-actions"

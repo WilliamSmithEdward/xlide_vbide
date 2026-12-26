@@ -182,7 +182,12 @@ for (const [group, ids] of Object.entries({
   find: ["xlide.search.open", "xlide.search.replace", "xlide.projectReplace", "editor.action.gotoLine", "editor.action.quickCommand"],
   lines: ["editor.action.addCommentLine", "editor.action.removeCommentLine", "editor.action.commentLine",
     "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument", "xlide.alignAs"],
-  folding: ["editor.foldAll", "editor.unfoldAll"],
+  folding: [
+    "editor.foldAll",
+    "editor.unfoldAll",
+    "editor.foldAllMarkerRegions",
+    "editor.unfoldAllMarkerRegions",
+  ],
   // Language picker (#438), Code snippets (#256), Reference map, Workbook Health, Dependency Graph, Module Templates, Native VBE / Immediate, and Analyzer Rules under the gear face.
   more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "openWorkbookHealth", "openDepGraph", "openModuleTemplates", "restorePaneDefaults", "nativeVbeOptions", "switchToNativeVbe", "toggleNativeImmediate", "checkUpdates", "openHelp", "openSponsor"],
 })) {

@@ -224,6 +224,11 @@ export function openModal(options: ModalOptions): OpenModal {
   };
 
   const onKey = (event: KeyboardEvent): void => {
+    if (!card.isConnected) {
+      forceDismiss();
+      return;
+    }
+
     // Only the card on top answers. Every standing modal listens on the document, and a
     // listener there is not stopped by another's stopPropagation: Escape on a confirm opened
     // from inside a card closed the confirm and the card under it.

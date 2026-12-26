@@ -31,6 +31,7 @@ import {
   instrumentModuleForProfiling,
   parseProfilerDoneLine,
   parseProfilerLine,
+  parseProfilerMetaLine,
   profilerTimeoutLabelKey,
   type ProfilerSample,
 } from "./profiler.js";
@@ -290,6 +291,7 @@ export function createProductivityTools(deps: {
     profilerPane.setRunning(true, uiT("ui.vbide.profiler.runningProc", { procedure: fullProc }));
 
     const samples: ProfilerSample[] = [];
+    let expectedSummaryCount: number | null = null;
     const instrumented = instrumentModuleForProfiling(originalSource, doc.module);
     let restored = false;
 
@@ -383,6 +385,11 @@ export function createProductivityTools(deps: {
           resolveOutcome({ kind: "done" });
           return true;
         }
+        const metaCount = parseProfilerMetaLine(line);
+        if (metaCount !== null) {
+          expectedSummaryCount = metaCount;
+          return true;
+        }
         const parsed = parseProfilerLine(line);
         if (parsed) {
           samples.push(parsed);
@@ -402,7 +409,14 @@ export function createProductivityTools(deps: {
 
       if (outcome.kind === "done" || outcome.kind === "modeReturned") {
         if (samples.length > 0) {
-          profilerPane.setSamples(samples);
+          const truncatedWarning =
+            expectedSummaryCount !== null && samples.length < expectedSummaryCount
+              ? uiT("ui.vbide.profiler.incompleteResults", {
+                  received: String(samples.length),
+                  expected: String(expectedSummaryCount),
+                })
+              : "";
+          profilerPane.setSamples(samples, truncatedWarning);
         } else {
           profilerPane.setSamples([], uiT("ui.vbide.profiler.noSamples", { procedure: fullProc }));
         }
@@ -470,6 +484,11 @@ export function createProductivityTools(deps: {
           }
           if (parseProfilerDoneLine(line) === runId) {
             completeDeferredRestore();
+            return true;
+          }
+          const metaCount = parseProfilerMetaLine(line);
+          if (metaCount !== null) {
+            expectedSummaryCount = metaCount;
             return true;
           }
           const parsed = parseProfilerLine(line);

@@ -358,7 +358,7 @@ const DRIVE = String.raw`(async () => {
           if (parent.closest?.(".codicon")) continue;
           if (
             parent.closest?.(
-              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #sidebar-tree .tree-name, .tab-label, .prop-name, .prop-val, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .bp-loc, .cs-loc, .ch-loc, .prof-name",
+              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #sidebar-tree .tree-name, .tab-label, .prop-name, .prop-val, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .region-row .message:not(.region-unnamed), .bp-loc, .cs-loc, .ch-loc, .prof-name",
             )
           ) {
             continue;
@@ -407,6 +407,7 @@ const DRIVE = String.raw`(async () => {
       "scm",
       "tags",
       "bookmarks",
+      "regions",
       "breakpoints",
       "callstack",
       "callhierarchy",

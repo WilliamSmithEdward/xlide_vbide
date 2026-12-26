@@ -122,7 +122,7 @@ export interface SfSlotMap {
   readonly 'xl-settings-card': '@controls' | '@rows';
   readonly 'xl-splitter': never;
   readonly 'xl-statusbar': '@debug' | '@notice' | '@position' | '@problems' | '@segment' | '@zoom';
-  readonly 'xl-subgrid-table': '@empty' | '@header' | '@name' | '@row' | '@spacer' | '@toggle';
+  readonly 'xl-subgrid-table': '@empty' | '@header' | '@name' | '@row' | '@spacer' | '@toggle' | '@value' | '@value-input';
   readonly 'xl-sync-card': '@head' | '@title';
   readonly 'xl-tabbar': '@close' | '@tabs';
   readonly 'xl-tag-pill': never;

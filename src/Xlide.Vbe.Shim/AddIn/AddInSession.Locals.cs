@@ -223,6 +223,193 @@ internal sealed partial class AddInSession
         return [.. rows];
     }
 
+    /// <summary>
+    /// Updates a variable's value in the paused Break Mode frame from the Locals pane (#549).
+    /// Runs off the host thread like <see cref="ToggleLocalFromPanel"/> so Immediate evaluation
+    /// marshals cleanly, refreshes expanded class members and ghost readings, and reports errors
+    /// back to the UI without modifying the variable on failure.
+    /// </summary>
+    private void SetLocalValueFromPanel(int requestId, string expression, string value)
+    {
+        var trimmedExpression = expression.Trim();
+        var trimmedValue = value.Trim();
+
+        if (trimmedExpression.Length == 0 || trimmedValue.Length == 0)
+        {
+            _editorSurface?.ShowSetLocalValueResult(requestId, ok: false, "Enter a value.");
+            return;
+        }
+
+        if (trimmedExpression.Any(char.IsControl) || trimmedValue.Any(char.IsControl))
+        {
+            _editorSurface?.ShowSetLocalValueResult(
+                requestId,
+                ok: false,
+                "Single-line values only (control characters are not allowed)."
+            );
+            return;
+        }
+
+        if (!_inBreak || ProjectModeNow() != BreakMode)
+        {
+            _editorSurface?.ShowSetLocalValueResult(
+                requestId,
+                ok: false,
+                "Pause execution before editing variable values."
+            );
+            return;
+        }
+
+        var epoch = _classLocalEpoch;
+        var statement = $"{trimmedExpression} = {trimmedValue}";
+
+        _ = Task.Run(
+            () =>
+            {
+                Interlocked.Increment(ref _silentImmediateReads);
+
+                try
+                {
+                    var answer = EvaluateImmediateAway(statement, ImmediateCaller.Locals, 4000);
+
+                    if (!answer.Ran)
+                    {
+                        var reason = string.IsNullOrWhiteSpace(answer.Text)
+                            ? "The host did not respond to the assignment."
+                            : answer.Text;
+                        _editorSurface?.RunOnHostThread(
+                            () => _editorSurface?.ShowSetLocalValueResult(requestId, ok: false, reason)
+                        );
+                        return;
+                    }
+
+                    if (answer.Failed)
+                    {
+                        var reason = string.IsNullOrWhiteSpace(answer.Text)
+                            ? "Could not assign that value."
+                            : answer.Text;
+                        _editorSurface?.RunOnHostThread(
+                            () => _editorSurface?.ShowSetLocalValueResult(requestId, ok: false, reason)
+                        );
+                        return;
+                    }
+
+                    // If the edited expression is a member of an expanded user-class local
+                    // (e.g. "obj.Count"), re-query its value so the expanded row updates in place
+                    // without collapsing the object.
+                    RefreshExpandedClassMember(trimmedExpression, epoch);
+
+                    // Wait briefly for the ghost reader thread to capture the updated native Locals
+                    // and Watches rows so the panel refreshes immediately when the reply arrives.
+                    var readers = _ghostReaders;
+
+                    if (readers is not null)
+                    {
+                        var before = readers.CompletedReads;
+                        readers.RequestRead();
+                        var deadline = Environment.TickCount64 + 400;
+
+                        while (Environment.TickCount64 < deadline && readers.CompletedReads == before)
+                        {
+                            Thread.Sleep(20);
+                        }
+                    }
+
+                    _editorSurface?.RunOnHostThread(() =>
+                    {
+                        if (_inBreak)
+                        {
+                            PublishLocals(stopped: true);
+                            PublishWatches(stopped: true);
+                        }
+
+                        _editorSurface?.ShowSetLocalValueResult(requestId, ok: true);
+                    });
+                }
+
+                catch (Exception ex)
+                {
+                    var reason = ex.Message;
+                    _editorSurface?.RunOnHostThread(
+                        () => _editorSurface?.ShowSetLocalValueResult(requestId, ok: false, reason)
+                    );
+                }
+
+                finally
+                {
+                    Thread.Sleep(350);
+                    Interlocked.Decrement(ref _silentImmediateReads);
+                }
+            }
+        );
+    }
+
+    private void RefreshExpandedClassMember(string expression, int epoch)
+    {
+        var dot = expression.IndexOf('.');
+
+        if (dot <= 0 || dot >= expression.Length - 1)
+        {
+            return;
+        }
+
+        var parentExpr = expression[..dot];
+        var memberName = expression[(dot + 1)..];
+        var matchingKeys = new List<(LocalKey Key, int Index)>();
+
+        lock (_classLocalLock)
+        {
+            if (_classLocalEpoch != epoch)
+            {
+                return;
+            }
+
+            foreach (var (key, rows) in _classLocalRows)
+            {
+                if (!string.Equals(key.Expression, parentExpr, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    if (string.Equals(rows[i].Expression, memberName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchingKeys.Add((key, i));
+                    }
+                }
+            }
+        }
+
+        if (matchingKeys.Count == 0)
+        {
+            return;
+        }
+
+        var answer = EvaluateImmediateAway($"? {expression}", ImmediateCaller.Locals, 2000);
+
+        if (!answer.Ran || answer.Failed)
+        {
+            return;
+        }
+
+        lock (_classLocalLock)
+        {
+            if (_classLocalEpoch != epoch)
+            {
+                return;
+            }
+
+            foreach (var (key, index) in matchingKeys)
+            {
+                if (_classLocalRows.TryGetValue(key, out var rows) && index < rows.Length)
+                {
+                    rows[index] = rows[index] with { Value = answer.Text };
+                }
+            }
+        }
+    }
+
     private void ClearClassLocalExpansions()
     {
         lock (_classLocalLock)

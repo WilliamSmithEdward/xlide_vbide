@@ -34,7 +34,20 @@ export interface OutlinePaneSnapshot {
 interface IndexedSymbol {
   sym: ExplorerProcedure;
   key: string;
-  children: { sym: ExplorerProcedure; key: string }[];
+  parentKey: string | null;
+  children: IndexedSymbol[];
+}
+
+function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const v of a) {
+    if (!b.has(v)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function appendSymbolFingerprint(parts: string[], symbols: readonly ExplorerProcedure[]): void {
@@ -67,24 +80,20 @@ function fingerprintOutlineInput(
   return parts.join("\0");
 }
 
-function buildIndexedSymbols(symbols: readonly ExplorerProcedure[]): IndexedSymbol[] {
-  const topCounts = new Map<string, number>();
+function buildIndexedSymbols(
+  symbols: readonly ExplorerProcedure[],
+  parentKey: string | null = null,
+): IndexedSymbol[] {
+  const counts = new Map<string, number>();
   return symbols.map((sym) => {
     const base = `${sym.kind}:${sym.name.toLowerCase()}`;
-    const occ = topCounts.get(base) ?? 0;
-    topCounts.set(base, occ + 1);
-    const key = occ === 0 ? base : `${base}#${occ}`;
-
-    const childCounts = new Map<string, number>();
-    const children = (sym.children ?? []).map((child) => {
-      const cBase = `${child.kind}:${child.name.toLowerCase()}`;
-      const cOcc = childCounts.get(cBase) ?? 0;
-      childCounts.set(cBase, cOcc + 1);
-      const cKey = `${key}/${cOcc === 0 ? cBase : `${cBase}#${cOcc}`}`;
-      return { sym: child, key: cKey };
-    });
-
-    return { sym, key, children };
+    const occ = counts.get(base) ?? 0;
+    counts.set(base, occ + 1);
+    const seg = occ === 0 ? base : `${base}#${occ}`;
+    const key = parentKey ? `${parentKey}/${seg}` : seg;
+    const children =
+      sym.children && sym.children.length > 0 ? buildIndexedSymbols(sym.children, key) : [];
+    return { sym, key, parentKey, children };
   });
 }
 
@@ -118,6 +127,8 @@ function formatFullSignature(sym: ExplorerProcedure, face?: string | null): stri
       return `${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
     case "Const":
       return `${vis}Const ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+    case "Region":
+      return sym.name;
     default:
       return `${vis}${sym.kind} ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
   }
@@ -160,19 +171,22 @@ export class OutlinePane {
   private symbols: ExplorerProcedure[] = [];
   private indexed: IndexedSymbol[] = [];
   private readonly symbolByKey = new Map<string, ExplorerProcedure>();
+  private readonly indexedByKey = new Map<string, IndexedSymbol>();
   private sort: MemberSort = loadOutlineSort();
   private filter = "";
   private filterTimer: ReturnType<typeof setTimeout> | undefined;
   private caretLine = 0;
   private lastOutlineSig: string | null = null;
 
-  /** Keys manually expanded by the developer (line-independent, preserved across edits). */
+  /** Non-region keys manually expanded by the developer (line-independent, preserved across edits). */
   private readonly manualExpanded = new Set<string>();
+  /** Region keys manually collapsed by the developer (regions default to expanded). */
+  private readonly manualCollapsed = new Set<string>();
   /** Keys explicitly collapsed while a filter is active. */
   private readonly filterCollapsed = new Set<string>();
-  /** The single top-level key currently auto-expanded by cursor-follow. */
-  private autoExpandedKey: string | null = null;
-  /** The active symbol key (top-level or child) matching `caretLine`. */
+  /** Container keys currently auto-expanded by cursor-follow. */
+  private autoExpandedKeys = new Set<string>();
+  /** The active symbol key matching `caretLine`. */
   private activeKey: string | null = null;
 
   constructor(actions: HTMLElement, list: HTMLElement, handlers: OutlinePaneHandlers) {
@@ -184,8 +198,8 @@ export class OutlinePane {
     this.wireListDelegation();
     this.list.addEventListener("keydown", (event) => this.onKeyDown(event));
     onSettingsApplied((settings) => {
-      if (!settings.outlineAutoExpand && this.autoExpandedKey !== null) {
-        this.autoExpandedKey = null;
+      if (!settings.outlineAutoExpand && this.autoExpandedKeys.size > 0) {
+        this.autoExpandedKeys.clear();
         this.render();
       }
     });
@@ -427,25 +441,36 @@ export class OutlinePane {
     this.indexed = buildIndexedSymbols(symbols);
 
     this.symbolByKey.clear();
-    const validTopKeys = new Set<string>();
-    for (const item of this.indexed) {
-      validTopKeys.add(item.key);
-      this.symbolByKey.set(item.key, item.sym);
-      for (const child of item.children) {
-        this.symbolByKey.set(child.key, child.sym);
+    this.indexedByKey.clear();
+    const validContainerKeys = new Set<string>();
+    const collectKeys = (items: readonly IndexedSymbol[]): void => {
+      for (const item of items) {
+        this.symbolByKey.set(item.key, item.sym);
+        this.indexedByKey.set(item.key, item);
+        if (item.children.length > 0) {
+          validContainerKeys.add(item.key);
+          collectKeys(item.children);
+        }
       }
-    }
+    };
+    collectKeys(this.indexed);
 
     if (moduleChanged) {
       this.manualExpanded.clear();
+      this.manualCollapsed.clear();
       this.filterCollapsed.clear();
-      this.autoExpandedKey = null;
+      this.autoExpandedKeys.clear();
       this.activeKey = null;
       this.caretLine = caretLine ?? 0;
     } else {
       for (const key of this.manualExpanded) {
-        if (!validTopKeys.has(key)) {
+        if (!validContainerKeys.has(key)) {
           this.manualExpanded.delete(key);
+        }
+      }
+      for (const key of this.manualCollapsed) {
+        if (!validContainerKeys.has(key)) {
+          this.manualCollapsed.delete(key);
         }
       }
       if (caretLine !== undefined) {
@@ -454,9 +479,11 @@ export class OutlinePane {
     }
 
     const match = this.caretLine > 0 ? this.findSymbolAtLine(this.caretLine) : null;
-    this.activeKey = match?.childKey ?? match?.topKey ?? null;
-    this.autoExpandedKey =
-      currentSettings().outlineAutoExpand && match && match.hasChildren ? match.topKey : null;
+    this.activeKey = match?.activeKey ?? null;
+    this.autoExpandedKeys =
+      currentSettings().outlineAutoExpand && match
+        ? new Set(match.ancestorKeys)
+        : new Set<string>();
 
     this.moduleLabel.textContent = moduleName ?? "";
     this.render();
@@ -489,13 +516,15 @@ export class OutlinePane {
     this.caretLine = line;
 
     const match = this.findSymbolAtLine(line);
-    const nextActiveKey = match?.childKey ?? match?.topKey ?? null;
+    const nextActiveKey = match?.activeKey ?? null;
     const nextAutoExpand =
-      currentSettings().outlineAutoExpand && match && match.hasChildren ? match.topKey : null;
+      currentSettings().outlineAutoExpand && match
+        ? new Set(match.ancestorKeys)
+        : new Set<string>();
 
-    const expansionChanged = nextAutoExpand !== this.autoExpandedKey;
+    const expansionChanged = !setsEqual(nextAutoExpand, this.autoExpandedKeys);
     const activeChanged = nextActiveKey !== this.activeKey;
-    this.autoExpandedKey = nextAutoExpand;
+    this.autoExpandedKeys = nextAutoExpand;
     this.activeKey = nextActiveKey;
 
     if (expansionChanged) {
@@ -518,24 +547,36 @@ export class OutlinePane {
 
   expandAll(): void {
     this.filterCollapsed.clear();
-    for (const item of this.indexed) {
-      if (item.children.length > 0) {
-        this.manualExpanded.add(item.key);
+    this.manualCollapsed.clear();
+    const visit = (items: readonly IndexedSymbol[]): void => {
+      for (const item of items) {
+        if (item.children.length > 0) {
+          this.manualExpanded.add(item.key);
+          visit(item.children);
+        }
       }
-    }
+    };
+    visit(this.indexed);
     this.render();
   }
 
   collapseAll(): void {
     this.manualExpanded.clear();
-    this.autoExpandedKey = null;
-    if (this.filter.length > 0) {
-      for (const item of this.indexed) {
+    this.autoExpandedKeys.clear();
+    const visit = (items: readonly IndexedSymbol[]): void => {
+      for (const item of items) {
         if (item.children.length > 0) {
-          this.filterCollapsed.add(item.key);
+          if (item.sym.kind === "Region") {
+            this.manualCollapsed.add(item.key);
+          }
+          if (this.filter.length > 0) {
+            this.filterCollapsed.add(item.key);
+          }
+          visit(item.children);
         }
       }
-    }
+    };
+    visit(this.indexed);
     this.render();
   }
 
@@ -545,65 +586,100 @@ export class OutlinePane {
   }
 
   snapshot(): OutlinePaneSnapshot {
-    const expanded = new Set(this.manualExpanded);
-    if (this.autoExpandedKey) {
-      expanded.add(this.autoExpandedKey);
-    }
+    const expanded: string[] = [];
+    const filtering = this.filter.length > 0;
+    const visit = (items: readonly IndexedSymbol[]): void => {
+      for (const item of items) {
+        if (item.children.length > 0) {
+          if (this.isExpanded(item, filtering, filtering && this.indexed.length <= 200)) {
+            expanded.push(item.key);
+          }
+          visit(item.children);
+        }
+      }
+    };
+    visit(this.indexed);
     return {
       module: this.moduleName,
       project: this.projectName,
       sort: this.sort,
       filter: this.filter,
       count: this.symbols.length,
-      expanded: [...expanded],
+      expanded,
       activeKey: this.activeKey,
     };
   }
 
-  private isExpanded(key: string, filtering: boolean, autoExpandFiltered: boolean): boolean {
+  private isExpanded(
+    item: IndexedSymbol,
+    filtering: boolean,
+    autoExpandFiltered: boolean,
+  ): boolean {
     if (filtering) {
-      if (this.filterCollapsed.has(key)) {
+      if (this.filterCollapsed.has(item.key)) {
         return false;
       }
-      return autoExpandFiltered || this.manualExpanded.has(key) || this.autoExpandedKey === key;
+      return (
+        autoExpandFiltered ||
+        item.sym.kind === "Region" ||
+        this.manualExpanded.has(item.key) ||
+        this.autoExpandedKeys.has(item.key)
+      );
     }
-    return this.manualExpanded.has(key) || this.autoExpandedKey === key;
+    if (item.sym.kind === "Region") {
+      return !this.manualCollapsed.has(item.key);
+    }
+    return this.manualExpanded.has(item.key) || this.autoExpandedKeys.has(item.key);
   }
 
   private findSymbolAtLine(
     line: number,
-  ): { topKey: string; childKey: string | null; hasChildren: boolean } | null {
+  ): { topKey: string; activeKey: string; ancestorKeys: string[] } | null {
     if (line <= 0) {
       return null;
     }
-    let bestTop: IndexedSymbol | null = null;
-    let bestSpan = Number.POSITIVE_INFINITY;
-    for (const item of this.indexed) {
-      const end = item.sym.endLine ?? item.sym.line;
-      if (line >= item.sym.line && line <= end) {
-        const span = end - item.sym.line;
-        if (span <= bestSpan) {
-          bestSpan = span;
-          bestTop = item;
+    const descend = (
+      items: readonly IndexedSymbol[],
+      parent: IndexedSymbol | null,
+      path: IndexedSymbol[],
+    ): IndexedSymbol[] | null => {
+      let best: IndexedSymbol | null = null;
+      let bestSpan = Number.POSITIVE_INFINITY;
+      for (const item of items) {
+        // Parameters share the procedure header line; keep the procedure itself highlighted there.
+        if (parent && line === parent.sym.line && item.sym.kind === "Parameter") {
+          continue;
+        }
+        const end = item.sym.endLine ?? item.sym.line;
+        if (line >= item.sym.line && line <= end) {
+          const span = end - item.sym.line;
+          if (span <= bestSpan) {
+            bestSpan = span;
+            best = item;
+          }
         }
       }
-    }
-    if (!bestTop) {
+      if (!best) {
+        return path.length > 0 ? path : null;
+      }
+      const nextPath = [...path, best];
+      if (best.children.length > 0) {
+        return descend(best.children, best, nextPath);
+      }
+      return nextPath;
+    };
+
+    const chain = descend(this.indexed, null, []);
+    if (!chain || chain.length === 0) {
       return null;
     }
-    let childKey: string | null = null;
-    for (const child of bestTop.children) {
-      // Parameters share the procedure header line; keep the procedure itself highlighted there.
-      if (line === bestTop.sym.line && child.sym.kind === "Parameter") {
-        continue;
-      }
-      const childEnd = child.sym.endLine ?? child.sym.line;
-      if (line >= child.sym.line && line <= childEnd) {
-        childKey = child.key;
-        break;
-      }
-    }
-    return { topKey: bestTop.key, childKey, hasChildren: bestTop.children.length > 0 };
+    const active = chain[chain.length - 1]!;
+    const ancestorKeys = chain.filter((n) => n.children.length > 0).map((n) => n.key);
+    return {
+      topKey: chain[0]!.key,
+      activeKey: active.key,
+      ancestorKeys,
+    };
   }
 
   private matchesOwn(sym: ExplorerProcedure, needle: string): boolean {
@@ -670,24 +746,49 @@ export class OutlinePane {
     const filtering = needle.length > 0;
     const autoExpandFiltered = filtering && visible.length <= 200;
     const frag = document.createDocumentFragment();
-    for (const item of visible) {
-      const { sym, key, children } = item;
-      const hasChildren = children.length > 0;
-      const expanded = hasChildren && this.isExpanded(key, filtering, autoExpandFiltered);
 
-      frag.appendChild(this.makeRow(sym, key, 0, hasChildren, expanded));
+    const appendItems = (
+      items: readonly IndexedSymbol[],
+      depth: number,
+      sortSiblings: boolean,
+      parentMatched: boolean,
+      parentKey?: string,
+    ): void => {
+      let listToRender: readonly IndexedSymbol[] = items;
+      if (sortSiblings && depth > 0 && items.length > 1) {
+        const bySym = new Map<ExplorerProcedure, IndexedSymbol>();
+        for (const it of items) {
+          bySym.set(it.sym, it);
+        }
+        listToRender = orderMembers(
+          items.map((it) => it.sym),
+          this.sort,
+        )
+          .map((sym) => bySym.get(sym)!)
+          .filter(Boolean);
+      }
+      const shown =
+        filtering && !parentMatched
+          ? listToRender.filter((it) => this.matchesFilter(it.sym, needle))
+          : listToRender;
 
-      if (expanded) {
-        const parentMatched = filtering && this.matchesOwn(sym, needle);
-        const shownChildren =
-          filtering && !parentMatched
-            ? children.filter((child) => this.matchesFilter(child.sym, needle))
-            : children;
-        for (const child of shownChildren) {
-          frag.appendChild(this.makeRow(child.sym, child.key, 1, false, false, key));
+      for (const item of shown) {
+        const { sym, key, children } = item;
+        const hasChildren = children.length > 0;
+        const expanded = hasChildren && this.isExpanded(item, filtering, autoExpandFiltered);
+        frag.appendChild(this.makeRow(sym, key, depth, hasChildren, expanded, parentKey));
+
+        if (expanded) {
+          const ownMatch = parentMatched || (filtering && this.matchesOwn(sym, needle));
+          // Module-level regions keep honoring the Outline sort selector for their child symbols;
+          // once inside a procedure, enum, or type, preserve declaration order.
+          const sortNext = sortSiblings && sym.kind === "Region";
+          appendItems(children, depth + 1, sortNext, ownMatch, key);
         }
       }
-    }
+    };
+
+    appendItems(visible, 0, true, false);
 
     this.list.appendChild(frag);
     this.list.scrollTop = scrollTop;
@@ -710,7 +811,10 @@ export class OutlinePane {
     row.type = "button";
     const isCurrent = this.activeKey === key;
     row.className =
-      "outline-row" + (depth > 0 ? " outline-child" : "") + (isCurrent ? " current" : "");
+      "outline-row" +
+      (depth > 0 ? " outline-child" : "") +
+      (sym.kind === "Region" ? " outline-region" : "") +
+      (isCurrent ? " current" : "");
     row.dataset.sf = "xl-outline-row";
     row.setAttribute("role", "treeitem");
     row.dataset.outlineKey = key;
@@ -741,38 +845,54 @@ export class OutlinePane {
 
     const detailEl = document.createElement("span");
     detailEl.className = "outline-detail";
-    detailEl.textContent = sym.detail ?? (depth === 0 ? shortKind(sym.kind) : sym.kind);
+    detailEl.textContent =
+      sym.kind === "Region"
+        ? uiT("ui.vbide.regions.lineSpan", {
+            start: String(sym.line),
+            end: String(sym.endLine ?? sym.line),
+          })
+        : (sym.detail ?? (depth === 0 ? shortKind(sym.kind) : sym.kind));
 
     row.append(twisty, glyph, nameEl, detailEl);
     return row;
   }
 
   private toggleExpand(key: string): void {
+    const item = this.indexedByKey.get(key);
+    if (!item) {
+      return;
+    }
     const filtering = this.filter.length > 0;
     if (filtering) {
       const visibleCount = this.list.querySelectorAll<HTMLElement>(
         ".outline-row:not(.outline-child)",
       ).length;
-      const currentlyExpanded = this.isExpanded(key, true, visibleCount <= 200);
+      const currentlyExpanded = this.isExpanded(item, true, visibleCount <= 200);
       if (currentlyExpanded) {
         this.filterCollapsed.add(key);
         this.manualExpanded.delete(key);
-        if (this.autoExpandedKey === key) {
-          this.autoExpandedKey = null;
+        this.autoExpandedKeys.delete(key);
+        if (item.sym.kind === "Region") {
+          this.manualCollapsed.add(key);
         }
       } else {
         this.filterCollapsed.delete(key);
+        this.manualCollapsed.delete(key);
         this.manualExpanded.add(key);
       }
       this.render();
       return;
     }
 
-    if (this.manualExpanded.has(key) || this.autoExpandedKey === key) {
-      this.manualExpanded.delete(key);
-      if (this.autoExpandedKey === key) {
-        this.autoExpandedKey = null;
+    if (item.sym.kind === "Region") {
+      if (this.manualCollapsed.has(key)) {
+        this.manualCollapsed.delete(key);
+      } else {
+        this.manualCollapsed.add(key);
       }
+    } else if (this.manualExpanded.has(key) || this.autoExpandedKeys.has(key)) {
+      this.manualExpanded.delete(key);
+      this.autoExpandedKeys.delete(key);
     } else {
       this.manualExpanded.add(key);
     }
@@ -894,7 +1014,7 @@ export class OutlinePane {
           ?.focus();
       } else if (active.getAttribute("aria-expanded") === "true") {
         const next = active.nextElementSibling;
-        if (next instanceof HTMLElement && next.classList.contains("outline-child")) {
+        if (next instanceof HTMLElement && next.dataset.outlineParent === key) {
           event.preventDefault();
           next.focus();
         }

@@ -48,7 +48,8 @@
     display: none;
   }
 
-  #tags-search {
+  #tags-search,
+  #regions-filter {
     flex: 0 1 180px;
     min-width: 90px;
     max-width: 240px;
@@ -62,7 +63,8 @@
     font-size: 12px;
   }
 
-  #tags-search:focus {
+  #tags-search:focus,
+  #regions-filter:focus {
     @include xl-focus-ring-rules();
   }
 
@@ -351,5 +353,62 @@
     font-family: inherit;
     font-style: italic;
     opacity: 0.6;
+  }
+
+  .row.region-row {
+    padding-inline-start: calc(10px + var(--region-depth, 0) * 14px);
+    align-items: center;
+  }
+
+  .region-row .mark {
+    color: $color.accent;
+    font-weight: 400;
+    align-self: center;
+  }
+
+  .region-row .body {
+    min-width: 0;
+  }
+
+  .region-row .message {
+    min-width: 0;
+    @include xl-truncate-rules();
+  }
+
+  .region-row .region-unnamed {
+    font-style: italic;
+    opacity: 0.6;
+  }
+
+  .region-fold-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: $radius.sm;
+    background: transparent;
+    color: $color.muted;
+    cursor: pointer;
+    opacity: 0.72;
+  }
+
+  .region-row:hover .region-fold-toggle,
+  .region-row:focus-within .region-fold-toggle,
+  .region-fold-toggle[aria-pressed="true"] {
+    opacity: 1;
+  }
+
+  .region-fold-toggle:hover {
+    color: $color.text;
+    background: $color.hover;
+  }
+
+  .region-fold-toggle:focus-visible {
+    @include xl-focus-ring-rules();
   }
 }
