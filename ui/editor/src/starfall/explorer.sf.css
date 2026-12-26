@@ -14,29 +14,6 @@
     & select {
       flex: 1 1 0;
       min-width: 0;
-      height: 24px;
-      padding: 0 6px;
-      border: 1px solid $color.edge;
-      border-radius: $radius.sm;
-      background: $color.input-bg;
-      color: $color.input-fg;
-      font: inherit;
-      font-size: 12px;
-      text-overflow: ellipsis;
-      cursor: pointer;
-    }
-
-    & select:hover {
-      border-color: $color.accent;
-    }
-
-    & select:focus-visible {
-      @include xl-focus-ring-strong-rules;
-    }
-
-    & option {
-      background: $color.menu-bg;
-      color: $color.menu-fg;
     }
 
     & option.code-bar-handled {
@@ -101,7 +78,6 @@
     flex: 1 1 auto;
     min-width: 24px;
     max-width: 100%;
-    padding: 0 2px;
   }
 
   .explorer-view {

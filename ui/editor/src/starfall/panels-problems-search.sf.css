@@ -63,19 +63,7 @@
     max-width: 100%;
     min-width: 0;
     flex: 0 1 auto;
-    text-overflow: ellipsis;
-    padding: 1px 4px;
-    border: 1px solid transparent;
-    border-radius: $radius.sm;
-    background: $color.input-bg;
-    color: $color.fg | alpha(85%);
-    font: inherit;
     font-size: 11px;
-    cursor: pointer;
-  }
-
-  .scope-select:hover {
-    color: $color.fg;
   }
 
   .scope-select.scope-narrowed {
@@ -84,17 +72,6 @@
 
   .scope-select:focus-visible {
     @include xl-focus-ring-rules();
-  }
-
-  /* THE POPUP'S OWN COLOURS. A select's list is drawn by the browser, which means it takes none
-  of this page's theme unless every row says so - and a row nobody styled is drawn in the
-  browser's own greys. The FILE headings were the ones that failed: an unstyled optgroup label
-  is dimmed and italicised over a lighter band, which on this dark surface came out grey on
-  grey (the owner's screenshot, 2026-08-20). Both rows are stated here, at full foreground
-  contrast, with the heading carrying its weight rather than a colour difference. */
-  .scope-select option {
-    background: $color.menu-bg;
-    color: $color.menu-fg;
   }
 
   /* The file select is the narrower of the two: a file name is shorter than "Current Module:"

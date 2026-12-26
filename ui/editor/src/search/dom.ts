@@ -138,6 +138,7 @@ export function createSearchWidgetDom(
   const codeOnlyButton = makeToggle("{}", uiT("ui.vbide.search.codeOnly"));
   const scopeSelect = document.createElement("select");
   scopeSelect.id = "search-scope";
+  scopeSelect.dataset.sf = "xl-select compact";
   scopeSelect.setAttribute("aria-label", uiT("ui.vbide.search.scopeAria"));
   scopeSelect.title = uiT("ui.vbide.search.scopeTitle");
   for (const [value, key] of [

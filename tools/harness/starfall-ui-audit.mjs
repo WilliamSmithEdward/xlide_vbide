@@ -574,4 +574,149 @@ const DRIVE = `(async () => {
   return { pass: checks.every((c) => c.ok), checks };
 })()`;
 
-await runPageProbe({ drive: DRIVE });
+await runPageProbe({
+  drive: DRIVE,
+  after: async ({ verdict, inPage, send, sessionId }) => {
+    const check = (name, ok, detail) =>
+      verdict.checks.push({ name, ok: !!ok, detail: detail ?? null });
+    const moveMouse = async (x, y) => {
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+    };
+    const clickMouse = async (x, y) => {
+      await moveMouse(x, y);
+      await send(
+        "Input.dispatchMouseEvent",
+        { type: "mousePressed", x, y, button: "left", clickCount: 1 },
+        sessionId,
+      );
+      await send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseReleased", x, y, button: "left", clickCount: 1 },
+        sessionId,
+      );
+    };
+
+    // 6. Verify gear menu ("more") omits nativeVbeOptions (lives in Settings modal header).
+    const moreRows = await inPage(`(() => {
+      const btn = document.querySelector('#toolbar button[data-group="more"]');
+      if (!btn) return null;
+      btn.click();
+      const ids = [...document.querySelectorAll('.toolbar-flyout[data-group="more"] .menu-item')]
+        .map((r) => r.dataset.command);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return ids;
+    })()`);
+    check(
+      "Gear menu omits nativeVbeOptions",
+      Array.isArray(moreRows) && moreRows.length > 0 && !moreRows.includes("nativeVbeOptions"),
+      JSON.stringify(moreRows),
+    );
+
+    // 7. Verify customizable <select> uses base-select with pointer cursor and single menu highlight on hover.
+    const outlineRect = await inPage(`(async () => {
+      const tab = [...document.querySelectorAll('.panel-tab')].find((t) => t.dataset.panel === 'outline');
+      if (tab) tab.click();
+      await new Promise((r) => setTimeout(r, 80));
+      const sel = document.querySelector('#outline-actions .outline-select');
+      if (!sel) return null;
+      const r = sel.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height, appearance: getComputedStyle(sel).appearance };
+    })()`);
+    if (outlineRect && outlineRect.appearance === "base-select") {
+      await clickMouse(outlineRect.x + outlineRect.w / 2, outlineRect.y + outlineRect.h / 2);
+      await new Promise((r) => setTimeout(r, 120));
+      const opt1Rect = await inPage(`(() => {
+        const sel = document.querySelector('#outline-actions .outline-select');
+        const r = sel?.options[1]?.getBoundingClientRect();
+        return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+      })()`);
+      if (opt1Rect && opt1Rect.w > 0) {
+        await moveMouse(opt1Rect.x + opt1Rect.w / 2, opt1Rect.y + opt1Rect.h / 2);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const hoverState = await inPage(`(() => {
+        const sel = document.querySelector('#outline-actions .outline-select');
+        const s0 = getComputedStyle(sel.options[0]);
+        const s1 = getComputedStyle(sel.options[1]);
+        return {
+          open: sel.matches(':open'),
+          opt0Bg: s0.backgroundColor,
+          opt1Hover: sel.options[1].matches(':hover'),
+          opt1Cursor: s1.cursor,
+          opt1Bg: s1.backgroundColor,
+          opt1Color: s1.color,
+        };
+      })()`);
+      check(
+        "Customizable select dropdown uses pointer cursor and single menu selection highlight",
+        hoverState.open &&
+          hoverState.opt1Hover &&
+          hoverState.opt1Cursor === "pointer" &&
+          hoverState.opt1Bg === "rgb(9, 71, 113)" &&
+          hoverState.opt1Color === "rgb(255, 255, 255)" &&
+          hoverState.opt0Bg === "rgba(0, 0, 0, 0)",
+        JSON.stringify(hoverState),
+      );
+      await clickMouse(600, 300);
+      await new Promise((r) => setTimeout(r, 60));
+    } else {
+      check("Customizable select uses base-select appearance", false, JSON.stringify(outlineRect));
+    }
+
+    // 8. Verify Settings Native VBE Options button hovers blue (non-destructive) while Reset all stays red.
+    await inPage(`window.xlideUi.act('settings')`);
+    await new Promise((r) => setTimeout(r, 100));
+    const headerBtns = await inPage(`(() => {
+      const n = document.getElementById('settings-native-options')?.getBoundingClientRect();
+      const r = document.getElementById('settings-reset-all')?.getBoundingClientRect();
+      return {
+        nativeBtn: n ? { x: n.left, y: n.top, w: n.width, h: n.height } : null,
+        resetBtn: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null,
+      };
+    })()`);
+    if (headerBtns?.nativeBtn) {
+      await moveMouse(
+        headerBtns.nativeBtn.x + headerBtns.nativeBtn.w / 2,
+        headerBtns.nativeBtn.y + headerBtns.nativeBtn.h / 2,
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      const nativeHover = await inPage(`(() => {
+        const el = document.getElementById('settings-native-options');
+        const cs = getComputedStyle(el);
+        return { hover: el.matches(':hover'), color: cs.color, borderColor: cs.borderColor, cursor: cs.cursor };
+      })()`);
+      check(
+        "Settings Native VBE Options button hovers blue (non-destructive)",
+        nativeHover.hover &&
+          nativeHover.color === "rgb(55, 148, 255)" &&
+          nativeHover.borderColor === "rgb(55, 148, 255)" &&
+          nativeHover.cursor === "pointer",
+        JSON.stringify(nativeHover),
+      );
+    } else {
+      check("Settings Native VBE Options button exists", false, "missing #settings-native-options");
+    }
+    if (headerBtns?.resetBtn) {
+      await moveMouse(
+        headerBtns.resetBtn.x + headerBtns.resetBtn.w / 2,
+        headerBtns.resetBtn.y + headerBtns.resetBtn.h / 2,
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      const resetHover = await inPage(`(() => {
+        const el = document.getElementById('settings-reset-all');
+        const cs = getComputedStyle(el);
+        return { hover: el.matches(':hover'), color: cs.color, borderColor: cs.borderColor };
+      })()`);
+      check(
+        "Settings Reset all settings button keeps red destructive hover",
+        resetHover.hover &&
+          resetHover.color === "rgb(241, 76, 76)" &&
+          resetHover.borderColor === "rgb(190, 17, 0)",
+        JSON.stringify(resetHover),
+      );
+    } else {
+      check("Settings Reset all settings button exists", false, "missing #settings-reset-all");
+    }
+    await inPage(`window.xlideUi.act('closeDialogs')`);
+  },
+});

@@ -13,10 +13,7 @@
 
   @block surface {
     @parent;
-    border: 1px solid $color.xl-border;
     border-radius: $radius.sm;
-    background: $color.dropdown-bg;
-    box-shadow: $shadow.menu;
   }
 }
 
@@ -119,7 +116,8 @@
 
   .prop-option:hover,
   .prop-option.active {
-    background: $color.selection;
+    background: $color.menu-selection-bg;
+    color: $color.menu-selection-fg;
   }
 
   /* The row's swatch: it PAINTS the value - a system colour as the host resolved it - and opens
@@ -195,7 +193,8 @@
   }
 
   .colour-system-row:hover {
-    background: $color.selection;
+    background: $color.menu-selection-bg;
+    color: $color.menu-selection-fg;
   }
 
   .colour-chip {
@@ -218,7 +217,7 @@
   }
 
   .colour-system-row:hover .colour-system-css {
-    color: $color.on-selection | alpha(82%);
+    color: $color.menu-selection-fg | alpha(82%);
   }
 
   .colour-hex {

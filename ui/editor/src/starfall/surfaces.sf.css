@@ -24,12 +24,20 @@
   }
 
   @slot picker {
+    box-sizing: border-box;
+    height: 26px;
+    padding: 0 8px;
     background: $color.dropdown-bg;
-    color: inherit;
+    color: $color.dropdown-fg;
     border: 1px solid $color.dropdown-border;
     border-radius: $radius.sm;
-    padding: 3px 6px;
     font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: $color.accent;
+    }
 
     &:focus {
       outline: none;

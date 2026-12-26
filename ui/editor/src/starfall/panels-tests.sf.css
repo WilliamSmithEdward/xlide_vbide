@@ -31,7 +31,12 @@
     white-space: nowrap;
 
     &:hover {
-      background: $color.hover;
+      background: $color.menu-selection-bg;
+      color: $color.menu-selection-fg;
+    }
+
+    &:hover [data-sf="@count"] {
+      color: $color.menu-selection-fg | alpha(82%);
     }
   }
 

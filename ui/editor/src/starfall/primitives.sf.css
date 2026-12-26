@@ -502,11 +502,6 @@
     cursor: pointer;
     @include xl-truncate-rules();
 
-    & option {
-      background: $color.menu-bg;
-      color: $color.menu-fg;
-    }
-
     &:hover:not(:disabled) {
       border-color: $color.accent;
     }
@@ -535,8 +530,8 @@
 
   @variant compact {
     height: 22px;
-    padding: 0 4px;
-    border-radius: $radius.xs;
+    padding: 0 6px;
+    border-radius: $radius.sm;
     font-size: var(--ui-font-size, 12px);
   }
 

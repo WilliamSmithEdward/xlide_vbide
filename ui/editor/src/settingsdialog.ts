@@ -590,7 +590,7 @@ export function openSettingsDialog(
     nativeOptionsBtn = document.createElement("button");
     nativeOptionsBtn.type = "button";
     nativeOptionsBtn.id = "settings-native-options";
-    nativeOptionsBtn.className = "settings-reset-all-btn";
+    nativeOptionsBtn.className = "settings-head-btn";
     nativeOptionsBtn.addEventListener("click", () => {
       dismiss();
       onOpenNativeOptions();
@@ -603,7 +603,7 @@ export function openSettingsDialog(
     resetAllBtn = document.createElement("button");
     resetAllBtn.type = "button";
     resetAllBtn.id = "settings-reset-all";
-    resetAllBtn.className = "settings-reset-all-btn";
+    resetAllBtn.className = "settings-head-btn settings-reset-all-btn";
     resetAllBtn.addEventListener("click", () => {
       openConfirmModal({
         backdropId: "reset-all-settings-backdrop",

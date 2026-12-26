@@ -246,25 +246,6 @@
     &[hidden] {
       display: none;
     }
-
-    & select {
-      @include xl-search-control-rules();
-    }
-
-    & select option {
-      background: $color.menu-bg;
-      color: $color.menu-fg;
-    }
-
-    & select:focus {
-      outline: none;
-      border-color: $color.accent;
-    }
-
-    & select:focus-visible {
-      @include xl-focus-ring-rules();
-      border-color: $color.accent;
-    }
   }
 
   @block surface {

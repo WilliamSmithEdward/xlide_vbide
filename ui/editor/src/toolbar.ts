@@ -50,6 +50,11 @@ export interface ToolbarCommand {
    * does not mix commands that need one with commands that do not.
    */
   group?: string;
+  /**
+   * Keeps the command registered for keyboard shortcuts and optional custom toolbar pinning
+   * without showing it on the default toolbar strip or flyout menus.
+   */
+  catalogOnly?: boolean;
 }
 
 /** The face of each command group: the icon on the strip, and the name it is announced by. */
@@ -543,7 +548,7 @@ export const COMMANDS: ToolbarCommand[] = [
     icon: "settings",
     label: "Native VBE Options...",
     labelKey: "ui.vbide.toolbar.cmd.nativeVbeOptions",
-    group: "more",
+    catalogOnly: true,
   },
   {
     id: "switchToNativeVbe",
@@ -657,6 +662,9 @@ export function buildToolbar(
   let group = null as { name: string; items: ToolbarCommand[] } | null;
 
   for (const command of COMMANDS) {
+    if (command.catalogOnly) {
+      continue;
+    }
     if (command.target === "editor" && !available(command)) {
       missing.push(command.id);
       continue;
