@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Chuja mipangilio...",
   "ui.webviews.moduleSearch.findPlaceholder": "Tafuta",
   "ui.webviews.moduleSearch.replaceAll": "Badilisha Zote",
-  "ui.webviews.moduleSearch.replaceOne": "Badilisha"
+  "ui.webviews.moduleSearch.replaceOne": "Badilisha",
+  "ui.vbide.host.immediate.nativeOpenRefused": "Dirisha la Immediate la asili liko wazi. Lifunge ili kutathmini hapa, au andika moja kwa moja kwenye dirisha la Immediate la asili."
 }

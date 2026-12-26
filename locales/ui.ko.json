@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "설정 필터...",
   "ui.webviews.moduleSearch.findPlaceholder": "찾기",
   "ui.webviews.moduleSearch.replaceAll": "모두 바꾸기",
-  "ui.webviews.moduleSearch.replaceOne": "바꾸기"
+  "ui.webviews.moduleSearch.replaceOne": "바꾸기",
+  "ui.vbide.host.immediate.nativeOpenRefused": "기본 직접 실행 창이 열려 있습니다. 여기서 평가하려면 창을 닫거나 기본 직접 실행 창에 직접 입력하세요."
 }

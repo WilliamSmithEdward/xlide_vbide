@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "設定をフィルター...",
   "ui.webviews.moduleSearch.findPlaceholder": "検索",
   "ui.webviews.moduleSearch.replaceAll": "すべて置換",
-  "ui.webviews.moduleSearch.replaceOne": "置換"
+  "ui.webviews.moduleSearch.replaceOne": "置換",
+  "ui.vbide.host.immediate.nativeOpenRefused": "標準のイミディエイト ウィンドウが開いています。ここで評価するには閉じるか、標準のイミディエイト ウィンドウに直接入力してください。"
 }

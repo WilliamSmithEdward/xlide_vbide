@@ -3389,6 +3389,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.monaco.madeEditsInFiles": "Made {a0} edits in {a1} files",
   "ui.vbide.host.immediate.pauseBeforeEvaluating":
     "Pause execution before evaluating an Immediate expression.",
+  "ui.vbide.host.immediate.nativeOpenRefused":
+    "The native Immediate window is open. Close it to evaluate here, or type directly in the native Immediate window.",
   "ui.vbide.host.immediate.evaluationFailed": "Immediate evaluation failed: {error}",
   "ui.vbide.host.immediate.debuggerStateUnreadable":
     "The debugger state could not be read: {error}",

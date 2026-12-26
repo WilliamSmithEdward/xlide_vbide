@@ -311,8 +311,8 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      3027,
-      `expected 3027 canonical UI keys, got ${canonicalKeys.length}`,
+      3028,
+      `expected 3028 canonical UI keys, got ${canonicalKeys.length}`,
     );
 
     for (const rel of [

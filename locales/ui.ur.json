@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "ترتیبات فلٹر کریں...",
   "ui.webviews.moduleSearch.findPlaceholder": "تلاش کریں",
   "ui.webviews.moduleSearch.replaceAll": "سب بدلیں",
-  "ui.webviews.moduleSearch.replaceOne": "بدلیں"
+  "ui.webviews.moduleSearch.replaceOne": "بدلیں",
+  "ui.vbide.host.immediate.nativeOpenRefused": "مقامی Immediate ونڈو کھلی ہے۔ یہاں جانچنے کے لیے اسے بند کریں، یا براہ راست مقامی Immediate ونڈو میں ٹائپ کریں۔"
 }

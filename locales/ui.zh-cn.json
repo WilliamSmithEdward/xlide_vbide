@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "筛选设置...",
   "ui.webviews.moduleSearch.findPlaceholder": "查找",
   "ui.webviews.moduleSearch.replaceAll": "全部替换",
-  "ui.webviews.moduleSearch.replaceOne": "替换"
+  "ui.webviews.moduleSearch.replaceOne": "替换",
+  "ui.vbide.host.immediate.nativeOpenRefused": "原生立即窗口已打开。请先关闭它再在此处求值，或直接在原生立即窗口中输入。"
 }

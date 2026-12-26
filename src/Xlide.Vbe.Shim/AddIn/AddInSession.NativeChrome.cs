@@ -568,7 +568,9 @@ internal sealed partial class AddInSession
         // a hidden Immediate whose Debug.Print output nothing can mirror. The caption is kept
         // so a failed attachment can be retried when the first evaluation actually needs it.
         _immediateCaption = window.GetString("Caption");
-        var handle = _immediateCaption is { Length: > 0 } caption ? CodePaneTracker.FindPaneByCaption(caption) : 0;
+        var handle = _immediateCaption is { Length: > 0 } caption
+            ? CodePaneTracker.FindImmediateWindowByCaption(caption)
+            : 0;
 
         var before = handle == 0 ? CodePaneTracker.VisiblePanes() : null;
 

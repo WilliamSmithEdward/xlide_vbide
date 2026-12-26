@@ -198,6 +198,52 @@ public static class ImmediateTranscript
         return true;
     }
 
+    /// <summary>
+    /// True when <paramref name="line"/> carries XLIDE's own internal evaluation marker
+    /// (<c>'xlide:&lt;32-hex&gt;</c>), which must never be mirrored into the visible Immediate pane (#551).
+    /// </summary>
+    public static bool ContainsInternalMarker(string? line)
+    {
+        if (string.IsNullOrEmpty(line))
+        {
+            return false;
+        }
+
+        const string prefix = "'xlide:";
+        const int guidHexLength = 32;
+        var index = 0;
+
+        while ((index = line.IndexOf(prefix, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            var hexStart = index + prefix.Length;
+
+            if (hexStart + guidHexLength <= line.Length)
+            {
+                var allHex = true;
+
+                for (var i = 0; i < guidHexLength; i++)
+                {
+                    if (!char.IsAsciiHexDigit(line[hexStart + i]))
+                    {
+                        allHex = false;
+                        break;
+                    }
+                }
+
+                var afterHex = hexStart + guidHexLength;
+
+                if (allHex && (afterHex == line.Length || char.IsWhiteSpace(line[afterHex])))
+                {
+                    return true;
+                }
+            }
+
+            index += prefix.Length;
+        }
+
+        return false;
+    }
+
     public static string? Output(string? transcript, string marker) =>
         TryOutput(transcript, marker, out var output, out _) ? output : null;
 }

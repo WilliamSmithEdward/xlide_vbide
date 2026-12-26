@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "সেটিংস ফিল্টার করুন...",
   "ui.webviews.moduleSearch.findPlaceholder": "খুঁজুন",
   "ui.webviews.moduleSearch.replaceAll": "সব প্রতিস্থাপন",
-  "ui.webviews.moduleSearch.replaceOne": "প্রতিস্থাপন"
+  "ui.webviews.moduleSearch.replaceOne": "প্রতিস্থাপন",
+  "ui.vbide.host.immediate.nativeOpenRefused": "নেটিভ Immediate উইন্ডো খোলা আছে। এখানে মূল্যায়ন করতে এটি বন্ধ করুন, অথবা সরাসরি নেটিভ Immediate উইন্ডোতে টাইপ করুন।"
 }

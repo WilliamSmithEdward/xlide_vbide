@@ -1017,6 +1017,35 @@ internal sealed class CodePaneTracker : IDisposable
     internal static unsafe nint FindPaneByCaption(string caption) => FindByCaption(caption, paneClassOnly: true);
 
     /// <summary>
+    /// Locates the VBE Immediate window by its localized caption whether it is docked inside the
+    /// VBE frame or floating as a top-level tool palette (#551).
+    /// </summary>
+    internal static nint FindImmediateWindowByCaption(string caption)
+    {
+        var docked = FindPaneByCaption(caption);
+
+        if (docked != 0)
+        {
+            return docked;
+        }
+
+        var top = FindTopLevelByCaption(caption);
+
+        if (top == 0)
+        {
+            return 0;
+        }
+
+        if (string.Equals(Win32.ReadClassName(top), PaneClass, StringComparison.OrdinalIgnoreCase))
+        {
+            return top;
+        }
+
+        var children = FindChildrenByClass(top, PaneClass);
+        return children.Count > 0 ? children[0] : top;
+    }
+
+    /// <summary>
     /// The frame descendant carrying this exact caption regardless of window class, or zero.
     ///
     /// The pane-class filter above is right for the Immediate window, which shares its class with

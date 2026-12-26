@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "סינון הגדרות...",
   "ui.webviews.moduleSearch.findPlaceholder": "חיפוש",
   "ui.webviews.moduleSearch.replaceAll": "החלף הכול",
-  "ui.webviews.moduleSearch.replaceOne": "החלף"
+  "ui.webviews.moduleSearch.replaceOne": "החלף",
+  "ui.vbide.host.immediate.nativeOpenRefused": "חלון Immediate המקורי פתוח. סגור אותו כדי להעריך כאן, או הקלד ישירות בחלון Immediate המקורי."
 }

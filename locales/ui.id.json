@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filter pengaturan...",
   "ui.webviews.moduleSearch.findPlaceholder": "Cari",
   "ui.webviews.moduleSearch.replaceAll": "Ganti Semua",
-  "ui.webviews.moduleSearch.replaceOne": "Ganti"
+  "ui.webviews.moduleSearch.replaceOne": "Ganti",
+  "ui.vbide.host.immediate.nativeOpenRefused": "Jendela Immediate asli sedang terbuka. Tutup untuk mengevaluasi di sini, atau ketik langsung di jendela Immediate asli."
 }

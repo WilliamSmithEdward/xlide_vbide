@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtrar configuración...",
   "ui.webviews.moduleSearch.findPlaceholder": "Buscar",
   "ui.webviews.moduleSearch.replaceAll": "Reemplazar todo",
-  "ui.webviews.moduleSearch.replaceOne": "Reemplazar"
+  "ui.webviews.moduleSearch.replaceOne": "Reemplazar",
+  "ui.vbide.host.immediate.nativeOpenRefused": "La ventana Inmediato nativa está abierta. Ciérrela para evaluar aquí o escriba directamente en la ventana Inmediato nativa."
 }

@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtrar configurações...",
   "ui.webviews.moduleSearch.findPlaceholder": "Localizar",
   "ui.webviews.moduleSearch.replaceAll": "Substituir tudo",
-  "ui.webviews.moduleSearch.replaceOne": "Substituir"
+  "ui.webviews.moduleSearch.replaceOne": "Substituir",
+  "ui.vbide.host.immediate.nativeOpenRefused": "A janela Verificação Imediata nativa está aberta. Feche-a para avaliar aqui ou digite diretamente na janela Verificação Imediata nativa."
 }

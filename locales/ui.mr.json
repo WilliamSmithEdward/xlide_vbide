@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "सेटिंग्ज फिल्टर करा...",
   "ui.webviews.moduleSearch.findPlaceholder": "शोधा",
   "ui.webviews.moduleSearch.replaceAll": "सर्व बदला",
-  "ui.webviews.moduleSearch.replaceOne": "बदला"
+  "ui.webviews.moduleSearch.replaceOne": "बदला",
+  "ui.vbide.host.immediate.nativeOpenRefused": "नेटिव्ह Immediate विंडो उघडी आहे. येथे मूल्यांकन करण्यासाठी ती बंद करा किंवा थेट नेटिव्ह Immediate विंडोमध्ये टाइप करा."
 }

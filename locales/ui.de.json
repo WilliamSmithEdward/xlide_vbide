@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Einstellungen filtern...",
   "ui.webviews.moduleSearch.findPlaceholder": "Suchen",
   "ui.webviews.moduleSearch.replaceAll": "Alle ersetzen",
-  "ui.webviews.moduleSearch.replaceOne": "Ersetzen"
+  "ui.webviews.moduleSearch.replaceOne": "Ersetzen",
+  "ui.vbide.host.immediate.nativeOpenRefused": "Das native Direktfenster ist geöffnet. Schließen Sie es, um hier auszuwerten, oder geben Sie direkt im nativen Direktfenster ein."
 }

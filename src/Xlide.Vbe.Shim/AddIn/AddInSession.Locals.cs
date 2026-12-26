@@ -65,6 +65,20 @@ internal sealed partial class AddInSession
             return;
         }
 
+        // User-class member reads require evaluating in the native Immediate window; do not
+        // hijack the window while the developer has it popped out or switched to native VBE (#551).
+        if (SyncNativeImmediateState() || _nativeVbeMode)
+        {
+            lock (_classLocalLock)
+            {
+                _classLocalTokens[key] = ++_classLocalSerial;
+                _classLocalRows[key] = [new SurfaceLocalRow("Members", "<unavailable>", "", depth + 1)];
+            }
+
+            PublishLocals(stopped: true);
+            return;
+        }
+
         var epoch = _classLocalEpoch;
         int token;
 
@@ -257,6 +271,12 @@ internal sealed partial class AddInSession
                 ok: false,
                 "Pause execution before editing variable values."
             );
+            return;
+        }
+
+        if (SyncNativeImmediateState() || _nativeVbeMode)
+        {
+            _editorSurface?.ShowSetLocalValueResult(requestId, ok: false, NativeImmediateOpenRefusal);
             return;
         }
 

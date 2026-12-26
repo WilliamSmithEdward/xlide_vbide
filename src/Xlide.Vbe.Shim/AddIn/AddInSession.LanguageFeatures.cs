@@ -18,6 +18,9 @@ namespace Xlide.Vbe.Shim.AddIn;
 
 internal sealed partial class AddInSession
 {
+    private const string NativeImmediateOpenRefusal =
+        "The native Immediate window is open. Close it to evaluate here, or type directly in the native Immediate window.";
+
     /// <summary>
     /// Evaluates a line in the Immediate window and RETURNS its verdict.
     ///
@@ -82,8 +85,11 @@ internal sealed partial class AddInSession
             {
                 // Flush any Debug.Print output produced during design-mode evaluation before
                 // showing the expression's return value so console output appears in execution
-                // order (#528).
-                _immediateReader?.Poll();
+                // order (#528), without polling while the native Immediate window is open (#551).
+                if (!SyncNativeImmediateState() && !_nativeVbeMode)
+                {
+                    _immediateReader?.Poll();
+                }
 
                 if (result.Failed || result.Text.Length > 0 || result.HasOutput)
                 {
@@ -174,6 +180,13 @@ internal sealed partial class AddInSession
 
         if (mode == BreakMode)
         {
+            // While the native Immediate window is popped out (or native VBE mode is active),
+            // never hijack, clear, or send synthetic keystrokes into it (#551).
+            if (SyncNativeImmediateState() || _nativeVbeMode)
+            {
+                return new(NativeImmediateOpenRefusal, true);
+            }
+
             // Native Immediate selection also changes the VBE command target. Restore the code
             // pane before returning keyboard focus to our prompt, or the next Run opens Macros.
             using var pane = _editor.GetObject("ActiveCodePane");
@@ -312,6 +325,11 @@ internal sealed partial class AddInSession
 
         if (result.HostRunUnavailable && !stopped)
         {
+            if (SyncNativeImmediateState() || _nativeVbeMode)
+            {
+                return new(NativeImmediateOpenRefusal, true);
+            }
+
             // When the host cannot be reached via window accessibility or VBE document components,
             // or when the host does not expose Application.Run (such as Visio or Outlook), evaluate
             // directly through VBE's own native Immediate window (#452).
@@ -990,7 +1008,10 @@ internal sealed partial class AddInSession
             }
         }
 
-        if (token.IsCancellationRequested || !_inBreak)
+        // Never evaluate Break-Mode hover expressions through the native Immediate window while
+        // the developer has it popped out or switched to native VBE (#551); cached values and
+        // Locals-snapshot matches above are still served safely.
+        if (token.IsCancellationRequested || !_inBreak || _nativeImmediateOpen || _nativeVbeMode)
         {
             return null;
         }
@@ -1002,7 +1023,7 @@ internal sealed partial class AddInSession
 
         try
         {
-            var answer = EvaluateImmediateAway($"? {expr}", ImmediateCaller.Hover, 450);
+            var answer = EvaluateImmediateAway($"? {expr}", ImmediateCaller.Hover, 450, token);
 
             if (answer.Ran && !answer.Failed)
             {

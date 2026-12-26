@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Tace saituna...",
   "ui.webviews.moduleSearch.findPlaceholder": "Nemo",
   "ui.webviews.moduleSearch.replaceAll": "Sauya Duka",
-  "ui.webviews.moduleSearch.replaceOne": "Sauya"
+  "ui.webviews.moduleSearch.replaceOne": "Sauya",
+  "ui.vbide.host.immediate.nativeOpenRefused": "Tagar Immediate ta asali tana buɗe. Rufe ta don kimantawa a nan, ko rubuta kai tsaye a cikin tagar Immediate ta asali."
 }

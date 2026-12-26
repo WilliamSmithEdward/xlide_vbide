@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtrer les paramètres...",
   "ui.webviews.moduleSearch.findPlaceholder": "Rechercher",
   "ui.webviews.moduleSearch.replaceAll": "Tout remplacer",
-  "ui.webviews.moduleSearch.replaceOne": "Remplacer"
+  "ui.webviews.moduleSearch.replaceOne": "Remplacer",
+  "ui.vbide.host.immediate.nativeOpenRefused": "La fenêtre Exécution native est ouverte. Fermez-la pour évaluer ici ou saisissez directement dans la fenêtre Exécution native."
 }

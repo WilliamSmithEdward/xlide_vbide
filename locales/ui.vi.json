@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Lọc cài đặt...",
   "ui.webviews.moduleSearch.findPlaceholder": "Tìm",
   "ui.webviews.moduleSearch.replaceAll": "Thay thế tất cả",
-  "ui.webviews.moduleSearch.replaceOne": "Thay thế"
+  "ui.webviews.moduleSearch.replaceOne": "Thay thế",
+  "ui.vbide.host.immediate.nativeOpenRefused": "Cửa sổ Immediate gốc đang mở. Hãy đóng cửa sổ đó để thực thi tại đây hoặc nhập trực tiếp vào cửa sổ Immediate gốc."
 }

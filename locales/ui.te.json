@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "సెట్టింగులను ఫిల్టర్ చేయి...",
   "ui.webviews.moduleSearch.findPlaceholder": "వెతుకు",
   "ui.webviews.moduleSearch.replaceAll": "అన్నీ మార్చు",
-  "ui.webviews.moduleSearch.replaceOne": "మార్చు"
+  "ui.webviews.moduleSearch.replaceOne": "మార్చు",
+  "ui.vbide.host.immediate.nativeOpenRefused": "నేటివ్ Immediate విండో తెరిచి ఉంది. ఇక్కడ మూల్యాంకనం చేయడానికి దాన్ని మూసివేయండి లేదా నేరుగా నేటివ్ Immediate విండోలో టైప్ చేయండి."
 }

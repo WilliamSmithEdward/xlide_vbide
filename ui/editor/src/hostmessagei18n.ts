@@ -44,6 +44,8 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "the editor's window is gone": "ui.vbide.host.immediate.windowGone",
   "Pause execution before evaluating an Immediate expression.":
     "ui.vbide.host.immediate.pauseBeforeEvaluating",
+  "The native Immediate window is open. Close it to evaluate here, or type directly in the native Immediate window.":
+    "ui.vbide.host.immediate.nativeOpenRefused",
   "Nothing to compile. The project is already compiled.": "ui.vbide.host.commands.nothingToCompile",
   "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving.":
     "ui.vbide.host.commands.pendingChangesReset",

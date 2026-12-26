@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "فلترة الإعدادات...",
   "ui.webviews.moduleSearch.findPlaceholder": "بحث",
   "ui.webviews.moduleSearch.replaceAll": "استبدال الكل",
-  "ui.webviews.moduleSearch.replaceOne": "استبدال"
+  "ui.webviews.moduleSearch.replaceOne": "استبدال",
+  "ui.vbide.host.immediate.nativeOpenRefused": "نافذة Immediate الأصلية مفتوحة. اقفلها عشان تنفذ هنا، أو اكتب مباشرة في نافذة Immediate الأصلية."
 }

@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Фильтр настроек...",
   "ui.webviews.moduleSearch.findPlaceholder": "Найти",
   "ui.webviews.moduleSearch.replaceAll": "Заменить все",
-  "ui.webviews.moduleSearch.replaceOne": "Заменить"
+  "ui.webviews.moduleSearch.replaceOne": "Заменить",
+  "ui.vbide.host.immediate.nativeOpenRefused": "Открыто встроенное окно Immediate. Закройте его, чтобы выполнять выражения здесь, или вводите команды прямо во встроенном окне Immediate."
 }

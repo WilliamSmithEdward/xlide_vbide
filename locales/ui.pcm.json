@@ -3025,5 +3025,6 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filter settings...",
   "ui.webviews.moduleSearch.findPlaceholder": "Find",
   "ui.webviews.moduleSearch.replaceAll": "Replace All",
-  "ui.webviews.moduleSearch.replaceOne": "Replace"
+  "ui.webviews.moduleSearch.replaceOne": "Replace",
+  "ui.vbide.host.immediate.nativeOpenRefused": "Native Immediate window dey open. Close am to run code for here, or type straight inside di native Immediate window."
 }
