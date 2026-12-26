@@ -544,6 +544,7 @@ internal sealed partial class EditorSurface : IDisposable
 
         var ignoredProjects = ReadStringList(root, "ignoredProjects") ?? held.IgnoredProjects;
         var toolbarPinnedCommands = ReadStringList(root, "toolbarPinnedCommands") ?? held.ToolbarPinnedCommands;
+        var hiddenPaneBadges = ReadStringList(root, "hiddenPaneBadges") ?? held.HiddenPaneBadges;
 
         var editorKeybindings = held.EditorKeybindings;
 
@@ -632,7 +633,8 @@ internal sealed partial class EditorSurface : IDisposable
                 AutoAlignAsKeywords = root.GetOptionalBoolean("autoAlignAsKeywords") ?? held.AutoAlignAsKeywords,
                 DeclareVariablePosition = root.GetOptionalString("declareVariablePosition")
                     ?? held.DeclareVariablePosition,
-                CustomThemes = customThemes
+                CustomThemes = customThemes,
+                HiddenPaneBadges = hiddenPaneBadges
             }).Normalized()
         );
     }

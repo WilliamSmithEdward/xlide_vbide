@@ -63,7 +63,8 @@ XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Ed
 | `explorer.view` | `string` | `"tree"` | How the explorer lays a workbook out: "tree" is the flat list of modules by kind, and "folders" groups them by the `'@Folder("Parent. |
 | `explorer.sort` | `string` | `"code"` | How an unfolded module lists its members: "code" in the order they are written, "name" alphabetically, "kind" by kind, or "visibility" (Public, Friend, Private). |
 | `explorer.hideProblemBadges` | `bool` | `false` | Hides the red diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470). |
-| `editor.hideTabProblemBadges` | `bool` | `false` | Hides the red diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). |
+| `editor.hideTabProblemBadges` | `bool` | `false` | Hides the diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). |
+| `ui.hiddenPaneBadges` | `List<string>?` | `null` | Pane identifiers whose tab count badges are hidden (e. |
 | `immediate.freeEditMode` | `bool` | `false` | Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). |
 | `smartEnter.omitNextVariable` | `bool` | `false` | When Smart Enter closes a For / For Each loop, inserts plain `Next` instead of `Next <var>` (#472). |
 | `smartEnter.autoOnErrorGoto0` | `bool` | `false` | When pressing Enter after `On Error Resume Next`, inserts a blank line followed by `On Error GoTo 0` (#472). |

@@ -140,6 +140,45 @@
     gap: 8px;
   }
 
+  .settings-badges-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .settings-badges-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .settings-pane-badges-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 6px 12px;
+  }
+
+  .settings-pane-badge-item {
+    @include xl-flex-center-rules;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid $color.tint | alpha(16%);
+    border-radius: $radius.sm;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .settings-pane-badge-item:hover {
+    background: $color.tint | alpha(8%);
+  }
+
+  .settings-pane-badge-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
   .settings-list-add-row {
     @include xl-flex-row(6px);
   }
@@ -169,9 +208,14 @@
     cursor: pointer;
   }
 
-  .settings-list-add:hover,
-  .settings-list-remove:hover {
+  .settings-list-add:hover:not(:disabled),
+  .settings-list-remove:hover:not(:disabled) {
     background: $color.secondary-hover;
+  }
+
+  .settings-list-add:disabled,
+  .settings-list-remove:disabled {
+    @include xl-disabled-rules();
   }
 
   .settings-list {

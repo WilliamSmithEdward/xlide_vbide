@@ -10,6 +10,12 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import {
+  defaultBadgeTypeForPane,
+  isBadgeCapablePane,
+  type BadgeType,
+  type ProblemBadgeType,
+} from "./badges.js";
 import { showContextMenu } from "./contextmenu.js";
 import {
   Explorer,
@@ -292,7 +298,7 @@ export class Shell {
       openAnalysisRules: (focusCode) => handlers.openAnalysisRules(focusCode),
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
       getProjects: () => this.explorer.snapshot(),
-      setTabBadge: (count) => this.setProblemsTabBadge(count),
+      setTabBadge: (count, badgeType) => this.setProblemsTabBadge(count, badgeType),
       setExplorerProblemCounts: (counts) => this.explorer.setProblemCounts(counts),
     });
 
@@ -462,6 +468,9 @@ export class Shell {
       {
         visibilityChanged: (name, visible) => handlers.panelChanged(name, visible),
         layoutChanged: () => handlers.layoutChanged(),
+        canToggleBadge: (name) => isBadgeCapablePane(name),
+        isBadgeHidden: (name) => currentSettings().hiddenPaneBadges.includes(name),
+        toggleBadgeHidden: (name) => handlers.togglePaneBadgeHidden?.(name),
       },
     );
   }
@@ -507,12 +516,29 @@ export class Shell {
    * lists none. Looked up by name rather than held, because the docks move tabs between strips
    * and the element they move is this one.
    */
-  private setProblemsTabBadge(count: number): void {
-    this.setTabBadge("problems", uiT("ui.vbide.pane.problems"), count);
+  private setProblemsTabBadge(count: number, badgeType: ProblemBadgeType = "error"): void {
+    this.setTabBadge("problems", uiT("ui.vbide.pane.problems"), count, badgeType);
+  }
+
+  /** Refreshes pane tab accessible labels when per-pane badge visibility changes. */
+  syncHiddenPaneBadges(): void {
+    const hidden = new Set(currentSettings().hiddenPaneBadges);
+    for (const [panel, tab] of this.panelTabs) {
+      const badge = tab.querySelector<HTMLElement>(".tab-badge");
+      const title = this.docks.seatTitle(panel) ?? tab.textContent ?? panel;
+      if (badge && !hidden.has(panel)) {
+        tab.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }),
+        );
+      } else {
+        tab.setAttribute("aria-label", title);
+      }
+    }
   }
 
   /** A pane tab's count, the way Problems wears one; zero takes it off. */
-  setTabBadge(panel: string, title: string, count: number): void {
+  setTabBadge(panel: string, title: string, count: number, badgeType?: BadgeType): void {
     const tab =
       this.panelTabs.get(panel) ??
       document.querySelector<HTMLElement>(`.panel-tab[data-panel="${panel}"]`);
@@ -531,8 +557,13 @@ export class Shell {
       badge.setAttribute("aria-hidden", "true");
       tab.appendChild(badge);
     }
+    badge.dataset.badgeType = badgeType ?? defaultBadgeTypeForPane(panel);
     badge.textContent = String(count);
-    tab.setAttribute("aria-label", uiT("ui.vbide.pane.shownCount", { title, count }));
+    const isHidden = currentSettings().hiddenPaneBadges.includes(panel);
+    tab.setAttribute(
+      "aria-label",
+      isHidden ? title : uiT("ui.vbide.pane.shownCount", { title, count }),
+    );
   }
 
   /**

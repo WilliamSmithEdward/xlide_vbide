@@ -312,6 +312,32 @@
     vertical-align: middle;
   }
 
+  .theme-preview-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid $color.tint | alpha(18%);
+    font-family: $font.ui;
+  }
+
+  .theme-preview-badge {
+    cursor: default;
+  }
+
+  .theme-preview-status-sep {
+    width: 1px;
+    height: 14px;
+    background: $color.tint | alpha(28%);
+    margin: 0 2px;
+  }
+
+  .theme-preview-status-icon {
+    font-size: 14px;
+    line-height: 1;
+  }
+
   .theme-tabs {
     display: flex;
     align-items: center;

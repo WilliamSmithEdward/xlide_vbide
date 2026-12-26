@@ -1,3 +1,4 @@
+import type { ProblemBadgeSummary } from "../badges.js";
 import { compareLocaleStrings } from "../i18n.js";
 import type { EditorSettings, PersonalWorkbookMode } from "../settings.js";
 import type { FolderNode } from "../foldertree.js";
@@ -311,14 +312,19 @@ export function diffExcerpt(before: string, after: string): string {
 }
 
 /** The entries that differ between two count maps, capped so the log line stays a line. */
-export function countsDelta(before: Map<string, number>, after: Map<string, number>): string {
+export function countsDelta(
+  before: Map<string, ProblemBadgeSummary>,
+  after: Map<string, ProblemBadgeSummary>,
+): string {
   const names = new Set([...before.keys(), ...after.keys()]);
   const changes: string[] = [];
   for (const name of names) {
     const was = before.get(name);
     const now = after.get(name);
-    if (was !== now) {
-      changes.push(`${name} ${was ?? "-"} -> ${now ?? "-"}`);
+    if (was?.count !== now?.count || was?.badgeType !== now?.badgeType) {
+      const format = (entry: ProblemBadgeSummary | undefined): string =>
+        entry ? `${entry.count}(${entry.badgeType})` : "-";
+      changes.push(`${name} ${format(was)} -> ${format(now)}`);
     }
   }
 

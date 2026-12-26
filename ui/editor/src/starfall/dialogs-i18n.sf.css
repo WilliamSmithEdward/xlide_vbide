@@ -808,12 +808,21 @@
     @include xl-truncate-rules();
   }
 
-  /* Explorer & editor tab options: hide red diagnostic problem count badges (#470). */
+  /* Explorer, editor tab, and per-pane badge visibility options (#470). */
   :root[data-explorer-hide-problem-badges="true"] .tree-badge {
     display: none;
   }
 
   :root[data-editor-hide-tab-problem-badges="true"] .group-tabs .tab-badge {
+    display: none;
+  }
+
+  :root[data-hidden-pane-badges~="problems"] .panel-tab[data-panel="problems"] .tab-badge,
+  :root[data-hidden-pane-badges~="tags"] .panel-tab[data-panel="tags"] .tab-badge,
+  :root[data-hidden-pane-badges~="bookmarks"] .panel-tab[data-panel="bookmarks"] .tab-badge,
+  :root[data-hidden-pane-badges~="regions"] .panel-tab[data-panel="regions"] .tab-badge,
+  :root[data-hidden-pane-badges~="breakpoints"] .panel-tab[data-panel="breakpoints"] .tab-badge,
+  :root[data-hidden-pane-badges~="callstack"] .panel-tab[data-panel="callstack"] .tab-badge {
     display: none;
   }
 

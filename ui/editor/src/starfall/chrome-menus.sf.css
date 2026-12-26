@@ -653,11 +653,29 @@
   }
 
   .tab-badge {
-    padding: 0 5px;
-    border-radius: $radius.xl;
-    font-size: 11px;
-    background: $color.danger-bg;
-    color: $color.on-solid;
+    @include xl-count-badge-rules();
+    background: $color.badge-error-bg;
+    color: $color.badge-error-fg;
+  }
+
+  :is(.tab-badge, .tree-item .tree-badge, .pq-tree-err)[data-badge-type="warn"] {
+    background: $color.badge-warn-bg;
+    color: $color.badge-warn-fg;
+  }
+
+  :is(.tab-badge, .tree-item .tree-badge, .pq-tree-err)[data-badge-type="info"] {
+    background: $color.badge-info-bg;
+    color: $color.badge-info-fg;
+  }
+
+  :is(.tab-badge, .tree-item .tree-badge, .pq-tree-err)[data-badge-type="debug"] {
+    background: $color.badge-debug-bg;
+    color: $color.badge-debug-fg;
+  }
+
+  :is(.tab-badge, .tree-item .tree-badge, .pq-tree-err)[data-badge-type="success"] {
+    background: $color.badge-success-bg;
+    color: $color.badge-success-fg;
   }
 
   /* The close affordance appears when the tab could plausibly be closed right now: under the

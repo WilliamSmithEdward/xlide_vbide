@@ -207,15 +207,10 @@
   }
 
   .tree-item .tree-badge {
-    flex: 0 0 auto;
+    @include xl-count-badge-rules();
     margin-inline-start: auto;
-    padding: 0 5px;
-    border-radius: $radius.xl;
-    font-size: 11px;
-    /* Darker than the error red the squiggles use: white on that is 3.6:1, short of what 11px
-    text needs. Light names its own, which was already dark enough. */
-    background: $color.danger-bg;
-    color: $color.on-solid;
+    background: $color.badge-error-bg;
+    color: $color.badge-error-fg;
   }
 
   /* The kind beside a module's name, the way the companion editor's tree spells it. */

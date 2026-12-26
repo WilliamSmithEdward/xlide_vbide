@@ -1,3 +1,10 @@
+import {
+  badgeTypeForSeverity,
+  highestProblemBadgeType,
+  mergeProblemBadgeType,
+  type ProblemBadgeSummary,
+  type ProblemBadgeType,
+} from "../badges.js";
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { problemCountKey, type ExplorerProject } from "../explorer.js";
 import {
@@ -50,8 +57,8 @@ export interface ProblemsPanelHandlers {
   openAnalysisRules(focusCode?: string): void;
   focusEditor?: () => void;
   getProjects(): ExplorerProject[];
-  setTabBadge(count: number): void;
-  setExplorerProblemCounts(counts: Map<string, number>): void;
+  setTabBadge(count: number, badgeType: ProblemBadgeType): void;
+  setExplorerProblemCounts(counts: Map<string, ProblemBadgeSummary>): void;
 }
 
 export class ProblemsPanel {
@@ -596,7 +603,7 @@ export class ProblemsPanel {
     // THE TAB WEARS THE NUMBER the list is showing: what the scope admits and the toggles let
     // through, summed - so a pane folded away still says how much is waiting in it, and the
     // number agrees with the rows a click would reveal (the owner, 2026-09-05).
-    this.handlers.setTabBadge(visible.length);
+    this.handlers.setTabBadge(visible.length, highestProblemBadgeType(visible));
 
     // Ambient status-bar error/warning summary across all findings so issues stay visible even
     // when the bottom dock is collapsed.
@@ -830,7 +837,7 @@ export class ProblemsPanel {
    * of them count the WHOLE workspace, whatever the panel's scope is showing.
    */
   private publishProblemCounts(): void {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, ProblemBadgeSummary>();
     for (const finding of this.findings) {
       // Power Query diagnostics are rendered directly from PowerQueryStore on PQ rows;
       // excluding them here prevents polluting a same-named VBA module in Explorer.
@@ -838,7 +845,12 @@ export class ProblemsPanel {
         continue;
       }
       const key = problemCountKey(finding.project ?? null, finding.module);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+      const sev = badgeTypeForSeverity(finding.severity);
+      const prev = counts.get(key);
+      counts.set(key, {
+        count: (prev?.count ?? 0) + 1,
+        badgeType: mergeProblemBadgeType(prev?.badgeType, sev),
+      });
     }
 
     this.handlers.setExplorerProblemCounts(counts);

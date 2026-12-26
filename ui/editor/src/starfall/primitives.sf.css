@@ -478,6 +478,24 @@
 // 4. Badges & Pills (xl-badge)
 // ---------------------------------------------------------------------------
 
+@macro xl-count-badge-rules() {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: $radius.pill;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: middle;
+}
+
 @template xl-badge {
   @use xl-truncate;
 
@@ -487,10 +505,12 @@
     justify-content: center;
     gap: 4px;
     padding: 0 6px;
+    min-width: 16px;
     min-height: 16px;
     font-size: 11px;
     font-weight: 600;
-    line-height: 16px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
     border-radius: $radius.pill;
     box-sizing: border-box;
   }
@@ -501,23 +521,28 @@
   }
 
   @variant error {
-    background: $color.danger-bg;
-    color: $color.on-solid;
+    background: $color.badge-error-bg;
+    color: $color.badge-error-fg;
   }
 
   @variant warn {
-    background: $color.warning;
-    color: $color.on-warn;
+    background: $color.badge-warn-bg;
+    color: $color.badge-warn-fg;
   }
 
   @variant info {
-    background: $color.badge-bg;
-    color: $color.badge-fg;
+    background: $color.badge-info-bg;
+    color: $color.badge-info-fg;
+  }
+
+  @variant debug {
+    background: $color.badge-debug-bg;
+    color: $color.badge-debug-fg;
   }
 
   @variant passed {
-    background: $color.success;
-    color: $color.on-warn;
+    background: $color.badge-success-bg;
+    color: $color.badge-success-fg;
   }
 
   @variant muted {

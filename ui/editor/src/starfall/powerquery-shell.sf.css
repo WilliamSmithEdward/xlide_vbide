@@ -325,26 +325,21 @@
   }
 
   .pq-tree-err {
-    flex: 0 0 auto;
-    min-width: 16px;
-    height: 16px;
+    @include xl-count-badge-rules();
     padding: 0 4px;
-    border-radius: $radius.pill;
-    background: $color.danger-bg;
-    color: $color.on-solid;
     font-size: 10px;
-    line-height: 16px;
-    text-align: center;
+    background: $color.badge-error-bg;
+    color: $color.badge-error-fg;
   }
 
   .pq-tree-err.warn {
-    background: $color.pq-warn-bg;
-    color: $color.on-solid;
+    background: $color.badge-warn-bg;
+    color: $color.badge-warn-fg;
   }
 
   .pq-tree-err.info {
-    background: $color.pq-info-bg;
-    color: $color.on-solid;
+    background: $color.badge-info-bg;
+    color: $color.badge-info-fg;
   }
 
   .pq-sidebar-foot {

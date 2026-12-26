@@ -404,18 +404,22 @@ export class EditorGroup {
       getActiveUiLanguage() +
       " " +
       this.tabs
-        .map(
-          (tab) =>
+        .map((tab) => {
+          const badge = this.workspace.problemBadgeFor(tab.id);
+          return (
             this.key(tab.id) +
             "\0" +
             tab.id.module +
             "\0" +
             (tab.id.project ?? "") +
             " " +
-            this.workspace.problemCountFor(tab.id) +
+            badge.count +
+            ":" +
+            badge.badgeType +
             (tab.dirty ? " d" : "") +
-            (isColliding(tab.id) ? " +" : ""),
-        )
+            (isColliding(tab.id) ? " +" : "")
+          );
+        })
         .join(" ") +
       " " +
       (this.active
@@ -433,7 +437,7 @@ export class EditorGroup {
     for (const { id, dirty } of this.tabs) {
       const isActive = this.active !== null && this.key(this.active) === this.key(id);
       const collides = isColliding(id);
-      const count = this.workspace.problemCountFor(id);
+      const { count, badgeType } = this.workspace.problemBadgeFor(id);
 
       const tab = document.createElement("button");
       tab.type = "button";
@@ -460,6 +464,7 @@ export class EditorGroup {
       if (count > 0) {
         const badge = document.createElement("span");
         badge.className = "tab-badge";
+        badge.dataset.badgeType = badgeType;
         badge.textContent = String(count);
         badge.title =
           count === 1

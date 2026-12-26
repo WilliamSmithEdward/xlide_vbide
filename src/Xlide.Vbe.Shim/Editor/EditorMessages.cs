@@ -375,7 +375,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Where the Declare variable quick fix inserts Dim: "top" or "aboveUsage" (#540).</summary>
     [property: JsonPropertyName("declareVariablePosition")] string DeclareVariablePosition = "top",
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
-    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null,
+    /// <summary>Tool pane ids whose tab count badges are hidden.</summary>
+    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null
 );
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>

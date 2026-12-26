@@ -166,9 +166,17 @@
     --vscode-scrollbarSlider-hoverBackground: rgba(100, 100, 100, 0.6);
     --vscode-scrollbarSlider-activeBackground: rgba(80, 80, 80, 0.7);
 
-    /* Semantic explorer visibility/symbol tones, tag tones, and light-surface tab badge. */
-    --xl-on-warn: #ffffff;
-    --xl-tab-badge-bg: #9a0d14;
+    /* Semantic badge tones, explorer visibility/symbol tones, and tag tones on light surfaces. */
+    --xl-badge-error-bg: #b3121a;
+    --xl-badge-error-fg: #ffffff;
+    --xl-badge-warn-bg: #d9b000;
+    --xl-badge-warn-fg: #1b1b1f;
+    --xl-badge-info-bg: #005fb8;
+    --xl-badge-info-fg: #ffffff;
+    --xl-badge-debug-bg: #9e3f10;
+    --xl-badge-debug-fg: #ffffff;
+    --xl-badge-success-bg: #1f6b26;
+    --xl-badge-success-fg: #ffffff;
     --xl-vis-public: #1f883d;
     --xl-vis-private: #cf222e;
     --xl-vis-friend: #9a6700;

@@ -35,7 +35,7 @@ import {
   zoneRect,
   type DropZone,
 } from "./dragcompass.js";
-import { showContextMenu } from "./contextmenu.js";
+import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { uiT } from "./i18n.js";
@@ -71,6 +71,12 @@ export interface PanelDockHandlers {
   layoutChanged(): void;
   /** The set of open panes changed, so anything listing them (settings) re-reads. */
   openPanesChanged?(): void;
+  /** Whether a pane can display a tab count badge and offers a show/hide badge toggle. */
+  canToggleBadge?(paneName: string): boolean;
+  /** Whether the pane's tab count badge is currently hidden by user setting. */
+  isBadgeHidden?(paneName: string): boolean;
+  /** Toggles whether the pane's tab count badge is hidden. */
+  toggleBadgeHidden?(paneName: string): void;
 }
 
 // The tree itself, and the arithmetic on it, live in docktree.ts - pure, and unit tested,
@@ -246,6 +252,11 @@ export class PanelDocks {
 
   /* ------------------------------------------------------------------ public surface */
 
+  /** Current localized title for a registered pane seat, if present. */
+  seatTitle(name: string): string | null {
+    return this.seats.get(name)?.title ?? null;
+  }
+
   /** Updates localized seat titles, tab labels (preserving `.tab-badge`), and group close tooltips in place. */
   retitleSeats(titles: Readonly<Record<string, string>>): void {
     for (const [name, title] of Object.entries(titles)) {
@@ -257,9 +268,12 @@ export class PanelDocks {
       const badge = seat.tab.querySelector<HTMLElement>(".tab-badge");
       if (badge) {
         seat.tab.replaceChildren(document.createTextNode(title), badge);
+        const hidden = this.handlers.isBadgeHidden?.(name) === true;
         seat.tab.setAttribute(
           "aria-label",
-          uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }),
+          hidden
+            ? title
+            : uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }),
         );
       } else {
         seat.tab.textContent = title;
@@ -813,7 +827,7 @@ export class PanelDocks {
       const closableOthers = group.tabs.filter(
         (other) => other !== name && !this.seats.get(other)?.permanent,
       );
-      showContextMenu(event.clientX, event.clientY, [
+      const items: ContextMenuItem[] = [
         {
           label: uiT("ui.vbide.pane.closeNamed", { title: seat?.title ?? name }),
           enabled: !seat?.permanent,
@@ -828,7 +842,18 @@ export class PanelDocks {
             }
           },
         },
-      ]);
+      ];
+      if (this.handlers.canToggleBadge?.(name) && this.handlers.toggleBadgeHidden) {
+        const badgeHidden = this.handlers.isBadgeHidden?.(name) === true;
+        items.push(
+          {},
+          {
+            label: badgeHidden ? uiT("ui.vbide.pane.showBadge") : uiT("ui.vbide.pane.hideBadge"),
+            run: () => this.handlers.toggleBadgeHidden?.(name),
+          },
+        );
+      }
+      showContextMenu(event.clientX, event.clientY, items);
     });
 
     strip.addEventListener("pointerdown", (event) => this.armDrag(event, group));

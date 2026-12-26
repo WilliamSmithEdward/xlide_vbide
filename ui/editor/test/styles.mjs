@@ -70,8 +70,8 @@ assert.match(
 
 // 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
 assert.match(blockFor("& .modal-button:disabled", modalsSf), /@include xl-disabled-rules\(\)/);
-assert.match(blockFor(".pq-tree-err"), /\$color\.danger-bg/);
-assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/);
+assert.match(blockFor(".pq-tree-err"), /\$color\.badge-error-bg/);
+assert.match(blockFor(".pq-tree-err.warn"), /color\s*:\s*\$color\.badge-warn-fg\s*;/);
 assert.match(
   blockFor(".pq-mini-btn.danger:hover"),
   /color\s*:\s*(?:#ffffff|\$color\.on-solid)\s*;/,

@@ -1,3 +1,4 @@
+import type { ProblemBadgeSummary, ProblemBadgeType } from "../badges.js";
 import { currentSettings } from "../settings.js";
 import { isImeComposing, uiT } from "../i18n.js";
 import type { FolderNode } from "../foldertree.js";
@@ -365,6 +366,7 @@ export interface ModuleRowState {
   isActive: boolean;
   isSelected: boolean;
   problems: number;
+  problemBadgeType: ProblemBadgeType;
 }
 
 export function createModuleRow(
@@ -420,6 +422,7 @@ export function createModuleRow(
   if (problems > 0) {
     const badge = document.createElement("span");
     badge.className = "tree-badge";
+    badge.dataset.badgeType = state.problemBadgeType;
     badge.textContent = String(problems);
     badge.title =
       problems === 1
@@ -514,7 +517,7 @@ export interface ExplorerTreeRenderContext {
   selected: string | null;
   selectedProject: string | null;
   currentProcedure: { module: string; project: string | null; name: string; line: number } | null;
-  problemCounts: ReadonlyMap<string, number>;
+  problemCounts: ReadonlyMap<string, ProblemBadgeSummary>;
   outlines: ReadonlyMap<string, ExplorerProcedure[]>;
   pq: ExplorerPowerQuerySection;
   isProjectExpanded(project: string): boolean;
@@ -563,14 +566,15 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
       ctx.selectedProject !== null &&
       compLower === ctx.selected.toLowerCase() &&
       projLower === ctx.selectedProject.toLowerCase();
-    const problems = ctx.problemCounts.get(problemCountKey(project, component.name)) ?? 0;
+    const problemSummary = ctx.problemCounts.get(problemCountKey(project, component.name));
 
     rows.appendChild(
       createModuleRow(component, project, depth, {
         isUnfolded,
         isActive,
         isSelected,
-        problems,
+        problems: problemSummary?.count ?? 0,
+        problemBadgeType: problemSummary?.badgeType ?? "error",
       }),
     );
 

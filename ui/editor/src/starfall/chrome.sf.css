@@ -141,13 +141,13 @@
     flex-shrink: 0;
 
     &[data-mode="break"] {
-      background: $color.debug-bg;
-      color: $color.debug-fg;
+      background: $color.badge-debug-bg;
+      color: $color.badge-debug-fg;
     }
 
     &[data-mode="run"] {
-      background: $color.badge-bg;
-      color: $color.badge-fg;
+      background: $color.badge-info-bg;
+      color: $color.badge-info-fg;
     }
   }
 

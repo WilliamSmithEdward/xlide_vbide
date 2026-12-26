@@ -128,6 +128,8 @@ export interface EditorSettings {
   explorerHideProblemBadges: boolean;
   /** Hides diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). */
   editorHideTabProblemBadges: boolean;
+  /** Tool pane ids whose tab count badges are hidden (e.g. "problems", "bookmarks", "regions"). */
+  hiddenPaneBadges: string[];
   /** Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree (#470). */
   explorerPinPersonalToBottom: boolean;
   /** How PERSONAL.XLSB is shown in the Explorer and UI surface (#514). */
@@ -216,6 +218,33 @@ export function normalizePinnedCommands(value: unknown): string[] {
       break;
     }
   }
+  return result;
+}
+
+const MAX_HIDDEN_PANE_BADGES = 32;
+
+/** Normalizes per-pane hidden badge identifiers: lowercase, trimmed, deduplicated, sorted. */
+export function normalizeHiddenPaneBadges(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") {
+      continue;
+    }
+    const id = entry.trim().toLowerCase();
+    if (id.length === 0 || id.length > 32 || !/^[a-z0-9-]+$/.test(id) || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    result.push(id);
+    if (result.length >= MAX_HIDDEN_PANE_BADGES) {
+      break;
+    }
+  }
+  result.sort();
   return result;
 }
 
@@ -365,6 +394,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   indentGuideStyle: "solid",
   explorerHideProblemBadges: false,
   editorHideTabProblemBadges: false,
+  hiddenPaneBadges: [],
   explorerPinPersonalToBottom: true,
   explorerPersonalWorkbookMode: "pinToBottom",
   immediateFreeEditMode: false,
@@ -505,6 +535,10 @@ export function applySettings(next: IncomingSettings): void {
       next.editorHideTabProblemBadges !== undefined
         ? next.editorHideTabProblemBadges === true
         : current.editorHideTabProblemBadges,
+    hiddenPaneBadges:
+      next.hiddenPaneBadges !== undefined
+        ? normalizeHiddenPaneBadges(next.hiddenPaneBadges)
+        : current.hiddenPaneBadges,
     ...(() => {
       const normalizeMode = (raw: unknown): PersonalWorkbookMode | null => {
         if (typeof raw !== "string") {

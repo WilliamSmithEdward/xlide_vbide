@@ -4,6 +4,7 @@
  * writes each change through and echoes it back, and the dialog shows the echo.
  */
 
+import { BADGE_CAPABLE_PANES, DEFAULT_PANE_BADGE_TYPE, PANE_TITLE_KEY } from "./badges.js";
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import {
@@ -41,13 +42,14 @@ interface SettingChoiceItem {
   group?: string;
 }
 
-type SettingsCategory = "appearance" | "editor" | "explorer" | "designer" | "sync";
+type SettingsCategory = "appearance" | "editor" | "explorer" | "badges" | "designer" | "sync";
 
 const SETTINGS_CATEGORIES: readonly { id: SettingsCategory | "all"; labelKey: string }[] = [
   { id: "all", labelKey: "ui.vbide.settings.cat.all" },
   { id: "appearance", labelKey: "ui.vbide.settings.cat.appearance" },
   { id: "editor", labelKey: "ui.vbide.settings.cat.editor" },
   { id: "explorer", labelKey: "ui.vbide.settings.cat.explorer" },
+  { id: "badges", labelKey: "ui.vbide.settings.cat.badges" },
   { id: "designer", labelKey: "ui.vbide.settings.cat.designer" },
   { id: "sync", labelKey: "ui.vbide.settings.cat.sync" },
 ];
@@ -343,25 +345,27 @@ function buildOptions(): SettingRowDefinition[] {
       ],
     },
     {
-      key: "explorerHideProblemBadges",
+      key: "outlineAutoExpand",
       category: "explorer",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.outlineAutoExpand.label"),
+      description: uiT("ui.vbide.settings.outlineAutoExpand.description"),
+    },
+
+    // Badges
+    {
+      key: "explorerHideProblemBadges",
+      category: "badges",
       kind: "toggle",
       label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
       description: uiT("ui.vbide.settings.explorerHideProblemBadges.description"),
     },
     {
       key: "editorHideTabProblemBadges",
-      category: "explorer",
+      category: "badges",
       kind: "toggle",
       label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
       description: uiT("ui.vbide.settings.editorHideTabProblemBadges.description"),
-    },
-    {
-      key: "outlineAutoExpand",
-      category: "explorer",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.outlineAutoExpand.label"),
-      description: uiT("ui.vbide.settings.outlineAutoExpand.description"),
     },
 
     // Designer
@@ -1084,6 +1088,136 @@ export function openSettingsDialog(
 
     row.append(text, control);
     rowsHost.appendChild(row);
+
+    if (option.key === "editorHideTabProblemBadges") {
+      // Per-pane badge visibility toggles directly inside the Badges section.
+      const paneRow = document.createElement("div");
+      paneRow.className = "settings-row settings-row-stack";
+      paneRow.id = "setting-pane-badges-row";
+
+      const paneHead = document.createElement("div");
+      paneHead.className = "settings-badges-head";
+
+      const paneText = document.createElement("div");
+      paneText.className = "settings-text";
+
+      const paneLabel = document.createElement("div");
+      paneLabel.className = "settings-label";
+      paneLabel.textContent = uiT("ui.vbide.settings.paneBadges.label");
+
+      const paneDesc = document.createElement("div");
+      paneDesc.className = "settings-description";
+      paneDesc.textContent = uiT("ui.vbide.settings.paneBadges.description");
+
+      paneText.append(paneLabel, paneDesc);
+
+      const paneActions = document.createElement("div");
+      paneActions.className = "settings-badges-actions";
+
+      const showAllBtn = document.createElement("button");
+      showAllBtn.type = "button";
+      showAllBtn.id = "setting-pane-badges-show-all";
+      showAllBtn.className = "settings-list-add";
+      showAllBtn.textContent = uiT("ui.vbide.settings.paneBadges.showAll");
+      showAllBtn.addEventListener("click", () => {
+        update("hiddenPaneBadges", []);
+      });
+
+      const hideAllBtn = document.createElement("button");
+      hideAllBtn.type = "button";
+      hideAllBtn.id = "setting-pane-badges-hide-all";
+      hideAllBtn.className = "settings-list-add";
+      hideAllBtn.textContent = uiT("ui.vbide.settings.paneBadges.hideAll");
+      hideAllBtn.addEventListener("click", () => {
+        update("hiddenPaneBadges", [...BADGE_CAPABLE_PANES]);
+      });
+
+      paneActions.append(showAllBtn, hideAllBtn);
+      paneHead.append(paneText, paneActions);
+
+      const paneGrid = document.createElement("div");
+      paneGrid.className = "settings-pane-badges-grid";
+
+      const paneCheckboxes: {
+        pane: (typeof BADGE_CAPABLE_PANES)[number];
+        input: HTMLInputElement;
+        caption: HTMLSpanElement;
+      }[] = [];
+
+      for (const pane of BADGE_CAPABLE_PANES) {
+        const item = document.createElement("label");
+        item.className = "settings-pane-badge-item";
+
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.id = `setting-paneBadge-${pane}`;
+        input.dataset.paneBadge = pane;
+        input.addEventListener("change", () => {
+          const current = currentSettings().hiddenPaneBadges;
+          const next = input.checked
+            ? current.filter((entry) => entry !== pane)
+            : current.includes(pane)
+              ? current
+              : [...current, pane];
+          update("hiddenPaneBadges", next);
+        });
+
+        const caption = document.createElement("span");
+        caption.className = "settings-pane-badge-name";
+        caption.textContent = uiT(PANE_TITLE_KEY[pane]);
+
+        const preview = document.createElement("span");
+        preview.className = "tab-badge";
+        preview.dataset.badgeType = DEFAULT_PANE_BADGE_TYPE[pane];
+        preview.setAttribute("aria-hidden", "true");
+        preview.textContent = "3";
+
+        item.append(input, caption, preview);
+        paneGrid.appendChild(item);
+        paneCheckboxes.push({ pane, input, caption });
+      }
+
+      const refreshPaneBadges = (): void => {
+        const hidden = new Set(currentSettings().hiddenPaneBadges);
+        let hiddenCount = 0;
+        for (const entry of paneCheckboxes) {
+          const isHidden = hidden.has(entry.pane);
+          entry.input.checked = !isHidden;
+          if (isHidden) {
+            hiddenCount++;
+          }
+        }
+        showAllBtn.disabled = hiddenCount === 0;
+        hideAllBtn.disabled = hiddenCount === BADGE_CAPABLE_PANES.length;
+      };
+
+      refreshers.push(refreshPaneBadges);
+      paneRow.append(paneHead, paneGrid);
+
+      const paneEntry = {
+        row: paneRow,
+        category: "badges" as SettingsCategory,
+        text: `badges pane tabs ${BADGE_CAPABLE_PANES.join(" ")} ${paneLabel.textContent} ${paneDesc.textContent} ${paneCheckboxes.map((e) => e.caption.textContent).join(" ")}`.toLowerCase(),
+      };
+      optionRows.push(paneEntry);
+
+      copyUpdaters.push(() => {
+        paneLabel.textContent = uiT("ui.vbide.settings.paneBadges.label");
+        paneDesc.textContent = uiT("ui.vbide.settings.paneBadges.description");
+        showAllBtn.textContent = uiT("ui.vbide.settings.paneBadges.showAll");
+        hideAllBtn.textContent = uiT("ui.vbide.settings.paneBadges.hideAll");
+        for (const entry of paneCheckboxes) {
+          entry.caption.textContent = uiT(PANE_TITLE_KEY[entry.pane]);
+        }
+        const nextSearchable =
+          `${paneLabel.textContent} ${paneDesc.textContent} ${paneCheckboxes.map((e) => e.caption.textContent).join(" ")}`.toLowerCase();
+        if (!paneEntry.text.includes(nextSearchable)) {
+          paneEntry.text = `${paneEntry.text} ${nextSearchable}`;
+        }
+      });
+
+      rowsHost.appendChild(paneRow);
+    }
   }
 
   // Ignored projects (#344): a list of project paths or file names excluded from Problems,

@@ -493,6 +493,7 @@ export class ExplorerPowerQuerySection {
     if (issueCount > 0) {
       const badge = document.createElement("span");
       badge.className = "tree-badge";
+      badge.dataset.badgeType = errCount > 0 ? "error" : warnCount > 0 ? "warn" : "info";
       badge.textContent = String(issueCount);
       const parts: string[] = [];
       if (errCount > 0) {

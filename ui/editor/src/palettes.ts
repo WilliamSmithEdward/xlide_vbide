@@ -830,6 +830,16 @@ export interface PaletteRoles {
   warning: string;
   info: string;
   passed: string;
+  badgeError: string;
+  badgeErrorFg: string;
+  badgeWarn: string;
+  badgeWarnFg: string;
+  badgeInfo: string;
+  badgeInfoFg: string;
+  badgeDebug: string;
+  badgeDebugFg: string;
+  badgeSuccess: string;
+  badgeSuccessFg: string;
   added: string;
   modified: string;
   deleted: string;
@@ -903,6 +913,20 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     return shown;
   })();
 
+  const solidBadge = (seedHex: string, preferDarkText = false): { bg: string; fg: string } => {
+    const fgRgb = preferDarkText ? parse("#1b1b1f") : WHITE;
+    const toward = preferDarkText ? WHITE : BLACK;
+    let shown = parse(seedHex);
+    for (let step = 0; step < 48 && ratio(fgRgb, shown) < most(4.6); step++) {
+      shown = mix(shown, toward, 0.06);
+    }
+    return { bg: hex(shown), fg: preferDarkText ? "#1b1b1f" : "#ffffff" };
+  };
+
+  const warnBadge = solidBadge(light ? "#d9b000" : "#e5c028", true);
+  const debugBadge = solidBadge(light ? "#9e3f10" : "#a84718", false);
+  const successBadge = solidBadge(light ? "#1f6b26" : "#2e7d32", false);
+
   return {
     ground: hex(ground),
     panel: hex(panel),
@@ -935,6 +959,16 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     warning: hex(read(from("#cca700", "#7a4f00"))),
     info: hex(read(from("#3794ff", "#005fb8"))),
     passed: hex(read(from("#73c991", "#1f6b26"))),
+    badgeError: hex(dangerButton),
+    badgeErrorFg: "#ffffff",
+    badgeWarn: warnBadge.bg,
+    badgeWarnFg: warnBadge.fg,
+    badgeInfo: hex(button),
+    badgeInfoFg: "#ffffff",
+    badgeDebug: debugBadge.bg,
+    badgeDebugFg: debugBadge.fg,
+    badgeSuccess: successBadge.bg,
+    badgeSuccessFg: successBadge.fg,
     added: hex(read(from("#81b88b", "#1f6b26"))),
     modified: hex(read(from("#e2c08d", "#7a4f00"))),
     deleted: hex(read(from("#ee9383", "#b3121a"))),
@@ -998,10 +1032,20 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--vscode-button-background": role.button,
     "--vscode-button-foreground": role.buttonText,
     "--vscode-button-hoverBackground": role.buttonHover,
-    "--vscode-badge-background": role.button,
-    "--vscode-badge-foreground": role.buttonText,
-    "--vscode-statusBar-debuggingBackground": role.dangerButton,
-    "--vscode-statusBar-debuggingForeground": role.buttonText,
+    "--vscode-badge-background": role.badgeInfo,
+    "--vscode-badge-foreground": role.badgeInfoFg,
+    "--vscode-statusBar-debuggingBackground": role.badgeDebug,
+    "--vscode-statusBar-debuggingForeground": role.badgeDebugFg,
+    "--xl-badge-error-bg": role.badgeError,
+    "--xl-badge-error-fg": role.badgeErrorFg,
+    "--xl-badge-warn-bg": role.badgeWarn,
+    "--xl-badge-warn-fg": role.badgeWarnFg,
+    "--xl-badge-info-bg": role.badgeInfo,
+    "--xl-badge-info-fg": role.badgeInfoFg,
+    "--xl-badge-debug-bg": role.badgeDebug,
+    "--xl-badge-debug-fg": role.badgeDebugFg,
+    "--xl-badge-success-bg": role.badgeSuccess,
+    "--xl-badge-success-fg": role.badgeSuccessFg,
     "--vscode-button-secondaryBackground": role.secondaryButton,
     "--vscode-button-secondaryForeground": role.text,
     "--vscode-button-secondaryHoverBackground": role.secondaryButtonHover,

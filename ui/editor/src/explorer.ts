@@ -34,6 +34,7 @@
  * wears a mark, so where the developer is reads off the tree as well as off the status bar.
  */
 
+import type { ProblemBadgeSummary } from "./badges.js";
 import { currentSettings, onSettingsApplied, type PersonalWorkbookMode } from "./settings.js";
 import { compareLocaleStrings, onDidChangeUiLanguage } from "./i18n.js";
 import "./i18nCatalog.js";
@@ -116,7 +117,7 @@ export class Explorer {
    */
   private activeProject: string | null = null;
   private selectedProject: string | null = null;
-  private problemCounts = new Map<string, number>();
+  private problemCounts = new Map<string, ProblemBadgeSummary>();
 
   /** Which projects are open. They start closed; the first one is opened on arrival. */
   private readonly expandedProjects = new Map<string, boolean>();
@@ -481,11 +482,14 @@ export class Explorer {
     }
   }
 
-  /** Problem counts by component, so a defect is visible without opening the module. */
-  setProblemCounts(counts: Map<string, number>): void {
+  /** Problem counts and highest severity by component, so a defect is visible without opening the module. */
+  setProblemCounts(counts: Map<string, ProblemBadgeSummary>): void {
     const same =
       counts.size === this.problemCounts.size &&
-      [...counts].every(([name, count]) => this.problemCounts.get(name) === count);
+      [...counts].every(([name, entry]) => {
+        const prev = this.problemCounts.get(name);
+        return prev?.count === entry.count && prev?.badgeType === entry.badgeType;
+      });
     if (same) {
       return;
     }
@@ -629,7 +633,8 @@ export class Explorer {
           name: component.name,
           kind: kindMeta(component.kind).type,
           folder: component.folder ?? null,
-          problems: this.problemCounts.get(problemCountKey(project.name, component.name)) ?? 0,
+          problems:
+            this.problemCounts.get(problemCountKey(project.name, component.name))?.count ?? 0,
           unfolded: this.isUnfolded(component.name, project.name),
           procedures: (this.outlines.get(problemCountKey(project.name, component.name)) ?? []).map(
             (one) => ({ ...one }),

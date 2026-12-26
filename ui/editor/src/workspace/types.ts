@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
+import type { ProblemBadgeSummary } from "../badges.js";
 import type { CodeBar } from "../codebar.js";
 import type { TreeGroup, TreeNode } from "../docktree.js";
 import {
@@ -50,6 +51,8 @@ export interface WorkspaceHandlers {
   ensurePowerQueryModel?(id: DocumentId): monaco.editor.ITextModel | null;
   /** Problem count badge for a Power Query tab. */
   powerQueryProblemCount?(id: DocumentId): number;
+  /** Problem count and highest severity badge for a Power Query tab. */
+  powerQueryProblemBadge?(id: DocumentId): ProblemBadgeSummary | null;
   /** Initial / current page-owned dirty state for non-code faces (e.g. Power Query drafts). */
   isFaceDirty?(id: DocumentId): boolean;
   /** Returns false to skip a closed tab whose underlying query or module no longer exists. */
@@ -122,6 +125,7 @@ export interface EditorGroupHost {
   readonly openPqNameCounts: Map<string, number>;
   groupCount(): number;
   problemCountFor(id: DocumentId): number;
+  problemBadgeFor(id: DocumentId): ProblemBadgeSummary;
   closeEmptyGroup(group: EditorGroup): boolean;
   groupFocused(group: EditorGroup): void;
   installStrip(group: EditorGroup): void;

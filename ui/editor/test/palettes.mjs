@@ -193,6 +193,15 @@ for (const palette of PALETTES) {
     v["--vscode-button-secondaryHoverBackground"],
     4.5,
   );
+  for (const kind of ["error", "warn", "info", "debug", "success"]) {
+    holds(
+      name,
+      `badge (${kind}) text`,
+      v[`--xl-badge-${kind}-fg`],
+      v[`--xl-badge-${kind}-bg`],
+      textLeast,
+    );
+  }
 
   // Edges that are the control, and the ring that says where the keyboard is.
   for (const where of ["the editor", "a pane", "a dialog"]) {

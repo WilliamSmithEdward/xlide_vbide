@@ -468,34 +468,10 @@
     outline-offset: 2px;
   }
 
-  /* The Problems tab's count: the rows the pane is listing, in the same red pill the tree badges
-  wear, set off from the title. It inherits the tab's dimming, so an inactive tab's number is as
-  quiet as its name and the active one's is as plain. */
+  /* Tool pane count badges inherit the shared semantic .tab-badge primitive and data-badge-type
+  tones (error, warn, info, debug, success) instead of per-pane color allowlists. */
   .panel-tab .tab-badge {
     margin-inline-start: 0;
-    vertical-align: baseline;
-    background: $color.tab-badge-bg;
-  }
-
-  /* Informational panes (Tags, Bookmarks, Breakpoints, Call Stack)
-  show item counts rather than errors, so their tab badges use the theme's accent instead of red. */
-  .panel-tab:is(
-      [data-panel="tags"],
-      [data-panel="bookmarks"],
-      [data-panel="breakpoints"],
-      [data-panel="callstack"]
-    )
-    .tab-badge,
-    :root[data-theme="light"]
-    .panel-tab:is(
-      [data-panel="tags"],
-      [data-panel="bookmarks"],
-      [data-panel="breakpoints"],
-      [data-panel="callstack"]
-    )
-  .tab-badge {
-    background: $color.brand;
-    color: $color.on-brand;
   }
 
   /* ---- the Source Control pane ------------------------------------------------------------- */

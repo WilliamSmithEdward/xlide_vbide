@@ -121,6 +121,16 @@ internal sealed partial class AddInSession
                                 "editorHideTabProblemBadges",
                                 settings.EditorHideTabProblemBadges
                             ),
+                            HiddenPaneBadges = request.Query.TryGetValue("hiddenPaneBadges", out var hiddenBadgesRaw)
+                                ? (string.IsNullOrWhiteSpace(hiddenBadgesRaw)
+                                    ? null
+                                    : hiddenBadgesRaw
+                                        .Split(
+                                            [',', ';'],
+                                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                                        )
+                                        .ToList())
+                                : settings.HiddenPaneBadges,
                             ImmediateFreeEditMode = Flag("immediateFreeEditMode", settings.ImmediateFreeEditMode),
                             SmartEnterOmitNextVariable = Flag(
                                 "smartEnterOmitNextVariable",
@@ -214,7 +224,8 @@ internal sealed partial class AddInSession
                             settings.SmartEnterAutoOnErrorGoto0,
                             settings.AutoAlignAsKeywords,
                             settings.DeclareVariablePosition,
-                            settings.CustomThemes ?? new(StringComparer.Ordinal)
+                            settings.CustomThemes ?? new(StringComparer.Ordinal),
+                            settings.HiddenPaneBadges?.ToArray() ?? []
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

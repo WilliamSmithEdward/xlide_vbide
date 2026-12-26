@@ -13,6 +13,7 @@
  */
 
 import type * as monaco from "monaco-editor/editor/editor.api.js";
+import { badgeTypeForSeverity, mergeProblemBadgeType, type ProblemBadgeSummary } from "./badges.js";
 import type { CodeBar } from "./codebar.js";
 import { groupHolding, splitBeside } from "./docktree.js";
 import {
@@ -60,9 +61,9 @@ export class Workspace {
   private groups: EditorGroup[] = [];
   private activeGroup: EditorGroup;
 
-  /** Precomputed finding counts per (project, module) and unscoped module for O(1) tab badges. */
-  private findingsByScoped = new Map<string, number>();
-  private findingsUnscoped = new Map<string, number>();
+  /** Precomputed finding counts and highest severity per (project, module) and unscoped module for O(1) tab badges. */
+  private findingsByScoped = new Map<string, ProblemBadgeSummary>();
+  private findingsUnscoped = new Map<string, ProblemBadgeSummary>();
 
   /** How many open tabs share each lowercased module name, across every group. */
   openNameCounts = new Map<string, number>();
@@ -412,16 +413,31 @@ export class Workspace {
   }
 
   /** Re-renders every strip, for badge changes. */
-  setFindings(findings: { module: string; project?: string | null }[]): void {
+  setFindings(
+    findings: {
+      module: string;
+      project?: string | null;
+      severity?: "error" | "warning" | "info" | "hint";
+    }[],
+  ): void {
     this.findingsByScoped.clear();
     this.findingsUnscoped.clear();
     for (const finding of findings) {
       const moduleLower = finding.module.toLowerCase();
+      const sev = badgeTypeForSeverity(finding.severity);
       if (finding.project == null) {
-        this.findingsUnscoped.set(moduleLower, (this.findingsUnscoped.get(moduleLower) ?? 0) + 1);
+        const prev = this.findingsUnscoped.get(moduleLower);
+        this.findingsUnscoped.set(moduleLower, {
+          count: (prev?.count ?? 0) + 1,
+          badgeType: mergeProblemBadgeType(prev?.badgeType, sev),
+        });
       } else {
         const key = `${finding.project.toLowerCase()}\0${moduleLower}`;
-        this.findingsByScoped.set(key, (this.findingsByScoped.get(key) ?? 0) + 1);
+        const prev = this.findingsByScoped.get(key);
+        this.findingsByScoped.set(key, {
+          count: (prev?.count ?? 0) + 1,
+          badgeType: mergeProblemBadgeType(prev?.badgeType, sev),
+        });
       }
     }
     for (const group of this.groups) {
@@ -436,19 +452,35 @@ export class Workspace {
     }
   }
 
-  /** How many findings a tab's badge carries. Non-code faces carry no code problem badge. */
-  problemCountFor(id: DocumentId): number {
+  /** Count and highest severity carried by a tab's badge. Non-code faces carry no code problem badge. */
+  problemBadgeFor(id: DocumentId): ProblemBadgeSummary {
     if (isPowerQueryFace(id)) {
-      return this.handlers.powerQueryProblemCount?.(id) ?? 0;
+      const pqBadge = this.handlers.powerQueryProblemBadge?.(id);
+      if (pqBadge) {
+        return pqBadge;
+      }
+      return { count: this.handlers.powerQueryProblemCount?.(id) ?? 0, badgeType: "error" };
     }
     if (id.face) {
-      return 0;
+      return { count: 0, badgeType: "info" };
     }
     const moduleLower = id.module.toLowerCase();
-    const scoped =
-      this.findingsByScoped.get(`${(id.project ?? "").toLowerCase()}\0${moduleLower}`) ?? 0;
-    const unscoped = this.findingsUnscoped.get(moduleLower) ?? 0;
-    return scoped + unscoped;
+    const scoped = this.findingsByScoped.get(`${(id.project ?? "").toLowerCase()}\0${moduleLower}`);
+    const unscoped = this.findingsUnscoped.get(moduleLower);
+    const count = (scoped?.count ?? 0) + (unscoped?.count ?? 0);
+    if (count === 0) {
+      return { count: 0, badgeType: "info" };
+    }
+    let badgeType = scoped?.badgeType;
+    if (unscoped) {
+      badgeType = mergeProblemBadgeType(badgeType, unscoped.badgeType);
+    }
+    return { count, badgeType: badgeType ?? "error" };
+  }
+
+  /** How many findings a tab's badge carries. Non-code faces carry no code problem badge. */
+  problemCountFor(id: DocumentId): number {
+    return this.problemBadgeFor(id).count;
   }
 
   /**

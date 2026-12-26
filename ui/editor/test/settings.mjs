@@ -88,6 +88,18 @@ console.log(
   "ok   applySettings toggles explorerHideProblemBadges, editorHideTabProblemBadges, and explorerPinPersonalToBottom (#470)",
 );
 
+settings.applySettings({
+  hiddenPaneBadges: [" Regions ", "bookmarks", "REGIONS", "", "bad pane!", "callstack"],
+});
+assert.deepEqual(settings.currentSettings().hiddenPaneBadges, [
+  "bookmarks",
+  "callstack",
+  "regions",
+]);
+settings.applySettings({ hiddenPaneBadges: [] });
+assert.deepEqual(settings.currentSettings().hiddenPaneBadges, []);
+console.log("ok   applySettings normalizes hiddenPaneBadges");
+
 settings.applySettings({ uiFontSize: 12, toolPaneFontSize: 0 });
 assert.equal(settings.currentSettings().toolPaneFontSize, 0);
 assert.equal(settings.effectiveToolPaneFontSize(settings.currentSettings()), 12);
