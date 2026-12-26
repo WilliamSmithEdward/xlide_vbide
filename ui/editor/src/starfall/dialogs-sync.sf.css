@@ -133,7 +133,7 @@
   }
 
   .sync-button.sync-primary:hover:not(:disabled) {
-    background: $color.brand-hover;
+    @include xl-btn-primary-hover-rules();
   }
 
   .sync-button:disabled {

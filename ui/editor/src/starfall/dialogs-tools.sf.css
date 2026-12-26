@@ -122,7 +122,7 @@
   }
 
   .agent-action:hover:not(:disabled) {
-    background: $color.brand-hover;
+    @include xl-btn-primary-hover-rules();
   }
 
   .agent-action:disabled {

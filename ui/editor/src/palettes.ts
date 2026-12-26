@@ -954,7 +954,7 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     link: hex(read(accent)),
     focus: hex(readable(accent, widget, edgeLeast, far)),
     button: hex(button),
-    buttonHover: hex(mix(button, deep, 0.14)),
+    buttonHover: hex(mix(button, deep, 0.34)),
     buttonText: "#ffffff",
     secondaryButton: hex(mix(ground, far, 0.16)),
     secondaryButtonHover: hex(mix(ground, far, 0.22)),

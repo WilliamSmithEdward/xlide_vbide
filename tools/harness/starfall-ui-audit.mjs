@@ -718,5 +718,57 @@ await runPageProbe({
       check("Settings Reset all settings button exists", false, "missing #settings-reset-all");
     }
     await inPage(`window.xlideUi.act('closeDialogs')`);
+
+    // 9. Verify primary modal button hover shifts decisively from rest color and lights up accent rim.
+    await inPage(`(() => {
+      const btn = document.querySelector('#toolbar button[data-command="openThemes"]');
+      if (btn) btn.click();
+    })()`);
+    await new Promise((r) => setTimeout(r, 120));
+    const closeBtnInfo = await inPage(`(() => {
+      const btn = [...document.querySelectorAll('#theme-card .modal-button.primary')]
+        .find((b) => b.getBoundingClientRect().width > 0);
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      const cs = getComputedStyle(btn);
+      return {
+        x: r.left,
+        y: r.top,
+        w: r.width,
+        h: r.height,
+        restBg: cs.backgroundColor,
+        restBorder: cs.borderTopColor,
+      };
+    })()`);
+    if (closeBtnInfo) {
+      await moveMouse(
+        closeBtnInfo.x + closeBtnInfo.w / 2,
+        closeBtnInfo.y + closeBtnInfo.h / 2,
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      const hoverInfo = await inPage(`(() => {
+        const btn = [...document.querySelectorAll('#theme-card .modal-button.primary')]
+          .find((b) => b.getBoundingClientRect().width > 0);
+        const cs = getComputedStyle(btn);
+        return {
+          hover: btn.matches(':hover'),
+          hoverBg: cs.backgroundColor,
+          hoverBorder: cs.borderTopColor,
+          hoverColor: cs.color,
+        };
+      })()`);
+      check(
+        "Primary blue modal button hover shifts decisively with accent border",
+        hoverInfo.hover &&
+          closeBtnInfo.restBg === "rgb(0, 122, 204)" &&
+          hoverInfo.hoverBg === "rgb(0, 84, 148)" &&
+          hoverInfo.hoverBorder === "rgb(55, 148, 255)" &&
+          hoverInfo.hoverColor === "rgb(255, 255, 255)",
+        JSON.stringify({ ...closeBtnInfo, ...hoverInfo }),
+      );
+    } else {
+      check("Theme Editor primary Close button exists", false, "missing #theme-card .modal-button.primary");
+    }
+    await inPage(`window.xlideUi.act('closeDialogs')`);
   },
 });

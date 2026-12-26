@@ -210,9 +210,9 @@
     color: $color.on-brand;
   }
 
-  .pq-codebar-btn.primary.dirty:hover,
-  .pq-codebar-btn.active:hover {
-    background: $color.brand-hover;
+  .pq-codebar-btn.primary.dirty:hover:not(:disabled),
+  .pq-codebar-btn.active:hover:not(:disabled) {
+    @include xl-btn-primary-hover-rules();
   }
 
   .pq-code-preview-drawer {

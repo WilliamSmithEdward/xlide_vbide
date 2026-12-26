@@ -383,6 +383,10 @@
     color: $color.on-brand;
   }
 
+  .analysis-rules-btn[aria-pressed="true"]:hover:not(:disabled) {
+    @include xl-btn-primary-hover-rules();
+  }
+
   .analysis-rules-btn:disabled {
     opacity: 0.45;
     cursor: default;

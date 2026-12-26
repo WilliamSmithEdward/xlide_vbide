@@ -102,8 +102,12 @@
       @include xl-btn-primary-rules();
     }
 
-    & .modal-button.primary:hover {
-      background: $color.brand-hover;
+    & .modal-button.primary:hover:not(:disabled) {
+      @include xl-btn-primary-hover-rules();
+    }
+
+    & .modal-button.primary:active:not(:disabled) {
+      background: $color.brand-hover | darken(12%);
     }
 
     & .modal-button.danger {

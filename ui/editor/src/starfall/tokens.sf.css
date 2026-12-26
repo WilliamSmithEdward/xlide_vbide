@@ -25,7 +25,7 @@
   $color.edge: var(--vscode-input-border, #3c3c3c);
   $color.brand: var(--vscode-button-background, #007acc);
   $color.on-brand: var(--vscode-button-foreground, #ffffff);
-  $color.brand-hover: var(--vscode-button-hoverBackground, #1177bb);
+  $color.brand-hover: var(--vscode-button-hoverBackground, #005494);
   $color.primary: var(--vscode-textLink-foreground, #3794ff);
   $color.secondary: var(--vscode-button-secondaryBackground, #3a3d41);
   $color.on-secondary: var(--vscode-button-secondaryForeground, #cccccc);

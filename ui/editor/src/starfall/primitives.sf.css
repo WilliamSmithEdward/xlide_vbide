@@ -191,6 +191,12 @@
   color: $color.on-brand;
 }
 
+@macro xl-btn-primary-hover-rules() {
+  background: $color.brand-hover;
+  color: $color.on-brand;
+  border-color: $color.accent;
+}
+
 @macro xl-btn-danger-rules() {
   border-color: $color.button-border;
   background: $color.error-border;
@@ -402,8 +408,12 @@
   @variant primary {
     @include xl-btn-primary-rules();
 
-    &:hover {
-      background: $color.brand-hover;
+    &:hover:not(:disabled) {
+      @include xl-btn-primary-hover-rules();
+    }
+
+    &:active:not(:disabled) {
+      background: $color.brand-hover | darken(12%);
       color: $color.on-brand;
     }
   }

@@ -184,6 +184,11 @@ for (const palette of PALETTES) {
     v["--vscode-button-hoverBackground"],
     4.5,
   );
+  const hoverStep = ratio(v["--vscode-button-background"], v["--vscode-button-hoverBackground"]);
+  assert.ok(
+    hoverStep >= 1.35,
+    `${name}: primary button hover (${v["--vscode-button-background"]} -> ${v["--vscode-button-hoverBackground"]}) needs a clear visual step (${hoverStep.toFixed(2)}:1 < 1.35:1)`,
+  );
   holds(
     name,
     "a second button's text",
