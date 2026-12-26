@@ -22,7 +22,7 @@ import { analyzeProjectComplexity } from "./complexity.js";
 import { openDepGraphDialog } from "./depgraphdialog.js";
 import { parseProcedureAtLine } from "./doccomment.js";
 import { isPowerQueryFace } from "./documents.js";
-import { localizeImmediateResult } from "./hostmessagei18n.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import "./i18nCatalog.js";
 import { uiT, uiTPlural } from "./i18n.js";
 import { openModuleTemplateDialog } from "./moduletemplatedialog.js";
@@ -378,7 +378,7 @@ export function createProductivityTools(deps: {
       applyText(instrumented);
       shell.setImmediateInterceptor((line, kind) => {
         if (kind === "failed") {
-          resolveOutcome({ kind: "failed", message: localizeImmediateResult(line, uiT) });
+          resolveOutcome({ kind: "failed", message: localizeHostMessage(line, uiT) });
           return false;
         }
         if (parseProfilerDoneLine(line) === runId) {

@@ -1,5 +1,5 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
-import { localizeHostMessage, localizeImmediateResult } from "../hostmessagei18n.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { getActiveUiLanguage, isImeComposing, uiT } from "../i18n.js";
 import { buildLocalExpression, isLocalRowEditable, normalizeLocalEditInput } from "../localedit.js";
 
@@ -396,7 +396,7 @@ export class DebugPanels {
 
     if (!result.ok) {
       const reason = result.error
-        ? localizeImmediateResult(result.error, uiT)
+        ? localizeHostMessage(result.error, uiT)
         : uiT("ui.vbide.host.locals.assignFailed");
       this.handlers.notify?.(
         uiT("ui.vbide.locals.editValueFailed", {
