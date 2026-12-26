@@ -209,7 +209,7 @@ Check 'a pane dragged to the right section stays there across a reload' {
     sizes: {
       left: Math.max(120, Math.round(innerWidth * 0.25)),
       right: Math.max(120, Math.round(innerWidth * 0.25)),
-      top: 200,
+      top: Math.max(80, Math.round(innerHeight * 0.2)),
       bottom: Math.max(80, Math.round(innerHeight * 0.25))
     },
     closed: []

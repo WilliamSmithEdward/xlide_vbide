@@ -97,9 +97,19 @@ internal sealed partial class AddInSession
     {
         var values = new Dictionary<string, string>();
 
-        // The layout keys, and the developer's code snippets (#256). The snippets ride
-        // the same store and are not layout: ResetUiLayout above leaves them alone.
-        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "snippets", "referencesDialog" })
+        // The layout keys, snippets (#256), and profiler timeout (#541). Non-layout keys ride
+        // the same store so ResetUiLayout above leaves them alone.
+        foreach (
+            var key in new[]
+            {
+                "paneLayout",
+                "sourceControl",
+                "editorGroups",
+                "snippets",
+                "referencesDialog",
+                "profilerTimeout"
+            }
+        )
         {
             try
             {

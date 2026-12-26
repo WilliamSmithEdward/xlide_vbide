@@ -202,14 +202,28 @@
   :root[dir="rtl"] .references-group,
   :root[dir="rtl"] #quickopen-input,
   :root[dir="rtl"] .quickopen-row,
-  :root[dir="rtl"] .theme-preview {
+  :root[dir="rtl"] .theme-preview,
+  :root[dir="rtl"] #depgraph-stage,
+  :root[dir="rtl"] .depgraph-svg,
+  :root[dir="rtl"] #projreplace-find,
+  :root[dir="rtl"] #projreplace-replace,
+  :root[dir="rtl"] .projreplace-loc,
+  :root[dir="rtl"] .projreplace-before,
+  :root[dir="rtl"] .projreplace-after,
+  :root[dir="rtl"] .health-hotspot-name,
+  :root[dir="rtl"] #template-name-input,
+  :root[dir="rtl"] #template-preview {
     direction: ltr;
     text-align: left;
     unicode-bidi: isolate;
   }
 
   :root[dir="rtl"] #quickopen-input:placeholder-shown,
-  :root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .panel-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, #panel-list .message) {
+  :root[dir="rtl"] #projreplace-find:placeholder-shown,
+  :root[dir="rtl"] #projreplace-replace:placeholder-shown,
+  :root[dir="rtl"] #depgraph-filter:placeholder-shown,
+  :root[dir="rtl"] #template-name-input:placeholder-shown,
+  :root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .panel-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, .health-empty, #panel-list .message) {
     direction: rtl;
     text-align: right;
   }
@@ -243,7 +257,18 @@
   :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) input {
     line-height: 1.35;
   }
+}
 
+@layer sf.overrides {
+  /* Cursive Arabic/Urdu and ligature-heavy Indic scripts must never receive positive
+  letter-spacing, which disconnects joined glyphs and breaks conjunct shaping in DirectWrite.
+  The ASCII "XLIDE" wordmark (#help-name and xl-brand @name) is intentionally excluded. */
+  :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te)) *:not(#help-name):not([data-sf="@name"]) {
+    letter-spacing: 0;
+  }
+}
+
+@layer sf.utilities {
   /* Custom toolbar tray (#463) */
   .toolbar-custom-tray {
     display: inline-flex;

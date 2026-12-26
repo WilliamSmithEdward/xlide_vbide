@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { open, waitFor } from './xlide-api.mjs';
 import { loopbackUrl } from './loopback-url.mjs';
+import { isEditorTarget } from './cdp-targets.mjs';
 
 const api = await open({ pid: Number(process.argv[2]) });
 await waitFor('editor surface', async () => (await api.state()).surfaceReady, { budgetMs: 15000 });
@@ -36,7 +37,7 @@ if (process.argv[3] === 'restore') {
 if (process.argv[3] !== 'restore') {
 await api.ask(`window.xlideBridge.shell.docks.movePaneTo('immediate','top')`);
 const targets = await (await fetch(loopbackUrl(api.devtoolsPort, '/json'))).json();
-const target = targets.find(t => t.title === 'xlide editor');
+const target = targets.find(isEditorTarget);
 assert.ok(target, 'live editor DevTools target');
 const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve,reject) => { socket.onopen=resolve; socket.onerror=reject; });

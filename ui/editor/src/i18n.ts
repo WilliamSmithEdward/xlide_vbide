@@ -589,8 +589,25 @@ const PLACEHOLDER_RE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 const canonicalUiMessages = new Map<string, string>();
 let activeUiOverrides: Map<string, string> | null = null;
 let activeUiLanguage: XlideLanguage = DEFAULT_XLIDE_LANGUAGE;
+let pseudolocaleEnabled = false;
 let cachedLocaleCollator: { lang: XlideLanguage; collator: Intl.Collator } | null = null;
 let cachedPluralRules: { lang: XlideLanguage; rules: Intl.PluralRules } | null = null;
+
+/**
+ * Toggles test-only pseudolocalization (`⟪...⟫` wrapping around every `uiT(...)` return)
+ * and fires `onDidChangeUiLanguage` so the live DOM re-renders for completeness auditing.
+ */
+export function setPseudolocaleEnabled(enabled: boolean): void {
+  if (pseudolocaleEnabled === enabled) {
+    return;
+  }
+  pseudolocaleEnabled = enabled;
+  notifyUiLanguageChanged();
+}
+
+export function isPseudolocaleEnabled(): boolean {
+  return pseudolocaleEnabled;
+}
 
 type UiLanguageChangeListener = (language: XlideLanguage) => void;
 const uiLanguageChangeListeners = new Set<UiLanguageChangeListener>();
@@ -664,16 +681,21 @@ export function extractUiPlaceholders(template: string): Set<string> {
  */
 export function uiT(key: string, params?: UiMessageParams): string {
   const template = activeUiOverrides?.get(key) ?? canonicalUiMessages.get(key) ?? key;
-  if (!params) {
-    return template;
+  const formatted = !params
+    ? template
+    : template.replace(PLACEHOLDER_RE, (whole, name: string) =>
+        Object.prototype.hasOwnProperty.call(params, name) &&
+        params[name] !== undefined &&
+        params[name] !== null
+          ? String(params[name])
+          : whole,
+      );
+  if (!pseudolocaleEnabled) {
+    return formatted;
   }
-  return template.replace(PLACEHOLDER_RE, (whole, name: string) =>
-    Object.prototype.hasOwnProperty.call(params, name) &&
-    params[name] !== undefined &&
-    params[name] !== null
-      ? String(params[name])
-      : whole,
-  );
+  // Strip any inner markers from nested uiT(...) params so every translated span is a clean
+  // flat `⟪...⟫` marker; any text left outside `⟪...⟫` in the DOM is immediately detectable.
+  return `⟪${formatted.replace(/[⟪⟫]/g, "")}⟫`;
 }
 
 export function validateUiLocaleCatalog(

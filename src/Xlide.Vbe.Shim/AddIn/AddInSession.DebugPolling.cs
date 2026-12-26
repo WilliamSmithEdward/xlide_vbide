@@ -244,17 +244,17 @@ internal sealed partial class AddInSession
 
                 _editorSurface?.Notify(
                     _designModeStuck
-                        ? "Excel would not leave design mode. That usually means this workbook's "
+                        ? $"{Engine.HostApp.DisplayName} would not leave design mode. That usually means this file's "
                             + "macros are disabled - nothing will run and Reset stays greyed until it "
                             + "is closed and reopened with macros enabled."
                         : nowInDesignMode
                             ? (_designModePressedWhileStopped
-                                ? "Excel is now in design mode, which ended the run you had stopped. "
+                                ? $"{Engine.HostApp.DisplayName} is now in design mode, which ended the run you had stopped. "
                                     + "Nothing will run, and Reset stays greyed, until you press "
                                     + "Design Mode again."
-                                : "Excel is now in design mode. Nothing will run, and Reset, Break "
+                                : $"{Engine.HostApp.DisplayName} is now in design mode. Nothing will run, and Reset, Break "
                                     + "and Step Out stay greyed, until you press Design Mode again.")
-                            : "Excel has left design mode. Code will run again."
+                            : $"{Engine.HostApp.DisplayName} has left design mode. Code will run again."
                 );
             }
 

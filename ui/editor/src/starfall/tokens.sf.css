@@ -38,6 +38,7 @@
   $color.hover-bg: var(--vscode-editorHoverWidget-background, #252526);
   $color.hover-fg: var(--vscode-editorHoverWidget-foreground, inherit);
   $color.selection: var(--vscode-list-activeSelectionBackground, #094771);
+  $color.selection-subtle: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
   $color.on-selection: var(--vscode-list-activeSelectionForeground, #ffffff);
   $color.selection-inactive: var(--vscode-list-inactiveSelectionBackground, #37373d);
   $color.selection-highlight: var(--vscode-editor-selectionHighlightBackground, rgba(100, 160, 255, 0.14));
@@ -68,7 +69,7 @@
   $color.chart-purple: var(--vscode-charts-purple, #b180d7);
   $color.git-added: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
   $color.git-modified: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
-  $color.git-deleted: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
+  $color.git-deleted: var(--vscode-gitDecoration-deletedResourceForeground, #ee9383);
   $color.git-renamed: var(--vscode-gitDecoration-renamedResourceForeground, #73c991);
   $color.git-conflict: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b);
   $color.diff-added: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.28));

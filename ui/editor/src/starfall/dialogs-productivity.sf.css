@@ -195,6 +195,22 @@
     color: $color.success;
   }
 
+  .profiler-timeout-group {
+    @include xl-inline-row(5px);
+  }
+
+  .profiler-timeout-label {
+    font-size: 11px;
+    color: $color.muted;
+    white-space: nowrap;
+  }
+
+  .profiler-timeout-select {
+    width: auto;
+    min-width: 80px;
+    max-width: 140px;
+  }
+
   .profiler-row {
     align-items: center;
     gap: 10px;

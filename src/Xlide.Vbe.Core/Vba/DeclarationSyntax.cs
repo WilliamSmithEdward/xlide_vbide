@@ -28,25 +28,25 @@ internal static partial class DeclarationSyntax
     public static Regex VariableDeclaration => VariableDeclarationPattern();
 
     [GeneratedRegex(
-        @"^\s*(?:(?:public|private|friend)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend)\s+)?)?(?:sub|function|property\s+(?:get|let|set))\s+(?<name>\p{L}[\p{L}\p{N}_]*)",
+        @"^\s*(?:(?:public|private|friend|global)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend|global)\s+)?)?(?:sub|function|property\s+(?:get|let|set))\s+(?<name>[\p{L}_][\p{L}\p{M}\p{N}_]*)(?![\p{L}\p{M}\p{N}_])",
         Options
     )]
     private static partial Regex ProcedureHeaderPattern();
 
     [GeneratedRegex(
-        @"^\s*(?:(?:public|private|friend)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend)\s+)?)?(?:sub|function|property)\b",
+        @"^\s*(?:(?:public|private|friend|global)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend|global)\s+)?)?(?:sub|function|property)\b",
         Options
     )]
     private static partial Regex AnyProcedureHeaderPattern();
 
     [GeneratedRegex(
-        @"^\s*(?:(?:public|private)\s+)?declare\s+(?:ptrsafe\s+)?(?:sub|function)\s+(?<name>\p{L}[\p{L}\p{N}_]*)\b",
+        @"^\s*(?:(?:public|private|global)\s+)?declare\s+(?:ptrsafe\s+)?(?:sub|function)\s+(?<name>[\p{L}_][\p{L}\p{M}\p{N}_]*)(?![\p{L}\p{M}\p{N}_])",
         Options
     )]
     private static partial Regex DeclareHeaderPattern();
 
     [GeneratedRegex(
-        @"^\s*(?:(?:(?:private|public|global)\s+)?const\s+|(?:dim|private|public|global)\s+(?:withevents\s+)?(?!(?:const|type|enum|declare|event|withevents|sub|function|property|static)\b))(?<name>\p{L}[\p{L}\p{N}_]*)\b",
+        @"^\s*(?:(?:(?:private|public|global)\s+)?const\s+|(?:dim|private|public|global)\s+(?:withevents\s+)?(?!(?:const|type|enum|declare|event|withevents|sub|function|property|static)\b))(?<name>[\p{L}_][\p{L}\p{M}\p{N}_]*)(?![\p{L}\p{M}\p{N}_])",
         Options
     )]
     private static partial Regex VariableDeclarationPattern();
@@ -56,7 +56,7 @@ internal static partial class DeclarationSyntax
     {
         var trimmed = line.TrimStart();
 
-        if (trimmed.IsEmpty || char.ToUpperInvariant(trimmed[0]) is not ('P' or 'F' or 'S'))
+        if (trimmed.IsEmpty || char.ToUpperInvariant(trimmed[0]) is not ('P' or 'F' or 'S' or 'G'))
         {
             return false;
         }

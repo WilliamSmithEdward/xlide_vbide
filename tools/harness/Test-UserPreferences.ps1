@@ -119,15 +119,19 @@ try {
     $work = [XlidePreferencesHarness.Windows]::WorkArea()
     $workWidth = $work[2] - $work[0]
     $workHeight = $work[3] - $work[1]
-    if ($workWidth -lt 1024 -or $workHeight -lt 700) {
-        # Measured 2026-10-08 on that virtual screen: the frame restores exactly, but the Object
+    if ($workWidth -lt 640 -or $workHeight -lt 600) {
+        # Measured 2026-10-08 on a 640x480 virtual screen: the frame restores exactly, but the Object
         # Browser palette will not hold a placed height there (232 px came back), and the restore
         # floors a window at 300 px high on purpose - so the check cannot pass, whatever the
         # product does. Said plainly rather than as a geometry mismatch.
-        throw "this check needs a display of at least 1024x700; the work area is ${workWidth}x${workHeight} (a disconnected Remote Desktop session leaves a 640x480 virtual screen)"
+        throw "this check needs a display of at least 640x600; the work area is ${workWidth}x${workHeight} (a disconnected Remote Desktop session leaves a 640x480 virtual screen)"
     }
-    $frameSeed = @(($work[0] + 60), ($work[1] + 50), [Math]::Min(1100, $workWidth - 120), [Math]::Min(760, $workHeight - 100))
-    $paletteSeed = @(($work[0] + 180), ($work[1] + 120), [Math]::Min(680, $workWidth - 240), [Math]::Min(500, $workHeight - 200))
+    $frameMarginX = [Math]::Min(60, [Math]::Max(20, [int](($workWidth - 520) / 2)))
+    $frameMarginY = [Math]::Min(50, [Math]::Max(20, [int](($workHeight - 400) / 2)))
+    $paletteLeft = [Math]::Min(180, [Math]::Max(40, [int](($workWidth - 460) / 2)))
+    $paletteTop = [Math]::Min(120, [Math]::Max(40, [int](($workHeight - 360) / 2)))
+    $frameSeed = @(($work[0] + $frameMarginX), ($work[1] + $frameMarginY), [Math]::Min(1100, $workWidth - ($frameMarginX * 2)), [Math]::Min(760, $workHeight - ($frameMarginY * 2)))
+    $paletteSeed = @(($work[0] + $paletteLeft), ($work[1] + $paletteTop), [Math]::Min(680, $workWidth - $paletteLeft - 40), [Math]::Min(500, $workHeight - $paletteTop - 80))
 
     $first = Launch 'excel'
     $frame = [XlidePreferencesHarness.Windows]::Find($first, 'wndclass_desked_gsk')

@@ -116,6 +116,39 @@ public static class ModuleText
     }
 
     /// <summary>
+    /// The first rune in <paramref name="text"/> that cannot round-trip cleanly through
+    /// <paramref name="ansi"/>, or null when every character survives the active ANSI code page.
+    /// </summary>
+    public static LostCharacter? FirstUnrepresentableCharacter(string text, Encoding ansi)
+    {
+        var line = 1;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value == '\n')
+            {
+                line++;
+                continue;
+            }
+
+            if (rune.Value <= 0x7F)
+            {
+                continue;
+            }
+
+            var piece = rune.ToString();
+            var encoded = ansi.GetBytes(piece);
+
+            if (!string.Equals(ansi.GetString(encoded), piece, StringComparison.Ordinal))
+            {
+                return new LostCharacter(piece, rune.Value, line);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The first line the editor would break, as a 1-based line number and its length, or null
     /// when every line fits.
     ///

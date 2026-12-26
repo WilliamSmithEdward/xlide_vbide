@@ -13,6 +13,7 @@
 
 import type { SetTestsState, TestRow } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import "./i18nCatalog.js";
 import {
   compareLocaleStrings,
@@ -990,10 +991,11 @@ export class TestsPane {
         },
       ];
       if (row.message) {
+        const failureText = row.message;
         items.push({
           label: uiT("ui.vbide.tests.menuCopyFailureDetails"),
           run: () => {
-            const detail = `${row.id}: ${row.message}`;
+            const detail = `${row.id}: ${localizeHostMessage(failureText, uiT)}`;
             void navigator.clipboard?.writeText(detail).catch(() => {});
           },
         });
@@ -1008,7 +1010,7 @@ export class TestsPane {
       if (row.message) {
         const message = document.createElement("div");
         message.className = "tests-message";
-        message.textContent = row.message;
+        message.textContent = localizeHostMessage(row.message, uiT);
         holder.appendChild(message);
       }
       for (const said of row.output) {

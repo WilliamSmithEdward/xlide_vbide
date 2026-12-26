@@ -440,6 +440,9 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
   };
 
   const onKey = (event: KeyboardEvent): void => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

@@ -48,14 +48,34 @@ function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const UNICODE_WORD_CHAR_RE = /^[\p{L}\p{M}\p{N}_]$/u;
+
 function buildSearchRegex(query: string, options: ProjectReplaceOptions): RegExp | null {
   if (!query) return null;
-  let pattern = options.regex ? query : escapeRegex(query);
-  if (options.wholeWord) {
-    pattern = `\\b(?:${pattern})\\b`;
+  const rawPattern = options.regex ? query : escapeRegex(query);
+  const baseFlags = options.matchCase ? "g" : "gi";
+  if (!options.wholeWord) {
+    return new RegExp(rawPattern, baseFlags);
   }
-  const flags = options.matchCase ? "g" : "gi";
-  return new RegExp(pattern, flags);
+
+  // Match C# AddInSession.Search.cs: attach Unicode word boundaries so non-ASCII VBA
+  // identifiers (Japanese, Cyrillic, Arabic, accented Latin, Indic) match reliably.
+  const chars = Array.from(query);
+  const startBoundary = options.regex || (chars.length > 0 && UNICODE_WORD_CHAR_RE.test(chars[0]!));
+  const endBoundary =
+    options.regex || (chars.length > 0 && UNICODE_WORD_CHAR_RE.test(chars[chars.length - 1]!));
+  const lead = startBoundary ? "(?<![\\p{L}\\p{M}\\p{N}_])" : "";
+  const trail = endBoundary ? "(?![\\p{L}\\p{M}\\p{N}_])" : "";
+  const unicodePattern = `${lead}(?:${rawPattern})${trail}`;
+
+  try {
+    return new RegExp(unicodePattern, `${baseFlags}u`);
+  } catch (err) {
+    if (options.regex) {
+      return new RegExp(`\\b(?:${rawPattern})\\b`, baseFlags);
+    }
+    throw err;
+  }
 }
 
 /** Builds a dry-run diff plan across all provided modules. */

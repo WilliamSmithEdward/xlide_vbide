@@ -21,6 +21,56 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
     "ui.vbide.host.immediate.lineNotAccepted",
   "The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.":
     "ui.vbide.host.immediate.outputIncomplete",
+  "Immediate evaluation accepts one line at a time; separate multiple statements with ':'.":
+    "ui.vbide.host.immediate.oneLineOnly",
+  "Scratch evaluation is unavailable while execution is stopped. Use the native Immediate evaluator.":
+    "ui.vbide.host.immediate.scratchUnavailableBreak",
+  "Closing a workbook or document or quitting the host from here would tear down the very project this line runs in, and the editor does not survive that. Close a workbook through the door instead: file?action=close&project=<name>&saveChanges=0|1.":
+    "ui.vbide.host.immediate.selfDestructiveRefused",
+  "Nothing to evaluate.": "ui.vbide.host.immediate.nothingToEvaluate",
+  "The host application could not be reached.": "ui.vbide.host.immediate.hostUnreachable",
+  "the host application could not be reached": "ui.vbide.host.immediate.hostUnreachable",
+  "The host application does not expose Application.Run.":
+    "ui.vbide.host.immediate.noApplicationRun",
+  "The project would not accept a scratch module.": "ui.vbide.host.immediate.scratchRefused",
+  "The line could not be compiled.": "ui.vbide.host.immediate.compileFailed",
+  "The last line left the editor stopped and it could not be cleared. Press Reset in the editor, or POST command?name=reset.":
+    "ui.vbide.host.immediate.stoppedCouldNotClear",
+  "The project is no longer in design mode; the line was not executed.":
+    "ui.vbide.host.immediate.notDesignMode",
+  "The line stopped the editor, so it was reset.": "ui.vbide.host.immediate.stoppedSoReset",
+  "Another Immediate line is still being evaluated.": "ui.vbide.host.immediate.anotherEvaluating",
+  "The editor is closing.": "ui.vbide.host.immediate.editorClosing",
+  "the editor's window is gone": "ui.vbide.host.immediate.windowGone",
+  "Pause execution before evaluating an Immediate expression.":
+    "ui.vbide.host.immediate.pauseBeforeEvaluating",
+  "Nothing to compile. The project is already compiled.": "ui.vbide.host.commands.nothingToCompile",
+  "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving.":
+    "ui.vbide.host.commands.pendingChangesReset",
+  "a test run is already in flight": "ui.vbide.host.tests.alreadyInFlight",
+  "nothing has failed": "ui.vbide.host.tests.nothingFailed",
+  "no tests to run": "ui.vbide.host.tests.noTestsToRun",
+  "Not run because fail-fast stopped the run.": "ui.vbide.host.tests.skippedFailFast",
+  "VBA runs nothing while any module in the project has a compile error - compile it and look at what the editor stops on.":
+    "ui.vbide.host.tests.compileErrorBlocked",
+  "the project would not answer its components": "ui.vbide.host.tests.componentsUnreadable",
+  "the support module has no code module": "ui.vbide.host.tests.supportNoCodeModule",
+  "the project would not accept the support module": "ui.vbide.host.tests.supportModuleRefused",
+  "Unexpected Power Query response.": "ui.vbide.host.pq.unexpectedResponse",
+  "No active Power Query tab.": "ui.vbide.host.pq.noActiveTab",
+  "Query name is required.": "ui.vbide.host.pq.queryNameRequired",
+  "Workbook project was not found.": "ui.vbide.host.pq.projectNotFound",
+  "This version of Excel does not expose Workbook.Queries.": "ui.vbide.host.pq.noWorkbookQueries",
+  "The analysis engine is not running.": "ui.vbide.host.pq.engineNotRunning",
+  "The engine did not answer the Power Query analysis request.": "ui.vbide.host.pq.engineNoAnswer",
+  "Power Query preview timed out.": "ui.vbide.host.pq.previewTimedOut",
+  "Another Power Query refresh, load, or live preview is already running; wait for it to finish and try again.":
+    "ui.vbide.host.pq.previewInFlight",
+  "Workbook structure is protected; live Mashup preview requires adding a temporary hidden worksheet. Load the query to a worksheet or Data Model for read-only preview, or unprotect workbook structure.":
+    "ui.vbide.host.pq.previewWorkbookProtected",
+  "Live Mashup preview returned an empty payload.": "ui.vbide.host.pq.previewEmptyPayload",
+  "Could not resolve or create destination worksheet.": "ui.vbide.host.pq.destinationSheetFailed",
+  "Editor host thread is no longer accepting work.": "ui.vbide.host.pq.hostThreadBusy",
   "git.exe was not found": "ui.vbide.scm.stateNoGit",
   "No project is open.": "ui.vbide.scm.stateNoProject",
   "save the workbook first: an unsaved workbook has no path and no identity that survives a restart":
@@ -32,6 +82,8 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "no commits yet": "ui.vbide.scm.noCommitsYet",
   "the merge was aborted": "ui.vbide.host.scm.mergeAborted",
   "Compares each module's code as the editor holds it with the file at the branch head; attribute headers and a form's design are written and compared by the export at save and commit, so an attribute-only change reads as clean until then. A save through this editor writes the folder. A save from Excel's own window is not seen, and the folder catches up at the next save here or at Commit.":
+    "ui.vbide.host.scm.covers",
+  "Compares each module's code as the editor holds it with the file at the branch head; attribute headers and a form's design are written and compared by the export at save and commit, so an attribute-only change reads as clean until then. A save through this editor writes the folder. A save from the host application's own window is not seen, and the folder catches up at the next save here or at Commit.":
     "ui.vbide.host.scm.covers",
   "Loading members…": "ui.vbide.host.locals.loadingMembers",
   "More members": "ui.vbide.host.locals.moreMembers",
@@ -128,6 +180,11 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
     "ui.vbide.host.analysis.restarting",
   "Analysis has stopped. The problems listed are from the last pass and will not change. Close and reopen the editor to start it again.":
     "ui.vbide.host.analysis.stopped",
+  "Starting analysis. Problems, completions and hover will arrive in a moment.":
+    "ui.vbide.host.analysis.starting",
+  "the release feed could not be read": "ui.vbide.host.updates.feedUnreadable",
+  "the release page could not be opened in a browser":
+    "ui.vbide.host.updates.releasePageOpenFailed",
   "That address could not be opened. You can copy the repository address from the About dialog.":
     "ui.vbide.host.openUrlFailed",
   "Your snippets could not be saved. They hold for this session only.":
@@ -159,6 +216,285 @@ const STRUCTURED_CODES: Readonly<Record<string, string>> = {
   "scm.unsaved": "ui.vbide.scm.stateUnsaved",
 };
 
+const VBE_ERROR_DETAILS: Readonly<Record<string, string>> = {
+  "syntax error": "ui.vbide.host.vbe.syntaxError",
+  "expected: expression": "ui.vbide.host.vbe.expectedExpression",
+  "expected: list separator or )": "ui.vbide.host.vbe.expectedListSepOrParen",
+  "expected: end of statement": "ui.vbide.host.vbe.expectedEndOfStatement",
+  "expected: )": "ui.vbide.host.vbe.expectedCloseParen",
+  "expected: =": "ui.vbide.host.vbe.expectedEquals",
+  "expected: identifier": "ui.vbide.host.vbe.expectedIdentifier",
+  "variable not defined": "ui.vbide.host.vbe.variableNotDefined",
+  "sub or function not defined": "ui.vbide.host.vbe.subOrFunctionNotDefined",
+  "argument not optional": "ui.vbide.host.vbe.argumentNotOptional",
+  "wrong number of arguments or invalid property assignment":
+    "ui.vbide.host.vbe.wrongNumberOfArguments",
+  "byref argument type mismatch": "ui.vbide.host.vbe.byRefTypeMismatch",
+  "type mismatch": "ui.vbide.host.vbe.typeMismatch",
+  "division by zero": "ui.vbide.host.vbe.divisionByZero",
+  overflow: "ui.vbide.host.vbe.overflow",
+  "subscript out of range": "ui.vbide.host.vbe.subscriptOutOfRange",
+  "object required": "ui.vbide.host.vbe.objectRequired",
+  "object variable or with block variable not set": "ui.vbide.host.vbe.objectVariableNotSet",
+  "invalid procedure call or argument": "ui.vbide.host.vbe.invalidProcedureCall",
+  "invalid use of null": "ui.vbide.host.vbe.invalidUseOfNull",
+  "object doesn't support this property or method": "ui.vbide.host.vbe.objectDoesNotSupport",
+  "automation error": "ui.vbide.host.vbe.automationError",
+  "file not found": "ui.vbide.host.vbe.fileNotFound",
+  "permission denied": "ui.vbide.host.vbe.permissionDenied",
+  "method or data member not found": "ui.vbide.host.vbe.methodOrDataMemberNotFound",
+  "expected function or variable": "ui.vbide.host.vbe.expectedFunctionOrVariable",
+  "duplicate declaration in current scope": "ui.vbide.host.vbe.duplicateDeclaration",
+  "ambiguous name detected": "ui.vbide.host.vbe.ambiguousNameDetected",
+  "can't assign to read-only property": "ui.vbide.host.vbe.cannotAssignToReadOnly",
+  "out of memory": "ui.vbide.host.vbe.outOfMemory",
+  "expected: line number or label or statement or end of statement":
+    "ui.vbide.host.vbe.expectedLineOrStatement",
+  "expected variable or procedure, not module": "ui.vbide.host.vbe.expectedVarNotModule",
+  "expected: variable or procedure, not module": "ui.vbide.host.vbe.expectedVarNotModule",
+  "expected array": "ui.vbide.host.vbe.expectedArray",
+  "expected: array": "ui.vbide.host.vbe.expectedArray",
+  "expected user-defined type, not project": "ui.vbide.host.vbe.expectedUdtNotProject",
+  "expected: user-defined type, not project": "ui.vbide.host.vbe.expectedUdtNotProject",
+  "application-defined or object-defined error":
+    "ui.vbide.host.vbe.applicationOrObjectDefinedError",
+  "user-defined type not defined": "ui.vbide.host.vbe.userDefinedTypeNotDefined",
+  "invalid qualifier": "ui.vbide.host.vbe.invalidQualifier",
+  "invalid outside procedure": "ui.vbide.host.vbe.invalidOutsideProcedure",
+  "invalid use of property": "ui.vbide.host.vbe.invalidUseOfProperty",
+  "named argument not found": "ui.vbide.host.vbe.namedArgumentNotFound",
+  "named argument already specified": "ui.vbide.host.vbe.namedArgumentAlreadySpecified",
+  "block if without end if": "ui.vbide.host.vbe.blockIfWithoutEndIf",
+  "end if without block if": "ui.vbide.host.vbe.endIfWithoutBlockIf",
+  "else without if": "ui.vbide.host.vbe.elseWithoutIf",
+  "for without next": "ui.vbide.host.vbe.forWithoutNext",
+  "next without for": "ui.vbide.host.vbe.nextWithoutFor",
+  "do without loop": "ui.vbide.host.vbe.doWithoutLoop",
+  "loop without do": "ui.vbide.host.vbe.loopWithoutDo",
+  "while without wend": "ui.vbide.host.vbe.whileWithoutWend",
+  "wend without while": "ui.vbide.host.vbe.wendWithoutWhile",
+  "with without end with": "ui.vbide.host.vbe.withWithoutEndWith",
+  "end with without with": "ui.vbide.host.vbe.endWithWithoutWith",
+  "select case without end select": "ui.vbide.host.vbe.selectWithoutEndSelect",
+  "end select without select case": "ui.vbide.host.vbe.endSelectWithoutSelect",
+  "case without select case": "ui.vbide.host.vbe.caseWithoutSelectCase",
+  "exit for not within for...next": "ui.vbide.host.vbe.exitForOutside",
+  "exit do not within do...loop": "ui.vbide.host.vbe.exitDoOutside",
+  "label not defined": "ui.vbide.host.vbe.labelNotDefined",
+  "duplicate label": "ui.vbide.host.vbe.duplicateLabel",
+  "invalid next control variable reference": "ui.vbide.host.vbe.invalidNextControlVar",
+  "procedure too large": "ui.vbide.host.vbe.procedureTooLarge",
+  "expression too complex": "ui.vbide.host.vbe.expressionTooComplex",
+  "can't execute code in break mode": "ui.vbide.host.vbe.cannotExecuteInBreakMode",
+  "cannot execute code in break mode": "ui.vbide.host.vbe.cannotExecuteInBreakMode",
+  "can't perform requested operation": "ui.vbide.host.vbe.cannotPerformOperation",
+  "only comments may appear after end sub, end function, or end property":
+    "ui.vbide.host.vbe.onlyCommentsAfterEnd",
+  "property let procedure not defined and property get procedure did not return an object":
+    "ui.vbide.host.vbe.propertyLetNotDefined",
+  "path not found": "ui.vbide.host.vbe.pathNotFound",
+  "path/file access error": "ui.vbide.host.vbe.pathFileAccessError",
+  "file already open": "ui.vbide.host.vbe.fileAlreadyOpen",
+  "file already exists": "ui.vbide.host.vbe.fileAlreadyExists",
+  "bad file name or number": "ui.vbide.host.vbe.badFileNameOrNumber",
+  "bad file mode": "ui.vbide.host.vbe.badFileMode",
+  "disk full": "ui.vbide.host.vbe.diskFull",
+  "disk not ready": "ui.vbide.host.vbe.diskNotReady",
+  "device unavailable": "ui.vbide.host.vbe.deviceUnavailable",
+  "input past end of file": "ui.vbide.host.vbe.inputPastEof",
+  "too many files": "ui.vbide.host.vbe.tooManyFiles",
+  "out of string space": "ui.vbide.host.vbe.outOfStringSpace",
+  "out of stack space": "ui.vbide.host.vbe.outOfStackSpace",
+  "this array is fixed or temporarily locked": "ui.vbide.host.vbe.arrayFixedOrLocked",
+  "return without gosub": "ui.vbide.host.vbe.returnWithoutGoSub",
+  "resume without error": "ui.vbide.host.vbe.resumeWithoutError",
+  "activex component can't create object": "ui.vbide.host.vbe.activeXCannotCreateObject",
+  "class does not support automation or does not support expected interface":
+    "ui.vbide.host.vbe.classNoAutomation",
+  "file name or class name not found during automation operation":
+    "ui.vbide.host.vbe.fileOrClassNotFoundAutomation",
+  "the remote server machine does not exist or is unavailable":
+    "ui.vbide.host.vbe.remoteServerUnavailable",
+  "error in loading dll": "ui.vbide.host.vbe.errorLoadingDll",
+  "bad dll calling convention": "ui.vbide.host.vbe.badDllCallingConvention",
+  "internal error": "ui.vbide.host.vbe.internalError",
+  "user interrupt occurred": "ui.vbide.host.vbe.userInterruptOccurred",
+  "code execution has been interrupted": "ui.vbide.host.vbe.codeExecutionInterrupted",
+  "object doesn't support this action": "ui.vbide.host.vbe.objectDoesNotSupportAction",
+  "object doesn't support named arguments": "ui.vbide.host.vbe.objectDoesNotSupportNamedArgs",
+  "object doesn't support current locale setting": "ui.vbide.host.vbe.objectDoesNotSupportLocale",
+  "reference is not valid": "ui.vbide.host.vbe.referenceNotValid",
+  "automation error unspecified error": "ui.vbide.host.vbe.automationUnspecified",
+  "automation error: unspecified error": "ui.vbide.host.vbe.automationUnspecified",
+  "can't assign to array": "ui.vbide.host.vbe.cannotAssignToArray",
+  "constant expression required": "ui.vbide.host.vbe.constantExpressionRequired",
+  "invalid redim": "ui.vbide.host.vbe.invalidReDim",
+  "array already dimensioned": "ui.vbide.host.vbe.arrayAlreadyDimensioned",
+  "for loop not initialized": "ui.vbide.host.vbe.forLoopNotInitialized",
+  "statement invalid outside type block": "ui.vbide.host.vbe.statementInvalidOutsideType",
+  "unexpected hresult has been returned from a call to a com component":
+    "ui.vbide.host.com.unexpectedHresult",
+  "external component has thrown an exception": "ui.vbide.host.com.externalComponentException",
+  "unspecified error": "ui.vbide.host.com.unspecifiedError",
+  "catastrophic failure": "ui.vbide.host.com.catastrophicFailure",
+  "the server threw an exception": "ui.vbide.host.com.serverThrewException",
+  "call was rejected by callee": "ui.vbide.host.com.callRejectedByCallee",
+  "the remote procedure call failed": "ui.vbide.host.com.rpcFailed",
+  "the rpc server is unavailable": "ui.vbide.host.com.rpcServerUnavailable",
+  "the object invoked has disconnected from its clients": "ui.vbide.host.com.objectDisconnected",
+  "member not found": "ui.vbide.host.com.memberNotFound",
+  "invalid number of parameters": "ui.vbide.host.com.invalidParamCount",
+  "access is denied": "ui.vbide.host.com.accessDenied",
+};
+
+function localizeVbeErrorDetail(detail: string, translate: HostTranslateFn): string {
+  const collapsed = detail.replace(/\s+/g, " ").trim();
+  const lower = collapsed.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(VBE_ERROR_DETAILS, lower)) {
+    return translate(VBE_ERROR_DETAILS[lower]!);
+  }
+  if (lower.endsWith(".")) {
+    const withoutDot = lower.slice(0, -1);
+    if (Object.prototype.hasOwnProperty.call(VBE_ERROR_DETAILS, withoutDot)) {
+      return translate(VBE_ERROR_DETAILS[withoutDot]!);
+    }
+  }
+  const errorHresult =
+    /^Error HRESULT ([A-Za-z0-9_x]+) has been returned from a call to a COM component\.?$/i.exec(
+      collapsed,
+    );
+  if (errorHresult) {
+    return translate("ui.vbide.host.com.errorHresult", { code: errorHresult[1]! });
+  }
+  const exceptionFromHresult = /^Exception from HRESULT:\s*(0x[0-9A-Fa-f]+)\.?$/i.exec(collapsed);
+  if (exceptionFromHresult) {
+    return translate("ui.vbide.host.com.exceptionFromHresult", {
+      code: exceptionFromHresult[1]!,
+    });
+  }
+  const hresultSuffix =
+    /^(.+?)\s*(\((?:Exception from HRESULT:\s*)?0x[0-9A-Fa-f]+(?:\s*\([A-Z0-9_]+\))?\))$/i.exec(
+      collapsed,
+    );
+  if (hresultSuffix) {
+    const headRaw = hresultSuffix[1]!.trim();
+    const headLocalized = localizeVbeErrorDetail(headRaw, translate);
+    if (headLocalized !== headRaw) {
+      return `${headLocalized} ${hresultSuffix[2]!}`;
+    }
+  }
+  const ambig = /^Ambiguous name detected:\s*(.+)$/i.exec(collapsed);
+  if (ambig) {
+    return `${translate("ui.vbide.host.vbe.ambiguousNameDetected")}: ${ambig[1]!}`;
+  }
+  const methodOfObject = /^Method '(.+?)' of object '(.+?)' failed\.?$/i.exec(collapsed);
+  if (methodOfObject) {
+    return translate("ui.vbide.host.vbe.methodOfObjectFailed", {
+      method: methodOfObject[1]!,
+      object: methodOfObject[2]!,
+    });
+  }
+  const unableToGet = /^Unable to get the (.+?) property of the (.+?) class\.?$/i.exec(collapsed);
+  if (unableToGet) {
+    return translate("ui.vbide.host.vbe.unableToGetProperty", {
+      property: unableToGet[1]!,
+      className: unableToGet[2]!,
+    });
+  }
+  const unableToSet = /^Unable to set the (.+?) property of the (.+?) class\.?$/i.exec(collapsed);
+  if (unableToSet) {
+    return translate("ui.vbide.host.vbe.unableToSetProperty", {
+      property: unableToSet[1]!,
+      className: unableToSet[2]!,
+    });
+  }
+  const hiddenModule = /^Compile error in hidden module:\s*(.+?)\.?$/i.exec(collapsed);
+  if (hiddenModule) {
+    return translate("ui.vbide.host.vbe.compileErrorHiddenModule", { module: hiddenModule[1]! });
+  }
+  const cannotRunMacro =
+    /^Cannot run the macro '(.+)'\. The macro may not be available in this (?:workbook|document|presentation|database|file) or all macros may be disabled\.?$/i.exec(
+      collapsed,
+    );
+  if (cannotRunMacro) {
+    return translate("ui.vbide.host.com.cannotRunMacro", { macro: cannotRunMacro[1]! });
+  }
+  if (/^Unable to run the specified macro\.?$/i.test(collapsed)) {
+    return translate("ui.vbide.host.com.unableToRunMacro");
+  }
+  const noMemberNamed = /^The object has no member named '(.+)'\.$/i.exec(collapsed);
+  if (noMemberNamed) {
+    return translate("ui.vbide.host.com.noMemberNamed", { name: noMemberNamed[1]! });
+  }
+  const autoSub = /^Automation error\s+(.+)$/i.exec(collapsed);
+  if (autoSub) {
+    const sub = autoSub[1]!.trim();
+    if (/^unspecified error\.?$/i.test(sub)) {
+      return translate("ui.vbide.host.vbe.automationUnspecified");
+    }
+    return `${translate("ui.vbide.host.vbe.automationError")}: ${localizeVbeErrorDetail(sub, translate)}`;
+  }
+  const expectedGeneric = /^Expected:\s*(.+)$/i.exec(collapsed);
+  if (expectedGeneric) {
+    return translate("ui.vbide.host.vbe.expectedGeneric", { what: expectedGeneric[1]! });
+  }
+  return collapsed;
+}
+
+const VARIANT_ERROR_RE = /^\(error (0x[0-9A-Fa-f]+)\)$/;
+
+/** True when a non-failed Immediate result is one of DispatchObject's Variant placeholders. */
+export function isImmediateResultPlaceholder(raw: string): boolean {
+  const trimmed = raw.trim();
+  return (
+    trimmed === "(object)" ||
+    trimmed === "[object]" ||
+    trimmed === "(unknown)" ||
+    VARIANT_ERROR_RE.test(trimmed)
+  );
+}
+
+/** Localizes DispatchObject Variant placeholders in Immediate output while leaving user text untouched. */
+export function localizeImmediateResult(raw: string, translate: HostTranslateFn): string {
+  const trimmed = raw.trim();
+  if (trimmed === "(object)" || trimmed === "[object]") {
+    return translate("ui.vbide.host.immediate.variantObject");
+  }
+  if (trimmed === "(unknown)") {
+    return translate("ui.vbide.host.immediate.variantUnknown");
+  }
+  const variantErr = VARIANT_ERROR_RE.exec(trimmed);
+  if (variantErr) {
+    return translate("ui.vbide.host.immediate.variantError", { code: variantErr[1]! });
+  }
+  return raw;
+}
+
+const COMMAND_LABEL_KEYS: Readonly<Record<string, string>> = {
+  run: "ui.vbide.hotkeys.cmd.run",
+  break: "ui.vbide.hotkeys.cmd.break",
+  reset: "ui.vbide.hotkeys.cmd.reset",
+  compile: "ui.vbide.hotkeys.cmd.compileProject",
+  "step into": "ui.vbide.hotkeys.cmd.stepInto",
+  "step over": "ui.vbide.hotkeys.cmd.stepOver",
+  "step out": "ui.vbide.hotkeys.cmd.stepOut",
+  "run to cursor": "ui.vbide.action.runToCursor",
+  "toggle breakpoint": "ui.vbide.action.toggleBreakpoint",
+  "set next statement": "ui.vbide.hotkeys.cmd.setNextStatement",
+  "show next statement": "ui.vbide.toolbar.cmd.showNextStatement",
+  "clear all breakpoints": "ui.vbide.margin.clearAllBreakpoints",
+  save: "ui.vbide.themes.save",
+  undo: "ui.vbide.edit.undo",
+  redo: "ui.vbide.hotkeys.cmd.redo",
+  "design mode": "ui.vbide.toolbar.cmd.designMode",
+  "call stack": "ui.vbide.action.callStack",
+};
+
+function localizeCommandLabel(label: string, translate: HostTranslateFn): string {
+  const key = COMMAND_LABEL_KEYS[label.trim().toLowerCase()];
+  return key ? translate(key) : label;
+}
+
 /**
  * Resolves a host-originated status or error message to the active UI language when a known
  * structured code or exact C# host message matches; otherwise returns `raw` untouched.
@@ -182,7 +518,304 @@ export function localizeHostMessage(
   }
   const evalFailMatch = /^Native Immediate evaluation failed:\s*(.+)$/.exec(trimmed);
   if (evalFailMatch) {
-    return translate("ui.vbide.host.immediate.evalFailed", { error: evalFailMatch[1]! });
+    return translate("ui.vbide.host.immediate.evalFailed", {
+      error: localizeHostMessage(evalFailMatch[1]!, translate),
+    });
+  }
+  const immEvalFailMatch = /^Immediate evaluation failed:\s*(.+)$/.exec(trimmed);
+  if (immEvalFailMatch) {
+    return translate("ui.vbide.host.immediate.evaluationFailed", {
+      error: localizeHostMessage(immEvalFailMatch[1]!, translate),
+    });
+  }
+  const debugStateFailMatch = /^The debugger state could not be read:\s*(.+)$/.exec(trimmed);
+  if (debugStateFailMatch) {
+    return translate("ui.vbide.host.immediate.debuggerStateUnreadable", {
+      error: localizeHostMessage(debugStateFailMatch[1]!, translate),
+    });
+  }
+  const compileAtLine = /^(.+) - ([^,\r\n]+), line (\d+)\.$/.exec(trimmed);
+  if (compileAtLine) {
+    return translate("ui.vbide.host.commands.compileErrorAtLine", {
+      error: localizeHostMessage(compileAtLine[1]!, translate),
+      module: compileAtLine[2]!,
+      line: compileAtLine[3]!,
+    });
+  }
+  const compileErrMatch = /^Compile error:\s*([\s\S]+)$/.exec(trimmed);
+  if (compileErrMatch) {
+    return translate("ui.vbide.host.immediate.compileError", {
+      detail: localizeVbeErrorDetail(compileErrMatch[1]!, translate),
+    });
+  }
+  const runtimeErrMatch = /^Run-time error '(-?\d+(?:\s*\([0-9A-Fa-f]+\))?)':\s*([\s\S]+)$/.exec(
+    trimmed,
+  );
+  if (runtimeErrMatch) {
+    return translate("ui.vbide.host.immediate.runtimeError", {
+      number: runtimeErrMatch[1]!,
+      detail: localizeVbeErrorDetail(runtimeErrMatch[2]!, translate),
+    });
+  }
+  const errorWithNumMatch = /^(.+?)\s*\(error (-?\d+)\)$/.exec(trimmed);
+  if (errorWithNumMatch) {
+    return translate("ui.vbide.host.immediate.errorWithNumber", {
+      detail: localizeVbeErrorDetail(errorWithNumMatch[1]!, translate),
+      number: errorWithNumMatch[2]!,
+    });
+  }
+  const trailingVbeErr =
+    /^([\s\S]+?\r?\n)((?:Compile error:|Run-time error '-?\d+(?:\s*\([0-9A-Fa-f]+\))?':)[\s\S]+)$/.exec(
+      trimmed,
+    );
+  if (trailingVbeErr) {
+    return `${trailingVbeErr[1]}${localizeHostMessage(trailingVbeErr[2]!, translate)}`;
+  }
+  const comPrefixed =
+    /^(Microsoft (?:Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office|Visual Basic(?: for Applications)?)|VBAProject):\s*([\s\S]+)$/.exec(
+      trimmed,
+    );
+  if (comPrefixed) {
+    const rawDesc = comPrefixed[2]!.trim();
+    const localizedDesc = localizeVbeErrorDetail(rawDesc, translate);
+    if (localizedDesc !== rawDesc.replace(/\s+/g, " ").trim()) {
+      return `${comPrefixed[1]}: ${localizedDesc}`;
+    }
+  }
+  const cmdUnavailableStopped = /^(.+) is not available while code is stopped\.$/.exec(trimmed);
+  if (cmdUnavailableStopped) {
+    return translate("ui.vbide.host.commands.unavailableStopped", {
+      label: localizeCommandLabel(cmdUnavailableStopped[1]!, translate),
+    });
+  }
+  const cmdUnavailableNow = /^(.+) is not available right now\.$/.exec(trimmed);
+  if (cmdUnavailableNow) {
+    return translate("ui.vbide.host.commands.unavailableNow", {
+      label: localizeCommandLabel(cmdUnavailableNow[1]!, translate),
+    });
+  }
+  const cmdDidNotRun = /^(.+) did not run:\s*(.+)\.$/.exec(trimmed);
+  if (cmdDidNotRun) {
+    return translate("ui.vbide.host.commands.didNotRun", {
+      label: localizeCommandLabel(cmdDidNotRun[1]!, translate),
+      detail: localizeHostMessage(cmdDidNotRun[2]!, translate),
+    });
+  }
+  const writeLineTooLong =
+    /^(.+?) was not written: line (\d+) is (\d+) characters\. The editor holds (\d+) in a line and breaks anything longer in half without a continuation, which would not be valid code\. Break the line yourself and it will write\.$/.exec(
+      trimmed,
+    );
+  if (writeLineTooLong) {
+    return translate("ui.vbide.host.write.lineTooLong", {
+      component: writeLineTooLong[1]!,
+      line: writeLineTooLong[2]!,
+      length: writeLineTooLong[3]!,
+      max: writeLineTooLong[4]!,
+    });
+  }
+  const writeTooManyLines =
+    /^(.+?) was not written: ([\d,]+) lines is past the ([\d,]+) the editor holds in one module, and it faults rather than refuses\. Split the module and it will write\.$/.exec(
+      trimmed,
+    );
+  if (writeTooManyLines) {
+    return translate("ui.vbide.host.write.tooManyLines", {
+      component: writeTooManyLines[1]!,
+      lines: writeTooManyLines[2]!,
+      max: writeTooManyLines[3]!,
+    });
+  }
+  const testCouldNotRun = /^(.+) could not be run:\s*(.+)$/.exec(trimmed);
+  if (testCouldNotRun) {
+    return translate("ui.vbide.host.tests.couldNotRun", {
+      file: testCouldNotRun[1]!,
+      error: testCouldNotRun[2]!,
+    });
+  }
+  const testAssertMissing = /^the (\S+) module is not installed in (.+)$/i.exec(trimmed);
+  if (testAssertMissing) {
+    return translate("ui.vbide.host.tests.assertMissing", {
+      module: testAssertMissing[1]!,
+      file: testAssertMissing[2]!,
+    });
+  }
+  const testAssertOutdated = /^the (\S+) module is out of date in (.+)$/i.exec(trimmed);
+  if (testAssertOutdated) {
+    return translate("ui.vbide.host.tests.assertOutdated", {
+      module: testAssertOutdated[1]!,
+      file: testAssertOutdated[2]!,
+    });
+  }
+  const pqOnlyExcelHost = /^Power Query is only available in Excel \(current host: (.+)\)\.$/.exec(
+    trimmed,
+  );
+  if (pqOnlyExcelHost) {
+    return translate("ui.vbide.host.pq.onlyInExcelHost", { host: pqOnlyExcelHost[1]! });
+  }
+  const pqProjectNamedNotFound = /^Workbook project '(.+)' was not found\.$/.exec(trimmed);
+  if (pqProjectNamedNotFound) {
+    return translate("ui.vbide.host.pq.projectNamedNotFound", {
+      project: pqProjectNamedNotFound[1]!,
+    });
+  }
+  const pqWorkbookUnreachable = /^Workbook '(.+)' could not be reached in Excel\.$/.exec(trimmed);
+  if (pqWorkbookUnreachable) {
+    return translate("ui.vbide.host.pq.workbookUnreachable", {
+      workbook: pqWorkbookUnreachable[1]!,
+    });
+  }
+  const pqNotFoundInWorkbook = /^Query '(.+)' was not found in '(.+)'\.$/.exec(trimmed);
+  if (pqNotFoundInWorkbook) {
+    return translate("ui.vbide.host.pq.queryNotFoundInWorkbook", {
+      name: pqNotFoundInWorkbook[1]!,
+      workbook: pqNotFoundInWorkbook[2]!,
+    });
+  }
+  const pqNotFound = /^Query '(.+)' was not found\.$/.exec(trimmed);
+  if (pqNotFound) {
+    return translate("ui.vbide.host.pq.queryNotFound", { name: pqNotFound[1]! });
+  }
+  const pqAlreadyExists = /^A query named '(.+)' already exists in '(.+)'\.$/.exec(trimmed);
+  if (pqAlreadyExists) {
+    return translate("ui.vbide.host.pq.queryAlreadyExists", {
+      name: pqAlreadyExists[1]!,
+      workbook: pqAlreadyExists[2]!,
+    });
+  }
+  const pqConnectionOnly =
+    /^Query '(.+)' is connection-only \(not loaded to a worksheet or Data Model\)\. Run Live Eval to preview it\.$/.exec(
+      trimmed,
+    );
+  if (pqConnectionOnly) {
+    return translate("ui.vbide.host.pq.previewConnectionOnly", { name: pqConnectionOnly[1]! });
+  }
+  const pqInspectFailed = /^Could not inspect Workbook\.Queries:\s*(.+)$/.exec(trimmed);
+  if (pqInspectFailed) {
+    return translate("ui.vbide.host.pq.previewInspectQueriesFailed", {
+      error: pqInspectFailed[1]!,
+    });
+  }
+  const pqReadQueryFailed = /^Could not read query '(.+)':\s*(.+)$/.exec(trimmed);
+  if (pqReadQueryFailed) {
+    return translate("ui.vbide.host.pq.previewReadQueryFailed", {
+      name: pqReadQueryFailed[1]!,
+      error: pqReadQueryFailed[2]!,
+    });
+  }
+  const pqParsePayloadFailed = /^Could not parse Mashup preview payload:\s*(.+)$/.exec(trimmed);
+  if (pqParsePayloadFailed) {
+    return translate("ui.vbide.host.pq.previewParsePayloadFailed", {
+      error: pqParsePayloadFailed[1]!,
+    });
+  }
+  const pqInvalidCell = /^Invalid destination cell '(.+)'\.$/.exec(trimmed);
+  if (pqInvalidCell) {
+    return translate("ui.vbide.host.pq.invalidDestinationCell", { cell: pqInvalidCell[1]! });
+  }
+  const pqActionGeneric = /^Power Query '(.+)' failed\.$/.exec(trimmed);
+  if (pqActionGeneric) {
+    return translate("ui.vbide.host.pq.actionFailedGeneric", { action: pqActionGeneric[1]! });
+  }
+  const immediateTooLong =
+    /^Enter one Immediate line, at most (\d+) characters, without control characters\.$/.exec(
+      trimmed,
+    );
+  if (immediateTooLong) {
+    return translate("ui.vbide.host.immediate.lineTooLong", { max: immediateTooLong[1]! });
+  }
+  const immediateAnsi =
+    /^This machine's VBA Immediate window cannot accept (.+) \(outside the active Windows ANSI code page\)\.$/.exec(
+      trimmed,
+    );
+  if (immediateAnsi) {
+    return translate("ui.vbide.host.immediate.ansiNotSupported", {
+      character: immediateAnsi[1]!,
+    });
+  }
+  const ansiUntouched =
+    /^(.+?): this machine's VBA cannot store (.+), on line (\d+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) converts it on the way in, so the module would not hold what was written\. Nothing was written and the file on disk is untouched\.$/.exec(
+      trimmed,
+    );
+  if (ansiUntouched) {
+    return translate("ui.vbide.host.ansi.cannotStoreUntouched", {
+      component: ansiUntouched[1]!,
+      character: ansiUntouched[2]!,
+      line: ansiUntouched[3]!,
+      host: ansiUntouched[4]!,
+    });
+  }
+  const ansiRollbackFailed =
+    /^(.+?): this machine's VBA cannot store (.+), on line (\d+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) converts it on the way in, so the module would not hold what was written\. Nothing was written, and the module could NOT be put back\.$/.exec(
+      trimmed,
+    );
+  if (ansiRollbackFailed) {
+    return translate("ui.vbide.host.ansi.cannotStoreRollbackFailed", {
+      component: ansiRollbackFailed[1]!,
+      character: ansiRollbackFailed[2]!,
+      line: ansiRollbackFailed[3]!,
+      host: ansiRollbackFailed[4]!,
+    });
+  }
+  const ansiCannotStore =
+    /^(.+?): this machine's VBA cannot store (.+), on line (\d+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) converts it on the way in, so the module would not hold what was written\.$/.exec(
+      trimmed,
+    );
+  if (ansiCannotStore) {
+    return translate("ui.vbide.host.ansi.cannotStore", {
+      component: ansiCannotStore[1]!,
+      character: ansiCannotStore[2]!,
+      line: ansiCannotStore[3]!,
+      host: ansiCannotStore[4]!,
+    });
+  }
+  const hostDesignMode =
+    /^(Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is in design mode, so that command is greyed\. Press Design Mode to leave it\.$/.exec(
+      trimmed,
+    );
+  if (hostDesignMode) {
+    return translate("ui.vbide.host.commands.excelInDesignMode", { host: hostDesignMode[1]! });
+  }
+  const hostDesignModeStuck =
+    /^(Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is in design mode and will not leave it, so that command is greyed\. That usually means this (?:workbook's|file's) macros are disabled - close it and reopen it with macros enabled\.$/.exec(
+      trimmed,
+    );
+  if (hostDesignModeStuck) {
+    return translate("ui.vbide.host.commands.excelInDesignModeStuck", {
+      host: hostDesignModeStuck[1]!,
+    });
+  }
+  const pollDesignModeStuck =
+    /^(Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) would not leave design mode\. That usually means this (?:workbook's|file's) macros are disabled - nothing will run and Reset stays greyed until it is closed and reopened with macros enabled\.$/.exec(
+      trimmed,
+    );
+  if (pollDesignModeStuck) {
+    return translate("ui.vbide.host.commands.designModeStuck", {
+      host: pollDesignModeStuck[1]!,
+    });
+  }
+  const pollDesignModeEndedBreak =
+    /^(Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is now in design mode, which ended the run you had stopped\. Nothing will run, and Reset stays greyed, until you press Design Mode again\.$/.exec(
+      trimmed,
+    );
+  if (pollDesignModeEndedBreak) {
+    return translate("ui.vbide.host.commands.designModeEndedBreak", {
+      host: pollDesignModeEndedBreak[1]!,
+    });
+  }
+  const pollDesignModeEntered =
+    /^(Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is now in design mode\. Nothing will run, and Reset, Break and Step Out stay greyed, until you press Design Mode again\.$/.exec(
+      trimmed,
+    );
+  if (pollDesignModeEntered) {
+    return translate("ui.vbide.host.commands.designModeEntered", {
+      host: pollDesignModeEntered[1]!,
+    });
+  }
+  const pollDesignModeLeft =
+    /^(Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) has left design mode\. Code will run again\.$/.exec(
+      trimmed,
+    );
+  if (pollDesignModeLeft) {
+    return translate("ui.vbide.host.commands.designModeLeft", { host: pollDesignModeLeft[1]! });
   }
   const undoNotTouched =
     /^the branch head (\S+) did not touch this folder; undo it with git$/i.exec(trimmed);
@@ -704,6 +1337,28 @@ export function localizeHostMessage(
   if (skippedUpdate) {
     return translate("ui.vbide.host.updates.skippedVersion", { version: skippedUpdate[1]! });
   }
+  const installingClosing =
+    /^Installing xlide (\S+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is about to close\.$/.exec(
+      trimmed,
+    );
+  if (installingClosing) {
+    return translate("ui.vbide.host.updates.installingClosing", {
+      version: installingClosing[1]!,
+      host: installingClosing[2]!,
+    });
+  }
+  const installerStartFailed = /^the installer could not be started:\s*(.+)$/i.exec(trimmed);
+  if (installerStartFailed) {
+    return translate("ui.vbide.host.updates.installerStartFailed", {
+      error: installerStartFailed[1]!,
+    });
+  }
+  const installerWatchFailed = /^Could not watch the installer process:\s*(.+)$/i.exec(trimmed);
+  if (installerWatchFailed) {
+    return translate("ui.vbide.host.updates.installerWatchFailed", {
+      error: installerWatchFailed[1]!,
+    });
+  }
   const scmProjectClosed = /^(.+) is no longer open\.$/.exec(trimmed);
   if (scmProjectClosed) {
     return translate("ui.vbide.host.scm.projectNoLongerOpen", { display: scmProjectClosed[1]! });
@@ -829,6 +1484,15 @@ export function localizeHostMessage(
       action: scmActionFailed[1]!,
       error: scmActionFailed[2]!,
     });
+  }
+  const vbeFallback = localizeVbeErrorDetail(trimmed, translate);
+  if (vbeFallback !== trimmed.replace(/\s+/g, " ").trim()) {
+    return vbeFallback;
+  }
+  const tracker = (globalThis as { __xlideI18nMisses?: { enabled?: boolean; host?: Set<string> } })
+    .__xlideI18nMisses;
+  if (tracker?.enabled && tracker.host && trimmed.length > 0) {
+    tracker.host.add(trimmed);
   }
   return raw;
 }

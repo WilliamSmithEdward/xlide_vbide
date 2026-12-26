@@ -46,7 +46,6 @@
   :where(:root[data-theme="light"], :root[data-palette]) .menu-shortcut,
   :where(:root[data-theme="light"], :root[data-palette]) .objbrowser-context,
   :where(:root[data-theme="light"], :root[data-palette]) .objbrowser-empty,
-  :where(:root[data-theme="light"], :root[data-palette]) .panel-tab,
   :where(:root[data-theme="light"], :root[data-palette]) .problems-filter,
   :where(:root[data-theme="light"], :root[data-palette]) .prop-empty,
   :where(:root[data-theme="light"], :root[data-palette]) .prop-object-kind,

@@ -92,6 +92,10 @@ internal sealed partial class AddInSession
         ShowNativeChromeForToggle();
 
         _nativeReturnBanner ??= new NativeReturnBanner { ReturnRequested = ExitNativeVbeMode };
+        _nativeReturnBanner.SetLabel(
+            HostText("ui.vbide.native.returnToXlide", "Return to XLIDE"),
+            Core.Editor.HostLocalizer.IsRtl(_settings.EffectiveLanguage)
+        );
         _nativeReturnBanner.Follow(_frame, visible: _frame != 0 && Win32.IsWindowVisible(_frame));
         Log.Info("native toggle: switched to native VBE");
     }

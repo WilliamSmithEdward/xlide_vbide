@@ -10,9 +10,43 @@
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { getActiveUiLanguage, uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
+
+/**
+ * Localizes standard English VBE7 Tools/Add-Ins menu items inside the VBA wrench menu when
+ * English Office is paired with a non-English XLIDE UI language. Keeps native `&` accelerators
+ * in English and passes already-localized Office captions or third-party add-in names through
+ * untouched.
+ */
+function localizeVbaMenuCaption(caption: string): string {
+  if (getActiveUiLanguage() === "en") {
+    return caption;
+  }
+  const plain = caption.replace(/&(.)/g, "$1").trim();
+  switch (plain) {
+    case "References...":
+      return uiT("ui.vbide.menu.vba.references");
+    case "Macros...":
+      return uiT("ui.vbide.menu.vba.macros");
+    case "Digital Signature...":
+      return uiT("ui.vbide.menu.vba.digitalSignature");
+    case "Add-In Manager...":
+      return uiT("ui.vbide.menu.vba.addInManager");
+    case "ActiveX Controls...":
+      return uiT("ui.vbide.menu.vba.activeXControls");
+    case "Options...":
+      return uiT("ui.vbide.menu.vba.options");
+    default: {
+      const props = /^(.+)\s+Properties\.\.\.$/.exec(plain);
+      if (props) {
+        return uiT("ui.vbide.menu.vba.projectProperties", { project: props[1]! });
+      }
+      return caption;
+    }
+  }
+}
 
 export interface MenuItem {
   /** The item's real position in the host's control collection, one-based. */
@@ -362,7 +396,7 @@ export class Menubar {
 
       const caption = document.createElement("span");
       caption.className = "menu-caption";
-      renderCaption(caption, item.caption);
+      renderCaption(caption, localizeVbaMenuCaption(item.caption));
 
       row.append(check, caption);
 

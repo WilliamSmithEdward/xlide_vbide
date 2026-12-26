@@ -255,6 +255,9 @@ jobs:
         working-directory: ui/editor
         run: npm test
 
+      - name: Run headless i18n completeness probe
+        run: node tools/harness/i18n-completeness-probe.mjs
+
       - name: Audit the xlide api's routes
         run: node tools/harness/audit-routes.mjs
 

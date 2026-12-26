@@ -47,19 +47,18 @@
     border: 0;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font: inherit;
     font-weight: 600;
-    opacity: 0.6;
     white-space: nowrap;
     cursor: pointer;
 
     &:hover {
-      opacity: 0.9;
+      color: $color.fg;
     }
 
     &.active {
-      opacity: 1;
+      color: $color.fg;
       box-shadow: inset 0 -2px 0 $color.accent;
     }
 

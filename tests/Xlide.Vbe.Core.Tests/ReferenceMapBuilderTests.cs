@@ -179,4 +179,51 @@ public sealed class ReferenceMapBuilderTests
                 && e.CrossModule
         );
     }
+
+    [Fact]
+    public void BuildTracksJapaneseSameModuleCallsAndCombiningMarksIssue542()
+    {
+        var sources = new[]
+        {
+            new ReferenceMapSourceModule(
+                "Module1",
+                1,
+                """
+                Sub Main()
+                    Call 印刷
+                End Sub
+
+                Sub 集計()
+                    Call 印刷
+                End Sub
+
+                Static Public Sub 印刷()
+                End Sub
+                """
+            )
+        };
+
+        var map = ReferenceMapBuilder.Build("JpBook.xlsm", sources);
+
+        Assert.Contains(map.Procedures, p => p.Module == "Module1" && p.Name == "Main");
+        Assert.Contains(map.Procedures, p => p.Module == "Module1" && p.Name == "集計");
+        Assert.Contains(map.Procedures, p => p.Module == "Module1" && p.Name == "印刷");
+
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Module1"
+                && e.FromProcedure == "Main"
+                && e.ToModule == "Module1"
+                && e.ToProcedure == "印刷"
+                && !e.CrossModule
+        );
+        Assert.Contains(
+            map.Edges,
+            e => e.FromModule == "Module1"
+                && e.FromProcedure == "集計"
+                && e.ToModule == "Module1"
+                && e.ToProcedure == "印刷"
+                && !e.CrossModule
+        );
+    }
 }

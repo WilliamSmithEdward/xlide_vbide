@@ -33,11 +33,11 @@ export interface ProcedureRange {
 // names are not ASCII, and JS `\b` is ASCII-only (which truncated Japanese names like `sb試験`
 // and missed `集計`, #534).
 export const VBA_PROC_START_RE =
-  /^\s*(?:(Public|Private|Friend|Global)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([\p{L}_][\p{L}\p{N}\p{M}_]*)(?![\p{L}\p{N}\p{M}_])/iu;
+  /^\s*(?:Static\s+)?(?:(Public|Private|Friend|Global)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([\p{L}_][\p{L}\p{N}\p{M}_]*)(?![\p{L}\p{N}\p{M}_])/iu;
 export const VBA_PROC_END_RE = /^\s*End\s+(Sub|Function|Property)\b/i;
 
 const HEADER =
-  /^\s*(?:(?:Public|Private|Friend|Global)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([\p{L}_][\p{L}\p{N}\p{M}_]*)(?![\p{L}\p{N}\p{M}_])/iu;
+  /^\s*(?:Static\s+)?(?:(?:Public|Private|Friend|Global)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+([\p{L}_][\p{L}\p{N}\p{M}_]*)(?![\p{L}\p{N}\p{M}_])/iu;
 const END =
   /(?:^|:)\s*(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:)\s*)?End\s+(?:Sub|Function|Property)\b/iu;
 const BLANK_OR_COMMENT = /^\s*(?:'|Rem\b|$)/i;

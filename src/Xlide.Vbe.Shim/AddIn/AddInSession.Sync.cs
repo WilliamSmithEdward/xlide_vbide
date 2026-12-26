@@ -625,7 +625,9 @@ internal sealed partial class AddInSession
             // rather than to the desktop. Not the page's overlay: that handle is a debug-only
             // affordance for cropping screenshots, and this ships.
             CodePaneTracker.MainWindow(),
-            direction == "import" ? "Import modules from this folder" : "Export modules to this folder",
+            direction == "import"
+                ? HostText("ui.vbide.native.dialog.syncImportFolder", "Import modules from this folder")
+                : HostText("ui.vbide.native.dialog.syncExportFolder", "Export modules to this folder"),
             arguments.TryGetValue("folder", out var startAt) && startAt.Length > 0 ? startAt : remembered.Folder
         );
 

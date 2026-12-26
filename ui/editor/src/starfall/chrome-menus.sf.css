@@ -629,19 +629,18 @@
     border: 0;
     border-inline-end: 1px solid $color.border-subtle;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font: inherit;
-    opacity: 0.7;
     cursor: pointer;
     white-space: nowrap;
   }
 
   .tab:hover {
-    opacity: 1;
+    color: $color.fg;
   }
 
   .tab.active {
-    opacity: 1;
+    color: $color.fg;
     background: $color.bg;
     /* The active tab is marked by a rule as well as by its background, so it is still identifiable
     where a background difference is not. */

@@ -70,7 +70,7 @@ try {
   const titles = (answer) => (answer.data ?? []).map((one) => one.title);
   const offered = await api.act("quickFixes", { line: 7, column: 5 });
   check("a caret on a procedure's header line is offered the move",
-    titles(offered).includes("Move to module..."), titles(offered).join(" | ") || "(none)");
+    titles(offered).includes("Move to Module..."), titles(offered).join(" | ") || "(none)");
   // A `Public Sub` line is a procedure, not a variable called `Sub`: the encapsulate entry has no
   // business on it, and did until this suite put a caret on one.
   check("and is not offered to encapsulate the word Sub",
@@ -84,7 +84,7 @@ try {
   await wait(300);
   const inBody = await api.act("quickFixes", { line: 8, column: 5 });
   check("a line inside the body does not light the bulb for the move",
-    !titles(inBody).includes("Move to module..."), titles(inBody).join(" | ") || "(none)");
+    !titles(inBody).includes("Move to Module..."), titles(inBody).join(" | ") || "(none)");
   await api.caret(7, { module: SOURCE, project: project.projectId });
   await wait(300);
 
@@ -175,9 +175,9 @@ try {
   // The lightbulb does not offer this one at all: it asks whether ANY other standard module would
   // take the procedure, and a procedure reaching for a Private of its own module can go nowhere.
   const strandedBulb = await api.act("quickFixes", { line: 5, column: 12 });
-  const moveWithheld = (strandedBulb.withheld ?? []).find((one) => one.title === "Move to module...");
+  const moveWithheld = (strandedBulb.withheld ?? []).find((one) => one.title === "Move to Module...");
   check("the lightbulb does not offer to move a procedure using a Private of its module",
-    !titles(strandedBulb).includes("Move to module...")
+    !titles(strandedBulb).includes("Move to Module...")
     && /'held'/.test(String(moveWithheld?.refused)) && /any other module/.test(String(moveWithheld?.refused)),
     `${titles(strandedBulb).join(" | ") || "(none)"}; withheld: ${moveWithheld?.refused}`);
 

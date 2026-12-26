@@ -14,6 +14,52 @@ import {
 } from "./procedureat.js";
 
 export const PROFILER_PREFIX = "[XLIDE_PROF]|";
+export const PROFILER_DONE_PREFIX = "[XLIDE_PROF_DONE]|";
+
+/** Supported Profiler wait limits in milliseconds (`0` = wait with no timeout). */
+export const PROFILER_TIMEOUT_OPTIONS_MS = [10_000, 30_000, 60_000, 300_000, 0] as const;
+export type ProfilerTimeoutMs = (typeof PROFILER_TIMEOUT_OPTIONS_MS)[number];
+export const DEFAULT_PROFILER_TIMEOUT_MS: ProfilerTimeoutMs = 30_000;
+
+export function normalizeProfilerTimeoutMs(raw: unknown): ProfilerTimeoutMs {
+  const num = typeof raw === "number" ? raw : Number(String(raw ?? "").trim());
+  if (Number.isFinite(num) && (PROFILER_TIMEOUT_OPTIONS_MS as readonly number[]).includes(num)) {
+    return num as ProfilerTimeoutMs;
+  }
+  return DEFAULT_PROFILER_TIMEOUT_MS;
+}
+
+export function profilerTimeoutLabelKey(ms: ProfilerTimeoutMs): string {
+  switch (ms) {
+    case 10_000:
+      return "ui.vbide.profiler.timeout.10s";
+    case 30_000:
+      return "ui.vbide.profiler.timeout.30s";
+    case 60_000:
+      return "ui.vbide.profiler.timeout.1m";
+    case 300_000:
+      return "ui.vbide.profiler.timeout.5m";
+    case 0:
+      return "ui.vbide.profiler.timeout.none";
+  }
+}
+
+/** Builds the Immediate evaluation line that invokes the procedure and emits a completion sentinel. */
+export function buildProfilerEvalCommand(
+  moduleName: string,
+  procName: string,
+  runId: string,
+): string {
+  return `${moduleName}.${procName} : Debug.Print "${PROFILER_DONE_PREFIX}${runId}"`;
+}
+
+/** Parses a `[XLIDE_PROF_DONE]|<runId>` sentinel line and returns the run id (or null). */
+export function parseProfilerDoneLine(line: string): string | null {
+  const idx = line.indexOf(PROFILER_DONE_PREFIX);
+  if (idx < 0) return null;
+  const runId = line.slice(idx + PROFILER_DONE_PREFIX.length).trim();
+  return runId.length > 0 ? runId : null;
+}
 
 export interface ProfilerSample {
   module: string;

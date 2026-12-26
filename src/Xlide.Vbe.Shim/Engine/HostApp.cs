@@ -26,6 +26,19 @@ internal static class HostApp
     /// </summary>
     public static string Name { get; } = FromProcess();
 
+    /// <summary>Human-readable host application name for status notices across all supported Office hosts.</summary>
+    public static string DisplayName { get; } = Name switch
+    {
+        "excel" => "Excel",
+        "word" => "Word",
+        "powerpoint" => "PowerPoint",
+        "access" => "Access",
+        "outlook" => "Outlook",
+        "visio" => "Visio",
+        "project" => "Project",
+        _ => "Office"
+    };
+
     /// <summary>
     /// Whether this host's VBE carries the MSForms designer at all. Access's does not - Access
     /// VBA has its own Forms and no UserForms, its VBE offers no Insert > UserForm, and

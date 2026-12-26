@@ -29,6 +29,20 @@ import "./i18nCatalog.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { effectiveTheme, isThemeSetting, showTheme, THEME_DARK, THEME_LIGHT } from "./theme.js";
 
+const TYPE_KIND_KEYS: Readonly<Record<string, string>> = {
+  module: "ui.vbide.objbrowser.kind.module",
+  class: "ui.vbide.objbrowser.kind.class",
+  document: "ui.vbide.objbrowser.kind.document",
+  enum: "ui.vbide.objbrowser.kind.enum",
+  type: "ui.vbide.objbrowser.kind.type",
+  form: "ui.vbide.objbrowser.kind.form",
+};
+
+function localizeTypeKind(kind: string): string {
+  const key = TYPE_KIND_KEYS[kind.toLowerCase()];
+  return key ? uiT(key) : kind;
+}
+
 const TYPE_ICONS: Record<string, string> = {
   class: "symbol-class",
   enum: "symbol-enum",
@@ -405,6 +419,9 @@ export function bootObjectBrowserPage(): void {
   const query = (): string => search.value.trim().toLowerCase();
 
   document.addEventListener("keydown", (event) => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       if (search.value.length > 0) {
@@ -933,7 +950,7 @@ export function bootObjectBrowserPage(): void {
       const context = document.createElement("span");
       context.className = "objbrowser-context";
       context.dataset.sf = "@context";
-      context.textContent = type.kind;
+      context.textContent = localizeTypeKind(type.kind);
 
       item.append(glyph, label, context);
       item.addEventListener("click", () => pickType(type.name));

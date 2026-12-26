@@ -310,13 +310,22 @@ internal sealed class ImmediateReader : IDisposable
                 .NewGuid()
                 .ToString("N");
         var command = line.Trim() + " " + marker;
+        var ansi = Xlide.Vbe.Core.Vba.AnsiText.For((int)Win32.GetACP());
 
-        if (command.Length > 1023 || line.Any(char.IsControl))
+        if (command.Length > 1023 || ansi.GetByteCount(command) > 1023 || line.Any(char.IsControl))
         {
             return new(
                 "Enter one Immediate line, at most "
                     + (1023 - marker.Length - 1)
                     + " characters, without control characters.",
+                true
+            );
+        }
+
+        if (Xlide.Vbe.Core.Editor.ModuleText.FirstUnrepresentableCharacter(line, ansi) is { } lost)
+        {
+            return new(
+                $"This machine's VBA Immediate window cannot accept {lost.Describe()} (outside the active Windows ANSI code page).",
                 true
             );
         }

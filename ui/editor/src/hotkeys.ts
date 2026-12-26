@@ -73,7 +73,10 @@ const MODIFIER_KEYS = new Set([
   "Control",
   "Shift",
   "Alt",
+  "AltGraph",
   "Meta",
+  "Dead",
+  "Process",
   "ControlLeft",
   "ControlRight",
   "ShiftLeft",
@@ -170,37 +173,69 @@ export function normalizeHotkey(raw: string): string {
   return out.join("+");
 }
 
-function keyFromEvent(event: KeyboardEvent): string {
-  if (MODIFIER_KEYS.has(event.key) || MODIFIER_KEYS.has(event.code)) {
+/**
+ * True when a keyboard event represents AltGr on European Windows keyboards, which sets both
+ * `ctrlKey` and `altKey` while typing symbols such as `}`, `{`, `[`, `]`, `@`, `€`, or `ł`.
+ */
+export function isAltGraphEvent(
+  event: Pick<KeyboardEvent, "ctrlKey" | "altKey"> & {
+    getModifierState?: (key: string) => boolean;
+  },
+): boolean {
+  return Boolean(event.getModifierState?.("AltGraph"));
+}
+
+/**
+ * Resolves a layout-aware shortcut key token from a live `KeyboardEvent`.
+ * Prefers ASCII Latin `event.key` so AZERTY/QWERTZ/Dvorak layouts keep `Ctrl+Z`, `Ctrl+W`,
+ * `Ctrl+A`, etc. on the labeled key, and falls back to physical `event.code` for non-Latin
+ * layouts (Cyrillic, Arabic, Hebrew, CJK) or code-only synthetic events.
+ */
+export function shortcutKeyFromEvent(event: Pick<KeyboardEvent, "key" | "code">): string {
+  const rawKey = event.key ?? "";
+  const rawCode = event.code ?? "";
+  if (MODIFIER_KEYS.has(rawKey) || MODIFIER_KEYS.has(rawCode)) {
     return "";
   }
-  if (/^Key([A-Z])$/.test(event.code)) {
-    return event.code.slice(3);
+  if (/^[a-zA-Z]$/.test(rawKey)) {
+    return rawKey.toUpperCase();
   }
-  if (/^Digit([0-9])$/.test(event.code)) {
-    return event.code.slice(5);
+  if (/^[0-9]$/.test(rawKey)) {
+    return rawKey;
   }
-  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(event.code)) {
-    return event.code;
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(rawCode)) {
+    return rawCode;
   }
-  if (event.code in KEY_CODE_ALIASES) {
-    return KEY_CODE_ALIASES[event.code]!;
+  if (/^F([1-9]|1[0-9]|2[0-4])$/i.test(rawKey)) {
+    return rawKey.toUpperCase();
   }
-  if (event.key in KEY_CODE_ALIASES) {
-    return KEY_CODE_ALIASES[event.key]!;
+  if (rawKey in KEY_CODE_ALIASES) {
+    return KEY_CODE_ALIASES[rawKey]!;
   }
-  if (event.key.length === 1 && !/\s/.test(event.key)) {
-    return event.key.toUpperCase();
+  if (rawKey.length === 1 && rawKey >= "!" && rawKey <= "~") {
+    return rawKey.toUpperCase();
+  }
+  if (/^Key([A-Z])$/.test(rawCode)) {
+    return rawCode.slice(3);
+  }
+  if (/^Digit([0-9])$/.test(rawCode)) {
+    return rawCode.slice(5);
+  }
+  if (rawCode in KEY_CODE_ALIASES) {
+    return KEY_CODE_ALIASES[rawCode]!;
   }
   return "";
 }
 
 /**
  * Captures a canonical shortcut string from a live `KeyboardEvent`.
- * Returns `null` for bare modifiers or unmodified printable keys (so typing is never hijacked).
+ * Returns `null` for bare modifiers, AltGr character input, or unmodified printable keys.
  */
 export function hotkeyFromKeyboardEvent(event: KeyboardEvent): string | null {
-  const key = keyFromEvent(event);
+  if (isAltGraphEvent(event)) {
+    return null;
+  }
+  const key = shortcutKeyFromEvent(event);
   if (key.length === 0) {
     return null;
   }
@@ -1458,7 +1493,10 @@ export function openHotkeysDialog(
       const normalized = normalizeHotkey(value);
       const conflict = normalized.length > 0 ? findHotkeyConflict(id, normalized, next) : null;
       conflictMessage = conflict
-        ? uiT("ui.vbide.hotkeys.conflictWarning", { key: normalized, command: conflict.label })
+        ? uiT("ui.vbide.hotkeys.conflictWarning", {
+            key: normalized,
+            command: conflict.labelKey ? uiT(conflict.labelKey) : conflict.label,
+          })
         : "";
       next[id] = normalized;
     }
@@ -1467,6 +1505,9 @@ export function openHotkeysDialog(
 
   const onRecordKey = (event: KeyboardEvent): void => {
     if (recordingId === null) {
+      return;
+    }
+    if (isImeComposing(event)) {
       return;
     }
     event.preventDefault();

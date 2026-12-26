@@ -54,6 +54,52 @@ export function closeDepGraphDialog(): void {
 const SVG_NS = "http://www.w3.org/2000/svg";
 const NODE_W = 136;
 const NODE_H = 30;
+const WIDE_CHAR_RE =
+  /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\p{Extended_Pictographic}]/u;
+
+function graphemeVisualWidth(grapheme: string): number {
+  const cp = grapheme.codePointAt(0) ?? 0;
+  if (cp >= 0x20000 || WIDE_CHAR_RE.test(grapheme)) {
+    return 1.85;
+  }
+  return 1;
+}
+
+/**
+ * Truncates an SVG node label by estimated visual width using grapheme clusters so fullwidth
+ * CJK/Hangul module names stay inside the node box and surrogate pairs / combining marks are
+ * never split.
+ */
+export function truncateGraphLabel(label: string, maxUnits = 17): string {
+  const segmenter =
+    typeof Intl !== "undefined" && "Segmenter" in Intl
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null;
+  const graphemes = segmenter
+    ? [...segmenter.segment(label)].map((s) => s.segment)
+    : Array.from(label);
+
+  let total = 0;
+  for (const g of graphemes) {
+    total += graphemeVisualWidth(g);
+  }
+  if (total <= maxUnits) {
+    return label;
+  }
+
+  const budget = Math.max(1, maxUnits - 1.5);
+  let used = 0;
+  let out = "";
+  for (const g of graphemes) {
+    const w = graphemeVisualWidth(g);
+    if (used + w > budget) {
+      break;
+    }
+    out += g;
+    used += w;
+  }
+  return `${out}\u2026`;
+}
 
 type LayoutMode = "layered" | "circular";
 
@@ -243,6 +289,7 @@ function buildGraphSvg(
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   svg.setAttribute("class", "depgraph-svg");
+  svg.setAttribute("dir", "ltr");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", uiT("ui.vbide.depgraph.title"));
 
@@ -335,7 +382,7 @@ function buildGraphSvg(
     );
 
     const title = document.createElementNS(SVG_NS, "title");
-    title.textContent = `${edge.from} -> ${edge.to} (${edge.callCount})`;
+    title.textContent = `\u2066${edge.from}\u2069 -> \u2066${edge.to}\u2069 (${edge.callCount})`;
     path.appendChild(title);
     svg.appendChild(path);
   }
@@ -389,8 +436,7 @@ function buildGraphSvg(
     const label = document.createElementNS(SVG_NS, "text");
     label.setAttribute("text-anchor", "middle");
     label.setAttribute("dominant-baseline", "central");
-    const trimmed = node.module.length > 17 ? `${node.module.slice(0, 16)}...` : node.module;
-    label.textContent = trimmed;
+    label.textContent = truncateGraphLabel(node.module);
 
     const tip = document.createElementNS(SVG_NS, "title");
     tip.textContent = uiT("ui.vbide.depgraph.nodeTooltip", {
@@ -738,7 +784,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
     if (renderedNodes.length === 0) {
       const empty = document.createElement("div");
       empty.className = "health-empty";
-      empty.textContent = uiT("ui.vbide.health.clean");
+      empty.textContent = uiT("ui.vbide.depgraph.emptyFiltered");
       stage.replaceChildren(empty);
       currentSvgEl = null;
     } else {

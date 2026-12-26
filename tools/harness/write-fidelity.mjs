@@ -35,7 +35,10 @@ import { open, waitFor, scratchModule, comparingReporter } from "./xlide-api.mjs
 const api = await open();
 const { check, done } = comparingReporter();
 
-const project = (await api.projects()).projects[0];
+const projectRows = (await api.projects()).projects;
+const project =
+  projectRows.find((one) => !/^personal\.xlsb$/i.test(one.project ?? "")) ??
+  projectRows[0];
 console.log(`project: ${project.projectId}\n`);
 
 // The declaration that does it, exactly as VBA-JSON writes it.

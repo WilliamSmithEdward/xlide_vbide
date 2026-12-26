@@ -121,11 +121,11 @@
     overflow: hidden;
     padding: 2px 10px;
     font-size: 12px;
-    opacity: 0.75;
   }
 
   @block surface {
     background: $color.tabs;
+    color: $color.fg;
     border-top: 1px solid $color.border-subtle;
   }
 

@@ -301,7 +301,7 @@ internal sealed partial class AddInSession
             )
             {
                 var said = $"{component}: this machine's VBA cannot store {lost.Describe()}, on line "
-                    + $"{lost.Line}. Excel converts it on the way in, so the module would not hold "
+                    + $"{lost.Line}. {Engine.HostApp.DisplayName} converts it on the way in, so the module would not hold "
                     + "what was written.";
 
                 if (keepEveryCharacter)

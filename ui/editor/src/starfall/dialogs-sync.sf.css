@@ -54,7 +54,7 @@
 
   .sync-direction.active {
     border-color: $color.accent;
-    background: $color.selection;
+    background: $color.selection-subtle;
   }
 
   .sync-direction .codicon {
@@ -74,7 +74,7 @@
 
   .sync-direction-hint {
     font-size: 11px;
-    opacity: 0.7;
+    opacity: 0.8;
   }
 
   .sync-row {
@@ -209,7 +209,7 @@
   }
 
   .sync-item.selected {
-    background: $color.selection;
+    background: $color.selection-subtle;
   }
 
   .sync-tick {

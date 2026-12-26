@@ -1,7 +1,7 @@
 # XLIDE for VBIDE (xlide_vbide): AI Reference Index
 
 > Auto-generated from repository sources by `tools/generate-llms-index.mjs`.
-> Current version: `v1.10.1` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
+> Current version: `v1.10.2` | Repository: https://github.com/WilliamSmithEdward/xlide_vbide
 
 ## What XLIDE Is
 

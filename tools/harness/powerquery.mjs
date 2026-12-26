@@ -314,6 +314,7 @@ try {
     const backdropZ = backdrop ? Number(getComputedStyle(backdrop).zIndex) : 0;
     const probeMenu = document.createElement("div");
     probeMenu.className = "menu-dropdown";
+    probeMenu.dataset.sf = "xl-menu-dropdown";
     document.body.appendChild(probeMenu);
     const menuZ = Number(getComputedStyle(probeMenu).zIndex);
     probeMenu.remove();

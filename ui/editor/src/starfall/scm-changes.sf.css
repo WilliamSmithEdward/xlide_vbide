@@ -116,7 +116,7 @@
   /* The bar, not the fill alone: the same cue the card's rail uses, and for the same reason - a
   selection said only in colour is not said to everybody. */
   .changes-entry-showing {
-    background: $color.selection;
+    background: $color.selection-subtle;
     border-inline-start-color: $color.accent;
   }
 
@@ -584,7 +584,7 @@
   /* WHICH ONE IS OPEN, said three ways: the bar, the weight, and the fill. A fill on its own is a
   colour, and a reader who cannot separate it from the row above learns nothing from it. */
   .changes-full-showing {
-    background: $color.selection;
+    background: $color.selection-subtle;
     border-inline-start-color: $color.accent;
     font-weight: 600;
   }

@@ -8,7 +8,9 @@ import {
   findCustomHotkeyCommand,
   findDisplacedDefaultHotkey,
   hotkeyFromKeyboardEvent,
+  isAltGraphEvent,
   isHotkeysRecording,
+  shortcutKeyFromEvent,
 } from "../hotkeys.js";
 import { isImeComposing, uiT } from "../i18n.js";
 import { foldPeekIntoTheMenu } from "../mainEditorActions.js";
@@ -386,9 +388,17 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
         }
       }
 
+      const pressedKey = shortcutKeyFromEvent(event);
+
       // Ctrl+P opens/toggles Quick Open and always blocks the browser's Print dialog, even when a
       // modal is open. Stop propagation so Monaco's bubble-phase keybinding service never double-fires.
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") {
+      if (
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !isAltGraphEvent(event) &&
+        pressedKey === "P"
+      ) {
         event.preventDefault();
         event.stopPropagation();
         if (
@@ -401,12 +411,12 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
         return;
       }
 
-      if (hasOpenModal() || !event.ctrlKey || event.altKey) {
+      if (hasOpenModal() || !event.ctrlKey || event.altKey || isAltGraphEvent(event)) {
         return;
       }
 
       // Ctrl+Shift+T reopens the most recently closed tab (skipping deleted PQ queries and modules).
-      if (event.shiftKey && event.code === "KeyT") {
+      if (event.shiftKey && pressedKey === "T") {
         const last = workspace.popClosedTab();
         if (last) {
           event.preventDefault();
@@ -420,13 +430,13 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       }
 
       // Ctrl+\ splits, the studio's own key for it.
-      if (event.code === "Backslash") {
+      if (pressedKey === "\\") {
         event.preventDefault();
         workspace.splitActive("right");
         return;
       }
 
-      if (event.code !== "KeyW" && event.code !== "F4") {
+      if (pressedKey !== "W" && pressedKey !== "F4") {
         return;
       }
 

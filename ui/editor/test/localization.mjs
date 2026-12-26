@@ -52,17 +52,24 @@ const DISALLOWED_CHAR_RE =
   // eslint-disable-next-line no-control-regex
   /[\x00-\x08\x0B\x0C\x0E-\x1F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFFD]/;
 
-function walkTsFiles(dir) {
+function walkFiles(dir, ext) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "bin" || entry.name === "obj" || entry.name === "node_modules") {
+      continue;
+    }
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      out.push(...walkTsFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith(".ts")) {
+      out.push(...walkFiles(full, ext));
+    } else if (entry.isFile() && entry.name.endsWith(ext)) {
       out.push(full);
     }
   }
   return out;
+}
+
+function walkTsFiles(dir) {
+  return walkFiles(dir, ".ts");
 }
 
 check("24 supported languages are strictly sorted A to Z by English spelling everywhere", () => {
@@ -157,12 +164,15 @@ check(
     const sourceFiles = [
       ...walkTsFiles(path.join(editorRoot, "src")).filter((f) => !f.endsWith("i18nCatalog.ts")),
       ...walkTsFiles(path.join(repoRoot, "engine", "src")),
+      ...walkFiles(path.join(repoRoot, "src", "Xlide.Vbe.Shim"), ".cs"),
     ];
     const missing = [];
     const referenced = new Set();
     for (const file of sourceFiles) {
       const text = readFileSync(file, "utf8");
-      for (const match of text.matchAll(/\b(?:uiT|engineUiT)\(\s*["'](ui\.[A-Za-z0-9_.]+)["']/g)) {
+      for (const match of text.matchAll(
+        /\b(?:uiT|engineUiT|HostText|HostTitleText)\(\s*["'](ui\.[A-Za-z0-9_.]+)["']/g,
+      )) {
         const key = match[1];
         referenced.add(key);
         if (!(key in canonical)) {
@@ -301,8 +311,8 @@ check(
     const canonicalKeys = Object.keys(canonical);
     assert.equal(
       canonicalKeys.length,
-      2476,
-      `expected 2476 canonical UI keys, got ${canonicalKeys.length}`,
+      2969,
+      `expected 2969 canonical UI keys, got ${canonicalKeys.length}`,
     );
 
     for (const rel of [

@@ -422,12 +422,12 @@ export class DebugPanels {
         return;
       }
       if (!isWatch) {
+        const isRtl = getComputedStyle(table).direction === "rtl";
+        const expandKey = isRtl ? "ArrowLeft" : "ArrowRight";
+        const collapseKey = isRtl ? "ArrowRight" : "ArrowLeft";
         const toggle = row.querySelector<HTMLButtonElement>(".locals-toggle");
         if (toggle) {
           const expanded = toggle.getAttribute("aria-expanded") === "true";
-          const isRtl = document.documentElement.dir === "rtl";
-          const expandKey = isRtl ? "ArrowLeft" : "ArrowRight";
-          const collapseKey = isRtl ? "ArrowRight" : "ArrowLeft";
           if (
             (event.key === expandKey && !expanded) ||
             (event.key === collapseKey && expanded) ||
@@ -438,7 +438,7 @@ export class DebugPanels {
             return;
           }
         }
-        if (event.key === "ArrowLeft") {
+        if (event.key === collapseKey) {
           const depth = Number(row.dataset.depth ?? "0");
           if (depth > 0) {
             const rows = [

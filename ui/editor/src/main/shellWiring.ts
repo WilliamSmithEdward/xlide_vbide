@@ -527,8 +527,8 @@ export function wireToolPanes(deps: {
 
     if (bp.condition) {
       let handled = false;
-      shell.setImmediateInterceptor((resultLine) => {
-        if (handled) return false;
+      shell.setImmediateInterceptor((resultLine, kind) => {
+        if (handled || kind !== "result") return false;
         handled = true;
         shell.setImmediateInterceptor(null);
         if (!isTruthyVbaResult(resultLine)) {
@@ -567,6 +567,9 @@ export function wireToolPanes(deps: {
     runProfile: async () => {
       await productivityApi?.profileActiveProcedure();
     },
+    stopProfile: () => {
+      productivityApi?.stopActiveProfile();
+    },
     navigateToProcedure: (module, procedure) => {
       const targetDoc = bridge.documents
         .all()
@@ -578,8 +581,8 @@ export function wireToolPanes(deps: {
       if (targetModel && !targetModel.isDisposed()) {
         const lines = targetModel.getValue().split(/\r?\n/);
         const re = new RegExp(
-          `^\\s*(?:(?:Public|Private|Friend)\\s+)?(?:Static\\s+)?(?:Sub|Function|Property\\s+(?:Get|Let|Set))\\s+${procedure.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
-          "i",
+          `^\\s*(?:Static\\s+)?(?:(?:Public|Private|Friend|Global)\\s+)?(?:Static\\s+)?(?:Sub|Function|Property\\s+(?:Get|Let|Set))\\s+${procedure.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}\\p{M}_])`,
+          "iu",
         );
         const idx = lines.findIndex((l: string) => re.test(l));
         if (idx >= 0) line = idx + 1;

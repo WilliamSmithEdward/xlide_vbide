@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { EditorBridge, HostLocation, HostRenameAnswer } from "./bridge.js";
 import { docUriOf, type DocumentId } from "./documents.js";
 import { openExtractDialog } from "./extractdialog.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import { uiT, uiTPlural } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openReferencesDialog } from "./referencesdialog.js";
@@ -205,7 +206,7 @@ export function procedureOn(model: monaco.editor.ITextModel | null, line: number
 export function beginEncapsulateField(bridge: EditorBridge, fieldName: string): void {
   void bridge.requestEncapsulateField(fieldName).then((answer) => {
     if (answer.refused) {
-      bridge.shell?.notify(answer.refused);
+      bridge.shell?.notify(localizeHostMessage(answer.refused, uiT));
       return;
     }
 
@@ -226,7 +227,7 @@ export function beginEncapsulateField(bridge: EditorBridge, fieldName: string): 
 export function beginImplementInterface(bridge: EditorBridge, interfaceName?: string): void {
   void bridge.requestImplementInterface(interfaceName).then((answer) => {
     if (answer.refused) {
-      bridge.shell?.notify(answer.refused);
+      bridge.shell?.notify(localizeHostMessage(answer.refused, uiT));
       return;
     }
 
@@ -294,7 +295,7 @@ export function beginMoveToModule(bridge: EditorBridge, offset: number): void {
 export function beginIntroduceParameter(bridge: EditorBridge, offset: number): void {
   void bridge.requestIntroduceParameter(offset).then((answer) => {
     if (answer.refused) {
-      bridge.shell?.notify(answer.refused);
+      bridge.shell?.notify(localizeHostMessage(answer.refused, uiT));
       return;
     }
 
@@ -318,7 +319,7 @@ export function beginIntroduceParameter(bridge: EditorBridge, offset: number): v
 export function beginInlineVariable(bridge: EditorBridge, offset: number): void {
   void bridge.requestInlineVariable(offset).then((answer) => {
     if (answer.refused) {
-      bridge.shell?.notify(answer.refused);
+      bridge.shell?.notify(localizeHostMessage(answer.refused, uiT));
       return;
     }
 

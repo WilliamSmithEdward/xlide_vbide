@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { importTsModule } from "./_bundle.mjs";
 
-const { localizeHostMessage } = await importTsModule("src/hostmessagei18n.ts");
+const { isImmediateResultPlaceholder, localizeHostMessage, localizeImmediateResult } =
+  await importTsModule("src/hostmessagei18n.ts");
 const t = (key, params) => `${key}${params ? ":" + JSON.stringify(params) : ""}`;
 
 assert.equal(
@@ -191,5 +192,253 @@ assert.equal(
   ),
   'ui.vbide.host.pq.stepNotFound:{"step":"Changed Type","available":"Source, Filtered"}',
 );
-assert.equal(localizeHostMessage("Compile error: Syntax error", t), "Compile error: Syntax error");
+assert.equal(
+  localizeHostMessage("Compile error: Syntax error", t),
+  'ui.vbide.host.immediate.compileError:{"detail":"ui.vbide.host.vbe.syntaxError"}',
+);
+assert.equal(
+  localizeHostMessage("Compile error:\r\n\r\nExpected: expression", t),
+  'ui.vbide.host.immediate.compileError:{"detail":"ui.vbide.host.vbe.expectedExpression"}',
+);
+assert.equal(
+  localizeHostMessage("Compile error: Ambiguous name detected: Foo", t),
+  'ui.vbide.host.immediate.compileError:{"detail":"ui.vbide.host.vbe.ambiguousNameDetected: Foo"}',
+);
+assert.equal(
+  localizeHostMessage("Run-time error '11':\n\nDivision by zero", t),
+  'ui.vbide.host.immediate.runtimeError:{"number":"11","detail":"ui.vbide.host.vbe.divisionByZero"}',
+);
+assert.equal(
+  localizeHostMessage("Division by zero (error 11)", t),
+  'ui.vbide.host.immediate.errorWithNumber:{"detail":"ui.vbide.host.vbe.divisionByZero","number":"11"}',
+);
+assert.equal(
+  localizeHostMessage("Nothing to compile. The project is already compiled.", t),
+  "ui.vbide.host.commands.nothingToCompile",
+);
+assert.equal(
+  localizeHostMessage("Step into is not available while code is stopped.", t),
+  'ui.vbide.host.commands.unavailableStopped:{"label":"ui.vbide.hotkeys.cmd.stepInto"}',
+);
+assert.equal(
+  localizeHostMessage("Compile error: Syntax error - Helper, line 4.", t),
+  'ui.vbide.host.commands.compileErrorAtLine:{"error":"ui.vbide.host.immediate.compileError:{\\"detail\\":\\"ui.vbide.host.vbe.syntaxError\\"}","module":"Helper","line":"4"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1 was not written: line 12 is 1050 characters. The editor holds 1022 in a line and breaks anything longer in half without a continuation, which would not be valid code. Break the line yourself and it will write.",
+    t,
+  ),
+  'ui.vbide.host.write.lineTooLong:{"component":"Mod1","line":"12","length":"1050","max":"1022"}',
+);
+assert.equal(
+  localizeHostMessage("Book1.xlsm could not be run: Timeout", t),
+  'ui.vbide.host.tests.couldNotRun:{"file":"Book1.xlsm","error":"Timeout"}',
+);
+assert.equal(
+  localizeHostMessage("Query 'Sales' was not found in 'Book1.xlsm'.", t),
+  'ui.vbide.host.pq.queryNotFoundInWorkbook:{"name":"Sales","workbook":"Book1.xlsm"}',
+);
+assert.equal(
+  localizeHostMessage("The line stopped the editor, so it was reset.", t),
+  "ui.vbide.host.immediate.stoppedSoReset",
+);
+assert.equal(
+  localizeHostMessage("Custom user Err.Raise message", t),
+  "Custom user Err.Raise message",
+);
+
+const monacoNls = await importTsModule("src/monacoNls.ts");
+monacoNls.setMonacoNlsTranslator(
+  (key, params) => `${key}${params ? ":" + JSON.stringify(params) : ""}`,
+);
+assert.equal(monacoNls.localize(871, "Cu&&t"), "ui.vbide.monaco.cut");
+assert.equal(
+  monacoNls.localize(1460, "Renaming '{0}' to '{1}'", "Foo", "Bar"),
+  'ui.vbide.monaco.renamingTo:{"a0":"Foo","a1":"Bar"}',
+);
+const liveLoc2 = monacoNls.localize2(1383, "Change All Occurrences");
+assert.equal(liveLoc2.value, "ui.vbide.monaco.changeAllOccurrences");
+assert.equal(liveLoc2.original, "Change All Occurrences");
+monacoNls.setMonacoNlsTranslator((key) =>
+  key === "ui.vbide.monaco.changeAllOccurrences" ? "すべての出現箇所を変更" : key,
+);
+assert.equal(liveLoc2.value, "すべての出現箇所を変更");
+monacoNls.setMonacoNlsTranslator(null);
+assert.equal(liveLoc2.value, "Change All Occurrences");
+assert.equal(
+  localizeHostMessage(
+    "Enter one Immediate line, at most 982 characters, without control characters.",
+    t,
+  ),
+  'ui.vbide.host.immediate.lineTooLong:{"max":"982"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "This machine's VBA Immediate window cannot accept 'こ' (U+3053) (outside the active Windows ANSI code page).",
+    t,
+  ),
+  'ui.vbide.host.immediate.ansiNotSupported:{"character":"\'こ\' (U+3053)"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1: this machine's VBA cannot store 'Δ' (U+0394), on line 12. Word converts it on the way in, so the module would not hold what was written.",
+    t,
+  ),
+  'ui.vbide.host.ansi.cannotStore:{"component":"Mod1","character":"\'Δ\' (U+0394)","line":"12","host":"Word"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1: this machine's VBA cannot store 'Δ' (U+0394), on line 12. Excel converts it on the way in, so the module would not hold what was written. Nothing was written and the file on disk is untouched.",
+    t,
+  ),
+  'ui.vbide.host.ansi.cannotStoreUntouched:{"component":"Mod1","character":"\'Δ\' (U+0394)","line":"12","host":"Excel"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Access is in design mode, so that command is greyed. Press Design Mode to leave it.",
+    t,
+  ),
+  'ui.vbide.host.commands.excelInDesignMode:{"host":"Access"}',
+);
+assert.equal(
+  localizeHostMessage("PowerPoint has left design mode. Code will run again.", t),
+  'ui.vbide.host.commands.designModeLeft:{"host":"PowerPoint"}',
+);
+assert.equal(
+  localizeHostMessage("The project is no longer in design mode; the line was not executed.", t),
+  "ui.vbide.host.immediate.notDesignMode",
+);
+assert.equal(
+  localizeHostMessage("The line could not be compiled.", t),
+  "ui.vbide.host.immediate.compileFailed",
+);
+assert.equal(
+  localizeHostMessage("Nothing to evaluate.", t),
+  "ui.vbide.host.immediate.nothingToEvaluate",
+);
+assert.equal(
+  localizeHostMessage("Pause execution before evaluating an Immediate expression.", t),
+  "ui.vbide.host.immediate.pauseBeforeEvaluating",
+);
+assert.equal(
+  localizeHostMessage("Immediate evaluation failed: The object has no member named 'Run'.", t),
+  'ui.vbide.host.immediate.evaluationFailed:{"error":"ui.vbide.host.com.noMemberNamed:{\\"name\\":\\"Run\\"}"}',
+);
+assert.equal(
+  localizeHostMessage("The debugger state could not be read: COM error", t),
+  'ui.vbide.host.immediate.debuggerStateUnreadable:{"error":"COM error"}',
+);
+assert.equal(
+  localizeHostMessage("Application-defined or object-defined error (error 1004)", t),
+  'ui.vbide.host.immediate.errorWithNumber:{"detail":"ui.vbide.host.vbe.applicationOrObjectDefinedError","number":"1004"}',
+);
+assert.equal(
+  localizeHostMessage("Method 'Range' of object '_Global' failed (error 1004)", t),
+  'ui.vbide.host.immediate.errorWithNumber:{"detail":"ui.vbide.host.vbe.methodOfObjectFailed:{\\"method\\":\\"Range\\",\\"object\\":\\"_Global\\"}","number":"1004"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Unable to get the VLookup property of the WorksheetFunction class (error 1004)",
+    t,
+  ),
+  'ui.vbide.host.immediate.errorWithNumber:{"detail":"ui.vbide.host.vbe.unableToGetProperty:{\\"property\\":\\"VLookup\\",\\"className\\":\\"WorksheetFunction\\"}","number":"1004"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Run-time error '-2147467259 (80004005)':\r\n\r\nAutomation error\r\nUnspecified error",
+    t,
+  ),
+  'ui.vbide.host.immediate.runtimeError:{"number":"-2147467259 (80004005)","detail":"ui.vbide.host.vbe.automationUnspecified"}',
+);
+assert.equal(
+  localizeHostMessage("step 1\r\nRun-time error '11':\r\n\r\nDivision by zero", t),
+  'step 1\r\nui.vbide.host.immediate.runtimeError:{"number":"11","detail":"ui.vbide.host.vbe.divisionByZero"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Microsoft Excel: Cannot run the macro ''Book1.xlsm'!XlideImmediateScratch.XlideImmediateRun'. The macro may not be available in this workbook or all macros may be disabled.",
+    t,
+  ),
+  'Microsoft Excel: ui.vbide.host.com.cannotRunMacro:{"macro":"\'Book1.xlsm\'!XlideImmediateScratch.XlideImmediateRun"}',
+);
+assert.equal(
+  localizeHostMessage("Compile error: Block If without End If", t),
+  'ui.vbide.host.immediate.compileError:{"detail":"ui.vbide.host.vbe.blockIfWithoutEndIf"}',
+);
+assert.equal(
+  localizeHostMessage("Compile error: Expected: End Function", t),
+  'ui.vbide.host.immediate.compileError:{"detail":"ui.vbide.host.vbe.expectedGeneric:{\\"what\\":\\"End Function\\"}"}',
+);
+assert.equal(
+  localizeHostMessage("Microsoft Word: Unable to run the specified macro", t),
+  "Microsoft Word: ui.vbide.host.com.unableToRunMacro",
+);
+assert.equal(isImmediateResultPlaceholder("(object)"), true);
+assert.equal(isImmediateResultPlaceholder("[object]"), true);
+assert.equal(isImmediateResultPlaceholder("(unknown)"), true);
+assert.equal(isImmediateResultPlaceholder("(error 0x800A07D7)"), true);
+assert.equal(isImmediateResultPlaceholder("hello"), false);
+assert.equal(localizeImmediateResult("(object)", t), "ui.vbide.host.immediate.variantObject");
+assert.equal(localizeImmediateResult("[object]", t), "ui.vbide.host.immediate.variantObject");
+assert.equal(localizeImmediateResult("(unknown)", t), "ui.vbide.host.immediate.variantUnknown");
+assert.equal(
+  localizeImmediateResult("(error 0x800A07D7)", t),
+  'ui.vbide.host.immediate.variantError:{"code":"0x800A07D7"}',
+);
+assert.equal(localizeImmediateResult("42", t), "42");
+assert.equal(
+  localizeHostMessage("Unexpected HRESULT has been returned from a call to a COM component.", t),
+  "ui.vbide.host.com.unexpectedHresult",
+);
+assert.equal(
+  localizeHostMessage("Error HRESULT E_FAIL has been returned from a call to a COM component.", t),
+  'ui.vbide.host.com.errorHresult:{"code":"E_FAIL"}',
+);
+assert.equal(
+  localizeHostMessage("Exception from HRESULT: 0x800A9C68", t),
+  'ui.vbide.host.com.exceptionFromHresult:{"code":"0x800A9C68"}',
+);
+assert.equal(
+  localizeHostMessage("Call was rejected by callee. (0x80010001 (RPC_E_CALL_REJECTED))", t),
+  "ui.vbide.host.com.callRejectedByCallee (0x80010001 (RPC_E_CALL_REJECTED))",
+);
+assert.equal(
+  localizeHostMessage(
+    "VBA runs nothing while any module in the project has a compile error - compile it and look at what the editor stops on.",
+    t,
+  ),
+  "ui.vbide.host.tests.compileErrorBlocked",
+);
+assert.equal(
+  localizeHostMessage("Not run because fail-fast stopped the run.", t),
+  "ui.vbide.host.tests.skippedFailFast",
+);
+assert.equal(
+  localizeHostMessage(
+    "Starting analysis. Problems, completions and hover will arrive in a moment.",
+    t,
+  ),
+  "ui.vbide.host.analysis.starting",
+);
+assert.equal(
+  localizeHostMessage("Installing xlide 1.10.2. Word is about to close.", t),
+  'ui.vbide.host.updates.installingClosing:{"version":"1.10.2","host":"Word"}',
+);
+assert.equal(
+  localizeHostMessage("the installer could not be started: Access denied", t),
+  'ui.vbide.host.updates.installerStartFailed:{"error":"Access denied"}',
+);
+assert.equal(
+  localizeHostMessage("Could not watch the installer process: handle closed", t),
+  'ui.vbide.host.updates.installerWatchFailed:{"error":"handle closed"}',
+);
+assert.equal(
+  localizeHostMessage("the release feed could not be read", t),
+  "ui.vbide.host.updates.feedUnreadable",
+);
+assert.equal(
+  localizeHostMessage("the release page could not be opened in a browser", t),
+  "ui.vbide.host.updates.releasePageOpenFailed",
+);
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

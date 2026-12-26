@@ -14,6 +14,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loopbackUrl, localHttpUrl, localRoute } from './loopback-url.mjs';
+import { isEditorTarget, isPaletteTarget } from './cdp-targets.mjs';
 
 /**
  * The session to probe: the one XLIDE_PID names when it is set, which is how the gate aims every
@@ -95,11 +96,11 @@ function connect(wsUrl) {
   });
 }
 
-async function attachToPage(send, titled) {
+async function attachToPage(send, match, label) {
   const targets = await (await fetch(loopbackUrl(cdpPort, '/json'), { redirect: 'error' })).json();
-  const target = targets.find((one) => one.type === "page" && one.title === titled);
+  const target = targets.find(match);
   if (!target) {
-    throw new Error(`no page target titled ${titled}; saw ${targets.map((one) => one.title).join("|")}`);
+    throw new Error(`no page target for ${label}; saw ${targets.map((one) => one.title).join("|")}`);
   }
 
   const { sessionId } = await send("Target.attachToTarget", { targetId: target.id, flatten: true });
@@ -151,7 +152,7 @@ try {
   // Summon the Browser the way a person does: the toolbar button, clicked as an element.
   // Waited for, not assumed: the shim's surface-ready flag precedes the page finishing
   // its own boot, and a query fired into that gap found no toolbar at all.
-  const editor = await attachToPage(send, "xlide editor");
+  const editor = await attachToPage(send, isEditorTarget, "xlide editor");
   const clicked = await evaluate(send, editor, `(async () => {
     const sleep = (ms) => new Promise((settle) => setTimeout(settle, ms));
     for (let waited = 0; waited < 15000; waited += 250) {
@@ -180,7 +181,7 @@ try {
 
   // Drive the palette itself: real libraries, real modules, real members from real code.
   await sleep(1000);
-  const palette = await attachToPage(send, "Object Browser");
+  const palette = await attachToPage(send, isPaletteTarget, "Object Browser");
   const driven = await evaluate(send, palette, `(async () => {
     const sleep = (ms) => new Promise((settle) => setTimeout(settle, ms));
     const rows = (pane) => [...document.querySelectorAll('#objbrowser-' + pane + ' .objbrowser-row')];

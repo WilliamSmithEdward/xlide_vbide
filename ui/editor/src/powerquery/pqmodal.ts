@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { isImeComposing, onDidChangeUiLanguage, uiT } from "../i18n.js";
 import { openModal, type OpenModal } from "../modal.js";
 import {
@@ -97,7 +98,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
   const setStatus = (text: string, isError = false): void => {
     if (!dom) return;
-    dom.statusEl.textContent = text;
+    dom.statusEl.textContent = text ? localizeHostMessage(text, uiT) : "";
     dom.statusEl.classList.toggle("error", isError);
   };
 

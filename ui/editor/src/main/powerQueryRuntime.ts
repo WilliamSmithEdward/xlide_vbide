@@ -7,6 +7,7 @@ import {
   type DocumentId,
   type DocumentStore,
 } from "../documents.js";
+import { localizeHostMessage } from "../hostmessagei18n.js";
 import { uiT } from "../i18n.js";
 import { applyPowerQueryMarkers } from "../powerquery/mLanguage.js";
 import {
@@ -436,7 +437,13 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       syncCleanOpenPqModelsFromSnapshot(reply.state);
       analyzeWorkbookWithEngine(reply.state);
     }
-    return reply ?? { ok: false, action: "unknown", refusal: "Unexpected Power Query response." };
+    return (
+      reply ?? {
+        ok: false,
+        action: "unknown",
+        refusal: uiT("ui.vbide.host.pq.unexpectedResponse"),
+      }
+    );
   };
 
   const createQuery = async (
@@ -524,8 +531,12 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       const reply = await refreshQuery(project, queryName);
       getShell()?.notify(
         reply.ok
-          ? (reply.detail ?? uiT("ui.vbide.pq.refreshedQuery", { name: queryName }))
-          : (reply.refusal ?? uiT("ui.vbide.pq.refreshFailed")),
+          ? reply.detail
+            ? localizeHostMessage(reply.detail, uiT)
+            : uiT("ui.vbide.pq.refreshedQuery", { name: queryName })
+          : reply.refusal
+            ? localizeHostMessage(reply.refusal, uiT)
+            : uiT("ui.vbide.pq.refreshFailed"),
       );
       return;
     }
@@ -533,8 +544,12 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
     const reply = await refreshAll(project);
     getShell()?.notify(
       reply.ok
-        ? (reply.detail ?? uiT("ui.vbide.pq.refreshedAll"))
-        : (reply.refusal ?? uiT("ui.vbide.pq.refreshAllFailed")),
+        ? reply.detail
+          ? localizeHostMessage(reply.detail, uiT)
+          : uiT("ui.vbide.pq.refreshedAll")
+        : reply.refusal
+          ? localizeHostMessage(reply.refusal, uiT)
+          : uiT("ui.vbide.pq.refreshAllFailed"),
     );
   };
 
@@ -720,7 +735,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
             pendingPqJump = null;
           }
           if (reply.refusal) {
-            getShell()?.notify(reply.refusal);
+            getShell()?.notify(localizeHostMessage(reply.refusal, uiT));
           }
           return;
         }
@@ -779,7 +794,11 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
         ...(relatedUpdates && relatedUpdates.length > 0 ? { relatedUpdates } : {}),
       });
       if (!reply.ok) {
-        getShell()?.notify(reply.refusal ?? uiT("ui.vbide.pq.couldNotApply", { name: queryName }));
+        getShell()?.notify(
+          reply.refusal
+            ? localizeHostMessage(reply.refusal, uiT)
+            : uiT("ui.vbide.pq.couldNotApply", { name: queryName }),
+        );
         return false;
       }
 
@@ -825,7 +844,11 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
       } else {
         syncOpenCodeModel(canonProj, queryName, finalFormula);
       }
-      getShell()?.notify(reply.detail ?? uiT("ui.vbide.pq.appliedNotice", { name: targetName }));
+      getShell()?.notify(
+        reply.detail
+          ? localizeHostMessage(reply.detail, uiT)
+          : uiT("ui.vbide.pq.appliedNotice", { name: targetName }),
+      );
       if (thenSaveWorkbook) {
         bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
       }

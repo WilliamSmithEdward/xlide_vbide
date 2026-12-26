@@ -395,6 +395,7 @@ export class DesignerView {
       this.lintTimer = undefined;
       if (this.canonical !== null && !nowDirty) {
         monaco.editor.setModelMarkers(this.model, "xlide-form", []);
+        this.previewDraft([], null);
         return;
       }
 
@@ -519,6 +520,7 @@ export class DesignerView {
     }
     if (this.canonical !== null && !this.dirty) {
       monaco.editor.setModelMarkers(this.model, "xlide-form", []);
+      this.previewDraft([], null);
       return;
     }
     this.pendingLintVersions.push(this.model.getVersionId());
@@ -564,9 +566,14 @@ export class DesignerView {
       return `line ${line} is outside the document's ${lines}`;
     }
 
+    this.lastCursorSyncLine = 0;
     this.editor.focus();
     this.editor.setPosition({ lineNumber: line, column: 1 });
     this.editor.revealLineInCenterIfOutsideViewport(line);
+    if (this.lastCursorSyncLine !== line) {
+      this.lastCursorSyncLine = line;
+      this.selectFromMarkup(line);
+    }
     return `caret on line ${line}, selecting ${this.selectedName === "" ? "the form" : this.selectedName}`;
   }
 
@@ -754,6 +761,7 @@ export class DesignerView {
     }
 
     this.setDraftShown(true);
+    this.lastCursorSyncLine = 0;
     this.renderCanvas(dressDraftPayload(draft, this.lastPayload));
   }
 

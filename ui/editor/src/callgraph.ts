@@ -666,10 +666,25 @@ export function buildModuleDependencyGraphFromReferenceMap(
 /** Formats a ModuleDependencyGraph as a Mermaid flowchart diagram. */
 export function formatDependencyGraphMermaid(depGraph: ModuleDependencyGraph): string {
   const lines: string[] = ["flowchart LR"];
-  const safeId = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_");
+  const idByModule = new Map<string, string>();
+  const usedIds = new Set<string>();
+  let nextFallback = 1;
+  const safeId = (name: string): string => {
+    const existing = idByModule.get(name);
+    if (existing) return existing;
+    const ascii = name.replace(/[^A-Za-z0-9_]/g, "_");
+    let candidate = /^[A-Za-z][A-Za-z0-9_]*$/.test(ascii) ? ascii : `M${nextFallback++}`;
+    while (usedIds.has(candidate)) {
+      candidate = `M${nextFallback++}`;
+    }
+    usedIds.add(candidate);
+    idByModule.set(name, candidate);
+    return candidate;
+  };
   for (const node of depGraph.nodes) {
     const id = safeId(node.module);
-    lines.push(`  ${id}["${node.module} (${node.procedureCount})"]`);
+    const label = node.module.replace(/"/g, "&quot;");
+    lines.push(`  ${id}["${label} (${node.procedureCount})"]`);
   }
   for (const edge of depGraph.edges) {
     const arrow = edge.inCycle ? "-.->" : "-->";

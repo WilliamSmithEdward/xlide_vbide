@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { uiT } from "../i18n.js";
+import { isAltGraphEvent } from "../hotkeys.js";
+import { isImeComposing, uiT } from "../i18n.js";
 import "../i18nCatalog.js";
 import { breakSearchInputLine, setReplaceRowShown, type SearchWidgetElements } from "./dom.js";
 import type { SearchInputHistory } from "./history.js";
@@ -23,6 +24,9 @@ export function handleSearchWidgetKeyDown(
   history: SearchInputHistory,
   actions: SearchKeyboardActions,
 ): void {
+  if (isImeComposing(event)) {
+    return;
+  }
   if (event.key === "Escape") {
     event.preventDefault();
     actions.close();
@@ -96,7 +100,13 @@ export function handleSearchWidgetKeyDown(
     }
   }
 
-  if (event.key === "Enter" && event.ctrlKey && event.altKey && !ui.replaceRow.hidden) {
+  if (
+    event.key === "Enter" &&
+    event.ctrlKey &&
+    event.altKey &&
+    !isAltGraphEvent(event) &&
+    !ui.replaceRow.hidden
+  ) {
     event.preventDefault();
     ui.replaceAllButton.click();
     return;

@@ -13,7 +13,7 @@ namespace Xlide.Vbe.Shim.Editor;
 internal sealed unsafe partial class NativeReturnBanner : IDisposable
 {
     private const string ClassName = "XlideNativeReturnBanner";
-    private const string LabelText = "Return to XLIDE";
+    private const string DefaultLabelText = "Return to XLIDE";
     private const uint WsPopup = 0x80000000;
     private const uint WsClipChildren = 0x02000000;
     private const uint WsExToolWindow = 0x00000080;
@@ -32,6 +32,8 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
     private const uint DtCenter = 0x00000001;
     private const uint DtVCenter = 0x00000004;
     private const uint DtSingleLine = 0x00000020;
+    private const uint DtCalcRect = 0x00000400;
+    private const uint DtRtlReading = 0x00020000;
     private const int Transparent = 1;
     private const int IdcHand = 32649;
     private static readonly object ClassLock = new();
@@ -39,12 +41,33 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
     private static readonly Dictionary<nint, NativeReturnBanner> s_instances = [];
     private nint _hwnd;
     private nint _font;
+    private string _labelText = DefaultLabelText;
+    private bool _rtl;
     private bool _hovered;
     private bool _trackingLeave;
     private bool _disposed;
 
     public Action? ReturnRequested { get; set; }
     public bool IsVisible => _hwnd != 0 && Win32.IsWindowVisible(_hwnd);
+
+    public void SetLabel(string text, bool rtl = false)
+    {
+        var next = string.IsNullOrWhiteSpace(text) ? DefaultLabelText : text.Trim();
+
+        if (string.Equals(_labelText, next, StringComparison.Ordinal) && _rtl == rtl)
+        {
+            return;
+        }
+
+        _labelText = next;
+        _rtl = rtl;
+
+        if (_hwnd != 0)
+        {
+            Win32.SetWindowText(_hwnd, _labelText);
+            InvalidateRect(_hwnd, 0, true);
+        }
+    }
 
     public void Follow(nint frame, bool visible)
     {
@@ -81,7 +104,9 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
             dpi = 96;
         }
 
-        var width = (int)Math.Round(136.0 * dpi / 96.0);
+        var minWidth = (int)Math.Round(136.0 * dpi / 96.0);
+        var maxWidth = (int)Math.Round(320.0 * dpi / 96.0);
+        var width = Math.Clamp(MeasureLabelWidth(_hwnd, _font, _labelText, dpi), minWidth, maxWidth);
         var height = (int)Math.Round(24.0 * dpi / 96.0);
         // Clear the native MDI child's minimize/restore/close buttons at the far right of the menu bar.
         var marginRight = (int)Math.Round(84.0 * dpi / 96.0);
@@ -147,7 +172,7 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         _hwnd = CreateWindowExW(
             WsExToolWindow | WsExNoActivate,
             ClassName,
-            LabelText,
+            _labelText,
             WsPopup | WsClipChildren,
             0,
             0,
@@ -303,7 +328,8 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
             {
                 _ = SetBkMode(hdc, Transparent);
                 _ = SetTextColor(hdc, 0x00FFFFFFu);
-                _ = DrawTextW(hdc, LabelText, LabelText.Length, ref rect, DtCenter | DtVCenter | DtSingleLine);
+                var flags = DtCenter | DtVCenter | DtSingleLine | (_rtl ? DtRtlReading : 0u);
+                _ = DrawTextW(hdc, _labelText, _labelText.Length, ref rect, flags);
             }
 
             finally
@@ -465,6 +491,49 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         uint pitchAndFamily,
         string faceName
     );
+
+    private static int MeasureLabelWidth(nint hwnd, nint font, string text, uint dpi)
+    {
+        var fallback = (int)Math.Round(136.0 * dpi / 96.0);
+        var hdc = GetDC(hwnd);
+
+        if (hdc == 0)
+        {
+            return fallback;
+        }
+
+        try
+        {
+            var oldFont = font != 0 ? SelectObject(hdc, font) : 0;
+
+            try
+            {
+                var measure = new NativeRect();
+                _ = DrawTextW(hdc, text, text.Length, ref measure, DtCalcRect | DtSingleLine);
+                var padding = (int)Math.Round(24.0 * dpi / 96.0);
+                return Math.Max(fallback, (measure.Right - measure.Left) + padding);
+            }
+
+            finally
+            {
+                if (oldFont != 0)
+                {
+                    SelectObject(hdc, oldFont);
+                }
+            }
+        }
+
+        finally
+        {
+            _ = ReleaseDC(hwnd, hdc);
+        }
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetDC(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial int ReleaseDC(nint hwnd, nint hdc);
 
     [LibraryImport("gdi32.dll")]
     private static partial nint SelectObject(nint hdc, nint obj);

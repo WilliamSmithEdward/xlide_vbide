@@ -76,6 +76,29 @@ internal sealed partial class AddInSession : IDisposable
     private bool _windowsHidden;
     private EditorSurface? _editorSurface;
     private HostChrome? _hostChrome;
+    private readonly Core.Editor.HostLocalizer _hostLocalizer = new(Interop.ShimModule.SharedDirectory);
+
+    private string HostText(
+        string key,
+        string englishFallback,
+        params (string Name, string Value)[] replacements
+    ) => _hostLocalizer.Format(_settings.EffectiveLanguage, key, englishFallback, replacements);
+
+    // VBE7's main frame (wndclass_desked_gsk) converts caption updates through the active ANSI
+    // code page internally even when IsWindowUnicode reports true, so always guard against ????
+    // mojibake using GetACP() before writing to the title bar.
+    private string HostTitleText(
+        string key,
+        string englishFallback,
+        params (string Name, string Value)[] replacements
+    ) =>
+        _hostLocalizer.FormatForAnsi(
+            _settings.EffectiveLanguage,
+            key,
+            englishFallback,
+            Core.Vba.AnsiText.For((int)Win32.GetACP()),
+            replacements
+        );
 
     /// <summary>
     /// The most recent findings for every module, kept so a module can be decorated the moment it
@@ -204,6 +227,15 @@ internal sealed partial class AddInSession : IDisposable
         ScaleInterface();
         _editorSurface?.ShowSettings(_settings, DetectHostUiLanguage(), SuppressLanguageWelcome());
         _browserPalette?.ShowTheme(FramesLight(), _pageShowsTheme, _settings.EffectiveLanguage);
+        RefreshWindowTitle();
+        _nativeReturnBanner?.SetLabel(
+            HostText("ui.vbide.native.returnToXlide", "Return to XLIDE"),
+            Core.Editor.HostLocalizer.IsRtl(_settings.EffectiveLanguage)
+        );
+        if (_nativeVbeMode && _nativeReturnBanner is { IsVisible: true })
+        {
+            _nativeReturnBanner.Follow(_frame, visible: _frame != 0 && Win32.IsWindowVisible(_frame));
+        }
         RefreshAttributeFindingsForSeverityOverrides();
 
         if (!ProductSettings.SameIgnoredProjects(previousIgnored, _settings.IgnoredProjects))

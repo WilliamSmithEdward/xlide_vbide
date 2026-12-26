@@ -696,7 +696,7 @@ function matchFieldSelectorCompletion(
     }
     const trailingWord = endsWithQuotedIdent
       ? undefined
-      : /([A-Za-z_][A-Za-z0-9_]*)$/.exec(beforeBracket)?.[1];
+      : /([\p{L}_][\p{L}\p{N}_]*)$/u.exec(beforeBracket)?.[1];
     if (trailingWord && M_KEYWORD_SET.has(trailingWord) && trailingWord !== "each") {
       return null;
     }
@@ -1046,7 +1046,7 @@ export function registerPowerQueryLanguage(): void {
       const tailWordLen = tailWordMatch ? tailWordMatch[0]!.length : 0;
 
       // Case A: After `Namespace.` (anchored so `Foo.Table.` does not trigger `Table.*`)
-      const nsDotMatch = /(?:^|[^A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z0-9_]*)$/.exec(
+      const nsDotMatch = /(?:^|[^\p{L}\p{N}_.])([\p{L}_][\p{L}\p{N}_]*)\.([\p{L}\p{N}_]*)$/u.exec(
         linePrefix,
       );
       if (nsDotMatch) {

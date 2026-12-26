@@ -3,6 +3,7 @@
 // Checks the actual Monaco menu inside its shadow root, rather than document CSS.
 import { open } from './xlide-api.mjs';
 import { loopbackUrl } from './loopback-url.mjs';
+import { isEditorTarget } from './cdp-targets.mjs';
 
 const pid = Number(process.argv[2] ?? process.env.XLIDE_PID);
 if (!Number.isInteger(pid) || pid <= 0) throw new Error('Pass the disposable Excel PID.');
@@ -10,7 +11,7 @@ const api = await open({ pid });
 if (!api.devtoolsPort) throw new Error('The Debug add-in must expose DevTools for color-scheme emulation.');
 
 const targets = await (await fetch(loopbackUrl(api.devtoolsPort, '/json'))).json();
-const target = targets.find((row) => row.title === 'xlide editor');
+const target = targets.find(isEditorTarget);
 if (!target) throw new Error('The live editor DevTools target is unavailable.');
 const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });

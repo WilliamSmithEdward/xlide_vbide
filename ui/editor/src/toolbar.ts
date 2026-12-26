@@ -1189,6 +1189,9 @@ function openTrayPicker(
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

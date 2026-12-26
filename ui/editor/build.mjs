@@ -179,6 +179,28 @@ const dompurifyFromPackage = {
   },
 };
 
+// Redirect Monaco's internal `esm/vs/nls.js` to XLIDE's live NLS bridge so Monaco's built-in
+// context menu, Command Palette, Peek View, Quick Fix, Rename, and Go-to-Line chrome localize
+// dynamically across all 24 XLIDE UI languages.
+const MONACO_NLS_BRIDGE = path.join(root, "src", "monacoNls.ts");
+let monacoNlsRedirects = 0;
+const monacoNlsPlugin = {
+  name: "monaco-nls-bridge",
+  setup(builder) {
+    builder.onResolve({ filter: /(^|[\\/])nls\.js$/ }, (args) => {
+      if (!args.importer.includes(`${path.sep}monaco-editor${path.sep}`)) return undefined;
+      const resolved = path.resolve(path.dirname(args.importer), args.path);
+      if (
+        !resolved.endsWith(`${path.sep}monaco-editor${path.sep}esm${path.sep}vs${path.sep}nls.js`)
+      ) {
+        return undefined;
+      }
+      monacoNlsRedirects++;
+      return { path: MONACO_NLS_BRIDGE };
+    });
+  },
+};
+
 // Official StarfallCSS 1.6 esbuild plugin: reads starfall.config.json (single-source
 // @theme bridge, semantic $z.* tokens, RTL attr selectors, tree-shaken stdlib) and compiles
 // src/starfall/index.sf.css into static layered CSS (0 KB runtime).
@@ -230,7 +252,7 @@ async function main() {
       ".svg": "file",
     },
     logLevel: "warning",
-    plugins: [dompurifyFromPackage, starfallCssPlugin],
+    plugins: [dompurifyFromPackage, monacoNlsPlugin, starfallCssPlugin],
   };
 
   const results = await Promise.all([
@@ -255,6 +277,12 @@ async function main() {
     );
   }
   console.log(`DOMPurify ${DOMPURIFY_VERSION}, from the package`);
+  if (monacoNlsRedirects === 0) {
+    throw new Error(
+      "The build must redirect Monaco's vs/nls.js through src/monacoNls.ts, but 0 imports matched.",
+    );
+  }
+  console.log(`Monaco NLS bridge active (${monacoNlsRedirects} redirected import(s))`);
 
   // By what the build READ, not by what the alias asked for: of monaco-vim exactly its ESM
   // build, and of Monaco's editor.api exactly one file.

@@ -520,7 +520,7 @@ internal sealed partial class AddInSession
             // this is the pane's button, never a harness's.
             askedFolder = FolderPicker.Choose(
                 CodePaneTracker.MainWindow(),
-                "Keep this project's modules under source control in this folder",
+                HostText("ui.vbide.native.dialog.scmFolder", "Keep this project's modules under source control in this folder"),
                 folder.Length > 0 ? folder : suggested
             );
 

@@ -566,11 +566,11 @@ internal sealed partial class AddInSession
 
             chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
-                $"Export {actualName} before removing",
+                HostText("ui.vbide.native.dialog.exportBeforeRemove", "Export {name} before removing", ("name", actualName)),
                 [
                     (label, $"*.{ext}"),
-                    ("Text File", "*.txt"),
-                    ("All Files", "*.*")
+                    (HostText("ui.vbide.native.filter.textFile", "Text File"), "*.txt"),
+                    (HostText("ui.vbide.native.filter.allFiles", "All Files"), "*.*")
                 ],
                 $"{actualName}.{ext}",
                 ext,
@@ -608,12 +608,12 @@ internal sealed partial class AddInSession
 
     private readonly List<string> _dragStagingFolders = [];
 
-    private static (string Extension, string Label) ExportFilterForKind(int kind) => kind switch
+    private (string Extension, string Label) ExportFilterForKind(int kind) => kind switch
     {
-        2 => ("cls", "VBA Class Module"),
-        3 => ("frm", "VBA UserForm"),
-        DocumentComponent => ("cls", "VBA Document Module"),
-        _ => ("bas", "VBA Standard Module")
+        2 => ("cls", HostText("ui.vbide.native.filter.vbaClassModule", "VBA Class Module")),
+        3 => ("frm", HostText("ui.vbide.native.filter.vbaUserForm", "VBA UserForm")),
+        DocumentComponent => ("cls", HostText("ui.vbide.native.filter.vbaDocumentModule", "VBA Document Module")),
+        _ => ("bas", HostText("ui.vbide.native.filter.vbaStandardModule", "VBA Standard Module"))
     };
 
     private string? ResolveDefaultExportFolder(string? foundIn, string? projectId)
@@ -674,11 +674,11 @@ internal sealed partial class AddInSession
             var startAt = ResolveDefaultExportFolder(foundIn, projectId);
             var chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
-                $"Export {actualName}",
+                HostText("ui.vbide.native.dialog.exportModule", "Export {name}", ("name", actualName)),
                 [
                     (label, $"*.{ext}"),
-                    ("Text File", "*.txt"),
-                    ("All Files", "*.*")
+                    (HostText("ui.vbide.native.filter.textFile", "Text File"), "*.txt"),
+                    (HostText("ui.vbide.native.filter.allFiles", "All Files"), "*.*")
                 ],
                 $"{actualName}.{ext}",
                 ext,
@@ -974,11 +974,11 @@ internal sealed partial class AddInSession
             };
             var filterLabel = cleanExt switch
             {
-                "md" => "Markdown File",
-                "mmd" => "Mermaid Diagram",
-                "json" => "JSON File",
-                "csv" => "CSV File",
-                _ => "Text File"
+                "md" => HostText("ui.vbide.native.filter.markdownFile", "Markdown File"),
+                "mmd" => HostText("ui.vbide.native.filter.mermaidDiagram", "Mermaid Diagram"),
+                "json" => HostText("ui.vbide.native.filter.jsonFile", "JSON File"),
+                "csv" => HostText("ui.vbide.native.filter.csvFile", "CSV File"),
+                _ => HostText("ui.vbide.native.filter.textFile", "Text File")
             };
             var baseName = Path.GetFileNameWithoutExtension(projectName);
             var safeBase = string.Concat(
@@ -998,11 +998,11 @@ internal sealed partial class AddInSession
 
             var chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
-                $"Save Reference Map ({projectName})",
+                HostText("ui.vbide.native.dialog.saveRefMap", "Save Reference Map ({project})", ("project", projectName)),
                 [
                     (filterLabel, $"*.{cleanExt}"),
-                    ("Text File", "*.txt"),
-                    ("All Files", "*.*")
+                    (HostText("ui.vbide.native.filter.textFile", "Text File"), "*.txt"),
+                    (HostText("ui.vbide.native.filter.allFiles", "All Files"), "*.*")
                 ],
                 $"{safeBase}_reference_map.{cleanExt}",
                 cleanExt,

@@ -242,3 +242,83 @@ assert.ok(
 console.log(
   "ok   Peek Definition and embedded editor keybinding isolation guards are intact (#538)",
 );
+
+// Non-US keyboard layouts (AZERTY, QWERTZ, Cyrillic, Arabic) & AltGr protection
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "z",
+    code: "KeyW",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "French AZERTY Ctrl+Z (physical KeyW) must resolve to Ctrl+Z, not Ctrl+W",
+);
+assert.equal(
+  hotkeys.shortcutKeyFromEvent({ key: "w", code: "KeyZ" }),
+  "W",
+  "French AZERTY W key (physical KeyZ) must resolve to W",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "z",
+    code: "KeyY",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "German QWERTZ Ctrl+Z (physical KeyY) must resolve to Ctrl+Z, not Ctrl+Y",
+);
+assert.equal(
+  hotkeys.shortcutKeyFromEvent({ key: "#", code: "Backslash" }),
+  "#",
+  "German QWERTZ '#' on physical Backslash must not masquerade as '\\'",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "я",
+    code: "KeyZ",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "Russian Cyrillic Ctrl+Я (physical KeyZ) must fall back to Ctrl+Z",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "ئ",
+    code: "KeyZ",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+Z",
+  "Arabic Ctrl+ئ (physical KeyZ) must fall back to Ctrl+Z",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "à",
+    code: "Digit0",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: false,
+  }),
+  "Ctrl+0",
+  "French AZERTY unshifted Digit0 ('à') must fall back to Ctrl+0",
+);
+assert.equal(
+  hotkeys.hotkeyFromKeyboardEvent({
+    key: "}",
+    code: "KeyN",
+    ctrlKey: true,
+    altKey: true,
+    shiftKey: false,
+    getModifierState: (mod) => mod === "AltGraph",
+  }),
+  null,
+  "European AltGr character input (ctrlKey+altKey+AltGraph) must never trigger Ctrl+Alt shortcuts",
+);
+console.log("ok   non-US keyboard layouts (AZERTY/QWERTZ/Cyrillic/Arabic) and AltGr guard work");
