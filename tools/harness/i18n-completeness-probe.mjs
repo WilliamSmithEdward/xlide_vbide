@@ -44,8 +44,12 @@ const DRIVE = String.raw`(async () => {
       "#immediate-log .immediate-line.echo",
       "#immediate-log .immediate-line.result",
       "#template-preview",
+      ".theme-preview",
       ".replace-diff",
       ".pq-m-editor",
+      "kbd",
+      ".monaco-keybinding",
+      ".monaco-keybinding-key",
       "code",
       "pre",
       "style",
@@ -107,9 +111,8 @@ const DRIVE = String.raw`(async () => {
       "ThisWorkbook",
       "Form1",
       "VBAProject",
-      "Standard",
-      "Class",
-      "Document",
+      "(Declarations)",
+      "(General)",
       "Double",
       "Long",
       "String",
@@ -269,28 +272,36 @@ const DRIVE = String.raw`(async () => {
     ]);
 
     const SHORTCUT_RE =
-      /^(?:(?:Ctrl|Shift|Alt|Cmd|Meta|Win)\+)*(?:F\d{1,2}|[A-Z0-9]|Esc|Escape|Enter|Return|Tab|Space|Backspace|Delete|Del|Insert|Ins|Home|End|PageUp|PageDown|PgUp|PgDn|Up|Down|Left|Right|Plus|Minus|[\[\]\\;',.\/-])(?:\s*(?:,|\/|·|\bor\b)\s*(?:(?:Ctrl|Shift|Alt|Cmd|Meta|Win)\+)*(?:F\d{1,2}|[A-Z0-9]|Esc|Escape|Enter|Return|Tab|Space|Backspace|Delete|Del|Insert|Ins|Home|End|PageUp|PageDown|PgUp|PgDn|Up|Down|Left|Right))*$/i;
+      /^(?:(?:Ctrl|Control|Shift|Alt|Cmd|Meta|Win)\+)*(?:F\d{1,2}|[A-Z0-9]|Esc|Escape|Enter|Return|Tab|Space|Backspace|Delete|Del|Insert|Ins|Home|End|PageUp|PageDown|PgUp|PgDn|Up|Down|Left|Right|UpArrow|DownArrow|LeftArrow|RightArrow|Plus|Minus|Click|Drag|[\[\]\\;',.\/-])(?:\s*(?:,|\/|·|\bor\b|\s)\s*(?:(?:Ctrl|Control|Shift|Alt|Cmd|Meta|Win)\+)*(?:F\d{1,2}|[A-Z0-9]|Esc|Escape|Enter|Return|Tab|Space|Backspace|Delete|Del|Insert|Ins|Home|End|PageUp|PageDown|PgUp|PgDn|Up|Down|Left|Right|UpArrow|DownArrow|LeftArrow|RightArrow|Click|Drag|[\[\]\\;',.\/-]))*$/i;
 
     const CODE_OR_DATA_RE =
-      /^(?:[?]? ?[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*(\([^)]*\))?|[A-Z]{2,4}\d{3,4}|v?\d+(\.\d+)+|0x[0-9a-f]+|#[0-9a-f]{3,8}|[0-9.,:%+\-\/\s·xmsKBMB]+|https?:\/\/\S+|file:\/\/\S+|[\w.-]+\.(?:xlsm|xlsx|xlsb|xlam|docm|dotm|pptm|accdb|bas|cls|frm|frx|md|json|csv|txt|pq|m)|[a-f0-9]{7,40}|main|master|origin\/\S+|CC \d+|LOC|\d+ LOC|\d+x)$/i;
+      /^(?:\?\s*\S+|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+(?:\([^)]*\))?|[A-Za-z_][A-Za-z0-9_]*\([^)]*\)|[A-Z]{2,4}\d{3,4}|v?\d+(?:\.\d+)+|0x[0-9a-f]+|#[0-9a-f]{3,8}|[0-9.,:%+\-\/\s·xmsKBMBpx]+|https?:\/\/\S+|file:\/\/\S+|[\w.-]+\.(?:xlsm|xlsx|xlsb|xlam|docm|dotm|pptm|accdb|bas|cls|frm|frx|md|json|csv|txt|pq|m)|(?=[a-f0-9]*\d)[a-f0-9]{7,40}|main|master|origin\/\S+|CC \d+|LOC|\d+ LOC|\d+x)$/i;
 
     function isAllowedResidue(residue) {
-      const s = residue.replace(/[\s·•:()[\]{},.;!?\/|\\'"“”‘’–—\-+*=&<>@#$%^~0-9]+/g, " ").trim();
+      const trimmed = residue.trim();
+      if (!trimmed) return true;
+      const s = trimmed.replace(/[\s·•:()[\]{},.;!?\/|\\'"“”‘’–—\-+*=&<>@#$%^~0-9]+/g, " ").trim();
       if (!s) return true;
       if (!/[A-Za-z]{2,}/.test(s)) return true;
-      if (ALLOW_EXACT.has(residue.trim()) || ALLOW_EXACT.has(s)) return true;
-      if (SHORTCUT_RE.test(residue.trim())) return true;
-      if (CODE_OR_DATA_RE.test(residue.trim())) return true;
-      // Check if every remaining whitespace-separated token is allowlisted or a shortcut/code token.
-      const tokens = s.split(/\s+/);
+      if (ALLOW_EXACT.has(trimmed) || ALLOW_EXACT.has(s)) return true;
+      if (SHORTCUT_RE.test(trimmed)) return true;
+      if (CODE_OR_DATA_RE.test(trimmed)) return true;
+      // Check if every remaining whitespace-separated token is explicitly allowlisted, a shortcut,
+      // or a non-word code/data token (never bare English words!).
+      const rawTokens = trimmed.split(/\s+/).filter(Boolean);
       if (
-        tokens.every(
-          (tok) =>
-            ALLOW_EXACT.has(tok) ||
-            SHORTCUT_RE.test(tok) ||
-            CODE_OR_DATA_RE.test(tok) ||
-            tok.length <= 1,
-        )
+        rawTokens.every((rawTok) => {
+          const clean = rawTok.replace(/^[·•:()[\]{},.;!?\/|\\'"“”‘’–—\-+*=&<>@#$%^~]+|[·•:()[\]{},.;!?\/|\\'"“”‘’–—\-+*=&<>@#$%^~]+$/g, "");
+          if (!clean || !/[A-Za-z]{2,}/.test(clean)) return true;
+          return (
+            ALLOW_EXACT.has(rawTok) ||
+            ALLOW_EXACT.has(clean) ||
+            SHORTCUT_RE.test(rawTok) ||
+            SHORTCUT_RE.test(clean) ||
+            CODE_OR_DATA_RE.test(rawTok) ||
+            CODE_OR_DATA_RE.test(clean)
+          );
+        })
       ) {
         return true;
       }
@@ -333,6 +344,15 @@ const DRIVE = String.raw`(async () => {
             el.closest?.("#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option']");
 
           for (const attr of ["title", "placeholder", "aria-label"]) {
+            if (
+              (attr === "title" &&
+                el.matches?.(
+                  ".prop-name, .prop-value.readonly, button.tree-item.tree-proc, .tree-project",
+                )) ||
+              (attr === "aria-label" && el.matches?.(".monaco-progress-container.quick-input-progress"))
+            ) {
+              continue;
+            }
             const raw = el.getAttribute(attr);
             if (!raw || !raw.trim()) continue;
             // Skip Monaco internal keybinding-only labels or demo module tabs
@@ -358,17 +378,20 @@ const DRIVE = String.raw`(async () => {
           if (parent.closest?.(".codicon")) continue;
           if (
             parent.closest?.(
-              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #sidebar-tree .tree-name, .tab-label, .prop-name, .prop-val, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .region-row .message:not(.region-unnamed), .bp-loc, .cs-loc, .ch-loc, .prof-name",
+              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #menubar .menu-top, #sidebar-tree .tree-name, #sidebar-tree .tree-item-label, #sidebar-tree .tree-proc-name, #sidebar-tree .tree-folder:not([data-kind-folder='true']) .tree-folder-name, .tab-label, .prop-name, .prop-val, .prop-value.readonly, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .region-row .message:not(.region-unnamed), .bp-loc, .cs-loc, .ch-loc, .prof-name, #panel-list .message, .search-toggle, .template-item-ext, .sponsor-label, .sponsor-detail",
             )
           ) {
             continue;
           }
           if (!isVisible(parent)) continue;
-          // If an inline translated sentence wraps a code or strong child (e.g. ⟪...$0...⟫),
-          // evaluate the parent's combined text with code spans stripped so balanced ⟪...⟫ matches cleanly.
+          // If an inline translated sentence wraps code/strong children (e.g. div.snippets-about
+          // splitting ⟪...$1...$2...$0...⟫ around <code> spans), evaluate the parent's full text
+          // so the balanced outer ⟪...⟫ wrapper matches cleanly.
           const parentRaw = (parent.textContent || "").replace(/\s+/g, " ").trim();
           const hasSplitSpan =
-            (raw.includes("⟪") && !raw.includes("⟫")) || (!raw.includes("⟪") && raw.includes("⟫"));
+            (raw.includes("⟪") && !raw.includes("⟫")) ||
+            (!raw.includes("⟪") && raw.includes("⟫")) ||
+            (parentRaw.startsWith("⟪") && parentRaw.endsWith("⟫"));
           const textToCheck = hasSplitSpan && parentRaw.includes("⟪") && parentRaw.includes("⟫") ? parentRaw : raw;
           const residue = textToCheck.replace(/⟪[^⟫]*⟫/g, "").trim();
           if (!isAllowedResidue(residue)) {
@@ -418,6 +441,32 @@ const DRIVE = String.raw`(async () => {
       await sleep(70);
       const activeTab = document.querySelector('.panel-tab.active, [data-pane="' + pane + '"]');
       auditSurface("pane:" + pane, Boolean(activeTab));
+    }
+
+    // Explorer Folders view (exposes default kind folders like Documents, Forms, Modules, Class Modules)
+    act("openPane", { name: "explorer" });
+    await sleep(60);
+    const foldersTabBtn = document.querySelector('#explorer-views button[data-view="folders"]');
+    if (foldersTabBtn) {
+      foldersTabBtn.click();
+      await sleep(90);
+      // Expand every project (including Book2.xlsm which has no '@Folder annotations -> kind fallback folders!)
+      for (const proj of [...document.querySelectorAll('#sidebar-tree .tree-project[aria-expanded="false"]')]) {
+        proj.click();
+        await sleep(30);
+      }
+      for (const f of [...document.querySelectorAll('#sidebar-tree .tree-folder[aria-expanded="false"]')]) {
+        f.click();
+      }
+      await sleep(70);
+      auditSurface(
+        "pane:explorer-folders",
+        document.querySelectorAll('#sidebar-tree .tree-folder[data-kind-folder="true"]').length,
+      );
+      document.querySelector('#explorer-views button[data-view="tree"]')?.click();
+      await sleep(60);
+    } else {
+      visited["pane:explorer-folders"] = 0;
     }
 
     // Immediate free-edit mode + native-open banner
@@ -552,6 +601,26 @@ const DRIVE = String.raw`(async () => {
           .filter((el) => isVisible(el))
           .map((el) => el.id || el.className);
         auditSurface(label, openModals);
+        // Also walk inner sub-tabs for tabbed modals (Settings, Theme Editor, Keyboard Shortcuts)
+        if (label === "modal:settings") {
+          for (const tab of [...document.querySelectorAll("#settings-card .settings-tab")]) {
+            tab.click();
+            await sleep(40);
+            auditSurface("modal:settings:" + (tab.dataset.settingsCategory || "tab"), true);
+          }
+        } else if (label === "modal:themes") {
+          for (const tab of [...document.querySelectorAll("#theme-card [role='tab']")]) {
+            tab.click();
+            await sleep(40);
+            auditSurface("modal:themes:" + (tab.dataset.tab || "tab"), true);
+          }
+        } else if (label === "modal:hotkeys") {
+          for (const tab of [...document.querySelectorAll("#hotkeys-card [role='tab']")]) {
+            tab.click();
+            await sleep(40);
+            auditSurface("modal:hotkeys:" + (tab.dataset.category || "tab"), true);
+          }
+        }
       } finally {
         act("closeDialogs");
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

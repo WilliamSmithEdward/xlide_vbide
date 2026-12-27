@@ -166,21 +166,53 @@ export interface ExplorerHandlers {
 }
 
 export interface KindMeta {
-  /** The kind spelled the way the companion editor spells it beside a module's name. */
+  /** The canonical kind spelling for snapshots and internal consumers. */
   type: string;
+  /** Canonical UI localization key for the displayed Explorer kind label (#553). */
+  labelKey: string;
   icon: string;
   order: number;
 }
 
 const KIND_META: Record<number, KindMeta> = {
-  [ComponentKind.Document]: { type: "document", icon: "symbol-namespace", order: 0 },
-  [ComponentKind.Form]: { type: "userform", icon: "window", order: 1 },
-  [ComponentKind.ActiveXDesigner]: { type: "designer", icon: "window", order: 1 },
-  [ComponentKind.StandardModule]: { type: "standard", icon: "symbol-module", order: 2 },
-  [ComponentKind.ClassModule]: { type: "class", icon: "symbol-class", order: 3 },
+  [ComponentKind.Document]: {
+    type: "document",
+    labelKey: "ui.vbide.explorer.kind.document",
+    icon: "symbol-namespace",
+    order: 0,
+  },
+  [ComponentKind.Form]: {
+    type: "userform",
+    labelKey: "ui.vbide.explorer.kind.userform",
+    icon: "window",
+    order: 1,
+  },
+  [ComponentKind.ActiveXDesigner]: {
+    type: "designer",
+    labelKey: "ui.vbide.explorer.kind.designer",
+    icon: "window",
+    order: 1,
+  },
+  [ComponentKind.StandardModule]: {
+    type: "standard",
+    labelKey: "ui.vbide.explorer.kind.standard",
+    icon: "symbol-module",
+    order: 2,
+  },
+  [ComponentKind.ClassModule]: {
+    type: "class",
+    labelKey: "ui.vbide.explorer.kind.class",
+    icon: "symbol-class",
+    order: 3,
+  },
 };
 
-const KIND_FALLBACK: KindMeta = { type: "module", icon: "symbol-module", order: 4 };
+const KIND_FALLBACK: KindMeta = {
+  type: "module",
+  labelKey: "ui.vbide.explorer.kind.module",
+  icon: "symbol-module",
+  order: 4,
+};
 
 export function kindMeta(kind: number): KindMeta {
   return KIND_META[kind] ?? KIND_FALLBACK;
@@ -264,6 +296,19 @@ const KIND_FOLDER_RANK: Record<string, number> = {
   Modules: 3,
   "Class Modules": 4,
 };
+
+const KIND_FOLDER_KEYS: Readonly<Record<string, string>> = {
+  Documents: "ui.vbide.explorer.folder.documents",
+  Forms: "ui.vbide.explorer.folder.forms",
+  Designers: "ui.vbide.explorer.folder.designers",
+  Modules: "ui.vbide.explorer.folder.modules",
+  "Class Modules": "ui.vbide.explorer.folder.classModules",
+};
+
+/** Returns the localization key for a default kind-fallback folder name, or null for user folders. */
+export function kindFolderLabelKey(name: string): string | null {
+  return KIND_FOLDER_KEYS[name] ?? null;
+}
 
 export function kindFolderOrder(name: string): number {
   return KIND_FOLDER_RANK[name] ?? 99;

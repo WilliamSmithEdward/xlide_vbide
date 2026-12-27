@@ -603,7 +603,7 @@ function commandLabel(command: ToolbarCommand): string {
     return effectiveKey.length > 0 ? `${stripped} (${effectiveKey})` : stripped;
   }
   // Surface default keybindings from hotkeys.ts when the translated label omits a "(Key)" suffix.
-  if (effectiveKey.length > 0 && !/\([^)]*\)\s*$/.test(base)) {
+  if (effectiveKey.length > 0 && !/\([^)]*\)\s*⟫?\s*$/.test(base)) {
     return `${base} (${effectiveKey})`;
   }
   return base;

@@ -253,6 +253,8 @@ export const MONACO_ENGLISH_TO_KEY: Readonly<Record<string, string>> = {
   "Use indentation with spaces.": "ui.vbide.monaco.indentUsingSpacesDesc",
   "Use indentation with tabs.": "ui.vbide.monaco.indentUsingTabsDesc",
   editor: "ui.vbide.monaco.editor",
+  "Editor content": "ui.vbide.monaco.editorContent",
+  Progress: "ui.vbide.monaco.progress",
 };
 
 function stripMnemonic(raw: string): string {

@@ -378,3 +378,56 @@ assert.deepEqual(csIssues, [], `C# host UI-boundary i18n gaps (${csIssues.length
 console.log(
   `ok   C# host UI-boundary literals (${checkedCount} Notify/Hold/Immediate call sites) are 100% localized by hostmessagei18n.ts`,
 );
+
+// ---------------------------------------------------------------------------
+// Gate 3: Guard pseudolocale crawler's isAllowedResidue against bare-word wildcards (#553)
+// ---------------------------------------------------------------------------
+function checkPseudolocaleResidueGuard() {
+  const probeSrc = readFileSync(
+    path.join(repoRoot, "tools", "harness", "i18n-completeness-probe.mjs"),
+    "utf8",
+  );
+  const codeReMatch = probeSrc.match(/const CODE_OR_DATA_RE =\s*(\/[^\n]+\/[a-z]*);/);
+  assert.ok(codeReMatch, "Could not locate CODE_OR_DATA_RE in i18n-completeness-probe.mjs");
+  const codeOrDataRe = new Function(`return ${codeReMatch[1]};`)();
+  const mustReject = [
+    "document",
+    "standard",
+    "class",
+    "userform",
+    "designer",
+    "module",
+    "Documents",
+    "Forms",
+    "Modules",
+    "Class Modules",
+    "Module",
+    "Hello",
+    "warning",
+  ];
+  for (const sample of mustReject) {
+    assert.equal(
+      codeOrDataRe.test(sample),
+      false,
+      `CODE_OR_DATA_RE must NOT allow bare English UI word ${JSON.stringify(sample)}`,
+    );
+  }
+  const mustAllow = [
+    "Application.Run",
+    "Cells(1, 1)",
+    "XL0001",
+    "v1.10.3",
+    "#1e1e1e",
+    "Book1.xlsm",
+  ];
+  for (const sample of mustAllow) {
+    assert.equal(
+      codeOrDataRe.test(sample),
+      true,
+      `CODE_OR_DATA_RE should still recognize technical code/data token ${JSON.stringify(sample)}`,
+    );
+  }
+}
+
+checkPseudolocaleResidueGuard();
+console.log("ok   i18n-completeness-probe.mjs CODE_OR_DATA_RE rejects bare English words (#553)");

@@ -325,6 +325,32 @@ const DRIVE = `(async () => {
       jaChromeLeaks.slice(0, 10).join('; ') || null,
     );
 
+    // Explorer module kind labels and Folders-view default folder names must localize in Japanese (#553).
+    act('openPane', { name: 'explorer' });
+    await sleep(60);
+    const jaKindLabels = [...document.querySelectorAll('#sidebar-tree .tree-item .tree-kind')]
+      .map((el) => (el.textContent || '').trim())
+      .filter(Boolean);
+    document.querySelector('#explorer-views button[data-view="folders"]')?.click();
+    await sleep(80);
+    for (const proj of [...document.querySelectorAll('#sidebar-tree .tree-project[aria-expanded="false"]')]) {
+      proj.click();
+      await sleep(30);
+    }
+    const jaKindFolderLabels = [...document.querySelectorAll('#sidebar-tree .tree-folder[data-kind-folder="true"] .tree-folder-name')]
+      .map((el) => (el.textContent || '').trim())
+      .filter(Boolean);
+    document.querySelector('#explorer-views button[data-view="tree"]')?.click();
+    await sleep(60);
+    check(
+      'Japanese Explorer localizes module kind labels and Folders-view default kind folders (#553)',
+      jaKindLabels.length >= 3 &&
+        jaKindLabels.every((s) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(s)) &&
+        jaKindFolderLabels.length >= 2 &&
+        jaKindFolderLabels.every((s) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(s)),
+      JSON.stringify({ jaKindLabels, jaKindFolderLabels }),
+    );
+
     // ---- 2. Full 24-language visual & UI/UX audit across main editor surfaces ----
     act('search', { withReplace: 1, query: 'total', scope: 'module' });
 

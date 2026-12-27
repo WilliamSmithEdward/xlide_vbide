@@ -1749,7 +1749,7 @@ export function openHotkeysDialog(
           : uiT("ui.vbide.hotkeys.clickToBind");
         keyBtn.setAttribute(
           "aria-label",
-          `${entry.label}: ${activeKeys || uiT("ui.vbide.hotkeys.unbound")}`,
+          `${entryLabel(entry)}: ${activeKeys || uiT("ui.vbide.hotkeys.unbound")}`,
         );
         if (isRecording) {
           keyBtn.textContent = uiT("ui.vbide.hotkeys.recordingPrompt");

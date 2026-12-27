@@ -44,3 +44,15 @@ declare module "monaco-editor/editor/browser/editorExtensions.js" {
     getEditorActions(): { id: string; precondition: unknown }[];
   };
 }
+
+declare module "monaco-editor/platform/quickinput/browser/quickInput.js" {
+  export const QuickPick: {
+    DEFAULT_ARIA_LABEL: string;
+  };
+}
+
+declare module "monaco-editor/platform/quickinput/browser/tree/quickTree.js" {
+  export const QuickTree: {
+    DEFAULT_ARIA_LABEL: string;
+  };
+}

@@ -8,6 +8,7 @@ import {
   ComponentKind,
   countModules,
   indent,
+  kindFolderLabelKey,
   kindMeta,
   moduleOrder,
   orderExplorerProjects,
@@ -251,6 +252,9 @@ export function createFolderRow(
   row.className = "tree-folder";
   row.dataset.folder = folder.path;
   row.dataset.folderProject = project;
+  if (isKindFallback) {
+    row.dataset.kindFolder = "true";
+  }
   row.tabIndex = 0;
   row.title = isKindFallback
     ? uiT("ui.vbide.explorer.folderKindFallbackTitle")
@@ -270,7 +274,8 @@ export function createFolderRow(
 
   const label = document.createElement("span");
   label.className = "tree-folder-name";
-  label.textContent = folder.name;
+  const folderLabelKey = isKindFallback ? kindFolderLabelKey(folder.name) : null;
+  label.textContent = folderLabelKey ? uiT(folderLabelKey) : folder.name;
 
   row.append(chevron, glyph, label);
 
@@ -405,7 +410,7 @@ export function createModuleRow(
 
   const kind = document.createElement("span");
   kind.className = "tree-kind";
-  kind.textContent = meta.type;
+  kind.textContent = uiT(meta.labelKey);
 
   const label = document.createElement("span");
   label.className = "tree-item-label";
