@@ -84,6 +84,17 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "the release has no tag": "ui.vbide.host.updates.noTag",
   "the release page is not on the product's repository": "ui.vbide.host.updates.wrongRepoPage",
   "the release lists no files": "ui.vbide.host.updates.noFiles",
+  "GitHub is limiting requests from this address for a while; try again later":
+    "ui.vbide.host.updates.rateLimited",
+  "the release feed answered more than a release": "ui.vbide.host.updates.feedTooLarge",
+  "the release feed did not answer within 30 seconds": "ui.vbide.host.updates.feedTimedOut",
+  "the download is longer than the release says": "ui.vbide.host.updates.downloadTooLong",
+  "the download's SHA-256 does not match the digest the release published, so it was deleted":
+    "ui.vbide.host.updates.downloadHashMismatch",
+  "the download did not finish within 20 minutes": "ui.vbide.host.updates.downloadTimedOut",
+  "Windows did not start the installer": "ui.vbide.host.updates.installerDidNotStart",
+  "Cannot apply form changes while the project or a UserForm is running.":
+    "ui.vbide.host.designer.cannotApplyWhileRunning",
   "git.exe was not found": "ui.vbide.scm.stateNoGit",
   "No project is open.": "ui.vbide.scm.stateNoProject",
   "save the workbook first: an unsaved workbook has no path and no identity that survives a restart":
@@ -1563,6 +1574,59 @@ export function localizeHostMessage(
   const releaseNoAsset = /^the release has no (.+)$/.exec(trimmed);
   if (releaseNoAsset) {
     return translate("ui.vbide.host.updates.noAsset", { asset: releaseNoAsset[1]! });
+  }
+  const feedHttpStatus = /^the release feed answered (\d+)(?:\s+(.*))?$/.exec(trimmed);
+  if (feedHttpStatus) {
+    return translate("ui.vbide.host.updates.feedHttpStatus", {
+      status: feedHttpStatus[1]!,
+      reason: (feedHttpStatus[2] ?? "").trim(),
+    }).replace(/\s+\.$/, ".");
+  }
+  const feedUnreachableDetail = /^the release feed could not be reached:\s*(.+)$/.exec(trimmed);
+  if (feedUnreachableDetail) {
+    return translate("ui.vbide.host.updates.feedUnreachableDetail", {
+      detail: feedUnreachableDetail[1]!,
+    });
+  }
+  const feedUnreadableDetail = /^the release feed could not be read:\s*(.+)$/.exec(trimmed);
+  if (feedUnreadableDetail) {
+    return translate("ui.vbide.host.updates.feedUnreadableDetail", {
+      detail: feedUnreadableDetail[1]!,
+    });
+  }
+  const downloadHttpStatus = /^the download answered (\d+)(?:\s+(.*))?$/.exec(trimmed);
+  if (downloadHttpStatus) {
+    return translate("ui.vbide.host.updates.downloadHttpStatus", {
+      status: downloadHttpStatus[1]!,
+      reason: (downloadHttpStatus[2] ?? "").trim(),
+    }).replace(/\s+\.$/, ".");
+  }
+  const downloadWrongSize =
+    /^the download is ([0-9,]+) bytes where the release says ([0-9,]+)$/.exec(trimmed);
+  if (downloadWrongSize) {
+    return translate("ui.vbide.host.updates.downloadWrongSize", {
+      actual: downloadWrongSize[1]!,
+      expected: downloadWrongSize[2]!,
+    });
+  }
+  const downloadTruncated = /^the download ended at ([0-9,]+) of ([0-9,]+) bytes$/.exec(trimmed);
+  if (downloadTruncated) {
+    return translate("ui.vbide.host.updates.downloadTruncated", {
+      received: downloadTruncated[1]!,
+      expected: downloadTruncated[2]!,
+    });
+  }
+  const downloadFailedDetail = /^the download failed:\s*(.+)$/.exec(trimmed);
+  if (downloadFailedDetail) {
+    return translate("ui.vbide.host.updates.downloadFailedDetail", {
+      detail: downloadFailedDetail[1]!,
+    });
+  }
+  const downloadWriteFailedDetail = /^the download could not be written:\s*(.+)$/.exec(trimmed);
+  if (downloadWriteFailedDetail) {
+    return translate("ui.vbide.host.updates.downloadWriteFailedDetail", {
+      detail: downloadWriteFailedDetail[1]!,
+    });
   }
   const vbeFallback = localizeVbeErrorDetail(trimmed, translate);
   if (vbeFallback !== trimmed.replace(/\s+/g, " ").trim()) {

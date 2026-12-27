@@ -133,34 +133,24 @@ try {
   check("and the layout lands on the host's echo", landed);
   check("the host keeps it as a setting", (await api.settings()).explorerView === "folders");
 
-  // ---- the folders follow the editor like the workbooks do ----
+  // ---- default keepOpen keeps sibling folders expanded, while "always" folds them (#562) ----
+  // Verify the configurable explorerFolderAutoCollapse modes: first opt into "always" to exercise
+  // full accordion folder folding, then restore originalSettings in finally.
+  await api.settings({ explorerFolderAutoCollapse: "always" });
+  await settles("always auto-collapse", async () => (await api.settings()).explorerFolderAutoCollapse === "always");
+
   // In the workbook being edited, the folders on the way to the shown module are open and the
-  // others folded; the other workbook, where the attention never was, stands as it started. On a
-  // FRESH launch this is the state the session started in - the active module is announced
-  // before the tree arrives, and the folders have to catch up when it does - and which
-  // workbook the host shows first is the host's choice, so it is read rather than assumed. On a
-  // rerun the same rule is driven in the main workbook: out to the root, then back to Ledger.
-  if (rerun) {
-    await api.caret(1, { module: "Loose", project: MAIN });
-    await settles("Loose active", async () => (await api.ui()).explorer.active === "Loose");
-    await api.caret(1, { module: "Ledger", project: MAIN });
-    await settles("Ledger active", async () => (await api.ui()).explorer.active === "Ledger");
-    ui = await api.ui();
-    check("the folders on the way to the module being edited are open and the others folded (driven)",
-      onlyThePath(ui, MAIN, "Ledger")
-        && book(ui, MAIN).folders.find((one) => one.path === "Accounts.Ledger")?.expanded === true
-        && book(ui, MAIN).folders.find((one) => one.path === "Shared")?.expanded === false,
-      JSON.stringify(book(ui, MAIN).folders));
-  } else {
-    ui = await api.ui();
-    const shownIn = ui.explorer.attentionProject;
-    const other = shownIn === MAIN ? TWIN : MAIN;
-    check("the folders on the way to the module being edited are open and the others folded (fresh launch)",
-      ui.explorer.active !== null && (shownIn === MAIN || shownIn === TWIN)
-        && onlyThePath(ui, shownIn, ui.explorer.active)
-        && book(ui, other).folders.every((one) => one.expanded),
-      `${ui.explorer.active} in ${shownIn}: ${JSON.stringify(book(ui, shownIn ?? MAIN)?.folders)}; other: ${JSON.stringify(book(ui, other)?.folders)}`);
-  }
+  // others folded; the other workbook, where the attention never was, stands as it started.
+  await api.caret(1, { module: "Loose", project: MAIN });
+  await settles("Loose active", async () => (await api.ui()).explorer.active === "Loose");
+  await api.caret(1, { module: "Ledger", project: MAIN });
+  await settles("Ledger active", async () => (await api.ui()).explorer.active === "Ledger");
+  ui = await api.ui();
+  check("under explorerFolderAutoCollapse=always, folders on the path open and others fold",
+    onlyThePath(ui, MAIN, "Ledger")
+      && book(ui, MAIN).folders.find((one) => one.path === "Accounts.Ledger")?.expanded === true
+      && book(ui, MAIN).folders.find((one) => one.path === "Shared")?.expanded === false,
+    JSON.stringify(book(ui, MAIN).folders));
 
   // ---- the shape, per workbook ----
   await api.act("expandProject", { project: MAIN, open: true });
@@ -322,8 +312,13 @@ try {
   }
   await api.mark("folders.mjs: ran").catch(() => {});
   await settles("the layout put back", async () => {
-    await api.settings({ explorerView: originalSettings.explorerView });
-    return (await api.settings()).explorerView === originalSettings.explorerView;
+    await api.settings({
+      explorerView: originalSettings.explorerView,
+      explorerFolderAutoCollapse: originalSettings.explorerFolderAutoCollapse,
+    });
+    const current = await api.settings();
+    return current.explorerView === originalSettings.explorerView
+      && current.explorerFolderAutoCollapse === originalSettings.explorerFolderAutoCollapse;
   });
   for (const path of ["Accounts", "Shared"]) {
     await api.act("expandFolder", { project: MAIN, path, open: true }).catch(() => {});

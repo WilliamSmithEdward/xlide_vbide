@@ -273,6 +273,23 @@ public sealed record ProductSettings
     public string ExplorerPersonalWorkbookMode { get; set; } = "pinToBottom";
 
     /// <summary>
+    /// Controls how Explorer collapses sibling folders when a module is expanded or followed (#562):
+    /// "keepOpen" (default, never auto-collapse sibling folders), "onEditorFollow" (collapse only
+    /// when automatically following editor tab switches, never on manual Explorer clicks), or
+    /// "always" (collapse sibling folders on any module expansion or follow).
+    /// </summary>
+    [JsonPropertyName("explorer.folderAutoCollapse")]
+    public string ExplorerFolderAutoCollapse { get; set; } = "keepOpen";
+
+    /// <summary>
+    /// Controls what the docked Call Stack pane displays in Break Mode (#560):
+    /// "current" (default, active stopped procedure only) or "fullChain" (full native VBE
+    /// caller chain probed invisibly on break, with click-to-jump to caller lines).
+    /// </summary>
+    [JsonPropertyName("debug.callStackMode")]
+    public string CallStackMode { get; set; } = "current";
+
+    /// <summary>
     /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)
     /// when the editor caret moves inside it.
     /// </summary>
@@ -680,6 +697,17 @@ public sealed record ProductSettings
                 "pinToBottom",
                 StringComparison.Ordinal
             ),
+            ExplorerFolderAutoCollapse = ExplorerFolderAutoCollapse
+                ?.Trim()
+                .ToLowerInvariant() switch
+            {
+                "oneditorfollow" => "onEditorFollow",
+                "always" => "always",
+                _ => "keepOpen"
+            },
+            CallStackMode = string.Equals(CallStackMode?.Trim(), "fullChain", StringComparison.OrdinalIgnoreCase)
+                ? "fullChain"
+                : "current",
             Language = NormalizeLanguage(Language)
         };
     }

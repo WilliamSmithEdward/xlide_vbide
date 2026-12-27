@@ -1317,6 +1317,9 @@ internal sealed partial class AddInSession
         }
     }
 
+    /// <summary>When an execution command (Run, Step, Run to Cursor) was last issued.</summary>
+    private long _lastExecutionLaunchAt;
+
     /// <summary>The active project's mode right now, read fresh; design when nothing answers.</summary>
     private int ProjectModeNow()
     {
@@ -1333,9 +1336,119 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>
-    /// The window of a UserForm this process is showing - ThunderDFrame is the runtime form's
-    /// own class - or 0 when none stands. Break mode never shows one; run mode with a form up
-    /// always does.
+    /// Reads the execution mode of a specific project by id, or falls back to the active project.
+    /// </summary>
+    private int ProjectModeOf(string? projectId)
+    {
+        if (string.IsNullOrEmpty(projectId))
+        {
+            return ProjectModeNow();
+        }
+
+        try
+        {
+            using var projects = _editor.GetObject("VBProjects");
+
+            if (projects is not null)
+            {
+                var count = projects.GetInt32("Count");
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var project = projects.GetItem(i);
+
+                    if (project is null)
+                    {
+                        continue;
+                    }
+
+                    var id = ProjectReader.Identity(project).Id;
+
+                    if (string.Equals(id, projectId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return project.GetInt32("Mode");
+                    }
+                }
+            }
+        }
+
+        catch
+        {
+            // Fall through to the active project mode.
+        }
+
+        return ProjectModeNow();
+    }
+
+    /// <summary>
+    /// Highest-priority execution mode across all open VBA projects: BreakMode beats RunMode,
+    /// which beats DesignMode. Prevents a non-active running workbook from reading as DesignMode.
+    /// </summary>
+    private int EffectiveProjectMode()
+    {
+        var active = ProjectModeNow();
+
+        if (active == BreakMode)
+        {
+            return BreakMode;
+        }
+
+        var result = active;
+
+        try
+        {
+            using var projects = _editor.GetObject("VBProjects");
+
+            if (projects is not null)
+            {
+                var count = projects.GetInt32("Count");
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var project = projects.GetItem(i);
+                    var mode = project?.GetInt32("Mode") ?? DesignMode;
+
+                    if (mode == BreakMode)
+                    {
+                        return BreakMode;
+                    }
+
+                    if (mode == RunMode)
+                    {
+                        result = RunMode;
+                    }
+                }
+            }
+        }
+
+        catch
+        {
+            // Keep the active project's mode when enumeration is briefly unavailable.
+        }
+
+        return result;
+    }
+
+    /// <summary>True when any open VBA project is in RunMode or BreakMode.</summary>
+    private bool AnyProjectExecuting() => EffectiveProjectMode() != DesignMode;
+
+    /// <summary>
+    /// True when accessing <c>VBComponent.Designer</c> or hiding <c>DesignerWindow</c> must be
+    /// skipped because a VBA project or runtime UserForm is active or launching (#563, #565).
+    /// </summary>
+    private bool IsDesignerAccessBlocked(bool ignoreRecentLaunch = false) =>
+        DesignerRunGuard.ShouldBlockDesignerAccess(
+            anyProjectExecuting: AnyProjectExecuting(),
+            runningFormVisible: DialogWatch.RunningFormHandle(null) != 0,
+            designerRunStanding: _designerRunStanding is not null,
+            nowMs: Environment.TickCount64,
+            lastExecutionLaunchMs: _lastExecutionLaunchAt,
+            ignoreRecentLaunch: ignoreRecentLaunch
+        );
+
+    /// <summary>
+    /// The window of a visible UserForm this process is showing (ThunderDFrame is the runtime
+    /// form's own class), or 0 when none stands.
     /// </summary>
     private static nint FindStandingFormWindow()
     {
@@ -1346,7 +1459,7 @@ internal sealed partial class AddInSession
         {
             Win32.GetWindowThreadProcessId(frame, out var owner);
 
-            if (owner == pid)
+            if (owner == pid && Win32.IsWindowVisible(frame))
             {
                 return frame;
             }

@@ -291,6 +291,21 @@ export type HostMessage =
       stopped: boolean;
       rows: { expression: string; value: string; kind: string; context: string }[];
     }
+  | {
+      type: "setCallStack";
+      stopped: boolean;
+      frames: {
+        index: number;
+        project: string | null;
+        module: string;
+        procedure: string;
+        line: number | null;
+        raw: string;
+        navigable?: boolean;
+      }[];
+      activeIndex?: number;
+      fullChain?: boolean;
+    }
   | { type: "setDebugState"; mode: string }
   | { type: "obLibrariesResult"; id: number; libraries: ObLibrary[] }
   /** The Object Browser palette's theme and language, from the host, which hears it from the editor (#114, #438). */
@@ -961,6 +976,7 @@ export type ClientMessage =
       outcomes?: string;
     }
   | { type: "requestTags"; refresh?: boolean }
+  | { type: "selectCallStackFrame"; index: number }
   | { type: "trace"; text: string };
 
 export interface HostTransport {

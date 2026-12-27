@@ -1056,7 +1056,9 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.AutoAlignAsKeywords,
                     settings.DeclareVariablePosition,
                     settings.CustomThemes ?? new(StringComparer.Ordinal),
-                    settings.HiddenPaneBadges?.ToArray() ?? []
+                    settings.HiddenPaneBadges?.ToArray() ?? [],
+                    settings.ExplorerFolderAutoCollapse ?? "keepOpen",
+                    settings.CallStackMode ?? "current"
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )
@@ -1208,6 +1210,27 @@ internal sealed partial class EditorSurface : IDisposable
             JsonSerializer.Serialize(
                 new SetWatchesMessage("setWatches", stopped, rows),
                 EditorMessageContext.Default.SetWatchesMessage
+            )
+        );
+    }
+
+    /// <summary>
+    /// Pushes the active Break-Mode Call Stack frames (full native VBE chain when enabled, or
+    /// clears back to idle/single-frame mode) (#560).
+    /// </summary>
+    public void ShowCallStack(bool stopped, SurfaceCallStackFrame[] frames, int activeIndex, bool fullChain)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post(
+            JsonSerializer.Serialize(
+                new SetCallStackMessage("setCallStack", stopped, frames, activeIndex, fullChain),
+                EditorMessageContext.Default.SetCallStackMessage
             )
         );
     }

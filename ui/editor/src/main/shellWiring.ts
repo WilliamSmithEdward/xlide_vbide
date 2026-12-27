@@ -631,7 +631,7 @@ export function wireToolPanes(deps: {
     );
   };
 
-  // Docked Call Stack pane: displays active Break-Mode stack frames with click-to-jump.
+  // Docked Call Stack pane: displays active Break-Mode stack frames with click-to-jump (#560).
   const callStackStore = new CallStackStore();
   const callStackPane = new CallStackPane(
     document.querySelector("#callstack") as HTMLElement,
@@ -639,6 +639,8 @@ export function wireToolPanes(deps: {
     {
       navigate: (module, line, project) =>
         bridge.navigate(module, line, 1, false, project ?? undefined),
+      selectFrame: (index) => bridge.selectCallStackFrame(index),
+      changeMode: (mode) => bridge.changeSetting("callStackMode", mode),
       openNativeCallStack: () => {
         bridge.runCommand({
           id: "callStack",
@@ -649,6 +651,9 @@ export function wireToolPanes(deps: {
       focusEditor: () => workspace.activeEditor().focus(),
     },
   );
+  bridge.callStackChanged = (stopped, frames, activeIndex, fullChain) => {
+    callStackStore.setHostFrames(stopped, frames, activeIndex, fullChain);
+  };
   let lastHandledBreakKey: string | null = null;
   bridge.breakContextChanged = (stopped, context, line) => {
     callStackStore.setFromBreakContext(stopped, context, line);

@@ -72,6 +72,8 @@ XLIDE is a native AOT Windows COM add-in that replaces the classic Office VBA Ed
 | `editor.declareVariablePosition` | `string` | `"top"` | Where the "Declare '<var>' As <Type> in this procedure" quick fix inserts its `Dim` statement (#540): "top" (default, below existing declarations) or "aboveUsage" (directly above the first usage of the undeclared variable in the procedure). |
 | `explorer.pinPersonalToBottom` | `bool` | `true` | Legacy boolean flag for pinning PERSONAL. |
 | `explorer.personalWorkbookMode` | `string` | `"pinToBottom"` | Controls how PERSONAL. |
+| `explorer.folderAutoCollapse` | `string` | `"keepOpen"` | Controls how Explorer collapses sibling folders when a module is expanded or followed (#562): "keepOpen" (default, never auto-collapse sibling folders), "onEditorFollow" (collapse only when automatically following editor tab switches, never on manual Explorer clicks), or "always" (collapse sibling folders on any module expansion or follow). |
+| `debug.callStackMode` | `string` | `"current"` | Controls what the docked Call Stack pane displays in Break Mode (#560): "current" (default, active stopped procedure only) or "fullChain" (full native VBE caller chain probed invisibly on break, with click-to-jump to caller lines). |
 | `outline.autoExpand` | `bool` | `true` | Whether the Outline pane automatically expands the active member (procedure, Enum, or Type) when the editor caret moves inside it. |
 | `attributes.applyOnSave` | `bool` | `true` | Saving the workbook first writes every module's attribute annotations into its attributes ('@PredeclaredId, '@Description and the rest), and so does importing a module. |
 | `format.indentSize` | `int` | `4` | One indent level, in spaces. |

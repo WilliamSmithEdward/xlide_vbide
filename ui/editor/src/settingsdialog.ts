@@ -63,7 +63,9 @@ type SettingRowDefinition =
         | "indentGuideStyle"
         | "blockLayout"
         | "declareVariablePosition"
-        | "explorerPersonalWorkbookMode";
+        | "explorerPersonalWorkbookMode"
+        | "explorerFolderAutoCollapse"
+        | "callStackMode";
       category: SettingsCategory;
       kind: "choice";
       label: string;
@@ -312,6 +314,17 @@ function buildOptions(): SettingRowDefinition[] {
       description: uiT("ui.vbide.settings.debugInlineValues.description"),
     },
     {
+      key: "callStackMode",
+      category: "editor",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.callStackMode.label"),
+      description: uiT("ui.vbide.settings.callStackMode.description"),
+      choices: [
+        { value: "current", label: uiT("ui.vbide.settings.callStackMode.current") },
+        { value: "fullChain", label: uiT("ui.vbide.settings.callStackMode.fullChain") },
+      ],
+    },
+    {
       key: "vimMode",
       category: "editor",
       kind: "toggle",
@@ -327,6 +340,21 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.treeFollows.label"),
       description: uiT("ui.vbide.settings.treeFollows.description"),
+    },
+    {
+      key: "explorerFolderAutoCollapse",
+      category: "explorer",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.folderAutoCollapse.label"),
+      description: uiT("ui.vbide.settings.folderAutoCollapse.description"),
+      choices: [
+        { value: "keepOpen", label: uiT("ui.vbide.settings.folderAutoCollapse.keepOpen") },
+        {
+          value: "onEditorFollow",
+          label: uiT("ui.vbide.settings.folderAutoCollapse.onEditorFollow"),
+        },
+        { value: "always", label: uiT("ui.vbide.settings.folderAutoCollapse.always") },
+      ],
     },
     {
       key: "explorerPersonalWorkbookMode",

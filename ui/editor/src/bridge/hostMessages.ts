@@ -180,6 +180,20 @@ export interface HostMessageContext {
     context: string | null,
     rows: { expression: string; value: string; kind: string; depth?: number }[],
   ): void;
+  setCallStack(
+    stopped: boolean,
+    frames: {
+      index: number;
+      project: string | null;
+      module: string;
+      procedure: string;
+      line: number | null;
+      raw: string;
+      navigable?: boolean;
+    }[],
+    activeIndex: number,
+    fullChain: boolean,
+  ): void;
   setDebugState(mode: string): void;
   setTests(state: SetTestsState, rows: readonly TestRow[]): void;
   setTags(tags: CodeTagItem[]): void;
@@ -644,6 +658,14 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       return;
     case "setWatches":
       shell?.setWatches(message.stopped, message.rows ?? []);
+      return;
+    case "setCallStack":
+      ctx.setCallStack(
+        message.stopped ?? false,
+        message.frames ?? [],
+        message.activeIndex ?? 0,
+        message.fullChain === true,
+      );
       return;
     case "setDebugState":
       ctx.setDebugState(message.mode);

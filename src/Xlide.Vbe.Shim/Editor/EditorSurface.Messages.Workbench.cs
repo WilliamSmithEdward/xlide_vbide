@@ -64,6 +64,14 @@ internal sealed partial class EditorSurface : IDisposable
 
                 return true;
 
+            case "selectCallStackFrame":
+                if (root.GetOptionalInt32("index") is { } frameIndex and >= 0)
+                {
+                    CallStackFrameSelected?.Invoke(frameIndex);
+                }
+
+                return true;
+
             case "evaluate":
                 if (root.GetNonEmptyString("text") is { } entered)
                 {
@@ -634,7 +642,10 @@ internal sealed partial class EditorSurface : IDisposable
                 DeclareVariablePosition = root.GetOptionalString("declareVariablePosition")
                     ?? held.DeclareVariablePosition,
                 CustomThemes = customThemes,
-                HiddenPaneBadges = hiddenPaneBadges
+                HiddenPaneBadges = hiddenPaneBadges,
+                ExplorerFolderAutoCollapse = root.GetOptionalString("explorerFolderAutoCollapse")
+                    ?? held.ExplorerFolderAutoCollapse,
+                CallStackMode = root.GetOptionalString("callStackMode") ?? held.CallStackMode
             }).Normalized()
         );
     }

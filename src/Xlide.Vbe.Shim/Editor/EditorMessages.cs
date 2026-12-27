@@ -377,7 +377,31 @@ public sealed record SetSettingsMessage(
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
     [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null,
     /// <summary>Tool pane ids whose tab count badges are hidden.</summary>
-    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null
+    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null,
+    /// <summary>Explorer folder auto-collapse mode: "keepOpen", "onEditorFollow", or "always" (#562).</summary>
+    [property: JsonPropertyName("explorerFolderAutoCollapse")] string ExplorerFolderAutoCollapse = "keepOpen",
+    /// <summary>Call Stack display mode: "current" or "fullChain" (#560).</summary>
+    [property: JsonPropertyName("callStackMode")] string CallStackMode = "current"
+);
+
+/// <summary>One frame in the Break-Mode Call Stack pane (#560).</summary>
+public sealed record SurfaceCallStackFrame(
+    [property: JsonPropertyName("index")] int Index,
+    [property: JsonPropertyName("project")] string? Project,
+    [property: JsonPropertyName("module")] string Module,
+    [property: JsonPropertyName("procedure")] string Procedure,
+    [property: JsonPropertyName("line")] int? Line,
+    [property: JsonPropertyName("raw")] string Raw,
+    [property: JsonPropertyName("navigable")] bool IsNavigable
+);
+
+/// <summary>Host-pushed Break-Mode Call Stack snapshot (#560).</summary>
+public sealed record SetCallStackMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("stopped")] bool Stopped,
+    [property: JsonPropertyName("frames")] SurfaceCallStackFrame[] Frames,
+    [property: JsonPropertyName("activeIndex")] int ActiveIndex,
+    [property: JsonPropertyName("fullChain")] bool FullChain
 );
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
@@ -1515,6 +1539,8 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(SetLanguageFactsMessage))]
 [JsonSerializable(typeof(SurfaceCodeTag))]
 [JsonSerializable(typeof(SetTagsMessage))]
+[JsonSerializable(typeof(SurfaceCallStackFrame))]
+[JsonSerializable(typeof(SetCallStackMessage))]
 [JsonSerializable(typeof(SurfaceProject))]
 [JsonSerializable(typeof(SurfaceComponent))]
 [JsonSerializable(typeof(SurfaceFinding))]

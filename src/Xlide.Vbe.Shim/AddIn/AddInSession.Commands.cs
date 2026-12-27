@@ -494,9 +494,10 @@ internal sealed partial class AddInSession
             // What the developer wants is the form that is standing, so it comes forward
             // instead. BREAK mode falls through past this fork on purpose: F5 stopped at a
             // breakpoint is CONTINUE, which is exactly the plain command below.
-            var mode = ProjectModeNow();
+            var mode = EffectiveProjectMode();
+            var formRunning = DialogWatch.RunningFormHandle(null) != 0;
 
-            if (mode == RunMode)
+            if (mode == RunMode || formRunning)
             {
                 var standing = FindStandingFormWindow();
 
@@ -667,6 +668,29 @@ internal sealed partial class AddInSession
         if (command == VbeCommands.Command.DesignMode)
         {
             _designModeBefore = VbeCommands.HostIsInDesignMode(_editor);
+        }
+
+        if (
+            command is VbeCommands.Command.Run
+                or VbeCommands.Command.StepInto
+                or VbeCommands.Command.StepOver
+                or VbeCommands.Command.StepOut
+                or VbeCommands.Command.RunToCursor
+                or VbeCommands.Command.SetNextStatement
+        )
+        {
+            ResetCallStackStopTracking();
+        }
+
+        if (
+            command is VbeCommands.Command.Run
+                or VbeCommands.Command.StepInto
+                or VbeCommands.Command.StepOver
+                or VbeCommands.Command.StepOut
+                or VbeCommands.Command.RunToCursor
+        )
+        {
+            _lastExecutionLaunchAt = Environment.TickCount64;
         }
 
         var outcome = VbeCommands.Execute(_editor, command);
@@ -1106,6 +1130,7 @@ internal sealed partial class AddInSession
             // the command left a gap wide enough for the aimed window to be hidden inside it,
             // which is what happened (2026-08-17). The deadline starts here for the same reason:
             // it measures the run, and the run is about to start.
+            _lastExecutionLaunchAt = Environment.TickCount64;
             _designerRunStanding = (moduleName, projectId, Environment.TickCount64 + 3000, false);
             FormDesignService.StandingForRun = moduleName;
 

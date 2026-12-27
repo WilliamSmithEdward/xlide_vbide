@@ -526,4 +526,74 @@ assert.equal(
   localizeHostMessage("the release has no Xlide-Setup.exe", t),
   'ui.vbide.host.updates.noAsset:{"asset":"Xlide-Setup.exe"}',
 );
+assert.equal(
+  localizeHostMessage(
+    "GitHub is limiting requests from this address for a while; try again later",
+    t,
+  ),
+  "ui.vbide.host.updates.rateLimited",
+);
+assert.equal(
+  localizeHostMessage("the release feed answered 503 Service Unavailable", t),
+  'ui.vbide.host.updates.feedHttpStatus:{"status":"503","reason":"Service Unavailable"}',
+);
+assert.equal(
+  localizeHostMessage("the release feed answered more than a release", t),
+  "ui.vbide.host.updates.feedTooLarge",
+);
+assert.equal(
+  localizeHostMessage("the release feed did not answer within 30 seconds", t),
+  "ui.vbide.host.updates.feedTimedOut",
+);
+assert.equal(
+  localizeHostMessage("the release feed could not be reached: DNS failed", t),
+  'ui.vbide.host.updates.feedUnreachableDetail:{"detail":"DNS failed"}',
+);
+assert.equal(
+  localizeHostMessage("the release feed could not be read: EOF", t),
+  'ui.vbide.host.updates.feedUnreadableDetail:{"detail":"EOF"}',
+);
+assert.equal(
+  localizeHostMessage("the download answered 404 Not Found", t),
+  'ui.vbide.host.updates.downloadHttpStatus:{"status":"404","reason":"Not Found"}',
+);
+assert.equal(
+  localizeHostMessage("the download is 1,024 bytes where the release says 2,048", t),
+  'ui.vbide.host.updates.downloadWrongSize:{"actual":"1,024","expected":"2,048"}',
+);
+assert.equal(
+  localizeHostMessage("the download is longer than the release says", t),
+  "ui.vbide.host.updates.downloadTooLong",
+);
+assert.equal(
+  localizeHostMessage("the download ended at 512 of 2,048 bytes", t),
+  'ui.vbide.host.updates.downloadTruncated:{"received":"512","expected":"2,048"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "the download's SHA-256 does not match the digest the release published, so it was deleted",
+    t,
+  ),
+  "ui.vbide.host.updates.downloadHashMismatch",
+);
+assert.equal(
+  localizeHostMessage("the download did not finish within 20 minutes", t),
+  "ui.vbide.host.updates.downloadTimedOut",
+);
+assert.equal(
+  localizeHostMessage("the download failed: connection reset", t),
+  'ui.vbide.host.updates.downloadFailedDetail:{"detail":"connection reset"}',
+);
+assert.equal(
+  localizeHostMessage("the download could not be written: disk full", t),
+  'ui.vbide.host.updates.downloadWriteFailedDetail:{"detail":"disk full"}',
+);
+assert.equal(
+  localizeHostMessage("Windows did not start the installer", t),
+  "ui.vbide.host.updates.installerDidNotStart",
+);
+assert.equal(
+  localizeHostMessage("Cannot apply form changes while the project or a UserForm is running.", t),
+  "ui.vbide.host.designer.cannotApplyWhileRunning",
+);
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

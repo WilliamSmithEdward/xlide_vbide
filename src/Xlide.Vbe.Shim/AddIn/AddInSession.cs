@@ -204,6 +204,7 @@ internal sealed partial class AddInSession : IDisposable
     private void OnSettingsChanged(ProductSettings updated)
     {
         var previousIgnored = _settings.IgnoredProjects;
+        var previousCallStackMode = _settings.CallStackMode;
         _settings = updated.Normalized();
         SaveSettings();
 
@@ -236,6 +237,11 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         RefreshAttributeFindingsForSeverityOverrides();
+
+        if (!string.Equals(previousCallStackMode, _settings.CallStackMode, StringComparison.OrdinalIgnoreCase))
+        {
+            RefreshCallStackForModeChange();
+        }
 
         if (!ProductSettings.SameIgnoredProjects(previousIgnored, _settings.IgnoredProjects))
         {
@@ -970,6 +976,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.MoveToModuleRequested = OnMoveToModuleRequested;
         _editorSurface.IntroduceParameterRequested = OnIntroduceParameterRequested;
         _editorSurface.OutlineRequested = OnOutlineRequested;
+        _editorSurface.CallStackFrameSelected = OnCallStackFrameSelected;
         _editorSurface.SyncRequested = OnSyncRequested;
         _editorSurface.ChangesRequested = OnChangesRequested;
         _editorSurface.ScmRequested = OnScmRequested;

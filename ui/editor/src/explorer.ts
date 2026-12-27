@@ -249,7 +249,12 @@ export class Explorer {
       selectAndOpenModule: (name, project) => {
         this.selected = name;
         this.selectedProject = project ?? null;
-        this.setExpandedModule(name, project);
+        this.unfoldingByHand = true;
+        try {
+          this.setExpandedModule(name, project, true);
+        } finally {
+          this.unfoldingByHand = false;
+        }
         this.render();
         this.handlers.select(name, project);
         this.handlers.open(name, project);
@@ -506,15 +511,17 @@ export class Explorer {
 
   /**
    * The accordion: this module's procedures unfold and every other module folds. Its project
-   * opens; other projects close only when the attention genuinely moved between projects.
+   * opens; sibling folders and other projects collapse only when configured by
+   * `explorerFolderAutoCollapse` (#562).
    */
-  private setExpandedModule(name: string, project?: string): void {
+  private setExpandedModule(name: string, project?: string, manual = false): void {
     if (!currentSettings().treeFollowsEditor && !this.unfoldingByHand) {
       return;
     }
 
     const owner = this.ownerOf(name, project);
     const ownerName = owner?.name ?? null;
+    const outlineKey = problemCountKey(ownerName, name);
     const sameExpanded =
       this.expandedModule !== null &&
       this.expandedModule.toLowerCase() === name.toLowerCase() &&
@@ -523,12 +530,23 @@ export class Explorer {
       this.expandedModule = name;
       this.expandedModuleProject = ownerName;
       void this.fetchOutline(name, ownerName);
+    } else if (
+      !this.outlines.has(outlineKey) ||
+      (!manual && (this.outlines.get(outlineKey)?.length ?? 0) === 0)
+    ) {
+      // Recover when an initial pre-open outline request failed or returned empty before the
+      // module finished opening (#562).
+      void this.fetchOutline(name, ownerName);
     }
 
+    const collapseMode = currentSettings().explorerFolderAutoCollapse;
+    const shouldCollapseOthers =
+      collapseMode === "always" || (collapseMode === "onEditorFollow" && !manual);
+
     if (owner) {
-      this.followFolders(owner, name);
+      this.followFolders(owner, name, shouldCollapseOthers);
       if (this.attentionProject !== owner.name) {
-        if (this.attentionProject !== null) {
+        if (this.attentionProject !== null && shouldCollapseOthers) {
           for (const proj of this.projects) {
             this.expandedProjects.set(proj.name, proj.name === owner.name);
           }
@@ -539,7 +557,7 @@ export class Explorer {
     }
   }
 
-  private followFolders(owner: ExplorerProject, name: string): void {
+  private followFolders(owner: ExplorerProject, name: string, shouldCollapseOthers: boolean): void {
     const lower = name.toLowerCase();
     const component = owner.components.find((one) => one.name.toLowerCase() === lower);
     const folder = component ? this.effectiveFolder(owner, component) : null;
@@ -547,10 +565,12 @@ export class Explorer {
     const attention = this.folderStateKey(owner.name, path[path.length - 1] ?? "");
     if (this.attentionFolder !== attention) {
       this.attentionFolder = attention;
-      const onPath = new Set(path.map((one) => folderKey(one)));
-      for (const one of allFolders(this.folderTreeOf(owner))) {
-        if (!onPath.has(folderKey(one.path))) {
-          this.collapsedFolders.add(this.folderStateKey(owner.name, one.path));
+      if (shouldCollapseOthers) {
+        const onPath = new Set(path.map((one) => folderKey(one)));
+        for (const one of allFolders(this.folderTreeOf(owner))) {
+          if (!onPath.has(folderKey(one.path))) {
+            this.collapsedFolders.add(this.folderStateKey(owner.name, one.path));
+          }
         }
       }
     }
@@ -842,7 +862,7 @@ export class Explorer {
     } else {
       this.unfoldingByHand = true;
       try {
-        this.setExpandedModule(name, project);
+        this.setExpandedModule(name, project, true);
       } finally {
         this.unfoldingByHand = false;
       }

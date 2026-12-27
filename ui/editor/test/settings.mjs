@@ -147,3 +147,23 @@ assert.equal(settings.currentSettings().declareVariablePosition, "aboveUsage");
 settings.applySettings({ declareVariablePosition: "unknown" });
 assert.equal(settings.currentSettings().declareVariablePosition, "top");
 console.log("ok   applySettings normalizes declareVariablePosition (top/aboveUsage) (#540)");
+
+assert.equal(settings.DEFAULT_SETTINGS.explorerFolderAutoCollapse, "keepOpen");
+settings.applySettings({ explorerFolderAutoCollapse: "onEditorFollow" });
+assert.equal(settings.currentSettings().explorerFolderAutoCollapse, "onEditorFollow");
+settings.applySettings({ explorerFolderAutoCollapse: "ALWAYS" });
+assert.equal(settings.currentSettings().explorerFolderAutoCollapse, "always");
+settings.applySettings({ explorerFolderAutoCollapse: "invalid" });
+assert.equal(settings.currentSettings().explorerFolderAutoCollapse, "keepOpen");
+console.log(
+  "ok   applySettings normalizes explorerFolderAutoCollapse (keepOpen/onEditorFollow/always) (#562)",
+);
+
+assert.equal(settings.DEFAULT_SETTINGS.callStackMode, "current");
+settings.applySettings({ callStackMode: "fullChain" });
+assert.equal(settings.currentSettings().callStackMode, "fullChain");
+settings.applySettings({ callStackMode: "FULLCHAIN" });
+assert.equal(settings.currentSettings().callStackMode, "fullChain");
+settings.applySettings({ callStackMode: "other" });
+assert.equal(settings.currentSettings().callStackMode, "current");
+console.log("ok   applySettings normalizes callStackMode (current/fullChain) (#560)");

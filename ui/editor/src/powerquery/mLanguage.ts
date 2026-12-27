@@ -746,7 +746,12 @@ function isUnclosedQuotedIdentPrefix(prefix: string): boolean {
   return true;
 }
 
-const M_SNIPPETS: readonly { label: string; detailKey: string; insertText: string }[] = [
+const M_SNIPPETS: readonly {
+  label: string;
+  labelSuffixKey?: "ui.vbide.pq.snippet.suffixTable" | "ui.vbide.pq.snippet.suffixSnippet";
+  detailKey: string;
+  insertText: string;
+}[] = [
   {
     label: "let ... in",
     detailKey: "ui.vbide.pq.snippet.letIn",
@@ -754,7 +759,8 @@ const M_SNIPPETS: readonly { label: string; detailKey: string; insertText: strin
       "let\n    ${1:Source} = ${2:Excel.CurrentWorkbook()},\n    ${3:Result} = ${1:Source}\nin\n    ${3:Result}",
   },
   {
-    label: "Excel.CurrentWorkbook (table)",
+    label: "Excel.CurrentWorkbook",
+    labelSuffixKey: "ui.vbide.pq.snippet.suffixTable",
     detailKey: "ui.vbide.pq.snippet.currentWorkbookTable",
     insertText: 'Excel.CurrentWorkbook(){[Name="${1:Table1}"]}[Content]',
   },
@@ -774,17 +780,20 @@ const M_SNIPPETS: readonly { label: string; detailKey: string; insertText: strin
     insertText: "if ${1:condition} then ${2:trueValue} else ${3:falseValue}",
   },
   {
-    label: "Table.TransformColumnTypes (snippet)",
+    label: "Table.TransformColumnTypes",
+    labelSuffixKey: "ui.vbide.pq.snippet.suffixSnippet",
     detailKey: "ui.vbide.pq.snippet.transformColumnTypes",
     insertText: 'Table.TransformColumnTypes(${1:Source}, {{"${2:Column}", ${3:type text}}})',
   },
   {
-    label: "Table.AddColumn (snippet)",
+    label: "Table.AddColumn",
+    labelSuffixKey: "ui.vbide.pq.snippet.suffixSnippet",
     detailKey: "ui.vbide.pq.snippet.addColumn",
     insertText: 'Table.AddColumn(${1:Source}, "${2:NewColumn}", each ${3:[Column]}, ${4:type any})',
   },
   {
-    label: "Table.SelectRows (snippet)",
+    label: "Table.SelectRows",
+    labelSuffixKey: "ui.vbide.pq.snippet.suffixSnippet",
     detailKey: "ui.vbide.pq.snippet.selectRows",
     insertText: "Table.SelectRows(${1:Source}, each ${2:[Column] <> null})",
   },
@@ -832,6 +841,7 @@ export function registerPowerQueryLanguage(): void {
 
   type StaticCompletionTemplate = {
     readonly label: string | monaco.languages.CompletionItemLabel;
+    readonly labelSuffixKey?: string;
     readonly lowerLabel: string;
     readonly lowerMember?: string;
     readonly kind: monaco.languages.CompletionItemKind;
@@ -930,6 +940,7 @@ export function registerPowerQueryLanguage(): void {
   for (const snip of M_SNIPPETS) {
     staticTemplates.push({
       label: snip.label,
+      ...(snip.labelSuffixKey ? { labelSuffixKey: snip.labelSuffixKey } : {}),
       lowerLabel: snip.label.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.Snippet,
       insertText: snip.insertText,
@@ -1279,7 +1290,9 @@ export function registerPowerQueryLanguage(): void {
                     count: tmpl.nsCount ?? 0,
                   }),
                 }
-              : tmpl.label;
+              : tmpl.labelSuffixKey !== undefined && typeof tmpl.label === "string"
+                ? `${tmpl.label} (${uiT(tmpl.labelSuffixKey)})`
+                : tmpl.label;
           const item: LazyCompletionItem = {
             label: resolvedLabel,
             kind: tmpl.kind,

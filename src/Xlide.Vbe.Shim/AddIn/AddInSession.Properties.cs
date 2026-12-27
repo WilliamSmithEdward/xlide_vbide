@@ -384,7 +384,7 @@ internal sealed partial class AddInSession
             {
                 typed?.Dispose();
 
-                if (componentType == 3)
+                if (componentType == 3 && typed is not null && !IsDesignerAccessBlocked(ignoreRecentLaunch: true))
                 {
                     FormDesignService.KeepDesignerDown(found);
                 }
@@ -427,7 +427,9 @@ internal sealed partial class AddInSession
 
             if (componentType != DocumentComponent)
             {
-                return componentType is 3 or 11 ? component.GetObject("Designer") : null;
+                return componentType is 3 or 11 && !IsDesignerAccessBlocked(ignoreRecentLaunch: true)
+                    ? component.GetObject("Designer")
+                    : null;
             }
 
             if (DisplayFromProjectId(projectId) is not { Length: > 0 } display)

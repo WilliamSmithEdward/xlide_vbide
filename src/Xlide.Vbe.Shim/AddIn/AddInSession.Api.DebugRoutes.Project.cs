@@ -147,6 +147,15 @@ internal sealed partial class AddInSession
                             )
                                 ? declareVarPos
                                 : settings.DeclareVariablePosition,
+                            ExplorerFolderAutoCollapse = request.Query.TryGetValue(
+                                "explorerFolderAutoCollapse",
+                                out var folderCollapse
+                            )
+                                ? folderCollapse
+                                : settings.ExplorerFolderAutoCollapse,
+                            CallStackMode = request.Query.TryGetValue("callStackMode", out var callStackMode)
+                                ? callStackMode
+                                : settings.CallStackMode,
                             EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                                 && int.TryParse(zoom, out var zoomAsked)
                                 ? zoomAsked
@@ -225,7 +234,9 @@ internal sealed partial class AddInSession
                             settings.AutoAlignAsKeywords,
                             settings.DeclareVariablePosition,
                             settings.CustomThemes ?? new(StringComparer.Ordinal),
-                            settings.HiddenPaneBadges?.ToArray() ?? []
+                            settings.HiddenPaneBadges?.ToArray() ?? [],
+                            settings.ExplorerFolderAutoCollapse ?? "keepOpen",
+                            settings.CallStackMode ?? "current"
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

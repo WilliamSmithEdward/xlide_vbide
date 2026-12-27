@@ -175,7 +175,7 @@ internal sealed partial class AddInSession
     {
         var stale = new List<string>();
 
-        if (_designerTabs.Count == 0 || _stopped)
+        if (_designerTabs.Count == 0 || _stopped || IsDesignerAccessBlocked(ignoreRecentLaunch: now))
         {
             return stale;
         }
@@ -678,6 +678,20 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
+                if (IsDesignerAccessBlocked(ignoreRecentLaunch: true))
+                {
+                    surface.PublishFormMarkupApplied(
+                        moduleName,
+                        projectDisplay,
+                        false,
+                        [],
+                        [],
+                        0,
+                        "Cannot apply form changes while the project or a UserForm is running."
+                    );
+                    return;
+                }
+
                 try
                 {
                     using var component = FindComponent(moduleName, projectId, out var owner);
@@ -777,6 +791,12 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
+                if (IsDesignerAccessBlocked(ignoreRecentLaunch: true))
+                {
+                    Log.Verbose($"form markup: deferred {moduleName} while a project or UserForm is running");
+                    return;
+                }
+
                 try
                 {
                     using var component = FindComponent(moduleName, projectId, out var owner);

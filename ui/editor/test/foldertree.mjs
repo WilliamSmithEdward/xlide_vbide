@@ -9,7 +9,8 @@ import { importTsModule } from "./_bundle.mjs";
 
 const { buildFolderTree, allFolders, ancestorPaths, folderSegments } =
   await importTsModule("src/foldertree.ts");
-const { moduleOrder, kindFolderName } = await importTsModule("src/explorer.ts");
+const { moduleOrder, kindFolderName, orderExplorerProjects } =
+  await importTsModule("src/explorer.ts");
 
 const checks = [];
 function check(name, fn) {
@@ -139,6 +140,40 @@ check("kindFolderName maps component kinds to default folder labels", () => {
   assert.equal(kindFolderName(1), "Modules");
   assert.equal(kindFolderName(2), "Class Modules");
   assert.equal(kindFolderName(11), "Designers");
+});
+
+check("orderExplorerProjects places ignored projects after active projects (#562)", () => {
+  const projects = [
+    { name: "AddInIgnored.xlam", ignored: true },
+    { name: "PERSONAL.XLSB", ignored: false },
+    { name: "ActiveBookA.xlsm", ignored: false },
+    { name: "IgnoredBookB.xlsm", ignored: true },
+    { name: "ActiveBookC.xlsm", ignored: false },
+  ];
+  assert.deepEqual(
+    orderExplorerProjects(projects, "pinToBottom").map((p) => p.name),
+    [
+      "ActiveBookA.xlsm",
+      "ActiveBookC.xlsm",
+      "AddInIgnored.xlam",
+      "IgnoredBookB.xlsm",
+      "PERSONAL.XLSB",
+    ],
+  );
+  assert.deepEqual(
+    orderExplorerProjects(projects, "noChange").map((p) => p.name),
+    [
+      "PERSONAL.XLSB",
+      "ActiveBookA.xlsm",
+      "ActiveBookC.xlsm",
+      "AddInIgnored.xlam",
+      "IgnoredBookB.xlsm",
+    ],
+  );
+  assert.deepEqual(
+    orderExplorerProjects(projects, "hidden").map((p) => p.name),
+    ["ActiveBookA.xlsm", "ActiveBookC.xlsm", "AddInIgnored.xlam", "IgnoredBookB.xlsm"],
+  );
 });
 
 let failures = 0;

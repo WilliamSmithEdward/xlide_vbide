@@ -313,6 +313,21 @@
     color: $color.muted;
   }
 
+  .bookmark-row.current {
+    @include xl-outline-current-rules();
+    color: $color.on-selection;
+  }
+
+  .bookmark-row.current .where {
+    color: $color.on-selection | alpha(85%);
+  }
+
+  .bookmark-row.callstack-nonbasic {
+    color: $color.muted;
+    font-style: italic;
+    cursor: default;
+  }
+
   .row.region-row {
     padding-inline-start: calc(10px + var(--region-depth, 0) * 14px);
     align-items: center;

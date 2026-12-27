@@ -225,32 +225,38 @@ export function isPersonalWorkbook(project: Pick<ExplorerProject, "name">): bool
 }
 
 /**
- * Returns projects in display order according to the PERSONAL.XLSB mode (#470, #514):
+ * Returns projects in display order according to ignored status (#562) and PERSONAL.XLSB mode (#470, #514):
  * - `"hidden"`: removes PERSONAL.XLSB completely from the list.
- * - `"pinToBottom"` (or legacy `true`): stably pins PERSONAL.XLSB to the bottom.
- * - `"noChange"` (or legacy `false`): preserves original order.
+ * - Active (non-ignored) projects are stably ordered ahead of ignored projects.
+ * - `"pinToBottom"` (or legacy `true`): stably pins PERSONAL.XLSB to the very bottom.
+ * - `"noChange"` (or legacy `false`): keeps PERSONAL.XLSB with its active/ignored group.
  */
-export function orderExplorerProjects<T extends Pick<ExplorerProject, "name">>(
+export function orderExplorerProjects<T extends Pick<ExplorerProject, "name" | "ignored">>(
   projects: readonly T[],
   mode: PersonalWorkbookMode | boolean,
 ): T[] {
-  if (mode === "hidden") {
-    return projects.filter((project) => !isPersonalWorkbook(project));
+  const visible =
+    mode === "hidden" ? projects.filter((project) => !isPersonalWorkbook(project)) : projects;
+  if (visible.length <= 1) {
+    return [...visible];
   }
+
   const pinToBottom = mode === true || mode === "pinToBottom";
-  if (!pinToBottom || projects.length <= 1) {
-    return [...projects];
-  }
-  const regular: T[] = [];
+  const active: T[] = [];
+  const ignored: T[] = [];
   const personal: T[] = [];
-  for (const project of projects) {
-    if (isPersonalWorkbook(project)) {
+
+  for (const project of visible) {
+    if (pinToBottom && isPersonalWorkbook(project)) {
       personal.push(project);
+    } else if (project.ignored === true) {
+      ignored.push(project);
     } else {
-      regular.push(project);
+      active.push(project);
     }
   }
-  return personal.length === 0 ? [...projects] : [...regular, ...personal];
+
+  return [...active, ...ignored, ...personal];
 }
 
 /** The flat tree's default order: documents, forms, modules, classes, and by name within a kind. */

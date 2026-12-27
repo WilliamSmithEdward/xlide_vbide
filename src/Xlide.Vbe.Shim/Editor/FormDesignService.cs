@@ -329,7 +329,11 @@ internal static partial class FormDesignService
     /// </summary>
     public static Xlide.Vbe.Core.Engine.EngineImplicitMember[]? ControlMembers(DispatchObject component)
     {
-        if (component.GetInt32("Type") != 3)
+        if (
+            component.GetInt32("Type") != 3
+            || DialogWatch.RunningFormHandle(null) != 0
+            || IsComponentProjectExecuting(component)
+        )
         {
             return null;
         }
@@ -445,6 +449,27 @@ internal static partial class FormDesignService
     /// </summary>
     internal static string? StandingForRun { get; set; }
 
+    /// <summary>
+    /// True when the project owning <paramref name="component"/> is currently executing (Run or
+    /// Break mode, i.e., Mode != 2). Touching Designer or DesignerWindow in that state tears down
+    /// running UserForms (#563, #565).
+    /// </summary>
+    private static bool IsComponentProjectExecuting(DispatchObject component)
+    {
+        try
+        {
+            using var collection = component.GetObject("Collection");
+            using var project = collection?.GetObject("Parent");
+            var mode = project?.GetInt32("Mode");
+            return mode is { } value && value != 2;
+        }
+
+        catch
+        {
+            return false;
+        }
+    }
+
     internal static void KeepDesignerDown(DispatchObject component)
     {
         var putting = TryText(component, "Name") ?? "?";
@@ -455,6 +480,12 @@ internal static partial class FormDesignService
         )
         {
             Log.Verbose($"designer: {putting} stays up, a run is aimed at it");
+            return;
+        }
+
+        if (DialogWatch.RunningFormHandle(null) != 0 || IsComponentProjectExecuting(component))
+        {
+            Log.Verbose($"designer: skipping KeepDesignerDown for {putting} while a project or form is running");
             return;
         }
 

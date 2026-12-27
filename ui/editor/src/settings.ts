@@ -26,6 +26,12 @@ export type PersonalWorkbookMode = "noChange" | "pinToBottom" | "hidden";
 /** Where the "Declare variable" quick fix inserts `Dim` (#540). */
 export type DeclareVariablePosition = "top" | "aboveUsage";
 
+/** How Explorer handles sibling folders when expanding or following a module (#562). */
+export type ExplorerFolderAutoCollapse = "keepOpen" | "onEditorFollow" | "always";
+
+/** What the docked Call Stack pane displays in Break Mode (#560). */
+export type CallStackMode = "current" | "fullChain";
+
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
   return (
@@ -134,6 +140,10 @@ export interface EditorSettings {
   explorerPinPersonalToBottom: boolean;
   /** How PERSONAL.XLSB is shown in the Explorer and UI surface (#514). */
   explorerPersonalWorkbookMode: PersonalWorkbookMode;
+  /** How Explorer collapses sibling folders when expanding or following a module (#562). */
+  explorerFolderAutoCollapse: ExplorerFolderAutoCollapse;
+  /** What the docked Call Stack pane shows in Break Mode: "current" or "fullChain" (#560). */
+  callStackMode: CallStackMode;
   /** Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). */
   immediateFreeEditMode: boolean;
   /** When Smart Enter closes a For loop, inserts plain Next instead of Next <var> (#472). */
@@ -397,6 +407,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   hiddenPaneBadges: [],
   explorerPinPersonalToBottom: true,
   explorerPersonalWorkbookMode: "pinToBottom",
+  explorerFolderAutoCollapse: "keepOpen",
+  callStackMode: "current",
   immediateFreeEditMode: false,
   smartEnterOmitNextVariable: false,
   smartEnterAutoOnErrorGoto0: false,
@@ -563,6 +575,25 @@ export function applySettings(next: IncomingSettings): void {
         explorerPinPersonalToBottom: mode === "pinToBottom",
       };
     })(),
+    explorerFolderAutoCollapse: (() => {
+      if (next.explorerFolderAutoCollapse === undefined) {
+        return current.explorerFolderAutoCollapse;
+      }
+      const lower =
+        typeof next.explorerFolderAutoCollapse === "string"
+          ? next.explorerFolderAutoCollapse.trim().toLowerCase()
+          : "";
+      if (lower === "oneditorfollow") return "onEditorFollow";
+      if (lower === "always") return "always";
+      return "keepOpen";
+    })(),
+    callStackMode:
+      next.callStackMode !== undefined
+        ? typeof next.callStackMode === "string" &&
+          next.callStackMode.trim().toLowerCase() === "fullchain"
+          ? "fullChain"
+          : "current"
+        : current.callStackMode,
     immediateFreeEditMode:
       next.immediateFreeEditMode !== undefined
         ? next.immediateFreeEditMode === true

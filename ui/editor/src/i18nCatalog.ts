@@ -3667,6 +3667,41 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.host.updates.assetWrongPath":
     "The release's {asset} is not on the repository's download path.",
   "ui.vbide.host.updates.noAsset": "The release has no {asset}.",
+  "ui.vbide.host.updates.rateLimited":
+    "GitHub is limiting requests from this address for a while; try again later.",
+  "ui.vbide.host.updates.feedHttpStatus": "The release feed answered {status} {reason}.",
+  "ui.vbide.host.updates.feedTooLarge": "The release feed answered more than a release.",
+  "ui.vbide.host.updates.feedTimedOut": "The release feed did not answer within 30 seconds.",
+  "ui.vbide.host.updates.feedUnreachableDetail": "The release feed could not be reached: {detail}",
+  "ui.vbide.host.updates.feedUnreadableDetail": "The release feed could not be read: {detail}",
+  "ui.vbide.host.updates.downloadHttpStatus": "The download answered {status} {reason}.",
+  "ui.vbide.host.updates.downloadWrongSize":
+    "The download is {actual} bytes where the release says {expected}.",
+  "ui.vbide.host.updates.downloadTooLong": "The download is longer than the release says.",
+  "ui.vbide.host.updates.downloadTruncated":
+    "The download ended at {received} of {expected} bytes.",
+  "ui.vbide.host.updates.downloadHashMismatch":
+    "The download's SHA-256 does not match the digest the release published, so it was deleted.",
+  "ui.vbide.host.updates.downloadTimedOut": "The download did not finish within 20 minutes.",
+  "ui.vbide.host.updates.downloadFailedDetail": "The download failed: {detail}",
+  "ui.vbide.host.updates.downloadWriteFailedDetail": "The download could not be written: {detail}",
+  "ui.vbide.host.updates.installerDidNotStart": "Windows did not start the installer.",
+  "ui.vbide.host.designer.cannotApplyWhileRunning":
+    "Cannot apply form changes while the project or a UserForm is running.",
+  "ui.vbide.designer.linedUpWith": ", lined up with {guides}",
+  "ui.vbide.pq.snippet.suffixTable": "table",
+  "ui.vbide.pq.snippet.suffixSnippet": "snippet",
+  "ui.vbide.settings.folderAutoCollapse.label": "Folder auto-collapse",
+  "ui.vbide.settings.folderAutoCollapse.description":
+    "Choose whether expanding or following a module in Explorer Folders view collapses other open folders.",
+  "ui.vbide.settings.folderAutoCollapse.keepOpen": "Keep other folders open",
+  "ui.vbide.settings.folderAutoCollapse.onEditorFollow": "Collapse when following editor",
+  "ui.vbide.settings.folderAutoCollapse.always": "Collapse on any module expansion",
+  "ui.vbide.settings.callStackMode.label": "Call Stack display",
+  "ui.vbide.settings.callStackMode.description":
+    "Choose whether the Call Stack pane shows only the stopped procedure or the full native VBE call chain in Break Mode.",
+  "ui.vbide.settings.callStackMode.current": "Current procedure only",
+  "ui.vbide.settings.callStackMode.fullChain": "Full call chain (Native VBE)",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);
