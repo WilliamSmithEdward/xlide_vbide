@@ -676,6 +676,14 @@ export function extractUiPlaceholders(template: string): Set<string> {
 }
 
 /**
+ * Returns the canonical English template for a UI key without pseudolocale wrapping.
+ * Useful for cross-locale search indexes so users can search by English command names too.
+ */
+export function uiEn(key: string): string {
+  return canonicalUiMessages.get(key) ?? "";
+}
+
+/**
  * Translates a UI message key using the active UI locale catalog with per-key
  * `en` fallback and named `{placeholder}` interpolation.
  */

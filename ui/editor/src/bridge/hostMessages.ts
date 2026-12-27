@@ -16,7 +16,7 @@ import type { ReferenceMapData } from "../referencemap.js";
 import type { SearchWidget } from "../searchwidget.js";
 import { applySettings } from "../settings.js";
 import type { Shell } from "../shell.js";
-import type { ToolbarCommand } from "../toolbar.js";
+import type { CommandRef } from "../toolbar.js";
 import { applyUpdateState } from "../updatedialog.js";
 import { updateVbaLanguageFacts } from "../vba.js";
 import type { Workspace } from "../workspace.js";
@@ -147,7 +147,7 @@ export interface HostMessageContext {
     project?: string,
   ): void;
   runEditorCommand(id: string): void;
-  runCommand(command: ToolbarCommand): void;
+  runCommand(command: CommandRef): void;
   setHostActive(active: DocumentId | null, revision: number | null): void;
   setDiagnostics(moduleName: string, project: string | null, markers: HostMarker[]): boolean;
   invalidateDocCaches(docKey: string): void;
@@ -310,9 +310,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       shell?.confirmClose(message.name, message.project ?? null);
       return;
     case "confirmBreakEdit":
-      shell?.confirmBreakEdit(message.name, () =>
-        ctx.runCommand({ id: "reset", target: "host", icon: "debug-stop", label: "Reset" }),
-      );
+      shell?.confirmBreakEdit(message.name, () => ctx.runCommand({ id: "reset", target: "host" }));
       return;
     case "formMarkup":
       // Keyed by the FORM, not the tab: the answer describes the module, and whoever draws

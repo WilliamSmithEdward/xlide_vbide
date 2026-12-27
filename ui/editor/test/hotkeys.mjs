@@ -92,8 +92,8 @@ const matched = hotkeys.findCustomHotkeyCommand(
 assert.equal(matched, "editor.action.addCommentLine");
 console.log("ok   effectiveHotkeyFor, conflict detection, and custom hotkey dispatch work cleanly");
 
-const multiCursorEntries = hotkeys.HOTKEY_CATALOG.filter((e) =>
-  e.label.toLowerCase().includes("multi-cursor"),
+const multiCursorEntries = hotkeys.HOTKEY_CATALOG.filter(
+  (e) => e.id.startsWith("ref.multiCursor") || e.labelKey.includes("multiCursor"),
 );
 assert.ok(
   multiCursorEntries.length >= 6,

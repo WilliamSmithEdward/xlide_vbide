@@ -455,7 +455,7 @@ function boot(): void {
 
   const vimMode = new VimModeController(document.getElementById("status-vim") as HTMLElement, {
     save: () => {
-      activeBridge.runCommand({ id: "save", target: "host", icon: "", label: "Save" });
+      activeBridge.runCommand({ id: "save", target: "host" });
     },
     closeTab: (save) => workspace.closeActive(save ? "save" : undefined),
     undo: (editor) => activeBridge.undoOnSurface(editor),

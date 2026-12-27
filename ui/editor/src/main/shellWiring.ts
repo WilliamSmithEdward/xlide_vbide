@@ -616,9 +616,6 @@ export function wireToolPanes(deps: {
         breakpointStore.clearAll();
         bridge.runCommand({
           id: "clearAllBreakpoints",
-          label: "",
-          icon: "",
-          group: "debug",
           target: "host",
         });
       },
@@ -645,9 +642,6 @@ export function wireToolPanes(deps: {
       openNativeCallStack: () => {
         bridge.runCommand({
           id: "callStack",
-          label: "",
-          icon: "",
-          group: "stopped",
           target: "host",
         });
       },
@@ -678,7 +672,7 @@ export function wireToolPanes(deps: {
     const hits = breakpointStore.recordHit(bp.project, bp.module, bp.line);
     const resume = (): void => {
       lastHandledBreakKey = null;
-      bridge.runCommand({ id: "run", label: "", icon: "", group: "debug", target: "host" });
+      bridge.runCommand({ id: "run", target: "host" });
     };
 
     if (bp.hitCount && hits < bp.hitCount) {

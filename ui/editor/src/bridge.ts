@@ -16,7 +16,7 @@ import {
   themeName,
   type ThemeSetting,
 } from "./theme.js";
-import type { ToolbarCommand } from "./toolbar.js";
+import type { CommandRef } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 export type {
   BootTimings,
@@ -948,7 +948,7 @@ export class EditorBridge {
     return this.docSync.isApplyingHostEdit;
   }
 
-  runCommand(command: ToolbarCommand): void {
+  runCommand(command: CommandRef): void {
     if (command.target === "host") {
       this.transport.post({
         type: "command",

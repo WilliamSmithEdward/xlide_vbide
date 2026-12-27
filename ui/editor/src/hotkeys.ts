@@ -6,7 +6,7 @@
  */
 
 import "./i18nCatalog.js";
-import { compareLocaleStrings, isImeComposing, uiT } from "./i18n.js";
+import { compareLocaleStrings, isImeComposing, uiEn, uiT } from "./i18n.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import {
   parseJsonSafe,
@@ -27,10 +27,8 @@ export interface HotkeyEntry {
   category: HotkeyCategory;
   /** Default shortcut string (empty string when unbound by default). */
   defaultKeys: string;
-  /** English fallback label when `labelKey` is omitted. */
-  label: string;
-  /** Optional i18n catalog key for localized display. */
-  labelKey?: string;
+  /** Localization catalog key for display and search. */
+  labelKey: string;
   /** False for pointer gestures or multi-chord reference entries (e.g. Alt+Click, Shift+Alt+Drag). */
   editable: boolean;
 }
@@ -266,7 +264,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "save",
     category: "editing",
     defaultKeys: "Ctrl+S",
-    label: "Save",
     labelKey: "ui.vbide.themes.save",
     editable: true,
   },
@@ -274,7 +271,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "undo",
     category: "editing",
     defaultKeys: "Ctrl+Z",
-    label: "Undo",
     labelKey: "ui.vbide.edit.undo",
     editable: true,
   },
@@ -282,7 +278,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "redo",
     category: "editing",
     defaultKeys: "Ctrl+Shift+Z",
-    label: "Redo",
     labelKey: "ui.vbide.hotkeys.cmd.redo",
     editable: true,
   },
@@ -290,7 +285,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.addCommentLine",
     category: "editing",
     defaultKeys: "",
-    label: "Comment Lines",
     labelKey: "ui.vbide.toolbar.cmd.commentLines",
     editable: true,
   },
@@ -298,7 +292,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.removeCommentLine",
     category: "editing",
     defaultKeys: "",
-    label: "Uncomment Lines",
     labelKey: "ui.vbide.toolbar.cmd.uncommentLines",
     editable: true,
   },
@@ -306,7 +299,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.commentLine",
     category: "editing",
     defaultKeys: "Ctrl+/",
-    label: "Toggle Comment",
     labelKey: "ui.vbide.hotkeys.cmd.toggleComment",
     editable: true,
   },
@@ -314,7 +306,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.indentLines",
     category: "editing",
     defaultKeys: "Tab",
-    label: "Indent Lines",
     labelKey: "ui.vbide.hotkeys.cmd.indentLines",
     editable: false,
   },
@@ -322,7 +313,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.outdentLines",
     category: "editing",
     defaultKeys: "Shift+Tab",
-    label: "Outdent Lines",
     labelKey: "ui.vbide.hotkeys.cmd.outdentLines",
     editable: false,
   },
@@ -330,7 +320,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.formatDocument",
     category: "editing",
     defaultKeys: "Shift+Alt+F",
-    label: "Format Module",
     labelKey: "ui.vbide.toolbar.cmd.formatModule",
     editable: true,
   },
@@ -338,7 +327,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.alignAs",
     category: "editing",
     defaultKeys: "",
-    label: "Align 'As' Keywords",
     labelKey: "ui.vbide.toolbar.cmd.alignAs",
     editable: true,
   },
@@ -346,7 +334,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.generateDocComment",
     category: "editing",
     defaultKeys: "",
-    label: "Generate Procedure Doc Comment",
     labelKey: "ui.vbide.action.generateDocComment",
     editable: true,
   },
@@ -354,7 +341,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.cutLine",
     category: "editing",
     defaultKeys: "Ctrl+Y",
-    label: "Cut Line",
     labelKey: "ui.vbide.action.cutLine",
     editable: true,
   },
@@ -362,7 +348,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.toggleWordWrap",
     category: "editing",
     defaultKeys: "Alt+Z",
-    label: "Toggle Word Wrap",
     labelKey: "ui.vbide.hotkeys.cmd.toggleWordWrap",
     editable: true,
   },
@@ -370,7 +355,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.insertCursorAbove",
     category: "editing",
     defaultKeys: "Ctrl+Alt+Up",
-    label: "Multi-Cursor: Add Cursor Above",
     labelKey: "ui.vbide.hotkeys.cmd.multiCursorAbove",
     editable: true,
   },
@@ -378,7 +362,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.insertCursorBelow",
     category: "editing",
     defaultKeys: "Ctrl+Alt+Down",
-    label: "Multi-Cursor: Add Cursor Below",
     labelKey: "ui.vbide.hotkeys.cmd.multiCursorBelow",
     editable: true,
   },
@@ -386,7 +369,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.addSelectionToNextFindMatch",
     category: "editing",
     defaultKeys: "Ctrl+D",
-    label: "Multi-Cursor: Add Selection to Next Match",
     labelKey: "ui.vbide.hotkeys.cmd.multiCursorNextMatch",
     editable: true,
   },
@@ -394,7 +376,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.selectHighlights",
     category: "editing",
     defaultKeys: "Ctrl+Shift+L",
-    label: "Multi-Cursor: Select All Occurrences",
     labelKey: "ui.vbide.hotkeys.cmd.multiCursorSelectAll",
     editable: true,
   },
@@ -402,7 +383,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "ref.multiCursor.altClick",
     category: "editing",
     defaultKeys: "Alt+Click",
-    label: "Multi-Cursor: Insert Cursor at Click",
     labelKey: "ui.vbide.hotkeys.cmd.multiCursorAltClick",
     editable: false,
   },
@@ -410,7 +390,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "ref.multiCursor.boxSelect",
     category: "editing",
     defaultKeys: "Shift+Alt+Drag",
-    label: "Multi-Cursor: Column / Box Selection",
     labelKey: "ui.vbide.hotkeys.cmd.multiCursorBoxSelect",
     editable: false,
   },
@@ -418,7 +397,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "ref.zoom",
     category: "editing",
     defaultKeys: "Ctrl+= / Ctrl+- / Ctrl+0",
-    label: "Editor Zoom In / Out / Reset",
     labelKey: "ui.vbide.hotkeys.cmd.editorZoom",
     editable: false,
   },
@@ -428,7 +406,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.quickOpen",
     category: "navigation",
     defaultKeys: "Ctrl+P",
-    label: "Quick Open Module",
     labelKey: "ui.vbide.hotkeys.cmd.quickOpen",
     editable: true,
   },
@@ -436,7 +413,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.outline",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+O",
-    label: "Go to Symbol in Module (Outline)",
     labelKey: "ui.vbide.action.outlineGoToSymbol",
     editable: true,
   },
@@ -444,7 +420,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.gotoLine",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+G",
-    label: "Go to Line",
     labelKey: "ui.vbide.hotkeys.cmd.gotoLine",
     editable: true,
   },
@@ -452,7 +427,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.quickCommand",
     category: "navigation",
     defaultKeys: "F1",
-    label: "Command Palette",
     labelKey: "ui.vbide.hotkeys.cmd.commandPalette",
     editable: true,
   },
@@ -460,7 +434,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.search.open",
     category: "navigation",
     defaultKeys: "Ctrl+F",
-    label: "Find in This Module",
     labelKey: "ui.vbide.hotkeys.cmd.findInModule",
     editable: true,
   },
@@ -468,7 +441,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.search.replace",
     category: "navigation",
     defaultKeys: "Ctrl+H",
-    label: "Replace in This Module",
     labelKey: "ui.vbide.hotkeys.cmd.replaceInModule",
     editable: true,
   },
@@ -476,7 +448,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.search.project",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+F",
-    label: "Find Across the Project",
     labelKey: "ui.vbide.hotkeys.cmd.findInProject",
     editable: true,
   },
@@ -484,7 +455,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.reopenClosedTab",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+T",
-    label: "Reopen Closed Tab",
     labelKey: "ui.vbide.hotkeys.cmd.reopenClosedTab",
     editable: true,
   },
@@ -492,7 +462,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.splitEditor",
     category: "navigation",
     defaultKeys: "Ctrl+\\",
-    label: "Split Editor",
     labelKey: "ui.vbide.hotkeys.cmd.splitEditor",
     editable: true,
   },
@@ -500,7 +469,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.revealDefinition",
     category: "navigation",
     defaultKeys: "Shift+F2",
-    label: "Go to Definition",
     labelKey: "ui.vbide.hotkeys.cmd.goToDefinition",
     editable: true,
   },
@@ -508,7 +476,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.findReferences",
     category: "navigation",
     defaultKeys: "Shift+F12",
-    label: "Find All References",
     labelKey: "ui.vbide.hotkeys.cmd.findAllReferences",
     editable: true,
   },
@@ -516,7 +483,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "cursorUndo",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+F2",
-    label: "Last Position",
     labelKey: "ui.vbide.hotkeys.cmd.lastPosition",
     editable: true,
   },
@@ -524,7 +490,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.rename",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+R",
-    label: "Rename Symbol",
     labelKey: "ui.vbide.hotkeys.cmd.renameSymbol",
     editable: true,
   },
@@ -532,7 +497,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.quickFix",
     category: "navigation",
     defaultKeys: "Ctrl+.",
-    label: "Quick Fix",
     labelKey: "ui.vbide.hotkeys.cmd.quickFix",
     editable: true,
   },
@@ -540,7 +504,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.marker.next",
     category: "navigation",
     defaultKeys: "Alt+F8",
-    label: "Next Problem",
     labelKey: "ui.vbide.hotkeys.cmd.nextProblem",
     editable: true,
   },
@@ -548,7 +511,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.marker.prev",
     category: "navigation",
     defaultKeys: "Shift+Alt+F8",
-    label: "Previous Problem",
     labelKey: "ui.vbide.hotkeys.cmd.prevProblem",
     editable: true,
   },
@@ -556,7 +518,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.bookmark.toggle",
     category: "navigation",
     defaultKeys: "Ctrl+Alt+K",
-    label: "Toggle Bookmark",
     labelKey: "ui.vbide.margin.toggleBookmark",
     editable: true,
   },
@@ -564,7 +525,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.bookmark.next",
     category: "navigation",
     defaultKeys: "Ctrl+Alt+N",
-    label: "Next Bookmark",
     labelKey: "ui.vbide.hotkeys.cmd.nextBookmark",
     editable: true,
   },
@@ -572,7 +532,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.bookmark.previous",
     category: "navigation",
     defaultKeys: "Ctrl+Alt+P",
-    label: "Previous Bookmark",
     labelKey: "ui.vbide.hotkeys.cmd.prevBookmark",
     editable: true,
   },
@@ -580,7 +539,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.bookmark.clearAll",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+Alt+K",
-    label: "Clear All Bookmarks",
     labelKey: "ui.vbide.hotkeys.cmd.clearAllBookmarks",
     editable: true,
   },
@@ -588,7 +546,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.foldAll",
     category: "navigation",
     defaultKeys: "",
-    label: "Fold All",
     labelKey: "ui.vbide.toolbar.cmd.foldAll",
     editable: true,
   },
@@ -596,7 +553,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.unfoldAll",
     category: "navigation",
     defaultKeys: "",
-    label: "Unfold All",
     labelKey: "ui.vbide.toolbar.cmd.unfoldAll",
     editable: true,
   },
@@ -606,7 +562,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "compile",
     category: "debug",
     defaultKeys: "Ctrl+Shift+C",
-    label: "Compile Project",
     labelKey: "ui.vbide.hotkeys.cmd.compileProject",
     editable: true,
   },
@@ -614,7 +569,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "run",
     category: "debug",
     defaultKeys: "F5",
-    label: "Run",
     labelKey: "ui.vbide.hotkeys.cmd.run",
     editable: true,
   },
@@ -622,7 +576,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "break",
     category: "debug",
     defaultKeys: "Ctrl+F5",
-    label: "Break",
     labelKey: "ui.vbide.hotkeys.cmd.break",
     editable: true,
   },
@@ -630,7 +583,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "reset",
     category: "debug",
     defaultKeys: "Shift+F5",
-    label: "Reset",
     labelKey: "ui.vbide.hotkeys.cmd.reset",
     editable: true,
   },
@@ -638,7 +590,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "designMode",
     category: "debug",
     defaultKeys: "",
-    label: "Toggle Design Mode",
     labelKey: "ui.vbide.toolbar.cmd.designMode",
     editable: true,
   },
@@ -646,7 +597,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "stepInto",
     category: "debug",
     defaultKeys: "F8",
-    label: "Step Into",
     labelKey: "ui.vbide.hotkeys.cmd.stepInto",
     editable: true,
   },
@@ -654,7 +604,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "stepOver",
     category: "debug",
     defaultKeys: "Shift+F8",
-    label: "Step Over",
     labelKey: "ui.vbide.hotkeys.cmd.stepOver",
     editable: true,
   },
@@ -662,7 +611,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "stepOut",
     category: "debug",
     defaultKeys: "Ctrl+Shift+F8",
-    label: "Step Out",
     labelKey: "ui.vbide.hotkeys.cmd.stepOut",
     editable: true,
   },
@@ -670,7 +618,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "runToCursor",
     category: "debug",
     defaultKeys: "Ctrl+F8",
-    label: "Run to Cursor",
     labelKey: "ui.vbide.action.runToCursor",
     editable: true,
   },
@@ -678,7 +625,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "toggleBreakpoint",
     category: "debug",
     defaultKeys: "F9",
-    label: "Toggle Breakpoint",
     labelKey: "ui.vbide.action.toggleBreakpoint",
     editable: true,
   },
@@ -686,7 +632,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "setNextStatement",
     category: "debug",
     defaultKeys: "Ctrl+F9",
-    label: "Set Next Statement",
     labelKey: "ui.vbide.hotkeys.cmd.setNextStatement",
     editable: true,
   },
@@ -694,7 +639,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "showNextStatement",
     category: "debug",
     defaultKeys: "",
-    label: "Show Next Statement",
     labelKey: "ui.vbide.toolbar.cmd.showNextStatement",
     editable: true,
   },
@@ -702,7 +646,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "clearAllBreakpoints",
     category: "debug",
     defaultKeys: "Ctrl+Shift+F9",
-    label: "Clear All Breakpoints",
     labelKey: "ui.vbide.margin.clearAllBreakpoints",
     editable: true,
   },
@@ -710,7 +653,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "callStack",
     category: "debug",
     defaultKeys: "Ctrl+L",
-    label: "Call Stack",
     labelKey: "ui.vbide.action.callStack",
     editable: true,
   },
@@ -720,7 +662,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.showHover",
     category: "intellisense",
     defaultKeys: "Ctrl+I",
-    label: "Quick Info",
     labelKey: "ui.vbide.hotkeys.cmd.quickInfo",
     editable: true,
   },
@@ -728,7 +669,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.triggerSuggest",
     category: "intellisense",
     defaultKeys: "Ctrl+J",
-    label: "List Members",
     labelKey: "ui.vbide.hotkeys.cmd.listMembers",
     editable: true,
   },
@@ -736,7 +676,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "ref.listConstants",
     category: "intellisense",
     defaultKeys: "Ctrl+Shift+J",
-    label: "List Constants",
     labelKey: "ui.vbide.hotkeys.cmd.listConstants",
     editable: false,
   },
@@ -744,7 +683,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "editor.action.triggerParameterHints",
     category: "intellisense",
     defaultKeys: "Ctrl+Shift+I",
-    label: "Parameter Info",
     labelKey: "ui.vbide.hotkeys.cmd.parameterInfo",
     editable: true,
   },
@@ -754,7 +692,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "objectBrowser",
     category: "panels",
     defaultKeys: "F2",
-    label: "Object Browser",
     labelKey: "ui.vbide.hotkeys.cmd.objectBrowser",
     editable: true,
   },
@@ -762,7 +699,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.pane.properties",
     category: "panels",
     defaultKeys: "F4",
-    label: "Properties Window",
     labelKey: "ui.vbide.action.propertiesWindow",
     editable: true,
   },
@@ -770,7 +706,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.viewCode",
     category: "panels",
     defaultKeys: "F7",
-    label: "View Code",
     labelKey: "ui.vbide.action.viewCode",
     editable: true,
   },
@@ -778,7 +713,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.viewObject",
     category: "panels",
     defaultKeys: "Shift+F7",
-    label: "View Object",
     labelKey: "ui.vbide.action.viewObject",
     editable: true,
   },
@@ -786,7 +720,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.pane.explorer",
     category: "panels",
     defaultKeys: "Ctrl+R",
-    label: "Project Explorer",
     labelKey: "ui.vbide.action.projectExplorer",
     editable: true,
   },
@@ -794,7 +727,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.pane.immediate",
     category: "panels",
     defaultKeys: "Ctrl+G",
-    label: "Immediate Window",
     labelKey: "ui.vbide.action.immediateWindow",
     editable: true,
   },
@@ -802,7 +734,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.pane.breakpoints",
     category: "panels",
     defaultKeys: "",
-    label: "Breakpoints Pane",
     labelKey: "ui.vbide.hotkeys.cmd.paneBreakpoints",
     editable: true,
   },
@@ -810,7 +741,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.pane.callstack",
     category: "panels",
     defaultKeys: "",
-    label: "Call Stack Pane",
     labelKey: "ui.vbide.hotkeys.cmd.paneCallStack",
     editable: true,
   },
@@ -818,7 +748,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.pane.callhierarchy",
     category: "panels",
     defaultKeys: "",
-    label: "Call Hierarchy Pane",
     labelKey: "ui.vbide.hotkeys.cmd.paneCallHierarchy",
     editable: true,
   },
@@ -826,7 +755,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.pane.profiler",
     category: "panels",
     defaultKeys: "",
-    label: "Profiler Pane",
     labelKey: "ui.vbide.hotkeys.cmd.paneProfiler",
     editable: true,
   },
@@ -834,7 +762,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.showCallHierarchy",
     category: "navigation",
     defaultKeys: "Shift+Alt+H",
-    label: "Show Call Hierarchy",
     labelKey: "ui.vbide.action.showCallHierarchy",
     editable: true,
   },
@@ -842,7 +769,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.moduleDependencyGraph",
     category: "panels",
     defaultKeys: "",
-    label: "Module Dependency Graph",
     labelKey: "ui.vbide.depgraph.title",
     editable: true,
   },
@@ -850,7 +776,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.profileProcedure",
     category: "debug",
     defaultKeys: "",
-    label: "Profile Procedure",
     labelKey: "ui.vbide.action.profileProcedure",
     editable: true,
   },
@@ -858,7 +783,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.workbookHealth",
     category: "panels",
     defaultKeys: "",
-    label: "Workbook Health Audit",
     labelKey: "ui.vbide.health.title",
     editable: true,
   },
@@ -866,7 +790,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.newModuleFromTemplate",
     category: "editing",
     defaultKeys: "",
-    label: "New Module from Template",
     labelKey: "ui.vbide.templates.title",
     editable: true,
   },
@@ -874,7 +797,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "xlide.projectReplace",
     category: "navigation",
     defaultKeys: "Ctrl+Shift+H",
-    label: "Replace Across Project",
     labelKey: "ui.vbide.projreplace.title",
     editable: true,
   },
@@ -882,7 +804,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "ref.clearImmediate",
     category: "panels",
     defaultKeys: "Ctrl+K",
-    label: "Clear Immediate Output (in Entry)",
     labelKey: "ui.vbide.hotkeys.cmd.clearImmediate",
     editable: false,
   },
@@ -890,7 +811,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openSync",
     category: "panels",
     defaultKeys: "",
-    label: "Import and Export Modules",
     labelKey: "ui.vbide.toolbar.cmd.openSync",
     editable: true,
   },
@@ -898,7 +818,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openPowerQuery",
     category: "panels",
     defaultKeys: "",
-    label: "Power Query Explorer & Editor",
     labelKey: "ui.vbide.toolbar.cmd.openPowerQuery",
     editable: true,
   },
@@ -906,7 +825,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openAgent",
     category: "panels",
     defaultKeys: "",
-    label: "Work with an AI Agent",
     labelKey: "ui.vbide.toolbar.cmd.openAgent",
     editable: true,
   },
@@ -914,7 +832,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openHotkeys",
     category: "panels",
     defaultKeys: "",
-    label: "Keyboard Shortcuts",
     labelKey: "ui.vbide.toolbar.cmd.openHotkeys",
     editable: true,
   },
@@ -922,7 +839,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openCheatSheet",
     category: "panels",
     defaultKeys: "Alt+/",
-    label: "Quick Reference Cheat Sheet",
     labelKey: "ui.vbide.hotkeys.cmd.quickReference",
     editable: true,
   },
@@ -930,7 +846,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openThemes",
     category: "panels",
     defaultKeys: "",
-    label: "Color Themes",
     labelKey: "ui.vbide.toolbar.cmd.openThemes",
     editable: true,
   },
@@ -938,7 +853,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openSettings",
     category: "panels",
     defaultKeys: "",
-    label: "Settings",
     labelKey: "ui.vbide.toolbar.cmd.openSettings",
     editable: true,
   },
@@ -946,7 +860,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openAnalysisRules",
     category: "panels",
     defaultKeys: "",
-    label: "Analyzer Rules",
     labelKey: "ui.vbide.toolbar.cmd.openAnalysisRules",
     editable: true,
   },
@@ -954,7 +867,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openSnippets",
     category: "panels",
     defaultKeys: "",
-    label: "Code Snippets",
     labelKey: "ui.vbide.toolbar.cmd.openSnippets",
     editable: true,
   },
@@ -962,7 +874,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openReferenceMap",
     category: "panels",
     defaultKeys: "",
-    label: "Reference Map...",
     labelKey: "ui.vbide.toolbar.cmd.openReferenceMap",
     editable: true,
   },
@@ -970,7 +881,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "openHelp",
     category: "panels",
     defaultKeys: "",
-    label: "About XLIDE",
     labelKey: "ui.vbide.toolbar.cmd.openHelp",
     editable: true,
   },
@@ -978,7 +888,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "nativeVbeOptions",
     category: "panels",
     defaultKeys: "",
-    label: "Native VBE Options...",
     labelKey: "ui.vbide.toolbar.cmd.nativeVbeOptions",
     editable: true,
   },
@@ -986,7 +895,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "switchToNativeVbe",
     category: "panels",
     defaultKeys: "",
-    label: "Switch to Native VBE",
     labelKey: "ui.vbide.toolbar.cmd.switchToNativeVbe",
     editable: true,
   },
@@ -994,7 +902,6 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     id: "toggleNativeImmediate",
     category: "panels",
     defaultKeys: "",
-    label: "Toggle Native Immediate Window",
     labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
     editable: true,
   },
@@ -1496,7 +1403,7 @@ export function openHotkeysDialog(
       conflictMessage = conflict
         ? uiT("ui.vbide.hotkeys.conflictWarning", {
             key: normalized,
-            command: conflict.labelKey ? uiT(conflict.labelKey) : conflict.label,
+            command: uiT(conflict.labelKey),
           })
         : "";
       next[id] = normalized;
@@ -1569,8 +1476,7 @@ export function openHotkeysDialog(
 
     const needle = filterInput.value.trim().toLowerCase();
 
-    const entryLabel = (entry: HotkeyEntry): string =>
-      entry.labelKey ? uiT(entry.labelKey) : entry.label;
+    const entryLabel = (entry: HotkeyEntry): string => uiT(entry.labelKey);
 
     const makePinButton = (entry: HotkeyEntry, isPinned: boolean): HTMLButtonElement => {
       const pinBtn = document.createElement("button");
@@ -1605,7 +1511,7 @@ export function openHotkeysDialog(
             : group.entries.filter((entry) => {
                 const activeKeys = effectiveHotkeyFor(entry.id, overrides);
                 const haystack =
-                  `${entryLabel(entry)} ${entry.label} ${entry.id} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
+                  `${entryLabel(entry)} ${uiEn(entry.labelKey)} ${entry.id} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
                 return haystack.includes(needle);
               });
         if (filteredEntries.length === 0) {
@@ -1635,7 +1541,7 @@ export function openHotkeysDialog(
 
           const label = document.createElement("span");
           label.className = "hotkeys-quick-label";
-          label.textContent = entry.labelKey ? uiT(entry.labelKey) : entry.label;
+          label.textContent = entryLabel(entry);
 
           const right = document.createElement("span");
           right.className = "hotkeys-quick-right";
@@ -1692,7 +1598,7 @@ export function openHotkeysDialog(
       }
       const activeKeys = effectiveHotkeyFor(entry.id, overrides);
       const haystack =
-        `${entryLabel(entry)} ${entry.label} ${entry.id} ${categoryLabel(entry.category)} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
+        `${entryLabel(entry)} ${uiEn(entry.labelKey)} ${entry.id} ${categoryLabel(entry.category)} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
       return haystack.includes(needle);
     });
 
@@ -1728,7 +1634,7 @@ export function openHotkeysDialog(
 
       const name = document.createElement("span");
       name.className = "hotkeys-label";
-      name.textContent = entry.labelKey ? uiT(entry.labelKey) : entry.label;
+      name.textContent = entryLabel(entry);
 
       const cat = document.createElement("span");
       cat.className = "hotkeys-cat";
@@ -1824,8 +1730,8 @@ export function openHotkeysDialog(
       if (catDiff !== 0) {
         return catDiff;
       }
-      const labelA = a.labelKey ? uiT(a.labelKey) : a.label;
-      const labelB = b.labelKey ? uiT(b.labelKey) : b.label;
+      const labelA = uiT(a.labelKey);
+      const labelB = uiT(b.labelKey);
       return compareLocaleStrings(labelA, labelB);
     };
 

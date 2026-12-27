@@ -15,14 +15,12 @@ import { copyWithButtonFeedback } from "./clipboard.js";
 import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 
-interface SponsorLink {
+type SponsorLink = {
   label: string;
-  detailKey?: string;
-  detail?: string;
   url: string;
   /** A codicon name, or an emoji when the icon set has nothing for it. */
   icon: string;
-}
+} & ({ detailKey: string; detail?: never } | { detail: string; detailKey?: never });
 
 const LINKS: SponsorLink[] = [
   {
@@ -126,7 +124,7 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
 
     const detail = document.createElement("span");
     detail.className = "sponsor-detail";
-    detail.textContent = link.detailKey ? uiT(link.detailKey) : (link.detail ?? "");
+    detail.textContent = link.detailKey !== undefined ? uiT(link.detailKey) : link.detail;
 
     words.append(label, detail);
 

@@ -10,6 +10,7 @@
  * that offers it is snippetcompletion.ts.
  */
 
+import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 import {
   parseJsonSafe,
@@ -168,11 +169,20 @@ export function snippets(): readonly Snippet[] {
   return current;
 }
 
+export interface BuiltinSnippet {
+  /** What is typed to ask for it. A VBA name: letters, digits and underscores. */
+  keyword: string;
+  /** Localization catalog key for the one-line description shown beside the keyword. */
+  descriptionKey: string;
+  /** The code. `$1`, `$2` are places Tab moves to, `${1:text}` one with text in it, `$0` the end. */
+  body: string;
+}
+
 /** Curated built-in VBA productivity snippets offered alongside user-defined snippets. */
-export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
+export const BUILTIN_VBA_SNIPPETS: readonly BuiltinSnippet[] = [
   {
     keyword: "errhandler",
-    description: "Standard On Error GoTo ErrHandler scaffold",
+    descriptionKey: "ui.vbide.snippets.builtin.errhandler",
     body: [
       "On Error GoTo ErrHandler",
       "",
@@ -189,7 +199,7 @@ export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
   },
   {
     keyword: "perfguard",
-    description: "Excel performance guard (ScreenUpdating, Calculation, EnableEvents)",
+    descriptionKey: "ui.vbide.snippets.builtin.perfguard",
     body: [
       "Dim prevUpdating As Boolean: prevUpdating = Application.ScreenUpdating",
       "Dim prevEvents As Boolean: prevEvents = Application.EnableEvents",
@@ -210,7 +220,7 @@ export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
   },
   {
     keyword: "propgetlet",
-    description: "Value property (Private field + Property Get/Let)",
+    descriptionKey: "ui.vbide.snippets.builtin.propgetlet",
     body: [
       "Private m${1:Name} As ${2:String}",
       "",
@@ -225,7 +235,7 @@ export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
   },
   {
     keyword: "propgetset",
-    description: "Object property (Private field + Property Get/Set)",
+    descriptionKey: "ui.vbide.snippets.builtin.propgetset",
     body: [
       "Private m${1:Item} As ${2:Object}",
       "",
@@ -240,7 +250,7 @@ export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
   },
   {
     keyword: "dict",
-    description: "Late-bound Scripting.Dictionary loop",
+    descriptionKey: "ui.vbide.snippets.builtin.dict",
     body: [
       "Dim ${1:dict} As Object",
       'Set ${1:dict} = CreateObject("Scripting.Dictionary")',
@@ -252,7 +262,7 @@ export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
   },
   {
     keyword: "fso",
-    description: "Late-bound Scripting.FileSystemObject scaffold",
+    descriptionKey: "ui.vbide.snippets.builtin.fso",
     body: [
       "Dim ${1:fso} As Object",
       'Set ${1:fso} = CreateObject("Scripting.FileSystemObject")',
@@ -263,7 +273,7 @@ export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
   },
   {
     keyword: "adodb",
-    description: "Late-bound ADODB Connection and Recordset query",
+    descriptionKey: "ui.vbide.snippets.builtin.adodb",
     body: [
       'Dim conn As Object: Set conn = CreateObject("ADODB.Connection")',
       'Dim rs As Object: Set rs = CreateObject("ADODB.Recordset")',
@@ -278,7 +288,7 @@ export const BUILTIN_VBA_SNIPPETS: readonly Snippet[] = [
   },
   {
     keyword: "lastrow",
-    description: "Excel last non-empty row in a column",
+    descriptionKey: "ui.vbide.snippets.builtin.lastrow",
     body: 'Dim ${1:lastRow} As Long\n${1:lastRow} = ${2:ws}.Cells(${2:ws}.Rows.Count, ${3:"A"}).End(xlUp).Row$0',
   },
 ];
@@ -308,17 +318,6 @@ export function setBuiltinSnippetsEnabled(enabled: boolean): void {
   writeUiPreference("builtinSnippets", enabled ? "true" : "false");
 }
 
-const BUILTIN_SNIPPET_DESC_KEYS: Readonly<Record<string, string>> = {
-  errhandler: "ui.vbide.snippets.builtin.errhandler",
-  perfguard: "ui.vbide.snippets.builtin.perfguard",
-  propgetlet: "ui.vbide.snippets.builtin.propgetlet",
-  propgetset: "ui.vbide.snippets.builtin.propgetset",
-  dict: "ui.vbide.snippets.builtin.dict",
-  fso: "ui.vbide.snippets.builtin.fso",
-  adodb: "ui.vbide.snippets.builtin.adodb",
-  lastrow: "ui.vbide.snippets.builtin.lastrow",
-};
-
 /**
  * Merges user snippets with built-in VBA snippets (when enabled). User snippets always take
  * precedence over any built-in snippet sharing the same keyword (case-insensitive).
@@ -334,10 +333,10 @@ export function effectiveSnippets(
   const merged = userSnippets.map((s) => ({ ...s }));
   for (const builtin of BUILTIN_VBA_SNIPPETS) {
     if (!seen.has(builtin.keyword.toLowerCase())) {
-      const descKey = BUILTIN_SNIPPET_DESC_KEYS[builtin.keyword];
       merged.push({
-        ...builtin,
-        description: descKey ? uiT(descKey) : builtin.description,
+        keyword: builtin.keyword,
+        description: uiT(builtin.descriptionKey),
+        body: builtin.body,
       });
     }
   }

@@ -329,9 +329,6 @@ export class Shell {
         handlers.command({
           id: "toggleNativeImmediate",
           target: "host",
-          icon: "terminal",
-          label: uiT("ui.vbide.toolbar.cmd.toggleNativeImmediate"),
-          labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
         });
       },
     });
@@ -348,8 +345,6 @@ export class Shell {
         handlers.command({
           id,
           target: "host",
-          icon: "",
-          label: "",
         }),
       evaluateInImmediate: (expr) => {
         this.immediateInput.setValue(`? ${expr}`);
@@ -1309,8 +1304,6 @@ export class Shell {
     this.handlers.command({
       id,
       target: "host",
-      icon: "",
-      label: id,
       ...(project ? { project } : {}),
     });
   }

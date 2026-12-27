@@ -208,7 +208,7 @@ export function registerHostActions(
         contextMenuOrder: order,
         precondition: "editorLangId == vba",
         keybindings: [key],
-        run: () => bridge.runCommand({ id: command, target: "host", icon: "", label }),
+        run: () => bridge.runCommand({ id: command, target: "host" }),
       });
     }
 
@@ -1003,8 +1003,6 @@ export function installMarginMenu(
           bridge.runCommand({
             id: "clearAllBreakpoints",
             target: "host",
-            icon: "",
-            label: uiT("ui.vbide.margin.clearAllBreakpoints"),
           }),
       },
       {},

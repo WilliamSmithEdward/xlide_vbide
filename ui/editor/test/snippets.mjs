@@ -136,10 +136,13 @@ check(
   "built-in VBA productivity snippets are valid, unique, and overridden by user snippets",
   () => {
     assert.equal(BUILTIN_VBA_SNIPPETS.length >= 8, true);
-    for (let i = 0; i < BUILTIN_VBA_SNIPPETS.length; i++) {
-      const one = BUILTIN_VBA_SNIPPETS[i];
-      const others = BUILTIN_VBA_SNIPPETS.filter((_, idx) => idx !== i);
+    const resolvedBuiltins = effectiveSnippets([], true);
+    assert.equal(resolvedBuiltins.length, BUILTIN_VBA_SNIPPETS.length);
+    for (let i = 0; i < resolvedBuiltins.length; i++) {
+      const one = resolvedBuiltins[i];
+      const others = resolvedBuiltins.filter((_, idx) => idx !== i);
       assert.equal(snippetProblem(one, others), null, `invalid builtin snippet: ${one.keyword}`);
+      assert.equal(one.description.length > 0, true, `missing description for ${one.keyword}`);
     }
     const customOverride = {
       keyword: "ERRHANDLER",

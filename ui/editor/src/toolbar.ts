@@ -21,21 +21,11 @@ import { sf } from "./sf.js";
 
 export type CommandTarget = "host" | "editor";
 
-export interface ToolbarCommand {
+export interface CommandRef {
   /** Stable name, sent to the host or used as the editor action id. */
   id: string;
   /** Where the command runs. */
   target: CommandTarget;
-  /** Codicon name, from the icon font Monaco already ships. */
-  icon: string;
-  /** Spoken and hovered label. Includes the key, because that is how it is learned. */
-  label: string;
-  /** Optional localization catalog key overriding `label` for the active UI language. */
-  labelKey?: string;
-  /** Draws a divider before this one. */
-  separatorBefore?: boolean;
-  /** Only means something in break mode; drawn disabled until the host says stopped. */
-  needsBreak?: boolean;
   /**
    * Which file the command is about, when it is about one. The VBE's own References and
    * Project Properties dialogs act on the ACTIVE project, so a command raised from a
@@ -44,6 +34,17 @@ export interface ToolbarCommand {
    * commands never set this; they mean "whatever is in front" by definition.
    */
   project?: string;
+}
+
+export interface ToolbarCommand extends CommandRef {
+  /** Codicon name, from the icon font Monaco already ships. */
+  icon: string;
+  /** Localization catalog key for the spoken and hovered label. */
+  labelKey: string;
+  /** Draws a divider before this one. */
+  separatorBefore?: boolean;
+  /** Only means something in break mode; drawn disabled until the host says stopped. */
+  needsBreak?: boolean;
   /**
    * The group the command is drawn in, a key of GROUPS. Consecutive commands of one group share a
    * single button on the strip whose rows open beneath it; see buildGroup. When every command of
@@ -59,27 +60,23 @@ export interface ToolbarCommand {
 }
 
 /** The face of each command group: the icon on the strip, and the name it is announced by. */
-export const GROUPS: Record<string, { icon: string; label: string; labelKey?: string }> = {
+export const GROUPS: Record<string, { icon: string; labelKey: string }> = {
   stopped: {
     icon: "debug-alt",
-    label: "While stopped: next statement, call stack",
     labelKey: "ui.vbide.toolbar.group.stopped",
   },
   find: {
     icon: "search",
-    label: "Find, replace and go to",
     labelKey: "ui.vbide.toolbar.group.find",
   },
   lines: {
     icon: "comment",
-    label: "Comment, indent and format",
     labelKey: "ui.vbide.toolbar.group.lines",
   },
-  bookmarks: { icon: "bookmark", label: "Bookmarks", labelKey: "ui.vbide.toolbar.group.bookmarks" },
-  folding: { icon: "fold", label: "Fold and unfold", labelKey: "ui.vbide.toolbar.group.folding" },
+  bookmarks: { icon: "bookmark", labelKey: "ui.vbide.toolbar.group.bookmarks" },
+  folding: { icon: "fold", labelKey: "ui.vbide.toolbar.group.folding" },
   more: {
     icon: "settings-gear",
-    label: "Settings, rules and help",
     labelKey: "ui.vbide.toolbar.group.more",
   },
 };
@@ -107,21 +104,18 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "save",
     target: "host",
     icon: "save",
-    label: "Save (Ctrl+S)",
     labelKey: "ui.vbide.toolbar.cmd.save",
   },
   {
     id: "undo",
     target: "editor",
     icon: "discard",
-    label: "Undo (Ctrl+Z)",
     labelKey: "ui.vbide.toolbar.cmd.undo",
   },
   {
     id: "redo",
     target: "editor",
     icon: "redo",
-    label: "Redo (Ctrl+Shift+Z)",
     labelKey: "ui.vbide.toolbar.cmd.redo",
   },
 
@@ -131,7 +125,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "compile",
     target: "host",
     icon: "check-all",
-    label: "Compile Project (Ctrl+Shift+C)",
     labelKey: "ui.vbide.toolbar.cmd.compile",
     separatorBefore: true,
   },
@@ -139,21 +132,18 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "run",
     target: "host",
     icon: "play",
-    label: "Run (F5)",
     labelKey: "ui.vbide.toolbar.cmd.run",
   },
   {
     id: "break",
     target: "host",
     icon: "debug-pause",
-    label: "Break (Ctrl+F5)",
     labelKey: "ui.vbide.toolbar.cmd.break",
   },
   {
     id: "reset",
     target: "host",
     icon: "debug-stop",
-    label: "Reset (Shift+F5)",
     labelKey: "ui.vbide.toolbar.cmd.reset",
   },
   // The Run menu's last item without a home, rehomed here the day that menu went (2026-08-09).
@@ -163,7 +153,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "designMode",
     target: "host",
     icon: "edit",
-    label: "Toggle Design Mode",
     labelKey: "ui.vbide.toolbar.cmd.designMode",
   },
 
@@ -171,7 +160,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "stepInto",
     target: "host",
     icon: "debug-step-into",
-    label: "Step Into (F8)",
     labelKey: "ui.vbide.toolbar.cmd.stepInto",
     separatorBefore: true,
   },
@@ -179,14 +167,12 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "stepOver",
     target: "host",
     icon: "debug-step-over",
-    label: "Step Over (Shift+F8)",
     labelKey: "ui.vbide.toolbar.cmd.stepOver",
   },
   {
     id: "stepOut",
     target: "host",
     icon: "debug-step-out",
-    label: "Step Out (Ctrl+Shift+F8)",
     labelKey: "ui.vbide.toolbar.cmd.stepOut",
   },
   // The rest of the Debug menu's stepping half, greyed outside a break like the Call Stack
@@ -200,14 +186,12 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "runToCursor",
     target: "host",
     icon: "debug-continue",
-    label: "Run to Cursor (Ctrl+F8)",
     labelKey: "ui.vbide.toolbar.cmd.runToCursor",
   },
   {
     id: "setNextStatement",
     target: "host",
     icon: "arrow-circle-right",
-    label: "Set Next Statement (Ctrl+F9)",
     labelKey: "ui.vbide.toolbar.cmd.setNextStatement",
     needsBreak: true,
     group: "stopped",
@@ -216,7 +200,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "showNextStatement",
     target: "host",
     icon: "target",
-    label: "Show Next Statement",
     labelKey: "ui.vbide.toolbar.cmd.showNextStatement",
     needsBreak: true,
     group: "stopped",
@@ -225,7 +208,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "callStack",
     target: "host",
     icon: "list-tree",
-    label: "Call Stack (Ctrl+L)",
     labelKey: "ui.vbide.toolbar.cmd.callStack",
     needsBreak: true,
     group: "stopped",
@@ -234,14 +216,12 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "toggleBreakpoint",
     target: "host",
     icon: "debug-breakpoint",
-    label: "Toggle Breakpoint (F9)",
     labelKey: "ui.vbide.toolbar.cmd.toggleBreakpoint",
   },
   {
     id: "clearAllBreakpoints",
     target: "host",
     icon: "clear-all",
-    label: "Clear All Breakpoints (Ctrl+Shift+F9)",
     labelKey: "ui.vbide.toolbar.cmd.clearAllBreakpoints",
   },
 
@@ -251,7 +231,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.search.open",
     target: "editor",
     icon: "search",
-    label: "Find (Ctrl+F)",
     labelKey: "ui.vbide.toolbar.cmd.find",
     group: "find",
     separatorBefore: true,
@@ -260,7 +239,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.search.replace",
     target: "editor",
     icon: "replace",
-    label: "Replace (Ctrl+H)",
     labelKey: "ui.vbide.toolbar.cmd.replace",
     group: "find",
   },
@@ -268,7 +246,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.projectReplace",
     target: "editor",
     icon: "replace-all",
-    label: "Replace Across Project",
     labelKey: "ui.vbide.projreplace.title",
     group: "find",
   },
@@ -276,7 +253,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.gotoLine",
     target: "editor",
     icon: "go-to-file",
-    label: "Go to Line (Ctrl+Shift+G)",
     labelKey: "ui.vbide.toolbar.cmd.gotoLine",
     group: "find",
   },
@@ -284,7 +260,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.quickCommand",
     target: "editor",
     icon: "list-flat",
-    label: "Command Palette (F1)",
     labelKey: "ui.vbide.toolbar.cmd.quickCommand",
     group: "find",
   },
@@ -295,7 +270,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.addCommentLine",
     target: "editor",
     icon: "comment",
-    label: "Comment Lines",
     labelKey: "ui.vbide.toolbar.cmd.commentLines",
     group: "lines",
   },
@@ -303,7 +277,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.removeCommentLine",
     target: "editor",
     icon: "comment-draft",
-    label: "Uncomment Lines",
     labelKey: "ui.vbide.toolbar.cmd.uncommentLines",
     group: "lines",
   },
@@ -311,7 +284,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.commentLine",
     target: "editor",
     icon: "comment-discussion",
-    label: "Toggle Comment (Ctrl+/)",
     labelKey: "ui.vbide.toolbar.cmd.toggleComment",
     group: "lines",
   },
@@ -319,7 +291,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.indentLines",
     target: "editor",
     icon: "arrow-right",
-    label: "Indent (Tab)",
     labelKey: "ui.vbide.toolbar.cmd.indent",
     group: "lines",
   },
@@ -327,7 +298,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.outdentLines",
     target: "editor",
     icon: "arrow-left",
-    label: "Outdent (Shift+Tab)",
     labelKey: "ui.vbide.toolbar.cmd.outdent",
     group: "lines",
   },
@@ -335,7 +305,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.formatDocument",
     target: "editor",
     icon: "symbol-namespace",
-    label: "Format Module",
     labelKey: "ui.vbide.toolbar.cmd.formatModule",
     group: "lines",
   },
@@ -343,7 +312,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.alignAs",
     target: "editor",
     icon: "list-flat",
-    label: "Align 'As' Keywords",
     labelKey: "ui.vbide.toolbar.cmd.alignAs",
     group: "lines",
   },
@@ -355,7 +323,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.toggle",
     target: "editor",
     icon: "bookmark",
-    label: "Toggle Bookmark (Ctrl+Alt+K)",
     labelKey: "ui.vbide.toolbar.cmd.toggleBookmark",
     group: "bookmarks",
   },
@@ -363,7 +330,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.next",
     target: "editor",
     icon: "arrow-down",
-    label: "Next Bookmark (Ctrl+Alt+N)",
     labelKey: "ui.vbide.toolbar.cmd.nextBookmark",
     group: "bookmarks",
   },
@@ -371,7 +337,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.previous",
     target: "editor",
     icon: "arrow-up",
-    label: "Previous Bookmark (Ctrl+Alt+P)",
     labelKey: "ui.vbide.toolbar.cmd.previousBookmark",
     group: "bookmarks",
   },
@@ -379,7 +344,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.clearAll",
     target: "editor",
     icon: "clear-all",
-    label: "Clear All Bookmarks (Ctrl+Alt+Shift+K)",
     labelKey: "ui.vbide.toolbar.cmd.clearAllBookmarks",
     group: "bookmarks",
   },
@@ -388,7 +352,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.foldAll",
     target: "editor",
     icon: "fold",
-    label: "Fold All",
     labelKey: "ui.vbide.toolbar.cmd.foldAll",
     group: "folding",
   },
@@ -396,7 +359,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.unfoldAll",
     target: "editor",
     icon: "unfold",
-    label: "Unfold All",
     labelKey: "ui.vbide.toolbar.cmd.unfoldAll",
     group: "folding",
   },
@@ -404,7 +366,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.foldAllMarkerRegions",
     target: "editor",
     icon: "fold-down",
-    label: "Fold All Regions",
     labelKey: "ui.vbide.toolbar.cmd.foldAllRegions",
     group: "folding",
   },
@@ -412,7 +373,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.unfoldAllMarkerRegions",
     target: "editor",
     icon: "fold-up",
-    label: "Unfold All Regions",
     labelKey: "ui.vbide.toolbar.cmd.unfoldAllRegions",
     group: "folding",
   },
@@ -421,7 +381,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "objectBrowser",
     target: "host",
     icon: "library",
-    label: "Object Browser (F2)",
     labelKey: "ui.vbide.toolbar.cmd.objectBrowser",
     separatorBefore: true,
   },
@@ -430,7 +389,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openSync",
     target: "editor",
     icon: "repo-sync",
-    label: "Import and Export Modules",
     labelKey: "ui.vbide.toolbar.cmd.openSync",
     separatorBefore: true,
   },
@@ -438,21 +396,18 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openPowerQuery",
     target: "editor",
     icon: "database",
-    label: "Power Query Explorer & Editor",
     labelKey: "ui.vbide.toolbar.cmd.openPowerQuery",
   },
   {
     id: "openAgent",
     target: "editor",
     icon: "robot",
-    label: "Work with an AI Agent",
     labelKey: "ui.vbide.toolbar.cmd.openAgent",
   },
   {
     id: "openPanes",
     target: "editor",
     icon: "layout",
-    label: "Panes",
     labelKey: "ui.vbide.toolbar.cmd.openPanes",
     separatorBefore: true,
   },
@@ -460,14 +415,12 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openHotkeys",
     target: "editor",
     icon: "keyboard",
-    label: "Keyboard Shortcuts",
     labelKey: "ui.vbide.toolbar.cmd.openHotkeys",
   },
   {
     id: "openThemes",
     target: "editor",
     icon: "symbol-color",
-    label: "Color Themes",
     labelKey: "ui.vbide.toolbar.cmd.openThemes",
   },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
@@ -475,7 +428,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openSettings",
     target: "editor",
     icon: "settings-gear",
-    label: "Settings",
     labelKey: "ui.vbide.toolbar.cmd.openSettings",
     group: "more",
   },
@@ -483,7 +435,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openLanguagePicker",
     target: "editor",
     icon: "globe",
-    label: "Select Language...",
     labelKey: "ui.vbide.toolbar.cmd.openLanguagePicker",
     group: "more",
   },
@@ -491,7 +442,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openAnalysisRules",
     target: "editor",
     icon: "checklist",
-    label: "Analyzer Rules",
     labelKey: "ui.vbide.toolbar.cmd.openAnalysisRules",
     group: "more",
   },
@@ -499,7 +449,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openSnippets",
     target: "editor",
     icon: "symbol-snippet",
-    label: "Code Snippets",
     labelKey: "ui.vbide.toolbar.cmd.openSnippets",
     group: "more",
   },
@@ -507,7 +456,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openReferenceMap",
     target: "editor",
     icon: "type-hierarchy",
-    label: "Reference Map...",
     labelKey: "ui.vbide.toolbar.cmd.openReferenceMap",
     group: "more",
   },
@@ -515,7 +463,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openWorkbookHealth",
     target: "editor",
     icon: "pulse",
-    label: "Workbook Health Audit",
     labelKey: "ui.vbide.health.title",
     group: "more",
   },
@@ -523,7 +470,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openDepGraph",
     target: "editor",
     icon: "type-hierarchy-sub",
-    label: "Module Dependency Graph",
     labelKey: "ui.vbide.depgraph.title",
     group: "more",
   },
@@ -531,7 +477,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openModuleTemplates",
     target: "editor",
     icon: "new-file",
-    label: "New Module from Template",
     labelKey: "ui.vbide.templates.title",
     catalogOnly: true,
   },
@@ -539,7 +484,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "restorePaneDefaults",
     target: "editor",
     icon: "discard",
-    label: "Restore Default Pane Layout",
     labelKey: "ui.vbide.toolbar.cmd.restorePaneDefaults",
     group: "more",
   },
@@ -547,7 +491,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "nativeVbeOptions",
     target: "host",
     icon: "settings",
-    label: "Native VBE Options...",
     labelKey: "ui.vbide.toolbar.cmd.nativeVbeOptions",
     catalogOnly: true,
   },
@@ -555,7 +498,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "switchToNativeVbe",
     target: "host",
     icon: "window",
-    label: "Switch to Native VBE",
     labelKey: "ui.vbide.toolbar.cmd.switchToNativeVbe",
     group: "more",
   },
@@ -563,7 +505,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "toggleNativeImmediate",
     target: "host",
     icon: "terminal",
-    label: "Toggle Native Immediate Window",
     labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
     catalogOnly: true,
   },
@@ -571,7 +512,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "checkUpdates",
     target: "editor",
     icon: "cloud-download",
-    label: "Check for Updates",
     labelKey: "ui.vbide.toolbar.cmd.checkUpdates",
     group: "more",
   },
@@ -579,7 +519,6 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openHelp",
     target: "editor",
     icon: "question",
-    label: "About XLIDE",
     labelKey: "ui.vbide.toolbar.cmd.openHelp",
     group: "more",
   },
@@ -587,14 +526,13 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openSponsor",
     target: "editor",
     icon: "heart",
-    label: "Support XLIDE",
     labelKey: "ui.vbide.toolbar.cmd.openSponsor",
     group: "more",
   },
 ];
 
 function commandLabel(command: ToolbarCommand): string {
-  const base = command.labelKey ? uiT(command.labelKey) : command.label;
+  const base = uiT(command.labelKey);
   const overrides = currentSettings().editorKeybindings;
   const hasOverride = Object.prototype.hasOwnProperty.call(overrides, command.id);
   const effectiveKey = effectiveHotkeyFor(command.id, overrides);
@@ -1303,8 +1241,9 @@ function buildGroup(
   run: (command: ToolbarCommand) => void,
   allowDragToTray = false,
 ): HTMLButtonElement {
-  const face = GROUPS[name] ?? { icon: items[0]?.icon ?? "ellipsis", label: name };
-  const faceLabel = face.labelKey ? uiT(face.labelKey) : face.label;
+  const face = GROUPS[name];
+  const faceIcon = face?.icon ?? items[0]?.icon ?? "ellipsis";
+  const faceLabel = face ? uiT(face.labelKey) : name;
 
   const button = document.createElement("button");
   button.type = "button";
@@ -1317,7 +1256,7 @@ function buildGroup(
   button.setAttribute("aria-expanded", "false");
 
   const icon = document.createElement("span");
-  icon.className = `codicon codicon-${face.icon}`;
+  icon.className = `codicon codicon-${faceIcon}`;
   icon.setAttribute("aria-hidden", "true");
   button.appendChild(icon);
 

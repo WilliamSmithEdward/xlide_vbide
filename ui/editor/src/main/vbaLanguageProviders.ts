@@ -300,9 +300,6 @@ export function registerVbaLanguageProviders(
   monaco.editor.registerCommand("xlide.watch.quickFromHover", () => {
     bridge.runCommand({
       id: "quickWatch",
-      label: "",
-      icon: "",
-      group: "debug",
       target: "host",
     });
   });

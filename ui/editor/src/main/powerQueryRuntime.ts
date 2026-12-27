@@ -850,7 +850,7 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
           : uiT("ui.vbide.pq.appliedNotice", { name: targetName }),
       );
       if (thenSaveWorkbook) {
-        bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
+        bridge.runCommand({ id: "saveOnly", target: "host" });
       }
       return true;
     });
@@ -1007,8 +1007,6 @@ export function createPowerQueryRuntime(deps: PowerQueryRuntimeDeps): PowerQuery
           bridge.runCommand({
             id: "saveOnly",
             target: "host",
-            icon: "",
-            label: "Save",
             ...(targetProject ? { project: targetProject } : {}),
           });
         } finally {
