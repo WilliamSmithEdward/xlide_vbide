@@ -2449,6 +2449,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.directives.disableNextMember":
     "Suppresses XLIDE diagnostics for the entire next procedure, Type, or Enum",
   "ui.vbide.directives.enableBlock": "Ends an XLIDE diagnostic suppression block",
+  "ui.vbide.directives.endRegion": "Ends the current foldable code region",
   "ui.vbide.directives.entryPoint":
     "Rubberduck: marks a Private procedure as externally called (silences unused-procedure)",
   "ui.vbide.directives.enumerator": "Rubberduck: sets VB_UserMemId = -4 (For Each enumerator)",
@@ -2489,6 +2490,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Rubberduck: sets VB_Description and fallback hover docs on the module",
   "ui.vbide.directives.moduleInitialize": "Rubberduck: test module setup hook",
   "ui.vbide.directives.predeclaredId": "Rubberduck: sets VB_PredeclaredId = True on a class module",
+  "ui.vbide.directives.region":
+    "Starts a foldable code region shown in the Regions and Outline panes",
   "ui.vbide.directives.testCleanup": "Rubberduck: per-test teardown hook",
   "ui.vbide.directives.testInitialize": "Rubberduck: per-test setup hook",
   "ui.vbide.directives.testMethod":

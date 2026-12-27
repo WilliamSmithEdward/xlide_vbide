@@ -349,55 +349,8 @@ internal sealed class LocalsReader : GhostWindowReader
     private static int ChainDepth(WalkedRow previous) =>
         previous.Row.Depth + (previous.State == UiAutomationIds.Expanded ? 1 : 0);
 
-    /// <summary>
-    /// Depth of a subsequent row inside <see cref="RecoverTail"/>. VBE's UIA provider reports
-    /// rows recovered through selection as leaves even when expanded, so for an array slice
-    /// container like <c>arr(2)</c> (empty value), detect its children (<c>arr(2,1)</c>) by
-    /// expression hierarchy (#496).
-    /// </summary>
-    private static int RecoveredChainDepth(WalkedRow previous, LocalRow current)
-    {
-        if (previous.State == UiAutomationIds.Expanded)
-        {
-            return previous.Row.Depth + 1;
-        }
-
-        if (previous.Row.Value.Length == 0 && IsArrayChildExpression(previous.Row.Expression, current.Expression))
-        {
-            return previous.Row.Depth + 1;
-        }
-
-        return previous.Row.Depth;
-    }
-
-    internal static bool IsArrayChildExpression(string parentExpression, string childExpression)
-    {
-        var parent = parentExpression.Trim();
-        var child = childExpression.Trim();
-
-        if (parent.Length == 0 || child.Length <= parent.Length + 1 || !child.EndsWith(')'))
-        {
-            return false;
-        }
-
-        if (parent.EndsWith(')') && parent.IndexOf('(') > 0)
-        {
-            // Jagged array child: `arr(2)` -> `arr(2)(0)`.
-            if (child.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && child[parent.Length] == '(')
-            {
-                return true;
-            }
-
-            // Multi-dimensional array slice: `arr(2)` -> `arr(2,1)` or `arr(2,1)` -> `arr(2,1,3)`.
-            var stem = parent[..^1];
-            return child.StartsWith(stem, StringComparison.OrdinalIgnoreCase)
-                && child.Length > stem.Length + 1
-                && child[stem.Length] == ',';
-        }
-
-        // Top-level array: `arr` -> `arr(1)`.
-        return child.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && child[parent.Length] == '(';
-    }
+    internal static bool IsArrayChildExpression(string parentExpression, string childExpression) =>
+        Xlide.Vbe.Core.Editor.LocalsNestingResolver.IsArrayChildExpression(parentExpression, childExpression);
 
     /// <summary>
     /// Sets a row's depth and moves the reading's path to it: the rows enclosing it, each with
@@ -420,84 +373,91 @@ internal sealed class LocalsReader : GhostWindowReader
 
         while (reading.Counts.Count <= depth) reading.Counts.Add(0);
 
-        reading.Path.Add((index, reading.Counts[depth]++));
+        var sibling = reading.Counts[depth]++;
+        var place = Xlide.Vbe.Core.Editor.LocalsNestingResolver.ComputeParentPlace(
+            depth,
+            sibling,
+            depth == 0 ? 0 : reading.Path[depth - 1].Place
+        );
+        reading.Path.Add((index, place));
     }
 
     /// <summary>
-    /// The depth of a row recovered below an expanded block, the first of its chain.
+    /// The depth of a row recovered below an expanded block.
     ///
-    /// Its parent link does not name its parent: the provider builds the parent from the
-    /// parent's place among ITS parent's rows and returns whichever row is shown at that place
-    /// (measured 2026-10-17: c's members, below an expanded Workbook, named the row at 4.5 - c
-    /// is the sixth local - which was one of the Workbook's members). That place is enough. The
-    /// parent is one of the rows enclosing the row above, and the one whose place matches is
-    /// it. A parent that is the list itself makes the row top-level.
+    /// VBE7's UIA provider reports recovered rows as leaves even when expanded and walks
+    /// <c>GetNextSibling</c> across expanded UDT/object boundaries whenever the parent's top-level
+    /// child count exceeds the display index (#555). Its parent link still encodes the real
+    /// parent's sibling ordinal among its own parent's rows (or the list itself for top-level
+    /// rows), so resolving every recovered row through <see cref="Xlide.Vbe.Core.Editor.LocalsNestingResolver"/>
+    /// keeps both nested fields and following top-level locals at their true depths.
     /// </summary>
-    private int RecoveredDepth(RowsReading reading, ComHandle<IUIAutomationElement> element, string expression)
+    private int RecoveredDepth(
+        RowsReading reading,
+        ComHandle<IUIAutomationElement> element,
+        string expression,
+        bool isChainContinuation
+    )
     {
-        // For array elements (e.g. `arr(2)` or `arr(2,1)`), the expression hierarchy itself
-        // uniquely names the enclosing container in `reading.Path` without risking sibling
-        // index collisions when `arr(1)` (level 1, at 0) would otherwise shadow `arr` (level 0,
-        // at 0) (#496).
-        for (
-            var level = reading.Path.Count - 1;
-            level >= 0;
-            level--
-        )
-        {
-            var candidate = reading.Rows[reading.Path[level].Row];
+        var path = new Xlide.Vbe.Core.Editor.LocalsNestingResolver.PathEntry[reading.Path.Count];
 
-            if (
-                (candidate.State == UiAutomationIds.Expanded || candidate.Row.Value.Length == 0)
-                && IsArrayChildExpression(candidate.Row.Expression, expression)
-            )
-            {
-                return level + 1;
-            }
+        for (var i = 0; i < reading.Path.Count; i++)
+        {
+            var (rowIndex, at) = reading.Path[i];
+            var candidate = reading.Rows[rowIndex];
+            path[i] = new Xlide.Vbe.Core.Editor.LocalsNestingResolver.PathEntry(
+                rowIndex,
+                at,
+                candidate.Row.Expression,
+                candidate.Row.Value,
+                candidate.State
+            );
         }
+
+        var previous = reading.Rows.Count > 0 ? reading.Rows[^1] : null;
+        var previousDepth = previous?.Row.Depth ?? 0;
+        var previousState = previous?.State ?? -1;
+
+        var parentAvailable = false;
+        var parentIsListItem = false;
+        int? parentPlace = null;
 
         if (
-            Walker() is not { } walker
-            || walker.Target.GetParentElementBuildCache(element.Pointer, ElementRequest, out var parentPointer) < 0
-            || parentPointer == 0
+            Walker() is { } walker
+            && walker.Target.GetParentElementBuildCache(element.Pointer, ElementRequest, out var parentPointer) >= 0
+            && parentPointer != 0
         )
         {
-            return Math.Max(0, reading.Path.Count - 2);
-        }
+            using var parent = ComHandle<IUIAutomationElement>.Own(parentPointer);
 
-        using var parent = ComHandle<IUIAutomationElement>.Own(parentPointer);
-
-        if (parent is null) return Math.Max(0, reading.Path.Count - 2);
-
-        var controlType = parent.Target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
-            ? kind.TakeInt32()
-            : 0;
-
-        if (controlType != UiAutomationIds.ListItemControl) return 0;
-
-        var place = parent.Target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
-            ? DisplayIndex(runtimeId.TakeRuntimeId())
-            : null;
-
-        // A row that can head a block reads Expanded, or - recovered through the selection,
-        // where the provider reports every row as a leaf - is an object, whose value is empty.
-        for (
-            var level = reading.Path.Count - 1;
-            level >= 0 && place is not null;
-            level--
-        )
-        {
-            var (row, at) = reading.Path[level];
-            var candidate = reading.Rows[row];
-
-            if (at == place && (candidate.State == UiAutomationIds.Expanded || candidate.Row.Value.Length == 0))
+            if (parent is not null)
             {
-                return level + 1;
+                parentAvailable = true;
+                var controlType = parent.Target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
+                    ? kind.TakeInt32()
+                    : 0;
+                parentIsListItem = controlType == UiAutomationIds.ListItemControl;
+
+                if (parentIsListItem)
+                {
+                    parentPlace = parent.Target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
+                        ? DisplayIndex(runtimeId.TakeRuntimeId())
+                        : null;
+                }
             }
         }
 
-        // Unmatched, the likeliest answer: one level up from the row above.
-        return Math.Max(0, reading.Path.Count - 2);
+        return Xlide.Vbe.Core.Editor.LocalsNestingResolver.ResolveRecoveredDepth(
+            path,
+            reading.Reachable,
+            expression,
+            parentAvailable,
+            parentIsListItem,
+            parentPlace,
+            isChainContinuation,
+            previousDepth,
+            previousState
+        );
     }
 
     /// <summary>The last part of a row's runtime identity: its place on screen, or for a parent link, its place among its parent's rows.</summary>
@@ -653,9 +613,7 @@ internal sealed class LocalsReader : GhostWindowReader
                             break;
                         }
 
-                        var depth = first
-                            ? RecoveredDepth(reading, current, parsed.Expression)
-                            : RecoveredChainDepth(reading.Rows[^1], parsed);
+                        var depth = RecoveredDepth(reading, current, parsed.Expression, isChainContinuation: !first);
                         var owned = current;
                         current = null;
                         reading.Rows.Add(new WalkedRow(parsed, found.Text, found.Identity, found.State, owned));
