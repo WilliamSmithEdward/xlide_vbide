@@ -191,7 +191,9 @@ try {
     for (let waited = 0; picker.options.length < 2 && waited < 10000; waited += 200) await sleep(200);
     const libraries = [...picker.options].map((option) => option.textContent);
 
-    picker.selectedIndex = 0;
+    const projectIndex = libraries.findIndex((name) => /DebugFixture/i.test(name) && name.includes('(project)'));
+    const fallbackProject = libraries.findIndex((name) => name.includes('(project)') && !/^PERSONAL\.XLSB/i.test(name));
+    picker.selectedIndex = projectIndex >= 0 ? projectIndex : (fallbackProject >= 0 ? fallbackProject : 0);
     picker.dispatchEvent(new Event('change', { bubbles: true }));
     for (let waited = 0; rows('modules').length < 2 && waited < 10000; waited += 200) await sleep(200);
     const modules = names('modules');
