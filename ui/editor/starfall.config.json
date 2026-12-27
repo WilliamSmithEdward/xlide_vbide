@@ -189,14 +189,7 @@
       "enabled": true,
       "externalCss": ["src/monaco-bridge.css"],
       "ignorePrefixes": ["codicon", "monaco", "xlide"],
-      "ignoreClasses": [
-        "code-bar-object",
-        "code-bar-procedure",
-        "scm-label-text",
-        "tag-select",
-        "tree-pq-group",
-        "tree-pq-step"
-      ],
+      "ignoreClasses": ["scm-label-text", "tag-select", "tree-pq-group", "tree-pq-step"],
       "ignoreDomQueryHooks": true
     },
     "unusedCssSelectors": {
@@ -215,30 +208,13 @@
         ".member-tone-*",
         ".tests-*",
         ".depgraph-*",
-        ".help-section",
-        ".passed-over",
         ".tags-help-title",
         ".warning",
         ".info",
         ".hint",
         ".designer-block-mark",
-        ".design",
-        ".history",
         ".changes-line-added",
-        ".pq",
-        ".warn",
-        ".has-error",
-        ".has-warning",
-        ".result",
-        ".recording",
-        ".customized",
-        ".pq-inspector-toggle",
-        ".pq-diag-summary",
-        ".pq-step-row",
-        ".pq-step-preview-btn",
-        ".hotkeys-row",
-        ".hotkeys-key-btn",
-        ".theme-style-italic"
+        ".warn"
       ]
     },
     "validateSlotContracts": {

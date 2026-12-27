@@ -426,12 +426,6 @@
     color: $color.muted;
   }
 
-  .help-section {
-    padding: 0 14px 6px;
-    font-weight: 600;
-    color: $color.muted;
-  }
-
   #help-foot {
     display: flex;
     flex-wrap: wrap;
