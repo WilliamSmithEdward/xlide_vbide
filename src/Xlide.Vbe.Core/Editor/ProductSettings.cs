@@ -265,9 +265,10 @@ public sealed record ProductSettings
     public bool ExplorerPinPersonalToBottom { get; set; } = true;
 
     /// <summary>
-    /// Controls how PERSONAL.XLSB appears in the Explorer and UI surface (#514):
-    /// "noChange" (normal order and expansion), "pinToBottom" (pinned at the bottom and
-    /// auto-collapsed), or "hidden" (completely hidden from the surface).
+    /// Controls how startup and personal projects (any file in Excel's XLSTART or alternate
+    /// startup folder, or Word's STARTUP folder and Normal template) appear in the Explorer and
+    /// UI surface (#514, #566): "noChange" (normal order and expansion), "pinToBottom" (pinned
+    /// at the bottom and auto-collapsed), or "hidden" (completely hidden from the surface).
     /// </summary>
     [JsonPropertyName("explorer.personalWorkbookMode")]
     public string ExplorerPersonalWorkbookMode { get; set; } = "pinToBottom";

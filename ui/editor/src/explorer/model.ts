@@ -43,6 +43,8 @@ export interface ExplorerProject {
   locked?: boolean;
   /** Excluded from linting, Problems, and Tests (#344). Rendered muted in the explorer. */
   ignored?: boolean;
+  /** True for host startup or personal macro/template projects (such as XLSTART files or Normal.dotm, #566). */
+  startup?: boolean;
 }
 
 /** One member of a module: kind, 1-based line, and optional endLine, visibility, detail, and children. */
@@ -88,6 +90,7 @@ export interface ExplorerSnapshot {
     name: string;
     locked: boolean;
     ignored: boolean;
+    startup: boolean;
     expanded: boolean;
     /** Every folder the project's annotations make, parents first, whether the folder view is showing or not. */
     folders: { path: string; expanded: boolean; modules: number }[];
@@ -218,23 +221,29 @@ export function kindMeta(kind: number): KindMeta {
   return KIND_META[kind] ?? KIND_FALLBACK;
 }
 
-/** Whether an Explorer project entry represents Excel's PERSONAL.XLSB macro workbook (#470). */
-export function isPersonalWorkbook(project: Pick<ExplorerProject, "name">): boolean {
+/**
+ * Whether an Explorer project entry is a host startup or personal project (such as any file inside
+ * Excel's XLSTART/alternate startup folder, PERSONAL.XLSB, or Word's STARTUP/Normal.dotm, #470, #566).
+ */
+export function isPersonalWorkbook(project: Pick<ExplorerProject, "name" | "startup">): boolean {
+  if (project.startup === true) {
+    return true;
+  }
   const leaf = project.name.trim().replace(/^.*[/\\]/, "");
   return leaf.toLowerCase() === "personal.xlsb";
 }
 
 /**
- * Returns projects in display order according to ignored status (#562) and PERSONAL.XLSB mode (#470, #514):
- * - `"hidden"`: removes PERSONAL.XLSB completely from the list.
+ * Returns projects in display order according to ignored status (#562) and startup/personal project
+ * mode (#470, #514, #566):
+ * - `"hidden"`: removes startup/personal projects completely from the list.
  * - Active (non-ignored) projects are stably ordered ahead of ignored projects.
- * - `"pinToBottom"` (or legacy `true`): stably pins PERSONAL.XLSB to the very bottom.
- * - `"noChange"` (or legacy `false`): keeps PERSONAL.XLSB with its active/ignored group.
+ * - `"pinToBottom"` (or legacy `true`): stably pins startup/personal projects to the very bottom.
+ * - `"noChange"` (or legacy `false`): keeps startup/personal projects with their active/ignored group.
  */
-export function orderExplorerProjects<T extends Pick<ExplorerProject, "name" | "ignored">>(
-  projects: readonly T[],
-  mode: PersonalWorkbookMode | boolean,
-): T[] {
+export function orderExplorerProjects<
+  T extends Pick<ExplorerProject, "name" | "ignored" | "startup">,
+>(projects: readonly T[], mode: PersonalWorkbookMode | boolean): T[] {
   const visible =
     mode === "hidden" ? projects.filter((project) => !isPersonalWorkbook(project)) : projects;
   if (visible.length <= 1) {

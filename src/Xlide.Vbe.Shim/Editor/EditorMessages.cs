@@ -600,7 +600,8 @@ public sealed record SurfaceProject(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("components")] SurfaceComponent[] Components,
     [property: JsonPropertyName("locked")] bool Locked = false,
-    [property: JsonPropertyName("ignored")] bool Ignored = false
+    [property: JsonPropertyName("ignored")] bool Ignored = false,
+    [property: JsonPropertyName("startup")] bool Startup = false
 );
 
 /// <summary>

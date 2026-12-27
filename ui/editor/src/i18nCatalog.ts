@@ -991,9 +991,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.immediate.freeEditToggle": "Toggle free-edit single-buffer mode",
   "ui.vbide.immediate.freeEditHint": "Enter: run line · Ctrl+Enter: new line",
   "ui.vbide.immediate.copyAll": "Copy all Immediate output",
-  "ui.vbide.settings.personalWorkbookMode.label": "PERSONAL.XLSB in Explorer",
+  "ui.vbide.settings.personalWorkbookMode.label": "Startup & personal projects in Explorer",
   "ui.vbide.settings.personalWorkbookMode.description":
-    "Control how PERSONAL.XLSB appears in the Project Explorer: keep normal order, pin to the bottom and auto-collapse, or hide it completely from the surface.",
+    "Control how startup and personal projects (such as XLSTART files like PERSONAL.XLSB or personal.xlsm in Excel, and STARTUP templates or Normal.dotm in Word) appear in the Project Explorer: keep normal order, pin to the bottom and auto-collapse, or hide them from the surface.",
   "ui.vbide.settings.personalWorkbookMode.noChange": "No Change",
   "ui.vbide.settings.personalWorkbookMode.pinToBottom": "Pin to Bottom",
   "ui.vbide.settings.personalWorkbookMode.hidden": "Hidden",

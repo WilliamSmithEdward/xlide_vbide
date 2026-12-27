@@ -643,6 +643,7 @@ export class Explorer {
         name: project.name,
         locked: project.locked === true,
         ignored: project.ignored === true,
+        startup: isPersonalWorkbook(project),
         expanded: !project.locked && (this.expandedProjects.get(project.name) ?? false),
         folders: allFolders(this.folderTreeOf(project)).map((folder) => ({
           path: folder.path,

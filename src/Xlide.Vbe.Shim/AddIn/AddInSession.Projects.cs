@@ -1522,6 +1522,83 @@ internal sealed partial class AddInSession
     /// by, so it has to show modules that have never been opened. Reading a component's pane would
     /// create one, so nothing here touches CodeModule.
     /// </summary>
+    private string[]? _startupDirectories;
+    private bool _startupDirectoriesResolvedFromHost;
+
+    private string[] StartupDirectories()
+    {
+        if (_startupDirectories is not null && _startupDirectoriesResolvedFromHost)
+        {
+            return _startupDirectories;
+        }
+
+        var dirs = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddDir(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            var trimmed = path.Trim();
+
+            if (seen.Add(trimmed))
+            {
+                dirs.Add(trimmed);
+            }
+        }
+
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+        if (!string.IsNullOrWhiteSpace(appData))
+        {
+            if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(appData, "Microsoft", "Excel", "XLSTART"));
+            }
+
+            else if (string.Equals(HostApp.Name, "word", StringComparison.OrdinalIgnoreCase))
+            {
+                AddDir(Path.Combine(appData, "Microsoft", "Word", "STARTUP"));
+            }
+        }
+
+        if (HostApp.Name is "excel" or "word")
+        {
+            try
+            {
+                using var host = HostApplication.Find();
+
+                if (host is not null)
+                {
+                    AddDir(host.GetString("StartupPath"));
+
+                    if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddDir(host.GetString("AltStartupPath"));
+                    }
+
+                    _startupDirectoriesResolvedFromHost = true;
+                }
+            }
+
+            catch
+            {
+                // Keep static fallback directories and retry once the host application answers.
+            }
+        }
+
+        else
+        {
+            _startupDirectoriesResolvedFromHost = true;
+        }
+
+        _startupDirectories = [.. dirs];
+        return _startupDirectories;
+    }
+
     private void PublishProjects()
     {
         var surface = _editorSurface;
@@ -1603,9 +1680,16 @@ internal sealed partial class AddInSession
                 }
 
                 var identity = ProjectReader.Identity(project).Id;
+                var savedPath = ProjectReader.SavedPathOf(project);
                 var display = numbered[i - 1];
                 var projectName = project.GetString("Name");
                 var ignored = IsProjectIgnored(identity, display, projectName);
+                var startup = StartupProjectClassifier.IsStartupProject(
+                    savedPath,
+                    display,
+                    HostApp.Name,
+                    StartupDirectories()
+                );
                 _projectNames[identity] = display;
 
                 if (!string.IsNullOrWhiteSpace(projectName))
@@ -1623,7 +1707,7 @@ internal sealed partial class AddInSession
                 {
                     locked.Add(identity);
                     shape.Append("|-");
-                    tree.Add(new SurfaceProject(display, [], Locked: true, Ignored: ignored));
+                    tree.Add(new SurfaceProject(display, [], Locked: true, Ignored: ignored, Startup: startup));
                     continue;
                 }
 
@@ -1725,7 +1809,7 @@ internal sealed partial class AddInSession
                 // The NUMBERED name, from the pass above, so the tree and the title bar call a
                 // workbook the same thing. A name only the tree knew would leave the title bar
                 // saying "VBAProject" for both of two workbooks the tree had told apart.
-                tree.Add(new SurfaceProject(display, [.. members], Ignored: ignored));
+                tree.Add(new SurfaceProject(display, [.. members], Ignored: ignored, Startup: startup));
             }
 
             surface.ShowProjects([.. tree]);
