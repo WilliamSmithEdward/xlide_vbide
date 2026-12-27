@@ -156,19 +156,9 @@ internal static class VbeMenus
         // a developer to stop reading the menu. It returns with the designer, backlog #14, with
         // the rest of that surface.
         642,
-        // Options 522, off the xlide menu the same day: the toolbar's Settings is where a
-        // developer goes to change how this editor behaves, and two dialogs answering that
-        // question is one too many.
-        //
-        // WHAT IT ALSO HELD, recorded because a suppression that quietly drops a capability is
-        // the failure this table is supposed to prevent. Most of the native Options dialog
-        // governs the pane this surface covers - full module view, procedure separator, the
-        // editor colours, docking - so it was already describing a window nobody looks at. Two
-        // items are not that: Auto Syntax Check, which the analyzer's squiggles replace, and
-        // REQUIRE VARIABLE DECLARATION, which puts `Option Explicit` at the top of every new
-        // module and has no equivalent in xlide's settings. That one is a real gap, not a
-        // rehoming, and it belongs in the settings dialog before anybody misses it.
-        522,
+        // Options 522 stays on the VBA wrench menu so Error Trapping, Compile On Demand,
+        // Background Compile, and Notify Before State Loss remain reachable alongside the
+        // other native VBE dialogs (References, Macros, Properties, Digital Signature, Add-Ins).
         761,
         830,
         2554,

@@ -534,7 +534,7 @@ const DRIVE = String.raw`(async () => {
       ["modal:reference-map", () => act("toolbar", { command: "openReferenceMap" })],
       ["modal:workbook-health", () => act("toolbar", { command: "openWorkbookHealth" })],
       ["modal:dep-graph", () => act("toolbar", { command: "openDepGraph" })],
-      ["modal:module-templates", () => act("toolbar", { command: "openModuleTemplates" })],
+      ["modal:module-templates", () => window.xlideBridge?.productivity?.openModuleTemplates?.()],
       ["modal:project-replace", () => act("toolbar", { command: "xlide.projectReplace" })],
       ["modal:power-query", () => window.xlidePowerQuery?.openModal?.()],
       ["modal:sync", () => act("toolbar", { command: "openSync" })],

@@ -533,7 +533,7 @@ export const COMMANDS: ToolbarCommand[] = [
     icon: "new-file",
     label: "New module from template",
     labelKey: "ui.vbide.templates.title",
-    group: "more",
+    catalogOnly: true,
   },
   {
     id: "restorePaneDefaults",
@@ -565,7 +565,7 @@ export const COMMANDS: ToolbarCommand[] = [
     icon: "terminal",
     label: "Toggle native Immediate window",
     labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
-    group: "more",
+    catalogOnly: true,
   },
   {
     id: "checkUpdates",

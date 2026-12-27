@@ -596,7 +596,7 @@ await runPageProbe({
       );
     };
 
-    // 6. Verify gear menu ("more") omits nativeVbeOptions (lives in Settings modal header).
+    // 6. Verify gear menu ("more") omits redundant items (each lives on its dedicated surface).
     const moreRows = await inPage(`(() => {
       const btn = document.querySelector('#toolbar button[data-group="more"]');
       if (!btn) return null;
@@ -607,8 +607,12 @@ await runPageProbe({
       return ids;
     })()`);
     check(
-      "Gear menu omits nativeVbeOptions",
-      Array.isArray(moreRows) && moreRows.length > 0 && !moreRows.includes("nativeVbeOptions"),
+      "Gear menu omits nativeVbeOptions, openModuleTemplates, and toggleNativeImmediate",
+      Array.isArray(moreRows) &&
+        moreRows.length > 0 &&
+        !moreRows.includes("nativeVbeOptions") &&
+        !moreRows.includes("openModuleTemplates") &&
+        !moreRows.includes("toggleNativeImmediate"),
       JSON.stringify(moreRows),
     );
 

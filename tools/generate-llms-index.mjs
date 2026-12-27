@@ -229,7 +229,7 @@ function generate() {
     `## Known Intentional Differences & Limitations`,
     ``,
     `- **Native VBE remains the compiler and debugger:** VBA source is stored by VBE in the active Windows ANSI code page; characters outside the machine's ANSI code page cannot survive a write into VBE itself.`,
-    `- **Native VBE toggle & Options:** Users can switch temporarily to the native VBE surface or open **Native VBE Options...** directly from the Settings modal header (\`nativeVbeOptions\`).`,
+    `- **Native VBE toggle & Options:** Users can switch temporarily to the native VBE surface or open **Options...** / **Native VBE Options...** from the VBA wrench menu or the Settings modal header (\`nativeVbeOptions\`).`,
     `- **Break Mode hover:** Evaluates only safe identifiers and simple dotted member chains (e.g., \`a\`, \`ws.Name\`) in the active stopped module; function calls with \`()\` and callable declarations are never executed on hover.`,
     `- **Offline & private by design:** XLIDE has no cloud telemetry, no external AI API keys, and keeps the local Agent API (\`api.enabled\`) off by default.`,
     ``,
