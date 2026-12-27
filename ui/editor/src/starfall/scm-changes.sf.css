@@ -118,6 +118,12 @@
   .changes-entry-showing {
     background: $color.selection-subtle;
     border-inline-start-color: $color.accent;
+    color: $color.on-selection;
+  }
+
+  .changes-entry-showing .changes-kind,
+  .changes-entry-showing .changes-gone {
+    color: $color.on-selection;
   }
 
   .changes-module {
@@ -125,8 +131,8 @@
     @include xl-truncate-rules();
   }
 
-  /* 0.75, where its neighbour the time rests at 0.6: this one also sits on a PICKED row, whose
-  ground is lighter, and 0.6 read 3.8:1 there. 0.75 holds 4.9:1 picked and 6.6:1 at rest. */
+  /* Muted at rest; promoted to $color.on-selection on a picked row so WCAG AA contrast holds
+  across Dark+, Light+, High Contrast, and all palettes. */
   .changes-kind {
     @include xl-meta-timestamp-rules();
   }

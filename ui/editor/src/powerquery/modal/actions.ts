@@ -177,7 +177,7 @@ export function createQueryFromTemplate(ctx: ModalActionContext, templateId: str
         proj,
         name,
         tpl.formula,
-        tpl.descriptionKey ? uiT(tpl.descriptionKey) : tpl.description,
+        tpl.descriptionKey ? uiT(tpl.descriptionKey) : "",
       );
     } finally {
       ctx.setSuppressStoreSync(false);

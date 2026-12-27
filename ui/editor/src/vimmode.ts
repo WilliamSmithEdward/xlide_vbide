@@ -16,6 +16,7 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { VimMode } from "monaco-vim";
+import { uiT } from "./i18n.js";
 import { routeVimKey, shiftedIndentation } from "./vimkeys.js";
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
@@ -527,7 +528,7 @@ export class VimModeController {
       return close;
     }
 
-    input.setAttribute("aria-label", "Vim command line");
+    input.setAttribute("aria-label", uiT("ui.vbide.vim.commandLineAria"));
     if (options.value) {
       input.value = options.value;
     }

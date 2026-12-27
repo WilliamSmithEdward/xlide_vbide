@@ -105,18 +105,17 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
   }
 }
 
-const DB_CONNECTOR_OPTIONS: readonly {
-  kind: DatabaseConnectorKind;
-  label: string;
-  labelKey?: string;
-}[] = [
+type DbConnectorOption = {
+  readonly kind: DatabaseConnectorKind;
+} & (
+  | { readonly label: string; readonly labelKey?: never }
+  | { readonly labelKey: string; readonly label?: never }
+);
+
+const DB_CONNECTOR_OPTIONS: readonly DbConnectorOption[] = [
   { kind: "sqlserver", label: "SQL Server" },
   { kind: "sqlite", label: "SQLite (ODBC)" },
-  {
-    kind: "odbc",
-    label: "ODBC (DSN / Connection String)",
-    labelKey: "ui.vbide.pq.db.label.odbc",
-  },
+  { kind: "odbc", labelKey: "ui.vbide.pq.db.label.odbc" },
   { kind: "oledb", label: "OLE DB" },
   { kind: "access", label: "Microsoft Access" },
   { kind: "postgresql", label: "PostgreSQL" },
@@ -167,7 +166,7 @@ export function openDatabaseWizardModal(
     for (const opt of DB_CONNECTOR_OPTIONS) {
       const el = document.createElement("option");
       el.value = opt.kind;
-      el.textContent = opt.labelKey ? uiT(opt.labelKey) : opt.label;
+      el.textContent = opt.labelKey !== undefined ? uiT(opt.labelKey) : opt.label;
       kindSelect.appendChild(el);
     }
 
@@ -224,13 +223,13 @@ export function openDatabaseWizardModal(
       return row;
     };
 
-    const kindRow = makeRow("Connector", kindSelect);
-    const nameRow = makeRow("Query Name", nameInput);
-    const serverRow = makeRow("Server / Host", serverInput);
-    const dbRow = makeRow("Database", dbInput);
-    const connRow = makeRow("Connection String", connInput);
-    const fileRow = makeRow("File Path", fileInput);
-    const sqlRow = makeRow("SQL Query (optional)", sqlInput);
+    const kindRow = makeRow(uiT("ui.vbide.pq.dbWizard.connector"), kindSelect);
+    const nameRow = makeRow(uiT("ui.vbide.pq.dbWizard.queryName"), nameInput);
+    const serverRow = makeRow(uiT("ui.vbide.pq.dbWizard.serverHost"), serverInput);
+    const dbRow = makeRow(uiT("ui.vbide.pq.dbWizard.database"), dbInput);
+    const connRow = makeRow(uiT("ui.vbide.pq.dbWizard.connectionString"), connInput);
+    const fileRow = makeRow(uiT("ui.vbide.pq.dbWizard.filePath"), fileInput);
+    const sqlRow = makeRow(uiT("ui.vbide.pq.dbWizard.sqlQuery"), sqlInput);
 
     form.append(kindRow, nameRow, serverRow, dbRow, connRow, fileRow, sqlRow, previewPre, errEl);
 
@@ -333,48 +332,38 @@ export function openDatabaseWizardModal(
 
 export const TEMPLATES: readonly {
   id: string;
-  label: string;
   labelKey: string;
   defaultName: string;
   formula: string;
-  description: string;
   descriptionKey?: string;
 }[] = [
   {
     id: "blank",
-    label: "Blank Query",
     labelKey: "ui.vbide.pq.template.blank",
     defaultName: "Query1",
     formula: 'let\r\n    Source = ""\r\nin\r\n    Source',
-    description: "",
   },
   {
     id: "table",
-    label: "From Excel Table",
     labelKey: "ui.vbide.pq.template.table",
     defaultName: "TableQuery1",
     formula:
       'let\r\n    Source = Excel.CurrentWorkbook(){[Name="Table1"]}[Content]\r\nin\r\n    Source',
-    description: "Loads an Excel table from the current workbook.",
     descriptionKey: "ui.vbide.pq.template.tableDesc",
   },
   {
     id: "parameter",
-    label: "Parameter",
     labelKey: "ui.vbide.pq.template.parameter",
     defaultName: "Param1",
     formula: '"Value" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]',
-    description: "Power Query parameter.",
     descriptionKey: "ui.vbide.pq.template.parameterDesc",
   },
   {
     id: "function",
-    label: "Custom Function",
     labelKey: "ui.vbide.pq.template.function",
     defaultName: "fnTransform",
     formula:
       "(input as text) as text =>\r\nlet\r\n    Cleaned = Text.Trim(input)\r\nin\r\n    Cleaned",
-    description: "Reusable M function.",
     descriptionKey: "ui.vbide.pq.template.functionDesc",
   },
 ];

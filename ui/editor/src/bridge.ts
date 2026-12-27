@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { CodeTagItem } from "./codetags.js";
 import { DocumentStore, docKeyOf, isPowerQueryFace, type DocumentId } from "./documents.js";
+import { uiT } from "./i18n.js";
 import type { ProcedureRange } from "./procedureat.js";
 import type { ProductivityToolsApi } from "./productivityTools.js";
 import type { ReferenceMapData } from "./referencemap.js";
@@ -16,7 +17,7 @@ import {
   themeName,
   type ThemeSetting,
 } from "./theme.js";
-import type { ToolbarCommand } from "./toolbar.js";
+import type { CommandRef } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 export type {
   BootTimings,
@@ -616,7 +617,7 @@ export class EditorBridge {
   /** Requests a computed project reference map from the host (#494). */
   requestReferenceMap(project?: string): Promise<{ map: ReferenceMapData | null; error?: string }> {
     return this.pending.referenceMaps.ask(
-      () => ({ map: null, error: "Timed out building reference map." }),
+      () => ({ map: null, error: uiT("ui.vbide.bridge.refMapTimedOut") }),
       10000,
       (id) => this.transport.post({ type: "referenceMap", id, ...(project ? { project } : {}) }),
     );
@@ -860,7 +861,7 @@ export class EditorBridge {
 
   requestSync(args: Record<string, string>, body = ""): Promise<Record<string, unknown>> {
     return this.pending.syncs.ask(
-      () => ({ error: "The editor did not answer in time. Try again." }),
+      () => ({ error: uiT("ui.vbide.bridge.editorTimedOut") }),
       120000,
       (id) => this.transport.post({ type: "sync", id, body, ...args }),
     );
@@ -868,7 +869,7 @@ export class EditorBridge {
 
   requestChanges(args: Record<string, string>): Promise<Record<string, unknown>> {
     return this.pending.changes.ask(
-      () => ({ error: "The editor did not answer in time. Try again." }),
+      () => ({ error: uiT("ui.vbide.bridge.editorTimedOut") }),
       30000,
       (id) => this.transport.post({ type: "changes", id, ...args }),
     );
@@ -881,7 +882,7 @@ export class EditorBridge {
     }
 
     return this.pending.scm.ask(
-      () => ({ error: "The editor did not answer in time. Try again." }),
+      () => ({ error: uiT("ui.vbide.bridge.editorTimedOut") }),
       120000,
       (id) => this.transport.post({ type: "scm", id, body, ...strings }),
     );
@@ -898,7 +899,7 @@ export class EditorBridge {
     }
 
     return this.pending.powerQuery.ask(
-      () => ({ ok: false, refusal: "Power Query did not answer in time. Try again." }),
+      () => ({ ok: false, refusal: uiT("ui.vbide.bridge.pqTimedOut") }),
       60000,
       (id) => this.transport.post({ type: "powerQuery", id, body, ...strings }),
     );
@@ -916,7 +917,7 @@ export class EditorBridge {
 
   requestApi(args: Record<string, string>): Promise<Record<string, unknown>> {
     return this.pending.api.ask(
-      () => ({ error: "The editor did not answer in time. Try again." }),
+      () => ({ error: uiT("ui.vbide.bridge.editorTimedOut") }),
       10000,
       (id) => this.transport.post({ type: "api", id, ...args }),
     );
@@ -948,7 +949,7 @@ export class EditorBridge {
     return this.docSync.isApplyingHostEdit;
   }
 
-  runCommand(command: ToolbarCommand): void {
+  runCommand(command: CommandRef): void {
     if (command.target === "host") {
       this.transport.post({
         type: "command",

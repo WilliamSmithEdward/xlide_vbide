@@ -17,7 +17,7 @@
   }
 }
 
-@template xl-panel-list implements xl-panel-container-contract {
+@template xl-panel-list implements xl-scroll-list-contract {
   @block layout {
     @include xl-scroll-list-rules();
 
@@ -73,7 +73,7 @@
 // 3. Shared Panel Action Bar (xl-panel-bar)
 // ---------------------------------------------------------------------------
 
-@template xl-panel-bar implements xl-panel-container-contract {
+@template xl-panel-bar implements xl-panel-bar-contract {
   @block layout {
     flex: 0 0 auto;
     @include xl-wrap-row-rules();

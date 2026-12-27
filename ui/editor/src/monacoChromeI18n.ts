@@ -7,6 +7,8 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions.js";
 import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/actions.js";
+import { QuickPick } from "monaco-editor/platform/quickinput/browser/quickInput.js";
+import { QuickTree } from "monaco-editor/platform/quickinput/browser/tree/quickTree.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { hasMonacoNlsMapping, setMonacoNlsTranslator, translateMonacoString } from "./monacoNls.js";
 
@@ -98,15 +100,31 @@ function updateActionLabel(action: object): void {
 
 /** Re-applies active UI language translations to Monaco's registered actions, mounted editors, and menus. */
 export function refreshMonacoChromeLocalization(): void {
+  const typeToNarrow = uiT("ui.vbide.monaco.typeToNarrow");
+  QuickPick.DEFAULT_ARIA_LABEL = typeToNarrow;
+  QuickTree.DEFAULT_ARIA_LABEL = typeToNarrow;
+
+  const editorAriaLabel = uiT("ui.vbide.monaco.editorContent");
+  const progressAriaLabel = uiT("ui.vbide.monaco.progress");
+
   for (const action of EditorExtensionsRegistry.getEditorActions()) {
     updateActionLabel(action);
   }
 
   for (const editor of monaco.editor.getEditors()) {
+    editor.updateOptions({ ariaLabel: editorAriaLabel });
     const withGetActions = editor as unknown as { getActions?: () => Iterable<object> };
     const actions = withGetActions.getActions?.() ?? editor.getSupportedActions();
     for (const action of actions) {
       updateActionLabel(action);
+    }
+  }
+
+  if (typeof document !== "undefined") {
+    for (const el of document.querySelectorAll<HTMLElement>(
+      ".monaco-progress-container[aria-label]",
+    )) {
+      el.setAttribute("aria-label", progressAriaLabel);
     }
   }
 

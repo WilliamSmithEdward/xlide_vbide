@@ -297,8 +297,7 @@ export function lexM(source: string): MLexResult {
       advance();
       errors.push({
         code: "PQ005",
-        message:
-          "Unexpected '#' (expected quoted identifier '#\"...\"' or intrinsic such as '#date').",
+        message: uiT("ui.vbide.pq.lex.unexpectedHash"),
         start,
         end: pos,
         startLine,
@@ -327,8 +326,7 @@ export function lexM(source: string): MLexResult {
         if (hexDigits === 0) {
           errors.push({
             code: "PQ005",
-            message:
-              "Invalid hexadecimal number literal: expected at least one hex digit after '0x'.",
+            message: uiT("ui.vbide.pq.lex.invalidHex"),
             start,
             end: pos,
             startLine,

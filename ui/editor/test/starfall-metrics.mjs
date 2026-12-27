@@ -240,11 +240,18 @@ execFileSync(process.execPath, [starfallBin, "format", "--check", "src/starfall"
   encoding: "utf8",
 });
 
-// 4c. Verify strict generated TypeScript definitions stay fresh (`starfall types --check`).
+// 4c. Verify strict generated TypeScript definitions stay fresh (`starfall types --check`)
+//     and emit the StarfallCSS 1.8 `starfallcss/helper` SfHelperRegistry augmentation.
 execFileSync(
   process.execPath,
   [starfallBin, "types", "--out", "src/starfall/types.d.ts", "--check"],
   { cwd: root, encoding: "utf8" },
+);
+const generatedTypes = readFileSync(path.join(sfDir, "types.d.ts"), "utf8");
+assert.ok(
+  generatedTypes.includes("declare module 'starfallcss/helper'") &&
+    generatedTypes.includes("interface SfHelperRegistry"),
+  "src/starfall/types.d.ts must emit StarfallCSS 1.8 SfHelperRegistry module augmentation",
 );
 
 // 4d. Verify CSS size budget thresholds (`starfall audit --budget --json`).

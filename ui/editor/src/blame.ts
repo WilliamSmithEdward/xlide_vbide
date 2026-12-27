@@ -19,7 +19,7 @@ import {
   blameHint,
   blameHover,
   blameReadingOf,
-  UNCOMMITTED_HINT,
+  uncommittedBlameHint,
   type BlameReading,
 } from "./blameformat.js";
 import { docKeyOf, type DocumentId } from "./documents.js";
@@ -387,7 +387,12 @@ export class Blame {
       }
 
       for (const line of reading.uncommitted) {
-        at(line, UNCOMMITTED_HINT, "xlide-blame-uncommitted", "Not committed");
+        at(
+          line,
+          uncommittedBlameHint(),
+          "xlide-blame-uncommitted",
+          uiT("ui.vbide.blame.uncommittedHover"),
+        );
       }
     }
 

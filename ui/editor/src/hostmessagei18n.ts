@@ -72,7 +72,18 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
     "ui.vbide.host.pq.previewWorkbookProtected",
   "Live Mashup preview returned an empty payload.": "ui.vbide.host.pq.previewEmptyPayload",
   "Could not resolve or create destination worksheet.": "ui.vbide.host.pq.destinationSheetFailed",
+  "Workbook.Worksheets returned null.": "ui.vbide.host.pq.worksheetsNull",
+  "Worksheets.Add returned null.": "ui.vbide.host.pq.worksheetsAddNull",
   "Editor host thread is no longer accepting work.": "ui.vbide.host.pq.hostThreadBusy",
+  "Choose a folder first. This project has no saved folder.":
+    "ui.vbide.host.sync.chooseFolderFirst",
+  "the release feed answered nothing": "ui.vbide.host.updates.feedEmpty",
+  "the release feed did not answer JSON": "ui.vbide.host.updates.feedNotJson",
+  "the release feed did not answer a release": "ui.vbide.host.updates.feedNotRelease",
+  "the newest release is a draft or a pre-release": "ui.vbide.host.updates.draftOrPrerelease",
+  "the release has no tag": "ui.vbide.host.updates.noTag",
+  "the release page is not on the product's repository": "ui.vbide.host.updates.wrongRepoPage",
+  "the release lists no files": "ui.vbide.host.updates.noFiles",
   "git.exe was not found": "ui.vbide.scm.stateNoGit",
   "No project is open.": "ui.vbide.scm.stateNoProject",
   "save the workbook first: an unsaved workbook has no path and no identity that survives a restart":
@@ -1492,6 +1503,66 @@ export function localizeHostMessage(
       action: scmActionFailed[1]!,
       error: scmActionFailed[2]!,
     });
+  }
+  const scmRemoteUpdated = /^(.+) now points at (.+)$/.exec(trimmed);
+  if (scmRemoteUpdated) {
+    return translate("ui.vbide.host.scm.remoteUpdated", {
+      name: scmRemoteUpdated[1]!,
+      address: scmRemoteUpdated[2]!,
+    });
+  }
+  const scmRemoteAdded = /^([^\s:]+) added:\s*(.+)$/.exec(trimmed);
+  if (scmRemoteAdded) {
+    return translate("ui.vbide.host.scm.remoteAdded", {
+      name: scmRemoteAdded[1]!,
+      address: scmRemoteAdded[2]!,
+    });
+  }
+  const scmNothingToReport = /^([A-Za-z]+): nothing to report$/.exec(trimmed);
+  if (scmNothingToReport) {
+    return translate("ui.vbide.host.scm.nothingToReport", { action: scmNothingToReport[1]! });
+  }
+  const designerNotUserFormShort = /^(.+) is not a UserForm$/.exec(trimmed);
+  if (designerNotUserFormShort) {
+    return translate("ui.vbide.host.designer.notUserFormShort", {
+      module: designerNotUserFormShort[1]!,
+    });
+  }
+  const designerNoDesignerShort = /^(.+) has no designer$/.exec(trimmed);
+  if (designerNoDesignerShort) {
+    return translate("ui.vbide.host.designer.noDesignerShort", {
+      module: designerNoDesignerShort[1]!,
+    });
+  }
+  const pqInvalidSheetName = /^Invalid or unavailable worksheet name '(.+)':\s*(.+)$/.exec(trimmed);
+  if (pqInvalidSheetName) {
+    return translate("ui.vbide.host.pq.invalidWorksheetName", {
+      name: pqInvalidSheetName[1]!,
+      detail: pqInvalidSheetName[2]!,
+    });
+  }
+  const releaseTagNotVersion = /^the release tag '(.+)' is not a version$/.exec(trimmed);
+  if (releaseTagNotVersion) {
+    return translate("ui.vbide.host.updates.tagNotVersion", { tag: releaseTagNotVersion[1]! });
+  }
+  const releaseAssetNoSize = /^the release's (.+) has no size$/.exec(trimmed);
+  if (releaseAssetNoSize) {
+    return translate("ui.vbide.host.updates.assetNoSize", { asset: releaseAssetNoSize[1]! });
+  }
+  const releaseAssetNoSha256 = /^the release's (.+) carries no sha256 digest$/.exec(trimmed);
+  if (releaseAssetNoSha256) {
+    return translate("ui.vbide.host.updates.assetNoSha256", { asset: releaseAssetNoSha256[1]! });
+  }
+  const releaseAssetWrongPath =
+    /^the release's (.+) is not on the repository's download path$/.exec(trimmed);
+  if (releaseAssetWrongPath) {
+    return translate("ui.vbide.host.updates.assetWrongPath", {
+      asset: releaseAssetWrongPath[1]!,
+    });
+  }
+  const releaseNoAsset = /^the release has no (.+)$/.exec(trimmed);
+  if (releaseNoAsset) {
+    return translate("ui.vbide.host.updates.noAsset", { asset: releaseNoAsset[1]! });
   }
   const vbeFallback = localizeVbeErrorDetail(trimmed, translate);
   if (vbeFallback !== trimmed.replace(/\s+/g, " ").trim()) {

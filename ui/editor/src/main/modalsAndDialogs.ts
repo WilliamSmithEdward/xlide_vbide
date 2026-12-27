@@ -14,7 +14,7 @@ import type { Shell } from "../shell.js";
 import { openSnippetsDialog } from "../snippetsdialog.js";
 import { openSponsorDialog } from "../sponsordialog.js";
 import { openThemeDialog } from "../themedialog.js";
-import type { ToolbarCommand } from "../toolbar.js";
+import type { CommandRef } from "../toolbar.js";
 import { openSyncDialog } from "../syncdialog.js";
 import { openUpdateDialog } from "../updatedialog.js";
 import type { Workspace } from "../workspace.js";
@@ -83,8 +83,8 @@ export interface ModalsAndDialogsController {
   openLanguagePicker(showDontShowAgain?: boolean): void;
   openQuickOpen(): void;
   openAnalysisRules(focusCode?: string): void;
-  runShellCommand(command: ToolbarCommand): void;
-  isShellCommandAvailable(command: ToolbarCommand): boolean;
+  runShellCommand(command: CommandRef): void;
+  isShellCommandAvailable(command: CommandRef): boolean;
 }
 
 export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDialogsController {
@@ -106,8 +106,6 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
         bridge.runCommand({
           id: "nativeVbeOptions",
           target: "host",
-          icon: "",
-          label: "Native VBE Options",
         }),
     );
   };
@@ -225,7 +223,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
   const openAnalysisRules = (focusCode?: string): void =>
     openAnalysisRulesDialog(analysisRulesAccess, focusActiveEditor, focusCode);
 
-  const runShellCommand = (command: ToolbarCommand): void => {
+  const runShellCommand = (command: CommandRef): void => {
     const shell = getShell();
     const workspace = getWorkspace();
 
@@ -297,9 +295,9 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
             const flushed = await saveDirtyDesigners();
             if (flushed.refused.length > 0) {
               return {
-                error:
-                  "The export did not run. These forms could not be applied first: " +
-                  flushed.refused.join("; "),
+                error: uiT("ui.vbide.sync.formsNotApplied", {
+                  forms: flushed.refused.join("; "),
+                }),
               } as never;
             }
           }
@@ -385,7 +383,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
   // Undo and redo are built in rather than registered, so they never resolve as actions and
   // would be dropped by a check that only knows about registered ones. The settings dialog
   // and the Panes menu are the page's own and always exist.
-  const isShellCommandAvailable = (command: ToolbarCommand): boolean =>
+  const isShellCommandAvailable = (command: CommandRef): boolean =>
     command.id === "undo" ||
     command.id === "redo" ||
     command.id === "openSettings" ||

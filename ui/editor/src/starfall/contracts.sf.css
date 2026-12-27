@@ -1,6 +1,6 @@
-// XLIDE Compile-Time StarfallCSS 1.7.0 Template Contracts (@interface)
+// XLIDE Compile-Time StarfallCSS 1.8 Template Contracts (@interface)
 // Zero CSS output: enforces shared surface blocks, focus-visible accessibility,
-// and narrow-pane truncation (min-width: 0) invariants across workbench templates.
+// panel scroll/shrink invariants (#525), and narrow-pane truncation (min-width: 0).
 
 @interface xl-surface-contract {
   @block layout;
@@ -13,6 +13,26 @@
 
 @interface xl-panel-container-contract {
   @block layout;
+  @require min-height: 0;
+  @require overflow: hidden;
+}
+
+@interface xl-scroll-list-contract {
+  @block layout;
+  @require min-height: 0;
+  @require overflow-y: auto;
+}
+
+@interface xl-panel-bar-contract {
+  @block layout;
+  @require flex: 0 0 auto;
+  @require min-width: 0;
+}
+
+@interface xl-list-row-contract {
+  @block layout;
+  @require flex: 0 0 auto;
+  @require cursor: pointer;
 }
 
 @interface xl-modal-surface-contract extends xl-surface-contract {

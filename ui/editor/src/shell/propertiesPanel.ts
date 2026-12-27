@@ -11,6 +11,22 @@ import { positionAnchoredPopup } from "../popupPosition.js";
 import type { ShellProperty } from "../shellTypes.js";
 import { sf, sfSlot } from "../sf.js";
 
+const PROPERTY_KIND_KEYS: Readonly<Record<string, string>> = {
+  Module: "ui.vbide.props.kind.module",
+  "Class Module": "ui.vbide.props.kind.classModule",
+  UserForm: "ui.vbide.props.kind.userform",
+  "ActiveX Designer": "ui.vbide.props.kind.activeXDesigner",
+  Component: "ui.vbide.props.kind.component",
+  Document: "ui.vbide.props.kind.document",
+  Worksheet: "ui.vbide.props.kind.worksheet",
+  Workbook: "ui.vbide.props.kind.workbook",
+};
+
+function localizePropertyKind(kind: string): string {
+  const key = PROPERTY_KIND_KEYS[kind];
+  return key ? uiT(key) : kind;
+}
+
 export interface PropertiesPanelHandlers {
   editProperty(component: string, name: string, value: string): void;
   pickPicture(component: string, name: string): void;
@@ -319,7 +335,7 @@ export class PropertiesPanel {
     const objectKind = document.createElement("span");
     objectKind.className = "prop-object-kind";
     objectKind.dataset.sf = sfSlot("xl-prop-header", "@kind");
-    objectKind.textContent = this.kind;
+    objectKind.textContent = localizePropertyKind(this.kind);
     this.objectElement.append(objectName, objectKind);
 
     const needle = this.filterText.trim().toLowerCase();

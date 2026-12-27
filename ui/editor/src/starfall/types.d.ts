@@ -229,14 +229,17 @@ export interface SfSubclassMap {
 
 export type SfSubclasses<A extends SfAbstractTemplateName> = SfSubclassMap[A];
 
-export type SfInterfaceName = 'xl-focusable-contract' | 'xl-modal-surface-contract' | 'xl-panel-container-contract' | 'xl-popup-contract' | 'xl-prop-header-contract' | 'xl-statusbar-contract' | 'xl-surface-contract';
+export type SfInterfaceName = 'xl-focusable-contract' | 'xl-list-row-contract' | 'xl-modal-surface-contract' | 'xl-panel-bar-contract' | 'xl-panel-container-contract' | 'xl-popup-contract' | 'xl-prop-header-contract' | 'xl-scroll-list-contract' | 'xl-statusbar-contract' | 'xl-surface-contract';
 
 export interface SfInterfaceImplementorsMap {
   readonly 'xl-focusable-contract': 'xl-btn' | 'xl-field' | 'xl-icon-btn' | 'xl-list-row' | 'xl-modal-close' | 'xl-outline-row' | 'xl-panel-tab' | 'xl-select' | 'xl-toolbar-btn';
+  readonly 'xl-list-row-contract': 'xl-list-row';
   readonly 'xl-modal-surface-contract': 'xl-modal-card' | 'xl-pq-shell' | 'xl-settings-card' | 'xl-sync-card';
-  readonly 'xl-panel-container-contract': 'xl-panel' | 'xl-panel-bar' | 'xl-panel-list';
+  readonly 'xl-panel-bar-contract': 'xl-panel-bar';
+  readonly 'xl-panel-container-contract': 'xl-panel';
   readonly 'xl-popup-contract': 'xl-colour-picker' | 'xl-menu-dropdown' | 'xl-prop-options' | 'xl-tag-select-popup' | 'xl-theme-picker';
   readonly 'xl-prop-header-contract': 'xl-prop-header';
+  readonly 'xl-scroll-list-contract': 'xl-panel-list';
   readonly 'xl-statusbar-contract': 'xl-statusbar';
   readonly 'xl-surface-contract': 'xl-badge' | 'xl-btn' | 'xl-code-bar' | 'xl-colour-picker' | 'xl-field' | 'xl-menu-dropdown' | 'xl-modal-card' | 'xl-objbrowser' | 'xl-pq-shell' | 'xl-prop-options' | 'xl-search-widget' | 'xl-select' | 'xl-settings-card' | 'xl-statusbar' | 'xl-sync-card' | 'xl-tag-pill' | 'xl-tag-select-popup' | 'xl-theme-picker' | 'xl-toolbar';
 }
@@ -245,10 +248,13 @@ export type SfImplements<I extends SfInterfaceName> = SfInterfaceImplementorsMap
 
 export interface SfInterfaceSlotMap {
   readonly 'xl-focusable-contract': never;
+  readonly 'xl-list-row-contract': never;
   readonly 'xl-modal-surface-contract': never;
+  readonly 'xl-panel-bar-contract': never;
   readonly 'xl-panel-container-contract': never;
   readonly 'xl-popup-contract': never;
   readonly 'xl-prop-header-contract': '@kind' | '@name' | '@none';
+  readonly 'xl-scroll-list-contract': never;
   readonly 'xl-statusbar-contract': '@debug' | '@notice' | '@position' | '@problems' | '@segment' | '@zoom';
   readonly 'xl-surface-contract': never;
 }
@@ -257,10 +263,13 @@ export type SfInterfaceSlots<I extends SfInterfaceName> = SfInterfaceSlotMap[I];
 
 export interface SfInterfaceStateMap {
   readonly 'xl-focusable-contract': never;
+  readonly 'xl-list-row-contract': never;
   readonly 'xl-modal-surface-contract': never;
+  readonly 'xl-panel-bar-contract': never;
   readonly 'xl-panel-container-contract': never;
   readonly 'xl-popup-contract': never;
   readonly 'xl-prop-header-contract': never;
+  readonly 'xl-scroll-list-contract': never;
   readonly 'xl-statusbar-contract': never;
   readonly 'xl-surface-contract': never;
 }
@@ -285,3 +294,17 @@ export declare function sfSlot<T extends SfTemplateName>(
   template: T,
   slot: SfSlotFor<T>
 ): SfSlotFor<T>;
+
+type _SfProjectTemplates = SfTemplateName;
+type _SfProjectVariants = SfVariantMap;
+type _SfProjectSlots = SfSlotMap;
+type _SfProjectStates = SfStateMap;
+
+declare module 'starfallcss/helper' {
+  interface SfHelperRegistry {
+    templates: _SfProjectTemplates;
+    variants: _SfProjectVariants;
+    slots: _SfProjectSlots;
+    states: _SfProjectStates;
+  }
+}

@@ -134,8 +134,6 @@ export function createViewsAndChanges(deps: ViewsAndChangesDeps): ViewsAndChange
           bridge.runCommand({
             id: run ? "runOnly" : "saveOnly",
             target: "host",
-            icon: "",
-            label: run ? "Run" : "Save",
           });
         },
         watchApplySave: (listener) =>

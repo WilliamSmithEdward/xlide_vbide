@@ -5,7 +5,7 @@ import {
   type ExplorerView,
 } from "./explorer.js";
 import { compareLocaleStrings } from "./i18n.js";
-import type { ToolbarCommand } from "./toolbar.js";
+import type { CommandRef } from "./toolbar.js";
 
 export type FindingSeverity = "error" | "warning" | "info" | "hint";
 
@@ -111,10 +111,10 @@ export interface ShellHandlers {
   openReferenceMap?: (project?: string) => void;
   /** The panel was shown or hidden, so the editor has to re-measure. */
   layoutChanged(): void;
-  /** A toolbar command was chosen. */
-  command(command: ToolbarCommand): void;
+  /** A toolbar or host command was chosen. */
+  command(command: CommandRef): void;
   /** Whether an editor command exists in this build. Buttons for missing ones are not drawn. */
-  commandAvailable(command: ToolbarCommand): boolean;
+  commandAvailable(command: CommandRef): boolean;
   /** The developer pinned, unpinned, or reordered commands in the custom toolbar tray (#463). */
   pinnedCommandsChanged(next: string[]): void;
   /** The developer asked to suppress one finding inline, from the problems pane's menu. */

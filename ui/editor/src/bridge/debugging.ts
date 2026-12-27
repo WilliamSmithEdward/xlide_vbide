@@ -1,9 +1,10 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isPowerQueryFace } from "../documents.js";
+import { uiT } from "../i18n.js";
 import { computeInlineValues } from "../inlinevalues.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "../preferences.js";
 import type { Shell } from "../shell.js";
-import type { ToolbarCommand } from "../toolbar.js";
+import type { CommandRef } from "../toolbar.js";
 import type { Workspace } from "../workspace.js";
 import { modelCanCarryBreakpoint, type GlyphHoverState } from "../bridgeHelpers.js";
 import type { HostTransport } from "../bridgeTypes.js";
@@ -15,7 +16,7 @@ export interface DebugHooks {
   activeEditor(): monaco.editor.IStandaloneCodeEditor | null;
   hostActiveModel(): monaco.editor.ITextModel | null;
   onSelectionChanged(): void;
-  runCommand(command: ToolbarCommand): void;
+  runCommand(command: CommandRef): void;
   onBreakpointsChanged?(lines: number[], model: monaco.editor.ITextModel | null): void;
   onBreakContextChanged?(stopped: boolean, context: string | null, line: number | null): void;
 }
@@ -366,8 +367,6 @@ export class BridgeDebugger {
     this.hooks.runCommand({
       id: "setNextStatement",
       target: "host",
-      icon: "",
-      label: "Set Next Statement",
     });
   }
 
@@ -565,7 +564,7 @@ export class BridgeDebugger {
         options: {
           isWholeLine: false,
           glyphMarginClassName: "xlide-breakpoint-glyph",
-          glyphMarginHoverMessage: { value: "Breakpoint" },
+          glyphMarginHoverMessage: { value: uiT("ui.vbide.editor.breakpointHover") },
           overviewRuler: {
             color: "#e51400",
             position: monaco.editor.OverviewRulerLane.Left,

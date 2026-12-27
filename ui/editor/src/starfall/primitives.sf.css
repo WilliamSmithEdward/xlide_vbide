@@ -614,7 +614,7 @@
   }
 }
 
-@template xl-list-row implements xl-focusable-contract {
+@template xl-list-row implements xl-focusable-contract, xl-list-row-contract {
   @block layout {
     flex: 0 0 auto;
     display: flex;

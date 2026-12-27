@@ -229,7 +229,7 @@ export class Workspace {
       group.closer.title = closeEmptyLabel;
       group.closer.setAttribute("aria-label", closeEmptyLabel);
       group.codeBar?.refreshLocalization();
-      group.renderTabs();
+      group.redrawTabs();
     }
     for (const splitter of this.area.querySelectorAll<HTMLElement>(".group-splitter")) {
       splitter.setAttribute("aria-label", uiT("ui.vbide.tabs.resizeGroupsAria"));

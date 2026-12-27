@@ -481,7 +481,7 @@ export async function showReferencesAt(
     return false;
   }
 
-  openReferencesDialog(answer.word || "this symbol", answer.found, {
+  openReferencesDialog(answer.word || uiT("ui.vbide.references.thisSymbol"), answer.found, {
     navigate: (module, line, column, project) =>
       bridge.navigate(module, line, column, false, project ?? undefined),
   });

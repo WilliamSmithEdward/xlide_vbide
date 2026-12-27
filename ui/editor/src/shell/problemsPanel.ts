@@ -718,7 +718,13 @@ export class ProblemsPanel {
       const mark = document.createElement("span");
       mark.className = "mark";
       mark.textContent = SEVERITY_MARK[finding.severity];
-      mark.setAttribute("aria-label", finding.severity);
+      const severityAriaKey =
+        finding.severity === "error"
+          ? "ui.vbide.monaco.error"
+          : finding.severity === "warning"
+            ? "ui.vbide.monaco.warning"
+            : "ui.vbide.monaco.info";
+      mark.setAttribute("aria-label", uiT(severityAriaKey));
 
       const body = document.createElement("div");
       body.className = "body";

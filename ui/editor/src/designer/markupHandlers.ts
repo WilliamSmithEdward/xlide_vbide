@@ -565,9 +565,12 @@ export class MarkupAnnotationsController {
         range: new monaco.Range(lineNum, column, lineNum, column),
         options: {
           after: {
-            content:
-              `${found.length > 1 ? "Events" : "Event"}: ` +
-              found.map((one) => one.name).join(", "),
+            content: uiT(
+              found.length > 1
+                ? "ui.vbide.designer.handlerEventMany"
+                : "ui.vbide.designer.handlerEventOne",
+              { names: found.map((one) => one.name).join(", ") },
+            ),
             inlineClassName: "designer-handler-mark",
             cursorStops: monaco.editor.InjectedTextCursorStops.None,
           },

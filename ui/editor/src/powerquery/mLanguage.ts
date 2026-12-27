@@ -826,7 +826,11 @@ export function registerPowerQueryLanguage(): void {
   const catalog = getMLibraryCatalog();
 
   // Prebuild static completion templates once so provideCompletionItems avoids recreating 1,000+ objects from scratch.
-  interface StaticCompletionTemplate {
+  type StaticCompletionDetail =
+    | { readonly detail?: string; readonly detailKey?: never }
+    | { readonly detail?: never; readonly detailKey: string };
+
+  type StaticCompletionTemplate = {
     readonly label: string | monaco.languages.CompletionItemLabel;
     readonly lowerLabel: string;
     readonly lowerMember?: string;
@@ -834,8 +838,6 @@ export function registerPowerQueryLanguage(): void {
     readonly insertText: string;
     readonly insertTextNoParen?: string;
     readonly insertTextRules?: monaco.languages.CompletionItemInsertTextRule;
-    readonly detail?: string;
-    readonly detailKey?: string;
     readonly nsName?: string;
     readonly nsCount?: number;
     readonly intrinsicName?: string;
@@ -843,7 +845,7 @@ export function registerPowerQueryLanguage(): void {
     readonly sortText: string;
     readonly isType?: boolean;
     readonly _xlideSymName?: string;
-  }
+  } & StaticCompletionDetail;
 
   const staticTemplates: StaticCompletionTemplate[] = [];
   for (const ns of catalog.namespaces) {
