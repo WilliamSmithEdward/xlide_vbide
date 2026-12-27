@@ -177,16 +177,6 @@ export interface ScmPaneProbe {
 export type Showing =
   { kind: "row"; module: string } | { kind: "file"; short: string; hash: string; module: string };
 
-export const STATUS_WORD: Record<string, string> = {
-  modified: "modified",
-  added: "added",
-  deleted: "deleted",
-  renamed: "renamed",
-  folderNewer: "folder is newer",
-  missingInFolder: "not in the folder",
-  missingInProject: "not in the project",
-};
-
 const STATUS_KEY: Readonly<Record<string, string>> = {
   modified: "ui.vbide.scm.statusModified",
   added: "ui.vbide.scm.statusAdded",
@@ -202,7 +192,7 @@ export function scmStatusWord(status: string): string {
   const key = Object.prototype.hasOwnProperty.call(STATUS_KEY, status)
     ? STATUS_KEY[status]
     : undefined;
-  return key ? uiT(key) : (STATUS_WORD[status] ?? status);
+  return key ? uiT(key) : status;
 }
 
 /** How many commits the history lists. The list says when there are more. */

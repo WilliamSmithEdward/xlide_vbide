@@ -295,9 +295,9 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
             const flushed = await saveDirtyDesigners();
             if (flushed.refused.length > 0) {
               return {
-                error:
-                  "The export did not run. These forms could not be applied first: " +
-                  flushed.refused.join("; "),
+                error: uiT("ui.vbide.sync.formsNotApplied", {
+                  forms: flushed.refused.join("; "),
+                }),
               } as never;
             }
           }

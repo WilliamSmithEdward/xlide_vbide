@@ -601,14 +601,31 @@ const DRIVE = String.raw`(async () => {
           .filter((el) => isVisible(el))
           .map((el) => el.id || el.className);
         auditSurface(label, openModals);
-        // Also walk inner sub-tabs for tabbed modals (Settings, Theme Editor, Keyboard Shortcuts)
+        // Also walk inner sub-tabs, detail disclosures, dropdowns, and nested sub-modals
         if (label === "modal:settings") {
           for (const tab of [...document.querySelectorAll("#settings-card .settings-tab")]) {
             tab.click();
             await sleep(40);
+            for (const more of [
+              ...document.querySelectorAll('#settings-card .settings-more[aria-expanded="false"]'),
+            ]) {
+              more.click();
+            }
+            await sleep(20);
             auditSurface("modal:settings:" + (tab.dataset.settingsCategory || "tab"), true);
           }
         } else if (label === "modal:themes") {
+          const pickerBtn = document.getElementById("theme-select");
+          if (pickerBtn) {
+            pickerBtn.click();
+            await sleep(60);
+            auditSurface(
+              "modal:themes:picker",
+              Boolean(document.querySelector(".theme-picker-popup")),
+            );
+            pickerBtn.click();
+            await sleep(30);
+          }
           for (const tab of [...document.querySelectorAll("#theme-card [role='tab']")]) {
             tab.click();
             await sleep(40);
@@ -619,6 +636,18 @@ const DRIVE = String.raw`(async () => {
             tab.click();
             await sleep(40);
             auditSurface("modal:hotkeys:" + (tab.dataset.category || "tab"), true);
+          }
+        } else if (label === "modal:power-query") {
+          const dbBtn = document.querySelectorAll(".pq-modal-head-actions button")[1];
+          if (dbBtn) {
+            dbBtn.click();
+            await sleep(90);
+            auditSurface(
+              "modal:power-query:db-wizard",
+              Boolean(document.getElementById("pq-db-wizard-card")),
+            );
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            await sleep(50);
           }
         }
       } finally {

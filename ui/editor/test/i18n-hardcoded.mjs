@@ -36,7 +36,12 @@ const DOM_ATTR_SINKS = new Set(["aria-label", "title", "placeholder"]);
 
 // Technical tokens, acronyms, key chords, and symbol names that remain untranslated across locales.
 const PRESERVED_TOKEN_RE =
-  /^(?:XLIDE|VBA|VBE|Git|UTF-8|UTF-16|BOM|CRLF|LF|CR|JSON|XML|CSV|HTML|CSS|URL|URI|HTTP|HTTPS|API|CLI|UI|IDE|COM|DLL|OCX|TLB|GUID|UUID|CLSID|IID|REG|SQL|ODBC|OLEDB|PQ|M|OK|ID|PR|CI|OS|RTL|LTR|N\/A|NaN|True|False|Nothing|Null|Empty|Sub|Function|Property|Class|Module|UserForm|Power Query|Excel|Word|Access|PowerPoint|Outlook|Visio|Publisher|Office|Windows|Visual Studio|VS Code|Monaco|GitHub|StarfallCSS|Vim|NORMAL|INSERT|VISUAL|REPLACE|COMMAND|LINE|BLOCK|BG|KEY|FUNC|TYPE|TEXT|TODO|FIXME|NOTE|HACK|BUG|XXX|HEAD|main|master|origin|0x[0-9A-Fa-f]+)$/i;
+  /^(?:XLIDE|VBA|VBE|Git|UTF-8|UTF-16|BOM|CRLF|LF|CR|JSON|XML|CSV|HTML|CSS|URL|URI|HTTP|HTTPS|API|CLI|UI|IDE|COM|DLL|OCX|TLB|GUID|UUID|CLSID|IID|REG|SQL|ODBC|OLEDB|N\/A|NaN|True|False|Nothing|Null|Empty|Sub|Function|Property|Class|Module|UserForm|Power Query|Excel|Word|Access|PowerPoint|Outlook|Visio|Publisher|Office|Windows|Visual Studio|VS Code|Monaco|GitHub|StarfallCSS|Vim|HEAD|main|master|origin|0x[0-9A-Fa-f]+)$/i;
+
+// All-caps status badges, short codes, and tag prefixes are preserved only when written in ALL CAPS
+// so normal English prose words like "command", "line", "text", or "type" are never silently skipped.
+const PRESERVED_CAPS_TOKEN_RE =
+  /^(?:PQ|M|OK|ID|PR|CI|OS|RTL|LTR|NORMAL|INSERT|VISUAL|REPLACE|COMMAND|LINE|BLOCK|BG|KEY|FUNC|TYPE|TEXT|TODO|FIXME|NOTE|HACK|BUG|XXX)$/;
 
 const SHORTCUT_RE =
   /^(?:(?:Ctrl|Alt|Shift|Meta|Cmd|Win|Fn)\+)+(?:[A-Za-z0-9]|F\d{1,2}|Space|Enter|Tab|Esc|Escape|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|Click|Drag|[[\]\\;',./`-])(?:\s*\/\s*(?:(?:Ctrl|Alt|Shift|Meta|Cmd|Win|Fn)\+)+[A-Za-z0-9]+)*$/i;
@@ -48,7 +53,7 @@ function isUserFacingEnglish(raw) {
   if (/^(?:codicon-|xl-|ui\.[a-z0-9_.]+$)/i.test(text)) return false;
   if (/^\.[a-z0-9]{1,6}$/i.test(text)) return false;
   if (SHORTCUT_RE.test(text)) return false;
-  if (PRESERVED_TOKEN_RE.test(text)) return false;
+  if (PRESERVED_TOKEN_RE.test(text) || PRESERVED_CAPS_TOKEN_RE.test(text)) return false;
   // Pure CSS/code punctuation, arrows, format placeholders, or numeric counters
   const stripped = text
     .replace(/\{[A-Za-z0-9_]+\}/g, " ")
@@ -58,7 +63,11 @@ function isUserFacingEnglish(raw) {
   if (!stripped) return false;
   const words = stripped.split(/\s+/).filter(Boolean);
   const meaningful = words.filter(
-    (w) => /[A-Za-z]{2,}/.test(w) && !PRESERVED_TOKEN_RE.test(w) && !SHORTCUT_RE.test(w),
+    (w) =>
+      /[A-Za-z]{2,}/.test(w) &&
+      !PRESERVED_TOKEN_RE.test(w) &&
+      !PRESERVED_CAPS_TOKEN_RE.test(w) &&
+      !SHORTCUT_RE.test(w),
   );
   return meaningful.length > 0;
 }

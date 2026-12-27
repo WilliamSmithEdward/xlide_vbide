@@ -186,7 +186,7 @@ export class Bookmarks {
           range: new monaco.Range(line, 1, line, 1),
           options: {
             glyphMarginClassName: "xlide-bookmark codicon codicon-bookmark",
-            glyphMarginHoverMessage: { value: "Bookmark" },
+            glyphMarginHoverMessage: { value: uiT("ui.vbide.editor.bookmarkHover") },
             stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
           },
         })),

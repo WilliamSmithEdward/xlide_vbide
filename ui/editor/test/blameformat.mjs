@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { importTsModule } from "./_bundle.mjs";
 
-const { blameDate, blameHint, blameHover, blameReadingOf, shortHashOf, UNCOMMITTED_HINT } =
+const { blameDate, blameHint, blameHover, blameReadingOf, shortHashOf, uncommittedBlameHint } =
   await importTsModule("src/blameformat.ts");
 
 const checks = [];
@@ -61,8 +61,8 @@ check("the hover carries the short hash, the author and stamp, then the summary"
   );
 });
 
-check("the uncommitted hint is a constant the css class pairs with", () => {
-  assert.equal(UNCOMMITTED_HINT, "  not committed");
+check("the uncommitted hint is a localized label with two leading spaces", () => {
+  assert.equal(uncommittedBlameHint(), "  not committed");
 });
 
 check("a reply is coerced: rows sorted by line, bad rows dropped, uncommitted deduplicated", () => {

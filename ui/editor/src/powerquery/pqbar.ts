@@ -288,10 +288,7 @@ export class PqCodeBar {
             indent,
           );
           if (!inserted) {
-            this.actions.onStatus?.(
-              "Step insertion requires a top-level 'let ... in <Step>' M query.",
-              true,
-            );
+            this.actions.onStatus?.(uiT("ui.vbide.pq.preview.stepRequiresLet"), true);
             return false;
           }
           this.editor.pushUndoStop();
@@ -300,7 +297,9 @@ export class PqCodeBar {
           ]);
           this.editor.pushUndoStop();
           this.editor.focus();
-          this.actions.onStatus?.(`Inserted step '${inserted.stepName}'.`);
+          this.actions.onStatus?.(
+            uiT("ui.vbide.pq.preview.insertedStep", { name: inserted.stepName }),
+          );
           return true;
         },
         onStatus: (text, isErr) => this.actions.onStatus?.(text, isErr),

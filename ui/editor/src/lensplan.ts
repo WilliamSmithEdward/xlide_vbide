@@ -76,9 +76,6 @@ export function planLenses(
 }
 
 /** What a test's lenses say. */
-export const RUN_TEST_TITLE = "Run test";
-export const DEBUG_TEST_TITLE = "Debug test";
-
 export function runTestTitle(): string {
   return uiT("ui.vbide.lens.runTest");
 }

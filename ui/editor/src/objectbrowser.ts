@@ -1004,7 +1004,10 @@ export function bootObjectBrowserPage(): void {
             typesOf.set(next.name, [...rows].sort(byName));
           } else {
             typesFailedFor = next.name;
-            setDetail(`Could not load ${next.name}.`, "Click Retry to try again.");
+            setDetail(
+              uiT("ui.vbide.objbrowser.loadFailed", { name: next.name }),
+              uiT("ui.vbide.objbrowser.clickRetry"),
+            );
           }
           renderTypes();
           renderMembers();
@@ -1014,7 +1017,10 @@ export function bootObjectBrowserPage(): void {
             return;
           }
           typesFailedFor = next.name;
-          setDetail(`Could not load ${next.name}.`, "Click Retry to try again.");
+          setDetail(
+            uiT("ui.vbide.objbrowser.loadFailed", { name: next.name }),
+            uiT("ui.vbide.objbrowser.clickRetry"),
+          );
           renderTypes();
           renderMembers();
         },
@@ -1059,9 +1065,7 @@ export function bootObjectBrowserPage(): void {
     .then((rows) => {
       const first = rows?.[0];
       if (!rows || !first) {
-        setDetail(
-          "No libraries could be loaded. Close this window and open the Object Browser again.",
-        );
+        setDetail(uiT("ui.vbide.objbrowser.noLibrariesLoaded"));
         return;
       }
 

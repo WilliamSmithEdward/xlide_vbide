@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { importTsModule } from "./_bundle.mjs";
 
-const { planLenses, referencesTitle, RUN_TEST_TITLE, DEBUG_TEST_TITLE } =
+const { planLenses, referencesTitle, runTestTitle, debugTestTitle } =
   await importTsModule("src/lensplan.ts");
 const { scanProcedures, headerNameColumn } = await importTsModule("src/procedureat.ts");
 
@@ -129,8 +129,8 @@ check("the count reads as a person would say it, and a count nobody could give s
   assert.equal(referencesTitle(2), "2 references");
   assert.equal(referencesTitle(137), "137 references");
   assert.equal(referencesTitle(null), "references");
-  assert.equal(RUN_TEST_TITLE, "Run test");
-  assert.equal(DEBUG_TEST_TITLE, "Debug test");
+  assert.equal(runTestTitle(), "Run test");
+  assert.equal(debugTestTitle(), "Debug test");
 });
 
 let failed = 0;

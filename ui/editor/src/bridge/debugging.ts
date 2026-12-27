@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isPowerQueryFace } from "../documents.js";
+import { uiT } from "../i18n.js";
 import { computeInlineValues } from "../inlinevalues.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "../preferences.js";
 import type { Shell } from "../shell.js";
@@ -563,7 +564,7 @@ export class BridgeDebugger {
         options: {
           isWholeLine: false,
           glyphMarginClassName: "xlide-breakpoint-glyph",
-          glyphMarginHoverMessage: { value: "Breakpoint" },
+          glyphMarginHoverMessage: { value: uiT("ui.vbide.editor.breakpointHover") },
           overviewRuler: {
             color: "#e51400",
             position: monaco.editor.OverviewRulerLane.Left,

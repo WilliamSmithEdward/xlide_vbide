@@ -1525,7 +1525,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           endOffset: tok.end,
           startLine: tok.startLine,
           endLine: tok.endLine,
-          detail: "implicit each parameter",
+          detail: uiT("ui.vbide.pq.lang.implicitEachParam"),
           typeHint: "any",
           operation: "",
           preview: "_ as any",

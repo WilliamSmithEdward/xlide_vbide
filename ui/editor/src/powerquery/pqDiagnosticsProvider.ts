@@ -1,3 +1,5 @@
+import "../i18nCatalog.js";
+import { uiT } from "../i18n.js";
 import { suggestMStdLibMember } from "./mCatalog.js";
 import { computeLineStarts, offsetToPosition } from "./mLexer.js";
 import { parseMDocument, type MBinding, type MDocumentAnalysis, type MScope } from "./mParser.js";
@@ -161,7 +163,7 @@ export function adaptUpstreamPqDiagnostics(
     let fixRange: MDiagnosticFixRange | undefined;
 
     if (d.code === "pq-trailing-comma") {
-      fixTitle = "Remove trailing comma before 'in'";
+      fixTitle = uiT("ui.vbide.pq.fix.removeTrailingComma");
       fixReplacement = "";
     } else if (d.code === "pq-unknown-stdlib-member") {
       let suggestion = d.suggestion && d.suggestion.length > 0 ? d.suggestion : undefined;
@@ -173,7 +175,7 @@ export function adaptUpstreamPqDiagnostics(
         }
       }
       if (suggestion) {
-        fixTitle = `Replace with '${suggestion}'`;
+        fixTitle = uiT("ui.vbide.pq.fix.replaceWith", { suggestion });
         fixReplacement = suggestion;
       }
     } else if (isUnused) {
@@ -185,7 +187,7 @@ export function adaptUpstreamPqDiagnostics(
         if (stepIdx >= 0) {
           const range = computeUnusedStepRemovalRange(analysis, scope, stepIdx, steps);
           if (range) {
-            fixTitle = `Remove unused step '${steps[stepIdx]!.name}'`;
+            fixTitle = uiT("ui.vbide.pq.fix.removeUnusedStep", { name: steps[stepIdx]!.name });
             fixReplacement = "";
             fixRange = range;
           }

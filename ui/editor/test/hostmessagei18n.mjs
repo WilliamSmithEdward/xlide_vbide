@@ -448,4 +448,82 @@ assert.equal(
   localizeHostMessage("the release page could not be opened in a browser", t),
   "ui.vbide.host.updates.releasePageOpenFailed",
 );
+assert.equal(
+  localizeHostMessage("Choose a folder first. This project has no saved folder.", t),
+  "ui.vbide.host.sync.chooseFolderFirst",
+);
+assert.equal(
+  localizeHostMessage("origin now points at https://example.com/repo.git", t),
+  'ui.vbide.host.scm.remoteUpdated:{"name":"origin","address":"https://example.com/repo.git"}',
+);
+assert.equal(
+  localizeHostMessage("origin added: https://example.com/repo.git", t),
+  'ui.vbide.host.scm.remoteAdded:{"name":"origin","address":"https://example.com/repo.git"}',
+);
+assert.equal(
+  localizeHostMessage("push: nothing to report", t),
+  'ui.vbide.host.scm.nothingToReport:{"action":"push"}',
+);
+assert.equal(
+  localizeHostMessage("Module1 is not a UserForm", t),
+  'ui.vbide.host.designer.notUserFormShort:{"module":"Module1"}',
+);
+assert.equal(
+  localizeHostMessage("UserForm1 has no designer", t),
+  'ui.vbide.host.designer.noDesignerShort:{"module":"UserForm1"}',
+);
+assert.equal(
+  localizeHostMessage("Workbook.Worksheets returned null.", t),
+  "ui.vbide.host.pq.worksheetsNull",
+);
+assert.equal(
+  localizeHostMessage("Worksheets.Add returned null.", t),
+  "ui.vbide.host.pq.worksheetsAddNull",
+);
+assert.equal(
+  localizeHostMessage("Invalid or unavailable worksheet name 'Bad?': COM error", t),
+  'ui.vbide.host.pq.invalidWorksheetName:{"name":"Bad?","detail":"COM error"}',
+);
+assert.equal(
+  localizeHostMessage("the release feed answered nothing", t),
+  "ui.vbide.host.updates.feedEmpty",
+);
+assert.equal(
+  localizeHostMessage("the release feed did not answer JSON", t),
+  "ui.vbide.host.updates.feedNotJson",
+);
+assert.equal(
+  localizeHostMessage("the release feed did not answer a release", t),
+  "ui.vbide.host.updates.feedNotRelease",
+);
+assert.equal(
+  localizeHostMessage("the newest release is a draft or a pre-release", t),
+  "ui.vbide.host.updates.draftOrPrerelease",
+);
+assert.equal(localizeHostMessage("the release has no tag", t), "ui.vbide.host.updates.noTag");
+assert.equal(
+  localizeHostMessage("the release tag 'bad' is not a version", t),
+  'ui.vbide.host.updates.tagNotVersion:{"tag":"bad"}',
+);
+assert.equal(
+  localizeHostMessage("the release page is not on the product's repository", t),
+  "ui.vbide.host.updates.wrongRepoPage",
+);
+assert.equal(localizeHostMessage("the release lists no files", t), "ui.vbide.host.updates.noFiles");
+assert.equal(
+  localizeHostMessage("the release's Xlide-Setup.exe has no size", t),
+  'ui.vbide.host.updates.assetNoSize:{"asset":"Xlide-Setup.exe"}',
+);
+assert.equal(
+  localizeHostMessage("the release's Xlide-Setup.exe carries no sha256 digest", t),
+  'ui.vbide.host.updates.assetNoSha256:{"asset":"Xlide-Setup.exe"}',
+);
+assert.equal(
+  localizeHostMessage("the release's Xlide-Setup.exe is not on the repository's download path", t),
+  'ui.vbide.host.updates.assetWrongPath:{"asset":"Xlide-Setup.exe"}',
+);
+assert.equal(
+  localizeHostMessage("the release has no Xlide-Setup.exe", t),
+  'ui.vbide.host.updates.noAsset:{"asset":"Xlide-Setup.exe"}',
+);
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

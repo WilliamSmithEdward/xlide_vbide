@@ -14,6 +14,7 @@ import {
   type HeaderLine,
 } from "../designerTypes.js";
 import type { PictureLayer } from "../formpicture.js";
+import { uiT } from "../i18n.js";
 import { currentSettings } from "../settings.js";
 
 /** Converts a CSS-pixel box to points. */
@@ -439,17 +440,13 @@ export function paintCanvasGrid(
     snapToggle,
     on,
     on
-      ? `Snapping to a ${settings.designerGridSize}-point grid. Alt overrides it; arrow keys ` +
-          "always move by one point."
-      : "Snap to grid: place controls on an even grid.",
+      ? uiT("ui.vbide.designer.snapGridOnTitle", { size: settings.designerGridSize })
+      : uiT("ui.vbide.designer.snapGridOffTitle"),
   );
   dress(
     alignToggle,
     lining,
-    lining
-      ? "Lining up with the other controls - their edges and centers, with a guide where it " +
-          "lands. Alt overrides it."
-      : "Snap to the other controls: line up with a neighbor's edge or center.",
+    lining ? uiT("ui.vbide.designer.snapAlignOnTitle") : uiT("ui.vbide.designer.snapAlignOffTitle"),
   );
 
   const client =

@@ -9,6 +9,9 @@
  * spelling fails here in milliseconds rather than in Excel.
  */
 
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
+
 /** One committed line as the host reports it: the LIVE line number and who last touched it. */
 export interface BlameRow {
   line: number;
@@ -27,8 +30,10 @@ export interface BlameReading {
   uncommitted: number[];
 }
 
-/** The hint on a line that is not committed. Leading spaces keep it off the code's last word. */
-export const UNCOMMITTED_HINT = "  not committed";
+/** The localized hint on a line that is not committed. Leading spaces keep it off the code's last word. */
+export function uncommittedBlameHint(): string {
+  return `  ${uiT("ui.vbide.blame.uncommittedHint")}`;
+}
 
 /** yyyy-mm-dd from an ISO timestamp, in the author's own day; "" when the stamp cannot be read. */
 export function blameDate(when: string): string {

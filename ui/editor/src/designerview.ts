@@ -1173,7 +1173,7 @@ export class DesignerView {
         added: [],
         removed: [],
         set: 0,
-        refused: "The designer tab closed before the update finished.",
+        refused: uiT("ui.vbide.designer.closedBeforeFinish"),
       });
     }
     this.pendingFinish = null;

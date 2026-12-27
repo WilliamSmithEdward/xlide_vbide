@@ -223,13 +223,13 @@ export function openDatabaseWizardModal(
       return row;
     };
 
-    const kindRow = makeRow("Connector", kindSelect);
-    const nameRow = makeRow("Query Name", nameInput);
-    const serverRow = makeRow("Server / Host", serverInput);
-    const dbRow = makeRow("Database", dbInput);
-    const connRow = makeRow("Connection String", connInput);
-    const fileRow = makeRow("File Path", fileInput);
-    const sqlRow = makeRow("SQL Query (optional)", sqlInput);
+    const kindRow = makeRow(uiT("ui.vbide.pq.dbWizard.connector"), kindSelect);
+    const nameRow = makeRow(uiT("ui.vbide.pq.dbWizard.queryName"), nameInput);
+    const serverRow = makeRow(uiT("ui.vbide.pq.dbWizard.serverHost"), serverInput);
+    const dbRow = makeRow(uiT("ui.vbide.pq.dbWizard.database"), dbInput);
+    const connRow = makeRow(uiT("ui.vbide.pq.dbWizard.connectionString"), connInput);
+    const fileRow = makeRow(uiT("ui.vbide.pq.dbWizard.filePath"), fileInput);
+    const sqlRow = makeRow(uiT("ui.vbide.pq.dbWizard.sqlQuery"), sqlInput);
 
     form.append(kindRow, nameRow, serverRow, dbRow, connRow, fileRow, sqlRow, previewPre, errEl);
 

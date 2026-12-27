@@ -341,11 +341,26 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   };
 
   const SWATCH_COLUMNS = [
-    { label: "Bg", pick: (d: ResolvedThemeDraft): string => d.colors.background },
-    { label: "Key", pick: (d: ResolvedThemeDraft): string => d.tokens.keyword.color },
-    { label: "Func", pick: (d: ResolvedThemeDraft): string => d.tokens.function.color },
-    { label: "Type", pick: (d: ResolvedThemeDraft): string => d.tokens.type.color },
-    { label: "Text", pick: (d: ResolvedThemeDraft): string => d.colors.foreground },
+    {
+      labelKey: "ui.vbide.themes.swatch.bg",
+      pick: (d: ResolvedThemeDraft): string => d.colors.background,
+    },
+    {
+      labelKey: "ui.vbide.themes.swatch.key",
+      pick: (d: ResolvedThemeDraft): string => d.tokens.keyword.color,
+    },
+    {
+      labelKey: "ui.vbide.themes.swatch.func",
+      pick: (d: ResolvedThemeDraft): string => d.tokens.function.color,
+    },
+    {
+      labelKey: "ui.vbide.themes.swatch.type",
+      pick: (d: ResolvedThemeDraft): string => d.tokens.type.color,
+    },
+    {
+      labelKey: "ui.vbide.themes.swatch.text",
+      pick: (d: ResolvedThemeDraft): string => d.colors.foreground,
+    },
   ] as const;
 
   interface ThemePickerEntry {
@@ -507,7 +522,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     for (const col of SWATCH_COLUMNS) {
       const colHead = document.createElement("span");
       colHead.className = "theme-picker-col-label";
-      colHead.textContent = col.label;
+      colHead.textContent = uiT(col.labelKey);
       header.appendChild(colHead);
     }
     const listBody = document.createElement("div");
@@ -557,7 +572,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
           const pill = document.createElement("span");
           pill.dataset.sf = sf("xl-color-pill");
           pill.style.background = i === 0 ? displayBgForPill(item.colors[i]!) : item.colors[i]!;
-          pill.title = `${SWATCH_COLUMNS[i]!.label}: ${item.colors[i]!}`;
+          pill.title = `${uiT(SWATCH_COLUMNS[i]!.labelKey)}: ${item.colors[i]!}`;
           row.appendChild(pill);
         }
 

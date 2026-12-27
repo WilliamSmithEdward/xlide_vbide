@@ -1,5 +1,6 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
 import { docKeyOf, type DocumentId, type DocumentStore } from "../documents.js";
+import { uiT } from "../i18n.js";
 import { remember } from "../bridgeHelpers.js";
 import type {
   FormMarkupApplied,
@@ -354,7 +355,7 @@ export class BridgeLanguageAndDesigner {
   /** Updates a variable's value in the paused Break Mode scope from the Locals pane (#549). */
   setLocalValue(expression: string, value: string): Promise<{ ok: boolean; error?: string }> {
     return this.hooks.pending.localEdit.ask(
-      () => ({ ok: false, error: "The host did not respond to the assignment." }),
+      () => ({ ok: false, error: uiT("ui.vbide.host.locals.assignNoResponse") }),
       6000,
       (id) =>
         this.hooks.transport.post({

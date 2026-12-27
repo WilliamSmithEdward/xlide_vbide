@@ -83,19 +83,19 @@ export function parseSnippets(stored: string | null | undefined): Snippet[] {
  */
 export function snippetProblem(snippet: Snippet, others: readonly Snippet[]): string | null {
   if (snippet.keyword.length === 0) {
-    return "Give the snippet a keyword.";
+    return uiT("ui.vbide.snippets.error.emptyKeyword");
   }
   if (!KEYWORD.test(snippet.keyword)) {
-    return "A keyword starts with a letter and holds letters, digits and underscores.";
+    return uiT("ui.vbide.snippets.error.invalidKeyword");
   }
   if (others.some((other) => other.keyword.toLowerCase() === snippet.keyword.toLowerCase())) {
-    return `Another snippet already uses the keyword ${snippet.keyword}.`;
+    return uiT("ui.vbide.snippets.error.duplicateKeyword", { keyword: snippet.keyword });
   }
   if (snippet.body.trim().length === 0) {
-    return "Give the snippet some code.";
+    return uiT("ui.vbide.snippets.error.emptyBody");
   }
   if (serialiseSnippets([...others, snippet]).length > MOST_STORED_CHARACTERS) {
-    return "The snippets together are too long to save. Shorten one or remove one.";
+    return uiT("ui.vbide.snippets.error.tooLong");
   }
   return null;
 }
