@@ -17,13 +17,7 @@ public static class LocalsNestingResolver
     public const int ExpandedState = 1;
 
     /// <summary>One open ancestor in the Locals reading path.</summary>
-    public readonly record struct PathEntry(
-        int RowIndex,
-        int Place,
-        string Expression,
-        string Value,
-        int State
-    );
+    public readonly record struct PathEntry(int RowIndex, int Place, string Expression, string Value, int State);
 
     /// <summary>
     /// Computes the VBE7 UIA parent-link ordinal for a row placed at <paramref name="depth"/>
@@ -107,11 +101,18 @@ public static class LocalsNestingResolver
         // uniquely names the enclosing container in `path` without risking sibling index
         // collisions when `arr(1)` (level 1, at 0) would otherwise shadow `arr` (level 0, at 0)
         // (#496).
-        for (var level = path.Count - 1; level >= 0; level--)
+        for (
+            var level = path.Count - 1;
+            level >= 0;
+            level--
+        )
         {
             var candidate = path[level];
 
-            if (IsEligibleContainer(candidate, reachableCount) && IsArrayChildExpression(candidate.Expression, expression))
+            if (
+                IsEligibleContainer(candidate, reachableCount)
+                && IsArrayChildExpression(candidate.Expression, expression)
+            )
             {
                 return level + 1;
             }

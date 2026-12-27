@@ -433,14 +433,22 @@ internal sealed class LocalsReader : GhostWindowReader
             if (parent is not null)
             {
                 parentAvailable = true;
-                var controlType = parent.Target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
+                var controlType = parent.Target.GetCachedPropertyValue(
+                    UiAutomationIds.ControlTypeProperty,
+                    out var kind
+                )
+                    >= 0
                     ? kind.TakeInt32()
                     : 0;
                 parentIsListItem = controlType == UiAutomationIds.ListItemControl;
 
                 if (parentIsListItem)
                 {
-                    parentPlace = parent.Target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
+                    parentPlace = parent.Target.GetCachedPropertyValue(
+                        UiAutomationIds.RuntimeIdProperty,
+                        out var runtimeId
+                    )
+                        >= 0
                         ? DisplayIndex(runtimeId.TakeRuntimeId())
                         : null;
                 }

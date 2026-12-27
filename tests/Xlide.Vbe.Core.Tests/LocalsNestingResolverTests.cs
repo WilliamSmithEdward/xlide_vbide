@@ -36,11 +36,7 @@ public class LocalsNestingResolverTests
         }
 
         var sibling = counts[depth]++;
-        var place = LocalsNestingResolver.ComputeParentPlace(
-            depth,
-            sibling,
-            depth == 0 ? 0 : path[depth - 1].Place
-        );
+        var place = LocalsNestingResolver.ComputeParentPlace(depth, sibling, depth == 0 ? 0 : path[depth - 1].Place);
         path.Add(new LocalsNestingResolver.PathEntry(rowIndex, place, expression, value, state));
         return path;
     }
