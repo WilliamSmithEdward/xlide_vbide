@@ -57,11 +57,16 @@ public class DebuggerRowParserTests
         "Empty",
         "BreakProbe.BreakHere"
     )]
+    [InlineData(" counter 値 12 型 Long 対象 Mod1.Test ", "counter", "12", "Long", "Mod1.Test")]
+    [InlineData(" 合計 値 100 型 Long 対象 Mod1.集計 ", "合計", "100", "Long", "Mod1.集計")]
     [InlineData(" counter 値 12 型 Long コンテキスト Mod1.Test ", "counter", "12", "Long", "Mod1.Test")]
     [InlineData(" a + 1 値 13 型 Long 適用範囲 Mod1.Test ", "a + 1", "13", "Long", "Mod1.Test")]
     [InlineData(" zaehler Wert 5 Typ Long Kontext Mod1.Test ", "zaehler", "5", "Long", "Mod1.Test")]
     [InlineData(" x 值 10 类型 Long 上下文 Mod1.Test ", "x", "10", "Long", "Mod1.Test")]
+    [InlineData(" x 值 10 类型 Long 范围 Mod1.Test ", "x", "10", "Long", "Mod1.Test")]
+    [InlineData(" x 值 10 類型 Long 對象 Mod1.Test ", "x", "10", "Long", "Mod1.Test")]
     [InlineData(" x 값 10 형식 Long 컨텍스트 Mod1.Test ", "x", "10", "Long", "Mod1.Test")]
+    [InlineData(" x 값 10 형식 Long 대상 Mod1.Test ", "x", "10", "Long", "Mod1.Test")]
     public void ParsesLocalizedWatchRows(string raw, string expr, string val, string type, string context)
     {
         var row = DebuggerRowParser.ParseWatchRow(raw);

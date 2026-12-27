@@ -4,6 +4,7 @@ import { escapeMStringLiteral } from "../mCatalog.js";
 import { computeWorkbookLineage } from "../mLineage.js";
 import type { PowerQueryStore } from "../pqStore.js";
 import type { PowerQueryModalHost } from "./types.js";
+import { sf } from "../../sf.js";
 
 export type DatabaseConnectorKind =
   "sqlserver" | "sqlite" | "odbc" | "oledb" | "access" | "postgresql" | "mysql" | "oracle";
@@ -161,6 +162,7 @@ export function openDatabaseWizardModal(
 
     const kindSelect = document.createElement("select");
     kindSelect.id = "pq-db-kind";
+    kindSelect.dataset.sf = sf("xl-select");
     kindSelect.className = "pq-template-select";
     for (const opt of DB_CONNECTOR_OPTIONS) {
       const el = document.createElement("option");

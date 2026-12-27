@@ -35,7 +35,7 @@ import {
   zoneRect,
   type DropZone,
 } from "./dragcompass.js";
-import { showContextMenu } from "./contextmenu.js";
+import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { uiT } from "./i18n.js";
@@ -46,6 +46,7 @@ import {
   watchUiPreference,
   writeUiPreference,
 } from "./preferences.js";
+import { sf, sfSlot } from "./sf.js";
 
 export type DockSide = "left" | "right" | "top" | "bottom";
 
@@ -71,6 +72,12 @@ export interface PanelDockHandlers {
   layoutChanged(): void;
   /** The set of open panes changed, so anything listing them (settings) re-reads. */
   openPanesChanged?(): void;
+  /** Whether a pane can display a tab count badge and offers a show/hide badge toggle. */
+  canToggleBadge?(paneName: string): boolean;
+  /** Whether the pane's tab count badge is currently hidden by user setting. */
+  isBadgeHidden?(paneName: string): boolean;
+  /** Toggles whether the pane's tab count badge is hidden. */
+  toggleBadgeHidden?(paneName: string): void;
 }
 
 // The tree itself, and the arithmetic on it, live in docktree.ts - pure, and unit tested,
@@ -246,6 +253,11 @@ export class PanelDocks {
 
   /* ------------------------------------------------------------------ public surface */
 
+  /** Current localized title for a registered pane seat, if present. */
+  seatTitle(name: string): string | null {
+    return this.seats.get(name)?.title ?? null;
+  }
+
   /** Updates localized seat titles, tab labels (preserving `.tab-badge`), and group close tooltips in place. */
   retitleSeats(titles: Readonly<Record<string, string>>): void {
     for (const [name, title] of Object.entries(titles)) {
@@ -257,9 +269,12 @@ export class PanelDocks {
       const badge = seat.tab.querySelector<HTMLElement>(".tab-badge");
       if (badge) {
         seat.tab.replaceChildren(document.createTextNode(title), badge);
+        const hidden = this.handlers.isBadgeHidden?.(name) === true;
         seat.tab.setAttribute(
           "aria-label",
-          uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }),
+          hidden
+            ? title
+            : uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }),
         );
       } else {
         seat.tab.textContent = title;
@@ -471,6 +486,20 @@ export class PanelDocks {
             continue;
           }
         }
+        if (name === "regions") {
+          let bookmarksGroup: Group | null = null;
+          for (const side of ["left", "right", "top", "bottom"] as DockSide[]) {
+            bookmarksGroup = findGroupWith(this.layout[side], "bookmarks");
+            if (bookmarksGroup) {
+              break;
+            }
+          }
+          if (bookmarksGroup) {
+            const idx = bookmarksGroup.tabs.indexOf("bookmarks");
+            bookmarksGroup.tabs.splice(idx + 1, 0, name);
+            continue;
+          }
+        }
         const bottom = this.layout.bottom;
         if (bottom && bottom.kind === "group") {
           bottom.tabs.push(name);
@@ -605,9 +634,9 @@ export class PanelDocks {
     const container = document.createElement("div");
     container.className = `dock-split split-${node.direction}`;
     if (node.direction === "row") {
-      container.dataset.sf = "xl-dock-split row";
+      container.dataset.sf = sf("xl-dock-split", "row");
     } else {
-      container.dataset.sf = "xl-dock-split column";
+      container.dataset.sf = sf("xl-dock-split", "column");
     }
 
     node.children.forEach((child, index) => {
@@ -616,7 +645,7 @@ export class PanelDocks {
       }
       const cell = document.createElement("div");
       cell.className = "dock-cell";
-      cell.dataset.sf = "xl-dock-cell";
+      cell.dataset.sf = sf("xl-dock-cell");
       cell.style.flex = `${node.sizes[index] ?? 1} 1 0`;
       cell.appendChild(this.buildNode(side, child, [...path, index]));
       container.appendChild(cell);
@@ -628,20 +657,20 @@ export class PanelDocks {
   private buildGroup(side: DockSide, group: Group, path: number[]): HTMLElement {
     const root = document.createElement("div");
     root.className = "dock-group";
-    root.dataset.sf = "xl-dock-group";
+    root.dataset.sf = sf("xl-dock-group");
 
     const head = document.createElement("div");
     head.className = "dock-head";
-    head.dataset.sf = "@head";
+    head.dataset.sf = sfSlot("xl-dock-group", "@head");
 
     const strip = document.createElement("div");
     strip.className = "dock-tabs";
-    strip.dataset.sf = "@tabs";
+    strip.dataset.sf = sfSlot("xl-dock-group", "@tabs");
     strip.setAttribute("role", "tablist");
 
     const body = document.createElement("div");
     body.className = "dock-body";
-    body.dataset.sf = "@body";
+    body.dataset.sf = sfSlot("xl-dock-group", "@body");
 
     for (const name of group.tabs) {
       const seat = this.seats.get(name);
@@ -689,7 +718,7 @@ export class PanelDocks {
     if (!existing) {
       close.type = "button";
       close.className = "dock-close";
-      close.dataset.sf = "@close";
+      close.dataset.sf = sfSlot("xl-dock-group", "@close");
       const glyph = document.createElement("span");
       glyph.className = "codicon codicon-close";
       glyph.setAttribute("aria-hidden", "true");
@@ -799,7 +828,7 @@ export class PanelDocks {
       const closableOthers = group.tabs.filter(
         (other) => other !== name && !this.seats.get(other)?.permanent,
       );
-      showContextMenu(event.clientX, event.clientY, [
+      const items: ContextMenuItem[] = [
         {
           label: uiT("ui.vbide.pane.closeNamed", { title: seat?.title ?? name }),
           enabled: !seat?.permanent,
@@ -814,7 +843,18 @@ export class PanelDocks {
             }
           },
         },
-      ]);
+      ];
+      if (this.handlers.canToggleBadge?.(name) && this.handlers.toggleBadgeHidden) {
+        const badgeHidden = this.handlers.isBadgeHidden?.(name) === true;
+        items.push(
+          {},
+          {
+            label: badgeHidden ? uiT("ui.vbide.pane.showBadge") : uiT("ui.vbide.pane.hideBadge"),
+            run: () => this.handlers.toggleBadgeHidden?.(name),
+          },
+        );
+      }
+      showContextMenu(event.clientX, event.clientY, items);
     });
 
     strip.addEventListener("pointerdown", (event) => this.armDrag(event, group));
@@ -1312,7 +1352,10 @@ export class PanelDocks {
   ): HTMLElement {
     const splitter = document.createElement("div");
     splitter.className = `group-splitter dock-pane-splitter split-${node.direction}`;
-    splitter.dataset.sf = `xl-splitter ${node.direction === "row" ? "vertical" : "horizontal"} thin`;
+    splitter.dataset.sf =
+      node.direction === "row"
+        ? sf("xl-splitter", "vertical", "thin")
+        : sf("xl-splitter", "horizontal", "thin");
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
     splitter.setAttribute("aria-label", uiT("ui.vbide.pane.resizePanesAria"));

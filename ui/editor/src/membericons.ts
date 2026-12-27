@@ -14,6 +14,8 @@ export type MemberVisibility = "Public" | "Private" | "Friend";
 /** Codicon name (without the `codicon-` prefix) for a VBA symbol kind. */
 export function codiconForMemberKind(kind: string): string {
   switch (kind) {
+    case "Region":
+      return "fold";
     case "Enum":
       return "symbol-enum";
     case "EnumMember":
@@ -71,6 +73,8 @@ export function pqQueryGlyphClass(isParameterQuery: boolean, queryKind: string):
 /** Semantic colour class for the base Codicon, matching VS Code Outline symbol colours. */
 export function toneClassForMemberKind(kind: string): string {
   switch (kind) {
+    case "Region":
+      return "member-tone-region";
     case "Enum":
       return "member-tone-enum";
     case "EnumMember":

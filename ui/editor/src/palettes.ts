@@ -830,10 +830,25 @@ export interface PaletteRoles {
   warning: string;
   info: string;
   passed: string;
+  badgeError: string;
+  badgeErrorFg: string;
+  badgeWarn: string;
+  badgeWarnFg: string;
+  badgeInfo: string;
+  badgeInfoFg: string;
+  badgeDebug: string;
+  badgeDebugFg: string;
+  badgeSuccess: string;
+  badgeSuccessFg: string;
   added: string;
   modified: string;
   deleted: string;
   purple: string;
+  tagTodo: string;
+  tagBug: string;
+  tagFixme: string;
+  tagHack: string;
+  tagNote: string;
   keyword: string;
   procedure: string;
   type: string;
@@ -903,6 +918,20 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     return shown;
   })();
 
+  const solidBadge = (seedHex: string, preferDarkText = false): { bg: string; fg: string } => {
+    const fgRgb = preferDarkText ? parse("#1b1b1f") : WHITE;
+    const toward = preferDarkText ? WHITE : BLACK;
+    let shown = parse(seedHex);
+    for (let step = 0; step < 48 && ratio(fgRgb, shown) < most(4.6); step++) {
+      shown = mix(shown, toward, 0.06);
+    }
+    return { bg: hex(shown), fg: preferDarkText ? "#1b1b1f" : "#ffffff" };
+  };
+
+  const warnBadge = solidBadge(light ? "#d9b000" : "#e5c028", true);
+  const debugBadge = solidBadge(light ? "#9e3f10" : "#a84718", false);
+  const successBadge = solidBadge(light ? "#1f6b26" : "#2e7d32", false);
+
   return {
     ground: hex(ground),
     panel: hex(panel),
@@ -923,9 +952,9 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     muted: hex(read(mix(text, ground, 0.38))),
     lineNumber: hex(readable(mix(text, ground, 0.55), lineHighlight, most(4.5), far)),
     link: hex(read(accent)),
-    focus: hex(readable(accent, widget, edgeLeast, far)),
+    focus: hex(readable(accent, widget, most(4.5), far)),
     button: hex(button),
-    buttonHover: hex(mix(button, deep, 0.14)),
+    buttonHover: hex(mix(button, deep, 0.34)),
     buttonText: "#ffffff",
     secondaryButton: hex(mix(ground, far, 0.16)),
     secondaryButtonHover: hex(mix(ground, far, 0.22)),
@@ -935,10 +964,27 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     warning: hex(read(from("#cca700", "#7a4f00"))),
     info: hex(read(from("#3794ff", "#005fb8"))),
     passed: hex(read(from("#73c991", "#1f6b26"))),
+    badgeError: hex(dangerButton),
+    badgeErrorFg: "#ffffff",
+    badgeWarn: warnBadge.bg,
+    badgeWarnFg: warnBadge.fg,
+    badgeInfo: hex(button),
+    badgeInfoFg: "#ffffff",
+    badgeDebug: debugBadge.bg,
+    badgeDebugFg: debugBadge.fg,
+    badgeSuccess: successBadge.bg,
+    badgeSuccessFg: successBadge.fg,
     added: hex(read(from("#81b88b", "#1f6b26"))),
     modified: hex(read(from("#e2c08d", "#7a4f00"))),
     deleted: hex(read(from("#ee9383", "#b3121a"))),
     purple: hex(read(from("#b180d7", "#6f42c1"))),
+    // Comment tag pills sit on a 12% self-tinted wash over the panel ground, so lift to 5.5:1
+    // (or 7:1 in high contrast) to keep WCAG AA contrast inside the tinted pill across all themes.
+    tagTodo: hex(read(from("#f0a030", "#8f3e00"), 5.5)),
+    tagBug: hex(read(from("#ff8282", "#b3121a"), 5.5)),
+    tagFixme: hex(read(from("#f3965e", "#9c3100"), 5.5)),
+    tagHack: hex(read(from("#d69ad1", "#6b21a8"), 5.5)),
+    tagNote: hex(read(from("#4fc1ff", "#0054a6"), 5.5)),
     // The code. Read against the editor's ground and its current-line band, where it is drawn.
     keyword: hex(read(accent, 5)),
     procedure: hex(read(second, 5)),
@@ -998,10 +1044,20 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--vscode-button-background": role.button,
     "--vscode-button-foreground": role.buttonText,
     "--vscode-button-hoverBackground": role.buttonHover,
-    "--vscode-badge-background": role.button,
-    "--vscode-badge-foreground": role.buttonText,
-    "--vscode-statusBar-debuggingBackground": role.dangerButton,
-    "--vscode-statusBar-debuggingForeground": role.buttonText,
+    "--vscode-badge-background": role.badgeInfo,
+    "--vscode-badge-foreground": role.badgeInfoFg,
+    "--vscode-statusBar-debuggingBackground": role.badgeDebug,
+    "--vscode-statusBar-debuggingForeground": role.badgeDebugFg,
+    "--xl-badge-error-bg": role.badgeError,
+    "--xl-badge-error-fg": role.badgeErrorFg,
+    "--xl-badge-warn-bg": role.badgeWarn,
+    "--xl-badge-warn-fg": role.badgeWarnFg,
+    "--xl-badge-info-bg": role.badgeInfo,
+    "--xl-badge-info-fg": role.badgeInfoFg,
+    "--xl-badge-debug-bg": role.badgeDebug,
+    "--xl-badge-debug-fg": role.badgeDebugFg,
+    "--xl-badge-success-bg": role.badgeSuccess,
+    "--xl-badge-success-fg": role.badgeSuccessFg,
     "--vscode-button-secondaryBackground": role.secondaryButton,
     "--vscode-button-secondaryForeground": role.text,
     "--vscode-button-secondaryHoverBackground": role.secondaryButtonHover,
@@ -1031,10 +1087,7 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--xl-menu-selection-text": role.selectionText,
     "--xl-menu-ring": role.focus,
     // A button on a high contrast ground is told from it by its edge.
-    // And its quiet text is dimmed less than the stylesheet's floor for the others.
-    ...(palette.group === "contrast"
-      ? { "--vscode-button-border": role.focus, "--xl-quiet-opacity": "0.88" }
-      : {}),
+    ...(palette.group === "contrast" ? { "--vscode-button-border": role.focus } : {}),
 
     "--vscode-editorError-foreground": role.error,
     "--vscode-editorWarning-foreground": role.warning,
@@ -1053,6 +1106,11 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--vscode-charts-blue": role.info,
     "--vscode-charts-green": role.passed,
     "--vscode-charts-purple": role.purple,
+    "--xl-tag-todo": role.tagTodo,
+    "--xl-tag-bug": role.tagBug,
+    "--xl-tag-fixme": role.tagFixme,
+    "--xl-tag-hack": role.tagHack,
+    "--xl-tag-note": role.tagNote,
   };
 }
 

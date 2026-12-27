@@ -20,6 +20,7 @@ import {
 import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { currentSettings } from "./settings.js";
+import { sf } from "./sf.js";
 
 export interface LanguageDialogHandlers {
   apply(language: XlideLanguage, dontShowAgain: boolean): void;
@@ -134,6 +135,7 @@ export function openLanguageDialog(
 
   const select = document.createElement("select");
   select.id = "language-welcome-select";
+  select.dataset.sf = sf("xl-select");
   select.dir = "ltr";
   for (const option of XLIDE_LANGUAGE_OPTIONS) {
     const entry = document.createElement("option");

@@ -21,6 +21,7 @@ import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
+import { sf } from "./sf.js";
 
 /** One system colour as the host measured it: what it is called, the value a property takes, and
  * what this machine resolves it to right now. */
@@ -203,7 +204,7 @@ export function openColourPicker(options: {
 
   const root = document.createElement("div");
   root.className = "colour-picker";
-  root.dataset.sf = "xl-colour-picker";
+  root.dataset.sf = sf("xl-colour-picker");
   root.setAttribute("role", "dialog");
   root.setAttribute(
     "aria-label",

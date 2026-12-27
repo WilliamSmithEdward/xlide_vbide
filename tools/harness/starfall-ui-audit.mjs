@@ -321,9 +321,10 @@ const DRIVE = `(async () => {
         const cs = getComputedStyle(el);
         const padL = parseFloat(cs.paddingLeft);
         const padT = parseFloat(cs.paddingTop);
-        const opacity = parseFloat(cs.opacity);
-        if (el.dataset.sf !== 'xl-panel-empty' || padL < 8 || padT < 8 || opacity >= 0.95) {
-          emptyFailures.push({ pid, sf: el.dataset.sf || null, cls: el.className, padL, padT, opacity });
+        const fgColor = getComputedStyle(document.body).color;
+        const isMuted = cs.color !== fgColor || parseFloat(cs.opacity) < 0.95;
+        if (el.dataset.sf !== 'xl-panel-empty' || padL < 8 || padT < 8 || !isMuted) {
+          emptyFailures.push({ pid, sf: el.dataset.sf || null, cls: el.className, padL, padT, color: cs.color, fgColor });
         }
       }
       for (const row of list.querySelectorAll('[role="listitem"], [role="treeitem"]')) {
@@ -407,18 +408,22 @@ const DRIVE = `(async () => {
     const maxCapRight = captions.reduce((m, el) => Math.max(m, el.getBoundingClientRect().right), 0);
     const minKeyLeft = shortcuts.reduce((m, el) => Math.min(m, el.getBoundingClientRect().left), Infinity);
     const shortcutTexts = shortcuts.map((el) => (el.textContent || '').trim());
+    const flyoutItems = flyout ? [...flyout.querySelectorAll('.menu-item:not(.disabled)')] : [];
+    const flyoutItemsPointer = flyoutItems.length >= 5 && flyoutItems.every((el) => getComputedStyle(el).cursor === 'pointer');
     check(
       'Find toolbar flyout aligns labels and shortcuts in non-overlapping subgrid columns',
       flyoutCs?.display === 'grid'
         && shortcuts.length === captions.length
         && shortcuts.length >= 5
         && shortcutTexts.includes('Ctrl+Shift+H')
-        && minKeyLeft >= maxCapRight + 16,
+        && minKeyLeft >= maxCapRight + 16
+        && flyoutItemsPointer,
       JSON.stringify({
         display: flyoutCs?.display,
         captions: captions.length,
         shortcuts: shortcutTexts,
         gapPx: Math.round(minKeyLeft - maxCapRight),
+        flyoutItemsPointer,
       }),
     );
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -427,12 +432,17 @@ const DRIVE = `(async () => {
     check('Find toolbar group button exists', false, 'missing button[data-group="find"]');
   }
 
-  // 4c. Verify zero non-Monaco controls inherit Edge's black UA focus outline in Dark mode.
+  // 4c. Verify zero non-Monaco controls inherit Edge's black UA focus outline in Dark mode
+  //     (via StarfallCSS 1.7 includeFocusReset + --sf-color-focus) and verify interactive cursor
+  //     consistency across all visible enabled controls (selects, buttons, checkboxes, tabs, menus).
   act('settings', { key: 'theme', value: 'dark' });
   await sleep(60);
+  const sfFocusToken = getComputedStyle(document.documentElement).getPropertyValue('--sf-color-focus').trim().toLowerCase();
   const badFocusOutlines = [];
+  const badCursors = [];
   for (const el of [...document.querySelectorAll('select, button, input, textarea, summary, a, [tabindex]')]) {
     if (el.closest('.monaco-editor')) continue;
+    if (el.getClientRects().length === 0) continue;
     const st0 = getComputedStyle(el);
     if (st0.display === 'none' || st0.visibility === 'hidden') continue;
     el.focus();
@@ -450,11 +460,110 @@ const DRIVE = `(async () => {
         color: s.outlineColor,
       });
     }
+    const isPointerControl =
+      el.matches('select, button, summary, a[href], input[type="checkbox"], input[type="radio"], input[type="color"], [role="button"], [role="tab"], [role="menuitem"]')
+      && !el.disabled
+      && el.getAttribute('aria-disabled') !== 'true'
+      && !el.classList.contains('disabled')
+      && !el.classList.contains('current')
+      && !el.classList.contains('tests-install-ok');
+    const allowedCursor = st0.cursor === 'pointer' || (el.classList.contains('settings-more') && st0.cursor === 'help');
+    if (isPointerControl && !allowedCursor) {
+      badCursors.push({
+        tag: el.tagName.toLowerCase(),
+        id: el.id || null,
+        cls: typeof el.className === 'string' ? el.className : '',
+        cursor: st0.cursor,
+      });
+    }
   }
+  // Explicitly verify Outline's sort <select> ("As in code"), Explorer's sort <select>, and
+  // Settings modal <select>/checkbox/button controls all compute cursor: pointer (or help on ?).
+  const outlineSelect = document.querySelector('#outline-actions .outline-select');
+  if (outlineSelect && getComputedStyle(outlineSelect).cursor !== 'pointer') {
+    badCursors.push({
+      tag: 'select',
+      id: outlineSelect.id || null,
+      cls: outlineSelect.className,
+      cursor: getComputedStyle(outlineSelect).cursor,
+    });
+  }
+  const explorerSortSelect = document.querySelector('.explorer-sort select');
+  if (explorerSortSelect && getComputedStyle(explorerSortSelect).cursor !== 'pointer') {
+    badCursors.push({
+      tag: 'select',
+      id: explorerSortSelect.id || null,
+      cls: explorerSortSelect.className,
+      cursor: getComputedStyle(explorerSortSelect).cursor,
+    });
+  }
+  act('settings');
+  await sleep(80);
+  for (const el of [...document.querySelectorAll('#settings-card select, #settings-card input[type="checkbox"], #settings-card button')]) {
+    if (el.getClientRects().length === 0 || el.disabled) continue;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    const allowed = st.cursor === 'pointer' || (el.classList.contains('settings-more') && st.cursor === 'help');
+    if (!allowed) {
+      badCursors.push({
+        tag: el.tagName.toLowerCase(),
+        id: el.id || null,
+        cls: typeof el.className === 'string' ? el.className : '',
+        cursor: st.cursor,
+      });
+    }
+  }
+  act('closeDialogs');
+  await sleep(40);
+
+  // 4d-theme. Verify Theme Editor section headings never vertically clip inside scrolling .theme-controls.
+  const openThemesBtn = document.querySelector('#toolbar button[data-command="openThemes"]');
+  if (openThemesBtn) {
+    openThemesBtn.click();
+    await sleep(80);
+  }
+  const editorDebugTab = document.querySelectorAll('#theme-card .theme-tab')[1];
+  if (editorDebugTab) {
+    editorDebugTab.click();
+    await sleep(60);
+    const themeControls = document.querySelector('#theme-card .theme-controls');
+    if (themeControls) {
+      // Constrain height temporarily so .theme-controls must scroll and flex-shrink bugs surface immediately.
+      const prevMaxH = themeControls.style.maxHeight;
+      themeControls.style.maxHeight = '180px';
+      const heads = [...themeControls.querySelectorAll('.theme-section-head')];
+      const clippedHeads = heads.map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          text: (el.textContent || '').trim(),
+          flexShrink: cs.flexShrink,
+          clientH: el.clientHeight,
+          scrollH: el.scrollHeight,
+        };
+      }).filter((h) => h.flexShrink !== '0' || h.scrollH > h.clientH + 1 || h.clientH < 14);
+      themeControls.style.maxHeight = prevMaxH;
+      check(
+        'Theme Editor section headings never vertically clip when controls overflow',
+        heads.length >= 4 && clippedHeads.length === 0,
+        JSON.stringify({ totalHeads: heads.length, clippedHeads }),
+      );
+    } else {
+      check('Theme Editor controls container exists', false, 'missing .theme-controls');
+    }
+  } else {
+    check('Theme Editor Editor & Debug tab opens cleanly', false, 'missing editor tab');
+  }
+  act('closeDialogs');
+  await sleep(40);
   check(
     'Zero non-Monaco controls render black or UA-auto focus outlines in Dark mode',
-    badFocusOutlines.length === 0,
-    JSON.stringify(badFocusOutlines),
+    sfFocusToken === '#3794ff' && badFocusOutlines.length === 0,
+    JSON.stringify({ sfFocusToken, badFocusOutlines }),
+  );
+  check(
+    'All visible enabled interactive controls (selects, buttons, checkboxes, tabs, menus) use pointer cursor',
+    badCursors.length === 0,
+    JSON.stringify(badCursors),
   );
 
   // 5. Verify zero uncaught page errors in boot ring.
@@ -465,4 +574,205 @@ const DRIVE = `(async () => {
   return { pass: checks.every((c) => c.ok), checks };
 })()`;
 
-await runPageProbe({ drive: DRIVE });
+await runPageProbe({
+  drive: DRIVE,
+  after: async ({ verdict, inPage, send, sessionId }) => {
+    const check = (name, ok, detail) =>
+      verdict.checks.push({ name, ok: !!ok, detail: detail ?? null });
+    const moveMouse = async (x, y) => {
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+    };
+    const clickMouse = async (x, y) => {
+      await moveMouse(x, y);
+      await send(
+        "Input.dispatchMouseEvent",
+        { type: "mousePressed", x, y, button: "left", clickCount: 1 },
+        sessionId,
+      );
+      await send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseReleased", x, y, button: "left", clickCount: 1 },
+        sessionId,
+      );
+    };
+
+    // 6. Verify gear menu ("more") omits redundant items (each lives on its dedicated surface).
+    const moreRows = await inPage(`(() => {
+      const btn = document.querySelector('#toolbar button[data-group="more"]');
+      if (!btn) return null;
+      btn.click();
+      const ids = [...document.querySelectorAll('.toolbar-flyout[data-group="more"] .menu-item')]
+        .map((r) => r.dataset.command);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return ids;
+    })()`);
+    check(
+      "Gear menu omits nativeVbeOptions, openModuleTemplates, and toggleNativeImmediate",
+      Array.isArray(moreRows) &&
+        moreRows.length > 0 &&
+        !moreRows.includes("nativeVbeOptions") &&
+        !moreRows.includes("openModuleTemplates") &&
+        !moreRows.includes("toggleNativeImmediate"),
+      JSON.stringify(moreRows),
+    );
+
+    // 7. Verify customizable <select> uses base-select with pointer cursor and single menu highlight on hover.
+    const outlineRect = await inPage(`(async () => {
+      const tab = [...document.querySelectorAll('.panel-tab')].find((t) => t.dataset.panel === 'outline');
+      if (tab) tab.click();
+      await new Promise((r) => setTimeout(r, 80));
+      const sel = document.querySelector('#outline-actions .outline-select');
+      if (!sel) return null;
+      const r = sel.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height, appearance: getComputedStyle(sel).appearance };
+    })()`);
+    if (outlineRect && outlineRect.appearance === "base-select") {
+      await clickMouse(outlineRect.x + outlineRect.w / 2, outlineRect.y + outlineRect.h / 2);
+      await new Promise((r) => setTimeout(r, 120));
+      const opt1Rect = await inPage(`(() => {
+        const sel = document.querySelector('#outline-actions .outline-select');
+        const r = sel?.options[1]?.getBoundingClientRect();
+        return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+      })()`);
+      if (opt1Rect && opt1Rect.w > 0) {
+        await moveMouse(opt1Rect.x + opt1Rect.w / 2, opt1Rect.y + opt1Rect.h / 2);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const hoverState = await inPage(`(() => {
+        const sel = document.querySelector('#outline-actions .outline-select');
+        const s0 = getComputedStyle(sel.options[0]);
+        const s1 = getComputedStyle(sel.options[1]);
+        return {
+          open: sel.matches(':open'),
+          opt0Bg: s0.backgroundColor,
+          opt1Hover: sel.options[1].matches(':hover'),
+          opt1Cursor: s1.cursor,
+          opt1Bg: s1.backgroundColor,
+          opt1Color: s1.color,
+        };
+      })()`);
+      check(
+        "Customizable select dropdown uses pointer cursor and single menu selection highlight",
+        hoverState.open &&
+          hoverState.opt1Hover &&
+          hoverState.opt1Cursor === "pointer" &&
+          hoverState.opt1Bg === "rgb(9, 71, 113)" &&
+          hoverState.opt1Color === "rgb(255, 255, 255)" &&
+          hoverState.opt0Bg === "rgba(0, 0, 0, 0)",
+        JSON.stringify(hoverState),
+      );
+      await clickMouse(600, 300);
+      await new Promise((r) => setTimeout(r, 60));
+    } else {
+      check("Customizable select uses base-select appearance", false, JSON.stringify(outlineRect));
+    }
+
+    // 8. Verify Settings Native VBE Options button hovers blue (non-destructive) while Reset all stays red.
+    await inPage(`window.xlideUi.act('settings')`);
+    await new Promise((r) => setTimeout(r, 100));
+    const headerBtns = await inPage(`(() => {
+      const n = document.getElementById('settings-native-options')?.getBoundingClientRect();
+      const r = document.getElementById('settings-reset-all')?.getBoundingClientRect();
+      return {
+        nativeBtn: n ? { x: n.left, y: n.top, w: n.width, h: n.height } : null,
+        resetBtn: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null,
+      };
+    })()`);
+    if (headerBtns?.nativeBtn) {
+      await moveMouse(
+        headerBtns.nativeBtn.x + headerBtns.nativeBtn.w / 2,
+        headerBtns.nativeBtn.y + headerBtns.nativeBtn.h / 2,
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      const nativeHover = await inPage(`(() => {
+        const el = document.getElementById('settings-native-options');
+        const cs = getComputedStyle(el);
+        return { hover: el.matches(':hover'), color: cs.color, borderColor: cs.borderColor, cursor: cs.cursor };
+      })()`);
+      check(
+        "Settings Native VBE Options button hovers blue (non-destructive)",
+        nativeHover.hover &&
+          nativeHover.color === "rgb(55, 148, 255)" &&
+          nativeHover.borderColor === "rgb(55, 148, 255)" &&
+          nativeHover.cursor === "pointer",
+        JSON.stringify(nativeHover),
+      );
+    } else {
+      check("Settings Native VBE Options button exists", false, "missing #settings-native-options");
+    }
+    if (headerBtns?.resetBtn) {
+      await moveMouse(
+        headerBtns.resetBtn.x + headerBtns.resetBtn.w / 2,
+        headerBtns.resetBtn.y + headerBtns.resetBtn.h / 2,
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      const resetHover = await inPage(`(() => {
+        const el = document.getElementById('settings-reset-all');
+        const cs = getComputedStyle(el);
+        return { hover: el.matches(':hover'), color: cs.color, borderColor: cs.borderColor };
+      })()`);
+      check(
+        "Settings Reset all settings button keeps red destructive hover",
+        resetHover.hover &&
+          resetHover.color === "rgb(241, 76, 76)" &&
+          resetHover.borderColor === "rgb(190, 17, 0)",
+        JSON.stringify(resetHover),
+      );
+    } else {
+      check("Settings Reset all settings button exists", false, "missing #settings-reset-all");
+    }
+    await inPage(`window.xlideUi.act('closeDialogs')`);
+
+    // 9. Verify primary modal button hover shifts decisively from rest color and lights up accent rim.
+    await inPage(`(() => {
+      const btn = document.querySelector('#toolbar button[data-command="openThemes"]');
+      if (btn) btn.click();
+    })()`);
+    await new Promise((r) => setTimeout(r, 120));
+    const closeBtnInfo = await inPage(`(() => {
+      const btn = [...document.querySelectorAll('#theme-card .modal-button.primary')]
+        .find((b) => b.getBoundingClientRect().width > 0);
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      const cs = getComputedStyle(btn);
+      return {
+        x: r.left,
+        y: r.top,
+        w: r.width,
+        h: r.height,
+        restBg: cs.backgroundColor,
+        restBorder: cs.borderTopColor,
+      };
+    })()`);
+    if (closeBtnInfo) {
+      await moveMouse(
+        closeBtnInfo.x + closeBtnInfo.w / 2,
+        closeBtnInfo.y + closeBtnInfo.h / 2,
+      );
+      await new Promise((r) => setTimeout(r, 80));
+      const hoverInfo = await inPage(`(() => {
+        const btn = [...document.querySelectorAll('#theme-card .modal-button.primary')]
+          .find((b) => b.getBoundingClientRect().width > 0);
+        const cs = getComputedStyle(btn);
+        return {
+          hover: btn.matches(':hover'),
+          hoverBg: cs.backgroundColor,
+          hoverBorder: cs.borderTopColor,
+          hoverColor: cs.color,
+        };
+      })()`);
+      check(
+        "Primary blue modal button hover shifts decisively with accent border",
+        hoverInfo.hover &&
+          closeBtnInfo.restBg === "rgb(0, 122, 204)" &&
+          hoverInfo.hoverBg === "rgb(0, 84, 148)" &&
+          hoverInfo.hoverBorder === "rgb(55, 148, 255)" &&
+          hoverInfo.hoverColor === "rgb(255, 255, 255)",
+        JSON.stringify({ ...closeBtnInfo, ...hoverInfo }),
+      );
+    } else {
+      check("Theme Editor primary Close button exists", false, "missing #theme-card .modal-button.primary");
+    }
+    await inPage(`window.xlideUi.act('closeDialogs')`);
+  },
+});

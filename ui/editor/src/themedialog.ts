@@ -14,6 +14,7 @@ import {
   hexToRgba,
   isLightBackground,
   normalizeHexColor,
+  readableBadgeForeground,
   resolveThemeDraft,
   slugifyThemeName,
   type CustomColorKey,
@@ -27,6 +28,7 @@ import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { applyPreviewTheme, preferredTheme, THEME_LIGHT } from "./theme.js";
+import { sf, sfSlot } from "./sf.js";
 
 export interface ThemeDialogCallbacks {
   saveSettings: (patch: Partial<EditorSettings>) => void;
@@ -34,7 +36,7 @@ export interface ThemeDialogCallbacks {
   closed?: () => void;
 }
 
-type EditorTab = "syntax" | "editor";
+type EditorTab = "syntax" | "editor" | "badges" | "gitTags";
 
 interface TokenRowSpec {
   key: CustomTokenKey;
@@ -44,7 +46,8 @@ interface TokenRowSpec {
 interface ColorRowSpec {
   key: CustomColorKey;
   labelKey: string;
-  group: "surface" | "debug" | "guides";
+  group: "surface" | "debug" | "guides" | "badges" | "status" | "git" | "tags";
+  sample?: string;
 }
 
 const TOKEN_ROWS: readonly TokenRowSpec[] = [
@@ -76,6 +79,24 @@ const COLOR_ROWS: readonly ColorRowSpec[] = [
     labelKey: "ui.vbide.themes.color.indentGuideActive",
     group: "guides",
   },
+  { key: "badgeError", labelKey: "ui.vbide.themes.color.badgeError", group: "badges" },
+  { key: "badgeWarn", labelKey: "ui.vbide.themes.color.badgeWarn", group: "badges" },
+  { key: "badgeInfo", labelKey: "ui.vbide.themes.color.badgeInfo", group: "badges" },
+  { key: "badgeDebug", labelKey: "ui.vbide.themes.color.badgeDebug", group: "badges" },
+  { key: "badgeSuccess", labelKey: "ui.vbide.themes.color.badgeSuccess", group: "badges" },
+  { key: "error", labelKey: "ui.vbide.themes.color.error", group: "status" },
+  { key: "warning", labelKey: "ui.vbide.themes.color.warning", group: "status" },
+  { key: "info", labelKey: "ui.vbide.themes.color.info", group: "status" },
+  { key: "success", labelKey: "ui.vbide.themes.color.success", group: "status" },
+  { key: "gitAdded", labelKey: "ui.vbide.themes.color.gitAdded", group: "git", sample: "A" },
+  { key: "gitModified", labelKey: "ui.vbide.themes.color.gitModified", group: "git", sample: "M" },
+  { key: "gitDeleted", labelKey: "ui.vbide.themes.color.gitDeleted", group: "git", sample: "D" },
+  { key: "gitConflict", labelKey: "ui.vbide.themes.color.gitConflict", group: "git", sample: "!" },
+  { key: "tagTodo", labelKey: "ui.vbide.themes.color.tagTodo", group: "tags", sample: "TODO" },
+  { key: "tagBug", labelKey: "ui.vbide.themes.color.tagBug", group: "tags", sample: "BUG" },
+  { key: "tagFixme", labelKey: "ui.vbide.themes.color.tagFixme", group: "tags", sample: "FIXME" },
+  { key: "tagHack", labelKey: "ui.vbide.themes.color.tagHack", group: "tags", sample: "HACK" },
+  { key: "tagNote", labelKey: "ui.vbide.themes.color.tagNote", group: "tags", sample: "NOTE" },
 ];
 
 function systemPrefersLight(): boolean {
@@ -240,6 +261,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
   tabsBar.append(
     makeTab("syntax", uiT("ui.vbide.themes.tab.syntax")),
     makeTab("editor", uiT("ui.vbide.themes.tab.editor")),
+    makeTab("badges", uiT("ui.vbide.themes.tab.badges")),
+    makeTab("gitTags", uiT("ui.vbide.themes.tab.gitTags")),
   );
   card.appendChild(tabsBar);
 
@@ -415,7 +438,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     selectPills.replaceChildren(
       ...colors.map((hex, i) => {
         const pill = document.createElement("span");
-        pill.dataset.sf = "xl-color-pill compact";
+        pill.dataset.sf = sf("xl-color-pill", "compact");
         pill.style.background = i === 0 ? displayBgForPill(hex) : hex;
         return pill;
       }),
@@ -469,14 +492,14 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     pickerSections = buildPickerSections();
     const popup = document.createElement("div");
     popup.className = "theme-picker-popup";
-    popup.dataset.sf = "xl-theme-picker";
+    popup.dataset.sf = sf("xl-theme-picker");
     popup.setAttribute("role", "listbox");
     popup.setAttribute("aria-label", uiT("ui.vbide.settings.theme.label"));
 
     // Sticky column header with labels directly above the 5 aligned color pills
     const header = document.createElement("div");
     header.className = "theme-picker-header";
-    header.dataset.sf = "@header";
+    header.dataset.sf = sfSlot("xl-theme-picker", "@header");
     const nameHead = document.createElement("span");
     nameHead.className = "theme-picker-header-name";
     nameHead.textContent = uiT("ui.vbide.settings.theme.label");
@@ -489,7 +512,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     }
     const listBody = document.createElement("div");
     listBody.className = "theme-picker-list";
-    listBody.dataset.sf = "@list";
+    listBody.dataset.sf = sfSlot("xl-theme-picker", "@list");
     // Place the sticky column header inside the scroll container so it shares the
     // exact inner width (accounting for the scrollbar) with every option row below.
     listBody.appendChild(header);
@@ -499,7 +522,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     for (const section of pickerSections) {
       const groupHeading = document.createElement("div");
       groupHeading.className = "theme-picker-group";
-      groupHeading.dataset.sf = "@group";
+      groupHeading.dataset.sf = sfSlot("xl-theme-picker", "@group");
       groupHeading.textContent = section.label;
       listBody.appendChild(groupHeading);
 
@@ -512,7 +535,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
         const row = document.createElement("button");
         row.type = "button";
         row.className = "theme-picker-option";
-        row.dataset.sf = "@option";
+        row.dataset.sf = sfSlot("xl-theme-picker", "@option");
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(isCurrent));
         row.dataset.value = item.value;
@@ -532,7 +555,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
         for (let i = 0; i < item.colors.length; i++) {
           const pill = document.createElement("span");
-          pill.dataset.sf = "xl-color-pill";
+          pill.dataset.sf = sf("xl-color-pill");
           pill.style.background = i === 0 ? displayBgForPill(item.colors[i]!) : item.colors[i]!;
           pill.title = `${SWATCH_COLUMNS[i]!.label}: ${item.colors[i]!}`;
           row.appendChild(pill);
@@ -653,8 +676,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       const span = document.createElement("span");
       const style = draft.tokens[key];
       span.style.color = style.color;
-      if (style.bold) span.style.fontWeight = "700";
-      if (style.italic) span.style.fontStyle = "italic";
+      if (style.bold) span.classList.add("theme-tok-bold");
+      if (style.italic) span.classList.add("theme-tok-italic");
       span.textContent = text;
       return span;
     };
@@ -733,14 +756,100 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     const codeLensGutter = document.createElement("span");
     codeLensGutter.className = "theme-preview-gutter";
     const codeLensText = document.createElement("span");
-    codeLensText.className = "theme-preview-code";
+    codeLensText.className = "theme-preview-code theme-preview-codelens";
     codeLensText.style.color = draft.colors.codeLens;
-    codeLensText.style.fontSize = "0.88em";
     codeLensText.textContent = uiT("ui.vbide.lens.referencesMany", { count: 2 });
     codeLensRow.append(codeLensGutter, codeLensText);
 
+    const statusStrip = document.createElement("div");
+    statusStrip.className = "theme-preview-status";
+
+    const badgeSamples: readonly [CustomColorKey, string][] = [
+      ["badgeError", "3"],
+      ["badgeWarn", "2"],
+      ["badgeInfo", "7"],
+      ["badgeDebug", "1"],
+      ["badgeSuccess", "4"],
+    ];
+    for (const [key, sample] of badgeSamples) {
+      const pill = document.createElement("span");
+      pill.className = "tab-badge theme-preview-badge";
+      pill.style.background = draft.colors[key];
+      pill.style.color = readableBadgeForeground(draft.colors[key]);
+      pill.textContent = sample;
+      statusStrip.appendChild(pill);
+    }
+
+    const statusSep = document.createElement("span");
+    statusSep.className = "theme-preview-status-sep";
+    statusSep.setAttribute("aria-hidden", "true");
+    statusStrip.appendChild(statusSep);
+
+    const statusIcons: readonly [CustomColorKey, string][] = [
+      ["error", "codicon-error"],
+      ["warning", "codicon-warning"],
+      ["info", "codicon-info"],
+      ["success", "codicon-pass"],
+    ];
+    for (const [key, iconClass] of statusIcons) {
+      const icon = document.createElement("span");
+      icon.className = `codicon ${iconClass} theme-preview-status-icon`;
+      icon.style.color = draft.colors[key];
+      icon.setAttribute("aria-hidden", "true");
+      statusStrip.appendChild(icon);
+    }
+
+    const gitSep = document.createElement("span");
+    gitSep.className = "theme-preview-status-sep";
+    gitSep.setAttribute("aria-hidden", "true");
+    statusStrip.appendChild(gitSep);
+
+    const gitSamples: readonly [CustomColorKey, string][] = [
+      ["gitAdded", "A"],
+      ["gitModified", "M"],
+      ["gitDeleted", "D"],
+      ["gitConflict", "!"],
+    ];
+    for (const [key, glyph] of gitSamples) {
+      const marker = document.createElement("span");
+      marker.className = "theme-preview-git";
+      marker.style.color = draft.colors[key];
+      marker.textContent = glyph;
+      statusStrip.appendChild(marker);
+    }
+
+    const tagSep = document.createElement("span");
+    tagSep.className = "theme-preview-status-sep";
+    tagSep.setAttribute("aria-hidden", "true");
+    statusStrip.appendChild(tagSep);
+
+    const tagSamples: readonly [CustomColorKey, string][] = [
+      ["tagTodo", "TODO"],
+      ["tagBug", "BUG"],
+      ["tagFixme", "FIXME"],
+      ["tagHack", "HACK"],
+      ["tagNote", "NOTE"],
+    ];
+    for (const [key, label] of tagSamples) {
+      const pill = document.createElement("span");
+      pill.className = "theme-preview-tag";
+      pill.style.color = draft.colors[key];
+      pill.style.background = hexToRgba(draft.colors[key], 0.16);
+      pill.textContent = label;
+      statusStrip.appendChild(pill);
+    }
+
+    const todoTag = document.createElement("span");
+    todoTag.className = "theme-tok-bold";
+    todoTag.style.color = draft.colors.tagTodo;
+    todoTag.textContent = "TODO";
+
     preview.replaceChildren(
-      makeLine(1, [tok("comment", "' Summarize values on the active sheet")]),
+      makeLine(1, [
+        tok("comment", "' "),
+        todoTag,
+        tok("comment", ": Summarize values on the active sheet"),
+      ]),
       codeLensRow,
       makeLine(2, [
         tok("keyword", "Public Sub "),
@@ -821,6 +930,7 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       ),
       makeLine(7, [tok("keyword", "Next "), tok("identifier", "i")], { indentLevel: 1 }),
       makeLine(8, [tok("keyword", "End Sub")]),
+      statusStrip,
     );
   };
 
@@ -932,12 +1042,11 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
         const boldBtn = document.createElement("button");
         boldBtn.type = "button";
-        boldBtn.className = "theme-style-btn" + (style.bold ? " active" : "");
+        boldBtn.className = "theme-style-btn theme-style-bold" + (style.bold ? " active" : "");
         boldBtn.textContent = "B";
         boldBtn.title = uiT("ui.vbide.themes.bold");
         boldBtn.setAttribute("aria-label", `${uiT(spec.labelKey)} ${uiT("ui.vbide.themes.bold")}`);
         boldBtn.setAttribute("aria-pressed", String(style.bold));
-        boldBtn.style.fontWeight = "700";
         boldBtn.addEventListener("click", () => {
           style.bold = !style.bold;
           boldBtn.classList.toggle("active", style.bold);
@@ -947,7 +1056,8 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
 
         const italicBtn = document.createElement("button");
         italicBtn.type = "button";
-        italicBtn.className = "theme-style-btn" + (style.italic ? " active" : "");
+        italicBtn.className =
+          "theme-style-btn theme-style-italic" + (style.italic ? " active" : "");
         italicBtn.textContent = "I";
         italicBtn.title = uiT("ui.vbide.themes.italic");
         italicBtn.setAttribute(
@@ -955,7 +1065,6 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
           `${uiT(spec.labelKey)} ${uiT("ui.vbide.themes.italic")}`,
         );
         italicBtn.setAttribute("aria-pressed", String(style.italic));
-        italicBtn.style.fontStyle = "italic";
         italicBtn.addEventListener("click", () => {
           style.italic = !style.italic;
           italicBtn.classList.toggle("active", style.italic);
@@ -980,9 +1089,9 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       return;
     }
 
-    // Editor & Debug tab
     const addSection = (headingKey: string): HTMLDivElement => {
       const h = document.createElement("div");
+      h.dataset.sf = sf("xl-section-head");
       h.className = "theme-section-head";
       h.textContent = uiT(headingKey);
       controlsHost.appendChild(h);
@@ -992,6 +1101,97 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       return grid;
     };
 
+    if (activeTab === "badges") {
+      const badgesGrid = addSection("ui.vbide.themes.sectionBadges");
+      for (const spec of COLOR_ROWS.filter((c) => c.group === "badges")) {
+        const sample = document.createElement("span");
+        sample.className = "tab-badge";
+        sample.setAttribute("aria-hidden", "true");
+        sample.textContent = "3";
+        const syncSample = (hex: string): void => {
+          sample.style.background = hex;
+          sample.style.color = readableBadgeForeground(hex);
+        };
+        syncSample(draft.colors[spec.key]);
+        badgesGrid.appendChild(
+          buildColorControl(
+            uiT(spec.labelKey),
+            draft.colors[spec.key],
+            (hex) => {
+              draft.colors[spec.key] = hex;
+              syncSample(hex);
+              markDirtyAndPreview();
+            },
+            [sample],
+          ),
+        );
+      }
+
+      const statusGrid = addSection("ui.vbide.themes.sectionStatus");
+      for (const spec of COLOR_ROWS.filter((c) => c.group === "status")) {
+        statusGrid.appendChild(
+          buildColorControl(uiT(spec.labelKey), draft.colors[spec.key], (hex) => {
+            draft.colors[spec.key] = hex;
+            markDirtyAndPreview();
+          }),
+        );
+      }
+      return;
+    }
+
+    if (activeTab === "gitTags") {
+      const gitGrid = addSection("ui.vbide.themes.sectionGit");
+      for (const spec of COLOR_ROWS.filter((c) => c.group === "git")) {
+        const sample = document.createElement("span");
+        sample.className = "theme-preview-git";
+        sample.setAttribute("aria-hidden", "true");
+        sample.textContent = spec.sample ?? "";
+        const syncSample = (hex: string): void => {
+          sample.style.color = hex;
+        };
+        syncSample(draft.colors[spec.key]);
+        gitGrid.appendChild(
+          buildColorControl(
+            uiT(spec.labelKey),
+            draft.colors[spec.key],
+            (hex) => {
+              draft.colors[spec.key] = hex;
+              syncSample(hex);
+              markDirtyAndPreview();
+            },
+            [sample],
+          ),
+        );
+      }
+
+      const tagsGrid = addSection("ui.vbide.themes.sectionCommentTags");
+      for (const spec of COLOR_ROWS.filter((c) => c.group === "tags")) {
+        const sample = document.createElement("span");
+        sample.className = "theme-preview-tag";
+        sample.setAttribute("aria-hidden", "true");
+        sample.textContent = spec.sample ?? "";
+        const syncSample = (hex: string): void => {
+          sample.style.color = hex;
+          sample.style.background = hexToRgba(hex, 0.16);
+        };
+        syncSample(draft.colors[spec.key]);
+        tagsGrid.appendChild(
+          buildColorControl(
+            uiT(spec.labelKey),
+            draft.colors[spec.key],
+            (hex) => {
+              draft.colors[spec.key] = hex;
+              syncSample(hex);
+              markDirtyAndPreview();
+            },
+            [sample],
+          ),
+        );
+      }
+      return;
+    }
+
+    // Editor & Debug tab
     const baseGrid = addSection("ui.vbide.themes.sectionBase");
     baseGrid.appendChild(
       buildColorControl(uiT("ui.vbide.themes.accent"), draft.accent, (hex) => {

@@ -905,7 +905,14 @@ internal sealed partial class AddInSession
                 // The workbook stays unnamed, and the module resolves shown-project-first.
             }
 
-            return new PaneSelection(name, projectId, selection[0], selection[1], selection[2], selection[3]);
+            var (startCharColumn, endCharColumn) = FromVbeByteSelection(
+                module,
+                selection[0],
+                selection[1],
+                selection[2],
+                selection[3]
+            );
+            return new PaneSelection(name, projectId, selection[0], startCharColumn, selection[2], endCharColumn);
         }
 
         catch (Exception ex)

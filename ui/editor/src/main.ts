@@ -65,6 +65,7 @@ import "monaco-editor/features/wordPartOperations/register.js";
 
 import "virtual:starfall.css";
 import "./monaco-bridge.css";
+import { highestProblemBadgeType } from "./badges.js";
 import { Blame } from "./blame.js";
 import { Bookmarks } from "./bookmarks.js";
 import { EditorBridge, demoTransport, webView2Transport } from "./bridge.js";
@@ -315,11 +316,20 @@ function boot(): void {
   const applyTabBadgeVisibility = (hide: boolean): void => {
     document.documentElement.dataset.editorHideTabProblemBadges = hide ? "true" : "false";
   };
+  const applyHiddenPaneBadges = (hidden: readonly string[]): void => {
+    if (hidden.length > 0) {
+      document.documentElement.dataset.hiddenPaneBadges = hidden.join(" ");
+    } else {
+      delete document.documentElement.dataset.hiddenPaneBadges;
+    }
+    shell?.syncHiddenPaneBadges();
+  };
   let appliedFontCss = editorFontFamilyCss(currentSettings());
   applyCodeFontCssVars(appliedFontCss);
   applyIndentGuideStyle(currentSettings().indentGuideStyle);
   applyExplorerBadgeVisibility(currentSettings().explorerHideProblemBadges);
   applyTabBadgeVisibility(currentSettings().editorHideTabProblemBadges);
+  applyHiddenPaneBadges(currentSettings().hiddenPaneBadges);
 
   // Bridge, workspace, and shell reference each other, so they are built in dependency
   // order and stitched by assignment: the bridge first (it only needs the transport), the
@@ -401,6 +411,7 @@ function boot(): void {
     applyIndentGuideStyle(next.indentGuideStyle);
     applyExplorerBadgeVisibility(next.explorerHideProblemBadges);
     applyTabBadgeVisibility(next.editorHideTabProblemBadges);
+    applyHiddenPaneBadges(next.hiddenPaneBadges);
 
     const guidesOption = {
       indentation: next.indentGuideStyle !== "off",
@@ -523,7 +534,11 @@ function boot(): void {
         void navigator.clipboard?.writeText(ref).catch(() => {});
       },
     });
+    const hiddenAreasSub = editor.onDidChangeHiddenAreas(() => {
+      panes?.regionsPane.schedule(40);
+    });
     editor.onDidDispose(() => {
+      hiddenAreasSub.dispose();
       minimapAction.dispose();
       wordWrapAction.dispose();
       quickOpenAction.dispose();
@@ -575,6 +590,7 @@ function boot(): void {
     activate: (id, fallback) =>
       activeBridge.activateModule(id.module, id.project ?? undefined, id.face, fallback),
     hideTabProblemBadges: () => activeBridge.changeSetting("editorHideTabProblemBadges", true),
+    showTabProblemBadges: () => activeBridge.changeSetting("editorHideTabProblemBadges", false),
     // The native code window's Object and Procedure lists over each editor (#101).
     codeBar: (editor) =>
       new CodeBar(editor, {
@@ -598,6 +614,12 @@ function boot(): void {
     powerQueryProblemCount: (id) => {
       if (!id.project) return 0;
       return pqRuntime.store.getDiagnostics(id.project, id.module).length;
+    },
+    powerQueryProblemBadge: (id) => {
+      if (!id.project) return null;
+      const diags = pqRuntime.store.getDiagnostics(id.project, id.module);
+      if (diags.length === 0) return { count: 0, badgeType: "info" };
+      return { count: diags.length, badgeType: highestProblemBadgeType(diags) };
     },
     isFaceDirty: (id) => {
       if (isPowerQueryFace(id) && id.project) {
@@ -724,6 +746,14 @@ function boot(): void {
     changeView: (view) => activeBridge.changeSetting("explorerView", view),
     changeSort: (sort) => activeBridge.changeSetting("explorerSort", sort),
     hideExplorerProblemBadges: () => activeBridge.changeSetting("explorerHideProblemBadges", true),
+    showExplorerProblemBadges: () => activeBridge.changeSetting("explorerHideProblemBadges", false),
+    togglePaneBadgeHidden: (pane) => {
+      const current = currentSettings().hiddenPaneBadges;
+      const next = current.includes(pane)
+        ? current.filter((entry) => entry !== pane)
+        : [...current, pane];
+      activeBridge.changeSetting("hiddenPaneBadges", next);
+    },
     toggleImmediateFreeEdit: (enabled) =>
       activeBridge.changeSetting("immediateFreeEditMode", enabled),
     openDesigner: (name, project) => activeBridge.activateModule(name, project, "design"),
@@ -801,6 +831,7 @@ function boot(): void {
     evaluate: (text) => activeBridge.evaluate(text),
     toggleLocal: (index, expression, depth, context) =>
       activeBridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
+    setLocalValue: (expression, value) => activeBridge.setLocalValue(expression, value),
     panelChanged: (name, open) => activeBridge.panelChanged(name, open),
     menuRequest: (path) => activeBridge.requestMenu(path),
     menuExecute: (path) => activeBridge.executeMenu(path),
@@ -876,6 +907,7 @@ function boot(): void {
     changesShown: () => panes?.changesPane.shown(),
     scmShown: () => panes?.scmPane.shown(),
     tagsShown: () => panes?.tagsPane.shown(),
+    regionsShown: () => panes?.regionsPane.render(),
     outlineShown: () => outline?.refreshNow(true),
     focusEditor: () => workspace.activeEditor().focus(),
     goToLine: () => {
@@ -911,6 +943,7 @@ function boot(): void {
 
   activeBridge.onDocumentTextChanged = (module, project) => {
     outline?.handleDocumentTextChanged(module, project);
+    panes?.regionsPane.schedule();
   };
 
   installContextMenuBackstop((message) => shell?.notify(message));

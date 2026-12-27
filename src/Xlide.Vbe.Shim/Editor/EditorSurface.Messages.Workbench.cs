@@ -72,6 +72,18 @@ internal sealed partial class EditorSurface : IDisposable
 
                 return true;
 
+            case "setLocalValue":
+                if (
+                    root.GetOptionalInt32("id") is { } localEditId
+                    && root.GetNonEmptyString("expression") is { } localExpr
+                    && root.GetOptionalString("value") is { } localVal
+                )
+                {
+                    SetLocalValueRequested?.Invoke(localEditId, localExpr, localVal);
+                }
+
+                return true;
+
             case "openExternal":
                 if (root.GetNonEmptyString("url") is { } addressAsked)
                 {
@@ -532,6 +544,7 @@ internal sealed partial class EditorSurface : IDisposable
 
         var ignoredProjects = ReadStringList(root, "ignoredProjects") ?? held.IgnoredProjects;
         var toolbarPinnedCommands = ReadStringList(root, "toolbarPinnedCommands") ?? held.ToolbarPinnedCommands;
+        var hiddenPaneBadges = ReadStringList(root, "hiddenPaneBadges") ?? held.HiddenPaneBadges;
 
         var editorKeybindings = held.EditorKeybindings;
 
@@ -620,7 +633,8 @@ internal sealed partial class EditorSurface : IDisposable
                 AutoAlignAsKeywords = root.GetOptionalBoolean("autoAlignAsKeywords") ?? held.AutoAlignAsKeywords,
                 DeclareVariablePosition = root.GetOptionalString("declareVariablePosition")
                     ?? held.DeclareVariablePosition,
-                CustomThemes = customThemes
+                CustomThemes = customThemes,
+                HiddenPaneBadges = hiddenPaneBadges
             }).Normalized()
         );
     }

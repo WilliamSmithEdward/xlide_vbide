@@ -27,6 +27,7 @@
  * insertion wins over the compass zones the band overlaps - that trade, a slice of the
  * neighbouring split zones for a reorder that survives drift, is the point.
  */
+import { sf, sfSlot } from "./sf.js";
 export const STRIP_DRAG_REACH = 48;
 
 /** The five places a drop can land on a region: its tabs, or one of its four edges. */
@@ -63,15 +64,15 @@ export class DragCompass {
 
   constructor() {
     this.dim.className = "drag-dim";
-    this.dim.dataset.sf = "xl-drag-dim";
+    this.dim.dataset.sf = sf("xl-drag-dim");
     this.compass.className = "drop-compass";
-    this.compass.dataset.sf = "xl-drop-compass";
+    this.compass.dataset.sf = sf("xl-drop-compass");
     this.compass.hidden = true;
 
     for (const zone of ALL_ZONES) {
       const petal = document.createElement("div");
       petal.className = `drop-petal drop-petal-${zone}`;
-      petal.dataset.sf = "@petal";
+      petal.dataset.sf = sfSlot("xl-drop-compass", "@petal");
       this.petals.set(zone, petal);
       this.compass.appendChild(petal);
     }
@@ -173,7 +174,8 @@ export class DragCompass {
     }
 
     this.overlay.className = `drop-overlay drop-overlay-${kind}`;
-    this.overlay.dataset.sf = kind === "new" ? "xl-drop-overlay new" : "xl-drop-overlay join";
+    this.overlay.dataset.sf =
+      kind === "new" ? sf("xl-drop-overlay", "new") : sf("xl-drop-overlay", "join");
     this.overlay.style.left = `${rect.x}px`;
     this.overlay.style.top = `${rect.y}px`;
     this.overlay.style.width = `${rect.width}px`;

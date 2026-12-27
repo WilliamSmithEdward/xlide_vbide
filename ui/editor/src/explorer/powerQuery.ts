@@ -1,3 +1,4 @@
+import { formatBadgeCount } from "../badges.js";
 import { currentSettings } from "../settings.js";
 import { compareLocaleStrings, uiT } from "../i18n.js";
 import { memberGlyphElement, pqQueryGlyphClass, scrollRowWithLookahead } from "../membericons.js";
@@ -493,7 +494,9 @@ export class ExplorerPowerQuerySection {
     if (issueCount > 0) {
       const badge = document.createElement("span");
       badge.className = "tree-badge";
-      badge.textContent = String(issueCount);
+      badge.dataset.badgeType = errCount > 0 ? "error" : warnCount > 0 ? "warn" : "info";
+      badge.dataset.count = String(issueCount);
+      badge.textContent = formatBadgeCount(issueCount);
       const parts: string[] = [];
       if (errCount > 0) {
         parts.push(
@@ -511,7 +514,9 @@ export class ExplorerPowerQuerySection {
       }
       const infoCount = issueCount - errCount - warnCount;
       if (infoCount > 0) parts.push(uiT("ui.vbide.explorer.pqDiagInfo", { count: infoCount }));
-      badge.title = uiT("ui.vbide.explorer.pqDiagTitle", { summary: parts.join(", ") });
+      const fullTitle = uiT("ui.vbide.explorer.pqDiagTitle", { summary: parts.join(", ") });
+      badge.title = fullTitle;
+      badge.setAttribute("aria-label", fullTitle);
       row.appendChild(badge);
     }
     row.appendChild(loadEl);

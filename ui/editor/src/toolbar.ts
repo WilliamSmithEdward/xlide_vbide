@@ -17,6 +17,7 @@ import { isImeComposing, uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import { currentSettings } from "./settings.js";
+import { sf } from "./sf.js";
 
 export type CommandTarget = "host" | "editor";
 
@@ -50,6 +51,11 @@ export interface ToolbarCommand {
    * does not mix commands that need one with commands that do not.
    */
   group?: string;
+  /**
+   * Keeps the command registered for keyboard shortcuts and optional custom toolbar pinning
+   * without showing it on the default toolbar strip or flyout menus.
+   */
+  catalogOnly?: boolean;
 }
 
 /** The face of each command group: the icon on the strip, and the name it is announced by. */
@@ -125,7 +131,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "compile",
     target: "host",
     icon: "check-all",
-    label: "Compile project (Ctrl+Shift+C)",
+    label: "Compile Project (Ctrl+Shift+C)",
     labelKey: "ui.vbide.toolbar.cmd.compile",
     separatorBefore: true,
   },
@@ -157,7 +163,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "designMode",
     target: "host",
     icon: "edit",
-    label: "Toggle design mode",
+    label: "Toggle Design Mode",
     labelKey: "ui.vbide.toolbar.cmd.designMode",
   },
 
@@ -165,7 +171,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "stepInto",
     target: "host",
     icon: "debug-step-into",
-    label: "Step into (F8)",
+    label: "Step Into (F8)",
     labelKey: "ui.vbide.toolbar.cmd.stepInto",
     separatorBefore: true,
   },
@@ -173,14 +179,14 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "stepOver",
     target: "host",
     icon: "debug-step-over",
-    label: "Step over (Shift+F8)",
+    label: "Step Over (Shift+F8)",
     labelKey: "ui.vbide.toolbar.cmd.stepOver",
   },
   {
     id: "stepOut",
     target: "host",
     icon: "debug-step-out",
-    label: "Step out (Ctrl+Shift+F8)",
+    label: "Step Out (Ctrl+Shift+F8)",
     labelKey: "ui.vbide.toolbar.cmd.stepOut",
   },
   // The rest of the Debug menu's stepping half, greyed outside a break like the Call Stack
@@ -194,14 +200,14 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "runToCursor",
     target: "host",
     icon: "debug-continue",
-    label: "Run to cursor (Ctrl+F8)",
+    label: "Run to Cursor (Ctrl+F8)",
     labelKey: "ui.vbide.toolbar.cmd.runToCursor",
   },
   {
     id: "setNextStatement",
     target: "host",
     icon: "arrow-circle-right",
-    label: "Set next statement (Ctrl+F9)",
+    label: "Set Next Statement (Ctrl+F9)",
     labelKey: "ui.vbide.toolbar.cmd.setNextStatement",
     needsBreak: true,
     group: "stopped",
@@ -210,7 +216,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "showNextStatement",
     target: "host",
     icon: "target",
-    label: "Show next statement",
+    label: "Show Next Statement",
     labelKey: "ui.vbide.toolbar.cmd.showNextStatement",
     needsBreak: true,
     group: "stopped",
@@ -219,7 +225,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "callStack",
     target: "host",
     icon: "list-tree",
-    label: "Call stack (Ctrl+L)",
+    label: "Call Stack (Ctrl+L)",
     labelKey: "ui.vbide.toolbar.cmd.callStack",
     needsBreak: true,
     group: "stopped",
@@ -228,14 +234,14 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "toggleBreakpoint",
     target: "host",
     icon: "debug-breakpoint",
-    label: "Toggle breakpoint (F9)",
+    label: "Toggle Breakpoint (F9)",
     labelKey: "ui.vbide.toolbar.cmd.toggleBreakpoint",
   },
   {
     id: "clearAllBreakpoints",
     target: "host",
     icon: "clear-all",
-    label: "Clear all breakpoints (Ctrl+Shift+F9)",
+    label: "Clear All Breakpoints (Ctrl+Shift+F9)",
     labelKey: "ui.vbide.toolbar.cmd.clearAllBreakpoints",
   },
 
@@ -262,7 +268,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.projectReplace",
     target: "editor",
     icon: "replace-all",
-    label: "Replace across project (Ctrl+Shift+H)",
+    label: "Replace Across Project",
     labelKey: "ui.vbide.projreplace.title",
     group: "find",
   },
@@ -270,7 +276,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.gotoLine",
     target: "editor",
     icon: "go-to-file",
-    label: "Go to line (Ctrl+Shift+G)",
+    label: "Go to Line (Ctrl+Shift+G)",
     labelKey: "ui.vbide.toolbar.cmd.gotoLine",
     group: "find",
   },
@@ -278,7 +284,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.quickCommand",
     target: "editor",
     icon: "list-flat",
-    label: "Command palette (F1)",
+    label: "Command Palette (F1)",
     labelKey: "ui.vbide.toolbar.cmd.quickCommand",
     group: "find",
   },
@@ -289,7 +295,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.addCommentLine",
     target: "editor",
     icon: "comment",
-    label: "Comment lines",
+    label: "Comment Lines",
     labelKey: "ui.vbide.toolbar.cmd.commentLines",
     group: "lines",
   },
@@ -297,7 +303,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.removeCommentLine",
     target: "editor",
     icon: "comment-draft",
-    label: "Uncomment lines",
+    label: "Uncomment Lines",
     labelKey: "ui.vbide.toolbar.cmd.uncommentLines",
     group: "lines",
   },
@@ -305,7 +311,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.commentLine",
     target: "editor",
     icon: "comment-discussion",
-    label: "Toggle comment (Ctrl+/)",
+    label: "Toggle Comment (Ctrl+/)",
     labelKey: "ui.vbide.toolbar.cmd.toggleComment",
     group: "lines",
   },
@@ -329,7 +335,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.action.formatDocument",
     target: "editor",
     icon: "symbol-namespace",
-    label: "Format module",
+    label: "Format Module",
     labelKey: "ui.vbide.toolbar.cmd.formatModule",
     group: "lines",
   },
@@ -337,7 +343,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.alignAs",
     target: "editor",
     icon: "list-flat",
-    label: "Align 'As' keywords",
+    label: "Align 'As' Keywords",
     labelKey: "ui.vbide.toolbar.cmd.alignAs",
     group: "lines",
   },
@@ -349,7 +355,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.toggle",
     target: "editor",
     icon: "bookmark",
-    label: "Toggle bookmark (Ctrl+Alt+K)",
+    label: "Toggle Bookmark (Ctrl+Alt+K)",
     labelKey: "ui.vbide.toolbar.cmd.toggleBookmark",
     group: "bookmarks",
   },
@@ -357,7 +363,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.next",
     target: "editor",
     icon: "arrow-down",
-    label: "Next bookmark (Ctrl+Alt+N)",
+    label: "Next Bookmark (Ctrl+Alt+N)",
     labelKey: "ui.vbide.toolbar.cmd.nextBookmark",
     group: "bookmarks",
   },
@@ -365,7 +371,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.previous",
     target: "editor",
     icon: "arrow-up",
-    label: "Previous bookmark (Ctrl+Alt+P)",
+    label: "Previous Bookmark (Ctrl+Alt+P)",
     labelKey: "ui.vbide.toolbar.cmd.previousBookmark",
     group: "bookmarks",
   },
@@ -373,7 +379,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "xlide.bookmark.clearAll",
     target: "editor",
     icon: "clear-all",
-    label: "Clear all bookmarks (Ctrl+Alt+Shift+K)",
+    label: "Clear All Bookmarks (Ctrl+Alt+Shift+K)",
     labelKey: "ui.vbide.toolbar.cmd.clearAllBookmarks",
     group: "bookmarks",
   },
@@ -382,7 +388,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.foldAll",
     target: "editor",
     icon: "fold",
-    label: "Fold all",
+    label: "Fold All",
     labelKey: "ui.vbide.toolbar.cmd.foldAll",
     group: "folding",
   },
@@ -390,8 +396,24 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "editor.unfoldAll",
     target: "editor",
     icon: "unfold",
-    label: "Unfold all",
+    label: "Unfold All",
     labelKey: "ui.vbide.toolbar.cmd.unfoldAll",
+    group: "folding",
+  },
+  {
+    id: "editor.foldAllMarkerRegions",
+    target: "editor",
+    icon: "fold-down",
+    label: "Fold All Regions",
+    labelKey: "ui.vbide.toolbar.cmd.foldAllRegions",
+    group: "folding",
+  },
+  {
+    id: "editor.unfoldAllMarkerRegions",
+    target: "editor",
+    icon: "fold-up",
+    label: "Unfold All Regions",
+    labelKey: "ui.vbide.toolbar.cmd.unfoldAllRegions",
     group: "folding",
   },
 
@@ -399,7 +421,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "objectBrowser",
     target: "host",
     icon: "library",
-    label: "Object browser (F2)",
+    label: "Object Browser (F2)",
     labelKey: "ui.vbide.toolbar.cmd.objectBrowser",
     separatorBefore: true,
   },
@@ -408,7 +430,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openSync",
     target: "editor",
     icon: "repo-sync",
-    label: "Import and export modules",
+    label: "Import and Export Modules",
     labelKey: "ui.vbide.toolbar.cmd.openSync",
     separatorBefore: true,
   },
@@ -423,7 +445,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openAgent",
     target: "editor",
     icon: "robot",
-    label: "Work with an AI agent",
+    label: "Work with an AI Agent",
     labelKey: "ui.vbide.toolbar.cmd.openAgent",
   },
   {
@@ -438,14 +460,14 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openHotkeys",
     target: "editor",
     icon: "keyboard",
-    label: "Keyboard shortcuts",
+    label: "Keyboard Shortcuts",
     labelKey: "ui.vbide.toolbar.cmd.openHotkeys",
   },
   {
     id: "openThemes",
     target: "editor",
     icon: "symbol-color",
-    label: "Color themes",
+    label: "Color Themes",
     labelKey: "ui.vbide.toolbar.cmd.openThemes",
   },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
@@ -461,7 +483,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openLanguagePicker",
     target: "editor",
     icon: "globe",
-    label: "Select language...",
+    label: "Select Language...",
     labelKey: "ui.vbide.toolbar.cmd.openLanguagePicker",
     group: "more",
   },
@@ -469,7 +491,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openAnalysisRules",
     target: "editor",
     icon: "checklist",
-    label: "Analyzer rules",
+    label: "Analyzer Rules",
     labelKey: "ui.vbide.toolbar.cmd.openAnalysisRules",
     group: "more",
   },
@@ -477,7 +499,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openSnippets",
     target: "editor",
     icon: "symbol-snippet",
-    label: "Code snippets",
+    label: "Code Snippets",
     labelKey: "ui.vbide.toolbar.cmd.openSnippets",
     group: "more",
   },
@@ -485,7 +507,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openReferenceMap",
     target: "editor",
     icon: "type-hierarchy",
-    label: "Reference map...",
+    label: "Reference Map...",
     labelKey: "ui.vbide.toolbar.cmd.openReferenceMap",
     group: "more",
   },
@@ -493,7 +515,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openWorkbookHealth",
     target: "editor",
     icon: "pulse",
-    label: "Workbook health",
+    label: "Workbook Health Audit",
     labelKey: "ui.vbide.health.title",
     group: "more",
   },
@@ -501,7 +523,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openDepGraph",
     target: "editor",
     icon: "type-hierarchy-sub",
-    label: "Module dependency graph",
+    label: "Module Dependency Graph",
     labelKey: "ui.vbide.depgraph.title",
     group: "more",
   },
@@ -509,15 +531,15 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openModuleTemplates",
     target: "editor",
     icon: "new-file",
-    label: "New module from template",
+    label: "New Module from Template",
     labelKey: "ui.vbide.templates.title",
-    group: "more",
+    catalogOnly: true,
   },
   {
     id: "restorePaneDefaults",
     target: "editor",
     icon: "discard",
-    label: "Restore default pane layout",
+    label: "Restore Default Pane Layout",
     labelKey: "ui.vbide.toolbar.cmd.restorePaneDefaults",
     group: "more",
   },
@@ -527,13 +549,13 @@ export const COMMANDS: ToolbarCommand[] = [
     icon: "settings",
     label: "Native VBE Options...",
     labelKey: "ui.vbide.toolbar.cmd.nativeVbeOptions",
-    group: "more",
+    catalogOnly: true,
   },
   {
     id: "switchToNativeVbe",
     target: "host",
     icon: "window",
-    label: "Switch to native VBE",
+    label: "Switch to Native VBE",
     labelKey: "ui.vbide.toolbar.cmd.switchToNativeVbe",
     group: "more",
   },
@@ -541,15 +563,15 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "toggleNativeImmediate",
     target: "host",
     icon: "terminal",
-    label: "Toggle native Immediate window",
+    label: "Toggle Native Immediate Window",
     labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
-    group: "more",
+    catalogOnly: true,
   },
   {
     id: "checkUpdates",
     target: "editor",
     icon: "cloud-download",
-    label: "Check for updates",
+    label: "Check for Updates",
     labelKey: "ui.vbide.toolbar.cmd.checkUpdates",
     group: "more",
   },
@@ -557,7 +579,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openHelp",
     target: "editor",
     icon: "question",
-    label: "About xlide",
+    label: "About XLIDE",
     labelKey: "ui.vbide.toolbar.cmd.openHelp",
     group: "more",
   },
@@ -565,7 +587,7 @@ export const COMMANDS: ToolbarCommand[] = [
     id: "openSponsor",
     target: "editor",
     icon: "heart",
-    label: "Support xlide",
+    label: "Support XLIDE",
     labelKey: "ui.vbide.toolbar.cmd.openSponsor",
     group: "more",
   },
@@ -626,7 +648,7 @@ export function buildToolbar(
   // height is the point. Chevrons appear only when there is something past the edge.
   const strip = document.createElement("div");
   strip.className = "toolbar-strip";
-  strip.dataset.sf = "xl-toolbar-strip";
+  strip.dataset.sf = sf("xl-toolbar-strip");
 
   if (lead) {
     root.append(lead);
@@ -641,6 +663,9 @@ export function buildToolbar(
   let group = null as { name: string; items: ToolbarCommand[] } | null;
 
   for (const command of COMMANDS) {
+    if (command.catalogOnly) {
+      continue;
+    }
     if (command.target === "editor" && !available(command)) {
       missing.push(command.id);
       continue;
@@ -654,7 +679,7 @@ export function buildToolbar(
     if (command.separatorBefore) {
       const divider = document.createElement("span");
       divider.className = "toolbar-divider";
-      divider.dataset.sf = "xl-toolbar-divider";
+      divider.dataset.sf = sf("xl-toolbar-divider");
       // Decorative: the grouping is already conveyed by the labels.
       divider.setAttribute("aria-hidden", "true");
       strip.appendChild(divider);
@@ -670,7 +695,7 @@ export function buildToolbar(
     const button = document.createElement("button");
     button.type = "button";
     button.className = "toolbar-button";
-    button.dataset.sf = "xl-toolbar-btn";
+    button.dataset.sf = sf("xl-toolbar-btn");
     button.dataset.command = command.id;
     const spoken = commandLabel(command);
     button.title = spoken;
@@ -699,7 +724,7 @@ export function buildToolbar(
   if (trayOptions) {
     const divider = document.createElement("span");
     divider.className = "toolbar-divider toolbar-tray-divider";
-    divider.dataset.sf = "xl-toolbar-divider";
+    divider.dataset.sf = sf("xl-toolbar-divider");
     divider.setAttribute("aria-hidden", "true");
     strip.appendChild(divider);
 
@@ -898,7 +923,7 @@ function buildCustomTray(
     const button = document.createElement("button");
     button.type = "button";
     button.className = "toolbar-button toolbar-tray-item";
-    button.dataset.sf = "xl-toolbar-btn";
+    button.dataset.sf = sf("xl-toolbar-btn");
     button.dataset.command = command.id;
     button.dataset.trayCommand = command.id;
     button.draggable = true;
@@ -1045,7 +1070,7 @@ function buildCustomTray(
   addButton.type = "button";
   addButton.id = "toolbar-tray-add";
   addButton.className = "toolbar-button toolbar-tray-add";
-  addButton.dataset.sf = "xl-toolbar-btn";
+  addButton.dataset.sf = sf("xl-toolbar-btn");
   const addLabel = uiT("ui.vbide.toolbar.tray.add");
   addButton.title = addLabel;
   addButton.setAttribute("aria-label", addLabel);
@@ -1284,7 +1309,7 @@ function buildGroup(
   const button = document.createElement("button");
   button.type = "button";
   button.className = "toolbar-button toolbar-group";
-  button.dataset.sf = "xl-toolbar-btn";
+  button.dataset.sf = sf("xl-toolbar-btn");
   button.dataset.group = name;
   button.title = faceLabel;
   button.setAttribute("aria-label", faceLabel);
@@ -1384,7 +1409,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   const priorFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const flyout = document.createElement("div");
   flyout.className = "menu-dropdown toolbar-flyout";
-  flyout.dataset.sf = "xl-menu-dropdown";
+  flyout.dataset.sf = sf("xl-menu-dropdown");
   flyout.dataset.group = group.name;
   flyout.setAttribute("role", "menu");
   flyout.setAttribute("aria-label", button.getAttribute("aria-label") ?? group.name);

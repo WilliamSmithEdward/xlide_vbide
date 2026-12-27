@@ -31,7 +31,12 @@
     white-space: nowrap;
 
     &:hover {
-      background: $color.hover;
+      background: $color.menu-selection-bg;
+      color: $color.menu-selection-fg;
+    }
+
+    &:hover [data-sf="@count"] {
+      color: $color.menu-selection-fg | alpha(82%);
     }
   }
 
@@ -42,7 +47,7 @@
 
   @slot count {
     flex: 0 0 auto;
-    opacity: 0.65;
+    color: $color.muted;
   }
 }
 
@@ -124,18 +129,17 @@
     border: 1px solid transparent;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font: inherit;
     font-size: 12px;
     cursor: pointer;
-    opacity: 0.8;
   }
 
   .tests-filter:hover {
     @include xl-control-hover-rules;
   }
 
-  /* On wears the Problems pane's own active dressing; off is plain and dimmed, so the state
+  /* On wears the Problems pane's own active dressing; off is plain and muted, so the state
   reads at a glance rather than by comparing opacities. Scoped under the toolbar's id,
   because the generic `#tests-actions button` rule outranks a bare class and flattened
   this to transparent the first time. */
@@ -143,8 +147,9 @@
     @include xl-option-active-rules();
   }
 
-  #tests-actions .tests-filter[aria-pressed="false"] {
-    opacity: 0.45;
+  #tests-actions .tests-filter[aria-pressed="false"],
+  #tests-actions .tests-filter[aria-pressed="false"] .codicon {
+    color: $color.muted;
   }
 
   .tests-filter .codicon {
@@ -203,9 +208,7 @@
   }
 
   #tests-summary {
-    font-size: 11px;
-    opacity: 0.7;
-    white-space: nowrap;
+    @include xl-meta-timestamp-rules();
   }
 
   /* When the run landed, set off from the tally by a hairline rather than by punctuation, so the
@@ -215,7 +218,7 @@
     padding-inline-start: 8px;
     border-inline-start: 1px solid $color.border-subtle;
     font-size: 11px;
-    opacity: 0.6;
+    color: $color.muted;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
@@ -254,7 +257,7 @@
     align-items: center;
     gap: 8px;
     padding: 10px 12px;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   /* The file a group of modules is in, shown only when the pane is holding more than one file's
@@ -269,7 +272,7 @@
     font-size: 0.92em;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   .tests-file-name {
@@ -287,7 +290,7 @@
     padding: 2px 10px;
     margin-top: 5px;
     font-weight: 600;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
   }
 
   /* Indented under a file heading when there is one, so the tiers read as a tree. Every module
@@ -338,13 +341,13 @@
     color: $color.failed;
   }
 
-  .tests-error .tests-glyph {
-    color: $color.warning;
-  }
-
   .tests-skipped .tests-glyph,
   .tests-none .tests-glyph {
-    opacity: 0.5;
+    color: $color.muted;
+  }
+
+  .tests-error .tests-glyph {
+    color: $color.warning;
   }
 
   /* COLUMNS, not a free-for-all: the name takes a fixed minimum so the chips start on one
@@ -379,7 +382,7 @@
     flex: 0 1 var(--tests-meta-col);
     margin-inline-start: var(--tests-gutter);
     font-size: 11px;
-    opacity: 0.55;
+    color: $color.muted;
     @include xl-truncate-rules();
   }
 
@@ -412,7 +415,7 @@
     margin-inline-start: var(--tests-gutter);
     text-align: end;
     font-size: 11px;
-    opacity: 0.6;
+    color: $color.muted;
     white-space: nowrap;
   }
 
@@ -424,7 +427,7 @@
   .tests-act {
     border: none;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     padding: 1px 2px;
     cursor: pointer;
     opacity: 0;
@@ -433,7 +436,7 @@
 
   .tests-row:hover .tests-act:not(:disabled),
   .tests-row:focus-within .tests-act:not(:disabled) {
-    opacity: 0.7;
+    opacity: 1;
   }
 
   /* Tab reaches these two whether or not the pointer is on the row, and a focused button nobody
@@ -481,7 +484,7 @@
 
   .tests-row-block .tests-output {
     padding: 1px 10px 2px 38px;
-    opacity: 0.75;
+    color: $color.muted;
     font-family: $font.code;
     font-size: 11px;
     white-space: pre-wrap;
@@ -520,7 +523,7 @@
 
   .objbrowser-empty {
     padding: 10px 14px;
-    opacity: 0.55;
+    color: $color.muted;
   }
 
   /* A command that cannot run right now says so by resting, not by clicking into silence. */
@@ -530,15 +533,13 @@
   editor already uses for "about the line, not of it". A line not yet committed says so in the
   same voice, a shade warmer, because it is the one a developer is looking for. */
   .xlide-blame {
-    color: $color.line-number;
-    opacity: 0.8;
+    color: $color.line-number | alpha(80%);
     font-style: italic;
     font-size: 0.9em;
   }
 
   .xlide-blame-uncommitted {
-    color: $color.ghost-text;
-    opacity: 0.85;
+    color: $color.ghost-text | alpha(85%);
     font-style: italic;
     font-size: 0.9em;
   }

@@ -71,6 +71,10 @@ export function nonDefaultSafeSettings(settings: EditorSettings): Record<string,
     overrides["toolbar.pinnedCommands"] = settings.toolbarPinnedCommands;
   }
 
+  if (settings.hiddenPaneBadges.length > 0) {
+    overrides["ui.hiddenPaneBadges"] = settings.hiddenPaneBadges;
+  }
+
   const bindingEntries = Object.entries(settings.editorKeybindings);
   if (bindingEntries.length > 0) {
     overrides["editor.keybindings"] = settings.editorKeybindings;

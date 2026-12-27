@@ -17,6 +17,7 @@ import { localizeHostMessage } from "./hostmessagei18n.js";
 import { isImeComposing, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
+import { sf, sfSlot } from "./sf.js";
 
 interface SyncItem {
   id: string;
@@ -161,17 +162,17 @@ export function openSyncDialog(
       closed();
     },
   });
-  card.dataset.sf = "xl-sync-card";
+  card.dataset.sf = sf("xl-sync-card");
 
   // ---- head -------------------------------------------------------------------------------
   const head = document.createElement("div");
   head.id = "sync-head";
   head.className = "modal-head";
-  head.dataset.sf = "@head";
+  head.dataset.sf = sfSlot("xl-sync-card", "@head");
 
   const title = document.createElement("span");
   title.id = "sync-title";
-  title.dataset.sf = "@title";
+  title.dataset.sf = sfSlot("xl-sync-card", "@title");
   title.textContent = uiT("ui.vbide.sync.title");
 
   const close = createModalCloseButton({
@@ -267,6 +268,7 @@ export function openSyncDialog(
 
   const projectSelect = document.createElement("select");
   projectSelect.id = "sync-project";
+  projectSelect.dataset.sf = sf("xl-select");
   projectSelect.className = "sync-mode";
   for (const name of session.names) {
     const option = document.createElement("option");
@@ -351,6 +353,7 @@ export function openSyncDialog(
 
   const modeSelect = document.createElement("select");
   modeSelect.id = "sync-mode";
+  modeSelect.dataset.sf = sf("xl-select");
   modeSelect.className = "sync-mode";
 
   /*
@@ -398,6 +401,7 @@ export function openSyncDialog(
 
   const layoutSelect = document.createElement("select");
   layoutSelect.id = "sync-layout";
+  layoutSelect.dataset.sf = sf("xl-select");
   layoutSelect.className = "sync-mode";
   for (const choice of [
     { value: "folders", label: uiT("ui.vbide.sync.layoutFolders") },
@@ -611,6 +615,7 @@ export function openSyncDialog(
 
   const copyDiffBtn = document.createElement("button");
   copyDiffBtn.type = "button";
+  copyDiffBtn.dataset.sf = sf("xl-icon-btn");
   copyDiffBtn.className = "sync-copy-diff";
   copyDiffBtn.title = uiT("ui.vbide.sync.copyUnifiedDiff");
   copyDiffBtn.setAttribute("aria-label", uiT("ui.vbide.sync.copyUnifiedDiff"));
@@ -753,6 +758,7 @@ export function openSyncDialog(
 
     items.forEach((item, index) => {
       const row = document.createElement("div");
+      row.dataset.sf = sf("xl-list-row");
       row.className = "sync-item";
       row.dataset.id = item.id;
       row.id = `sync-row-${index}`;

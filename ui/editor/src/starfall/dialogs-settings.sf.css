@@ -82,20 +82,7 @@
   }
 
   .settings-section-head {
-    padding: 9px 14px 5px;
-    font-size: 11px;
-    font-weight: 600;
     letter-spacing: 0.03em;
-    text-transform: uppercase;
-    opacity: 0.72;
-    background: $color.tint | alpha(8%);
-    border-top: 1px solid $color.widget-border;
-    border-bottom: 1px solid $color.tint | alpha(14%);
-    @include xl-truncate-rules();
-  }
-
-  .settings-section-head:first-child {
-    border-top: 0;
   }
 
   .settings-section-head[hidden] {
@@ -140,6 +127,45 @@
     gap: 8px;
   }
 
+  .settings-badges-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .settings-badges-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .settings-pane-badges-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 6px 12px;
+  }
+
+  .settings-pane-badge-item {
+    @include xl-flex-center-rules;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid $color.tint | alpha(16%);
+    border-radius: $radius.sm;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .settings-pane-badge-item:hover {
+    background: $color.tint | alpha(8%);
+  }
+
+  .settings-pane-badge-name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
   .settings-list-add-row {
     @include xl-flex-row(6px);
   }
@@ -169,9 +195,14 @@
     cursor: pointer;
   }
 
-  .settings-list-add:hover,
-  .settings-list-remove:hover {
+  .settings-list-add:hover:not(:disabled),
+  .settings-list-remove:hover:not(:disabled) {
     background: $color.secondary-hover;
+  }
+
+  .settings-list-add:disabled,
+  .settings-list-remove:disabled {
+    @include xl-disabled-rules();
   }
 
   .settings-list {
@@ -183,6 +214,7 @@
   }
 
   .settings-list-item {
+    flex: 0 0 auto;
     @include xl-flex-center-rules;
     gap: 6px;
     padding: 3px 6px;
@@ -195,7 +227,7 @@
   }
 
   .settings-list-empty {
-    opacity: 0.65;
+    color: $color.muted;
     font-size: 12px;
   }
 
@@ -219,7 +251,7 @@
   .sync-mismatch-body {
     font-size: 12px;
     line-height: 1.4;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
   }
 
   .sync-mismatch-list {
@@ -254,7 +286,7 @@
 
   .settings-description {
     margin-top: 2px;
-    opacity: 0.7;
+    color: $color.muted;
     font-size: 12px;
     line-height: 1.35;
   }
@@ -281,8 +313,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: inherit;
-    opacity: 0.55;
+    color: $color.muted;
     cursor: help;
   }
 
@@ -299,13 +330,13 @@
 
   .settings-more:hover,
   .settings-more[aria-expanded="true"] {
-    opacity: 1;
+    color: $color.fg;
   }
 
   .settings-more:focus-visible {
     @include xl-focus-ring-outer-rules();
     border-radius: $radius.md;
-    opacity: 1;
+    color: $color.fg;
   }
 
   /*
@@ -352,18 +383,9 @@
   }
 
   .settings-row select {
-    box-sizing: border-box;
     flex: 0 0 196px;
     width: 196px;
     max-width: 48%;
-    height: 28px;
-    @include xl-truncate-rules();
-    background: $color.dropdown-bg;
-    color: inherit;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.sm;
-    padding: 3px 8px;
-    font: inherit;
   }
 
   .settings-row input[type="checkbox"] {
@@ -445,7 +467,7 @@
     margin-top: 12px;
     margin-bottom: 4px;
     font-size: 12px;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
   }
 
   #extract-name {
@@ -528,7 +550,7 @@
   }
 
   .update-muted {
-    opacity: 0.7;
+    color: $color.muted;
     font-size: 12px;
   }
 
@@ -593,7 +615,7 @@
   bracket around the number as well, and the row carries the sentence as a title. */
   .taborder-row.passed-over .taborder-name,
   .taborder-row.passed-over .taborder-kind {
-    opacity: 0.55;
+    color: $color.muted;
     font-style: italic;
   }
 
@@ -616,8 +638,7 @@
   between two rows - the same language the tab strip's own insertion marker speaks. */
   .taborder-marker {
     position: absolute;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     height: 2px;
     margin-top: -1px;
     background: $color.accent;
@@ -640,7 +661,7 @@
   .taborder-rank {
     min-width: 30px;
     font-variant-numeric: tabular-nums;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   .taborder-name {
@@ -649,10 +670,13 @@
   }
 
   .taborder-kind {
-    flex: 0 0 auto;
-    opacity: 0.6;
-    font-size: 12px;
+    @include xl-subtle-icon-rules();
     white-space: nowrap;
+  }
+
+  .taborder-row.current .taborder-rank,
+  .taborder-row.current .taborder-kind {
+    color: $color.on-selection | alpha(82%);
   }
 
   /* Immediate, Locals, Watch, Tests, and Tags pane containers, toolbars, and subgrid tables

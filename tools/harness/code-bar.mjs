@@ -126,10 +126,13 @@ try {
     const option = select && select.querySelector("option");
     if (!select || !option) { return null; }
     const box = bar.getBoundingClientRect(), field = select.getBoundingClientRect();
-    return { height: field.height, inset: field.left - box.left, optionBackground: getComputedStyle(option).backgroundColor };
+    const pickerBackground = getComputedStyle(select, "::picker(select)").backgroundColor;
+    const optionBackground = getComputedStyle(option).backgroundColor;
+    const popupBackground = pickerBackground && pickerBackground !== "rgba(0, 0, 0, 0)" ? pickerBackground : optionBackground;
+    return { height: field.height, inset: field.left - box.left, pickerBackground, optionBackground, popupBackground };
   })()`);
   check("the lists are 24px fields inset from the bar's edge, their popup rows coloured",
-    look && look.height === 24 && look.inset >= 8 && look.optionBackground !== "rgba(0, 0, 0, 0)", JSON.stringify(look));
+    look && look.height === 24 && look.inset >= 8 && look.popupBackground !== "rgba(0, 0, 0, 0)", JSON.stringify(look));
 } finally {
   await api.writeModule("Sheet1", original, project.projectId).catch(() => {});
   await api.guard(false, { forget: true }).catch(() => {});

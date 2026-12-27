@@ -53,24 +53,165 @@
     min-width: 0;
   }
 
-  /* Override Chromium/Edge's native black (#101010) UA focus outline with XLIDE's live theme
-  accent across interactive controls so dropdowns and buttons never render a black ring after
-  closing a menu or dropdown in dark mode. Zero-specificity :where() in sf.reset lets every
-  component template or utility rule override freely. */
-  :where(button, select, input, textarea, summary, a, [tabindex]):focus {
-    outline: none;
-  }
-
-  :where(button, select, input, textarea, summary, a, [tabindex]):focus-visible {
-    @include xl-focus-ring-rules();
-  }
-
+  /* StarfallCSS 1.7 includeFocusReset handles zero-specificity :focus / :focus-visible outlines
+  via --sf-color-focus. Preserve outer rings for checkboxes/radios and accent border for selects. */
   :where(input[type="checkbox"], input[type="radio"]):focus-visible {
     @include xl-focus-ring-outer-rules();
   }
 
   :where(select):focus {
     border-color: $color.accent;
+  }
+
+  /* Consistent pointer cursor and subtle hover border across enabled interactive controls
+  (native selects, buttons, checkboxes, radios, color inputs, summaries, links, ARIA widgets,
+  and labels directly wrapping enabled checkboxes/radios). Zero-specificity :where() in sf.reset
+  lets any template or utility rule override cleanly for specialized non-clickable states. */
+  :where(
+      button,
+      select,
+      summary,
+      a[href],
+      input[type="checkbox"],
+      input[type="radio"],
+      input[type="color"],
+      [role="button"],
+      [role="tab"],
+      [role="option"],
+      [role="menuitem"],
+      [role="menuitemcheckbox"],
+      [role="menuitemradio"],
+      [role="combobox"],
+      [role="switch"],
+      label:has(> input[type="checkbox"]:not(:disabled), > input[type="radio"]:not(:disabled))
+  ):not(:disabled):not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :where(select):not(:disabled):hover {
+    border-color: $color.accent;
+  }
+
+  :where(select) option,
+  :where(select) optgroup {
+    background: $color.menu-bg;
+    color: $color.menu-fg;
+  }
+
+  /* Customizable select popups (Chromium 135+ / WebView2 Evergreen): keeps native <select>
+  semantics and keyboard support while replacing the OS gray popup with XLIDE's own menu
+  surface, pointer cursor on options, and consistent $color.menu-selection-bg highlight. */
+  @supports (appearance: base-select) {
+    :where(select),
+    :where(select)::picker(select) {
+      appearance: base-select;
+    }
+
+    :where(select) {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-block-size: 0;
+    }
+
+    :where(select)::picker-icon {
+      content: "\eab4";
+      font-family: codicon;
+      @include xl-subtle-icon-rules();
+      margin-inline-start: auto;
+      line-height: 1;
+      transition: transform 120ms ease;
+    }
+
+    :where(select):open::picker-icon {
+      transform: rotate(180deg);
+    }
+
+    :where(select)::picker(select) {
+      box-sizing: border-box;
+      margin-block: 2px;
+      padding: 4px 0;
+      min-width: anchor-size(width);
+      max-height: min(320px, 60vh);
+      overflow-x: hidden;
+      overflow-y: auto;
+      border: 1px solid $color.menu-border;
+      border-radius: $radius.sm;
+      background: $color.menu-bg;
+      color: $color.menu-fg;
+      box-shadow: $shadow.menu;
+      font-family: $font.ui;
+      font-size: var(--ui-font-size, 12px);
+      line-height: 1.4;
+    }
+
+    :where(select) option {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-block: 4px;
+      padding-inline: 8px 14px;
+      background: transparent;
+      color: $color.menu-fg;
+      font-weight: 400;
+      white-space: nowrap;
+      cursor: pointer;
+      outline: none;
+    }
+
+    :where(select) option::checkmark {
+      flex: 0 0 auto;
+      width: 12px;
+      font-size: 11px;
+      color: $color.accent;
+    }
+
+    :where(select) option:checked {
+      font-weight: 600;
+    }
+
+    :where(select) option:focus-visible,
+    :where(select) option:hover:not(:disabled) {
+      background: $color.menu-selection-bg;
+      color: $color.menu-selection-fg;
+    }
+
+    :where(select) option:focus-visible::checkmark,
+    :where(select) option:hover:not(:disabled)::checkmark {
+      color: $color.menu-selection-fg;
+    }
+
+    :where(select):has(option:hover) option:not(:hover) {
+      background: transparent;
+      color: $color.menu-fg;
+    }
+
+    :where(select):has(option:hover) option:not(:hover)::checkmark {
+      color: $color.accent;
+    }
+
+    :where(select) option:disabled {
+      color: $color.muted;
+      cursor: default;
+    }
+
+    :where(select) optgroup {
+      padding-block: 4px 2px;
+      font-style: normal;
+      font-size: 11px;
+      font-weight: 600;
+      color: $color.muted;
+    }
+
+    :where(select) optgroup option {
+      padding-inline-start: 14px;
+      font-size: var(--ui-font-size, 12px);
+    }
+  }
+
+  :where(button, select, input, textarea):disabled,
+  :where([aria-disabled="true"]) {
+    cursor: default;
   }
 }
 
@@ -118,7 +259,7 @@
 
     --vscode-button-background: #005fb8;
     --vscode-button-foreground: #ffffff;
-    --vscode-button-hoverBackground: #0258a8;
+    --vscode-button-hoverBackground: #004080;
     --vscode-badge-background: #005fb8;
     --vscode-badge-foreground: #ffffff;
     --vscode-button-border: rgba(0, 0, 0, 0.1);
@@ -166,9 +307,17 @@
     --vscode-scrollbarSlider-hoverBackground: rgba(100, 100, 100, 0.6);
     --vscode-scrollbarSlider-activeBackground: rgba(80, 80, 80, 0.7);
 
-    /* Semantic explorer visibility/symbol tones, tag tones, and light-surface tab badge. */
-    --xl-on-warn: #ffffff;
-    --xl-tab-badge-bg: #9a0d14;
+    /* Semantic badge tones, explorer visibility/symbol tones, and tag tones on light surfaces. */
+    --xl-badge-error-bg: #b3121a;
+    --xl-badge-error-fg: #ffffff;
+    --xl-badge-warn-bg: #d9b000;
+    --xl-badge-warn-fg: #1b1b1f;
+    --xl-badge-info-bg: #005fb8;
+    --xl-badge-info-fg: #ffffff;
+    --xl-badge-debug-bg: #9e3f10;
+    --xl-badge-debug-fg: #ffffff;
+    --xl-badge-success-bg: #1f6b26;
+    --xl-badge-success-fg: #ffffff;
     --xl-vis-public: #1f883d;
     --xl-vis-private: #cf222e;
     --xl-vis-friend: #9a6700;
@@ -177,11 +326,11 @@
     --xl-sym-enum: #d67e00;
     --xl-sym-constant: #0070c1;
     --xl-sym-param: #005a9e;
-    --xl-tag-todo: #a14700;
-    --xl-tag-bug: #c62828;
-    --xl-tag-fixme: #b83b00;
-    --xl-tag-hack: #7e22ce;
-    --xl-tag-note: #005fb8;
+    --xl-tag-todo: #8f3e00;
+    --xl-tag-bug: #b3121a;
+    --xl-tag-fixme: #9c3100;
+    --xl-tag-hack: #6b21a8;
+    --xl-tag-note: #0054a6;
   }
 
   :root[data-palette][data-theme] {
@@ -211,11 +360,6 @@
 }
 
 @layer sf.overrides {
-  /* Guarantee the HTML hidden attribute always wins over author display: flex/grid/block rules. */
-  [hidden] {
-    display: none !important;
-  }
-
   /* Keep drag-selection started in Immediate log strictly contained within #immediate-log (#491). */
   :root.selecting-immediate * {
     user-select: none;

@@ -112,6 +112,11 @@ for (const palette of PALETTES) {
     "a changed file": v["--vscode-gitDecoration-modifiedResourceForeground"],
     "a deleted file": v["--vscode-gitDecoration-deletedResourceForeground"],
     "the purple": v["--vscode-charts-purple"],
+    "a TODO tag": v["--xl-tag-todo"],
+    "a BUG tag": v["--xl-tag-bug"],
+    "a FIXME tag": v["--xl-tag-fixme"],
+    "a HACK tag": v["--xl-tag-hack"],
+    "a NOTE tag": v["--xl-tag-note"],
   };
   for (const [where, under] of Object.entries(grounds)) {
     for (const [what, colour] of Object.entries(texts)) {
@@ -179,6 +184,11 @@ for (const palette of PALETTES) {
     v["--vscode-button-hoverBackground"],
     4.5,
   );
+  const hoverStep = ratio(v["--vscode-button-background"], v["--vscode-button-hoverBackground"]);
+  assert.ok(
+    hoverStep >= 1.35,
+    `${name}: primary button hover (${v["--vscode-button-background"]} -> ${v["--vscode-button-hoverBackground"]}) needs a clear visual step (${hoverStep.toFixed(2)}:1 < 1.35:1)`,
+  );
   holds(
     name,
     "a second button's text",
@@ -193,6 +203,15 @@ for (const palette of PALETTES) {
     v["--vscode-button-secondaryHoverBackground"],
     4.5,
   );
+  for (const kind of ["error", "warn", "info", "debug", "success"]) {
+    holds(
+      name,
+      `badge (${kind}) text`,
+      v[`--xl-badge-${kind}-fg`],
+      v[`--xl-badge-${kind}-bg`],
+      textLeast,
+    );
+  }
 
   // Edges that are the control, and the ring that says where the keyboard is.
   for (const where of ["the editor", "a pane", "a dialog"]) {

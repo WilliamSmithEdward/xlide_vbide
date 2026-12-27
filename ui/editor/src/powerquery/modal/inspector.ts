@@ -10,6 +10,7 @@ import {
   type PowerQueryWorkbook,
 } from "../pqStore.js";
 import type { PowerQueryLoadPayload } from "./types.js";
+import { sf } from "../../sf.js";
 
 export interface DiagnosticsCursorState {
   index: number;
@@ -321,6 +322,7 @@ export function renderInspectorPanel(ctx: RenderInspectorContext): void {
   loadForm.className = "pq-load-form";
 
   const targetSelect = document.createElement("select");
+  targetSelect.dataset.sf = sf("xl-select");
   targetSelect.className = "pq-load-select";
   targetSelect.setAttribute("aria-label", uiT("ui.vbide.pq.inspector.loadDestAria"));
   for (const [val, labelKey] of [

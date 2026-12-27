@@ -8,7 +8,7 @@
     place-content: center;
     padding: 24px;
     font-size: 13px;
-    opacity: 0.85;
+    color: $color.muted;
     background: inherit;
 
     &[hidden] {
@@ -43,6 +43,7 @@
     font-family: Tahoma, "Segoe UI", sans-serif;
     font-size: 11px;
     box-sizing: content-box;
+    transform-origin: top left;
   }
 
   /* The RUNTIME's own chrome, not the classic designer's: a light bar, dark caption at the
@@ -169,8 +170,7 @@
     width: 26px;
     margin: 3px 3px 3px 9px;
     padding: 0;
-    color: inherit;
-    opacity: 0.6;
+    color: $color.muted;
     background: $color.editor-bg;
     border: 1px solid $color.xl-border;
     border-radius: $radius.sm;
@@ -184,8 +184,7 @@
 
   .designer-snap:hover,
   .designer-taborder:hover {
-    opacity: 0.9;
-    background: $color.toolbar-hover;
+    @include xl-control-hover-rules();
   }
 
   .designer-snap.on {

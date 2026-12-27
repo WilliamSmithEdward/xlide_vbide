@@ -1,4 +1,4 @@
-// XLIDE <-> StarfallCSS single-source runtime token bridge (StarfallCSS 1.6 @theme bridge).
+// XLIDE <-> StarfallCSS single-source runtime token bridge (StarfallCSS 1.7 @theme bridge).
 //
 // Maps XLIDE's live --vscode-* and --xl-* custom properties (driven by theme.ts,
 // palettes.ts, and customthemes.ts across Dark, Light, all 34 palettes, High
@@ -25,13 +25,14 @@
   $color.edge: var(--vscode-input-border, #3c3c3c);
   $color.brand: var(--vscode-button-background, #007acc);
   $color.on-brand: var(--vscode-button-foreground, #ffffff);
-  $color.brand-hover: var(--vscode-button-hoverBackground, #1177bb);
+  $color.brand-hover: var(--vscode-button-hoverBackground, #005494);
   $color.primary: var(--vscode-textLink-foreground, #3794ff);
   $color.secondary: var(--vscode-button-secondaryBackground, #3a3d41);
   $color.on-secondary: var(--vscode-button-secondaryForeground, #cccccc);
   $color.secondary-hover: var(--vscode-button-secondaryHoverBackground, #45494e);
   $color.button-border: var(--vscode-button-border, transparent);
   $color.accent: var(--vscode-focusBorder, #3794ff);
+  $color.focus: var(--vscode-focusBorder, #3794ff);
   $color.xl-accent: var(--xl-accent, var(--vscode-focusBorder, #3794ff));
   $color.link: var(--vscode-textLink-foreground, #3794ff);
   $color.hover: var(--vscode-list-hoverBackground, #2a2d2e);
@@ -55,7 +56,6 @@
   $color.danger: var(--vscode-errorForeground, #f14c4c);
   $color.error: var(--vscode-editorError-foreground, #f14c4c);
   $color.error-bg: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 0, 0.12));
-  $color.danger-bg: var(--xl-badge-bg, #be1100);
   $color.warning: var(--vscode-editorWarning-foreground, #cca700);
   $color.info: var(--vscode-editorInfo-foreground, #3794ff);
   $color.problems-error: var(--vscode-problemsErrorIcon-foreground, #f14c4c);
@@ -74,10 +74,16 @@
   $color.git-conflict: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b);
   $color.diff-added: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.28));
   $color.diff-removed: var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.25));
-  $color.badge-bg: var(--vscode-badge-background, #007acc);
-  $color.badge-fg: var(--vscode-badge-foreground, #ffffff);
-  $color.debug-bg: var(--vscode-statusBar-debuggingBackground, #a84718);
-  $color.debug-fg: var(--vscode-statusBar-debuggingForeground, #ffffff);
+  $color.badge-error-bg: var(--xl-badge-error-bg, var(--xl-badge-bg, #be1100));
+  $color.badge-error-fg: var(--xl-badge-error-fg, #ffffff);
+  $color.badge-warn-bg: var(--xl-badge-warn-bg, #e5c028);
+  $color.badge-warn-fg: var(--xl-badge-warn-fg, #1b1b1f);
+  $color.badge-info-bg: var(--xl-badge-info-bg, var(--vscode-badge-background, #007acc));
+  $color.badge-info-fg: var(--xl-badge-info-fg, var(--vscode-badge-foreground, #ffffff));
+  $color.badge-debug-bg: var(--xl-badge-debug-bg, var(--vscode-statusBar-debuggingBackground, #a84718));
+  $color.badge-debug-fg: var(--xl-badge-debug-fg, var(--vscode-statusBar-debuggingForeground, #ffffff));
+  $color.badge-success-bg: var(--xl-badge-success-bg, #2e7d32);
+  $color.badge-success-fg: var(--xl-badge-success-fg, #ffffff);
   $color.breakpoint: var(--vscode-debugIcon-breakpointForeground, #e51400);
   $color.progress: var(--vscode-progressBar-background, #0e70c0);
   $color.code-block: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.18));
@@ -98,12 +104,8 @@
   $color.scrim: #000000;
   $color.tint: #808080;
   $color.on-solid: #ffffff;
-  $color.on-warn: var(--xl-on-warn, #1b1b1f);
   $color.danger-surface: #8b2e2e;
   $color.danger-surface-border: #a94444;
-  $color.tab-badge-bg: var(--xl-tab-badge-bg, var(--xl-badge-bg, #be1100));
-  $color.pq-warn-bg: #7a4f00;
-  $color.pq-info-bg: #0052a3;
   $color.vis-public: var(--xl-vis-public, #4ec968);
   $color.vis-private: var(--xl-vis-private, #f14c4c);
   $color.vis-friend: var(--xl-vis-friend, #cca700);
@@ -113,9 +115,9 @@
   $color.sym-constant: var(--xl-sym-constant, #4fc1ff);
   $color.sym-param: var(--xl-sym-param, #9cdcfe);
   $color.tag-todo: var(--xl-tag-todo, #f0a030);
-  $color.tag-bug: var(--xl-tag-bug, #f46b6b);
-  $color.tag-fixme: var(--xl-tag-fixme, #e8834a);
-  $color.tag-hack: var(--xl-tag-hack, #c586c0);
+  $color.tag-bug: var(--xl-tag-bug, #ff8282);
+  $color.tag-fixme: var(--xl-tag-fixme, #f3965e);
+  $color.tag-hack: var(--xl-tag-hack, #d69ad1);
   $color.tag-note: var(--xl-tag-note, #4fc1ff);
   $font.mono: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
   $font.code: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);

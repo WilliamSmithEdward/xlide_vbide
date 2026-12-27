@@ -128,10 +128,7 @@
   /* 0.75, where its neighbour the time rests at 0.6: this one also sits on a PICKED row, whose
   ground is lighter, and 0.6 read 3.8:1 there. 0.75 holds 4.9:1 picked and 6.6:1 at rest. */
   .changes-kind {
-    opacity: 0.75;
-    font-size: 11px;
-    white-space: nowrap;
-    flex-shrink: 0;
+    @include xl-meta-timestamp-rules();
   }
 
   .changes-counts {
@@ -158,7 +155,7 @@
   /* "text let go", in place of the counts. 0.5 worked out to 3.7:1 on the dark ground; 0.75 is the
   kind label's figure beside it, for the same picked row. */
   .changes-gone {
-    opacity: 0.75;
+    color: $color.muted;
   }
 
   /* The accepted line: everything above it is what has happened since. */
@@ -169,25 +166,23 @@
     padding: 2px 10px;
     margin: 2px 0;
     font-size: 11px;
-    opacity: 0.7;
     border-top: 1px dashed $color.chart-green;
     color: $color.chart-green;
   }
 
   .changes-empty {
     padding: 10px;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   /* The round's own number. Everything else names a round by it - the api's `round=`, a label read
   back by a driver, a developer asking an agent to look at "round 4" - so the pane says it too. */
   .changes-number {
     min-width: 18px;
-    text-align: right;
+    text-align: end;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    /* The quietest thing on the row that still has to be read: 0.45 was 3.3:1, this is 4.7:1. */
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   /* The comparison, full size. The pane is a strip along the bottom and a diff is two columns of
@@ -243,7 +238,7 @@
   together - stepped up from the widget-border grey after it read as barely there (the owner:
   "make divider slightly less subtle"). */
   #changes-summary .changes-summary-files {
-    opacity: 0.75;
+    color: $color.muted;
     /* Symmetric air around the rule: the red count was sitting against it (the owner, twice). */
     margin-inline-start: 5px;
     padding-inline-start: 11px;
@@ -297,8 +292,8 @@
 
   .changes-phantom-number {
     flex: 0 0 auto;
-    text-align: right;
-    padding-right: 8px;
+    text-align: end;
+    padding-inline-end: 8px;
     color: $color.line-number;
   }
 
@@ -319,14 +314,14 @@
     border: none;
     border-radius: $radius.md;
     background: none;
-    color: inherit;
+    color: $color.muted;
     cursor: pointer;
     opacity: 0;
   }
 
   .changes-round-head:hover .changes-restore,
   .changes-restore:focus-visible {
-    opacity: 0.7;
+    opacity: 1;
   }
 
   .changes-restore:hover {
@@ -405,33 +400,9 @@
     @include xl-truncate-rules();
   }
 
-  .changes-grow {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: none;
-    border-radius: $radius.md;
-    background: none;
-    color: inherit;
-    cursor: pointer;
-    opacity: 0.7;
-  }
-
   .changes-grow .codicon {
     font-size: 16px;
     line-height: 1;
-  }
-
-  .changes-grow:hover {
-    @include xl-control-hover-rules;
-  }
-
-  .changes-grow:focus-visible {
-    @include xl-focus-ring-rules();
   }
 
   .changes-diff-head {
@@ -541,13 +512,13 @@
   button, already square and already centring its glyph - and says on/off the way every other
   toggle in this product does, with `aria-pressed` and the active fill. */
   #changes-full-toggle[aria-pressed="true"] {
-    opacity: 1;
+    color: $color.option-active-fg;
     background: $color.option-active-bg;
     box-shadow: inset 0 0 0 1px $color.option-active-border;
   }
 
   #changes-full-toggle[aria-pressed="false"] {
-    opacity: 0.55;
+    color: $color.muted;
   }
 
   #changes-full-toggle[hidden] {
@@ -643,9 +614,9 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 50%;
+    inset-inline: 0;
+    margin-inline: auto;
     width: 1px;
-    transform: translateX(-50%);
     background: $color.border-subtle;
   }
 
@@ -662,9 +633,10 @@
 
   .changes-diff-divider-grip {
     position: absolute;
-    left: 50%;
+    inset-inline: 0;
     top: 50%;
-    transform: translate(-50%, -50%);
+    margin-inline: auto;
+    transform: translateY(-50%);
     width: 4px;
     height: 34px;
     border-radius: $radius.xs;
@@ -738,7 +710,7 @@
   #changes-full-diff .sync-code {
     overflow: hidden;
     text-overflow: clip;
-    padding-right: 16px;
+    padding-inline-end: 16px;
   }
 
   /* -------------------------------------------------------------------------------------------

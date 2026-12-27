@@ -51,7 +51,7 @@ internal sealed class WatchReader : GhostWindowReader
     /// <summary>The window's current rows, or null when it cannot be read.</summary>
     public IReadOnlyList<WatchRow>? Read()
     {
-        List<WatchRow>? rows = null;
+        List<string>? rawRows = null;
         List<string>? headerNames = null;
 
         var walked = TryWalk(
@@ -65,28 +65,56 @@ internal sealed class WatchReader : GhostWindowReader
                     if (trimmedHeader.Length > 0)
                     {
                         (headerNames ??= []).Add(trimmedHeader);
-
-                        if (headerNames.Count == 4)
-                        {
-                            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.WatchRowHeaders(
-                                headerNames[1],
-                                headerNames[2],
-                                headerNames[3]
-                            );
-                        }
                     }
 
                     return;
                 }
 
-                if (ParseRow(element.Text, _liveHeaders) is { } row)
-                {
-                    (rows ??= []).Add(row);
-                }
+                (rawRows ??= []).Add(element.Text);
             }
         );
 
-        return walked ? rows is null ? [] : rows : null;
+        if (!walked)
+        {
+            return null;
+        }
+
+        // Resolve live headers AFTER the full walk so UIA tree order (list items preceding header
+        // items) never leaves _liveHeaders null on the first read (#545).
+        if (headerNames is { Count: >= 3 })
+        {
+            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.WatchRowHeaders(
+                headerNames[^3],
+                headerNames[^2],
+                headerNames[^1]
+            );
+        }
+
+        else if (_liveHeaders is null && ReadWin32HeaderColumnNames() is { Length: >= 3 } win32Headers)
+        {
+            _liveHeaders = new Xlide.Vbe.Core.Editor.DebuggerRowParser.WatchRowHeaders(
+                win32Headers[^3],
+                win32Headers[^2],
+                win32Headers[^1]
+            );
+        }
+
+        if (rawRows is null)
+        {
+            return [];
+        }
+
+        var rows = new List<WatchRow>(rawRows.Count);
+
+        foreach (var raw in rawRows)
+        {
+            if (ParseRow(raw, _liveHeaders) is { } row)
+            {
+                rows.Add(row);
+            }
+        }
+
+        return rows;
     }
 
     /// <summary>

@@ -4,6 +4,7 @@
 
 @import "./tokens.sf.css";
 @import "./base.sf.css";
+@import "./contracts.sf.css";
 @import "./primitives.sf.css";
 @import "./chrome.sf.css";
 @import "./docks.sf.css";
@@ -25,9 +26,10 @@
 @import "./dialogs-tools.sf.css";
 @import "./dialogs-productivity.sf.css";
 @import "./scm.sf.css";
-@import "./theme-overrides.sf.css";
+@import "./workbench-controls.sf.css";
 @import "./powerquery-bar-dialogs.sf.css";
 @import "./powerquery-shell.sf.css";
+@import "./powerquery-resize.sf.css";
 @import "./powerquery-preview.sf.css";
 @import "./powerquery-inspector.sf.css";
 @import "./dialogs-i18n.sf.css";

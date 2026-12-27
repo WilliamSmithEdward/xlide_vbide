@@ -2,7 +2,7 @@
 // Covers #toolbar, #menubar, #brand, .toolbar-strip, .toolbar-button,
 // .toolbar-divider, and #status (including debug/problems/position/notice/zoom).
 
-@template xl-toolbar {
+@template xl-toolbar implements xl-surface-contract {
   @block layout {
     display: flex;
     align-items: center;
@@ -42,13 +42,13 @@
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.14em;
-    opacity: 0.42;
+    color: $color.muted;
   }
 
   @slot version {
     font-size: 10px;
     font-variant-numeric: tabular-nums;
-    opacity: 0.3;
+    color: $color.muted;
   }
 }
 
@@ -67,7 +67,7 @@
   }
 }
 
-@template xl-toolbar-btn {
+@template xl-toolbar-btn implements xl-focusable-contract {
   @block layout {
     display: inline-flex;
     align-items: center;
@@ -78,8 +78,7 @@
     border: 0;
     border-radius: $radius.md;
     background: transparent;
-    color: inherit;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
     cursor: pointer;
 
     & .codicon {
@@ -113,7 +112,7 @@
   }
 }
 
-@template xl-statusbar {
+@template xl-statusbar implements xl-statusbar-contract {
   @block layout {
     display: flex;
     gap: 16px;
@@ -141,13 +140,13 @@
     flex-shrink: 0;
 
     &[data-mode="break"] {
-      background: $color.debug-bg;
-      color: $color.debug-fg;
+      background: $color.badge-debug-bg;
+      color: $color.badge-debug-fg;
     }
 
     &[data-mode="run"] {
-      background: $color.badge-bg;
-      color: $color.badge-fg;
+      background: $color.badge-info-bg;
+      color: $color.badge-info-fg;
     }
   }
 

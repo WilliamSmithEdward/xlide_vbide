@@ -44,6 +44,8 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "the editor's window is gone": "ui.vbide.host.immediate.windowGone",
   "Pause execution before evaluating an Immediate expression.":
     "ui.vbide.host.immediate.pauseBeforeEvaluating",
+  "The native Immediate window is open. Close it to evaluate here, or type directly in the native Immediate window.":
+    "ui.vbide.host.immediate.nativeOpenRefused",
   "Nothing to compile. The project is already compiled.": "ui.vbide.host.commands.nothingToCompile",
   "Code changes have not reached VBA. Reset to apply them before running, stepping, compiling or saving.":
     "ui.vbide.host.commands.pendingChangesReset",
@@ -90,6 +92,12 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "Not read (time limit)": "ui.vbide.host.locals.notReadTimeLimit",
   "<unavailable>": "ui.vbide.host.locals.unavailable",
   Members: "ui.vbide.host.locals.members",
+  "Enter a value.": "ui.vbide.host.locals.enterValue",
+  "Single-line values only (control characters are not allowed).":
+    "ui.vbide.host.locals.singleLineOnly",
+  "Pause execution before editing variable values.": "ui.vbide.host.locals.pauseBeforeEditing",
+  "The host did not respond to the assignment.": "ui.vbide.host.locals.assignNoResponse",
+  "Could not assign that value.": "ui.vbide.host.locals.assignFailed",
   "The analyzer is not available, so nothing was renamed.":
     "ui.vbide.host.rename.analyzerUnavailable",
   "The rename could not be worked out, so nothing was renamed.":
@@ -1331,14 +1339,14 @@ export function localizeHostMessage(
     });
   }
   const skippedUpdate =
-    /^xlide (\S+) will not be offered again\. Check for updates is under Settings on the toolbar\.$/.exec(
+    /^(?:XLIDE|xlide) (\S+) will not be offered again\. Check for [Uu]pdates is under Settings on the toolbar\.$/.exec(
       trimmed,
     );
   if (skippedUpdate) {
     return translate("ui.vbide.host.updates.skippedVersion", { version: skippedUpdate[1]! });
   }
   const installingClosing =
-    /^Installing xlide (\S+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is about to close\.$/.exec(
+    /^Installing (?:XLIDE|xlide) (\S+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is about to close\.$/.exec(
       trimmed,
     );
   if (installingClosing) {

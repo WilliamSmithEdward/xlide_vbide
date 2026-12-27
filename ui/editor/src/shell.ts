@@ -10,6 +10,13 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import {
+  defaultBadgeTypeForPane,
+  formatBadgeCount,
+  isBadgeCapablePane,
+  type BadgeType,
+  type ProblemBadgeType,
+} from "./badges.js";
 import { showContextMenu } from "./contextmenu.js";
 import {
   Explorer,
@@ -27,7 +34,7 @@ import "./i18nCatalog.js";
 import { translateStaticShellDom } from "./staticDomI18n.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
-import { parseProfilerDoneLine } from "./profiler.js";
+import { isProfilerControlLine } from "./profiler.js";
 import { currentSettings } from "./settings.js";
 import {
   buildToolbar,
@@ -44,6 +51,7 @@ import { PropertiesPanel } from "./shell/propertiesPanel.js";
 import type { ProcedureComplexity } from "./complexity.js";
 import { computeWorkbookHealth, type HealthProblemInput } from "./workbookhealth.js";
 import { openWorkbookHealthDialog } from "./workbookhealthdialog.js";
+import { sf } from "./sf.js";
 
 export type { ShellFinding, ShellProperty } from "./shellTypes.js";
 import type { ShellFinding, ShellHandlers, ShellProperty } from "./shellTypes.js";
@@ -129,6 +137,8 @@ export class Shell {
       hostCommand: (id, project) => this.hostCommand(id, project),
       getHostApp: () => this.hostApp,
       restorePaneDefaults: () => this.docks.restoreDefaults(),
+      hideExplorerProblemBadges: () => handlers.hideExplorerProblemBadges?.(),
+      showExplorerProblemBadges: () => handlers.showExplorerProblemBadges?.(),
       getExplorer: () => this.explorer,
     });
 
@@ -219,13 +229,25 @@ export class Shell {
         open: (name, project) => handlers.activateModule(name, project),
         context: (name, kind, x, y, project) =>
           this.modalsAndMenus.componentMenu(name, kind, x, y, project),
-        badgeContext: (x, y) =>
-          showContextMenu(x, y, [
-            {
-              label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
-              run: () => handlers.hideExplorerProblemBadges?.(),
-            },
-          ]),
+        emptyContext: (x, y) => {
+          if (currentSettings().explorerHideProblemBadges) {
+            if (handlers.showExplorerProblemBadges) {
+              showContextMenu(x, y, [
+                {
+                  label: uiT("ui.vbide.explorer.showProblemBadges"),
+                  run: () => handlers.showExplorerProblemBadges?.(),
+                },
+              ]);
+            }
+          } else if (handlers.hideExplorerProblemBadges) {
+            showContextMenu(x, y, [
+              {
+                label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+                run: () => handlers.hideExplorerProblemBadges?.(),
+              },
+            ]);
+          }
+        },
         projectContext: (project, x, y) => this.modalsAndMenus.projectMenu(project, x, y),
         projectAdd: (project, x, y) =>
           showContextMenu(x, y, this.modalsAndMenus.newComponentItems(project)),
@@ -292,7 +314,7 @@ export class Shell {
       openAnalysisRules: (focusCode) => handlers.openAnalysisRules(focusCode),
       ...(handlers.focusEditor ? { focusEditor: handlers.focusEditor } : {}),
       getProjects: () => this.explorer.snapshot(),
-      setTabBadge: (count) => this.setProblemsTabBadge(count),
+      setTabBadge: (count, badgeType) => this.setProblemsTabBadge(count, badgeType),
       setExplorerProblemCounts: (counts) => this.explorer.setProblemCounts(counts),
     });
 
@@ -318,6 +340,10 @@ export class Shell {
     this.debugPanels = new DebugPanels(root, {
       toggleLocal: (index, expression, depth, context) =>
         handlers.toggleLocal(index, expression, depth, context),
+      ...(handlers.setLocalValue
+        ? { setLocalValue: (expression, value) => handlers.setLocalValue!(expression, value) }
+        : {}),
+      notify: (text) => this.notify(text),
       runHostCommand: (id) =>
         handlers.command({
           id,
@@ -407,6 +433,13 @@ export class Shell {
       seat("bookmarks", uiT("ui.vbide.pane.bookmarks"), [
         root.querySelector("#bookmarks") as HTMLElement,
       ]),
+      // Custom foldable VBA regions ('@Region / '#region) across open modules (#550).
+      seat(
+        "regions",
+        uiT("ui.vbide.pane.regions"),
+        [root.querySelector("#regions") as HTMLElement],
+        () => handlers.regionsShown?.(),
+      ),
       // Project-wide breakpoints list, drawn by breakpointspane.ts from the session store.
       seat("breakpoints", uiT("ui.vbide.pane.breakpoints"), [
         root.querySelector("#breakpoints") as HTMLElement,
@@ -451,6 +484,9 @@ export class Shell {
       {
         visibilityChanged: (name, visible) => handlers.panelChanged(name, visible),
         layoutChanged: () => handlers.layoutChanged(),
+        canToggleBadge: (name) => isBadgeCapablePane(name),
+        isBadgeHidden: (name) => currentSettings().hiddenPaneBadges.includes(name),
+        toggleBadgeHidden: (name) => handlers.togglePaneBadgeHidden?.(name),
       },
     );
   }
@@ -482,7 +518,7 @@ export class Shell {
     const tab = document.createElement("button");
     tab.type = "button";
     tab.className = "panel-tab";
-    tab.dataset.sf = "xl-panel-tab";
+    tab.dataset.sf = sf("xl-panel-tab");
     tab.dataset.panel = name;
     tab.textContent = title;
     tab.setAttribute("role", "tab");
@@ -496,12 +532,30 @@ export class Shell {
    * lists none. Looked up by name rather than held, because the docks move tabs between strips
    * and the element they move is this one.
    */
-  private setProblemsTabBadge(count: number): void {
-    this.setTabBadge("problems", uiT("ui.vbide.pane.problems"), count);
+  private setProblemsTabBadge(count: number, badgeType: ProblemBadgeType = "error"): void {
+    this.setTabBadge("problems", uiT("ui.vbide.pane.problems"), count, badgeType);
+  }
+
+  /** Refreshes pane tab accessible labels when per-pane badge visibility changes. */
+  syncHiddenPaneBadges(): void {
+    const hidden = new Set(currentSettings().hiddenPaneBadges);
+    for (const [panel, tab] of this.panelTabs) {
+      const badge = tab.querySelector<HTMLElement>(".tab-badge");
+      const title = this.docks.seatTitle(panel) ?? tab.textContent ?? panel;
+      if (badge && !hidden.has(panel)) {
+        const exactCount = badge.dataset.count ?? badge.textContent ?? "0";
+        tab.setAttribute(
+          "aria-label",
+          uiT("ui.vbide.pane.shownCount", { title, count: exactCount }),
+        );
+      } else {
+        tab.setAttribute("aria-label", title);
+      }
+    }
   }
 
   /** A pane tab's count, the way Problems wears one; zero takes it off. */
-  setTabBadge(panel: string, title: string, count: number): void {
+  setTabBadge(panel: string, title: string, count: number, badgeType?: BadgeType): void {
     const tab =
       this.panelTabs.get(panel) ??
       document.querySelector<HTMLElement>(`.panel-tab[data-panel="${panel}"]`);
@@ -520,8 +574,13 @@ export class Shell {
       badge.setAttribute("aria-hidden", "true");
       tab.appendChild(badge);
     }
-    badge.textContent = String(count);
-    tab.setAttribute("aria-label", uiT("ui.vbide.pane.shownCount", { title, count }));
+    badge.dataset.badgeType = badgeType ?? defaultBadgeTypeForPane(panel);
+    badge.dataset.count = String(count);
+    badge.textContent = formatBadgeCount(count);
+    const fullCountLabel = uiT("ui.vbide.pane.shownCount", { title, count });
+    badge.title = fullCountLabel;
+    const isHidden = currentSettings().hiddenPaneBadges.includes(panel);
+    tab.setAttribute("aria-label", isHidden ? title : fullCountLabel);
   }
 
   /**
@@ -685,7 +744,7 @@ export class Shell {
     if ((kind === "result" || kind === "failed") && this.immediateInterceptor?.(text, kind)) {
       return;
     }
-    if (kind === "result" && parseProfilerDoneLine(text) !== null) {
+    if (kind === "result" && isProfilerControlLine(text)) {
       return;
     }
     this.immediatePanel.append(text, kind);
@@ -1198,6 +1257,7 @@ export class Shell {
       scm: uiT("ui.vbide.pane.scm"),
       tags: uiT("ui.vbide.pane.tags"),
       bookmarks: uiT("ui.vbide.pane.bookmarks"),
+      regions: uiT("ui.vbide.pane.regions"),
       breakpoints: uiT("ui.vbide.pane.breakpoints"),
       callstack: uiT("ui.vbide.pane.callstack"),
       callhierarchy: uiT("ui.vbide.pane.callhierarchy"),

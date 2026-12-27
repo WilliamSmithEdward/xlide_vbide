@@ -109,10 +109,10 @@ try {
 
   const opened = await api.act("toolbar", { command: "openSnippets" });
   const up = (await api.ui()).dialogs.map((one) => one.title);
-  check("the snippets dialog opens from the toolbar", opened.did && up.includes("Code snippets"),
+  check("the snippets dialog opens from the toolbar", opened.did && up.includes("Code Snippets"),
     JSON.stringify({ opened, up }));
   await api.act("closeDialogs");
-  check("and closes", !(await api.ui()).dialogs.some((one) => one.title === "Code snippets"));
+  check("and closes", !(await api.ui()).dialogs.some((one) => one.title === "Code Snippets"));
 } finally {
   await api.act("snippets", { set: JSON.stringify(before) }).catch(() => {});
   check("the list is put back as it was found", (await listed()).length === before.length,

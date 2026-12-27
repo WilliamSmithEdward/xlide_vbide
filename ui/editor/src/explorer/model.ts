@@ -1,3 +1,4 @@
+import type { ProblemBadgeSummary } from "../badges.js";
 import { compareLocaleStrings } from "../i18n.js";
 import type { EditorSettings, PersonalWorkbookMode } from "../settings.js";
 import type { FolderNode } from "../foldertree.js";
@@ -158,8 +159,8 @@ export interface ExplorerHandlers {
   changeView(view: ExplorerView): void;
   /** The developer picked another member order in the header: a settings change, echoed back. */
   changeSort(sort: ExplorerSort): void;
-  /** Right-click on a red diagnostic problem badge in Explorer (#470). */
-  badgeContext?(x: number, y: number): void;
+  /** Right-click on empty space in Project Explorer (toggles Explorer problem badges). */
+  emptyContext?(x: number, y: number): void;
   /** A line for the host's log, for the defects only the log's data cadence explains. */
   trace?(text: string): void;
 }
@@ -311,14 +312,19 @@ export function diffExcerpt(before: string, after: string): string {
 }
 
 /** The entries that differ between two count maps, capped so the log line stays a line. */
-export function countsDelta(before: Map<string, number>, after: Map<string, number>): string {
+export function countsDelta(
+  before: Map<string, ProblemBadgeSummary>,
+  after: Map<string, ProblemBadgeSummary>,
+): string {
   const names = new Set([...before.keys(), ...after.keys()]);
   const changes: string[] = [];
   for (const name of names) {
     const was = before.get(name);
     const now = after.get(name);
-    if (was !== now) {
-      changes.push(`${name} ${was ?? "-"} -> ${now ?? "-"}`);
+    if (was?.count !== now?.count || was?.badgeType !== now?.badgeType) {
+      const format = (entry: ProblemBadgeSummary | undefined): string =>
+        entry ? `${entry.count}(${entry.badgeType})` : "-";
+      changes.push(`${name} ${format(was)} -> ${format(now)}`);
     }
   }
 

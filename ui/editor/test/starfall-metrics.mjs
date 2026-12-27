@@ -20,7 +20,7 @@ assert.equal(
   "Legacy src/styles.css must remain deleted; author all UI styles in src/starfall/*.sf.css",
 );
 
-// 0b. Zero !important across all .sf.css modules (except the spec-required [hidden] invariant in base.sf.css),
+// 0b. Zero !important across all .sf.css modules (StarfallCSS 1.7 includeHiddenReset handles [hidden]),
 //     every .sf.css module stays under 1,000 lines, and every declared @macro is used.
 const MAX_SF_MODULE_LINES = 1000;
 const sfModuleFiles = readdirSync(sfDir)
@@ -50,15 +50,11 @@ for (const file of sfModuleFiles) {
     }
   }
   const hits = text.match(/!important/g) || [];
-  if (file === "base.sf.css") {
-    assert.equal(hits.length, 1, "base.sf.css may only use !important for [hidden]");
-  } else {
-    assert.equal(
-      hits.length,
-      0,
-      `${file} must have zero !important declarations (found ${hits.length})`,
-    );
-  }
+  assert.equal(
+    hits.length,
+    0,
+    `${file} must have zero !important declarations (found ${hits.length})`,
+  );
   sfImportantCount += hits.length;
 }
 for (const macroName of declaredMacros) {
@@ -68,10 +64,12 @@ for (const macroName of declaredMacros) {
   );
 }
 
-// 1. StarfallCSS entry stylesheet compiles with zero diagnostics (using @theme bridge).
+// 1. StarfallCSS entry stylesheet compiles with zero diagnostics (using @theme bridge & 1.7 resets).
 const compiled = compileStarfall(sfSource, {
   file: sfEntry,
   includeReset: false,
+  includeHiddenReset: true,
+  includeFocusReset: true,
   includeTheme: true,
   includeDefaultDarkTheme: false,
   rtlSelector: "attr",
@@ -86,6 +84,10 @@ assert.equal(
   compiled.diagnostics.length,
   0,
   `Expected zero StarfallCSS diagnostics, got: ${JSON.stringify(compiled.diagnostics)}`,
+);
+assert.ok(
+  compiled.css.includes("[hidden]") && compiled.css.includes("--sf-color-focus"),
+  "Compiled StarfallCSS output must include native 1.7 [hidden] and :focus-visible resets",
 );
 
 // 2. Semantic @theme bridge binds StarfallCSS theme variables to XLIDE's --vscode-* / --xl-* tokens
@@ -125,6 +127,10 @@ for (const expectedTemplate of [
   "xl-focus-ring-outer",
   "xl-btn",
   "xl-field",
+  "xl-select",
+  "xl-section-head",
+  "xl-icon-btn",
+  "xl-list-row",
   "xl-badge",
   "xl-toolbar",
   "xl-menubar",
@@ -260,6 +266,6 @@ console.log(
     `strict-check=${strictReport.scannedFiles} files ok, ` +
     `budget=${budgetReport.budget.rawKb}KB/${budgetReport.budget.gzipKb}KB gzip, ` +
     `legacy styles.css=0 lines (retired), ` +
-    `sf !important=${sfImportantCount} ([hidden] only), ` +
+    `sf !important=${sfImportantCount} (0 in source), ` +
     `dist/editor.css=${builtCss.length} bytes`,
 );

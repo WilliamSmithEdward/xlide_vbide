@@ -6,17 +6,13 @@
 // 1. Object Browser Surface (xl-objbrowser)
 // ---------------------------------------------------------------------------
 
-@template xl-objbrowser {
+@template xl-objbrowser extends xl-dialog-surface {
   @block layout {
     display: flex;
     flex-direction: column;
     width: min(880px, calc(100vw - 60px));
     height: min(620px, calc(100vh - 80px));
     font-size: 13px;
-  }
-
-  @block surface {
-    @include xl-modal-surface-rules();
   }
 
   @slot head {
@@ -28,12 +24,20 @@
   }
 
   @slot picker {
+    box-sizing: border-box;
+    height: 26px;
+    padding: 0 8px;
     background: $color.dropdown-bg;
-    color: inherit;
+    color: $color.dropdown-fg;
     border: 1px solid $color.dropdown-border;
     border-radius: $radius.sm;
-    padding: 3px 6px;
     font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: $color.accent;
+    }
 
     &:focus {
       outline: none;
@@ -102,11 +106,11 @@
   }
 
   @slot detail-context {
-    opacity: 0.65;
+    color: $color.muted;
   }
 
   @slot description {
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
     white-space: pre-wrap;
     max-width: 72ch;
     unicode-bidi: plaintext;
@@ -128,11 +132,19 @@
     &.selected {
       background: $color.selection;
       color: $color.on-selection;
+
+      & .objbrowser-context {
+        color: $color.on-selection | alpha(82%);
+      }
     }
 
     & .codicon {
       flex: none;
-      opacity: 0.85;
+      color: $color.muted;
+    }
+
+    &.selected .codicon {
+      color: $color.on-selection;
     }
   }
 
@@ -144,14 +156,14 @@
     flex: 0 1 auto;
     margin-inline-start: auto;
     padding-inline-start: 12px;
-    opacity: 0.55;
+    color: $color.muted;
     font-size: 12px;
     @include xl-truncate-rules();
   }
 
   @slot empty {
     padding: 10px 14px;
-    opacity: 0.55;
+    color: $color.muted;
   }
 }
 

@@ -57,7 +57,7 @@ if (process.argv[3] === 'restore') {
   await api.ask(`document.getElementById('restore-panes-backdrop').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
   assert.deepEqual(await snapshot(),custom,'backdrop dismissal preserves the layout');
   await open();
-  await choose('Restore defaults');
+  await choose('Restore Defaults');
   await checkDefaults();
   assert.equal((await api.state()).shownModule,'Helper','reset keeps the active code module');
   console.log('PASS: toolbar confirmation, Cancel/Escape/backdrop safety, confirmed pane reset, and preserved editor settings.');

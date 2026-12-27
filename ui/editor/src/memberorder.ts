@@ -20,6 +20,7 @@ export interface Member {
 
 /** Where each kind falls under "kind": declarations first, then procedures and properties. */
 const KIND_RANK: Record<string, number> = {
+  Region: -1,
   Enum: 0,
   Type: 1,
   Const: 2,

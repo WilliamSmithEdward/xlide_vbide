@@ -3,7 +3,13 @@
  * Imports only palettes.ts so unit tests can run in Node without Monaco or a browser DOM.
  */
 
-import { paletteById, paletteEditorColours, paletteVariables, type Palette } from "./palettes.js";
+import {
+  paletteById,
+  paletteEditorColours,
+  paletteRoles,
+  paletteVariables,
+  type Palette,
+} from "./palettes.js";
 
 export const CUSTOM_THEME_PREFIX = "custom:";
 
@@ -38,7 +44,7 @@ export const CUSTOM_TOKEN_KEYS = [
 
 export type CustomTokenKey = (typeof CUSTOM_TOKEN_KEYS)[number];
 
-/** The 11 granular editor/debug/indent color roles exposed in the Theme Editor (#473, #509). */
+/** The 29 granular editor/debug/indent/badge/status/git/tag color roles exposed in the Theme Editor (#473, #509). */
 export const CUSTOM_COLOR_KEYS = [
   "background",
   "foreground",
@@ -51,6 +57,24 @@ export const CUSTOM_COLOR_KEYS = [
   "breakpoint",
   "indentGuide",
   "indentGuideActive",
+  "badgeError",
+  "badgeWarn",
+  "badgeInfo",
+  "badgeDebug",
+  "badgeSuccess",
+  "error",
+  "warning",
+  "info",
+  "success",
+  "gitAdded",
+  "gitModified",
+  "gitDeleted",
+  "gitConflict",
+  "tagTodo",
+  "tagBug",
+  "tagFixme",
+  "tagHack",
+  "tagNote",
 ] as const;
 
 export type CustomColorKey = (typeof CUSTOM_COLOR_KEYS)[number];
@@ -93,6 +117,24 @@ const DEFAULT_DARK_DRAFT: ResolvedThemeDraft = {
     breakpoint: "#e51400",
     indentGuide: "#2f2f2f",
     indentGuideActive: "#707070",
+    badgeError: "#be1100",
+    badgeWarn: "#e5c028",
+    badgeInfo: "#007acc",
+    badgeDebug: "#a84718",
+    badgeSuccess: "#2e7d32",
+    error: "#f14c4c",
+    warning: "#cca700",
+    info: "#3794ff",
+    success: "#73c991",
+    gitAdded: "#81b88b",
+    gitModified: "#e2c08d",
+    gitDeleted: "#ee9383",
+    gitConflict: "#e4676b",
+    tagTodo: "#f0a030",
+    tagBug: "#ff8282",
+    tagFixme: "#f3965e",
+    tagHack: "#d69ad1",
+    tagNote: "#4fc1ff",
   },
 };
 
@@ -125,6 +167,24 @@ const DEFAULT_LIGHT_DRAFT: ResolvedThemeDraft = {
     breakpoint: "#e51400",
     indentGuide: "#e4e4e8",
     indentGuideActive: "#9393a0",
+    badgeError: "#b3121a",
+    badgeWarn: "#d9b000",
+    badgeInfo: "#005fb8",
+    badgeDebug: "#9e3f10",
+    badgeSuccess: "#1f6b26",
+    error: "#b3121a",
+    warning: "#7a4f00",
+    info: "#005fb8",
+    success: "#1f6b26",
+    gitAdded: "#1f6b26",
+    gitModified: "#7a4f00",
+    gitDeleted: "#b3121a",
+    gitConflict: "#b3121a",
+    tagTodo: "#8f3e00",
+    tagBug: "#b3121a",
+    tagFixme: "#9c3100",
+    tagHack: "#6b21a8",
+    tagNote: "#0054a6",
   },
 };
 
@@ -159,6 +219,18 @@ export function hexLuminance(raw: string): number {
 /** Whether a #rrggbb background should use light-surface chrome text (dark text on light ground). */
 export function isLightBackground(raw: string): boolean {
   return hexLuminance(raw) > 0.35;
+}
+
+/**
+ * Picks whichever of `#ffffff` or `#1b1b1f` yields the higher WCAG contrast ratio against `bgHex`,
+ * guaranteeing readable badge counts for any custom badge background color.
+ */
+export function readableBadgeForeground(bgHex: string): "#ffffff" | "#1b1b1f" {
+  const bgLum = hexLuminance(bgHex);
+  const whiteRatio = (1 + 0.05) / (bgLum + 0.05);
+  const darkLum = hexLuminance("#1b1b1f");
+  const darkRatio = (bgLum + 0.05) / (darkLum + 0.05);
+  return darkRatio > whiteRatio ? "#1b1b1f" : "#ffffff";
 }
 
 /**
@@ -268,6 +340,7 @@ export function resolveThemeDraft(
   const palette = paletteById(effectiveId);
   if (palette) {
     const editor = paletteEditorColours(palette);
+    const roles = paletteRoles(palette);
     const fallback = palette.light ? DEFAULT_LIGHT_DRAFT : DEFAULT_DARK_DRAFT;
     const ruleColor = (token: string, fb: string): string => {
       const found = editor.rules.find((r) => r.token === token);
@@ -359,6 +432,24 @@ export function resolveThemeDraft(
           fallback.colors.indentGuide,
         ),
         indentGuideActive: normalizeHexColor(palette.accent, fallback.colors.indentGuideActive),
+        badgeError: roles.badgeError,
+        badgeWarn: roles.badgeWarn,
+        badgeInfo: roles.badgeInfo,
+        badgeDebug: roles.badgeDebug,
+        badgeSuccess: roles.badgeSuccess,
+        error: roles.error,
+        warning: roles.warning,
+        info: roles.info,
+        success: roles.passed,
+        gitAdded: roles.added,
+        gitModified: roles.modified,
+        gitDeleted: roles.deleted,
+        gitConflict: roles.deleted,
+        tagTodo: roles.tagTodo,
+        tagBug: roles.tagBug,
+        tagFixme: roles.tagFixme,
+        tagHack: roles.tagHack,
+        tagNote: roles.tagNote,
       },
     };
   }
@@ -514,27 +605,27 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
       rule("comment.annotation", draft.tokens.type.color, cmtStyle || "italic"),
       {
         token: "comment.tag",
-        foreground: draft.base === "light" ? "a14700" : "f0a030",
+        foreground: bare(draft.colors.tagTodo),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.bug",
-        foreground: draft.base === "light" ? "c62828" : "f46b6b",
+        foreground: bare(draft.colors.tagBug),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.fixme",
-        foreground: draft.base === "light" ? "b83b00" : "e8834a",
+        foreground: bare(draft.colors.tagFixme),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.hack",
-        foreground: draft.base === "light" ? "7e22ce" : "c586c0",
+        foreground: bare(draft.colors.tagHack),
         fontStyle: "bold",
       },
       {
         token: "comment.tag.note",
-        foreground: draft.base === "light" ? "005fb8" : "4fc1ff",
+        foreground: bare(draft.colors.tagNote),
         fontStyle: "bold",
       },
       rule("keyword", draft.tokens.keyword.color, kwStyle),
@@ -573,6 +664,9 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
       "editorIndentGuide.background1": draft.colors.indentGuide,
       "editorIndentGuide.activeBackground1": draft.colors.indentGuideActive,
       "editorWhitespace.foreground": draft.colors.indentGuide,
+      "editorError.foreground": draft.colors.error,
+      "editorWarning.foreground": draft.colors.warning,
+      "editorInfo.foreground": draft.colors.info,
     },
   };
 }
@@ -590,7 +684,42 @@ export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<strin
     "--vscode-editorCodeLens-foreground": draft.colors.codeLens,
     "--xl-editor-bg": draft.colors.background,
     "--xl-execution-line-bg": hexToRgba(draft.colors.executionLine, bgIsLight ? 0.28 : 0.2),
+    "--xl-execution-line-color": draft.colors.executionLine,
     "--xl-breakpoint-color": draft.colors.breakpoint,
+    "--xl-badge-bg": draft.colors.badgeError,
+    "--xl-badge-error-bg": draft.colors.badgeError,
+    "--xl-badge-error-fg": readableBadgeForeground(draft.colors.badgeError),
+    "--xl-badge-warn-bg": draft.colors.badgeWarn,
+    "--xl-badge-warn-fg": readableBadgeForeground(draft.colors.badgeWarn),
+    "--xl-badge-info-bg": draft.colors.badgeInfo,
+    "--xl-badge-info-fg": readableBadgeForeground(draft.colors.badgeInfo),
+    "--xl-badge-debug-bg": draft.colors.badgeDebug,
+    "--xl-badge-debug-fg": readableBadgeForeground(draft.colors.badgeDebug),
+    "--xl-badge-success-bg": draft.colors.badgeSuccess,
+    "--xl-badge-success-fg": readableBadgeForeground(draft.colors.badgeSuccess),
+    "--vscode-statusBar-debuggingBackground": draft.colors.badgeDebug,
+    "--vscode-statusBar-debuggingForeground": readableBadgeForeground(draft.colors.badgeDebug),
+    "--vscode-editorError-foreground": draft.colors.error,
+    "--vscode-problemsErrorIcon-foreground": draft.colors.error,
+    "--vscode-errorForeground": draft.colors.error,
+    "--vscode-testing-iconFailed": draft.colors.error,
+    "--vscode-testing-message-error-decorationForeground": draft.colors.error,
+    "--vscode-editorWarning-foreground": draft.colors.warning,
+    "--vscode-problemsWarningIcon-foreground": draft.colors.warning,
+    "--vscode-editorInfo-foreground": draft.colors.info,
+    "--vscode-problemsInfoIcon-foreground": draft.colors.info,
+    "--vscode-charts-blue": draft.colors.info,
+    "--vscode-testing-iconPassed": draft.colors.success,
+    "--vscode-charts-green": draft.colors.success,
+    "--vscode-gitDecoration-addedResourceForeground": draft.colors.gitAdded,
+    "--vscode-gitDecoration-modifiedResourceForeground": draft.colors.gitModified,
+    "--vscode-gitDecoration-deletedResourceForeground": draft.colors.gitDeleted,
+    "--vscode-gitDecoration-conflictingResourceForeground": draft.colors.gitConflict,
+    "--xl-tag-todo": draft.colors.tagTodo,
+    "--xl-tag-bug": draft.colors.tagBug,
+    "--xl-tag-fixme": draft.colors.tagFixme,
+    "--xl-tag-hack": draft.colors.tagHack,
+    "--xl-tag-note": draft.colors.tagNote,
   };
   if (usesStandardChrome) {
     // Keep the built-in Dark or Light workbench chrome intact so tweaking a syntax token

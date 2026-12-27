@@ -176,6 +176,19 @@ public class ImmediateTranscriptTests
         Assert.Equal("行番号終わり\r\n", ImmediateTranscript.Added(normBefore, normAfter));
     }
 
+    [Theory]
+    [InlineData("?r.eof 'xlide:2100c393bda142d98b05d40fb6328626", true)]
+    [InlineData("? objconnection.Open 'xlide:fb8a382bfe2744b5a0ac444362c177bf", true)]
+    [InlineData("? x 'XLIDE:0123456789ABCDEF0123456789abcdef   ", true)]
+    [InlineData("'xlide:0123456789abcdef0123456789abcdef", true)]
+    [InlineData("normal output", false)]
+    [InlineData("'xlide:not-a-guid", false)]
+    [InlineData("'xlide:0123456789abcdef0123456789abcdefExtra", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void DetectsInternalEvaluationSentinelLines(string? line, bool expected) =>
+        Assert.Equal(expected, ImmediateTranscript.ContainsInternalMarker(line));
+
     private sealed class FakeLineCursor(string[] lines) : IImmediateTextCursor
     {
         private readonly string[] _lines = [.. lines, "\r\n"];

@@ -34,6 +34,7 @@ internal sealed class GhostReaderThread : IDisposable
     private volatile bool _disposed;
     private readonly Lock _stateGate = new();
     private long _generation;
+    private long _completedReads;
     private LocalsReader.LocalsSnapshot? _locals;
     private IReadOnlyList<WatchReader.WatchRow>? _watches;
 
@@ -52,6 +53,9 @@ internal sealed class GhostReaderThread : IDisposable
 
     /// <summary>The latest Watches reading, or null when none has succeeded since the last clear.</summary>
     public IReadOnlyList<WatchReader.WatchRow>? Watches => Volatile.Read(ref _watches);
+
+    /// <summary>Monotonic count of completed read cycles, so callers can wait for a fresh read after a value edit.</summary>
+    public long CompletedReads => Interlocked.Read(ref _completedReads);
 
     /// <summary>Starts the thread, or returns null when there is no ghost to read.</summary>
     public static GhostReaderThread? Start(nint localsWindow, nint watchWindow)
@@ -225,6 +229,8 @@ internal sealed class GhostReaderThread : IDisposable
                         }
                     }
                 }
+
+                Interlocked.Increment(ref _completedReads);
             }
         }
 

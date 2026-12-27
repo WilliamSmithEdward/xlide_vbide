@@ -34,9 +34,12 @@ internal sealed class ImmediateReader : IDisposable
     /// <summary>The last raw reading, so the log records each change of state exactly once.</summary>
     private string? _lastRaw;
     private bool _failed;
-    private bool _evaluating;
+    private volatile bool _evaluating;
 
     private ImmediateReader(nint window) => _window = window;
+
+    /// <summary>True while an Immediate evaluation is executing on the host thread.</summary>
+    public bool IsEvaluating => _evaluating;
 
     /// <summary>Raised with each run of text the window has gained and whether the prior baseline ended with a newline.</summary>
     public Action<string, bool>? Appended { get; set; }
@@ -264,8 +267,23 @@ internal sealed class ImmediateReader : IDisposable
         return printable.ToString();
     }
 
-    /// <summary>Treats everything currently in the window as already seen.</summary>
-    public void Reset() => _seen = Normalise(ReadAll()) ?? string.Empty;
+    /// <summary>
+    /// Treats everything currently in the window as already seen. Never overwrites the baseline
+    /// with an empty string when a transient read returns null, so the next poll cannot replay
+    /// prior commands or internal evaluation markers (#551).
+    /// </summary>
+    public void Reset(string? fallbackBaseline = null)
+    {
+        if (Normalise(ReadAll()) is { } current)
+        {
+            _seen = current;
+        }
+
+        else if (fallbackBaseline is not null)
+        {
+            _seen = fallbackBaseline;
+        }
+    }
 
     /// <summary>
     /// The window's whole text as it stands, which nothing outside this class could see.
@@ -437,7 +455,7 @@ internal sealed class ImmediateReader : IDisposable
 
         finally
         {
-            Reset(); // The caller displays the result; the poller must not echo it a second time.
+            Reset(fallbackBaseline: command); // The caller displays the result; the poller must not echo it a second time.
             _evaluating = false;
         }
     }

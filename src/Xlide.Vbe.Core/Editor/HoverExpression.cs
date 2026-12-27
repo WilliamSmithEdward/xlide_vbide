@@ -31,6 +31,23 @@ public static partial class HoverExpression
         "Step", "Stop", "String", "Sub", "Then", "To", "True", "Type", "Unlock", "Until", "Variant", "VERSION", "Wend",
         "While", "Width", "With", "WithEvents", "Write", "Xor", "Alias"
     };
+    private static readonly HashSet<string> BlockedMemberNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Abort", "Activate", "Add", "AddNew", "Append", "AutoFilter", "Beep", "BeginTrans", "Calculate",
+        "CalculateFull", "CalculateFullRebuild", "Cancel", "CancelBatch", "CancelUpdate", "Clear", "ClearAll",
+        "ClearComments", "ClearContents", "ClearFormats", "ClearHyperlinks", "ClearNotes", "ClearOutline", "Click",
+        "Clone", "Close", "CommitTrans", "Copy", "CopyFile", "CopyFolder", "CopyTo", "CreateFolder", "CreateTextFile",
+        "Cut", "Delete", "DeleteFile", "DeleteFolder", "Display", "Dispose", "DoMenuItem", "Execute", "Export",
+        "ExportAsFixedFormat", "Flush", "Focus", "Group", "Hide", "Import", "Insert", "Kill", "Load", "LoadFromFile",
+        "Merge", "MkDir", "Move", "MoveFile", "MoveFirst", "MoveFolder", "MoveLast", "MoveNext", "MovePrevious",
+        "Navigate", "Navigate2", "NextRecordset", "Open", "OpenAsTextStream", "OpenTextFile", "Paste", "PasteSpecial",
+        "Pause", "Pop", "PrintOut", "PrintPreview", "Protect", "Push", "Quit", "Raise", "Read", "ReadAll", "ReadLine",
+        "ReadText", "Redo", "Refresh", "RefreshAll", "Release", "Remove", "RemoveAll", "Repaint", "Requery", "Reset",
+        "Resume", "Resync", "RmDir", "RollbackTrans", "Run", "Save", "SaveAs", "SaveCopyAs", "SaveToFile", "Seek",
+        "Select", "Send", "SendKeys", "SendMail", "SetEOS", "SetFocus", "Shell", "Show", "Skip", "SkipLine", "Sleep",
+        "Sort", "Start", "Stop", "Submit", "Terminate", "Undo", "Ungroup", "Unload", "UnMerge", "Unprotect", "Update",
+        "UpdateBatch", "Wait", "Write", "WriteBlankLines", "WriteLine", "WriteText"
+    };
     private static readonly string[] ErrorFragments = [
         "Compile error", "Run-time error", "Automation error", "Object variable or With block variable not set",
         "Subscript out of range", "Invalid use of", "Type mismatch", "Method or data member not found",
@@ -159,6 +176,18 @@ public static partial class HoverExpression
 
         var expression = source.Substring(exprStart, exprLength);
 
+        // Reject statement-position parenthesis-less procedure or method calls (such as
+        // `objconnection.Open`, `objconnection.Open connStr`, `rs.Close`, `Call DoWork`,
+        // `If flag Then rs.Close`, or `x = 1: DoWork`) while keeping assignment targets
+        // (`a = 1`, `ws.Name = "x"`) and prefix receivers before `.` (`ws` in `ws.Name = "x"`).
+        var followedByDot = after < lineEnd && source[after] == '.';
+        var followedByEquals = after < lineEnd && source[after] == '=';
+
+        if (!followedByDot && !followedByEquals && IsStatementStart(source, lineStart, exprStart))
+        {
+            return null;
+        }
+
         if (!IsSafeExpressionSyntax(expression))
         {
             return null;
@@ -195,7 +224,10 @@ public static partial class HoverExpression
                 if (
                     detail.StartsWith("Sub ", StringComparison.OrdinalIgnoreCase)
                     || detail.StartsWith("Function ", StringComparison.OrdinalIgnoreCase)
+                    || detail.StartsWith("Method ", StringComparison.OrdinalIgnoreCase)
+                    || detail.StartsWith("COM method", StringComparison.OrdinalIgnoreCase)
                     || detail.StartsWith("Built-in statement", StringComparison.OrdinalIgnoreCase)
+                    || detail.StartsWith("Built-in function", StringComparison.OrdinalIgnoreCase)
                     || detail.StartsWith("VBA keyword", StringComparison.OrdinalIgnoreCase)
                 )
                 {
@@ -276,9 +308,15 @@ public static partial class HoverExpression
                 }
             }
 
-            // Block VBA keywords and statements as the root identifier, while allowing
-            // common member/property names after a dot (e.g. ws.Name, rng.Width, shp.Type).
+            // Block VBA keywords and statements as the root identifier, and mutating/action
+            // COM or VBA method names after a dot (e.g. objconnection.Open, rs.Close, wb.Save),
+            // while allowing safe properties after a dot (e.g. ws.Name, rs.State, rng.Width).
             if (seg == 0 && BlockedIdentifiers.Contains(part))
+            {
+                return false;
+            }
+
+            if (seg > 0 && BlockedMemberNames.Contains(part))
             {
                 return false;
             }
@@ -354,12 +392,131 @@ public static partial class HoverExpression
         return inString;
     }
 
+    private static bool IsStatementStart(string source, int lineStart, int exprStart)
+    {
+        var prev = exprStart;
+
+        while (prev > lineStart && (source[prev - 1] == ' ' || source[prev - 1] == '\t'))
+        {
+            prev--;
+        }
+
+        if (prev == lineStart)
+        {
+            return !PreviousLineEndsWithContinuation(source, lineStart);
+        }
+
+        // Statement separator or label colon (`x = 1: rs.Close`, `Done: rs.Close`).
+        if (source[prev - 1] == ':')
+        {
+            return true;
+        }
+
+        // Leading VBA line number (`100 objconnection.Open`).
+        var digitsStart = prev;
+
+        while (digitsStart > lineStart && char.IsAsciiDigit(source[digitsStart - 1]))
+        {
+            digitsStart--;
+        }
+
+        if (digitsStart < prev)
+        {
+            var beforeDigits = digitsStart;
+
+            while (beforeDigits > lineStart && (source[beforeDigits - 1] == ' ' || source[beforeDigits - 1] == '\t'))
+            {
+                beforeDigits--;
+            }
+
+            if (beforeDigits == lineStart)
+            {
+                return !PreviousLineEndsWithContinuation(source, lineStart);
+            }
+        }
+
+        // Whole statement-introducing keywords: `Call`, `Then`, or `Else` (not preceded by `.`).
+        if (IsIdentPart(source[prev - 1]))
+        {
+            var kwStart = prev;
+
+            while (kwStart > lineStart && IsIdentPart(source[kwStart - 1]))
+            {
+                kwStart--;
+            }
+
+            if (kwStart == lineStart || source[kwStart - 1] != '.')
+            {
+                var kw = source.AsSpan(kwStart, prev - kwStart);
+
+                if (
+                    kw.Equals("Call", StringComparison.OrdinalIgnoreCase)
+                    || kw.Equals("Then", StringComparison.OrdinalIgnoreCase)
+                    || kw.Equals("Else", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool PreviousLineEndsWithContinuation(string source, int lineStart)
+    {
+        if (lineStart <= 0)
+        {
+            return false;
+        }
+
+        var prevEnd = lineStart;
+
+        if (prevEnd > 0 && source[prevEnd - 1] == '\n')
+        {
+            prevEnd--;
+        }
+
+        if (prevEnd > 0 && source[prevEnd - 1] == '\r')
+        {
+            prevEnd--;
+        }
+
+        var prevStart = prevEnd;
+
+        while (prevStart > 0 && source[prevStart - 1] != '\n' && source[prevStart - 1] != '\r')
+        {
+            prevStart--;
+        }
+
+        var tail = prevEnd;
+
+        while (tail > prevStart && (source[tail - 1] == ' ' || source[tail - 1] == '\t'))
+        {
+            tail--;
+        }
+
+        if (tail - prevStart < 2 || source[tail - 1] != '_')
+        {
+            return false;
+        }
+
+        var beforeUnderscore = source[tail - 2];
+
+        if (beforeUnderscore != ' ' && beforeUnderscore != '\t')
+        {
+            return false;
+        }
+
+        return !IsInsideStringOrComment(source, prevStart, prevEnd, tail - 1);
+    }
+
     private static bool IsIdentStart(char ch) => ch == '_' || char.IsLetter(ch);
 
     private static bool IsIdentPart(char ch) => ch == '_' || char.IsLetterOrDigit(ch);
 
     [GeneratedRegex(
-        @"^(?:(?:Public|Private|Friend|Global|Static|Declare|PtrSafe)\s+)*(?:Sub|Function|Event|Type|Enum|Class|Module|Interface|Attribute|Library|Keyword|Property\s+(?:Let|Set))\b",
+        @"^(?:(?:Public|Private|Friend|Global|Static|Declare|PtrSafe)\s+)*(?:Sub|Function|Method|Event|Type|Enum|Class|Module|Interface|Attribute|Library|Keyword|Property\s+(?:Let|Set))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex NonValueSignatureRegex();

@@ -14,8 +14,8 @@ internal sealed partial class AddInSession
 {
     private const int ImmediateWindowType = 5;
     private const string NativeImmediateBoundsKey = "nativeImmediateBounds";
-    private bool _nativeVbeMode;
-    private bool _nativeImmediateOpen;
+    private volatile bool _nativeVbeMode;
+    private volatile bool _nativeImmediateOpen;
     private bool _nativeImmediateWasDocked;
     private nint _nativeImmediateHwnd;
     private NativeReturnBanner? _nativeReturnBanner;
@@ -32,9 +32,13 @@ internal sealed partial class AddInSession
             return false;
         }
 
-        if (_nativeImmediateHwnd != 0 && !Win32.IsWindowVisible(_nativeImmediateHwnd))
+        if (
+            _nativeImmediateHwnd != 0
+            && (!Win32.IsWindow(_nativeImmediateHwnd) || !Win32.IsWindowVisible(_nativeImmediateHwnd))
+            && (_frame == 0 || Win32.IsWindowVisible(_frame))
+        )
         {
-            RestoreNativeImmediateDockByLookup();
+            RestoreNativeImmediateDockByLookup(ensureHidden: true);
             _nativeImmediateOpen = false;
             _nativeImmediateHwnd = 0;
             ReattachImmediateReaderAfterNativeClose();
@@ -50,7 +54,9 @@ internal sealed partial class AddInSession
     {
         try
         {
-            var handle = _immediateCaption is { Length: > 0 } caption ? CodePaneTracker.FindPaneByCaption(caption) : 0;
+            var handle = _immediateCaption is { Length: > 0 } caption
+                ? CodePaneTracker.FindImmediateWindowByCaption(caption)
+                : 0;
 
             if (handle != 0)
             {
@@ -64,13 +70,19 @@ internal sealed partial class AddInSession
             Log.Verbose($"native immediate: reattach probe failed ({ex.GetType().Name})");
         }
 
-        _immediateReader?.Reset();
+        if (_immediateReader is null)
+        {
+            EnsureImmediateReaderAttached(resetBaseline: true);
+            return;
+        }
+
+        _immediateReader.Reset();
     }
 
     /// <summary>Temporarily hides the XLIDE surface and restores the native VBE frame and chrome.</summary>
     private void EnterNativeVbeMode()
     {
-        if (_nativeVbeMode)
+        if (_nativeVbeMode || _immediateReader is { IsEvaluating: true })
         {
             return;
         }
@@ -88,6 +100,19 @@ internal sealed partial class AddInSession
 
         _editorSurface?.Follow(default, visible: false);
         _browserPalette?.Hide();
+
+        // Release UIA COM handles against VBE's Immediate window before handing control back
+        // to the native VBE, alongside stopping ghost readers (#548, #551).
+        DetachImmediateReader();
+
+        // Stop ghost readers and restore native Locals and Watches palettes back to opaque,
+        // on-screen windows before showing native chrome so View -> Locals / Watch Window work
+        // normally in native VBE mode (#548).
+        _ghostReaders?.Dispose();
+        _ghostReaders = null;
+        RestoreLocalsPalette();
+        RestoreWatchPalette();
+
         SetNativeChromeBands(visible: true);
         ShowNativeChromeForToggle();
 
@@ -111,10 +136,21 @@ internal sealed partial class AddInSession
         _nativeVbeMode = false;
         _nativeReturnBanner?.Hide();
 
-        // Re-hide native windows and toolbars that XLIDE replaces (respecting _nativeImmediateOpen).
+        // Re-hide native windows and toolbars that XLIDE replaces (respecting _nativeImmediateOpen),
+        // then re-ghost Locals and Watches and resume the background reader (#548).
         _windowsHidden = false;
         HideReplacedWindows();
         HideNativeToolbars();
+
+        PrepareLocalsGhost();
+        PrepareWatchGhost();
+        _ghostReaders?.Dispose();
+        _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette);
+
+        if (_inBreak)
+        {
+            _ghostReaders?.RequestRead();
+        }
 
         RefreshSurfacePlacement();
         PublishProjects();
@@ -214,6 +250,11 @@ internal sealed partial class AddInSession
     /// </summary>
     private void ToggleNativeImmediate(bool? show = null)
     {
+        if (_immediateReader is { IsEvaluating: true })
+        {
+            return;
+        }
+
         var wantShow = show ?? !_nativeImmediateOpen;
 
         if (show.HasValue && wantShow == _nativeImmediateOpen)
@@ -262,6 +303,16 @@ internal sealed partial class AddInSession
 
                 if (effectiveWantShow)
                 {
+                    if (caption.Length > 0)
+                    {
+                        _immediateCaption = caption;
+                    }
+
+                    // Detach and dispose XLIDE's UIA text-pattern reader BEFORE showing and
+                    // undocking the native Immediate window so no in-process UIA COM handles
+                    // remain attached while the developer types and runs statements in it (#551).
+                    DetachImmediateReader();
+
                     // Must make visible FIRST before reading LinkedWindowFrame; a hidden VBE tool
                     // window does not expose its frame to LinkedWindows.Remove (same sequence as
                     // PrepareGhostPalette).
@@ -416,9 +467,9 @@ internal sealed partial class AddInSession
         }
     }
 
-    private void RestoreNativeImmediateDockByLookup()
+    private void RestoreNativeImmediateDockByLookup(bool ensureHidden = false)
     {
-        if (!_nativeImmediateWasDocked)
+        if (!_nativeImmediateWasDocked && !ensureHidden)
         {
             return;
         }
@@ -435,6 +486,12 @@ internal sealed partial class AddInSession
                 if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
                 {
                     RestoreNativeImmediateDock(window);
+
+                    if (ensureHidden)
+                    {
+                        window.SetBool("Visible", false);
+                    }
+
                     return;
                 }
             }

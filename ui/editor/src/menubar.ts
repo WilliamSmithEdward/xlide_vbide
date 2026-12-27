@@ -13,6 +13,7 @@ import "./i18nCatalog.js";
 import { getActiveUiLanguage, uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
+import { sf } from "./sf.js";
 
 /**
  * Localizes standard English VBE7 Tools/Add-Ins menu items inside the VBA wrench menu when
@@ -299,7 +300,7 @@ export class Menubar {
   private pushLevel(path: number[], anchor: HTMLElement, fromKeyboard: boolean): void {
     const dropdown = document.createElement("div");
     dropdown.className = "menu-dropdown";
-    dropdown.dataset.sf = "xl-menu-dropdown";
+    dropdown.dataset.sf = sf("xl-menu-dropdown");
     dropdown.setAttribute("role", "menu");
     document.body.appendChild(dropdown);
 
@@ -321,7 +322,7 @@ export class Menubar {
     const rect = level.anchor.getBoundingClientRect();
     const depth = this.levels.indexOf(level);
     const isRtl = document.documentElement.dir === "rtl";
-    level.dropdown.style.maxHeight = "";
+    level.dropdown.style.removeProperty("max-height");
     const width = level.dropdown.offsetWidth;
     const height = level.dropdown.offsetHeight;
 

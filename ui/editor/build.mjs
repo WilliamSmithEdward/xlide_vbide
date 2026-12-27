@@ -201,9 +201,10 @@ const monacoNlsPlugin = {
   },
 };
 
-// Official StarfallCSS 1.6 esbuild plugin: reads starfall.config.json (single-source
-// @theme bridge, semantic $z.* tokens, RTL attr selectors, tree-shaken stdlib) and compiles
-// src/starfall/index.sf.css into static layered CSS (0 KB runtime).
+// Official StarfallCSS 1.7 esbuild plugin: reads starfall.config.json (single-source
+// @theme bridge, compile-time @interface contracts, native hidden/focus resets, semantic $z.*
+// tokens, RTL attr selectors, tree-shaken stdlib) and compiles src/starfall/index.sf.css into
+// static layered CSS (0 KB runtime).
 const starfallCssPlugin = starfallEsbuild({ root });
 
 async function main() {

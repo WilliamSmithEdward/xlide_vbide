@@ -211,10 +211,18 @@ public sealed record ProductSettings
     public bool ExplorerHideProblemBadges { get; set; }
 
     /// <summary>
-    /// Hides the red diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470).
+    /// Hides the diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470).
     /// </summary>
     [JsonPropertyName("editor.hideTabProblemBadges")]
     public bool EditorHideTabProblemBadges { get; set; }
+
+    /// <summary>
+    /// Pane identifiers whose tab count badges are hidden (e.g. "problems", "tags", "bookmarks",
+    /// "regions", "breakpoints", "callstack").
+    /// </summary>
+    [JsonPropertyName("ui.hiddenPaneBadges")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? HiddenPaneBadges { get; set; }
 
     /// <summary>
     /// Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).
@@ -634,6 +642,7 @@ public sealed record ProductSettings
             // for invisible text.
             EditorFontFamily = NormalizeFontFamily(EditorFontFamily),
             ToolbarPinnedCommands = NormalizePinnedCommands(ToolbarPinnedCommands),
+            HiddenPaneBadges = NormalizeHiddenPaneBadges(HiddenPaneBadges),
             EditorKeybindings = NormalizeKeybindings(EditorKeybindings),
             IndentGuideStyle = NormalizeIndentGuideStyle(IndentGuideStyle),
             EditorZoom = EditorZoom <= 0
@@ -882,6 +891,69 @@ public sealed record ProductSettings
         }
 
         return result.Count > 0 ? result : null;
+    }
+
+    /// <summary>
+    /// Normalizes <see cref="HiddenPaneBadges"/>: lowercases, trims, validates pane identifiers,
+    /// deduplicates, and sorts ordinally so settings files diff cleanly.
+    /// </summary>
+    public static List<string>? NormalizeHiddenPaneBadges(IEnumerable<string>? entries)
+    {
+        if (entries is null)
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>();
+
+        foreach (var raw in entries)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var id = raw
+                .Trim()
+                .ToLowerInvariant();
+
+            if (id.Length == 0 || id.Length > 32)
+            {
+                continue;
+            }
+
+            var valid = true;
+
+            foreach (var ch in id)
+            {
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-'))
+                {
+                    valid = false;
+                    break;
+                }
+            }
+
+            if (!valid || !seen.Add(id))
+            {
+                continue;
+            }
+
+            result.Add(id);
+
+            if (result.Count >= 32)
+            {
+                break;
+            }
+        }
+
+        if (result.Count == 0)
+        {
+            return null;
+        }
+
+        result.Sort(StringComparer.Ordinal);
+        return result;
     }
 
     /// <summary>

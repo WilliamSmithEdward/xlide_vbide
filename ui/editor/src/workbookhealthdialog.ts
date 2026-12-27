@@ -10,6 +10,7 @@ import "./i18nCatalog.js";
 import { uiT, uiTPlural } from "./i18n.js";
 import { createModalHeader, openModal } from "./modal.js";
 import type { WorkbookHealthReport } from "./workbookhealth.js";
+import { sf } from "./sf.js";
 
 export interface WorkbookHealthDialogHost {
   navigate(module: string, line: number, project: string | null): void;
@@ -104,6 +105,7 @@ export function openWorkbookHealthDialog(
   }
 
   const heading = document.createElement("h3");
+  heading.dataset.sf = sf("xl-section-head");
   heading.className = "health-section-head";
   heading.textContent = uiT("ui.vbide.health.hotspots");
 
@@ -122,6 +124,7 @@ export function openWorkbookHealthDialog(
     for (const spot of report.hotspots) {
       const row = document.createElement("button");
       row.type = "button";
+      row.dataset.sf = sf("xl-list-row");
       row.className = "health-hotspot-row";
       row.setAttribute("role", "listitem");
 
@@ -186,6 +189,7 @@ export function openWorkbookHealthDialog(
     const cxHead = document.createElement("div");
     cxHead.className = "health-cx-head";
     const cxTitle = document.createElement("h3");
+    cxTitle.dataset.sf = sf("xl-section-head");
     cxTitle.className = "health-section-head";
     cxTitle.textContent = uiT("ui.vbide.complexity.heading");
 
@@ -211,6 +215,7 @@ export function openWorkbookHealthDialog(
     for (const item of complexityRows.slice(0, 8)) {
       const row = document.createElement("button");
       row.type = "button";
+      row.dataset.sf = sf("xl-list-row");
       row.className = `health-hotspot-row health-cx-${item.rating}`;
       row.setAttribute("role", "listitem");
 

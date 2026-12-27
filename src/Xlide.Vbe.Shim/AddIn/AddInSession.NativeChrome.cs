@@ -117,8 +117,13 @@ internal sealed partial class AddInSession
     /// comment above (2026-08-09). The reader is not created here either way: it lives on the
     /// ghost reading thread, which starts once both palettes are prepared.
     /// </summary>
-    private bool PrepareGhostPalette(int windowType, string name, out nint palette, out long exStyle)
+    private bool PrepareGhostPalette(int windowType, string name, ref nint palette, ref long exStyle)
     {
+        if (palette != 0 && Win32.IsWindow(palette))
+        {
+            return true;
+        }
+
         palette = 0;
         exStyle = 0;
 
@@ -210,9 +215,10 @@ internal sealed partial class AddInSession
 
     /// <summary>
     /// Gives a palette back to the native editor: opaque, its styles restored, on screen, and
-    /// hidden until someone asks for it. A stopped session must leave a usable window.
+    /// hidden until someone asks for it. A stopped session or temporary native VBE toggle must
+    /// leave a usable, visible window (#548).
     /// </summary>
-    private void RestoreGhostPalette(int windowType, string name, ref nint palette, long exStyle)
+    private unsafe void RestoreGhostPalette(int windowType, string name, ref nint palette, long exStyle)
     {
         if (palette == 0)
         {
@@ -221,9 +227,34 @@ internal sealed partial class AddInSession
 
         try
         {
-            Win32.SetWindowPos(palette, 0, 300, 300, 0, 0, Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate);
-            Win32.SetLayeredWindowAttributes(palette, 0, 255, Win32.LwaAlpha);
-            Win32.SetWindowLongPtr(palette, Win32.GwlExStyle, (nint)exStyle);
+            var restoreX = 300;
+            var restoreY = 300;
+
+            if (_frame != 0 && Win32.IsWindow(_frame))
+            {
+                Rect frameRect;
+
+                if (Win32.GetWindowRect(_frame, &frameRect))
+                {
+                    restoreX = Math.Max(0, frameRect.Left + 60);
+                    restoreY = Math.Max(0, frameRect.Top + 120);
+                }
+            }
+
+            if (Win32.IsWindow(palette))
+            {
+                Win32.SetLayeredWindowAttributes(palette, 0, 255, Win32.LwaAlpha);
+                Win32.SetWindowLongPtr(palette, Win32.GwlExStyle, (nint)exStyle);
+                Win32.SetWindowPos(
+                    palette,
+                    0,
+                    restoreX,
+                    restoreY,
+                    480,
+                    320,
+                    Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged
+                );
+            }
 
             using var windows = _editor.GetObject("Windows");
             var count = windows?.GetInt32("Count") ?? 0;
@@ -234,6 +265,19 @@ internal sealed partial class AddInSession
 
                 if (window is not null && window.GetInt32("Type") == windowType)
                 {
+                    try
+                    {
+                        window.SetInt32("Left", restoreX);
+                        window.SetInt32("Top", restoreY);
+                        window.SetInt32("Width", 480);
+                        window.SetInt32("Height", 320);
+                    }
+
+                    catch (Exception ex)
+                    {
+                        Log.Verbose($"{name}: restored palette bounds could not be synced ({ex.GetType().Name})");
+                    }
+
                     window.SetBool("Visible", false);
                 }
             }
@@ -248,10 +292,10 @@ internal sealed partial class AddInSession
     }
 
     private void PrepareLocalsGhost() =>
-        PrepareGhostPalette(LocalsWindowType, "locals", out _localsPalette, out _localsPaletteExStyle);
+        PrepareGhostPalette(LocalsWindowType, "locals", ref _localsPalette, ref _localsPaletteExStyle);
 
     private void PrepareWatchGhost() =>
-        PrepareGhostPalette(WatchWindowType, "watch", out _watchPalette, out _watchPaletteExStyle);
+        PrepareGhostPalette(WatchWindowType, "watch", ref _watchPalette, ref _watchPaletteExStyle);
 
     private void RestoreLocalsPalette() =>
         RestoreGhostPalette(LocalsWindowType, "locals", ref _localsPalette, _localsPaletteExStyle);
@@ -524,7 +568,9 @@ internal sealed partial class AddInSession
         // a hidden Immediate whose Debug.Print output nothing can mirror. The caption is kept
         // so a failed attachment can be retried when the first evaluation actually needs it.
         _immediateCaption = window.GetString("Caption");
-        var handle = _immediateCaption is { Length: > 0 } caption ? CodePaneTracker.FindPaneByCaption(caption) : 0;
+        var handle = _immediateCaption is { Length: > 0 } caption
+            ? CodePaneTracker.FindImmediateWindowByCaption(caption)
+            : 0;
 
         var before = handle == 0 ? CodePaneTracker.VisiblePanes() : null;
 

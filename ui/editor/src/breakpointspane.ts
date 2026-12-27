@@ -10,6 +10,7 @@ import { onDidChangeUiLanguage, uiT, uiTPlural } from "./i18n.js";
 import { wireListKeyboardNav } from "./listnav.js";
 import { createModalHeader, openModal } from "./modal.js";
 import { createPanelEmpty } from "./panelempty.js";
+import { sf } from "./sf.js";
 
 export interface BreakpointsPaneHost {
   navigate(module: string, line: number, project: string | null): void;
@@ -148,7 +149,7 @@ export class BreakpointsPane {
       const input = document.createElement("input");
       input.type = type;
       input.id = id;
-      input.dataset.sf = "xl-field";
+      input.dataset.sf = sf("xl-field");
       input.placeholder = uiT(placeholderKey);
       input.value = value;
       wrap.append(lbl, input);

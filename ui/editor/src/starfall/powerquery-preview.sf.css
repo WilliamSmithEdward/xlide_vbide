@@ -4,12 +4,16 @@
   @block layout {
     display: flex;
     flex-direction: column;
-    flex: 0 1 245px;
+    flex: var(--pq-preview-flex, 0 1 245px);
     min-height: 110px;
     max-height: 46%;
     min-width: 0;
     overflow: hidden;
     container-type: inline-size;
+
+    &.pq-preview-unbounded {
+      max-height: none;
+    }
   }
 
   @block surface {
@@ -94,7 +98,7 @@
 
   .pq-filter-clear {
     position: absolute;
-    right: 2px;
+    inset-inline-end: 2px;
     width: 18px;
     height: 18px;
     padding: 0;
@@ -114,16 +118,10 @@
   }
 
   .pq-preview-select {
-    height: 22px;
     padding: 0 5px;
     font-size: 11px;
-    color: $color.dropdown-fg;
-    background: $color.dropdown-bg;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.sm;
     flex: 0 1 auto;
     min-width: 58px;
-    @include xl-truncate-rules();
   }
 
   .pq-preview-run,
@@ -238,7 +236,7 @@
 
   .pq-profile-bar-fill {
     position: absolute;
-    left: 0;
+    inset-inline-start: 0;
     top: 0;
     bottom: 0;
     background: $color.chart-blue | alpha(22%);
@@ -379,10 +377,10 @@
     top: 0;
     z-index: $z.sticky-head;
     padding: 4px 8px 3px;
-    text-align: left;
+    text-align: start;
     font-weight: 600;
     background: $color.surface-2;
-    border-right: 1px solid $color.border;
+    border-inline-end: 1px solid $color.border;
     border-bottom: 1px solid $color.border;
     white-space: nowrap;
   }
@@ -474,7 +472,7 @@
 
   .pq-grid tbody td {
     padding: 3px 8px;
-    border-right: 1px solid $color.border;
+    border-inline-end: 1px solid $color.border;
     border-bottom: 1px solid $color.border | alpha(65%);
     max-width: 280px;
     @include xl-truncate-rules();
@@ -491,11 +489,11 @@
   .pq-grid-rownum {
     width: 38px;
     min-width: 38px;
-    text-align: right;
+    text-align: end;
     color: $color.muted;
     background: $color.surface-2;
     position: sticky;
-    left: 0;
+    inset-inline-start: 0;
     z-index: $z.sticky;
   }
 
@@ -526,7 +524,7 @@
   }
 
   .pq-cell-num {
-    text-align: right;
+    text-align: end;
     font-family: $font.code;
   }
 

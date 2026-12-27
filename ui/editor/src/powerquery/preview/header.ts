@@ -1,6 +1,7 @@
 import { formatLocaleNumber, isImeComposing, uiT } from "../../i18n.js";
 import type { PowerQueryPreviewReply } from "../pqStore.js";
 import type { PreviewMode, StepPreviewDelta } from "./dataModel.js";
+import { sf, sfSlot } from "../../sf.js";
 
 export interface PreviewHeaderRefs {
   readonly head: HTMLElement;
@@ -43,11 +44,11 @@ export interface PreviewHeaderCallbacks {
 export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeaderRefs {
   const head = document.createElement("div");
   head.className = "pq-preview-head";
-  head.dataset.sf = "@head";
+  head.dataset.sf = sfSlot("xl-pq-preview", "@head");
 
   const left = document.createElement("div");
   left.className = "pq-preview-head-left";
-  left.dataset.sf = "@head-left";
+  left.dataset.sf = sfSlot("xl-pq-preview", "@head-left");
 
   const collapseBtn = document.createElement("button");
   collapseBtn.type = "button";
@@ -59,7 +60,7 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
 
   const title = document.createElement("span");
   title.className = "pq-preview-title";
-  title.dataset.sf = "@title";
+  title.dataset.sf = sfSlot("xl-pq-preview", "@title");
   title.textContent = uiT("ui.vbide.pq.preview.title");
 
   const sourceBadge = document.createElement("span");
@@ -86,13 +87,13 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
 
   const statsBadge = document.createElement("span");
   statsBadge.className = "pq-preview-stats";
-  statsBadge.dataset.sf = "@stats";
+  statsBadge.dataset.sf = sfSlot("xl-pq-preview", "@stats");
 
   left.append(collapseBtn, title, sourceBadge, targetBadge, deltaBadge, staleBadge, statsBadge);
 
   const right = document.createElement("div");
   right.className = "pq-preview-head-right";
-  right.dataset.sf = "@head-right";
+  right.dataset.sf = sfSlot("xl-pq-preview", "@head-right");
 
   const filterWrap = document.createElement("div");
   filterWrap.className = "pq-filter-wrap";
@@ -128,6 +129,7 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   filterWrap.append(filterInput, filterClearBtn);
 
   const modeSelect = document.createElement("select");
+  modeSelect.dataset.sf = sf("xl-select", "compact");
   modeSelect.className = "pq-preview-select";
   modeSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.sourceModeAria"));
   const modeOptions: { val: PreviewMode; key: string; opt: HTMLOptionElement }[] = [];
@@ -146,6 +148,7 @@ export function buildPreviewHeaderDom(cb: PreviewHeaderCallbacks): PreviewHeader
   modeSelect.addEventListener("change", () => cb.onModeChange(modeSelect.value as PreviewMode));
 
   const rowsSelect = document.createElement("select");
+  rowsSelect.dataset.sf = sf("xl-select", "compact");
   rowsSelect.className = "pq-preview-select";
   rowsSelect.setAttribute("aria-label", uiT("ui.vbide.pq.preview.rowLimitAria"));
   const rowOptions: { count: number; opt: HTMLOptionElement }[] = [];

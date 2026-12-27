@@ -10,6 +10,13 @@ assert.equal(
   "ui.vbide.host.immediate.notPaused",
 );
 assert.equal(
+  localizeHostMessage(
+    "The native Immediate window is open. Close it to evaluate here, or type directly in the native Immediate window.",
+    t,
+  ),
+  "ui.vbide.host.immediate.nativeOpenRefused",
+);
+assert.equal(
   localizeHostMessage("ignored", t, "immediate.unavailable"),
   "ui.vbide.host.immediate.unavailable",
 );

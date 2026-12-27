@@ -1,3 +1,4 @@
+import { formatBadgeCount, type ProblemBadgeSummary, type ProblemBadgeType } from "../badges.js";
 import { currentSettings } from "../settings.js";
 import { isImeComposing, uiT } from "../i18n.js";
 import type { FolderNode } from "../foldertree.js";
@@ -19,6 +20,7 @@ import {
   type ExplorerView,
 } from "./model.js";
 import type { ExplorerPowerQuerySection } from "./powerQuery.js";
+import { sf } from "../sf.js";
 
 export interface ExplorerHeaderCallbacks {
   onChangeView(view: ExplorerView): void;
@@ -50,6 +52,7 @@ export function createExplorerHeader(
   sortText.textContent = uiT("ui.vbide.explorer.sortLabel");
   const sortSelect = document.createElement("select");
   sortSelect.id = "explorer-sort";
+  sortSelect.dataset.sf = sf("xl-select", "compact");
   sortSelect.title = uiT("ui.vbide.explorer.sortTitle");
   for (const [value, key] of [
     ["code", "ui.vbide.explorer.sortCode"],
@@ -365,6 +368,7 @@ export interface ModuleRowState {
   isActive: boolean;
   isSelected: boolean;
   problems: number;
+  problemBadgeType: ProblemBadgeType;
 }
 
 export function createModuleRow(
@@ -420,11 +424,15 @@ export function createModuleRow(
   if (problems > 0) {
     const badge = document.createElement("span");
     badge.className = "tree-badge";
-    badge.textContent = String(problems);
-    badge.title =
+    badge.dataset.badgeType = state.problemBadgeType;
+    badge.dataset.count = String(problems);
+    badge.textContent = formatBadgeCount(problems);
+    const fullTitle =
       problems === 1
         ? uiT("ui.vbide.explorer.problemOne")
         : uiT("ui.vbide.explorer.problemMany", { count: problems });
+    badge.title = fullTitle;
+    badge.setAttribute("aria-label", fullTitle);
     button.appendChild(badge);
   }
 
@@ -514,7 +522,7 @@ export interface ExplorerTreeRenderContext {
   selected: string | null;
   selectedProject: string | null;
   currentProcedure: { module: string; project: string | null; name: string; line: number } | null;
-  problemCounts: ReadonlyMap<string, number>;
+  problemCounts: ReadonlyMap<string, ProblemBadgeSummary>;
   outlines: ReadonlyMap<string, ExplorerProcedure[]>;
   pq: ExplorerPowerQuerySection;
   isProjectExpanded(project: string): boolean;
@@ -563,14 +571,15 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
       ctx.selectedProject !== null &&
       compLower === ctx.selected.toLowerCase() &&
       projLower === ctx.selectedProject.toLowerCase();
-    const problems = ctx.problemCounts.get(problemCountKey(project, component.name)) ?? 0;
+    const problemSummary = ctx.problemCounts.get(problemCountKey(project, component.name));
 
     rows.appendChild(
       createModuleRow(component, project, depth, {
         isUnfolded,
         isActive,
         isSelected,
-        problems,
+        problems: problemSummary?.count ?? 0,
+        problemBadgeType: problemSummary?.badgeType ?? "error",
       }),
     );
 

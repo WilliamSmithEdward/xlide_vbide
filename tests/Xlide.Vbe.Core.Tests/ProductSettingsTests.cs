@@ -474,4 +474,21 @@ public class ProductSettingsTests
         var roundTripped = ProductSettings.Parse(new ProductSettings { IndentGuideStyle = input }.ToJson());
         Assert.Equal(expected, roundTripped.IndentGuideStyle);
     }
+
+    [Fact]
+    public void HiddenPaneBadgesRoundTripAndNormalize()
+    {
+        Assert.Null(ProductSettings.Default.HiddenPaneBadges);
+
+        var settings = new ProductSettings
+        {
+            HiddenPaneBadges = [" Regions ", "bookmarks", "REGIONS", "", "bad pane!", "callstack"]
+        };
+        var roundTripped = ProductSettings.Parse(settings.ToJson());
+
+        Assert.Equal(["bookmarks", "callstack", "regions"], roundTripped.HiddenPaneBadges);
+
+        var emptyRoundTripped = ProductSettings.Parse(new ProductSettings { HiddenPaneBadges = [] }.ToJson());
+        Assert.Null(emptyRoundTripped.HiddenPaneBadges);
+    }
 }

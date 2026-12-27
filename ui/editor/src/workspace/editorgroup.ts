@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
+import { formatBadgeCount } from "../badges.js";
 import type { CodeBar } from "../codebar.js";
 import { closeContextMenu } from "../contextmenu.js";
 import {
@@ -13,6 +14,7 @@ import { getActiveUiLanguage, uiT } from "../i18n.js";
 import "../i18nCatalog.js";
 import type { PqCodeBar } from "../powerquery/pqbar.js";
 import { labelOf, type EditorGroupHost, type Tab } from "./types.js";
+import { sf, sfSlot } from "../sf.js";
 
 let nextGroupNumber = 1;
 
@@ -58,12 +60,12 @@ export class EditorGroup {
   constructor(private readonly workspace: EditorGroupHost) {
     this.root = document.createElement("div");
     this.root.className = "editor-group";
-    this.root.dataset.sf = "xl-editor-group";
+    this.root.dataset.sf = sf("xl-editor-group");
     this.root.dataset.group = String(nextGroupNumber++);
 
     this.strip = document.createElement("div");
     this.strip.className = "group-tabs";
-    this.strip.dataset.sf = "@tabs";
+    this.strip.dataset.sf = sfSlot("xl-tabbar", "@tabs");
     this.strip.setAttribute("role", "tablist");
     this.strip.setAttribute("aria-label", uiT("ui.vbide.tabs.openModulesAria"));
 
@@ -72,7 +74,7 @@ export class EditorGroup {
     // and every selector that names it are attached to exactly this node.
     this.tabbar = document.createElement("div");
     this.tabbar.className = "group-tabbar";
-    this.tabbar.dataset.sf = "xl-tabbar";
+    this.tabbar.dataset.sf = sf("xl-tabbar");
 
     // The way out of a split a past session saved. It comes back empty by design, to take the
     // next document opened in it, and until this there was no way to say "not this time": it
@@ -80,7 +82,7 @@ export class EditorGroup {
     this.closer = document.createElement("button");
     this.closer.type = "button";
     this.closer.className = "group-close";
-    this.closer.dataset.sf = "@close";
+    this.closer.dataset.sf = sfSlot("xl-tabbar", "@close");
     const closeEmptyLabel = uiT("ui.vbide.tabs.closeEmptyGroup");
     this.closer.title = closeEmptyLabel;
     this.closer.setAttribute("aria-label", closeEmptyLabel);
@@ -206,7 +208,7 @@ export class EditorGroup {
     this.unmountDesigner();
     const editorNode = this.editor.getDomNode();
     if (editorNode) {
-      editorNode.style.display = "none";
+      editorNode.hidden = true;
     }
     this.designerMount = body;
     this.body.appendChild(body);
@@ -222,7 +224,7 @@ export class EditorGroup {
     this.designerMount = null;
     const editorNode = this.editor.getDomNode();
     if (editorNode) {
-      editorNode.style.display = "";
+      editorNode.hidden = false;
       this.editor.layout();
     }
   }
@@ -404,18 +406,22 @@ export class EditorGroup {
       getActiveUiLanguage() +
       " " +
       this.tabs
-        .map(
-          (tab) =>
+        .map((tab) => {
+          const badge = this.workspace.problemBadgeFor(tab.id);
+          return (
             this.key(tab.id) +
             "\0" +
             tab.id.module +
             "\0" +
             (tab.id.project ?? "") +
             " " +
-            this.workspace.problemCountFor(tab.id) +
+            badge.count +
+            ":" +
+            badge.badgeType +
             (tab.dirty ? " d" : "") +
-            (isColliding(tab.id) ? " +" : ""),
-        )
+            (isColliding(tab.id) ? " +" : "")
+          );
+        })
         .join(" ") +
       " " +
       (this.active
@@ -433,7 +439,7 @@ export class EditorGroup {
     for (const { id, dirty } of this.tabs) {
       const isActive = this.active !== null && this.key(this.active) === this.key(id);
       const collides = isColliding(id);
-      const count = this.workspace.problemCountFor(id);
+      const { count, badgeType } = this.workspace.problemBadgeFor(id);
 
       const tab = document.createElement("button");
       tab.type = "button";
@@ -460,11 +466,15 @@ export class EditorGroup {
       if (count > 0) {
         const badge = document.createElement("span");
         badge.className = "tab-badge";
-        badge.textContent = String(count);
-        badge.title =
+        badge.dataset.badgeType = badgeType;
+        badge.dataset.count = String(count);
+        badge.textContent = formatBadgeCount(count);
+        const fullTitle =
           count === 1
             ? uiT("ui.vbide.tabs.problemOne", { module: id.module })
             : uiT("ui.vbide.tabs.problemMany", { count, module: id.module });
+        badge.title = fullTitle;
+        badge.setAttribute("aria-label", fullTitle);
         tab.appendChild(badge);
       }
 

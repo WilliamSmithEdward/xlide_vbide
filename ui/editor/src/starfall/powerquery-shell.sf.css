@@ -43,17 +43,9 @@
 
   .pq-wb-select,
   .pq-template-select {
-    height: 28px;
-    padding: 0 8px;
-    font-size: 12px;
-    color: $color.dropdown-fg;
-    background: $color.dropdown-bg;
-    border: 1px solid $color.dropdown-border;
-    border-radius: $radius.sm;
     flex: 0 1 170px;
     min-width: 105px;
     max-width: 210px;
-    @include xl-truncate-rules();
   }
 
   .pq-wb-select:focus-visible,
@@ -113,101 +105,10 @@
     }
   }
 
-  .pq-resize-handle {
-    position: absolute;
-    z-index: $z.overlay;
-    touch-action: none;
-  }
-
-  #pq-modal.pq-modal-maximized .pq-resize-handle {
-    display: none;
-  }
-
-  .pq-resize-n {
-    top: 0;
-    left: 8px;
-    right: 8px;
-    height: 5px;
-    cursor: ns-resize;
-  }
-
-  .pq-resize-s {
-    bottom: 0;
-    left: 8px;
-    right: 8px;
-    height: 5px;
-    cursor: ns-resize;
-  }
-
-  .pq-resize-e {
-    top: 8px;
-    right: 0;
-    bottom: 8px;
-    width: 5px;
-    cursor: ew-resize;
-  }
-
-  .pq-resize-w {
-    top: 8px;
-    left: 0;
-    bottom: 8px;
-    width: 5px;
-    cursor: ew-resize;
-  }
-
-  .pq-resize-ne {
-    top: 0;
-    right: 0;
-    width: 10px;
-    height: 10px;
-    cursor: nesw-resize;
-  }
-
-  .pq-resize-nw {
-    top: 0;
-    left: 0;
-    width: 10px;
-    height: 10px;
-    cursor: nwse-resize;
-  }
-
-  .pq-resize-sw {
-    bottom: 0;
-    left: 0;
-    width: 10px;
-    height: 10px;
-    cursor: nesw-resize;
-  }
-
-  .pq-resize-se {
-    bottom: 0;
-    right: 0;
-    width: 14px;
-    height: 14px;
-    cursor: nwse-resize;
-  }
-
-  .pq-resize-se::after {
-    content: "";
-    position: absolute;
-    right: 3px;
-    bottom: 3px;
-    width: 7px;
-    height: 7px;
-    border-right: 2px solid $color.muted;
-    border-bottom: 2px solid $color.muted;
-    opacity: 0.55;
-    pointer-events: none;
-  }
-
-  .pq-resize-se:hover::after {
-    opacity: 1;
-  }
-
   .pq-modal-sidebar {
     @include xl-flex-cell-rules;
     flex-direction: column;
-    border-right: 1px solid $color.border;
+    border-inline-end: 1px solid $color.border;
     background: $color.surface;
   }
 
@@ -282,7 +183,7 @@
 
   .pq-tree-group {
     font-weight: 600;
-    opacity: 0.9;
+    color: $color.fg | alpha(90%);
   }
 
   .pq-tree-group:hover,
@@ -320,31 +221,30 @@
   .pq-tree-badge {
     flex: 0 0 auto;
     font-size: 10px;
-    opacity: 0.72;
+    color: $color.muted;
     white-space: nowrap;
   }
 
+  .pq-tree-row.active .pq-tree-badge {
+    color: $color.on-selection | alpha(82%);
+  }
+
   .pq-tree-err {
-    flex: 0 0 auto;
-    min-width: 16px;
-    height: 16px;
+    @include xl-count-badge-rules();
     padding: 0 4px;
-    border-radius: $radius.pill;
-    background: $color.danger-bg;
-    color: $color.on-solid;
     font-size: 10px;
-    line-height: 16px;
-    text-align: center;
+    background: $color.badge-error-bg;
+    color: $color.badge-error-fg;
   }
 
   .pq-tree-err.warn {
-    background: $color.pq-warn-bg;
-    color: $color.on-solid;
+    background: $color.badge-warn-bg;
+    color: $color.badge-warn-fg;
   }
 
   .pq-tree-err.info {
-    background: $color.pq-info-bg;
-    color: $color.on-solid;
+    background: $color.badge-info-bg;
+    color: $color.badge-info-fg;
   }
 
   .pq-sidebar-foot {
@@ -476,7 +376,7 @@
   }
 
   .pq-pill.muted {
-    opacity: 0.78;
+    color: $color.muted;
   }
 
   .pq-delta-pill {
@@ -560,12 +460,13 @@
   .pq-preview-splitter::after {
     content: "";
     position: absolute;
-    left: 50%;
+    inset-inline: 0;
     top: 50%;
+    margin-inline: auto;
     width: 32px;
     height: 2px;
     border-radius: 1px;
-    transform: translate(-50%, -50%);
+    transform: translateY(-50%);
     background: $color.muted;
     opacity: 0.65;
   }
@@ -654,7 +555,7 @@
 
   .pq-db-row label {
     font-size: 11px;
-    opacity: 0.85;
+    color: $color.muted;
   }
 
   .pq-db-sql {

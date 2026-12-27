@@ -40,6 +40,7 @@ import {
   renderPreviewTable,
   type CellPopulateHandlers,
 } from "./preview/renderers.js";
+import { sf } from "../sf.js";
 
 export {
   computeColumnProfile,
@@ -106,7 +107,7 @@ export class PqPreviewPane {
   constructor(private readonly callbacks: PqPreviewCallbacks) {
     this.root = document.createElement("div");
     this.root.className = "pq-preview-pane";
-    this.root.dataset.sf = "xl-pq-preview";
+    this.root.dataset.sf = sf("xl-pq-preview");
 
     this.hdr = buildPreviewHeaderDom({
       initialMode: this.mode,

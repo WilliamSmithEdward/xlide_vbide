@@ -81,8 +81,7 @@ export function dressWithPicture(box: HTMLElement, picture: FormMarkupPicture): 
   const position = picture.position ?? 7;
   if (position === 12) {
     box.style.backgroundImage = `url("${picture.src}")`;
-    box.style.backgroundRepeat = "no-repeat";
-    box.style.backgroundPosition = "center center";
+    box.classList.add("dc-picture-tile");
     return;
   }
 
@@ -179,13 +178,9 @@ export function dressWithPicture(box: HTMLElement, picture: FormMarkupPicture): 
       // whole face and the caption goes under it, so the canvas takes it out of the flow.
       // Only set position: relative if the box is static; .dc controls are already position: absolute.
       if (getComputedStyle(box).position === "static") {
-        box.style.position = "relative";
+        box.classList.add("dc-picture-host-rel");
       }
-      image.style.position = "absolute";
-      image.style.inset = "0";
-      image.style.width = "100%";
-      image.style.height = "100%";
-      image.style.objectFit = "fill";
+      image.classList.add("dc-picture-fill");
     }
   };
 

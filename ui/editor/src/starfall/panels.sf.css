@@ -7,7 +7,7 @@
 // 1. Panel Container & Scrollable List (xl-panel, xl-panel-list)
 // ---------------------------------------------------------------------------
 
-@template xl-panel {
+@template xl-panel implements xl-panel-container-contract {
   @block layout {
     @include xl-panel-shell-rules();
 
@@ -17,7 +17,7 @@
   }
 }
 
-@template xl-panel-list {
+@template xl-panel-list implements xl-panel-container-contract {
   @block layout {
     @include xl-scroll-list-rules();
 
@@ -35,7 +35,7 @@
 // 2. Panel Tab (xl-panel-tab)
 // ---------------------------------------------------------------------------
 
-@template xl-panel-tab {
+@template xl-panel-tab implements xl-focusable-contract {
   @use xl-focus-ring;
 
   @block layout {
@@ -73,7 +73,7 @@
 // 3. Shared Panel Action Bar (xl-panel-bar)
 // ---------------------------------------------------------------------------
 
-@template xl-panel-bar {
+@template xl-panel-bar implements xl-panel-container-contract {
   @block layout {
     flex: 0 0 auto;
     @include xl-wrap-row-rules();
@@ -96,11 +96,10 @@
       border: 1px solid transparent;
       border-radius: $radius.sm;
       background: transparent;
-      color: inherit;
+      color: $color.fg | alpha(82%);
       font: inherit;
       font-size: 12px;
       cursor: pointer;
-      opacity: 0.8;
       @include xl-truncate-rules();
       max-width: 100%;
     }
@@ -146,10 +145,18 @@
     gap: 8px;
   }
 
+  @slot action {
+    flex: 0 0 auto;
+  }
+
+  @slot group {
+    min-width: 0;
+  }
+
   @slot summary {
     @include xl-truncate-rules();
     font-size: 12px;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   @slot project {
@@ -157,23 +164,11 @@
     margin-inline-start: auto;
     max-width: 100%;
     font-size: 11px;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   @slot icon-btn {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    opacity: 0.72;
-    cursor: pointer;
+    @include xl-icon-btn-rules();
 
     & .codicon {
       font-size: 14px;
@@ -190,7 +185,7 @@
 
     &.active,
     &[aria-pressed="true"] {
-      opacity: 1;
+      color: $color.fg;
       border-color: $color.accent;
       background: $color.accent | alpha(18%);
     }
@@ -254,7 +249,7 @@
   @slot empty {
     grid-column: 1 / -1;
     padding: 6px 10px;
-    opacity: 0.55;
+    color: $color.muted;
   }
 
   @slot name {
@@ -286,6 +281,45 @@
     flex: 0 0 16px;
     width: 16px;
   }
+
+  @slot value {
+    &.locals-value-editable {
+      cursor: text;
+      border-radius: $radius.sm;
+      padding: 0 3px;
+      margin: 0 -3px;
+
+      &:hover {
+        background: $color.accent | alpha(12%);
+      }
+
+      &.editing {
+        overflow: visible;
+        padding: 0;
+        margin: 0;
+        background: transparent;
+      }
+    }
+  }
+
+  @slot value-input {
+    width: 100%;
+    min-width: 80px;
+    box-sizing: border-box;
+    padding: 0 4px;
+    border: 1px solid $color.accent;
+    border-radius: $radius.sm;
+    background: $color.input-bg;
+    color: $color.input-fg;
+    font-family: $font.mono;
+    font-size: inherit;
+    line-height: inherit;
+    outline: none;
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -300,7 +334,7 @@
     gap: 8px;
     padding: 10px 12px;
     font-size: var(--tool-pane-font-size, 12px);
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   @slot act {
@@ -316,7 +350,7 @@
   @block layout {
     padding: 10px 12px;
     font-size: var(--tool-pane-font-size, 12px);
-    opacity: 0.7;
+    color: $color.muted;
     border-top: 1px solid $color.border-subtle;
   }
 }
@@ -325,7 +359,7 @@
 // 6. Properties Panel Header & Rows (xl-prop-header, xl-prop-row)
 // ---------------------------------------------------------------------------
 
-@template xl-prop-header {
+@template xl-prop-header implements xl-prop-header-contract {
   @block layout {
     flex: 0 0 auto;
     display: flex;
@@ -348,11 +382,11 @@
 
   @slot kind {
     font-size: 12px;
-    opacity: 0.6;
+    color: $color.muted;
   }
 
   @slot none {
-    opacity: 0.55;
+    color: $color.muted;
     @include xl-truncate-rules();
   }
 }
@@ -369,7 +403,7 @@
   @slot name {
     @include xl-truncate-rules();
     font-size: 12px;
-    opacity: 0.75;
+    color: $color.muted;
   }
 }
 
@@ -377,7 +411,7 @@
 // 7. Outline Tree Row (xl-outline-row)
 // ---------------------------------------------------------------------------
 
-@template xl-outline-row {
+@template xl-outline-row implements xl-focusable-contract {
   @use xl-focus-ring;
 
   @block layout {
@@ -428,7 +462,7 @@
     }
 
     & .immediate-line.echo {
-      opacity: 0.65;
+      color: $color.muted;
     }
 
     & .immediate-line.failed {

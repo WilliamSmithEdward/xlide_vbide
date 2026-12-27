@@ -51,6 +51,7 @@ import {
   installModalResizeHandles,
   installPreviewSplitter,
 } from "./modal/windowChrome.js";
+import { sf } from "../sf.js";
 
 export { insertStepIntoMFormulaDetailed };
 export { confirmDeletePowerQuery };
@@ -566,7 +567,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     host.notifyModalState?.(true);
 
     const card = modal.card;
-    card.dataset.sf = "xl-pq-shell";
+    card.dataset.sf = sf("xl-pq-shell");
 
     const formatActiveFormula = (): void => {
       if (!editor || !model) return;
@@ -702,16 +703,16 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       if (!modal || !dom) return;
       card.classList.toggle("pq-modal-maximized", modalMaximized);
       if (modalMaximized) {
-        card.style.width = "";
-        card.style.height = "";
+        card.style.removeProperty("width");
+        card.style.removeProperty("height");
       } else if (savedModalSize) {
         const maxW = Math.max(640, window.innerWidth - 16);
         const maxH = Math.max(420, window.innerHeight - 16);
         card.style.width = `${Math.max(640, Math.min(maxW, savedModalSize.width))}px`;
         card.style.height = `${Math.max(420, Math.min(maxH, savedModalSize.height))}px`;
       } else {
-        card.style.width = "";
-        card.style.height = "";
+        card.style.removeProperty("width");
+        card.style.removeProperty("height");
       }
       dom.maximizeBtnEl.classList.toggle("codicon-screen-full", !modalMaximized);
       dom.maximizeBtnEl.classList.toggle("codicon-screen-normal", modalMaximized);

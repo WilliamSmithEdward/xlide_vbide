@@ -358,7 +358,7 @@ const DRIVE = String.raw`(async () => {
           if (parent.closest?.(".codicon")) continue;
           if (
             parent.closest?.(
-              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #sidebar-tree .tree-name, .tab-label, .prop-name, .prop-val, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .bp-loc, .cs-loc, .ch-loc, .prof-name",
+              "#settings-language, #settings-font, #theme-select, [data-sf~='xl-theme-picker'] [data-sf='@option'], #sidebar-tree .tree-name, .tab-label, .prop-name, .prop-val, .outline-name, .scm-name, .changes-name, .refmap-node, .depgraph-node, .health-hotspot-name, .tag-text, .tag-location, .bookmark-loc, .region-row .message:not(.region-unnamed), .bp-loc, .cs-loc, .ch-loc, .prof-name",
             )
           ) {
             continue;
@@ -407,6 +407,7 @@ const DRIVE = String.raw`(async () => {
       "scm",
       "tags",
       "bookmarks",
+      "regions",
       "breakpoints",
       "callstack",
       "callhierarchy",
@@ -533,7 +534,7 @@ const DRIVE = String.raw`(async () => {
       ["modal:reference-map", () => act("toolbar", { command: "openReferenceMap" })],
       ["modal:workbook-health", () => act("toolbar", { command: "openWorkbookHealth" })],
       ["modal:dep-graph", () => act("toolbar", { command: "openDepGraph" })],
-      ["modal:module-templates", () => act("toolbar", { command: "openModuleTemplates" })],
+      ["modal:module-templates", () => window.xlideBridge?.productivity?.openModuleTemplates?.()],
       ["modal:project-replace", () => act("toolbar", { command: "xlide.projectReplace" })],
       ["modal:power-query", () => window.xlidePowerQuery?.openModal?.()],
       ["modal:sync", () => act("toolbar", { command: "openSync" })],

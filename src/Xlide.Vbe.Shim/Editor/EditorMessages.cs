@@ -375,7 +375,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Where the Declare variable quick fix inserts Dim: "top" or "aboveUsage" (#540).</summary>
     [property: JsonPropertyName("declareVariablePosition")] string DeclareVariablePosition = "top",
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
-    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null,
+    /// <summary>Tool pane ids whose tab count badges are hidden.</summary>
+    [property: JsonPropertyName("hiddenPaneBadges")] string[]? HiddenPaneBadges = null
 );
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
@@ -524,6 +526,16 @@ public sealed record SetLocalsMessage(
     [property: JsonPropertyName("stopped")] bool Stopped,
     [property: JsonPropertyName("context")] string? Context,
     [property: JsonPropertyName("rows")] SurfaceLocalRow[] Rows
+);
+
+/// <summary>Outcome of an inline variable value edit in the Locals pane during Break Mode (#549).</summary>
+public sealed record SetLocalValueResultMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("ok")] bool Ok,
+    [property: JsonPropertyName("error"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingNull
+    )] string? Error = null
 );
 
 /// <summary>One finding as the surface's panel wants it.</summary>
@@ -1416,6 +1428,7 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(SetModulesMessage))]
 [JsonSerializable(typeof(SetSettingsMessage))]
 [JsonSerializable(typeof(SetLocalsMessage))]
+[JsonSerializable(typeof(SetLocalValueResultMessage))]
 [JsonSerializable(typeof(SurfaceLocalRow))]
 [JsonSerializable(typeof(ConfirmCloseMessage))]
 [JsonSerializable(typeof(ConfirmBreakEditMessage))]

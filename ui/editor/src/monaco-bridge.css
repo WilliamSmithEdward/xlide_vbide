@@ -100,7 +100,7 @@
   margin-top: -5px;
   border-top: 5px solid transparent;
   border-bottom: 5px solid transparent;
-  border-left: 8px solid #ffd24a;
+  border-left: 8px solid var(--xl-execution-line-color, #ffd24a);
   z-index: 1;
 }
 
@@ -126,7 +126,7 @@
   height: 10px;
   margin-top: -5px;
   border-radius: 50%;
-  background: #e51400;
+  background: var(--xl-breakpoint-color, #e51400);
   opacity: 0.4;
 }
 
@@ -218,4 +218,14 @@ html.drag-live * {
   font-style: italic;
   margin-left: 1.5em;
   pointer-events: none;
+}
+
+/* The minimap's canvas repaints a frame behind the layout that moves it during live resizes. */
+.minimap {
+  transition: opacity 120ms ease-out;
+}
+
+body.live-resize .minimap {
+  opacity: 0;
+  transition: opacity 50ms ease-out;
 }

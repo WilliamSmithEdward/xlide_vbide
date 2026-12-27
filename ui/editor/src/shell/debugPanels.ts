@@ -1,6 +1,8 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
 import { getActiveUiLanguage, isImeComposing, uiT } from "../i18n.js";
+import { buildLocalExpression, isLocalRowEditable, normalizeLocalEditInput } from "../localedit.js";
+import { sfSlot } from "../sf.js";
 
 export interface LocalRow {
   expression: string;
@@ -21,9 +23,21 @@ export interface WatchRow {
 
 export interface DebugPanelsHandlers {
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
+  setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
+  notify?(text: string): void;
   runHostCommand(id: string): void;
   evaluateInImmediate(expr: string): void;
   focusEditor?: () => void;
+}
+
+interface ActiveLocalEdit {
+  row: HTMLElement;
+  valueCell: HTMLElement;
+  input: HTMLInputElement;
+  localKey: string;
+  expression: string;
+  originalDisplay: string;
+  submitting: boolean;
 }
 
 export class DebugPanels {
@@ -45,6 +59,12 @@ export class DebugPanels {
     stopped: boolean;
     rows: WatchRow[];
   } = { stopped: false, rows: [] };
+  private activeLocalEdit: ActiveLocalEdit | null = null;
+  private pendingLocalsAfterEdit: {
+    stopped: boolean;
+    context: string | null;
+    rows: LocalRow[];
+  } | null = null;
 
   constructor(root: HTMLElement, handlers: DebugPanelsHandlers) {
     this.handlers = handlers;
@@ -57,10 +77,25 @@ export class DebugPanels {
     this.installWatchActions(root);
     this.setLocals(false, null, []);
 
-    this.installTableContextMenu(this.localsTable);
-    this.installTableContextMenu(this.watchTable);
+    this.installTableContextMenu(this.localsTable, false);
+    this.installTableContextMenu(this.watchTable, true);
     this.installTableNav(this.localsTable, false);
     this.installTableNav(this.watchTable, true);
+
+    this.localsTable.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement;
+      if (target.closest(".locals-value-input") || target.closest(".locals-toggle")) {
+        return;
+      }
+      const valueCell = target.closest<HTMLElement>(".locals-value-editable");
+      if (!valueCell) {
+        return;
+      }
+      const row = valueCell.closest<HTMLElement>('[role="row"]:not(.locals-header)');
+      if (row) {
+        this.beginLocalEdit(row);
+      }
+    });
 
     this.watchTable.addEventListener("dblclick", (event) => {
       const row = (event.target as HTMLElement).closest<HTMLElement>(
@@ -79,6 +114,18 @@ export class DebugPanels {
    */
   setLocals(stopped: boolean, context: string | null, rows: LocalRow[]): void {
     this.lastLocalsState = { stopped, context, rows };
+
+    // Keep an active inline value editor alive while debug polling ticks in Break Mode (#549).
+    // If Break Mode ended, cancel immediately so stale inputs never linger in Design/Run Mode.
+    if (this.activeLocalEdit) {
+      if (!stopped) {
+        this.cancelLocalEdit(false);
+      } else {
+        this.pendingLocalsAfterEdit = { stopped, context, rows };
+        return;
+      }
+    }
+
     const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${context ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
     if (signature === this.lastLocalsSignature) {
       return;
@@ -101,7 +148,7 @@ export class DebugPanels {
     if (rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
-      empty.dataset.sf = "@empty";
+      empty.dataset.sf = sfSlot("xl-subgrid-table", "@empty");
       empty.textContent = stopped
         ? uiT("ui.vbide.locals.emptyStopped")
         : uiT("ui.vbide.locals.emptyIdle");
@@ -112,7 +159,7 @@ export class DebugPanels {
     const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row locals-header";
-    header.dataset.sf = "@header";
+    header.dataset.sf = sfSlot("xl-subgrid-table", "@header");
     header.setAttribute("role", "row");
     for (const title of [
       uiT("ui.vbide.locals.colExpression"),
@@ -126,29 +173,36 @@ export class DebugPanels {
     }
     fragment.appendChild(header);
 
+    const canEditHost = typeof this.handlers.setLocalValue === "function";
     const pathStack: string[] = [];
     for (const [index, row] of rows.entries()) {
       const depth = row.depth ?? 0;
       pathStack.length = depth;
       pathStack[depth] = row.expression;
       const localKey = pathStack.join("\0");
+      const editable = canEditHost && isLocalRowEditable(row, stopped);
+
       const line = document.createElement("div");
       line.className = "locals-row";
-      line.dataset.sf = "@row";
+      line.dataset.sf = sfSlot("xl-subgrid-table", "@row");
       line.tabIndex = 0;
       line.dataset.local = localKey;
       line.dataset.depth = String(depth);
+      if (editable) {
+        line.dataset.editable = "1";
+        line.dataset.rawValue = row.value;
+      }
       line.setAttribute("role", "row");
 
       const nameCell = document.createElement("span");
       nameCell.className = "locals-name";
-      nameCell.dataset.sf = "@name";
+      nameCell.dataset.sf = sfSlot("xl-subgrid-table", "@name");
       nameCell.setAttribute("role", "cell");
       nameCell.style.paddingInlineStart = `${Math.min(depth, 12) * 14}px`;
       if (row.expandable) {
         const toggle = document.createElement("button");
         toggle.className = "locals-toggle";
-        toggle.dataset.sf = "@toggle";
+        toggle.dataset.sf = sfSlot("xl-subgrid-table", "@toggle");
         toggle.type = "button";
         toggle.textContent = row.expanded ? "▾" : "▸";
         toggle.setAttribute(
@@ -166,7 +220,7 @@ export class DebugPanels {
       } else {
         const spacer = document.createElement("span");
         spacer.className = "locals-toggle-spacer";
-        spacer.dataset.sf = "@spacer";
+        spacer.dataset.sf = sfSlot("xl-subgrid-table", "@spacer");
         nameCell.appendChild(spacer);
       }
       const name = document.createElement("span");
@@ -186,12 +240,20 @@ export class DebugPanels {
         row.value === "<unavailable>" || row.value === "Not read (time limit)"
           ? localizeHostMessage(row.value, uiT)
           : row.value;
-      for (const text of [displayValue, row.kind]) {
-        const cell = document.createElement("span");
-        cell.setAttribute("role", "cell");
-        cell.textContent = text;
-        line.appendChild(cell);
+      const valueCell = document.createElement("span");
+      valueCell.setAttribute("role", "cell");
+      valueCell.textContent = displayValue;
+      if (editable) {
+        valueCell.className = "locals-value locals-value-editable";
+        valueCell.dataset.sf = sfSlot("xl-subgrid-table", "@value");
+        valueCell.title = uiT("ui.vbide.locals.editValueHint");
       }
+      line.appendChild(valueCell);
+
+      const typeCell = document.createElement("span");
+      typeCell.setAttribute("role", "cell");
+      typeCell.textContent = row.kind;
+      line.appendChild(typeCell);
 
       fragment.appendChild(line);
     }
@@ -203,6 +265,176 @@ export class DebugPanels {
       const selector = focusedWasToggle ? ".locals-toggle" : ".locals-row";
       for (const target of this.localsTable.querySelectorAll<HTMLElement>(selector)) {
         if (target.dataset.local === focused) {
+          target.focus({ preventScroll: true });
+          break;
+        }
+      }
+    }
+  }
+
+  /**
+   * Opens an inline value editor inside a Break Mode Locals row (#549).
+   * Enter submits the VBA assignment to the host; Escape or blur cancels without modifying state.
+   */
+  private beginLocalEdit(row: HTMLElement): void {
+    if (!this.handlers.setLocalValue || !this.lastLocalsState.stopped) {
+      return;
+    }
+    if (row.dataset.editable !== "1") {
+      return;
+    }
+
+    const localKey = row.dataset.local ?? "";
+    if (this.activeLocalEdit) {
+      if (this.activeLocalEdit.localKey === localKey) {
+        this.activeLocalEdit.input.focus();
+        return;
+      }
+      this.cancelLocalEdit(false);
+    }
+
+    const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
+    const firstCell = cells[0];
+    const valueCell = cells[1];
+    if (!firstCell || !valueCell) {
+      return;
+    }
+
+    const fallbackExpr = (
+      firstCell.querySelector<HTMLElement>("span:last-child")?.textContent ??
+      firstCell.textContent ??
+      ""
+    ).trim();
+    const expression = buildLocalExpression(localKey, fallbackExpr);
+    if (!expression) {
+      return;
+    }
+
+    const originalDisplay = valueCell.textContent ?? "";
+    const initialValue = row.dataset.rawValue ?? originalDisplay;
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "locals-value-input";
+    input.dataset.sf = sfSlot("xl-subgrid-table", "@value-input");
+    input.value = initialValue;
+    input.setAttribute("aria-label", uiT("ui.vbide.locals.editValueAria", { expression }));
+
+    const edit: ActiveLocalEdit = {
+      row,
+      valueCell,
+      input,
+      localKey,
+      expression,
+      originalDisplay,
+      submitting: false,
+    };
+    this.activeLocalEdit = edit;
+    this.pendingLocalsAfterEdit = null;
+
+    valueCell.classList.add("editing");
+    valueCell.replaceChildren(input);
+
+    input.addEventListener("keydown", (event) => {
+      if (isImeComposing(event)) {
+        return;
+      }
+      event.stopPropagation();
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void this.commitLocalEdit(edit);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        this.cancelLocalEdit(true);
+      }
+    });
+
+    input.addEventListener("click", (event) => event.stopPropagation());
+    input.addEventListener("dblclick", (event) => event.stopPropagation());
+    input.addEventListener("blur", () => {
+      if (this.activeLocalEdit === edit && !edit.submitting) {
+        this.cancelLocalEdit(false);
+      }
+    });
+
+    input.focus();
+    input.select();
+  }
+
+  private async commitLocalEdit(edit: ActiveLocalEdit): Promise<void> {
+    if (this.activeLocalEdit !== edit || edit.submitting || !this.handlers.setLocalValue) {
+      return;
+    }
+
+    const normalized = normalizeLocalEditInput(edit.input.value);
+    if (normalized === null) {
+      this.handlers.notify?.(uiT("ui.vbide.locals.editValueInvalid"));
+      this.cancelLocalEdit(true);
+      return;
+    }
+
+    edit.submitting = true;
+    edit.input.disabled = true;
+
+    let result: { ok: boolean; error?: string };
+    try {
+      result = await this.handlers.setLocalValue(edit.expression, normalized);
+    } catch (err) {
+      result = {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    if (this.activeLocalEdit !== edit) {
+      return;
+    }
+
+    const localKey = edit.localKey;
+    edit.valueCell.classList.remove("editing");
+    edit.valueCell.textContent = edit.originalDisplay;
+    this.activeLocalEdit = null;
+
+    if (!result.ok) {
+      const reason = result.error
+        ? localizeHostMessage(result.error, uiT)
+        : uiT("ui.vbide.host.locals.assignFailed");
+      this.handlers.notify?.(
+        uiT("ui.vbide.locals.editValueFailed", {
+          expression: edit.expression,
+          error: reason,
+        }),
+      );
+    }
+
+    this.flushPendingLocals(localKey);
+  }
+
+  private cancelLocalEdit(restoreFocus: boolean): void {
+    const edit = this.activeLocalEdit;
+    if (!edit) {
+      return;
+    }
+    const localKey = edit.localKey;
+    edit.valueCell.classList.remove("editing");
+    edit.valueCell.textContent = edit.originalDisplay;
+    this.activeLocalEdit = null;
+
+    this.flushPendingLocals(restoreFocus ? localKey : null);
+  }
+
+  private flushPendingLocals(focusLocalKey: string | null): void {
+    const pending = this.pendingLocalsAfterEdit;
+    this.pendingLocalsAfterEdit = null;
+    if (pending) {
+      this.lastLocalsSignature = null;
+      this.setLocals(pending.stopped, pending.context, pending.rows);
+    }
+    if (focusLocalKey !== null) {
+      for (const target of this.localsTable.querySelectorAll<HTMLElement>(
+        ".locals-row:not(.locals-header)",
+      )) {
+        if (target.dataset.local === focusLocalKey) {
           target.focus({ preventScroll: true });
           break;
         }
@@ -230,7 +462,7 @@ export class DebugPanels {
     if (rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
-      empty.dataset.sf = "@empty";
+      empty.dataset.sf = sfSlot("xl-subgrid-table", "@empty");
       empty.textContent = stopped
         ? uiT("ui.vbide.watch.emptyStopped")
         : uiT("ui.vbide.watch.emptyIdle");
@@ -241,7 +473,7 @@ export class DebugPanels {
     const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row watch-row locals-header";
-    header.dataset.sf = "@header";
+    header.dataset.sf = sfSlot("xl-subgrid-table", "@header");
     header.setAttribute("role", "row");
     for (const title of [
       uiT("ui.vbide.locals.colExpression"),
@@ -260,7 +492,7 @@ export class DebugPanels {
       const watchKey = `${index}|${row.expression}|${row.context}`;
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
-      line.dataset.sf = "@row";
+      line.dataset.sf = sfSlot("xl-subgrid-table", "@row");
       line.tabIndex = 0;
       line.dataset.watch = watchKey;
       line.setAttribute("role", "row");
@@ -291,6 +523,7 @@ export class DebugPanels {
   }
 
   refreshLocalization(): void {
+    this.cancelLocalEdit(false);
     this.lastLocalsSignature = null;
     this.setLocals(
       this.lastLocalsState.stopped,
@@ -321,8 +554,8 @@ export class DebugPanels {
     );
   }
 
-  /** Right-click menus on Locals and Watch tables for copying or evaluating in Immediate. */
-  private installTableContextMenu(table: HTMLElement): void {
+  /** Right-click menus on Locals and Watch tables for editing, copying, or evaluating in Immediate. */
+  private installTableContextMenu(table: HTMLElement, isWatch: boolean): void {
     table.addEventListener("contextmenu", (event) => {
       const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]');
       if (!row || row.classList.contains("debug-head") || row.classList.contains("locals-header")) {
@@ -330,40 +563,25 @@ export class DebugPanels {
       }
       const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
       const firstCell = cells[0];
-      let expr = (
+      const fallbackExpr = (
         firstCell?.querySelector<HTMLElement>("span:last-child")?.textContent ??
         firstCell?.textContent ??
         ""
       ).trim();
-      const localPath = row.dataset.local;
-      if (localPath && localPath.includes("\0")) {
-        const parts = localPath
-          .split("\0")
-          .map((part) => part.trim())
-          .filter(Boolean);
-        const root = parts[0];
-        if (root) {
-          let qualified = root;
-          for (const seg of parts.slice(1)) {
-            if (seg.toLowerCase().startsWith(`${qualified.toLowerCase()}(`)) {
-              qualified = seg;
-            } else if (seg.startsWith("(")) {
-              qualified += seg;
-            } else if (/^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.test(seg)) {
-              qualified += `.${seg}`;
-            } else {
-              qualified = seg;
-            }
-          }
-          expr = qualified;
-        }
-      }
-      const val = cells[1]?.textContent?.trim() ?? "";
+      const expr = buildLocalExpression(row.dataset.local, fallbackExpr);
+      const val = (row.dataset.rawValue ?? cells[1]?.textContent ?? "").trim();
       if (!expr && !val) {
         return;
       }
       event.preventDefault();
       const items: ContextMenuItem[] = [];
+      if (!isWatch && row.dataset.editable === "1" && this.handlers.setLocalValue) {
+        items.push({
+          label: uiT("ui.vbide.locals.editValue"),
+          run: () => this.beginLocalEdit(row),
+        });
+        items.push({});
+      }
       if (val) {
         items.push({
           label: uiT("ui.vbide.locals.copyValue"),
@@ -397,6 +615,9 @@ export class DebugPanels {
       if (isImeComposing(event)) {
         return;
       }
+      if ((event.target as HTMLElement).closest(".locals-value-input")) {
+        return;
+      }
       const row = (event.target as HTMLElement).closest<HTMLElement>(
         '[role="row"]:not(.locals-header)',
       );
@@ -408,13 +629,18 @@ export class DebugPanels {
         this.handlers.focusEditor?.();
         return;
       }
+      if (!isWatch && event.key === "F2" && row.dataset.editable === "1") {
+        event.preventDefault();
+        this.beginLocalEdit(row);
+        return;
+      }
       if (
         (event.ctrlKey || event.metaKey) &&
         event.key.toLowerCase() === "c" &&
         !window.getSelection()?.toString().length
       ) {
         const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
-        const val = cells[1]?.textContent?.trim() ?? "";
+        const val = (row.dataset.rawValue ?? cells[1]?.textContent ?? "").trim();
         if (val) {
           event.preventDefault();
           void navigator.clipboard?.writeText(val).catch(() => {});

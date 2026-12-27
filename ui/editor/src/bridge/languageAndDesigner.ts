@@ -351,6 +351,21 @@ export class BridgeLanguageAndDesigner {
     );
   }
 
+  /** Updates a variable's value in the paused Break Mode scope from the Locals pane (#549). */
+  setLocalValue(expression: string, value: string): Promise<{ ok: boolean; error?: string }> {
+    return this.hooks.pending.localEdit.ask(
+      () => ({ ok: false, error: "The host did not respond to the assignment." }),
+      6000,
+      (id) =>
+        this.hooks.transport.post({
+          type: "setLocalValue",
+          id,
+          expression,
+          value,
+        }),
+    );
+  }
+
   // --- Language intelligence & cached queries ---
 
   /**

@@ -127,7 +127,9 @@ export function renderQueryTree(ctx: RenderTreeContext): void {
     btn.append(icon, label);
     if (issueCount > 0) {
       const err = document.createElement("span");
-      err.className = "pq-tree-err" + (errCount > 0 ? "" : warnCount > 0 ? " warn" : " info");
+      const badgeType = errCount > 0 ? "error" : warnCount > 0 ? "warn" : "info";
+      err.className = "pq-tree-err" + (badgeType === "error" ? "" : ` ${badgeType}`);
+      err.dataset.badgeType = badgeType;
       err.textContent = String(issueCount);
       const parts: string[] = [];
       if (errCount > 0)
@@ -283,7 +285,9 @@ export function updateTreeRowBadgesInPlace(opts: {
         const badge = btn.querySelector(".pq-tree-badge");
         btn.insertBefore(errEl, badge);
       }
-      errEl.className = "pq-tree-err" + (errCount > 0 ? "" : warnCount > 0 ? " warn" : " info");
+      const badgeType = errCount > 0 ? "error" : warnCount > 0 ? "warn" : "info";
+      errEl.className = "pq-tree-err" + (badgeType === "error" ? "" : ` ${badgeType}`);
+      errEl.dataset.badgeType = badgeType;
       errEl.textContent = String(issueCount);
       errEl.title = parts.join(", ");
     } else if (errEl) {

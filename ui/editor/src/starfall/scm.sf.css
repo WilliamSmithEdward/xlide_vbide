@@ -54,10 +54,8 @@
 
   /* What the last action said. Empty most of the time, and takes no room then. */
   #scm-notice {
-    flex: 0 0 auto;
+    @include xl-subtle-icon-rules();
     padding: 4px 10px;
-    font-size: 12px;
-    opacity: 0.8;
   }
 
   #scm-notice:empty {
@@ -66,7 +64,6 @@
 
   #scm-notice.scm-notice-error {
     color: $color.danger;
-    opacity: 1;
   }
 
   /* The message box: the sync dialog's input dressing, grown by the developer when a message
@@ -284,18 +281,15 @@
   }
 
   .scm-undo {
-    flex: 0 0 auto;
+    @include xl-small-badge-meta-rules();
     margin-block: 2px;
     margin-inline: 0 8px;
     padding: 0 8px;
     border: 1px solid $color.button-border;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
     font: inherit;
-    font-size: 11px;
     cursor: pointer;
-    opacity: 0.8;
     white-space: nowrap;
   }
 
@@ -329,7 +323,7 @@
 
   .scm-empty {
     padding: 10px;
-    opacity: 0.7;
+    color: $color.muted;
   }
 
   /* An empty state that offers a way on: the words, then a row of the controls that would move
@@ -344,11 +338,11 @@
   }
 
   .scm-state-text {
-    opacity: 0.8;
+    color: $color.fg | alpha(85%);
   }
 
   .scm-state-detail {
-    opacity: 0.6;
+    color: $color.muted;
     font-size: 11px;
     word-break: break-all;
   }
@@ -375,7 +369,7 @@
     flex-direction: column;
     gap: 2px;
     font-size: 11px;
-    opacity: 0.85;
+    color: $color.muted;
   }
 
   .scm-remote {
@@ -409,7 +403,7 @@
   #scm-restore-outcome {
     margin-top: 8px;
     font-size: 12px;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
   }
 
   /* The new-branch card: the restore card's shape, with one input and a line for git's refusal. */

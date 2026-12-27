@@ -134,8 +134,21 @@ internal sealed partial class AddInSession
     /// the scratch module is cleared once they have. Never touches COM from this thread: every
     /// question of the editor crosses to the host thread and comes back.
     /// </summary>
-    internal ImmediateAnswer EvaluateImmediateAway(string text, ImmediateCaller caller, int budgetMilliseconds)
+    internal ImmediateAnswer EvaluateImmediateAway(
+        string text,
+        ImmediateCaller caller,
+        int budgetMilliseconds,
+        CancellationToken cancellationToken = default
+    )
     {
+        if (
+            cancellationToken.IsCancellationRequested
+            || (caller == ImmediateCaller.Hover && (_nativeImmediateOpen || _nativeVbeMode))
+        )
+        {
+            return new ImmediateAnswer(false, string.Empty, true);
+        }
+
         var surface = _editorSurface;
 
         if (surface is null)
@@ -148,7 +161,12 @@ internal sealed partial class AddInSession
 
         try
         {
-            acquired = _immediateAwayGate.Wait(budgetMilliseconds);
+            acquired = _immediateAwayGate.Wait(budgetMilliseconds, cancellationToken);
+        }
+
+        catch (OperationCanceledException)
+        {
+            return new ImmediateAnswer(false, string.Empty, true);
         }
 
         catch (ObjectDisposedException)
@@ -168,7 +186,7 @@ internal sealed partial class AddInSession
             var remaining = budgetMilliseconds == Timeout.Infinite
                 ? Timeout.Infinite
                 : (int)Math.Max(0, budgetMilliseconds - (Environment.TickCount64 - entered));
-            return EvaluateImmediateAwayHeld(surface, text, caller, remaining);
+            return EvaluateImmediateAwayHeld(surface, text, caller, remaining, cancellationToken);
         }
 
         finally
@@ -186,7 +204,8 @@ internal sealed partial class AddInSession
         EditorSurface surface,
         string text,
         ImmediateCaller caller,
-        int budgetMilliseconds
+        int budgetMilliseconds,
+        CancellationToken cancellationToken
     )
     {
         /*
@@ -268,11 +287,36 @@ internal sealed partial class AddInSession
         var outcome = string.Empty;
         var failed = false;
 
+        var deadline = budgetMilliseconds == Timeout.Infinite
+            ? long.MaxValue
+            : Environment.TickCount64 + budgetMilliseconds;
+
+        if (
+            cancellationToken.IsCancellationRequested
+            || (caller == ImmediateCaller.Hover && (_nativeImmediateOpen || _nativeVbeMode))
+        )
+        {
+            return new ImmediateAnswer(false, string.Empty, true);
+        }
+
         var queued = surface.RunOnHostThread(
             () =>
             {
                 try
                 {
+                    // Skip superseded or expired Hover callbacks (and any Hover while the native
+                    // Immediate window is open) so stale work never runs on the host thread (#551).
+                    if (
+                        cancellationToken.IsCancellationRequested
+                        || (caller == ImmediateCaller.Hover
+                            && (SyncNativeImmediateState() || _nativeVbeMode || Environment.TickCount64 >= deadline))
+                    )
+                    {
+                        outcome = string.Empty;
+                        failed = true;
+                        return;
+                    }
+
                     Volatile.Write(ref preserveDebugSession, ProjectModeNow() != DesignMode);
 
                     // After the mode, so a watcher that sees the line started also sees whether it
@@ -297,9 +341,6 @@ internal sealed partial class AddInSession
 
         var complained = new List<string>();
         var raisedByLine = new HashSet<string>(StringComparer.Ordinal);
-        var deadline = budgetMilliseconds == Timeout.Infinite
-            ? long.MaxValue
-            : Environment.TickCount64 + budgetMilliseconds;
 
         // Set when a dialog has been answered that the evaluation cannot come back from, so the
         // wait below stops rather than running out its budget - see the note at the break.
@@ -309,9 +350,15 @@ internal sealed partial class AddInSession
         var stop = EditorStop.NotStopped;
         var stopSince = 0L;
 
-        while (!_stopped && Environment.TickCount64 < deadline && !evaluated.Task.IsCompleted && !nothingLeftToWaitFor)
+        while (
+            !_stopped
+            && !cancellationToken.IsCancellationRequested
+            && Environment.TickCount64 < deadline
+            && !evaluated.Task.IsCompleted
+            && !nothingLeftToWaitFor
+        )
         {
-            evaluated.Task.Wait(120);
+            evaluated.Task.Wait(120, CancellationToken.None);
 
             // Wait until the host callback has checked design mode; paused evaluation owns its
             // notices and must never arm scratch recovery.
@@ -369,7 +416,7 @@ internal sealed partial class AddInSession
                     // for a developer who typed while their project had a syntax error somewhere.
                     // A short grace first, because dismissing the box is occasionally what lets
                     // the evaluation finish, and a result is better than a complaint.
-                    evaluated.Task.Wait(500);
+                    evaluated.Task.Wait(500, CancellationToken.None);
                     nothingLeftToWaitFor = true;
                     break;
                 }
@@ -423,10 +470,10 @@ internal sealed partial class AddInSession
             }
         }
 
-        var remaining = nothingLeftToWaitFor
+        var remaining = nothingLeftToWaitFor || cancellationToken.IsCancellationRequested
             ? 0
             : deadline == long.MaxValue ? 2000 : (int)Math.Clamp(deadline - Environment.TickCount64, 0, 2000);
-        var ran = remaining > 0 ? evaluated.Task.Wait(remaining) : evaluated.Task.IsCompleted;
+        var ran = remaining > 0 ? evaluated.Task.Wait(remaining, CancellationToken.None) : evaluated.Task.IsCompleted;
 
         if (caller == ImmediateCaller.Panel)
         {

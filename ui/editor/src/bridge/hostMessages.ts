@@ -85,6 +85,7 @@ export class PendingRequests {
   }>();
   readonly codeObjects = new RequestTable<HostCodeObject[] | null>();
   readonly autoSize = new RequestTable<{ width: number; height: number } | null>();
+  readonly localEdit = new RequestTable<{ ok: boolean; error?: string }>();
   readonly syncs = new RequestTable<Record<string, unknown>>();
   readonly changes = new RequestTable<Record<string, unknown>>();
   readonly scm = new RequestTable<Record<string, unknown>>();
@@ -636,6 +637,12 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       return;
     case "setLocals":
       ctx.setLocals(message.stopped ?? false, message.context ?? null, message.rows ?? []);
+      return;
+    case "setLocalValueResult":
+      ctx.pending.localEdit.settle(message.id, {
+        ok: Boolean(message.ok),
+        ...(message.error ? { error: message.error } : {}),
+      });
       return;
     case "setWatches":
       shell?.setWatches(message.stopped, message.rows ?? []);

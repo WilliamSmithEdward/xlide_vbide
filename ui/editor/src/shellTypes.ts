@@ -151,12 +151,18 @@ export interface ShellHandlers {
   evaluate(text: string): void;
   /** The developer expands or collapses an object in the Locals panel. */
   toggleLocal(index: number, expression: string, depth: number, context: string | null): void;
+  /** The developer edited a variable value inline in the Locals panel during Break Mode (#549). */
+  setLocalValue?(expression: string, value: string): Promise<{ ok: boolean; error?: string }>;
   /** Which panel is showing, and whether the panel is open at all. */
   panelChanged(name: string, open: boolean): void;
   /** The developer selected a component in the explorer without opening it. */
   selectComponent(name: string, project?: string | null): void;
   /** Hides Explorer diagnostic problem count badges via the badge context menu (#470). */
   hideExplorerProblemBadges?(): void;
+  /** Re-enables Explorer diagnostic problem count badges when hidden. */
+  showExplorerProblemBadges?(): void;
+  /** Toggles badge visibility for an individual badge-capable tool pane via its tab context menu. */
+  togglePaneBadgeHidden?(pane: string): void;
   /** Toggles Immediate pane free-edit single-buffer mode (#471). */
   toggleImmediateFreeEdit?(enabled: boolean): void;
   /** The developer renamed a module, and everything that names it follows. */
@@ -194,6 +200,8 @@ export interface ShellHandlers {
   scmShown(): void;
   /** The Tags pane came forward; it ensures project tags are loaded. */
   tagsShown(): void;
+  /** The Regions pane came forward; it refreshes fold states for the active module. */
+  regionsShown?(): void;
   /** The Outline pane came forward; it refreshes symbols for the active module. */
   outlineShown(): void;
   /** Return keyboard focus to the active code editor. */

@@ -19,6 +19,7 @@ import { copyWithButtonFeedback } from "./clipboard.js";
 import "./i18nCatalog.js";
 import { compareLocaleStrings, uiT } from "./i18n.js";
 import { clampModalSize, createModalHeader, openModal } from "./modal.js";
+import { sf } from "./sf.js";
 
 export interface DepGraphDialogHost {
   navigate(module: string, line: number, project: string | null): void;
@@ -497,7 +498,7 @@ export function openDepGraphDialog(graph: ModuleDependencyGraph, host: DepGraphD
   filterInput.type = "search";
   filterInput.id = "depgraph-filter";
   filterInput.className = "depgraph-filter";
-  filterInput.dataset.sf = "xl-field";
+  filterInput.dataset.sf = sf("xl-field");
   filterInput.placeholder = uiT("ui.vbide.depgraph.filterPlaceholder");
 
   const cyclesLabel = document.createElement("label");

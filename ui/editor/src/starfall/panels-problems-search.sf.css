@@ -21,15 +21,18 @@
     border: 1px solid transparent;
     border-radius: $radius.sm;
     background: transparent;
-    color: inherit;
+    color: $color.muted;
     font: inherit;
     font-size: 12px;
     cursor: pointer;
-    opacity: 0.45;
   }
 
   .problems-filter:hover {
-    opacity: 0.75;
+    @include xl-control-hover-rules();
+  }
+
+  .problems-filter[aria-pressed="false"] .codicon {
+    color: $color.muted;
   }
 
   .problems-filter[aria-pressed="true"] {
@@ -60,20 +63,7 @@
     max-width: 100%;
     min-width: 0;
     flex: 0 1 auto;
-    text-overflow: ellipsis;
-    padding: 1px 4px;
-    border: 1px solid transparent;
-    border-radius: $radius.sm;
-    background: $color.input-bg;
-    color: inherit;
-    font: inherit;
     font-size: 11px;
-    cursor: pointer;
-    opacity: 0.8;
-  }
-
-  .scope-select:hover {
-    opacity: 1;
   }
 
   .scope-select.scope-narrowed {
@@ -82,17 +72,6 @@
 
   .scope-select:focus-visible {
     @include xl-focus-ring-rules();
-  }
-
-  /* THE POPUP'S OWN COLOURS. A select's list is drawn by the browser, which means it takes none
-  of this page's theme unless every row says so - and a row nobody styled is drawn in the
-  browser's own greys. The FILE headings were the ones that failed: an unstyled optgroup label
-  is dimmed and italicised over a lighter band, which on this dark surface came out grey on
-  grey (the owner's screenshot, 2026-08-20). Both rows are stated here, at full foreground
-  contrast, with the heading carrying its weight rather than a colour difference. */
-  .scope-select option {
-    background: $color.menu-bg;
-    color: $color.menu-fg;
   }
 
   /* The file select is the narrower of the two: a file name is shorter than "Current Module:"
@@ -168,7 +147,7 @@
   }
 
   .row .where {
-    opacity: 0.6;
+    color: $color.muted;
     font-size: 0.92em;
   }
 
@@ -229,7 +208,7 @@
     align-items: center;
     gap: 8px;
     padding: 4px 10px;
-    opacity: 0.75;
+    color: $color.muted;
   }
 
   .search-note > span {
@@ -241,7 +220,7 @@
   .search-group {
     padding: 6px 10px 2px;
     font-weight: 600;
-    opacity: 0.85;
+    color: $color.fg | alpha(85%);
   }
 
   .search-row {
@@ -270,7 +249,7 @@
   .search-line {
     flex: 0 0 auto;
     min-width: 34px;
-    opacity: 0.55;
+    color: $color.muted;
     text-align: end;
     font-family: $font.code;
   }
@@ -293,7 +272,7 @@
   .search-hit-del {
     background: $color.diff-removed;
     text-decoration: line-through;
-    opacity: 0.85;
+    color: $color.fg;
   }
 
   .search-hit-ins {
@@ -323,13 +302,13 @@
   .search-scope-icon {
     flex: 0 0 auto;
     font-size: 13px;
-    opacity: 0.85;
+    color: $color.option-active-fg;
   }
 
   .search-scope-label {
     flex: 1 1 auto;
     @include xl-truncate-rules();
-    opacity: 0.95;
+    color: $color.option-active-fg;
   }
 
   .search-scope-widen {
@@ -396,7 +375,7 @@
     padding: calc(6px * var(--references-scale, 1)) 14px calc(4px * var(--references-scale, 1));
     font-size: calc(11px * var(--references-scale, 1));
     font-weight: 600;
-    opacity: 0.75;
+    color: $color.muted;
     @include xl-truncate-rules();
   }
 
@@ -431,7 +410,7 @@
     flex: 0 0 auto;
     min-width: 34px;
     text-align: end;
-    opacity: 0.6;
+    color: $color.muted;
     font-variant-numeric: tabular-nums;
   }
 
@@ -450,7 +429,7 @@
   .references-empty {
     margin: 0;
     padding: 10px 14px 12px;
-    opacity: 0.8;
+    color: $color.muted;
   }
 
   /* ---------------------------------------------------------------------------------------------

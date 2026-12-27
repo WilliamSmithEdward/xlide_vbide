@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { VBA_IDENTIFIER_PATTERN } from "xlide-spec/vbaSourceScan";
+import { computeVbaFoldingRanges } from "./vbafolding.js";
 
 export const VBA_LANGUAGE_ID = "vba";
 
@@ -467,6 +468,12 @@ export function buildVbaMonarch(
         // underscore needs whitespace before it, as a code continuation's does: `' note_` ends.
         [/rem\b.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
         [/rem\b.*$/, "comment"],
+        // Custom foldable region directives ('@Region, '@End Region, '#region, '#endregion) (#550).
+        // Use [@] so Monarch does not interpret @Region/@End as language attribute references.
+        [
+          /('(?!'')[ \t]*)([@]End[ \t]*Region|[@]Region|#end[ \t]*region|#region)(?=$|[^A-Za-z0-9_])(.*)$/,
+          ["comment", "comment.annotation", "comment"],
+        ],
         // Rubberduck annotations ('@EntryPoint, '@Folder, etc.) and XLIDE directives (' @xlide-*).
         [
           /('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*\s_[ \t]*)$/,
@@ -888,4 +895,18 @@ export function registerVba(): void {
   });
   installVbaMonarch([], []);
   monaco.languages.setLanguageConfiguration(VBA_LANGUAGE_ID, vbaLanguageConfiguration);
+  monaco.languages.registerFoldingRangeProvider(VBA_LANGUAGE_ID, {
+    provideFoldingRanges(model) {
+      const lines = model.getLinesContent();
+      return computeVbaFoldingRanges(lines).map((range) => ({
+        start: range.start,
+        end: range.end,
+        ...(range.kind === "region"
+          ? { kind: monaco.languages.FoldingRangeKind.Region }
+          : range.kind === "comment"
+            ? { kind: monaco.languages.FoldingRangeKind.Comment }
+            : {}),
+      }));
+    },
+  });
 }

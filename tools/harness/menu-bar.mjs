@@ -182,9 +182,14 @@ for (const [group, ids] of Object.entries({
   find: ["xlide.search.open", "xlide.search.replace", "xlide.projectReplace", "editor.action.gotoLine", "editor.action.quickCommand"],
   lines: ["editor.action.addCommentLine", "editor.action.removeCommentLine", "editor.action.commentLine",
     "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument", "xlide.alignAs"],
-  folding: ["editor.foldAll", "editor.unfoldAll"],
-  // Language picker (#438), Code snippets (#256), Reference map, Workbook Health, Dependency Graph, Module Templates, Native VBE / Immediate, and Analyzer Rules under the gear face.
-  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "openWorkbookHealth", "openDepGraph", "openModuleTemplates", "restorePaneDefaults", "nativeVbeOptions", "switchToNativeVbe", "toggleNativeImmediate", "checkUpdates", "openHelp", "openSponsor"],
+  folding: [
+    "editor.foldAll",
+    "editor.unfoldAll",
+    "editor.foldAllMarkerRegions",
+    "editor.unfoldAllMarkerRegions",
+  ],
+  // Language picker (#438), Code snippets (#256), Reference map, Workbook Health, Dependency Graph, Switch to native VBE, and Analyzer Rules under the gear face.
+  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "openWorkbookHealth", "openDepGraph", "restorePaneDefaults", "switchToNativeVbe", "checkUpdates", "openHelp", "openSponsor"],
 })) {
   const under = listed.filter((one) => one.group === group).map((one) => one.id);
   check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());
@@ -204,7 +209,7 @@ check("and act toolbar says why it pressed nothing", refused.did === false && /b
 // A row carries its key in the shortcut column, and a press through a row does what the button did.
 await api.ask(`document.querySelector('#toolbar [data-group="find"]').click()`);
 const rows = await api.ask(`[...document.querySelectorAll('.toolbar-flyout[data-group="find"] .menu-item')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')`);
-check("the find face's rows name their keys", /Find\s*Ctrl\+F/.test(rows) && /Go to line\s*Ctrl\+Shift\+G/.test(rows), rows);
+check("the find face's rows name their keys", /Find\s*Ctrl\+F/.test(rows) && /Go to Line\s*Ctrl\+Shift\+G/.test(rows), rows);
 
 // The row under the pointer is painted as the chosen one, and so is the row the arrow keys move
 // to. By class rather than :focus: with the keyboard in the host the document has no focus, a

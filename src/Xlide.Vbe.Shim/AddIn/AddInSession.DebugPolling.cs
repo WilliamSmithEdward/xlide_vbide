@@ -602,7 +602,7 @@ internal sealed partial class AddInSession
         {
             _watchingImmediate = open;
 
-            if (open)
+            if (open && !SyncNativeImmediateState() && !_nativeVbeMode)
             {
                 EnsureImmediateReaderAttached(resetBaseline: false);
                 _immediateReader?.Poll();
@@ -943,6 +943,13 @@ internal sealed partial class AddInSession
         // heartbeat means blocked only while something should be watching (see doctor).
         PerfCounters.Beat();
 
+        // Never re-enter VBE COM or UIA on the host UI thread while ImmediateReader.Evaluate is
+        // synchronously inside SendMessage(WM_KEYDOWN) or pumping a VBE error dialog (#551).
+        if (_immediateReader is { IsEvaluating: true })
+        {
+            return;
+        }
+
         WatchNativeUnlockPrompt();
         SyncNativeImmediateState();
 
@@ -982,7 +989,7 @@ internal sealed partial class AddInSession
          */
         if (_resyncPanePolls == 0 && _pollsRemaining == 0 && !_watchingEmpty)
         {
-            if (_watchingImmediate)
+            if (_watchingImmediate && !_nativeImmediateOpen && !_nativeVbeMode)
             {
                 if (_immediateReader is null)
                 {
@@ -1012,12 +1019,15 @@ internal sealed partial class AddInSession
             AdoptOpenModuleIfEmpty();
         }
 
-        if (_immediateReader is null && _watchingImmediate)
+        if (!_nativeImmediateOpen && !_nativeVbeMode)
         {
-            EnsureImmediateReaderAttached(resetBaseline: false, throttled: true);
-        }
+            if (_immediateReader is null && _watchingImmediate)
+            {
+                EnsureImmediateReaderAttached(resetBaseline: false, throttled: true);
+            }
 
-        _immediateReader?.Poll();
+            _immediateReader?.Poll();
+        }
 
         /*
          * THE TITLE BAR IS NOT RE-ASSERTED HERE, and that is deliberate.
@@ -1162,6 +1172,18 @@ internal sealed partial class AddInSession
         return true;
     }
 
+    /// <summary>Releases any active UIA reader attached to the native Immediate window.</summary>
+    private void DetachImmediateReader()
+    {
+        if (_immediateReader is null)
+        {
+            return;
+        }
+
+        _immediateReader.Dispose();
+        _immediateReader = null;
+    }
+
     /// <summary>
     /// Starts reading the Immediate window, its handle already worked out - by caption match
     /// normally, by the visibility diff as the fallback. The window keeps its handle once
@@ -1169,10 +1191,14 @@ internal sealed partial class AddInSession
     /// </summary>
     private void AttachImmediateReader(nint window, bool resetBaseline = true)
     {
-        if (window == 0)
+        if (window == 0 || _nativeImmediateOpen || _nativeVbeMode)
         {
             return;
         }
+
+        // Always dispose any previous UIA reader before attaching a new one so COM handles do
+        // not leak across native Immediate pop-out/close cycles (#551).
+        DetachImmediateReader();
 
         _immediateReader = ImmediateReader.Create(window);
 
@@ -1204,7 +1230,7 @@ internal sealed partial class AddInSession
     /// </summary>
     private void EnsureImmediateReaderAttached(bool resetBaseline, bool throttled = false)
     {
-        if (_immediateReader is not null)
+        if (_immediateReader is not null || _nativeImmediateOpen || _nativeVbeMode)
         {
             return;
         }
@@ -1220,7 +1246,7 @@ internal sealed partial class AddInSession
 
         if (_immediateCaption is { Length: > 0 } caption)
         {
-            var handle = CodePaneTracker.FindPaneByCaption(caption);
+            var handle = CodePaneTracker.FindImmediateWindowByCaption(caption);
 
             if (handle != 0)
             {
@@ -1281,6 +1307,13 @@ internal sealed partial class AddInSession
 
         foreach (var line in Xlide.Vbe.Core.Editor.ImmediateTranscript.SplitLines(text, previousEndedWithNewline))
         {
+            // Never mirror XLIDE's own internal evaluation sentinel lines back into the panel (#551).
+            if (Xlide.Vbe.Core.Editor.ImmediateTranscript.ContainsInternalMarker(line))
+            {
+                Log.Verbose("immediate: suppressed internal evaluation sentinel line");
+                continue;
+            }
+
             // Logged as well as shown, because whether capture is working at all is the
             // question a support log has to be able to answer.
             Log.Info($"immediate: captured '{(line.Length > 80 ? line[..80] : line)}'");
