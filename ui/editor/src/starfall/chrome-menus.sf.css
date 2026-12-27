@@ -253,14 +253,16 @@
 
   .toolbar-edge-start::after,
   .tab-edge-start::after {
+    --_edge-fade: $color.scrim | alpha(45%);
     inset-inline-start: 100%;
-    background: linear-gradient(to right, $color.scrim | alpha(45%), transparent);
+    background: linear-gradient(to right, var(--_edge-fade), transparent);
   }
 
   .toolbar-edge-end::after,
   .tab-edge-end::after {
+    --_edge-fade: $color.scrim | alpha(45%);
     inset-inline-end: 100%;
-    background: linear-gradient(to left, $color.scrim | alpha(45%), transparent);
+    background: linear-gradient(to left, var(--_edge-fade), transparent);
   }
 
   .toolbar-edge[hidden],

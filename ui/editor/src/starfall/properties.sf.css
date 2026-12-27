@@ -268,12 +268,13 @@
   }
 
   .prop-thumb.has-picture {
+    --_checker: $color.tint | alpha(25%);
     border-style: solid;
     background-color: $color.on-solid;
     background-image:
       var(--prop-thumb-picture, none),
-      linear-gradient(45deg, $color.tint | alpha(25%) 25%, transparent 25%, transparent 75%, $color.tint | alpha(25%) 75%),
-      linear-gradient(45deg, $color.tint | alpha(25%) 25%, transparent 25%, transparent 75%, $color.tint | alpha(25%) 75%);
+      linear-gradient(45deg, var(--_checker) 25%, transparent 25%, transparent 75%, var(--_checker) 75%),
+      linear-gradient(45deg, var(--_checker) 25%, transparent 25%, transparent 75%, var(--_checker) 75%);
     background-size: contain, 8px 8px, 8px 8px;
     background-position: center, 0 0, 4px 4px;
   }

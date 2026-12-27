@@ -1303,6 +1303,7 @@ export function openSettingsDialog(
         item.className = "settings-list-item";
 
         const caption = document.createElement("span");
+        caption.dataset.sf = sf("xl-truncate");
         caption.className = "settings-list-value";
         caption.textContent = entry;
 

@@ -13,6 +13,7 @@
   "rtlSelector": "attr",
   "treeShakeStdlib": true,
   "treeShakeTemplates": true,
+  "safelist": ["xl-btn:*", "xl-badge:*"],
   "contrastThemesFile": "src/starfall/contrast-themes.json",
   "contrastPairs": [
     {
@@ -118,11 +119,21 @@
       "threshold": 4.5
     }
   ],
+  "audit": {
+    "tokens": {
+      "exactOnly": true,
+      "allowFiles": [
+        "src/starfall/base.sf.css",
+        "src/starfall/designer.sf.css",
+        "src/starfall/designer-controls.sf.css"
+      ]
+    }
+  },
   "budget": {
-    "maxKb": 330,
-    "maxGzipKb": 42,
-    "maxRules": 2150,
-    "maxSelectors": 2600,
+    "maxKb": 325,
+    "maxGzipKb": 41,
+    "maxRules": 2100,
+    "maxSelectors": 2550,
     "maxUtilityPct": 70,
     "maxUtilityKb": 225
   },
@@ -193,14 +204,9 @@
       "ignoreDomQueryHooks": true,
       "ignorePrefixes": ["codicon", "monaco", "xlide"],
       "safelist": [
-        "#*-card",
-        "#*-backdrop",
-        "#*-close",
         "#status-vim-*",
         "#status-zoom-level",
         "#problems-scope",
-        "#pq-prompt",
-        "#pq-modal",
         "#tests-tags",
         "#snippet-keyword",
         "#snippet-body",
@@ -208,14 +214,8 @@
         ".tab-edge*",
         ".member-tone-*",
         ".tests-*",
-        ".sync-*",
         ".depgraph-*",
-        ".ch-icon-*",
-        ".tree-twisty",
-        ".outline-twisty-empty",
-        ".ignored",
         ".help-section",
-        ".update-muted",
         ".passed-over",
         ".tags-help-title",
         ".warning",
@@ -225,21 +225,20 @@
         ".design",
         ".history",
         ".changes-line-added",
-        ".agent-lit-*",
-        ".health-title",
-        ".quickopen-icon",
         ".pq",
-        ".pq-tree-icon",
         ".warn",
         ".has-error",
         ".has-warning",
-        ".previewing",
         ".result",
         ".recording",
         ".customized",
-        ".pinned",
-        ".theme-picker-check",
-        ".theme-preview-status-icon"
+        ".pq-inspector-toggle",
+        ".pq-diag-summary",
+        ".pq-step-row",
+        ".pq-step-preview-btn",
+        ".hotkeys-row",
+        ".hotkeys-key-btn",
+        ".theme-style-italic"
       ]
     },
     "validateSlotContracts": {

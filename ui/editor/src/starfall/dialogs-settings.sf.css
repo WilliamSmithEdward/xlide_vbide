@@ -223,7 +223,8 @@
   }
 
   .settings-list-value {
-    @include xl-trunc-label-rules();
+    flex: 1 1 auto;
+    font-size: 12px;
   }
 
   .settings-list-empty {
