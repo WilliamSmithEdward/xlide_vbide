@@ -608,7 +608,7 @@ export class WorkspaceDragController {
           ? [
               {},
               {
-                label: uiT("ui.vbide.settings.editorShowTabProblemBadges.label"),
+                label: uiT("ui.vbide.tabs.showProblemBadges"),
                 run: () => this.host.handlers.showTabProblemBadges?.(),
               },
             ]

@@ -126,7 +126,7 @@ export class ShellModalsAndMenus {
         ? [
             {},
             {
-              label: uiT("ui.vbide.settings.explorerShowProblemBadges.label"),
+              label: uiT("ui.vbide.explorer.showProblemBadges"),
               run: () => this.handlers.showExplorerProblemBadges?.(),
             },
           ]

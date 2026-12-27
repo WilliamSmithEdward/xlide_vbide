@@ -105,94 +105,94 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `save` | editing | `(unbound)` | Save | `ui.vbide.themes.save` |
 | `undo` | editing | `(unbound)` | Undo | `ui.vbide.edit.undo` |
 | `redo` | editing | `(unbound)` | Redo | `ui.vbide.hotkeys.cmd.redo` |
-| `editor.action.addCommentLine` | editing | `(unbound)` | Comment lines | `ui.vbide.toolbar.cmd.commentLines` |
-| `editor.action.removeCommentLine` | editing | `(unbound)` | Uncomment lines | `ui.vbide.toolbar.cmd.uncommentLines` |
-| `editor.action.commentLine` | editing | `(unbound)` | Toggle comment | `ui.vbide.hotkeys.cmd.toggleComment` |
-| `editor.action.indentLines` | editing | `(unbound)` | Indent lines | `ui.vbide.hotkeys.cmd.indentLines` |
-| `editor.action.outdentLines` | editing | `(unbound)` | Outdent lines | `ui.vbide.hotkeys.cmd.outdentLines` |
-| `editor.action.formatDocument` | editing | `(unbound)` | Format module | `ui.vbide.toolbar.cmd.formatModule` |
+| `editor.action.addCommentLine` | editing | `(unbound)` | Comment Lines | `ui.vbide.toolbar.cmd.commentLines` |
+| `editor.action.removeCommentLine` | editing | `(unbound)` | Uncomment Lines | `ui.vbide.toolbar.cmd.uncommentLines` |
+| `editor.action.commentLine` | editing | `(unbound)` | Toggle Comment | `ui.vbide.hotkeys.cmd.toggleComment` |
+| `editor.action.indentLines` | editing | `(unbound)` | Indent Lines | `ui.vbide.hotkeys.cmd.indentLines` |
+| `editor.action.outdentLines` | editing | `(unbound)` | Outdent Lines | `ui.vbide.hotkeys.cmd.outdentLines` |
+| `editor.action.formatDocument` | editing | `(unbound)` | Format Module | `ui.vbide.toolbar.cmd.formatModule` |
 | `xlide.alignAs` | editing | `(unbound)` | Align 'As' Keywords | `ui.vbide.toolbar.cmd.alignAs` |
 | `xlide.generateDocComment` | editing | `(unbound)` | Generate Procedure Doc Comment | `ui.vbide.action.generateDocComment` |
 | `xlide.cutLine` | editing | `(unbound)` | Cut Line | `ui.vbide.action.cutLine` |
-| `xlide.toggleWordWrap` | editing | `(unbound)` | Toggle word wrap | `ui.vbide.hotkeys.cmd.toggleWordWrap` |
-| `editor.action.insertCursorAbove` | editing | `(unbound)` | Multi-cursor: Add cursor above | `ui.vbide.hotkeys.cmd.multiCursorAbove` |
-| `editor.action.insertCursorBelow` | editing | `(unbound)` | Multi-cursor: Add cursor below | `ui.vbide.hotkeys.cmd.multiCursorBelow` |
-| `editor.action.addSelectionToNextFindMatch` | editing | `(unbound)` | Multi-cursor: Add selection to next match | `ui.vbide.hotkeys.cmd.multiCursorNextMatch` |
-| `editor.action.selectHighlights` | editing | `(unbound)` | Multi-cursor: Select all occurrences | `ui.vbide.hotkeys.cmd.multiCursorSelectAll` |
-| `ref.multiCursor.altClick` | editing | `(unbound)` | Multi-cursor: Insert cursor at click | `ui.vbide.hotkeys.cmd.multiCursorAltClick` |
-| `ref.multiCursor.boxSelect` | editing | `(unbound)` | Multi-cursor: Column / box selection | `ui.vbide.hotkeys.cmd.multiCursorBoxSelect` |
-| `ref.zoom` | editing | `(unbound)` | Editor zoom in / out / reset | `ui.vbide.hotkeys.cmd.editorZoom` |
-| `xlide.quickOpen` | navigation | `(unbound)` | Quick open module | `ui.vbide.hotkeys.cmd.quickOpen` |
+| `xlide.toggleWordWrap` | editing | `(unbound)` | Toggle Word Wrap | `ui.vbide.hotkeys.cmd.toggleWordWrap` |
+| `editor.action.insertCursorAbove` | editing | `(unbound)` | Multi-Cursor: Add Cursor Above | `ui.vbide.hotkeys.cmd.multiCursorAbove` |
+| `editor.action.insertCursorBelow` | editing | `(unbound)` | Multi-Cursor: Add Cursor Below | `ui.vbide.hotkeys.cmd.multiCursorBelow` |
+| `editor.action.addSelectionToNextFindMatch` | editing | `(unbound)` | Multi-Cursor: Add Selection to Next Match | `ui.vbide.hotkeys.cmd.multiCursorNextMatch` |
+| `editor.action.selectHighlights` | editing | `(unbound)` | Multi-Cursor: Select All Occurrences | `ui.vbide.hotkeys.cmd.multiCursorSelectAll` |
+| `ref.multiCursor.altClick` | editing | `(unbound)` | Multi-Cursor: Insert Cursor at Click | `ui.vbide.hotkeys.cmd.multiCursorAltClick` |
+| `ref.multiCursor.boxSelect` | editing | `(unbound)` | Multi-Cursor: Column / Box Selection | `ui.vbide.hotkeys.cmd.multiCursorBoxSelect` |
+| `ref.zoom` | editing | `(unbound)` | Editor Zoom In / Out / Reset | `ui.vbide.hotkeys.cmd.editorZoom` |
+| `xlide.quickOpen` | navigation | `(unbound)` | Quick Open Module | `ui.vbide.hotkeys.cmd.quickOpen` |
 | `xlide.outline` | navigation | `(unbound)` | Go to Symbol in Module (Outline) | `ui.vbide.action.outlineGoToSymbol` |
-| `editor.action.gotoLine` | navigation | `(unbound)` | Go to line | `ui.vbide.hotkeys.cmd.gotoLine` |
-| `editor.action.quickCommand` | navigation | `(unbound)` | Command palette | `ui.vbide.hotkeys.cmd.commandPalette` |
-| `xlide.search.open` | navigation | `(unbound)` | Find in this module | `ui.vbide.hotkeys.cmd.findInModule` |
-| `xlide.search.replace` | navigation | `(unbound)` | Replace in this module | `ui.vbide.hotkeys.cmd.replaceInModule` |
-| `xlide.search.project` | navigation | `(unbound)` | Find across the project | `ui.vbide.hotkeys.cmd.findInProject` |
-| `xlide.reopenClosedTab` | navigation | `(unbound)` | Reopen closed tab | `ui.vbide.hotkeys.cmd.reopenClosedTab` |
-| `xlide.splitEditor` | navigation | `(unbound)` | Split the editor | `ui.vbide.hotkeys.cmd.splitEditor` |
-| `editor.action.revealDefinition` | navigation | `(unbound)` | Go to definition | `ui.vbide.hotkeys.cmd.goToDefinition` |
+| `editor.action.gotoLine` | navigation | `(unbound)` | Go to Line | `ui.vbide.hotkeys.cmd.gotoLine` |
+| `editor.action.quickCommand` | navigation | `(unbound)` | Command Palette | `ui.vbide.hotkeys.cmd.commandPalette` |
+| `xlide.search.open` | navigation | `(unbound)` | Find in This Module | `ui.vbide.hotkeys.cmd.findInModule` |
+| `xlide.search.replace` | navigation | `(unbound)` | Replace in This Module | `ui.vbide.hotkeys.cmd.replaceInModule` |
+| `xlide.search.project` | navigation | `(unbound)` | Find Across the Project | `ui.vbide.hotkeys.cmd.findInProject` |
+| `xlide.reopenClosedTab` | navigation | `(unbound)` | Reopen Closed Tab | `ui.vbide.hotkeys.cmd.reopenClosedTab` |
+| `xlide.splitEditor` | navigation | `(unbound)` | Split Editor | `ui.vbide.hotkeys.cmd.splitEditor` |
+| `editor.action.revealDefinition` | navigation | `(unbound)` | Go to Definition | `ui.vbide.hotkeys.cmd.goToDefinition` |
 | `xlide.findReferences` | navigation | `(unbound)` | Find All References | `ui.vbide.hotkeys.cmd.findAllReferences` |
 | `cursorUndo` | navigation | `(unbound)` | Last Position | `ui.vbide.hotkeys.cmd.lastPosition` |
-| `editor.action.rename` | navigation | `(unbound)` | Rename symbol | `ui.vbide.hotkeys.cmd.renameSymbol` |
-| `editor.action.quickFix` | navigation | `(unbound)` | Quick fix | `ui.vbide.hotkeys.cmd.quickFix` |
-| `editor.action.marker.next` | navigation | `(unbound)` | Next problem | `ui.vbide.hotkeys.cmd.nextProblem` |
-| `editor.action.marker.prev` | navigation | `(unbound)` | Previous problem | `ui.vbide.hotkeys.cmd.prevProblem` |
+| `editor.action.rename` | navigation | `(unbound)` | Rename Symbol | `ui.vbide.hotkeys.cmd.renameSymbol` |
+| `editor.action.quickFix` | navigation | `(unbound)` | Quick Fix | `ui.vbide.hotkeys.cmd.quickFix` |
+| `editor.action.marker.next` | navigation | `(unbound)` | Next Problem | `ui.vbide.hotkeys.cmd.nextProblem` |
+| `editor.action.marker.prev` | navigation | `(unbound)` | Previous Problem | `ui.vbide.hotkeys.cmd.prevProblem` |
 | `xlide.bookmark.toggle` | navigation | `(unbound)` | Toggle Bookmark | `ui.vbide.margin.toggleBookmark` |
-| `xlide.bookmark.next` | navigation | `(unbound)` | Next bookmark | `ui.vbide.hotkeys.cmd.nextBookmark` |
-| `xlide.bookmark.previous` | navigation | `(unbound)` | Previous bookmark | `ui.vbide.hotkeys.cmd.prevBookmark` |
-| `xlide.bookmark.clearAll` | navigation | `(unbound)` | Clear all bookmarks | `ui.vbide.hotkeys.cmd.clearAllBookmarks` |
-| `editor.foldAll` | navigation | `(unbound)` | Fold all | `ui.vbide.toolbar.cmd.foldAll` |
-| `editor.unfoldAll` | navigation | `(unbound)` | Unfold all | `ui.vbide.toolbar.cmd.unfoldAll` |
-| `compile` | debug | `(unbound)` | Compile project | `ui.vbide.hotkeys.cmd.compileProject` |
+| `xlide.bookmark.next` | navigation | `(unbound)` | Next Bookmark | `ui.vbide.hotkeys.cmd.nextBookmark` |
+| `xlide.bookmark.previous` | navigation | `(unbound)` | Previous Bookmark | `ui.vbide.hotkeys.cmd.prevBookmark` |
+| `xlide.bookmark.clearAll` | navigation | `(unbound)` | Clear All Bookmarks | `ui.vbide.hotkeys.cmd.clearAllBookmarks` |
+| `editor.foldAll` | navigation | `(unbound)` | Fold All | `ui.vbide.toolbar.cmd.foldAll` |
+| `editor.unfoldAll` | navigation | `(unbound)` | Unfold All | `ui.vbide.toolbar.cmd.unfoldAll` |
+| `compile` | debug | `(unbound)` | Compile Project | `ui.vbide.hotkeys.cmd.compileProject` |
 | `run` | debug | `(unbound)` | Run | `ui.vbide.hotkeys.cmd.run` |
 | `break` | debug | `(unbound)` | Break | `ui.vbide.hotkeys.cmd.break` |
 | `reset` | debug | `(unbound)` | Reset | `ui.vbide.hotkeys.cmd.reset` |
-| `designMode` | debug | `(unbound)` | Toggle design mode | `ui.vbide.toolbar.cmd.designMode` |
-| `stepInto` | debug | `(unbound)` | Step into | `ui.vbide.hotkeys.cmd.stepInto` |
-| `stepOver` | debug | `(unbound)` | Step over | `ui.vbide.hotkeys.cmd.stepOver` |
-| `stepOut` | debug | `(unbound)` | Step out | `ui.vbide.hotkeys.cmd.stepOut` |
-| `runToCursor` | debug | `(unbound)` | Run To Cursor | `ui.vbide.action.runToCursor` |
+| `designMode` | debug | `(unbound)` | Toggle Design Mode | `ui.vbide.toolbar.cmd.designMode` |
+| `stepInto` | debug | `(unbound)` | Step Into | `ui.vbide.hotkeys.cmd.stepInto` |
+| `stepOver` | debug | `(unbound)` | Step Over | `ui.vbide.hotkeys.cmd.stepOver` |
+| `stepOut` | debug | `(unbound)` | Step Out | `ui.vbide.hotkeys.cmd.stepOut` |
+| `runToCursor` | debug | `(unbound)` | Run to Cursor | `ui.vbide.action.runToCursor` |
 | `toggleBreakpoint` | debug | `(unbound)` | Toggle Breakpoint | `ui.vbide.action.toggleBreakpoint` |
-| `setNextStatement` | debug | `(unbound)` | Set next statement | `ui.vbide.hotkeys.cmd.setNextStatement` |
-| `showNextStatement` | debug | `(unbound)` | Show next statement | `ui.vbide.toolbar.cmd.showNextStatement` |
+| `setNextStatement` | debug | `(unbound)` | Set Next Statement | `ui.vbide.hotkeys.cmd.setNextStatement` |
+| `showNextStatement` | debug | `(unbound)` | Show Next Statement | `ui.vbide.toolbar.cmd.showNextStatement` |
 | `clearAllBreakpoints` | debug | `(unbound)` | Clear All Breakpoints | `ui.vbide.margin.clearAllBreakpoints` |
 | `callStack` | debug | `(unbound)` | Call Stack | `ui.vbide.action.callStack` |
-| `editor.action.showHover` | intellisense | `(unbound)` | Quick info | `ui.vbide.hotkeys.cmd.quickInfo` |
-| `editor.action.triggerSuggest` | intellisense | `(unbound)` | List members | `ui.vbide.hotkeys.cmd.listMembers` |
-| `ref.listConstants` | intellisense | `(unbound)` | List constants | `ui.vbide.hotkeys.cmd.listConstants` |
-| `editor.action.triggerParameterHints` | intellisense | `(unbound)` | Parameter info | `ui.vbide.hotkeys.cmd.parameterInfo` |
-| `objectBrowser` | panels | `(unbound)` | Object browser | `ui.vbide.hotkeys.cmd.objectBrowser` |
+| `editor.action.showHover` | intellisense | `(unbound)` | Quick Info | `ui.vbide.hotkeys.cmd.quickInfo` |
+| `editor.action.triggerSuggest` | intellisense | `(unbound)` | List Members | `ui.vbide.hotkeys.cmd.listMembers` |
+| `ref.listConstants` | intellisense | `(unbound)` | List Constants | `ui.vbide.hotkeys.cmd.listConstants` |
+| `editor.action.triggerParameterHints` | intellisense | `(unbound)` | Parameter Info | `ui.vbide.hotkeys.cmd.parameterInfo` |
+| `objectBrowser` | panels | `(unbound)` | Object Browser | `ui.vbide.hotkeys.cmd.objectBrowser` |
 | `xlide.pane.properties` | panels | `(unbound)` | Properties Window | `ui.vbide.action.propertiesWindow` |
 | `xlide.viewCode` | panels | `(unbound)` | View Code | `ui.vbide.action.viewCode` |
 | `xlide.viewObject` | panels | `(unbound)` | View Object | `ui.vbide.action.viewObject` |
 | `xlide.pane.explorer` | panels | `(unbound)` | Project Explorer | `ui.vbide.action.projectExplorer` |
 | `xlide.pane.immediate` | panels | `(unbound)` | Immediate Window | `ui.vbide.action.immediateWindow` |
-| `xlide.pane.breakpoints` | panels | `(unbound)` | Breakpoints pane | `ui.vbide.hotkeys.cmd.paneBreakpoints` |
-| `xlide.pane.callstack` | panels | `(unbound)` | Call Stack pane | `ui.vbide.hotkeys.cmd.paneCallStack` |
-| `xlide.pane.callhierarchy` | panels | `(unbound)` | Call Hierarchy pane | `ui.vbide.hotkeys.cmd.paneCallHierarchy` |
-| `xlide.pane.profiler` | panels | `(unbound)` | Profiler pane | `ui.vbide.hotkeys.cmd.paneProfiler` |
+| `xlide.pane.breakpoints` | panels | `(unbound)` | Breakpoints Pane | `ui.vbide.hotkeys.cmd.paneBreakpoints` |
+| `xlide.pane.callstack` | panels | `(unbound)` | Call Stack Pane | `ui.vbide.hotkeys.cmd.paneCallStack` |
+| `xlide.pane.callhierarchy` | panels | `(unbound)` | Call Hierarchy Pane | `ui.vbide.hotkeys.cmd.paneCallHierarchy` |
+| `xlide.pane.profiler` | panels | `(unbound)` | Profiler Pane | `ui.vbide.hotkeys.cmd.paneProfiler` |
 | `xlide.showCallHierarchy` | navigation | `(unbound)` | Show Call Hierarchy | `ui.vbide.action.showCallHierarchy` |
 | `xlide.moduleDependencyGraph` | panels | `(unbound)` | Module Dependency Graph | `ui.vbide.depgraph.title` |
 | `xlide.profileProcedure` | debug | `(unbound)` | Profile Procedure | `ui.vbide.action.profileProcedure` |
 | `xlide.workbookHealth` | panels | `(unbound)` | Workbook Health Audit | `ui.vbide.health.title` |
 | `xlide.newModuleFromTemplate` | editing | `(unbound)` | New Module from Template | `ui.vbide.templates.title` |
 | `xlide.projectReplace` | navigation | `(unbound)` | Replace Across Project | `ui.vbide.projreplace.title` |
-| `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate output (in entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
-| `openSync` | panels | `(unbound)` | Import and export modules | `ui.vbide.toolbar.cmd.openSync` |
+| `ref.clearImmediate` | panels | `(unbound)` | Clear Immediate Output (in Entry) | `ui.vbide.hotkeys.cmd.clearImmediate` |
+| `openSync` | panels | `(unbound)` | Import and Export Modules | `ui.vbide.toolbar.cmd.openSync` |
 | `openPowerQuery` | panels | `(unbound)` | Power Query Explorer & Editor | `ui.vbide.toolbar.cmd.openPowerQuery` |
-| `openAgent` | panels | `(unbound)` | Work with an AI agent | `ui.vbide.toolbar.cmd.openAgent` |
-| `openHotkeys` | panels | `(unbound)` | Keyboard shortcuts | `ui.vbide.toolbar.cmd.openHotkeys` |
-| `openCheatSheet` | panels | `(unbound)` | Quick Reference cheat sheet | `ui.vbide.hotkeys.cmd.quickReference` |
-| `openThemes` | panels | `(unbound)` | Color themes | `ui.vbide.toolbar.cmd.openThemes` |
+| `openAgent` | panels | `(unbound)` | Work with an AI Agent | `ui.vbide.toolbar.cmd.openAgent` |
+| `openHotkeys` | panels | `(unbound)` | Keyboard Shortcuts | `ui.vbide.toolbar.cmd.openHotkeys` |
+| `openCheatSheet` | panels | `(unbound)` | Quick Reference Cheat Sheet | `ui.vbide.hotkeys.cmd.quickReference` |
+| `openThemes` | panels | `(unbound)` | Color Themes | `ui.vbide.toolbar.cmd.openThemes` |
 | `openSettings` | panels | `(unbound)` | Settings | `ui.vbide.toolbar.cmd.openSettings` |
-| `openAnalysisRules` | panels | `(unbound)` | Analyzer rules | `ui.vbide.toolbar.cmd.openAnalysisRules` |
-| `openSnippets` | panels | `(unbound)` | Code snippets | `ui.vbide.toolbar.cmd.openSnippets` |
+| `openAnalysisRules` | panels | `(unbound)` | Analyzer Rules | `ui.vbide.toolbar.cmd.openAnalysisRules` |
+| `openSnippets` | panels | `(unbound)` | Code Snippets | `ui.vbide.toolbar.cmd.openSnippets` |
 | `openReferenceMap` | panels | `(unbound)` | Reference Map... | `ui.vbide.toolbar.cmd.openReferenceMap` |
-| `openHelp` | panels | `(unbound)` | About xlide | `ui.vbide.toolbar.cmd.openHelp` |
+| `openHelp` | panels | `(unbound)` | About XLIDE | `ui.vbide.toolbar.cmd.openHelp` |
 | `nativeVbeOptions` | panels | `(unbound)` | Native VBE Options... | `ui.vbide.toolbar.cmd.nativeVbeOptions` |
-| `switchToNativeVbe` | panels | `(unbound)` | Switch to native VBE | `ui.vbide.toolbar.cmd.switchToNativeVbe` |
-| `toggleNativeImmediate` | panels | `(unbound)` | Toggle native Immediate window | `ui.vbide.toolbar.cmd.toggleNativeImmediate` |
+| `switchToNativeVbe` | panels | `(unbound)` | Switch to Native VBE | `ui.vbide.toolbar.cmd.switchToNativeVbe` |
+| `toggleNativeImmediate` | panels | `(unbound)` | Toggle Native Immediate Window | `ui.vbide.toolbar.cmd.toggleNativeImmediate` |
 
 ## Known Intentional Differences & Limitations
 

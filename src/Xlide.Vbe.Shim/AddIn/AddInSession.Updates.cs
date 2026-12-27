@@ -486,7 +486,7 @@ internal sealed partial class AddInSession
                 + (reopenFile is null ? string.Empty : $" on {reopenFile}")
         );
         ShowUpdate(open: true);
-        _editorSurface?.Hold($"Installing xlide {release.Version}. {HostDisplayName()} is about to close.");
+        _editorSurface?.Hold($"Installing XLIDE {release.Version}. {HostDisplayName()} is about to close.");
 
         var surface = _editorSurface;
         _ = Task.Run(
@@ -588,7 +588,7 @@ internal sealed partial class AddInSession
 
         Log.Info($"update: {release.Version} will not be offered again");
         _editorSurface?.Notify(
-            $"xlide {release.Version} will not be offered again. Check for updates is under Settings on the toolbar."
+            $"XLIDE {release.Version} will not be offered again. Check for Updates is under Settings on the toolbar."
         );
         return null;
     }

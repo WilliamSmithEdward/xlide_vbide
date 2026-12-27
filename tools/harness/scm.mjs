@@ -592,7 +592,7 @@ try {
     [`topic-${process.pid}`, true]);
   check("and the select lists it beside the others", onTopic.branches.includes(`topic-${process.pid}`) && onTopic.branches.includes(trunk), true);
   check("ending in the entry that made it",
-    await api.ask(`document.getElementById('scm-branch').lastElementChild.textContent`), "New branch...");
+    await api.ask(`document.getElementById('scm-branch').lastElementChild.textContent`), "New Branch...");
   const badName = await scm({ action: "branch", name: "no spaces allowed" })
     .then(() => "(answered)").catch((error) => error.message);
   check("a name git will not take is refused in its words", /not a valid branch name/i.test(badName), true);

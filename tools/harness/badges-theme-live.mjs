@@ -473,14 +473,14 @@ try {
     return items;
   })()`);
   check(
-    "Right-clicking Regions tab offers 'Hide badge' menu item",
-    rightClickRegions.includes("Hide badge"),
+    "Right-clicking Regions tab offers 'Hide Badge' menu item",
+    rightClickRegions.includes("Hide Badge"),
     JSON.stringify(rightClickRegions),
   );
 
-  // Click "Hide badge" via pointerdown + pointerup (how contextmenu.ts triggers items)
+  // Click "Hide Badge" via pointerdown + pointerup (how contextmenu.ts triggers items)
   await api.ask(`(() => {
-    const item = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Hide badge');
+    const item = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Hide Badge');
     if (item) {
       item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
       item.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
@@ -514,7 +514,7 @@ try {
       bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 8,
     }));
     const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
-    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show badge');
+    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show Badge');
     if (showItem) {
       showItem.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
       showItem.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
@@ -522,8 +522,8 @@ try {
     return items;
   })()`);
   check(
-    "Right-clicking Regions tab while hidden offers 'Show badge'",
-    rightClickRegionsHidden.includes("Show badge"),
+    "Right-clicking Regions tab while hidden offers 'Show Badge'",
+    rightClickRegionsHidden.includes("Show Badge"),
     JSON.stringify(rightClickRegionsHidden),
   );
   const afterShow = await until(
@@ -612,7 +612,7 @@ try {
       bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 8,
     }));
     const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
-    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show problem badges in Explorer');
+    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show Problem Badges in Explorer');
     if (showItem) {
       showItem.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
       showItem.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
@@ -620,8 +620,8 @@ try {
     return items;
   })()`);
   check(
-    "Right-clicking Explorer project header while badges are hidden offers 'Show problem badges in Explorer'",
-    explorerRestoreMenu.includes("Show problem badges in Explorer"),
+    "Right-clicking Explorer project header while badges are hidden offers 'Show Problem Badges in Explorer'",
+    explorerRestoreMenu.includes("Show Problem Badges in Explorer"),
     JSON.stringify(explorerRestoreMenu),
   );
   const explorerRestored = await until(
@@ -648,13 +648,13 @@ try {
     return items;
   })()`);
   check(
-    "Unified Explorer project header menu offers 'Hide problem badges in Explorer' when visible (not 'Show ...')",
-    explorerVisibleMenu.includes("Hide problem badges in Explorer") &&
-      !explorerVisibleMenu.includes("Show problem badges in Explorer"),
+    "Unified Explorer project header menu offers 'Hide Problem Badges in Explorer' when visible (not 'Show ...')",
+    explorerVisibleMenu.includes("Hide Problem Badges in Explorer") &&
+      !explorerVisibleMenu.includes("Show Problem Badges in Explorer"),
     JSON.stringify(explorerVisibleMenu),
   );
 
-  // Also confirm right-clicking anywhere on an Explorer module row opens the unified menu with Hide problem badges
+  // Also confirm right-clicking anywhere on an Explorer module row opens the unified menu with Hide Problem Badges
   const explorerModuleMenu = await api.ask(`(() => {
     const row = document.querySelector('.tree-item[data-component="${MOD_ERR}"]');
     const rect = row.getBoundingClientRect();
@@ -666,8 +666,8 @@ try {
     return items;
   })()`);
   check(
-    "Unified Explorer module row context menu includes 'Hide problem badges in Explorer' without targeting the badge",
-    explorerModuleMenu.includes("Hide problem badges in Explorer"),
+    "Unified Explorer module row context menu includes 'Hide Problem Badges in Explorer' without targeting the badge",
+    explorerModuleMenu.includes("Hide Problem Badges in Explorer"),
     JSON.stringify(explorerModuleMenu),
   );
 
@@ -679,7 +679,7 @@ try {
       bubbles: true, cancelable: true, clientX: rect.left + 12, clientY: rect.top + 8,
     }));
     const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
-    const hideItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Hide problem badges on editor tabs');
+    const hideItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Hide Problem Badges on Editor Tabs');
     if (hideItem) {
       hideItem.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
       hideItem.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
@@ -687,8 +687,8 @@ try {
     return items;
   })()`);
   check(
-    "Right-clicking anywhere on an Editor tab opens the unified menu with Close + 'Hide problem badges on editor tabs'",
-    tabHideMenu.includes("Close") && tabHideMenu.includes("Hide problem badges on editor tabs"),
+    "Right-clicking anywhere on an Editor tab opens the unified menu with Close + 'Hide Problem Badges on Editor Tabs'",
+    tabHideMenu.includes("Close") && tabHideMenu.includes("Hide Problem Badges on Editor Tabs"),
     JSON.stringify(tabHideMenu),
   );
   await until(
@@ -706,7 +706,7 @@ try {
       bubbles: true, cancelable: true, clientX: rect.right - 8, clientY: rect.top + 8,
     }));
     const items = [...document.querySelectorAll('.menu-dropdown .menu-item')].map((el) => el.textContent.trim());
-    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show problem badges on editor tabs');
+    const showItem = [...document.querySelectorAll('.menu-dropdown .menu-item')].find((el) => el.textContent.trim() === 'Show Problem Badges on Editor Tabs');
     if (showItem) {
       showItem.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
       showItem.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
@@ -714,8 +714,8 @@ try {
     return items;
   })()`);
   check(
-    "Right-clicking empty Editor tab strip while tab badges are hidden offers 'Show problem badges on editor tabs'",
-    tabRestoreMenu.includes("Show problem badges on editor tabs"),
+    "Right-clicking empty Editor tab strip while tab badges are hidden offers 'Show Problem Badges on Editor Tabs'",
+    tabRestoreMenu.includes("Show Problem Badges on Editor Tabs"),
     JSON.stringify(tabRestoreMenu),
   );
   const tabRestored = await until(
@@ -956,9 +956,9 @@ try {
     return { menuItems };
   })()`);
   check(
-    "Japanese pane tab context menu localizes 'Hide badge' (contains Japanese script, not English)",
+    "Japanese pane tab context menu localizes 'Hide Badge' (contains Japanese script, not English)",
     jaCheck.menuItems.some((m) => /[\u3040-\u30FF\u4E00-\u9FFF]/.test(m) && /バッジ/.test(m)) &&
-      !jaCheck.menuItems.includes("Hide badge"),
+      !jaCheck.menuItems.includes("Hide Badge"),
     JSON.stringify(jaCheck.menuItems),
   );
 

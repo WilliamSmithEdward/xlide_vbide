@@ -1339,14 +1339,14 @@ export function localizeHostMessage(
     });
   }
   const skippedUpdate =
-    /^xlide (\S+) will not be offered again\. Check for updates is under Settings on the toolbar\.$/.exec(
+    /^(?:XLIDE|xlide) (\S+) will not be offered again\. Check for [Uu]pdates is under Settings on the toolbar\.$/.exec(
       trimmed,
     );
   if (skippedUpdate) {
     return translate("ui.vbide.host.updates.skippedVersion", { version: skippedUpdate[1]! });
   }
   const installingClosing =
-    /^Installing xlide (\S+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is about to close\.$/.exec(
+    /^Installing (?:XLIDE|xlide) (\S+)\. (Excel|Word|PowerPoint|Access|Outlook|Visio|Project|Office) is about to close\.$/.exec(
       trimmed,
     );
   if (installingClosing) {

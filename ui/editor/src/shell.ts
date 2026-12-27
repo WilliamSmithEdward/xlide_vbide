@@ -234,7 +234,7 @@ export class Shell {
             if (handlers.showExplorerProblemBadges) {
               showContextMenu(x, y, [
                 {
-                  label: uiT("ui.vbide.settings.explorerShowProblemBadges.label"),
+                  label: uiT("ui.vbide.explorer.showProblemBadges"),
                   run: () => handlers.showExplorerProblemBadges?.(),
                 },
               ]);
