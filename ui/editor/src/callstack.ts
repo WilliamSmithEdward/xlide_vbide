@@ -183,9 +183,9 @@ export class CallStackStore {
       return;
     }
     this.lastBreakContext = { context, line };
-    // Preserve host-pushed frames (full native call chain, or host-supplied current frame when
-    // the Locals window reports no context) across routine Locals refreshes.
-    if (this.hostProvided && this.frames.length > 0 && (this.fullChain || !context)) {
+    // Preserve host-pushed frames (both full native call chains and host-supplied current-mode
+    // frames that carry the exact workbook display name) across routine Locals refreshes (#560).
+    if (this.hostProvided && this.frames.length > 0) {
       return;
     }
     const top = context ? parseCallStackFrame(context, line) : null;

@@ -779,6 +779,26 @@ internal sealed partial class AddInSession
     /// The markup tab's text: the form walked into the markup layer's language, or the reason
     /// it could not be. Same conversion rule as PublishDocument below, same thread rule.
     /// </summary>
+    private readonly Dictionary<string, (string Module, string? ProjectDisplay)> _deferredDesignerMarkup = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    private void FlushDeferredDesignerMarkup()
+    {
+        if (_deferredDesignerMarkup.Count == 0 || IsDesignerAccessBlocked())
+        {
+            return;
+        }
+
+        var pending = _deferredDesignerMarkup.Values.ToArray();
+        _deferredDesignerMarkup.Clear();
+
+        foreach (var (module, display) in pending)
+        {
+            PublishFormMarkup(module, display);
+        }
+    }
+
     private void PublishFormMarkup(string moduleName, string? projectDisplay)
     {
         if (_editorSurface is not { } surface)
@@ -791,11 +811,17 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
-                if (IsDesignerAccessBlocked(ignoreRecentLaunch: true))
+                var deferredKey = DesignerFingerprintKey(projectId, moduleName);
+
+                if (IsDesignerAccessBlocked())
                 {
+                    _deferredDesignerMarkup[deferredKey] = (moduleName, projectDisplay);
+                    UpdatePolling();
                     Log.Verbose($"form markup: deferred {moduleName} while a project or UserForm is running");
                     return;
                 }
+
+                _deferredDesignerMarkup.Remove(deferredKey);
 
                 try
                 {

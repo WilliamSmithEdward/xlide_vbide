@@ -45,7 +45,7 @@ public static class StartupProjectClassifier
 
         if (string.Equals(hostName, "word", StringComparison.OrdinalIgnoreCase))
         {
-            if (path is not null && HasDirectoryPair(path, "Word", "STARTUP"))
+            if (path is not null && (HasDirectoryPair(path, "Word", "STARTUP") || HasOfficeStartupDirectory(path)))
             {
                 return true;
             }
@@ -53,7 +53,15 @@ public static class StartupProjectClassifier
             var leaf = LeafName(path ?? displayName);
             return string.Equals(leaf, "Normal.dotm", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(leaf, "Normal.dot", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(leaf, "NormalEmail.dotm", StringComparison.OrdinalIgnoreCase)
                 || (path is null && string.Equals(leaf, "Normal", StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (string.Equals(hostName, "project", StringComparison.OrdinalIgnoreCase))
+        {
+            var leaf = LeafName(path ?? displayName);
+            return string.Equals(leaf, "Global.mpt", StringComparison.OrdinalIgnoreCase)
+                || (path is null && string.Equals(leaf, "Global", StringComparison.OrdinalIgnoreCase));
         }
 
         return false;
@@ -129,6 +137,31 @@ public static class StartupProjectClassifier
         return false;
     }
 
+    private static bool HasOfficeStartupDirectory(string filePath)
+    {
+        var dir = DirectoryPart(filePath);
+
+        if (string.IsNullOrEmpty(dir))
+        {
+            return false;
+        }
+
+        var parts = dir.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+
+        for (var i = 0; i + 1 < parts.Length; i++)
+        {
+            if (
+                parts[i].StartsWith("Office", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(parts[i + 1], "STARTUP", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string DirectoryPart(string filePath)
     {
         var normalized = NormalizePath(filePath);
@@ -148,8 +181,25 @@ public static class StartupProjectClassifier
         return lastSep >= 0 ? normalized[(lastSep + 1)..] : normalized;
     }
 
-    private static string NormalizePath(string raw) =>
-        raw
+    private static string NormalizePath(string raw)
+    {
+        var trimmed = raw
             .Trim()
             .Replace('/', '\\');
+
+        if (trimmed.Contains("..", StringComparison.Ordinal) || trimmed.Contains(@"\.\", StringComparison.Ordinal))
+        {
+            try
+            {
+                return Path.GetFullPath(trimmed);
+            }
+
+            catch
+            {
+                // Fall back to cleaned raw string for non-local or synthetic paths.
+            }
+        }
+
+        return trimmed;
+    }
 }

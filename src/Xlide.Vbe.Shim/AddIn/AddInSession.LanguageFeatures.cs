@@ -104,7 +104,10 @@ internal sealed partial class AddInSession
                 }
             }
 
-            if (!silent) _editorSurface?.Focus();
+            if (!silent && DialogWatch.RunningFormHandle(null) == 0)
+            {
+                _editorSurface?.Focus();
+            }
 
             return result;
         }
@@ -139,6 +142,7 @@ internal sealed partial class AddInSession
     private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly, bool autoDismissNotices)
     {
         Log.Info($"immediate: evaluate '{(line.Length > 80 ? line[..80] : line)}'");
+        NoteExecutionLaunch();
 
         // An attachment that failed at start-up is retried the moment output is about to
         // matter.

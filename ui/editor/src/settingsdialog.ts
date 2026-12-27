@@ -820,6 +820,26 @@ export function openSettingsDialog(
     rowsHost.appendChild(heading);
   };
 
+  const optionSearchText = (option: ReturnType<typeof buildOptions>[number]): string => {
+    const parts = [option.key, option.category, option.label, option.description];
+    if ("detail" in option && typeof option.detail === "string") {
+      parts.push(option.detail);
+    }
+    if (option.kind === "choice") {
+      for (const choice of option.choices) {
+        parts.push(choice.value, choice.label);
+      }
+    }
+    if (option.key === "callStackMode") {
+      parts.push("debug", "debug.callStackMode");
+    } else if (option.key === "explorerPersonalWorkbookMode") {
+      parts.push("xlstart", "personal", "personal.xlsb", "personal.xlsm", "normal.dotm", "startup");
+    } else if (option.key === "explorerFolderAutoCollapse") {
+      parts.push("explorer.folderAutoCollapse", "folders");
+    }
+    return parts.join(" ").toLowerCase();
+  };
+
   for (const option of buildOptions()) {
     ensureSectionHeader(option.category);
     const row = document.createElement("div");
@@ -827,7 +847,7 @@ export function openSettingsDialog(
     const rowEntry = {
       row,
       category: option.category,
-      text: `${option.key} ${option.category} ${option.label} ${option.description}`.toLowerCase(),
+      text: optionSearchText(option),
     };
     optionRows.push(rowEntry);
 
@@ -1110,7 +1130,7 @@ export function openSettingsDialog(
         populateSelectChoices(choiceSelect, latest);
         choiceSelect.value = heldValue;
       }
-      const nextSearchable = `${latest.label} ${latest.description}`.toLowerCase();
+      const nextSearchable = optionSearchText(latest);
       if (!rowEntry.text.includes(nextSearchable)) {
         rowEntry.text = `${rowEntry.text} ${nextSearchable}`;
       }

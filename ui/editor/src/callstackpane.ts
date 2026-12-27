@@ -74,6 +74,7 @@ export class CallStackPane {
     wireListKeyboardNav(this.list, {
       indexAttr: "data-cs-i",
       getCount: () => this.frames.length,
+      isFocusable: (index) => this.frames[index]?.navigable !== false,
       onActivate: (index) => this.goTo(index),
       onEscape: () => this.host.focusEditor?.(),
     });
@@ -156,6 +157,7 @@ export class CallStackPane {
       }
       if (!navigable) {
         row.setAttribute("aria-disabled", "true");
+        row.title = uiT("ui.vbide.callstack.nonBasicTitle");
       }
 
       const icon = document.createElement("span");
@@ -172,14 +174,15 @@ export class CallStackPane {
       text.className = "message";
       text.textContent = frame.procedure || frame.raw;
 
-      const where = document.createElement("div");
-      where.className = "where";
+      body.append(text);
       if (navigable) {
+        const where = document.createElement("div");
+        where.className = "where";
         const loc = frame.line !== null ? `${frame.module}:${frame.line}` : frame.module;
         where.textContent = frame.project ? `${frame.project} / ${loc}` : loc;
+        body.append(where);
       }
 
-      body.append(text, where);
       row.append(icon, body);
       fragment.appendChild(row);
     });

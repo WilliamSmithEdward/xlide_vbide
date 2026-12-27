@@ -94,7 +94,7 @@ assert.equal(store.isFullChain(), false);
 assert.equal(store.all().length, 1);
 assert.equal(store.all()[0].procedure, "ProcC");
 
-// Host-supplied current-procedure frame survives a Locals refresh whose context is null
+// Host-supplied current-procedure frame preserves exact workbook display name across Locals refreshes
 store.setHostFrames(
   true,
   [
@@ -116,7 +116,10 @@ assert.equal(store.all().length, 1);
 assert.equal(store.all()[0].procedure, "Leaf");
 store.setFromBreakContext(true, null, 11);
 assert.equal(store.all().length, 1);
-assert.equal(store.all()[0].procedure, "Leaf");
+assert.equal(store.all()[0].project, "DebugFixture.xlsm");
+store.setFromBreakContext(true, "VBAProject.Module1.Leaf", 11);
+assert.equal(store.all().length, 1);
+assert.equal(store.all()[0].project, "DebugFixture.xlsm");
 
 // Resume clears stack immediately
 store.setFromBreakContext(false, null, null);

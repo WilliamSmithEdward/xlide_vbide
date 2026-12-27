@@ -444,7 +444,7 @@ internal sealed partial class AddInSession
         // message is a wire anyone can speak: the refusal has to live where the insert does.
         if (kind == 3 && !HostApp.CarriesMsForms)
         {
-            _editorSurface?.Notify($"{HostApp.Name} VBA has no UserForms, so none can be added.");
+            _editorSurface?.Notify($"{HostApp.DisplayName} VBA has no UserForms, so none can be added.");
             return;
         }
 
@@ -755,7 +755,7 @@ internal sealed partial class AddInSession
 
             if (kind == 3 && !HostApp.CarriesMsForms)
             {
-                _editorSurface?.Notify($"{HostApp.Name} VBA has no UserForms, so {component} cannot be copied.");
+                _editorSurface?.Notify($"{HostApp.DisplayName} VBA has no UserForms, so {component} cannot be copied.");
                 return;
             }
 

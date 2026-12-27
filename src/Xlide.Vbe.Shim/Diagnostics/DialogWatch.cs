@@ -591,7 +591,8 @@ internal static unsafe class DialogWatch
             Win32.GetWindowThreadProcessId(window, &owner);
 
             if (
-                owner == Win32.GetCurrentProcessId()
+                window != Editor.CallStackReader.ProbedDialogHandle
+                && owner == Win32.GetCurrentProcessId()
                 && Win32.IsWindowVisible(window)
                 && Win32.ReadClassName(window) == DialogClass
             )

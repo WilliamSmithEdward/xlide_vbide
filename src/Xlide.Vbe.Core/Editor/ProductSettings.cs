@@ -163,8 +163,9 @@ public sealed record ProductSettings
     public double UiScale => (double)UiFontSize / DefaultUiFontSize;
 
     /// <summary>
-    /// Separate text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems,
-    /// Tests, Changes, Source Control, Tags, Bookmarks) (#506). Zero means follow
+    /// Separate text size in pixels for docked tool panes (Immediate, Locals, Watch, Problems,
+    /// Tests, Changes, Source Control, Tags, Bookmarks, Regions, Breakpoints, Call Stack, Call
+    /// Hierarchy, and Profiler) (#506). Zero means follow
     /// <see cref="UiFontSize"/>; positive values are clamped to
     /// <see cref="MinimumToolPaneFontSize"/>..<see cref="MaximumToolPaneFontSize"/>.
     /// </summary>
@@ -178,10 +179,10 @@ public sealed record ProductSettings
     public const int MaximumToolPaneFontSize = 24;
 
     /// <summary>
-    /// The explorer's tree follows the editor: the module being worked on unfolds its procedures,
-    /// the folders on the way to it open while the workbook's others fold (#23), and everything
-    /// folds away when the last tab closes. Off leaves the tree entirely to the hand that opened
-    /// it.
+    /// The explorer's tree follows the editor: switching tabs unfolds that module's procedures,
+    /// opens its ancestor folders (with sibling-folder folding governed by
+    /// <see cref="ExplorerFolderAutoCollapse"/>, #23, #562), and folds away when the last tab
+    /// closes. Off leaves the tree entirely to the hand that opened it.
     /// </summary>
     [JsonPropertyName("explorer.treeFollowsEditor")]
     public bool TreeFollowsEditor { get; set; } = true;

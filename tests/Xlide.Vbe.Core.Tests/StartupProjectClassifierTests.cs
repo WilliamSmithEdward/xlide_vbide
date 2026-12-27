@@ -63,10 +63,39 @@ public sealed class StartupProjectClassifierTests
 
     [Theory]
     [InlineData(@"C:\Users\Jim\AppData\Roaming\Microsoft\Word\STARTUP\Macros.dotm", "Macros.dotm")]
+    [InlineData(@"C:\Program Files\Microsoft Office\root\Office16\STARTUP\Corp.dotm", "Corp.dotm")]
     [InlineData(@"C:\Users\Jim\AppData\Roaming\Microsoft\Templates\Normal.dotm", "Normal.dotm")]
+    [InlineData(@"C:\Users\Jim\AppData\Roaming\Microsoft\Templates\NormalEmail.dotm", "NormalEmail.dotm")]
     [InlineData(null, "Normal")]
     public void WordMatchesStartupTemplatesAndNormalTemplate(string? path, string display) =>
         Assert.True(StartupProjectClassifier.IsStartupProject(path, display, "word"));
+
+    [Theory]
+    [InlineData(@"C:\Users\Jim\AppData\Roaming\Microsoft\MS Project\16\1033\Global.mpt", "Global.mpt")]
+    [InlineData(null, "Global")]
+    public void ProjectMatchesGlobalTemplate(string? path, string display)
+    {
+        Assert.True(StartupProjectClassifier.IsStartupProject(path, display, "project"));
+        Assert.False(StartupProjectClassifier.IsStartupProject(path, display, "excel"));
+    }
+
+    [Fact]
+    public void VisioMatchesConfiguredStartupDirectoriesAndRelativePaths()
+    {
+        var dirs = new[] { @"D:\Visio\Startup\..\Startup" };
+
+        Assert.True(
+            StartupProjectClassifier.IsStartupProject(
+                @"D:\Visio\Startup\StencilTools.vsdm",
+                "StencilTools.vsdm",
+                "visio",
+                dirs
+            )
+        );
+        Assert.False(
+            StartupProjectClassifier.IsStartupProject(@"D:\Visio\Other\Diagram.vsdm", "Diagram.vsdm", "visio", dirs)
+        );
+    }
 
     [Fact]
     public void WordDoesNotMatchRegularDocuments()

@@ -13,6 +13,8 @@ export interface ListKeyboardNavOptions {
   onDelete?: (index: number) => void;
   /** Optional handler for extra keys (such as ArrowLeft/ArrowRight in trees); return true if handled. */
   onKey?: (event: KeyboardEvent, index: number) => boolean;
+  /** Optional predicate to skip non-navigable/disabled rows during roving keyboard focus (#560). */
+  isFocusable?: (index: number) => boolean;
   /** Ignore keystrokes from nested buttons inside a row (default: true). */
   ignoreButtons?: boolean;
 }
@@ -36,8 +38,16 @@ export function wireListKeyboardNav(
 ): (index: number) => void {
   const selector = `[${options.indexAttr}]`;
   const ignoreButtons = options.ignoreButtons ?? true;
+  const canFocus = (index: number): boolean => options.isFocusable?.(index) ?? true;
   const focusRow = (index: number): void => {
     focusIndexedRow(list, options.indexAttr, options.getCount(), index);
+  };
+  const findFocusable = (start: number, step: 1 | -1): number => {
+    const count = options.getCount();
+    for (let i = start; i >= 0 && i < count; i += step) {
+      if (canFocus(i)) return i;
+    }
+    return -1;
   };
 
   list.addEventListener("keydown", (event) => {
@@ -58,11 +68,15 @@ export function wireListKeyboardNav(
     } else if (event.key === "Delete" && options.onDelete) {
       options.onDelete(index);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      focusRow(index + (event.key === "ArrowDown" ? 1 : -1));
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const target = findFocusable(index + step, step);
+      if (target >= 0) focusRow(target);
     } else if (event.key === "Home") {
-      focusRow(0);
+      const target = findFocusable(0, 1);
+      if (target >= 0) focusRow(target);
     } else if (event.key === "End") {
-      focusRow(options.getCount() - 1);
+      const target = findFocusable(options.getCount() - 1, -1);
+      if (target >= 0) focusRow(target);
     } else if (options.onKey?.(event, index)) {
       // Handled by caller (for example ArrowLeft/ArrowRight tree expand/collapse).
     } else {

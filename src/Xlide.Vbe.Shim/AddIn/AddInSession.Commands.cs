@@ -495,12 +495,10 @@ internal sealed partial class AddInSession
             // instead. BREAK mode falls through past this fork on purpose: F5 stopped at a
             // breakpoint is CONTINUE, which is exactly the plain command below.
             var mode = EffectiveProjectMode();
-            var formRunning = DialogWatch.RunningFormHandle(null) != 0;
+            var standing = DialogWatch.RunningFormHandle(null);
 
-            if (mode == RunMode || formRunning)
+            if (mode == RunMode || standing != 0)
             {
-                var standing = FindStandingFormWindow();
-
                 if (standing != 0)
                 {
                     Win32.SetForegroundWindow(standing);
@@ -670,17 +668,12 @@ internal sealed partial class AddInSession
             _designModeBefore = VbeCommands.HostIsInDesignMode(_editor);
         }
 
-        if (
-            command is VbeCommands.Command.Run
-                or VbeCommands.Command.StepInto
-                or VbeCommands.Command.StepOver
-                or VbeCommands.Command.StepOut
-                or VbeCommands.Command.RunToCursor
-                or VbeCommands.Command.SetNextStatement
-        )
-        {
-            ResetCallStackStopTracking();
-        }
+        var isExecutionStep = command is VbeCommands.Command.Run
+            or VbeCommands.Command.StepInto
+            or VbeCommands.Command.StepOver
+            or VbeCommands.Command.StepOut
+            or VbeCommands.Command.RunToCursor
+            or VbeCommands.Command.SetNextStatement;
 
         if (
             command is VbeCommands.Command.Run
@@ -690,11 +683,17 @@ internal sealed partial class AddInSession
                 or VbeCommands.Command.RunToCursor
         )
         {
-            _lastExecutionLaunchAt = Environment.TickCount64;
+            NoteExecutionLaunch();
         }
 
         var outcome = VbeCommands.Execute(_editor, command);
         var ran = outcome.Ran;
+
+        if (ran && isExecutionStep)
+        {
+            _pendingDebugStep = true;
+            _pendingDebugStepAt = Environment.TickCount64;
+        }
 
         // A COMPILE ERROR IS FOLLOWED TO ITS LINE. The editor answers Compile with a modal and,
         // once that closes, its own caret on the token it complained about - in whichever module
@@ -868,7 +867,10 @@ internal sealed partial class AddInSession
             ExportForSourceControl(saveProjectId);
         }
 
-        WatchDebugState();
+        // Defer the immediate debug-state read after posting Run/Step/SetNextStatement so we do
+        // not synchronously probe VBE7's modal Call Stack dialog on the OLD stop while the posted
+        // stepping command is still in the message queue (#560).
+        WatchDebugState(immediate: !(ran && isExecutionStep));
 
         // A command can change the native window landscape - the Object Browser above all -
         // and no event the tracker recognises announces it. The menu route always re-derived
@@ -1130,7 +1132,7 @@ internal sealed partial class AddInSession
             // the command left a gap wide enough for the aimed window to be hidden inside it,
             // which is what happened (2026-08-17). The deadline starts here for the same reason:
             // it measures the run, and the run is about to start.
-            _lastExecutionLaunchAt = Environment.TickCount64;
+            NoteExecutionLaunch();
             _designerRunStanding = (moduleName, projectId, Environment.TickCount64 + 3000, false);
             FormDesignService.StandingForRun = moduleName;
 
@@ -1140,7 +1142,7 @@ internal sealed partial class AddInSession
             Log.Info($"run form: {moduleName} through the editor's own Run");
             var outcome = VbeCommands.Execute(_editor, VbeCommands.Command.Run);
 
-            WatchDebugState();
+            WatchDebugState(immediate: false);
 
             return outcome.Ran ? VbeCommands.CommandRun.Ok($"ran {moduleName}") : outcome;
         }

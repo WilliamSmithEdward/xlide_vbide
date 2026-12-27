@@ -1523,11 +1523,17 @@ internal sealed partial class AddInSession
     /// create one, so nothing here touches CodeModule.
     /// </summary>
     private string[]? _startupDirectories;
-    private bool _startupDirectoriesResolvedFromHost;
+    private long _startupDirectoriesRefreshedAtMs;
+    private const long StartupDirectoriesRefreshIntervalMs = 30_000;
 
     private string[] StartupDirectories()
     {
-        if (_startupDirectories is not null && _startupDirectoriesResolvedFromHost)
+        var now = Environment.TickCount64;
+
+        if (
+            _startupDirectories is not null
+                && now - _startupDirectoriesRefreshedAtMs < StartupDirectoriesRefreshIntervalMs
+        )
         {
             return _startupDirectories;
         }
@@ -1565,37 +1571,55 @@ internal sealed partial class AddInSession
             }
         }
 
-        if (HostApp.Name is "excel" or "word")
+        if (
+            string.Equals(HostApp.Name, "word", StringComparison.OrdinalIgnoreCase)
+            && Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } processDir
+        )
+        {
+            AddDir(Path.Combine(processDir, "STARTUP"));
+        }
+
+        if (HostApp.Name is "excel" or "word" or "visio")
         {
             try
             {
-                using var host = HostApplication.Find();
+                using var host = HostApplication.Find(quiet: true);
 
                 if (host is not null)
                 {
-                    AddDir(host.GetString("StartupPath"));
-
-                    if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(HostApp.Name, "visio", StringComparison.OrdinalIgnoreCase))
                     {
-                        AddDir(host.GetString("AltStartupPath"));
+                        var raw = host.GetString("StartupPaths");
+
+                        if (!string.IsNullOrWhiteSpace(raw))
+                        {
+                            foreach (var segment in raw.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                            {
+                                AddDir(segment);
+                            }
+                        }
                     }
 
-                    _startupDirectoriesResolvedFromHost = true;
+                    else
+                    {
+                        AddDir(host.GetString("StartupPath"));
+
+                        if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+                        {
+                            AddDir(host.GetString("AltStartupPath"));
+                        }
+                    }
                 }
             }
 
             catch
             {
-                // Keep static fallback directories and retry once the host application answers.
+                // Keep static fallback directories and retry after the TTL elapses.
             }
         }
 
-        else
-        {
-            _startupDirectoriesResolvedFromHost = true;
-        }
-
         _startupDirectories = [.. dirs];
+        _startupDirectoriesRefreshedAtMs = now;
         return _startupDirectories;
     }
 

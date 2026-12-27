@@ -596,4 +596,398 @@ assert.equal(
   localizeHostMessage("Cannot apply form changes while the project or a UserForm is running.", t),
   "ui.vbide.host.designer.cannotApplyWhileRunning",
 );
+assert.equal(
+  localizeHostMessage("Cannot read form design while the project or a UserForm is running.", t),
+  "ui.vbide.host.designer.cannotReadWhileRunning",
+);
+assert.equal(
+  localizeHostMessage("the apply failed before it could start", t),
+  "ui.vbide.host.designer.applyFailedBeforeStart",
+);
+assert.equal(
+  localizeHostMessage("the form could not be read", t),
+  "ui.vbide.host.designer.formUnreadable",
+);
+assert.equal(
+  localizeHostMessage("the markup did not parse, so nothing was applied: line 3 bad token", t),
+  'ui.vbide.host.designer.markupParseFailed:{"detail":"line 3 bad token"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "the name 'CommandButton1' is used 2 times, so nothing was applied - a name is one control on a form",
+    t,
+  ),
+  'ui.vbide.host.designer.duplicateControlName:{"name":"CommandButton1","count":"2"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "stopped at: no control named Btn1. What is listed here landed before the refusal.",
+    t,
+  ),
+  'ui.vbide.host.designer.applyStoppedPartial:{"detail":"no control named Btn1"}',
+);
+assert.equal(
+  localizeHostMessage("Annotations written into Class1 (2) before saving.", t),
+  'ui.vbide.host.attributes.writtenInto:{"written":"Class1 (2)","when":"ui.vbide.host.attributes.whenBeforeSaving"}',
+);
+assert.equal(
+  localizeHostMessage("Annotations written into Class1 (2) after the import.", t),
+  'ui.vbide.host.attributes.writtenInto:{"written":"Class1 (2)","when":"ui.vbide.host.attributes.whenAfterImport"}',
+);
+assert.equal(
+  localizeHostMessage("Annotations not written after the import: Class1: locked", t),
+  'ui.vbide.host.attributes.notWritten:{"when":"ui.vbide.host.attributes.whenAfterImport","refusals":"Class1: locked"}',
+);
+assert.equal(
+  localizeHostMessage("the release feed answered 503", (key, params) =>
+    key === "ui.vbide.host.updates.feedHttpStatus"
+      ? `フィードが ${params.status} ${params.reason}。`
+      : key,
+  ),
+  "フィードが 503。",
+);
+assert.equal(
+  localizeHostMessage("the download answered 502", (key, params) =>
+    key === "ui.vbide.host.updates.downloadHttpStatus"
+      ? `डाउनलोड ने ${params.status} ${params.reason} उत्तर दिया।`
+      : key,
+  ),
+  "डाउनलोड ने 502 उत्तर दिया।",
+);
+assert.equal(
+  localizeHostMessage("There is no module named Mod1 to remove.", t),
+  'ui.vbide.host.components.noneToRemove:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("There is no module named Mod1 to remove in Book1.xlsm.", t),
+  'ui.vbide.host.components.noneToRemoveIn:{"module":"Mod1","project":"Book1.xlsm"}',
+);
+assert.equal(
+  localizeHostMessage("no module was named", t),
+  "ui.vbide.host.attributes.noModuleNamed",
+);
+assert.equal(
+  localizeHostMessage("no module named Mod1", t),
+  'ui.vbide.host.attributes.moduleNotFound:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("Copied Mod1 to Book2.xlsm.", t),
+  'ui.vbide.host.components.copiedTo:{"component":"Mod1","project":"Book2.xlsm"}',
+);
+assert.equal(
+  localizeHostMessage("Copied Mod1 to Book2.xlsm as Mod11.", t),
+  'ui.vbide.host.components.copiedToAs:{"component":"Mod1","project":"Book2.xlsm","imported":"Mod11"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1 could not be removed: the project would not open its component list.",
+    t,
+  ),
+  'ui.vbide.host.components.removeCouldNotOpenList:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1 could not be removed: Access denied", t),
+  'ui.vbide.host.components.removeFailed:{"module":"Mod1","detail":"Access denied"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1 was not written while the project is running. Break or Reset the run, then write again.",
+    t,
+  ),
+  'ui.vbide.host.write.notWhileRunning:{"component":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1 has no code module to write to", t),
+  'ui.vbide.host.write.noCodeModule:{"component":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1 was not written while stopped: this edit may reset the debugger. Keep debugging with the edit held in XLIDE, or Reset and apply it.",
+    t,
+  ),
+  'ui.vbide.host.write.breakResetGuard:{"component":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1 was not written: Out of memory. What it held before is back.", t),
+  'ui.vbide.host.write.refusedRestored:{"component":"Mod1","detail":"ui.vbide.host.vbe.outOfMemory"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1 was not written: Out of memory. Its previous text could NOT be restored.",
+    t,
+  ),
+  'ui.vbide.host.write.refusedNotRestored:{"component":"Mod1","detail":"ui.vbide.host.vbe.outOfMemory"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1 could not be written: Access is denied.", t),
+  'ui.vbide.host.write.failed:{"component":"Mod1","detail":"ui.vbide.host.com.accessDenied"}',
+);
+assert.equal(
+  localizeHostMessage("the analysis engine is not up, so nothing was changed", t),
+  "ui.vbide.host.rules.engineNotUp",
+);
+assert.equal(
+  localizeHostMessage("All analyzer rules already stand at their defaults on this machine", t),
+  "ui.vbide.host.rules.allAlreadyDefault",
+);
+assert.equal(
+  localizeHostMessage("Reset 1 rule override to defaults on this machine", t),
+  'ui.vbide.host.rules.resetOverridesOne:{"count":"1"}',
+);
+assert.equal(
+  localizeHostMessage("Reset 4 rule overrides to defaults on this machine", t),
+  'ui.vbide.host.rules.resetOverridesMany:{"count":"4"}',
+);
+assert.equal(
+  localizeHostMessage("'fake-rule' is not an analyzer rule; GET analysis lists them", t),
+  'ui.vbide.host.rules.unknownRule:{"code":"fake-rule"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "'loud' is not a severity; pass off, warning, error, information, or default to clear the override",
+    t,
+  ),
+  'ui.vbide.host.rules.unknownSeverity:{"severity":"loud"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "syntax-error cannot be changed: its default is error and the analyzer allows no override - most error rules mirror a VBE compile failure",
+    t,
+  ),
+  'ui.vbide.host.rules.cannotChangeNoOverride:{"code":"syntax-error","defaultSeverity":"error"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "unused-var cannot be 'error'; the analyzer allows: off, warning, information",
+    t,
+  ),
+  'ui.vbide.host.rules.cannotChangeAllowed:{"code":"unused-var","severity":"error","allowed":"off, warning, information"}',
+);
+assert.equal(
+  localizeHostMessage("unused-var already stands at its default (warning)", t),
+  'ui.vbide.host.rules.alreadyDefault:{"code":"unused-var","defaultSeverity":"warning"}',
+);
+assert.equal(
+  localizeHostMessage("unused-var is already off on this machine", t),
+  'ui.vbide.host.rules.alreadySet:{"code":"unused-var","severity":"off"}',
+);
+assert.equal(
+  localizeHostMessage("unused-var is back to its default (warning) on this machine", t),
+  'ui.vbide.host.rules.backToDefault:{"code":"unused-var","defaultSeverity":"warning"}',
+);
+assert.equal(
+  localizeHostMessage("unused-var is warning everywhere on this machine", t),
+  'ui.vbide.host.rules.setEverywhere:{"code":"unused-var","severity":"warning"}',
+);
+assert.equal(
+  localizeHostMessage("Visible: 'maybe' is not True or False.", t),
+  'ui.vbide.host.properties.notBool:{"property":"Visible","value":"maybe"}',
+);
+assert.equal(
+  localizeHostMessage("TabIndex: '1.5' is not a whole number.", t),
+  'ui.vbide.host.properties.notWholeNumber:{"property":"TabIndex","value":"1.5"}',
+);
+assert.equal(
+  localizeHostMessage("Width: 'wide' is not a number.", t),
+  'ui.vbide.host.properties.notNumber:{"property":"Width","value":"wide"}',
+);
+assert.equal(
+  localizeHostMessage("Picture: This property cannot be edited here.", t),
+  'ui.vbide.host.properties.cannotEditHere:{"property":"Picture"}',
+);
+assert.equal(
+  localizeHostMessage("Nothing named Mod1 to suppress in.", t),
+  'ui.vbide.host.refactor.nothingToSuppress:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1's text could not be read.", t),
+  'ui.vbide.host.refactor.textUnreadable:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("Mod1 has no line 99 to suppress at.", t),
+  'ui.vbide.host.refactor.noLineToSuppress:{"module":"Mod1","line":"99"}',
+);
+assert.equal(
+  localizeHostMessage("The suppression could not be written; the log says why.", t),
+  "ui.vbide.host.refactor.suppressionWriteFailed",
+);
+assert.equal(
+  localizeHostMessage("There is nothing open to extract from.", t),
+  "ui.vbide.host.refactor.nothingOpen",
+);
+assert.equal(
+  localizeHostMessage("The analyzer is not available, so nothing was moved.", t),
+  "ui.vbide.host.refactor.analyzerUnavailable",
+);
+assert.equal(
+  localizeHostMessage("The extraction could not be worked out, so nothing changed.", t),
+  "ui.vbide.host.refactor.couldNotWorkOut",
+);
+assert.equal(
+  localizeHostMessage(
+    "The engine did not say what the modules should hold, so nothing changed.",
+    t,
+  ),
+  "ui.vbide.host.refactor.engineEmpty",
+);
+assert.equal(
+  localizeHostMessage("There is no rename to undo.", t),
+  "ui.vbide.host.refactor.noRenameToUndo",
+);
+assert.equal(
+  localizeHostMessage("'Mod1' could not be written, so the rename stopped there.", t),
+  'ui.vbide.host.refactor.writeStopped:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "'Mod1' could not be written, so the undo stopped there. Mod1 has no code module to write to",
+    t,
+  ),
+  'ui.vbide.host.refactor.writeStoppedDetail:{"module":"Mod1","detail":"ui.vbide.host.write.noCodeModule:{\\"component\\":\\"Mod1\\"}"}',
+);
+assert.equal(
+  localizeHostMessage("'Mod1' could not be found, so nothing was renamed.", t),
+  'ui.vbide.host.refactor.moduleNotFound:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("The editor would not rename 'Mod1', so nothing was renamed.", t),
+  'ui.vbide.host.refactor.moduleRenameRefused:{"module":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("'Mod2' could not be found, so it could not be renamed back to 'Mod1'.", t),
+  'ui.vbide.host.refactor.undoRenameBackNotFound:{"newName":"Mod2","oldName":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("The editor would not rename 'Mod2' back to 'Mod1'.", t),
+  'ui.vbide.host.refactor.undoRenameBackRefused:{"newName":"Mod2","oldName":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage("2 changed, 1 skipped, 0 removed, 1 failed", t),
+  'ui.vbide.host.sync.applySummary:{"changed":"2","skipped":"1","removed":"0","failed":"1"}',
+);
+assert.equal(
+  localizeHostMessage("An import/export apply is already in progress.", t),
+  "ui.vbide.host.sync.applyInProgress",
+);
+assert.equal(
+  localizeHostMessage("sync failed: Access is denied.", t),
+  'ui.vbide.host.sync.failedDetail:{"detail":"ui.vbide.host.com.accessDenied"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1 was not imported: it held edits you had not written yet, and importing would have replaced them. They are written to the module now - review them, then import again.",
+    t,
+  ),
+  'ui.vbide.host.sync.notImportedUnwritten:{"component":"Mod1"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Another Excel is syncing this folder (xlide, process 1234). Wait for it to finish, or choose a different folder.",
+    t,
+  ),
+  'ui.vbide.host.sync.folderLocked:{"who":"xlide, process 1234"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Mod1.bas (the editor imported Mod1.bas but no module named Mod1 appeared)",
+    t,
+  ),
+  'Mod1.bas (ui.vbide.host.sync.importedNotAppeared:{"file":"Mod1.bas","module":"Mod1"})',
+);
+assert.equal(
+  localizeHostMessage("Created query 'Sales'.", t),
+  'ui.vbide.host.pq.createdQuery:{"name":"Sales"}',
+);
+assert.equal(
+  localizeHostMessage("Updated 'Sales'.", t),
+  'ui.vbide.host.pq.updatedQuery:{"name":"Sales"}',
+);
+assert.equal(
+  localizeHostMessage("Renamed 'Sales' to 'Sales2026'.", t),
+  'ui.vbide.host.pq.renamedQuery:{"oldName":"Sales","newName":"Sales2026"}',
+);
+assert.equal(
+  localizeHostMessage("Deleted query 'Sales'.", t),
+  'ui.vbide.host.pq.deletedQuery:{"name":"Sales"}',
+);
+assert.equal(
+  localizeHostMessage("Refreshed 'Sales'.", t),
+  'ui.vbide.host.pq.refreshedQuery:{"name":"Sales"}',
+);
+assert.equal(
+  localizeHostMessage("Refreshed all queries on 'Book1.xlsm'.", t),
+  'ui.vbide.host.pq.refreshedAll:{"workbook":"Book1.xlsm"}',
+);
+assert.equal(
+  localizeHostMessage("'Sales' is connection-only with no refreshable workbook connection.", t),
+  'ui.vbide.host.pq.connectionOnlyNoRefresh:{"name":"Sales"}',
+);
+assert.equal(
+  localizeHostMessage("Switched 'Sales' to connectionOnly.", t),
+  'ui.vbide.host.pq.switchedConnectionOnly:{"name":"Sales"}',
+);
+assert.equal(
+  localizeHostMessage("Switched 'Sales' to connectionOnly (removed 1 worksheet table).", t),
+  'ui.vbide.host.pq.switchedConnectionOnlyRemovedOne:{"name":"Sales","count":"1"}',
+);
+assert.equal(
+  localizeHostMessage("Switched 'Sales' to connectionOnly (removed 3 worksheet tables).", t),
+  'ui.vbide.host.pq.switchedConnectionOnlyRemovedMany:{"name":"Sales","count":"3"}',
+);
+assert.equal(
+  localizeHostMessage("Loaded 'Sales' to the Data Model.", t),
+  'ui.vbide.host.pq.loadedDataModel:{"name":"Sales"}',
+);
+assert.equal(
+  localizeHostMessage("Loaded 'Sales' to worksheet 'Sheet1' at A1.", t),
+  'ui.vbide.host.pq.loadedWorksheet:{"name":"Sales","sheet":"Sheet1","cell":"A1"}',
+);
+assert.equal(
+  localizeHostMessage("Loaded 'Sales' to worksheet 'Sheet1' at A1 and the Data Model.", t),
+  'ui.vbide.host.pq.loadedWorksheetAndModel:{"name":"Sales","sheet":"Sheet1","cell":"A1"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Loaded-only preview cannot evaluate unsaved draft formulas; switch to Live Eval.",
+    t,
+  ),
+  "ui.vbide.host.pq.loadedOnlyNoDraft",
+);
+assert.equal(
+  localizeHostMessage(
+    "Loaded-only preview cannot isolate intermediate step 'Filtered'; switch to Live Eval.",
+    t,
+  ),
+  'ui.vbide.host.pq.loadedOnlyNoStep:{"step":"Filtered"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Loaded-only preview cannot drill into nested M values; switch to Live Eval.",
+    t,
+  ),
+  "ui.vbide.host.pq.loadedOnlyNoDrill",
+);
+assert.equal(
+  localizeHostMessage("Loaded-only preview requires a saved workbook query name.", t),
+  "ui.vbide.host.pq.loadedOnlyNeedsSaved",
+);
+assert.equal(
+  localizeHostMessage("Workbook.Queries returned null.", t),
+  'ui.vbide.host.pq.comNull:{"member":"Workbook.Queries"}',
+);
+assert.equal(
+  localizeHostMessage(
+    "Workbook.Connections.Add2 returned null; existing load targets were kept.",
+    t,
+  ),
+  "ui.vbide.host.pq.modelConnNull",
+);
+assert.equal(
+  localizeHostMessage("Opened Power Query code tab.", t),
+  "ui.vbide.host.pq.openedCodeTab",
+);
+assert.equal(
+  localizeHostMessage("Closed Power Query code tab.", t),
+  "ui.vbide.host.pq.closedCodeTab",
+);
 console.log("ok   localizeHostMessage maps structured codes and C# host messages cleanly");

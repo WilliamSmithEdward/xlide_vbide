@@ -29,6 +29,7 @@ import {
   setMarkupVocabulary,
 } from "./formmarkuplang.js";
 import type { PictureLayer } from "./formpicture.js";
+import { localizeHostMessage } from "./hostmessagei18n.js";
 import { isImeComposing, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   currentSettings,
@@ -662,7 +663,9 @@ export class DesignerView {
       return;
     }
 
-    this.chrome.errorStrip.textContent = outcome.refused ?? uiT("ui.vbide.designer.updateFailed");
+    this.chrome.errorStrip.textContent = outcome.refused
+      ? localizeHostMessage(outcome.refused, uiT)
+      : uiT("ui.vbide.designer.updateFailed");
     this.chrome.errorStrip.hidden = false;
   }
 
@@ -679,7 +682,9 @@ export class DesignerView {
     void this.annotations.paintHandlers();
 
     if (payload.markup === null) {
-      this.chrome.notice.textContent = payload.reason ?? uiT("ui.vbide.designer.loadFailed");
+      this.chrome.notice.textContent = payload.reason
+        ? localizeHostMessage(payload.reason, uiT)
+        : uiT("ui.vbide.designer.loadFailed");
       this.chrome.notice.hidden = false;
       return;
     }

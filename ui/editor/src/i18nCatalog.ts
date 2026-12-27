@@ -670,7 +670,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Every module XLIDE creates begins with Option Explicit, the way the editor's own Require Variable Declaration option would. Restoring from the change log is never affected: a restore brings back exactly what was recorded.",
   "ui.vbide.settings.treeFollows.label": "Explorer follows the editor",
   "ui.vbide.settings.treeFollows.description":
-    "The module you are working on unfolds its procedures in the tree, the folders on the way to it open while the others fold, and everything folds away when the last tab closes. Off leaves the tree exactly as you left it.",
+    "When enabled, switching tabs unfolds that module's procedures and opens its ancestor folders in Project Explorer (sibling-folder folding is controlled by Folder auto-collapse).",
   "ui.vbide.settings.outlineAutoExpand.label": "Auto-expand active member in Outline",
   "ui.vbide.settings.outlineAutoExpand.description":
     "Moving the caret inside a procedure, Enum, or Type automatically expands that member in the Outline pane to show its parameters, locals, or fields, and scrolls it into view. Off keeps Outline expansion manual.",
@@ -702,7 +702,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "The size of the text everywhere that is not the code, in pixels: the Project Explorer, the panes, the menus, the tabs, the dialogs and the Object Browser. Rows, icons and spacing scale with it. The code keeps its own size, which is Editor zoom.",
   "ui.vbide.settings.toolPaneFontSize.label": "Tool pane text size",
   "ui.vbide.settings.toolPaneFontSize.description":
-    "Text size in pixels for bottom tool panes (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, and Bookmarks), independent of Interface text size and Editor zoom.",
+    "Separate text size in pixels for docked tool panes (Immediate, Locals, Watch, Problems, Tests, Changes, Source Control, Tags, Bookmarks, Regions, Breakpoints, Call Stack, Call Hierarchy, and Profiler). Zero follows the interface text size.",
   "ui.vbide.settings.indentSize.label": "Indent size",
   "ui.vbide.settings.indentSize.description":
     "One indent level, in spaces. Used by typing, by smart Enter, by Backspace, and by formatting.",
@@ -3702,6 +3702,130 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Choose whether the Call Stack pane shows only the stopped procedure or the full native VBE call chain in Break Mode.",
   "ui.vbide.settings.callStackMode.current": "Current procedure only",
   "ui.vbide.settings.callStackMode.fullChain": "Full call chain (Native VBE)",
+  "ui.vbide.explorer.allStartupHidden":
+    "All open projects are hidden by the Startup projects setting.",
+  "ui.vbide.callstack.nonBasicTitle":
+    "Non-VBA host or runtime frame (cannot navigate in VBA editor)",
+  "ui.vbide.bridge.hostAnswerUnreadable": "The host answered something the editor could not read.",
+  "ui.vbide.bridge.pqAnswerUnreadable": "Power Query answered something the editor could not read.",
+  "ui.vbide.host.attributes.whenBeforeSaving": "before saving",
+  "ui.vbide.host.attributes.whenAfterImport": "after the import",
+  "ui.vbide.host.write.notWhileRunning":
+    "{component} was not written while the project is running. Break or Reset the run, then write again.",
+  "ui.vbide.host.write.noCodeModule": "{component} has no code module to write to.",
+  "ui.vbide.host.write.breakResetGuard":
+    "{component} was not written while stopped: this edit may reset the debugger. Keep debugging with the edit held in XLIDE, or Reset and apply it.",
+  "ui.vbide.host.write.refusedRestored":
+    "{component} was not written: {detail}. What it held before is back.",
+  "ui.vbide.host.write.refusedNotRestored":
+    "{component} was not written: {detail}. Its previous text could NOT be restored.",
+  "ui.vbide.host.write.failed": "{component} could not be written: {detail}",
+  "ui.vbide.host.rules.engineNotUp": "The analysis engine is not up, so nothing was changed.",
+  "ui.vbide.host.rules.allAlreadyDefault":
+    "All analyzer rules already stand at their defaults on this machine.",
+  "ui.vbide.host.rules.resetOverridesOne":
+    "Reset {count} rule override to defaults on this machine.",
+  "ui.vbide.host.rules.resetOverridesMany":
+    "Reset {count} rule overrides to defaults on this machine.",
+  "ui.vbide.host.rules.unknownRule": "'{code}' is not an analyzer rule; GET analysis lists them.",
+  "ui.vbide.host.rules.unknownSeverity":
+    "'{severity}' is not a severity; pass off, warning, error, information, or default to clear the override.",
+  "ui.vbide.host.rules.cannotChangeNoOverride":
+    "{code} cannot be changed: its default is {defaultSeverity} and the analyzer allows no override (most error rules mirror a VBE compile failure).",
+  "ui.vbide.host.rules.cannotChangeAllowed":
+    "{code} cannot be '{severity}'; the analyzer allows: {allowed}.",
+  "ui.vbide.host.rules.alreadyDefault": "{code} already stands at its default ({defaultSeverity}).",
+  "ui.vbide.host.rules.alreadySet": "{code} is already {severity} on this machine.",
+  "ui.vbide.host.rules.backToDefault":
+    "{code} is back to its default ({defaultSeverity}) on this machine.",
+  "ui.vbide.host.rules.setEverywhere": "{code} is {severity} everywhere on this machine.",
+  "ui.vbide.host.components.copiedTo": "Copied {component} to {project}.",
+  "ui.vbide.host.components.copiedToAs": "Copied {component} to {project} as {imported}.",
+  "ui.vbide.host.components.noneToRemove": "There is no module named {module} to remove.",
+  "ui.vbide.host.components.noneToRemoveIn":
+    "There is no module named {module} to remove in {project}.",
+  "ui.vbide.host.components.removeCouldNotOpenList":
+    "{module} could not be removed: the project would not open its component list.",
+  "ui.vbide.host.components.removeFailed": "{module} could not be removed: {detail}",
+  "ui.vbide.host.properties.notBool": "{property}: '{value}' is not True or False.",
+  "ui.vbide.host.properties.notWholeNumber": "{property}: '{value}' is not a whole number.",
+  "ui.vbide.host.properties.notNumber": "{property}: '{value}' is not a number.",
+  "ui.vbide.host.properties.cannotEditHere": "{property}: This property cannot be edited here.",
+  "ui.vbide.host.refactor.nothingToSuppress": "Nothing named {module} to suppress in.",
+  "ui.vbide.host.refactor.textUnreadable": "{module}'s text could not be read.",
+  "ui.vbide.host.refactor.noLineToSuppress": "{module} has no line {line} to suppress at.",
+  "ui.vbide.host.refactor.suppressionWriteFailed":
+    "The suppression could not be written; the log says why.",
+  "ui.vbide.host.refactor.nothingToRename": "There is nothing here to rename.",
+  "ui.vbide.host.refactor.nothingOpen": "There is nothing open to refactor.",
+  "ui.vbide.host.refactor.analyzerUnavailable":
+    "The analyzer is not available, so nothing changed.",
+  "ui.vbide.host.refactor.couldNotWorkOut":
+    "The refactoring could not be worked out, so nothing changed.",
+  "ui.vbide.host.refactor.engineEmpty":
+    "The engine did not say what the module should hold, so nothing changed.",
+  "ui.vbide.host.refactor.noRenameToUndo": "There is no rename to undo.",
+  "ui.vbide.host.refactor.writeStopped":
+    "'{module}' could not be written, so the refactoring stopped there.",
+  "ui.vbide.host.refactor.writeStoppedDetail":
+    "'{module}' could not be written, so the refactoring stopped there. {detail}",
+  "ui.vbide.host.refactor.moduleNotFound": "'{module}' could not be found, so nothing was renamed.",
+  "ui.vbide.host.refactor.moduleRenameRefused":
+    "The editor would not rename '{module}', so nothing was renamed.",
+  "ui.vbide.host.refactor.undoRenameBackNotFound":
+    "'{newName}' could not be found, so it could not be renamed back to '{oldName}'.",
+  "ui.vbide.host.refactor.undoRenameBackRefused":
+    "The editor would not rename '{newName}' back to '{oldName}'.",
+  "ui.vbide.host.sync.applySummary":
+    "{changed} changed, {skipped} skipped, {removed} removed, {failed} failed",
+  "ui.vbide.host.sync.applyInProgress": "An import/export apply is already in progress.",
+  "ui.vbide.host.sync.failedDetail": "Sync failed: {detail}",
+  "ui.vbide.host.sync.notImportedUnwritten":
+    "{component} was not imported: it held edits you had not written yet, and importing would have replaced them. They are written to the module now; review them, then import again.",
+  "ui.vbide.host.sync.folderLocked":
+    "Another host application instance is syncing this folder ({who}). Wait for it to finish, or choose a different folder.",
+  "ui.vbide.host.sync.importedNotAppeared":
+    "The editor imported {file} but no module named {module} appeared.",
+  "ui.vbide.host.designer.cannotReadWhileRunning":
+    "Cannot read form design while the project or a UserForm is running.",
+  "ui.vbide.host.designer.applyFailedBeforeStart": "The apply failed before it could start.",
+  "ui.vbide.host.designer.formUnreadable": "The form could not be read.",
+  "ui.vbide.host.designer.markupParseFailed":
+    "The markup did not parse, so nothing was applied: {detail}",
+  "ui.vbide.host.designer.duplicateControlName":
+    "The name '{name}' is used {count} times, so nothing was applied (a name is one control on a form).",
+  "ui.vbide.host.designer.applyStoppedPartial":
+    "Stopped at: {detail}. What is listed here landed before the refusal.",
+  "ui.vbide.host.pq.createdQuery": "Created query '{name}'.",
+  "ui.vbide.host.pq.updatedQuery": "Updated '{name}'.",
+  "ui.vbide.host.pq.renamedQuery": "Renamed '{oldName}' to '{newName}'.",
+  "ui.vbide.host.pq.deletedQuery": "Deleted query '{name}'.",
+  "ui.vbide.host.pq.refreshedQuery": "Refreshed '{name}'.",
+  "ui.vbide.host.pq.refreshedAll": "Refreshed all queries on '{workbook}'.",
+  "ui.vbide.host.pq.connectionOnlyNoRefresh":
+    "'{name}' is connection-only with no refreshable workbook connection.",
+  "ui.vbide.host.pq.switchedConnectionOnly": "Switched '{name}' to connection-only.",
+  "ui.vbide.host.pq.switchedConnectionOnlyRemovedOne":
+    "Switched '{name}' to connection-only (removed {count} worksheet table).",
+  "ui.vbide.host.pq.switchedConnectionOnlyRemovedMany":
+    "Switched '{name}' to connection-only (removed {count} worksheet tables).",
+  "ui.vbide.host.pq.loadedDataModel": "Loaded '{name}' to the Data Model.",
+  "ui.vbide.host.pq.loadedWorksheet": "Loaded '{name}' to worksheet '{sheet}' at {cell}.",
+  "ui.vbide.host.pq.loadedWorksheetAndModel":
+    "Loaded '{name}' to worksheet '{sheet}' at {cell} and the Data Model.",
+  "ui.vbide.host.pq.loadedOnlyNoDraft":
+    "Loaded-only preview cannot evaluate unsaved draft formulas; switch to Live Eval.",
+  "ui.vbide.host.pq.loadedOnlyNoStep":
+    "Loaded-only preview cannot isolate intermediate step '{step}'; switch to Live Eval.",
+  "ui.vbide.host.pq.loadedOnlyNoDrill":
+    "Loaded-only preview cannot drill into nested M values; switch to Live Eval.",
+  "ui.vbide.host.pq.loadedOnlyNeedsSaved":
+    "Loaded-only preview requires a saved workbook query name.",
+  "ui.vbide.host.pq.comNull": "{member} returned null.",
+  "ui.vbide.host.pq.modelConnNull":
+    "Workbook.Connections.Add2 returned null; existing load targets were kept.",
+  "ui.vbide.host.pq.openedCodeTab": "Opened Power Query code tab.",
+  "ui.vbide.host.pq.closedCodeTab": "Closed Power Query code tab.",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);

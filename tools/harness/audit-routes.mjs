@@ -194,10 +194,10 @@ const gaps = [];
  */
 const guide = read("src/Xlide.Vbe.Shim/Diagnostics/AgentGuide.cs");
 
-/** Each route's declared args, from its row in the table. */
+/** Each route's declared args, from its row in the table (including CSharpier multiline formatting). */
 function declaredArgs(source) {
   const rows = new Map();
-  const pattern = /new\("([a-z/]+)",\s*"[A-Z|]+",\s*("(?:[^"\\]|\\.)*")/g;
+  const pattern = /new\(\s*"([a-z/]+)",\s*"[A-Z|]+",\s*("(?:[^"\\]|\\.)*"(?:\s*\+\s*"(?:[^"\\]|\\.)*")*)/g;
   for (const found of source.matchAll(pattern)) {
     rows.set(found[1], found[2]);
   }
@@ -245,13 +245,17 @@ const handlers = handlerBlocks(sessionParts);
 // door itself reads these before any route sees them.
 const UNIVERSAL = new Set(["project", "by", "waitMs"]);
 
+if (declared.size < 20) {
+  gaps.push(`AgentGuide.cs: declaredArgs parsed only ${declared.size} route(s); check regex against C# formatting`);
+}
+
 for (const [route, block] of handlers) {
   const row = declared.get(route);
   if (row === undefined) { continue; }
 
   const reads = new Set();
-  for (const found of block.matchAll(/Query\.TryGetValue\("([a-zA-Z]+)"/g)) { reads.add(found[1]); }
-  for (const found of block.matchAll(/(?:Flag|Arg|Number|Text)\(request, "([a-zA-Z]+)"/g)) { reads.add(found[1]); }
+  for (const found of block.matchAll(/Query\.TryGetValue\(\s*"([a-zA-Z]+)"/g)) { reads.add(found[1]); }
+  for (const found of block.matchAll(/(?:Flag|Arg|Number|Text)\(\s*(?:request,\s*)?"([a-zA-Z]+)"/g)) { reads.add(found[1]); }
 
   for (const argument of reads) {
     if (UNIVERSAL.has(argument)) { continue; }

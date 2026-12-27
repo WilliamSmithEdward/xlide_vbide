@@ -576,7 +576,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
     case "scmResult":
       ctx.pending.scm.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "scmStamp":
@@ -587,7 +587,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
         message.id,
         parseJsonReply(message.json, {
           ok: false,
-          refusal: "the host's Power Query answer could not be read",
+          refusal: uiT("ui.vbide.bridge.pqAnswerUnreadable"),
         }),
       );
       return;
@@ -600,7 +600,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
     case "apiResult":
       ctx.pending.api.settle(
         message.id,
-        parseJsonReply(message.json, { error: "the host's answer could not be read" }),
+        parseJsonReply(message.json, { error: uiT("ui.vbide.bridge.hostAnswerUnreadable") }),
       );
       return;
     case "referenceMapResult":

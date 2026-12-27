@@ -853,8 +853,11 @@ export function wireToolPanes(deps: {
     changesPane.filesChanged();
     scmPane.filesChanged();
     tagsPane.filesChanged();
-    const open = shell.currentProjects();
-    const pqProjectsKey = open
+    // Use allProjects() for lifecycle pruning and PQ tracking so hiding startup projects
+    // ("explorerPersonalWorkbookMode": "hidden") never deletes persisted bookmarks, breakpoints,
+    // blame state, or markers belonging to PERSONAL.XLSB / personal.xlsm / Normal.dotm (#566).
+    const allOpen = shell.allProjects();
+    const pqProjectsKey = allOpen
       .map((p) => p.name.toLowerCase())
       .sort()
       .join("\0");
@@ -868,7 +871,7 @@ export function wireToolPanes(deps: {
     }
     // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
     const moduleExists = (projectKey: string, module: string): boolean => {
-      const project = open.find((one) => namesTheSameProject(one.name, projectKey));
+      const project = allOpen.find((one) => namesTheSameProject(one.name, projectKey));
       return (
         project !== undefined &&
         (project.locked === true ||

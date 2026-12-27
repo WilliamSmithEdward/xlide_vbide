@@ -274,9 +274,9 @@ export class ShellModalsAndMenus {
         label: uiT("ui.vbide.health.title"),
         run: () => {
           const win = window as unknown as {
-            xlideBridge?: { productivity?: { openWorkbookHealth(): void } };
+            xlideBridge?: { productivity?: { openWorkbookHealth(project?: string): void } };
           };
-          win.xlideBridge?.productivity?.openWorkbookHealth();
+          win.xlideBridge?.productivity?.openWorkbookHealth(project);
         },
       },
       {

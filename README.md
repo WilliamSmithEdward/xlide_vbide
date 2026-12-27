@@ -60,9 +60,9 @@ native code, so Office never loads a .NET runtime on its account.
 
 - Monaco editing over every code pane, with VBA syntax highlighting, folding, multi-cursor, and
   bookmarks that stay with the module.
-- Light and dark themes for the whole editor, title bar included, fifteen dark color
-  themes, and high contrast in light and dark. It follows Windows' app mode by default, or
-  holds one from Settings.
+- Light and dark themes for the whole editor, title bar included, built-in color palettes,
+  a Custom Theme Editor, and high contrast in light and dark. It follows Windows' app mode by
+  default, or holds one from Settings.
 - Diagnostics as you type, with severity filters and a Problems panel that navigates to the line.
 - Completion, hover, and signature help from the analyzer, plus typing that follows VBA's own
   conventions: auto-casing, block closers, smart Enter and Tab, and auto-indent.
@@ -164,7 +164,7 @@ against the digest GitHub published for that file, and starts it. The installer 
 own window; save your work and close Office, and it installs. The next time you open the editor it
 is the new build.
 
-Check for updates is also on the wrench menu and in About xlide. The check on open can be turned
+Check for updates is also on the Settings gear menu and in About xlide. The check on open can be turned
 off in Settings; nothing else ever reaches out, and the check sends nothing but the request.
 
 ## Uninstalling

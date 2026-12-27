@@ -304,6 +304,10 @@
   background: $color.selection;
   font-weight: 600;
   box-shadow: inset 2px 0 0 $color.accent;
+
+  @rtl {
+    box-shadow: inset -2px 0 0 $color.accent;
+  }
 }
 
 @macro xl-search-control-rules() {

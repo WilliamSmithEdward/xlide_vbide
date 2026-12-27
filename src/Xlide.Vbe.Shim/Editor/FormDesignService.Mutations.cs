@@ -84,6 +84,19 @@ internal static partial class FormDesignService
             );
         }
 
+        if (IsDesignerAccessBlocked(component))
+        {
+            return new ApplyOutcome(
+                false,
+                [],
+                [],
+                0,
+                "Cannot apply form changes while the project or a UserForm is running.",
+                [],
+                false
+            );
+        }
+
         using var designer = component.GetObject("Designer");
 
         if (designer is null)
@@ -668,6 +681,11 @@ internal static partial class FormDesignService
         string control
     )
     {
+        if (IsDesignerAccessBlocked(component))
+        {
+            return (null, null, "Cannot apply form changes while the project or a UserForm is running.");
+        }
+
         using var designer = component.GetObject("Designer");
 
         if (designer is null)

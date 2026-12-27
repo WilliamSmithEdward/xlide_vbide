@@ -525,7 +525,7 @@ function boot(): void {
         if (!id) {
           return;
         }
-        const multi = (shell?.currentProjects().length ?? 0) > 1;
+        const multi = (shell?.allProjects().length ?? 0) > 1;
         const suffix = isPowerQueryFace(id) ? " [PQ]" : "";
         const ref =
           multi && id.project
@@ -548,7 +548,7 @@ function boot(): void {
       editor,
       activeBridge,
       documents,
-      () => (shell?.currentProjects().length ?? 0) > 1,
+      () => (shell?.allProjects().length ?? 0) > 1,
     );
     vimMode.attach(editor);
   };
@@ -636,7 +636,7 @@ function boot(): void {
       if (isPowerQueryFace(id)) {
         return pqRuntime.store.findQuery(id.project, id.module) !== undefined;
       }
-      const projects = shell?.currentProjects() ?? [];
+      const projects = shell?.allProjects() ?? [];
       if (projects.length === 0) return true;
       return projects.some(
         (p) =>

@@ -18,7 +18,7 @@ that classic VBE never had.
 | **Temporarily return to native VBE** | Toggle native VBE from the toolbar / menu | Useful whenever you need a native VBE dialog or legacy add-in window. |
 | **Hovering variables in Break Mode (Auto Data Tips)** | Hover any local variable, module-level variable, or simple member expression (e.g. `a`, `ws.Name`) while paused in Break Mode | Shows `expr = value` at the top of the hover tooltip alongside static type info. Function calls with `()` and `Sub`/`Function` declarations are never executed on hover. |
 | **Insert -> Module / Class Module / UserForm** | Toolbar menu or right-click any project/module row in **Project Explorer** | New modules automatically include `Option Explicit` when `editor.insertOptionExplicit` is enabled. |
-| **PERSONAL.XLSB cluttering Project Explorer** | **Settings -> Explorer -> PERSONAL.XLSB** (`explorer.personalWorkbookMode`) | Choose `No change`, `Pin to bottom` (auto-collapsed), or `Hidden`. |
+| **Startup & personal projects cluttering Project Explorer** | **Settings -> Explorer & Tabs -> Startup & personal projects in Explorer** (`explorer.personalWorkbookMode`) | Applies to all Excel `XLSTART` / alternate startup files (such as `PERSONAL.XLSB` or `personal.xlsm`), Word `STARTUP` templates / `Normal.dotm`, and MS Project `Global.mpt`. Choose `No Change`, `Pin to Bottom` (auto-collapsed), or `Hidden`. |
 | **Ctrl+F / Ctrl+H Find & Replace** | Floating **Search** widget (`Ctrl+F` / `Ctrl+H` / `Ctrl+Shift+F`) | Scoped to current module, current project, or all open projects, with regex and multi-line support. Replace All is a single undo step. |
 | **Tools -> References & Object Browser (`F2`)** | Themed **References** dialog and floating **Object Browser** (`F2`) | Reads directly from referenced type libraries; double-clicking your own members jumps to definition. |
 | **UserForm Designer** | Built-in **UserForm Designer** (visual canvas + side-by-side markup text view) | Both views share one undo stack; the underlying form is updated when you press `Ctrl+S`. |
@@ -46,10 +46,10 @@ If you have only used the classic VBE, these built-in XLIDE capabilities can sav
 - **Built-in Test Runner**: Annotate test procedures with `'@xlide-test` and run or debug them from the **Tests** pane or CodeLens.
 
 ### Project Organization, Version Control & Power Query
-- **Folder view (`'@Folder("Parent.Child")`)**: Switch Project Explorer between flat **Tree** view and Rubberduck-style **Folders** view.
+- **Folder view (`'@Folder("Parent.Child")`)**: Switch Project Explorer between flat **Tree** view and Rubberduck-style **Folders** view, with configurable **Folder auto-collapse** (`explorer.folderAutoCollapse`: keep sibling folders open by default, collapse only on editor follow, or always collapse).
 - **Changes pane & Git Source Control**: Track every edit in rounds (with one-click diff and restore), or commit, branch, blame, fetch, pull, and push directly from the **Source Control** pane. See [docs/source-control.md](source-control.md).
 - **Power Query M Editor (Excel)**: Inspect, edit, format, and view lineage/applied steps for workbook Power Query formulas directly inside XLIDE.
-- **Themes & 24 UI Languages**: Choose from 58 built-in themes (Dark, Light, Two-color, Community, and High Contrast) or create custom palettes in the **Color Theme Editor**, and switch UI language across 24 offline language packs.
+- **Themes & 24 UI Languages**: Choose from built-in Dark, Light, Two-color, Community, and High Contrast palettes or create custom palettes in the **Color Theme Editor**, and switch UI language across 24 offline language packs.
 
 ## 3. Known Intentional Differences
 
@@ -58,6 +58,6 @@ If you have only used the classic VBE, these built-in XLIDE capabilities can sav
 - **Break-Mode inline variable values:** While paused or stepping (`F8`), active local variable values appear inline at the end of executed lines (toggleable via **Settings -> Inline variable values in Break Mode**, on by default), and break-mode hover tooltips include a one-click **Add a watch** link.
 - **Project-wide Breakpoints pane:** Open the **Breakpoints** pane (from the toolbar Panes menu, Settings, or Keyboard Shortcuts) to view, jump to, remove, or clear all breakpoints across open modules.
 - **Built-in VBA productivity snippets:** Type `errhandler`, `perfguard`, `propgetlet`, `propgetset`, `dict`, `fso`, `adodb`, or `lastrow` to insert curated VBA scaffolds from IntelliSense completion (toggleable in **Code snippets -> Include built-in VBA productivity snippets**, on by default; custom snippets with the same keyword always take precedence).
-- **Docked Call Stack pane:** Open the **Call Stack** pane (from the toolbar Panes menu, Settings, or Keyboard Shortcuts) to inspect active Break-Mode frames with click-to-jump and quick access to the native VBE Call Stack dialog.
+- **Docked Call Stack pane:** Open the **Call Stack** pane (from the toolbar Panes menu, Settings, or Keyboard Shortcuts) to inspect active Break-Mode frames with click-to-jump. Switch between the active stopped procedure (`current`) and the full native VBE call chain (`fullChain`) directly from the pane toolbar or `debug.callStackMode` in Settings, or open the native VBE Call Stack dialog (`Ctrl+L`).
 - **Procedure doc-comment generator:** Run **Generate procedure doc comment** from the editor context menu or Command Palette (`F1`) inside any `Sub`, `Function`, or `Property` to insert a structured `Summary` / `@param` / `@returns` comment block that powers XLIDE hover tooltips.
 - **Workbook health audit:** Run **Workbook health audit** from the Command Palette (`F1`) to review project-wide health score, errors, warnings, unused code, missing `Option Explicit`, and clickable module hotspots.

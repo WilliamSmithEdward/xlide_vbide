@@ -1242,8 +1242,10 @@ export function openSyncDialog(
       return;
     }
 
-    const failed = (answer.failed as string[] | undefined) ?? [];
-    const summary = String(answer.summary ?? "");
+    const failed = ((answer.failed as string[] | undefined) ?? []).map((entry) =>
+      localizeHostMessage(entry, uiT),
+    );
+    const summary = localizeHostMessage(String(answer.summary ?? ""), uiT);
 
     // Straight back to a fresh plan, which is the honest confirmation: everything that was applied
     // now reads as "same", and anything that did not is still sitting there saying so.
@@ -1255,7 +1257,8 @@ export function openSyncDialog(
       } else if (failed.length > 0) {
         say(`${summary}: ${failed.join("; ")}`, "error");
       } else if (plan && plan.warnings.length > 0) {
-        say(`${summary} (${plan.warnings.join("; ")})`, "good");
+        const warnings = plan.warnings.map((w) => localizeHostMessage(w, uiT));
+        say(`${summary} (${warnings.join("; ")})`, "good");
       } else {
         say(summary, "good");
       }

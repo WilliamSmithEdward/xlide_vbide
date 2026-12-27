@@ -1429,8 +1429,52 @@ internal sealed partial class AddInSession
         return result;
     }
 
-    /// <summary>True when any open VBA project is in RunMode or BreakMode.</summary>
-    private bool AnyProjectExecuting() => EffectiveProjectMode() != DesignMode;
+    /// <summary>Records the start of a VBA execution launch for Designer run guards (#563, #565).</summary>
+    private void NoteExecutionLaunch()
+    {
+        var now = Environment.TickCount64;
+        _lastExecutionLaunchAt = now;
+        FormDesignService.LastExecutionLaunchAt = now;
+    }
+
+    /// <summary>True when any open VBA project is executing, or VBE7 is busy/refuses mode reads (fail closed).</summary>
+    private bool AnyProjectExecutingOrBusy()
+    {
+        try
+        {
+            using var active = _editor.GetObject("ActiveVBProject");
+
+            if (active is not null && active.GetInt32("Mode") != DesignMode)
+            {
+                return true;
+            }
+
+            using var projects = _editor.GetObject("VBProjects");
+
+            if (projects is not null)
+            {
+                var count = projects.GetInt32("Count");
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var project = projects.GetItem(i);
+
+                    if (project is not null && project.GetInt32("Mode") != DesignMode)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        catch
+        {
+            // Fail closed: COM busy/rejection during run must block Designer teardown.
+            return true;
+        }
+    }
 
     /// <summary>
     /// True when accessing <c>VBComponent.Designer</c> or hiding <c>DesignerWindow</c> must be
@@ -1438,7 +1482,7 @@ internal sealed partial class AddInSession
     /// </summary>
     private bool IsDesignerAccessBlocked(bool ignoreRecentLaunch = false) =>
         DesignerRunGuard.ShouldBlockDesignerAccess(
-            anyProjectExecuting: AnyProjectExecuting(),
+            anyProjectExecuting: AnyProjectExecutingOrBusy(),
             runningFormVisible: DialogWatch.RunningFormHandle(null) != 0,
             designerRunStanding: _designerRunStanding is not null,
             nowMs: Environment.TickCount64,
@@ -1450,23 +1494,7 @@ internal sealed partial class AddInSession
     /// The window of a visible UserForm this process is showing (ThunderDFrame is the runtime
     /// form's own class), or 0 when none stands.
     /// </summary>
-    private static nint FindStandingFormWindow()
-    {
-        var pid = (uint)Environment.ProcessId;
-        nint frame = 0;
-
-        while ((frame = Win32.FindWindowEx(0, frame, "ThunderDFrame", null)) != 0)
-        {
-            Win32.GetWindowThreadProcessId(frame, out var owner);
-
-            if (owner == pid && Win32.IsWindowVisible(frame))
-            {
-                return frame;
-            }
-        }
-
-        return 0;
-    }
+    private static nint FindStandingFormWindow() => DialogWatch.RunningFormHandle(null);
 
     /// <summary>How often the execution state is looked at while anything might be running.</summary>
     private const uint DebugPollMilliseconds = 150;

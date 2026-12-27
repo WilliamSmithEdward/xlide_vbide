@@ -76,6 +76,12 @@ internal static partial class FormDesignService
             return null;
         }
 
+        if (IsDesignerAccessBlocked(component))
+        {
+            reason = "Cannot read form design while the project or a UserForm is running.";
+            return null;
+        }
+
         using var designer = component.GetObject("Designer");
 
         if (designer is null)
@@ -329,11 +335,7 @@ internal static partial class FormDesignService
     /// </summary>
     public static Xlide.Vbe.Core.Engine.EngineImplicitMember[]? ControlMembers(DispatchObject component)
     {
-        if (
-            component.GetInt32("Type") != 3
-            || DialogWatch.RunningFormHandle(null) != 0
-            || IsComponentProjectExecuting(component)
-        )
+        if (component.GetInt32("Type") != 3 || IsDesignerAccessBlocked(component))
         {
             return null;
         }
@@ -450,23 +452,73 @@ internal static partial class FormDesignService
     internal static string? StandingForRun { get; set; }
 
     /// <summary>
-    /// True when the project owning <paramref name="component"/> is currently executing (Run or
-    /// Break mode, i.e., Mode != 2). Touching Designer or DesignerWindow in that state tears down
-    /// running UserForms (#563, #565).
+    /// <see cref="Environment.TickCount64"/> timestamp of the most recent Run/Step launch so
+    /// background designer reads/walks honor the post-launch grace window (#563, #565).
     /// </summary>
-    private static bool IsComponentProjectExecuting(DispatchObject component)
+    internal static long LastExecutionLaunchAt { get; set; }
+
+    /// <summary>
+    /// Centralized run-mode guard for all <c>VBComponent.Designer</c> and <c>DesignerWindow</c>
+    /// access across the shim (#563, #565). Checks all open projects (failing closed on COM busy),
+    /// visible runtime <c>ThunderDFrame</c> windows, <see cref="StandingForRun"/>, and post-launch
+    /// grace.
+    /// </summary>
+    internal static bool IsDesignerAccessBlocked(DispatchObject? component = null, bool ignoreRecentLaunch = false) =>
+        Core.Editor.DesignerRunGuard.ShouldBlockDesignerAccess(
+            anyProjectExecuting: component is not null && AnyProjectExecutingOrBusy(component),
+            runningFormVisible: DialogWatch.RunningFormHandle(null) != 0,
+            designerRunStanding: StandingForRun is { Length: > 0 },
+            nowMs: Environment.TickCount64,
+            lastExecutionLaunchMs: LastExecutionLaunchAt,
+            ignoreRecentLaunch: ignoreRecentLaunch
+        );
+
+    /// <summary>
+    /// True when any open VBA project reachable from <paramref name="component"/> is executing
+    /// (Mode != 2), or when VBE7 is busy and refuses the mode check (fail closed, #563/#565).
+    /// </summary>
+    private static bool AnyProjectExecutingOrBusy(DispatchObject component)
     {
         try
         {
             using var collection = component.GetObject("Collection");
             using var project = collection?.GetObject("Parent");
-            var mode = project?.GetInt32("Mode");
-            return mode is { } value && value != 2;
+
+            if (project is null)
+            {
+                return true;
+            }
+
+            if (project.GetInt32("Mode") != 2)
+            {
+                return true;
+            }
+
+            using var vbe = project.GetObject("VBE");
+            using var projects = vbe?.GetObject("VBProjects");
+
+            if (projects is not null)
+            {
+                var count = projects.GetInt32("Count");
+
+                for (var i = 1; i <= count; i++)
+                {
+                    using var other = projects.GetItem(i);
+
+                    if (other is not null && other.GetInt32("Mode") != 2)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         catch
         {
-            return false;
+            // Fail closed: COM rejection during run/launch must never allow Designer teardown.
+            return true;
         }
     }
 
@@ -483,7 +535,7 @@ internal static partial class FormDesignService
             return;
         }
 
-        if (DialogWatch.RunningFormHandle(null) != 0 || IsComponentProjectExecuting(component))
+        if (IsDesignerAccessBlocked(component, ignoreRecentLaunch: true))
         {
             Log.Verbose($"designer: skipping KeepDesignerDown for {putting} while a project or form is running");
             return;

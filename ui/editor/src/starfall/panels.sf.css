@@ -104,6 +104,10 @@
       max-width: 100%;
     }
 
+    & button > span:not(.codicon) {
+      @include xl-truncate-rules();
+    }
+
     & button:hover:not(:disabled) {
       @include xl-control-hover-rules;
     }

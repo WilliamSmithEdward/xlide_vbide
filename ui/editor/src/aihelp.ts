@@ -45,6 +45,7 @@ const SAFE_SCALAR_KEYS: ReadonlyArray<readonly [keyof EditorSettings, string]> =
   ["smartEnterOmitNextVariable", "smartEnter.omitNextVariable"],
   ["smartEnterAutoOnErrorGoto0", "smartEnter.autoOnErrorGoto0"],
   ["autoAlignAsKeywords", "format.autoAlignAsKeywords"],
+  ["declareVariablePosition", "editor.declareVariablePosition"],
   ["applyAttributesOnSave", "attributes.applyOnSave"],
   ["formatIndentSize", "format.indentSize"],
   ["syncEngine", "sync.engine"],
@@ -52,7 +53,7 @@ const SAFE_SCALAR_KEYS: ReadonlyArray<readonly [keyof EditorSettings, string]> =
   ["designerGridSize", "designer.gridSize"],
   ["theme", "appearance.theme"],
   ["language", "language"],
-  ["updateCheckOnStart", "updates.checkOnStart"],
+  ["updateCheckOnStart", "update.checkOnStart"],
 ];
 
 /**

@@ -105,7 +105,7 @@ internal static class FormMarkupVocabulary
     {
         var bare = Describe(defaults, kind);
 
-        if (form is null)
+        if (form is null || FormDesignService.IsDesignerAccessBlocked(form))
         {
             return bare;
         }
@@ -215,7 +215,7 @@ internal static class FormMarkupVocabulary
     /// </summary>
     private static FormMarkupProperty[] FormProperties(PropertyTypes types, DispatchObject? component)
     {
-        if (component is null)
+        if (component is null || FormDesignService.IsDesignerAccessBlocked(component))
         {
             return [];
         }

@@ -9,6 +9,7 @@ import {
   countModules,
   indent,
   kindFolderLabelKey,
+  kindFolderName,
   kindMeta,
   moduleOrder,
   orderExplorerProjects,
@@ -646,7 +647,10 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
         (c) =>
           c.name.toLowerCase().includes(needle) ||
           (c.caption ?? "").toLowerCase().includes(needle) ||
-          (c.folder ?? "").toLowerCase().includes(needle),
+          (c.folder ?? "").toLowerCase().includes(needle) ||
+          (view === "folders" &&
+            !ctx.hasExplicitFolders(project) &&
+            kindFolderName(c.kind).toLowerCase().includes(needle)),
       );
       const hasMatchingPq = ctx.pq.hasMatchingQueries(project.name, needle);
       if (matching.length === 0 && !hasMatchingPq) {
@@ -686,6 +690,11 @@ export function renderExplorerTree(ctx: ExplorerTreeRenderContext): ExplorerView
     const empty = document.createElement("div");
     empty.className = "explorer-empty";
     empty.textContent = uiT("ui.vbide.explorer.noMatches", { query: needle });
+    rows.appendChild(empty);
+  } else if (needle.length === 0 && orderedProjects.length === 0 && ctx.projects.length > 0) {
+    const empty = document.createElement("div");
+    empty.className = "explorer-empty";
+    empty.textContent = uiT("ui.vbide.explorer.allStartupHidden");
     rows.appendChild(empty);
   }
 

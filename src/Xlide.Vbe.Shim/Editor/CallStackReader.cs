@@ -33,6 +33,7 @@ internal static unsafe partial class CallStackReader
     private const int LbnSelChange = 1;
     private const int IdOk = 1;
     private const int IdCancel = 2;
+    private const int IdHelp = 9;
     private const int GwlStyle = -16;
     private const long BsDefPushButton = 0x0001;
     private const long BsTypeMask = 0x000F;
@@ -40,6 +41,8 @@ internal static unsafe partial class CallStackReader
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+    private const int CwUseDefault = unchecked((int)0x80000000);
     private const uint PmRemove = 0x0001;
     private const string DialogClass = "#32770";
     private static bool s_probing;
@@ -50,11 +53,20 @@ internal static unsafe partial class CallStackReader
     private static int s_originalY;
     private static long s_originalExStyle;
     private static int? s_selectIndex;
+    private static bool s_dismissPosted;
+    private static long s_dismissPostedAtMs;
+    private static bool s_showSucceeded;
     private static bool s_completed;
     private static bool s_abortedNonCallStack;
     private static int s_emptyListTicks;
     private static long s_deadlineMs;
     private static List<string>? s_frames;
+
+    /// <summary>True while an invisible native Call Stack probe is active on the host thread.</summary>
+    internal static bool IsProbing => s_probing;
+
+    /// <summary>The HWND of the off-screen Call Stack dialog being probed, or 0 when idle.</summary>
+    internal static nint ProbedDialogHandle => s_probing ? s_dialog : 0;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct CreateStructW
@@ -128,6 +140,9 @@ internal static unsafe partial class CallStackReader
         s_probing = true;
         s_dialog = 0;
         s_selectIndex = selectAndShowIndex;
+        s_dismissPosted = false;
+        s_dismissPostedAtMs = 0;
+        s_showSucceeded = false;
         s_completed = false;
         s_abortedNonCallStack = false;
         s_emptyListTicks = 0;
@@ -195,7 +210,7 @@ internal static unsafe partial class CallStackReader
                 return null;
             }
 
-            showed = selectAndShowIndex is { } idx && idx >= 0 && idx < s_frames.Count;
+            showed = s_showSucceeded;
             return [.. s_frames];
         }
 
@@ -280,10 +295,39 @@ internal static unsafe partial class CallStackReader
                 return;
             }
 
-            if (Environment.TickCount64 >= s_deadlineMs)
+            var now = Environment.TickCount64;
+
+            if (s_dismissPosted)
+            {
+                if (s_dialog == 0 || !Win32.IsWindow(s_dialog))
+                {
+                    s_completed = true;
+                    return;
+                }
+
+                // Safety valve: if Show was ignored or BM_CLICK failed to dismiss the modal
+                // dialog within 150ms (or past overall deadline), escalate to Cancel + Close so
+                // an invisible off-screen modal can never deadlock Excel (#560).
+                if (now - s_dismissPostedAtMs >= 150 || now >= s_deadlineMs)
+                {
+                    s_showSucceeded = false;
+                    Win32.PostMessage(s_dialog, WmCommand, IdCancel, 0);
+                    Win32.PostMessage(s_dialog, WmClose, 0, 0);
+
+                    if (now >= s_deadlineMs)
+                    {
+                        s_completed = true;
+                    }
+                }
+
+                return;
+            }
+
+            if (now >= s_deadlineMs)
             {
                 if (s_dialog != 0 && Win32.IsWindow(s_dialog))
                 {
+                    Win32.PostMessage(s_dialog, WmCommand, IdCancel, 0);
                     Win32.PostMessage(s_dialog, WmClose, 0, 0);
                 }
 
@@ -317,7 +361,13 @@ internal static unsafe partial class CallStackReader
                 s_abortedNonCallStack = true;
                 Win32.SetLayeredWindowAttributes(s_dialog, 0, 255, Win32.LwaAlpha);
                 Win32.SetWindowLongPtr(s_dialog, Win32.GwlExStyle, (nint)s_originalExStyle);
-                Win32.SetWindowPos(s_dialog, 0, s_originalX, s_originalY, 0, 0, SwpNoSize | SwpNoZOrder);
+
+                var validCoords = s_originalX != CwUseDefault
+                    && s_originalY != CwUseDefault
+                    && s_originalX > -16000
+                    && s_originalY > -16000;
+                var flags = SwpNoSize | SwpNoZOrder | SwpFrameChanged | (validCoords ? 0u : SwpNoMove);
+                Win32.SetWindowPos(s_dialog, 0, s_originalX, s_originalY, 0, 0, flags);
                 return;
             }
 
@@ -337,6 +387,8 @@ internal static unsafe partial class CallStackReader
 
                 if (len <= 0 || len > 4096)
                 {
+                    // Preserve exact 1:1 native ListBox indices even if a row is blank.
+                    frames.Add(string.Empty);
                     continue;
                 }
 
@@ -345,16 +397,13 @@ internal static unsafe partial class CallStackReader
                 fixed (char* ptr = buffer)
                 {
                     var copied = (int)Win32.SendMessage(scan.ListBox, LbGetText, i, (nint)ptr);
-
-                    if (copied > 0)
-                    {
-                        frames.Add(new string(ptr, 0, Math.Min(copied, len)));
-                    }
+                    frames.Add(copied > 0 ? new string(ptr, 0, Math.Min(copied, len)) : string.Empty);
                 }
             }
 
             s_frames = frames;
-            s_completed = true;
+            s_dismissPosted = true;
+            s_dismissPostedAtMs = now;
 
             if (s_selectIndex is { } targetIndex && targetIndex >= 0 && targetIndex < frames.Count)
             {
@@ -362,18 +411,18 @@ internal static unsafe partial class CallStackReader
                 var listId = Win32.GetDlgCtrlId(scan.ListBox);
                 _ = Win32.SendMessage(s_dialog, WmCommand, (listId & 0xFFFF) | (LbnSelChange << 16), scan.ListBox);
 
-                if (scan.ShowButton != 0)
+                if (scan.ShowButton != 0 && Win32.IsWindowEnabled(scan.ShowButton))
                 {
+                    s_showSucceeded = true;
                     Win32.PostMessage(scan.ShowButton, BmClick, 0, 0);
+                    return;
                 }
 
-                else
-                {
-                    Win32.PostMessage(s_dialog, WmCommand, IdOk, 0);
-                }
+                // Show is disabled (e.g. non-Basic or protected frame): dismiss cleanly without hanging.
+                s_showSucceeded = false;
             }
 
-            else if (scan.CancelButton != 0)
+            if (scan.CancelButton != 0 && Win32.IsWindowEnabled(scan.CancelButton))
             {
                 Win32.PostMessage(scan.CancelButton, BmClick, 0, 0);
             }
@@ -417,6 +466,11 @@ internal static unsafe partial class CallStackReader
                 if (ctrlId == IdCancel)
                 {
                     scan->CancelButton = child;
+                }
+
+                else if (ctrlId == IdHelp)
+                {
+                    return 1;
                 }
 
                 else if (ctrlId == IdOk)

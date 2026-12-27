@@ -138,6 +138,10 @@ export class Explorer {
   private readonly outlines = new Map<string, ExplorerProcedure[]>();
 
   private firstProjectsSeen = false;
+  private firstNonStartupExpanded = false;
+
+  /** Fires when startup/personal visibility changes so dependent pickers stay in sync (#566). */
+  onVisibilityChanged?: () => void;
 
   /** Folded folders, by project and path. Folders start OPEN. */
   private readonly collapsedFolders = new Set<string>();
@@ -208,14 +212,26 @@ export class Explorer {
         const modeChanged = settings.explorerPersonalWorkbookMode !== this.drawnPersonalMode;
         this.drawnSort = settings.explorerSort;
         this.drawnPersonalMode = settings.explorerPersonalWorkbookMode;
-        if (
-          modeChanged &&
-          settings.explorerPersonalWorkbookMode === "pinToBottom" &&
-          this.projects.some((p) => !isPersonalWorkbook(p))
-        ) {
-          for (const project of this.projects) {
-            if (isPersonalWorkbook(project)) {
-              this.expandedProjects.set(project.name, false);
+        if (modeChanged) {
+          const ordered = orderExplorerProjects(
+            this.projects,
+            settings.explorerPersonalWorkbookMode,
+          );
+          if (
+            settings.explorerPersonalWorkbookMode === "pinToBottom" &&
+            ordered.some((p) => !isPersonalWorkbook(p))
+          ) {
+            for (const project of ordered) {
+              if (isPersonalWorkbook(project)) {
+                this.expandedProjects.set(project.name, false);
+              }
+            }
+          }
+          const anyOpen = ordered.some((p) => !p.locked && this.expandedProjects.get(p.name));
+          if (!anyOpen) {
+            const firstUnlocked = ordered.find((p) => !p.locked);
+            if (firstUnlocked) {
+              this.expandedProjects.set(firstUnlocked.name, true);
             }
           }
         }
@@ -223,6 +239,9 @@ export class Explorer {
         this.drawnView = settings.explorerView;
         this.header?.paintViewTabs(settings.explorerView);
         this.render();
+        if (modeChanged) {
+          this.onVisibilityChanged?.();
+        }
       }
     });
 
@@ -241,6 +260,7 @@ export class Explorer {
       },
       isProjectLocked: (project) => this.isProjectLocked(project),
       isProjectExpanded: (project) => this.expandedProjects.get(project) ?? false,
+      isFiltered: () => this.filterText.trim().length > 0,
       setProjectExpandedState: (project, open) => {
         this.expandedProjects.set(project, open);
       },
@@ -344,9 +364,14 @@ export class Explorer {
     this.dropTargetRow = null;
   }
 
-  /** The workspace as last published, respecting PERSONAL.XLSB visibility (#514). */
+  /** The Explorer-visible workspace, respecting startup/personal project visibility (#514, #566). */
   snapshot(): ExplorerProject[] {
     return orderExplorerProjects(this.projects, currentSettings().explorerPersonalWorkbookMode);
+  }
+
+  /** All live open projects reported by the host, including hidden startup projects (#566). */
+  allProjects(): ExplorerProject[] {
+    return [...this.projects];
   }
 
   setProjects(projects: ExplorerProject[]): void {
@@ -390,13 +415,32 @@ export class Explorer {
 
     const personalMode = currentSettings().explorerPersonalWorkbookMode;
     const ordered = orderExplorerProjects(projects, personalMode);
-    const first = ordered[0];
-    if (!this.firstProjectsSeen && first) {
+    const firstUnlocked = ordered.find((p) => !p.locked) ?? ordered[0];
+    const hasNonStartup = ordered.some((p) => !isPersonalWorkbook(p));
+    if (!this.firstProjectsSeen && firstUnlocked) {
       this.firstProjectsSeen = true;
-      if (!this.expandedProjects.has(first.name)) {
-        this.expandedProjects.set(first.name, true);
+      if (!this.expandedProjects.has(firstUnlocked.name)) {
+        this.expandedProjects.set(firstUnlocked.name, true);
       }
-      if (personalMode === "pinToBottom" && ordered.some((p) => !isPersonalWorkbook(p))) {
+      if (hasNonStartup) {
+        this.firstNonStartupExpanded = true;
+        if (personalMode === "pinToBottom") {
+          for (const project of ordered) {
+            if (isPersonalWorkbook(project)) {
+              this.expandedProjects.set(project.name, false);
+            }
+          }
+        }
+      }
+    } else if (!this.firstNonStartupExpanded && hasNonStartup) {
+      // Transitioned from startup-only projects to having a normal workbook open (#566):
+      // expand the first unlocked non-startup workbook and auto-collapse startup projects under pinToBottom.
+      this.firstNonStartupExpanded = true;
+      const firstNormal = ordered.find((p) => !p.locked && !isPersonalWorkbook(p));
+      if (firstNormal) {
+        this.expandedProjects.set(firstNormal.name, true);
+      }
+      if (personalMode === "pinToBottom") {
         for (const project of ordered) {
           if (isPersonalWorkbook(project)) {
             this.expandedProjects.set(project.name, false);
@@ -446,14 +490,24 @@ export class Explorer {
     this.render();
   }
 
-  /** The project a module belongs to: the one named, or the first that holds the name. */
+  /** The project a module belongs to: the one named, or the first visible project holding it (#566). */
   private ownerOf(name: string, project?: string): ExplorerProject | undefined {
     const lower = name.toLowerCase();
-    return project
-      ? this.projects.find((one) => one.name.toLowerCase() === project.toLowerCase())
-      : this.projects.find((one) =>
-          one.components.some((component) => component.name.toLowerCase() === lower),
-        );
+    if (project) {
+      return this.projects.find((one) => one.name.toLowerCase() === project.toLowerCase());
+    }
+    const visible = orderExplorerProjects(
+      this.projects,
+      currentSettings().explorerPersonalWorkbookMode,
+    );
+    return (
+      visible.find((one) =>
+        one.components.some((component) => component.name.toLowerCase() === lower),
+      ) ??
+      this.projects.find((one) =>
+        one.components.some((component) => component.name.toLowerCase() === lower),
+      )
+    );
   }
 
   setActive(name: string | null, project?: string): void {
@@ -532,7 +586,7 @@ export class Explorer {
       void this.fetchOutline(name, ownerName);
     } else if (
       !this.outlines.has(outlineKey) ||
-      (!manual && (this.outlines.get(outlineKey)?.length ?? 0) === 0)
+      (this.outlines.get(outlineKey)?.length ?? 0) === 0
     ) {
       // Recover when an initial pre-open outline request failed or returned empty before the
       // module finished opening (#562).
@@ -542,11 +596,21 @@ export class Explorer {
     const collapseMode = currentSettings().explorerFolderAutoCollapse;
     const shouldCollapseOthers =
       collapseMode === "always" || (collapseMode === "onEditorFollow" && !manual);
+    const shouldUpdateAttention = !manual || collapseMode === "always";
+    const forceCollapse = manual && collapseMode === "always";
+    const ownerHidden =
+      owner !== undefined &&
+      currentSettings().explorerPersonalWorkbookMode === "hidden" &&
+      isPersonalWorkbook(owner);
 
-    if (owner) {
-      this.followFolders(owner, name, shouldCollapseOthers);
-      if (this.attentionProject !== owner.name) {
-        if (this.attentionProject !== null && shouldCollapseOthers) {
+    if (owner && !ownerHidden) {
+      this.followFolders(owner, name, shouldCollapseOthers, shouldUpdateAttention, forceCollapse);
+      if (shouldUpdateAttention && this.attentionProject !== owner.name) {
+        if (
+          this.attentionProject !== null &&
+          shouldCollapseOthers &&
+          currentSettings().treeFollowsEditor
+        ) {
           for (const proj of this.projects) {
             this.expandedProjects.set(proj.name, proj.name === owner.name);
           }
@@ -557,20 +621,27 @@ export class Explorer {
     }
   }
 
-  private followFolders(owner: ExplorerProject, name: string, shouldCollapseOthers: boolean): void {
+  private followFolders(
+    owner: ExplorerProject,
+    name: string,
+    shouldCollapseOthers: boolean,
+    shouldUpdateAttention: boolean,
+    forceCollapse = false,
+  ): void {
     const lower = name.toLowerCase();
     const component = owner.components.find((one) => one.name.toLowerCase() === lower);
     const folder = component ? this.effectiveFolder(owner, component) : null;
     const path = ancestorPaths(folder);
     const attention = this.folderStateKey(owner.name, path[path.length - 1] ?? "");
-    if (this.attentionFolder !== attention) {
+    const folderChanged = this.attentionFolder !== attention;
+    if (shouldUpdateAttention && folderChanged) {
       this.attentionFolder = attention;
-      if (shouldCollapseOthers) {
-        const onPath = new Set(path.map((one) => folderKey(one)));
-        for (const one of allFolders(this.folderTreeOf(owner))) {
-          if (!onPath.has(folderKey(one.path))) {
-            this.collapsedFolders.add(this.folderStateKey(owner.name, one.path));
-          }
+    }
+    if (shouldCollapseOthers && ((shouldUpdateAttention && folderChanged) || forceCollapse)) {
+      const onPath = new Set(path.map((one) => folderKey(one)));
+      for (const one of allFolders(this.folderTreeOf(owner))) {
+        if (!onPath.has(folderKey(one.path))) {
+          this.collapsedFolders.add(this.folderStateKey(owner.name, one.path));
         }
       }
     }
@@ -585,18 +656,24 @@ export class Explorer {
       return;
     }
 
-    const soleProject = this.projects.length <= 1;
+    const visibleProjects = orderExplorerProjects(
+      this.projects,
+      currentSettings().explorerPersonalWorkbookMode,
+    );
+    const soleProject = visibleProjects.length <= 1;
     const hasOpenPq = this.pq.hasExpanded();
+    const inFoldersView = currentSettings().explorerView === "folders";
 
     const wasUnfolded =
       this.expandedModule !== null ||
       hasOpenPq ||
       (!soleProject && [...this.expandedProjects.values()].some((open) => open)) ||
-      this.projects.some((project) =>
-        allFolders(this.folderTreeOf(project)).some((folder) =>
-          this.isFolderExpanded(project.name, folder.path),
-        ),
-      );
+      (inFoldersView &&
+        visibleProjects.some((project) =>
+          allFolders(this.folderTreeOf(project)).some((folder) =>
+            this.isFolderExpanded(project.name, folder.path),
+          ),
+        ));
 
     if (!wasUnfolded) {
       return;
@@ -606,12 +683,14 @@ export class Explorer {
     this.expandedModuleProject = null;
     this.pq.collapseAll(this.projects);
 
-    for (const project of this.projects) {
-      for (const folder of allFolders(this.folderTreeOf(project))) {
-        this.collapsedFolders.add(this.folderStateKey(project.name, folder.path));
+    if (inFoldersView) {
+      for (const project of this.projects) {
+        for (const folder of allFolders(this.folderTreeOf(project))) {
+          this.collapsedFolders.add(this.folderStateKey(project.name, folder.path));
+        }
       }
+      this.attentionFolder = null;
     }
-    this.attentionFolder = null;
 
     if (!soleProject) {
       this.expandedProjects.clear();
@@ -833,10 +912,18 @@ export class Explorer {
     }
 
     const name = this.expandedModule;
+    const visible = orderExplorerProjects(
+      this.projects,
+      currentSettings().explorerPersonalWorkbookMode,
+    );
     return (
+      visible.find((project) =>
+        project.components.some((component) => component.name.toLowerCase() === name.toLowerCase()),
+      )?.name ??
       this.projects.find((project) =>
         project.components.some((component) => component.name.toLowerCase() === name.toLowerCase()),
-      )?.name ?? null
+      )?.name ??
+      null
     );
   }
 

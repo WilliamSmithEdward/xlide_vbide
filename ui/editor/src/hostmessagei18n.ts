@@ -68,6 +68,18 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "Power Query preview timed out.": "ui.vbide.host.pq.previewTimedOut",
   "Another Power Query refresh, load, or live preview is already running; wait for it to finish and try again.":
     "ui.vbide.host.pq.previewInFlight",
+  "Another Power Query refresh, load, or live preview is currently in progress; wait for it to finish and try again.":
+    "ui.vbide.host.pq.previewInFlight",
+  "Opened Power Query code tab.": "ui.vbide.host.pq.openedCodeTab",
+  "Closed Power Query code tab.": "ui.vbide.host.pq.closedCodeTab",
+  "Workbook.Connections.Add2 returned null; existing load targets were kept.":
+    "ui.vbide.host.pq.modelConnNull",
+  "Loaded-only preview cannot evaluate unsaved draft formulas; switch to Live Eval.":
+    "ui.vbide.host.pq.loadedOnlyNoDraft",
+  "Loaded-only preview cannot drill into nested M values; switch to Live Eval.":
+    "ui.vbide.host.pq.loadedOnlyNoDrill",
+  "Loaded-only preview requires a saved workbook query name.":
+    "ui.vbide.host.pq.loadedOnlyNeedsSaved",
   "Workbook structure is protected; live Mashup preview requires adding a temporary hidden worksheet. Load the query to a worksheet or Data Model for read-only preview, or unprotect workbook structure.":
     "ui.vbide.host.pq.previewWorkbookProtected",
   "Live Mashup preview returned an empty payload.": "ui.vbide.host.pq.previewEmptyPayload",
@@ -95,6 +107,19 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "Windows did not start the installer": "ui.vbide.host.updates.installerDidNotStart",
   "Cannot apply form changes while the project or a UserForm is running.":
     "ui.vbide.host.designer.cannotApplyWhileRunning",
+  "Cannot read form design while the project or a UserForm is running.":
+    "ui.vbide.host.designer.cannotReadWhileRunning",
+  "the apply failed before it could start": "ui.vbide.host.designer.applyFailedBeforeStart",
+  "the form could not be read": "ui.vbide.host.designer.formUnreadable",
+  "An import/export apply is already in progress.": "ui.vbide.host.sync.applyInProgress",
+  "the analysis engine is not up, so nothing was changed": "ui.vbide.host.rules.engineNotUp",
+  "All analyzer rules already stand at their defaults on this machine":
+    "ui.vbide.host.rules.allAlreadyDefault",
+  "The suppression could not be written; the log says why.":
+    "ui.vbide.host.refactor.suppressionWriteFailed",
+  "There is nothing here to rename.": "ui.vbide.host.refactor.nothingToRename",
+  "Nothing to rename.": "ui.vbide.host.refactor.nothingToRename",
+  "There is no rename to undo.": "ui.vbide.host.refactor.noRenameToUndo",
   "git.exe was not found": "ui.vbide.scm.stateNoGit",
   "No project is open.": "ui.vbide.scm.stateNoProject",
   "save the workbook first: an unsaved workbook has no path and no identity that survives a restart":
@@ -169,6 +194,7 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
     "ui.vbide.host.scm.projectUnreachableExport",
   "pull: nothing to report": "ui.vbide.host.scm.pullNothingToReport",
   "No module was named.": "ui.vbide.host.attributes.noModuleNamed",
+  "no module was named": "ui.vbide.host.attributes.noModuleNamed",
   "Formula is empty.": "ui.vbide.host.pq.formulaEmpty",
   "Formula contains no M tokens.": "ui.vbide.host.pq.formulaNoTokens",
   "Power Query 'section' documents cannot be evaluated as a single expression.":
@@ -204,6 +230,7 @@ const KNOWN_EXACT_MESSAGES: Readonly<Record<string, string>> = {
   "Run runs the procedure the cursor is in. Put the cursor inside one, or pick a test or a form to run.":
     "ui.vbide.host.commands.runNeedsProcedure",
   "No active project is available.": "ui.vbide.host.components.noActiveProject",
+  "No active VBA project is available.": "ui.vbide.host.components.noActiveProject",
   "Only standard modules, class modules, and UserForms can be copied between projects.":
     "ui.vbide.host.components.copyKindUnsupported",
   "Analysis stopped and is starting again. The problems listed will catch up in a moment.":
@@ -965,6 +992,19 @@ export function localizeHostMessage(
       short: openedAtCommit[2]!,
     });
   }
+  const modNoneToRemoveIn = /^There is no module named (.+) to remove in (.+)\.$/i.exec(trimmed);
+  if (modNoneToRemoveIn) {
+    return translate("ui.vbide.host.components.noneToRemoveIn", {
+      module: modNoneToRemoveIn[1]!,
+      project: modNoneToRemoveIn[2]!,
+    });
+  }
+  const modNoneToRemove = /^There is no module named (.+) to remove\.$/i.exec(trimmed);
+  if (modNoneToRemove) {
+    return translate("ui.vbide.host.components.noneToRemove", {
+      module: modNoneToRemove[1]!,
+    });
+  }
   const modNotFoundInProject = /^There is no module named (.+) in (.+)\.$/i.exec(trimmed);
   if (modNotFoundInProject) {
     return translate("ui.vbide.host.attributes.moduleNotFoundInProject", {
@@ -1325,19 +1365,29 @@ export function localizeHostMessage(
   if (attrCarriesNone) {
     return translate("ui.vbide.host.attributes.carriesNone", { module: attrCarriesNone[1]! });
   }
-  const attrWrittenInto = /^Annotations written into (.+) ([^.\s]+(?:\s+[^.\s]+)?)\.$/.exec(
-    trimmed,
-  );
+  const localizeAttrWhen = (rawWhen: string): string => {
+    const lower = rawWhen.trim().toLowerCase();
+    if (lower === "before saving") {
+      return translate("ui.vbide.host.attributes.whenBeforeSaving");
+    }
+    if (lower === "after the import") {
+      return translate("ui.vbide.host.attributes.whenAfterImport");
+    }
+    return rawWhen.trim();
+  };
+  const attrWrittenInto =
+    /^Annotations written into (.+) (before saving|after the import)\.$/.exec(trimmed) ??
+    /^Annotations written into (.+) ([^.\s]+(?:\s+[^.\s]+)?)\.$/.exec(trimmed);
   if (attrWrittenInto) {
     return translate("ui.vbide.host.attributes.writtenInto", {
       written: attrWrittenInto[1]!,
-      when: attrWrittenInto[2]!,
+      when: localizeAttrWhen(attrWrittenInto[2]!),
     });
   }
   const attrNotWritten = /^Annotations not written ([^:]+):\s*(.+)$/.exec(trimmed);
   if (attrNotWritten) {
     return translate("ui.vbide.host.attributes.notWritten", {
-      when: attrNotWritten[1]!,
+      when: localizeAttrWhen(attrNotWritten[1]!),
       refusals: attrNotWritten[2]!,
     });
   }
@@ -1467,6 +1517,12 @@ export function localizeHostMessage(
       display: scmNoModuleInProject[2]!,
     });
   }
+  const bareNoModule = /^no module named (.+)$/i.exec(trimmed);
+  if (bareNoModule) {
+    return translate("ui.vbide.host.attributes.moduleNotFound", {
+      module: bareNoModule[1]!,
+    });
+  }
   const scmBlameFailed = /^blame failed:\s*(.+)$/i.exec(trimmed);
   if (scmBlameFailed) {
     return translate("ui.vbide.host.scm.blameFailed", { error: scmBlameFailed[1]! });
@@ -1575,12 +1631,16 @@ export function localizeHostMessage(
   if (releaseNoAsset) {
     return translate("ui.vbide.host.updates.noAsset", { asset: releaseNoAsset[1]! });
   }
+  const cleanEmptyHttpReason = (text: string): string =>
+    text.replace(/\s{2,}/g, " ").replace(/\s+([.。।])$/, "$1");
   const feedHttpStatus = /^the release feed answered (\d+)(?:\s+(.*))?$/.exec(trimmed);
   if (feedHttpStatus) {
-    return translate("ui.vbide.host.updates.feedHttpStatus", {
-      status: feedHttpStatus[1]!,
-      reason: (feedHttpStatus[2] ?? "").trim(),
-    }).replace(/\s+\.$/, ".");
+    return cleanEmptyHttpReason(
+      translate("ui.vbide.host.updates.feedHttpStatus", {
+        status: feedHttpStatus[1]!,
+        reason: (feedHttpStatus[2] ?? "").trim(),
+      }),
+    );
   }
   const feedUnreachableDetail = /^the release feed could not be reached:\s*(.+)$/.exec(trimmed);
   if (feedUnreachableDetail) {
@@ -1596,10 +1656,12 @@ export function localizeHostMessage(
   }
   const downloadHttpStatus = /^the download answered (\d+)(?:\s+(.*))?$/.exec(trimmed);
   if (downloadHttpStatus) {
-    return translate("ui.vbide.host.updates.downloadHttpStatus", {
-      status: downloadHttpStatus[1]!,
-      reason: (downloadHttpStatus[2] ?? "").trim(),
-    }).replace(/\s+\.$/, ".");
+    return cleanEmptyHttpReason(
+      translate("ui.vbide.host.updates.downloadHttpStatus", {
+        status: downloadHttpStatus[1]!,
+        reason: (downloadHttpStatus[2] ?? "").trim(),
+      }),
+    );
   }
   const downloadWrongSize =
     /^the download is ([0-9,]+) bytes where the release says ([0-9,]+)$/.exec(trimmed);
@@ -1627,6 +1689,438 @@ export function localizeHostMessage(
     return translate("ui.vbide.host.updates.downloadWriteFailedDetail", {
       detail: downloadWriteFailedDetail[1]!,
     });
+  }
+  const refactorWriteStoppedDetail =
+    /^'(.+)' could not be written, so (?:the rename stopped there|the undo stopped there|it stopped there|the move stopped there|nothing was (?:inlined|extracted|encapsulated|implemented))\. (.+)$/.exec(
+      trimmed,
+    );
+  if (refactorWriteStoppedDetail) {
+    return translate("ui.vbide.host.refactor.writeStoppedDetail", {
+      module: refactorWriteStoppedDetail[1]!,
+      detail: localizeHostMessage(refactorWriteStoppedDetail[2]!, translate),
+    });
+  }
+  const refactorWriteStopped =
+    /^'(.+)' could not be written, so (?:the rename stopped there|the undo stopped there|it stopped there|the move stopped there|nothing was (?:inlined|extracted|encapsulated|implemented))\.$/.exec(
+      trimmed,
+    );
+  if (refactorWriteStopped) {
+    return translate("ui.vbide.host.refactor.writeStopped", {
+      module: refactorWriteStopped[1]!,
+    });
+  }
+  const writeNotWhileRunning =
+    /^([^\r\n.]+?) was not written while the project is running\. Break or Reset the run, then write again\.$/.exec(
+      trimmed,
+    );
+  if (writeNotWhileRunning) {
+    return translate("ui.vbide.host.write.notWhileRunning", {
+      component: writeNotWhileRunning[1]!,
+    });
+  }
+  const writeNoCodeModule = /^([^\r\n.]+?) has no code module to write to\.?$/.exec(trimmed);
+  if (writeNoCodeModule) {
+    return translate("ui.vbide.host.write.noCodeModule", {
+      component: writeNoCodeModule[1]!,
+    });
+  }
+  const writeBreakResetGuard =
+    /^([^\r\n.]+?) was not written while stopped: this edit may reset the debugger\. Keep debugging with the edit held in XLIDE, or Reset and apply it\.$/.exec(
+      trimmed,
+    );
+  if (writeBreakResetGuard) {
+    return translate("ui.vbide.host.write.breakResetGuard", {
+      component: writeBreakResetGuard[1]!,
+    });
+  }
+  const writeRefusedRestored =
+    /^([^\r\n.]+?) was not written:\s*(.+)\. What it held before is back\.$/.exec(trimmed);
+  if (writeRefusedRestored) {
+    return translate("ui.vbide.host.write.refusedRestored", {
+      component: writeRefusedRestored[1]!,
+      detail: localizeHostMessage(writeRefusedRestored[2]!, translate),
+    });
+  }
+  const writeRefusedNotRestored =
+    /^([^\r\n.]+?) was not written:\s*(.+)\. Its previous text could NOT be restored\.$/.exec(
+      trimmed,
+    );
+  if (writeRefusedNotRestored) {
+    return translate("ui.vbide.host.write.refusedNotRestored", {
+      component: writeRefusedNotRestored[1]!,
+      detail: localizeHostMessage(writeRefusedNotRestored[2]!, translate),
+    });
+  }
+  const writeFailed = /^([^\r\n.]+?) could not be written:\s*(.+)$/.exec(trimmed);
+  if (writeFailed) {
+    return translate("ui.vbide.host.write.failed", {
+      component: writeFailed[1]!,
+      detail: localizeHostMessage(writeFailed[2]!, translate),
+    });
+  }
+  const rulesResetOverrides = /^Reset (\d+) rule override(s)? to defaults on this machine\.?$/.exec(
+    trimmed,
+  );
+  if (rulesResetOverrides) {
+    const key =
+      Number(rulesResetOverrides[1]) === 1
+        ? "ui.vbide.host.rules.resetOverridesOne"
+        : "ui.vbide.host.rules.resetOverridesMany";
+    return translate(key, { count: rulesResetOverrides[1]! });
+  }
+  const rulesUnknown = /^'(.+)' is not an analyzer rule; GET analysis lists them\.?$/.exec(trimmed);
+  if (rulesUnknown) {
+    return translate("ui.vbide.host.rules.unknownRule", { code: rulesUnknown[1]! });
+  }
+  const rulesUnknownSeverity =
+    /^'(.+)' is not a severity; pass off, warning, error, information, or default to clear the override\.?$/.exec(
+      trimmed,
+    );
+  if (rulesUnknownSeverity) {
+    return translate("ui.vbide.host.rules.unknownSeverity", {
+      severity: rulesUnknownSeverity[1]!,
+    });
+  }
+  const rulesNoOverride =
+    /^(\S+) cannot be changed: its default is (\S+) and the analyzer allows no override - most error rules mirror a VBE compile failure\.?$/.exec(
+      trimmed,
+    );
+  if (rulesNoOverride) {
+    return translate("ui.vbide.host.rules.cannotChangeNoOverride", {
+      code: rulesNoOverride[1]!,
+      defaultSeverity: rulesNoOverride[2]!,
+    });
+  }
+  const rulesAllowed = /^(\S+) cannot be '(.+)'; the analyzer allows:\s*(.+)$/.exec(trimmed);
+  if (rulesAllowed) {
+    return translate("ui.vbide.host.rules.cannotChangeAllowed", {
+      code: rulesAllowed[1]!,
+      severity: rulesAllowed[2]!,
+      allowed: rulesAllowed[3]!,
+    });
+  }
+  const rulesAlreadyDefault = /^(\S+) already stands at its default \((.+)\)\.?$/.exec(trimmed);
+  if (rulesAlreadyDefault) {
+    return translate("ui.vbide.host.rules.alreadyDefault", {
+      code: rulesAlreadyDefault[1]!,
+      defaultSeverity: rulesAlreadyDefault[2]!,
+    });
+  }
+  const rulesAlreadySet = /^(\S+) is already (\S+) on this machine\.?$/.exec(trimmed);
+  if (rulesAlreadySet) {
+    return translate("ui.vbide.host.rules.alreadySet", {
+      code: rulesAlreadySet[1]!,
+      severity: rulesAlreadySet[2]!,
+    });
+  }
+  const rulesBackToDefault = /^(\S+) is back to its default \((.+)\) on this machine\.?$/.exec(
+    trimmed,
+  );
+  if (rulesBackToDefault) {
+    return translate("ui.vbide.host.rules.backToDefault", {
+      code: rulesBackToDefault[1]!,
+      defaultSeverity: rulesBackToDefault[2]!,
+    });
+  }
+  const rulesSetEverywhere = /^(\S+) is (\S+) everywhere on this machine\.?$/.exec(trimmed);
+  if (rulesSetEverywhere) {
+    return translate("ui.vbide.host.rules.setEverywhere", {
+      code: rulesSetEverywhere[1]!,
+      severity: rulesSetEverywhere[2]!,
+    });
+  }
+  const compCopiedToAs = /^Copied (.+) to (.+) as (.+)\.$/.exec(trimmed);
+  if (compCopiedToAs) {
+    return translate("ui.vbide.host.components.copiedToAs", {
+      component: compCopiedToAs[1]!,
+      project: compCopiedToAs[2]!,
+      imported: compCopiedToAs[3]!,
+    });
+  }
+  const compCopiedTo = /^Copied (.+) to (.+)\.$/.exec(trimmed);
+  if (compCopiedTo) {
+    return translate("ui.vbide.host.components.copiedTo", {
+      component: compCopiedTo[1]!,
+      project: compCopiedTo[2]!,
+    });
+  }
+  const compRemoveNoList =
+    /^(.+?) could not be removed: the project would not open its component list\.$/.exec(trimmed);
+  if (compRemoveNoList) {
+    return translate("ui.vbide.host.components.removeCouldNotOpenList", {
+      module: compRemoveNoList[1]!,
+    });
+  }
+  const compRemoveFailed = /^(.+?) could not be removed:\s*(.+)$/.exec(trimmed);
+  if (compRemoveFailed) {
+    return translate("ui.vbide.host.components.removeFailed", {
+      module: compRemoveFailed[1]!,
+      detail: localizeHostMessage(compRemoveFailed[2]!, translate),
+    });
+  }
+  const propNotBool = /^([^:]+):\s*'(.+)' is not True or False\.$/.exec(trimmed);
+  if (propNotBool) {
+    return translate("ui.vbide.host.properties.notBool", {
+      property: propNotBool[1]!,
+      value: propNotBool[2]!,
+    });
+  }
+  const propNotWholeNumber = /^([^:]+):\s*'(.+)' is not a whole number\.$/.exec(trimmed);
+  if (propNotWholeNumber) {
+    return translate("ui.vbide.host.properties.notWholeNumber", {
+      property: propNotWholeNumber[1]!,
+      value: propNotWholeNumber[2]!,
+    });
+  }
+  const propNotNumber = /^([^:]+):\s*'(.+)' is not a number\.$/.exec(trimmed);
+  if (propNotNumber) {
+    return translate("ui.vbide.host.properties.notNumber", {
+      property: propNotNumber[1]!,
+      value: propNotNumber[2]!,
+    });
+  }
+  const propCannotEditHere = /^([^:]+):\s*This property cannot be edited here\.$/.exec(trimmed);
+  if (propCannotEditHere) {
+    return translate("ui.vbide.host.properties.cannotEditHere", {
+      property: propCannotEditHere[1]!,
+    });
+  }
+  const refactorNothingToSuppress = /^Nothing named (.+) to suppress in\.$/.exec(trimmed);
+  if (refactorNothingToSuppress) {
+    return translate("ui.vbide.host.refactor.nothingToSuppress", {
+      module: refactorNothingToSuppress[1]!,
+    });
+  }
+  const refactorTextUnreadable = /^(.+)'s text could not be read\.$/.exec(trimmed);
+  if (refactorTextUnreadable) {
+    return translate("ui.vbide.host.refactor.textUnreadable", {
+      module: refactorTextUnreadable[1]!,
+    });
+  }
+  const refactorNoLineToSuppress = /^(.+) has no line (\d+) to suppress at\.$/.exec(trimmed);
+  if (refactorNoLineToSuppress) {
+    return translate("ui.vbide.host.refactor.noLineToSuppress", {
+      module: refactorNoLineToSuppress[1]!,
+      line: refactorNoLineToSuppress[2]!,
+    });
+  }
+  if (
+    /^There is nothing open to (?:work on|move from|inline in|extract from|encapsulate in|implement into)\.$/.test(
+      trimmed,
+    )
+  ) {
+    return translate("ui.vbide.host.refactor.nothingOpen");
+  }
+  if (
+    /^The analyzer is not available, so nothing (?:changed|was moved|was inlined|was extracted|was changed|was written)\.$/.test(
+      trimmed,
+    )
+  ) {
+    return translate("ui.vbide.host.refactor.analyzerUnavailable");
+  }
+  if (
+    /^The (?:parameter|move|value|expression|property|members|extraction) could not be worked out, so nothing changed\.$/.test(
+      trimmed,
+    )
+  ) {
+    return translate("ui.vbide.host.refactor.couldNotWorkOut");
+  }
+  if (
+    /^The engine did not say what the modules? should hold, so nothing changed\.$/.test(trimmed)
+  ) {
+    return translate("ui.vbide.host.refactor.engineEmpty");
+  }
+  const refactorModuleNotFound = /^'(.+)' could not be found, so nothing was renamed\.$/.exec(
+    trimmed,
+  );
+  if (refactorModuleNotFound) {
+    return translate("ui.vbide.host.refactor.moduleNotFound", {
+      module: refactorModuleNotFound[1]!,
+    });
+  }
+  const refactorModuleRefused =
+    /^The editor would not rename '(.+)', so nothing was renamed\.$/.exec(trimmed);
+  if (refactorModuleRefused) {
+    return translate("ui.vbide.host.refactor.moduleRenameRefused", {
+      module: refactorModuleRefused[1]!,
+    });
+  }
+  const refactorUndoRenameBackNotFound =
+    /^'(.+)' could not be found, so it could not be renamed back to '(.+)'\.$/.exec(trimmed);
+  if (refactorUndoRenameBackNotFound) {
+    return translate("ui.vbide.host.refactor.undoRenameBackNotFound", {
+      newName: refactorUndoRenameBackNotFound[1]!,
+      oldName: refactorUndoRenameBackNotFound[2]!,
+    });
+  }
+  const refactorUndoRenameBackRefused =
+    /^The editor would not rename '(.+)' back to '(.+)'\.$/.exec(trimmed);
+  if (refactorUndoRenameBackRefused) {
+    return translate("ui.vbide.host.refactor.undoRenameBackRefused", {
+      newName: refactorUndoRenameBackRefused[1]!,
+      oldName: refactorUndoRenameBackRefused[2]!,
+    });
+  }
+  const syncApplySummary = /^(\d+) changed, (\d+) skipped, (\d+) removed, (\d+) failed$/.exec(
+    trimmed,
+  );
+  if (syncApplySummary) {
+    return translate("ui.vbide.host.sync.applySummary", {
+      changed: syncApplySummary[1]!,
+      skipped: syncApplySummary[2]!,
+      removed: syncApplySummary[3]!,
+      failed: syncApplySummary[4]!,
+    });
+  }
+  const syncFailedDetail = /^sync failed:\s*(.+)$/i.exec(trimmed);
+  if (syncFailedDetail) {
+    return translate("ui.vbide.host.sync.failedDetail", {
+      detail: localizeHostMessage(syncFailedDetail[1]!, translate),
+    });
+  }
+  const syncNotImportedUnwritten =
+    /^(.+?) was not imported: it held edits you had not written yet, and importing would have replaced them\. They are written to the module now - review them, then import again\.$/.exec(
+      trimmed,
+    );
+  if (syncNotImportedUnwritten) {
+    return translate("ui.vbide.host.sync.notImportedUnwritten", {
+      component: syncNotImportedUnwritten[1]!,
+    });
+  }
+  const syncFolderLocked =
+    /^Another (?:Excel|Office instance) is syncing this folder \((.+)\)\. Wait for it to finish, or choose a different folder\.$/.exec(
+      trimmed,
+    );
+  if (syncFolderLocked) {
+    return translate("ui.vbide.host.sync.folderLocked", {
+      who: syncFolderLocked[1]!,
+    });
+  }
+  const syncImportedNotAppeared =
+    /^the editor imported (.+) but no module named (.+) appeared$/i.exec(trimmed);
+  if (syncImportedNotAppeared) {
+    return translate("ui.vbide.host.sync.importedNotAppeared", {
+      file: syncImportedNotAppeared[1]!,
+      module: syncImportedNotAppeared[2]!,
+    });
+  }
+  const syncFileParenError = /^(.+?\.(?:bas|cls|frm|form\.txt)) \((.+)\)$/.exec(trimmed);
+  if (syncFileParenError) {
+    const innerLocalized = localizeHostMessage(syncFileParenError[2]!, translate);
+    if (innerLocalized !== syncFileParenError[2]!) {
+      return `${syncFileParenError[1]} (${innerLocalized})`;
+    }
+  }
+  const designerMarkupParseFailed =
+    /^the markup did not parse, so nothing was applied:\s*(.+)$/.exec(trimmed);
+  if (designerMarkupParseFailed) {
+    return translate("ui.vbide.host.designer.markupParseFailed", {
+      detail: designerMarkupParseFailed[1]!,
+    });
+  }
+  const designerDuplicateControl =
+    /^the name '(.+)' is used (\d+) times, so nothing was applied - a name is one control on a form$/.exec(
+      trimmed,
+    );
+  if (designerDuplicateControl) {
+    return translate("ui.vbide.host.designer.duplicateControlName", {
+      name: designerDuplicateControl[1]!,
+      count: designerDuplicateControl[2]!,
+    });
+  }
+  const designerApplyStoppedPartial =
+    /^stopped at:\s*(.+)\. What is listed here landed before the refusal\.$/.exec(trimmed);
+  if (designerApplyStoppedPartial) {
+    return translate("ui.vbide.host.designer.applyStoppedPartial", {
+      detail: localizeHostMessage(designerApplyStoppedPartial[1]!, translate),
+    });
+  }
+  const pqCreatedQuery = /^Created query '(.+)'\.$/.exec(trimmed);
+  if (pqCreatedQuery) {
+    return translate("ui.vbide.host.pq.createdQuery", { name: pqCreatedQuery[1]! });
+  }
+  const pqUpdatedQuery = /^Updated '(.+)'\.$/.exec(trimmed);
+  if (pqUpdatedQuery) {
+    return translate("ui.vbide.host.pq.updatedQuery", { name: pqUpdatedQuery[1]! });
+  }
+  const pqRenamedQuery = /^Renamed '(.+)' to '(.+)'\.$/.exec(trimmed);
+  if (pqRenamedQuery) {
+    return translate("ui.vbide.host.pq.renamedQuery", {
+      oldName: pqRenamedQuery[1]!,
+      newName: pqRenamedQuery[2]!,
+    });
+  }
+  const pqDeletedQuery = /^Deleted query '(.+)'\.$/.exec(trimmed);
+  if (pqDeletedQuery) {
+    return translate("ui.vbide.host.pq.deletedQuery", { name: pqDeletedQuery[1]! });
+  }
+  const pqRefreshedAll = /^Refreshed all queries on '(.+)'\.$/.exec(trimmed);
+  if (pqRefreshedAll) {
+    return translate("ui.vbide.host.pq.refreshedAll", { workbook: pqRefreshedAll[1]! });
+  }
+  const pqRefreshedQuery = /^Refreshed '(.+)'\.$/.exec(trimmed);
+  if (pqRefreshedQuery) {
+    return translate("ui.vbide.host.pq.refreshedQuery", { name: pqRefreshedQuery[1]! });
+  }
+  const pqConnOnlyNoRefresh =
+    /^'(.+)' is connection-only with no refreshable workbook connection\.$/.exec(trimmed);
+  if (pqConnOnlyNoRefresh) {
+    return translate("ui.vbide.host.pq.connectionOnlyNoRefresh", {
+      name: pqConnOnlyNoRefresh[1]!,
+    });
+  }
+  const pqSwitchedConnOnlyRemoved =
+    /^Switched '(.+)' to connectionOnly \(removed (\d+) worksheet tables?\)\.$/.exec(trimmed);
+  if (pqSwitchedConnOnlyRemoved) {
+    const key =
+      Number(pqSwitchedConnOnlyRemoved[2]) === 1
+        ? "ui.vbide.host.pq.switchedConnectionOnlyRemovedOne"
+        : "ui.vbide.host.pq.switchedConnectionOnlyRemovedMany";
+    return translate(key, {
+      name: pqSwitchedConnOnlyRemoved[1]!,
+      count: pqSwitchedConnOnlyRemoved[2]!,
+    });
+  }
+  const pqSwitchedConnOnly = /^Switched '(.+)' to connectionOnly\.$/.exec(trimmed);
+  if (pqSwitchedConnOnly) {
+    return translate("ui.vbide.host.pq.switchedConnectionOnly", {
+      name: pqSwitchedConnOnly[1]!,
+    });
+  }
+  const pqLoadedDataModel = /^Loaded '(.+)' to the Data Model\.$/.exec(trimmed);
+  if (pqLoadedDataModel) {
+    return translate("ui.vbide.host.pq.loadedDataModel", { name: pqLoadedDataModel[1]! });
+  }
+  const pqLoadedWorksheetAndModel =
+    /^Loaded '(.+)' to worksheet '(.+)' at (.+) and the Data Model\.$/.exec(trimmed);
+  if (pqLoadedWorksheetAndModel) {
+    return translate("ui.vbide.host.pq.loadedWorksheetAndModel", {
+      name: pqLoadedWorksheetAndModel[1]!,
+      sheet: pqLoadedWorksheetAndModel[2]!,
+      cell: pqLoadedWorksheetAndModel[3]!,
+    });
+  }
+  const pqLoadedWorksheet = /^Loaded '(.+)' to worksheet '(.+)' at (.+)\.$/.exec(trimmed);
+  if (pqLoadedWorksheet) {
+    return translate("ui.vbide.host.pq.loadedWorksheet", {
+      name: pqLoadedWorksheet[1]!,
+      sheet: pqLoadedWorksheet[2]!,
+      cell: pqLoadedWorksheet[3]!,
+    });
+  }
+  const pqLoadedOnlyNoStep =
+    /^Loaded-only preview cannot isolate intermediate step '(.+)'; switch to Live Eval\.$/.exec(
+      trimmed,
+    );
+  if (pqLoadedOnlyNoStep) {
+    return translate("ui.vbide.host.pq.loadedOnlyNoStep", { step: pqLoadedOnlyNoStep[1]! });
+  }
+  const pqComNull =
+    /^(Workbook\.Queries|Workbook\.Connections|Worksheet\.ListObjects|ListObjects\.Add) returned null\.$/.exec(
+      trimmed,
+    );
+  if (pqComNull) {
+    return translate("ui.vbide.host.pq.comNull", { member: pqComNull[1]! });
   }
   const vbeFallback = localizeVbeErrorDetail(trimmed, translate);
   if (vbeFallback !== trimmed.replace(/\s+/g, " ").trim()) {

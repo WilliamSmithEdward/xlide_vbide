@@ -129,7 +129,9 @@ internal sealed partial class AddInSession
     {
         try
         {
-            using var component = FindComponent(module, ProjectIdFromDisplay(projectDisplay) ?? _shownProject, out _);
+            using var component = IsDesignerAccessBlocked()
+                ? null
+                : FindComponent(module, ProjectIdFromDisplay(projectDisplay) ?? _shownProject, out _);
             _editorSurface?.PublishFormMarkupVocabulary(
                 FormMarkupVocabulary.Of(_controlDefaults, _propertyTypes, component)
             );
@@ -384,7 +386,7 @@ internal sealed partial class AddInSession
             {
                 typed?.Dispose();
 
-                if (componentType == 3 && typed is not null && !IsDesignerAccessBlocked(ignoreRecentLaunch: true))
+                if (componentType == 3 && typed is not null && !IsDesignerAccessBlocked())
                 {
                     FormDesignService.KeepDesignerDown(found);
                 }
@@ -427,9 +429,7 @@ internal sealed partial class AddInSession
 
             if (componentType != DocumentComponent)
             {
-                return componentType is 3 or 11 && !IsDesignerAccessBlocked(ignoreRecentLaunch: true)
-                    ? component.GetObject("Designer")
-                    : null;
+                return componentType is 3 or 11 && !IsDesignerAccessBlocked() ? component.GetObject("Designer") : null;
             }
 
             if (DisplayFromProjectId(projectId) is not { Length: > 0 } display)
@@ -530,6 +530,12 @@ internal sealed partial class AddInSession
     /// </summary>
     private void OnControlPropertyEdit(string formName, string controlName, string name, string value)
     {
+        if (IsDesignerAccessBlocked())
+        {
+            _editorSurface?.Notify("Cannot apply form changes while the project or a UserForm is running.");
+            return;
+        }
+
         try
         {
             using var component = FindPropertiesComponent(formName, out var foundIn);
@@ -636,7 +642,7 @@ internal sealed partial class AddInSession
     {
         var surface = _editorSurface;
 
-        if (surface is null)
+        if (surface is null || IsDesignerAccessBlocked())
         {
             return;
         }
@@ -1040,6 +1046,12 @@ internal sealed partial class AddInSession
             // through FormDesignService.SetControlProperty.
             if (FormDesignService.IsPictureSlot(name) || name.Contains('.'))
             {
+                if (IsDesignerAccessBlocked())
+                {
+                    _editorSurface?.Notify("Cannot apply form changes while the project or a UserForm is running.");
+                    return;
+                }
+
                 using var designer = found.GetObject("Designer");
 
                 if (designer is null)
@@ -1082,10 +1094,11 @@ internal sealed partial class AddInSession
             // library on the way in. Anything the library does not name passes through untouched,
             // which is how a developer who types the number still gets the number.
             PropertyTypes.Shape? shape = null;
+            DispatchObject? typed = null;
 
             try
             {
-                using var typed = TypeSourceOf(found, component, foundIn);
+                typed = TypeSourceOf(found, component, foundIn);
 
                 if (typed is not null)
                 {
@@ -1097,7 +1110,10 @@ internal sealed partial class AddInSession
 
             finally
             {
-                if (componentType == 3)
+                var openedDesigner = typed is not null;
+                typed?.Dispose();
+
+                if (componentType == 3 && openedDesigner && !IsDesignerAccessBlocked())
                 {
                     FormDesignService.KeepDesignerDown(found);
                 }

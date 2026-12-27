@@ -262,6 +262,10 @@ export class Shell {
       },
       root.querySelector("#explorer-views") as HTMLElement | null,
     );
+    this.explorer.onVisibilityChanged = () => {
+      this.problemsPanel.onProjectsChanged();
+      this.projectsChanged?.();
+    };
 
     this.outline = new OutlinePane(
       root.querySelector("#outline-actions") as HTMLElement,
@@ -614,9 +618,14 @@ export class Shell {
     }
   }
 
-  /** The workspace as last published, for the Object Browser. */
+  /** The Explorer-visible workspace (respecting Startup & personal project visibility, #514, #566). */
   currentProjects(): ExplorerProject[] {
     return this.explorer.snapshot();
+  }
+
+  /** All live open projects reported by the host, including hidden startup projects (#566). */
+  allProjects(): ExplorerProject[] {
+    return this.explorer.allProjects();
   }
 
   /** Replaces the project explorer's contents. */

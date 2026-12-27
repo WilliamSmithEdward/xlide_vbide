@@ -145,6 +145,11 @@ internal sealed partial class AddInSession
 
     private void UpdateDebugState()
     {
+        if (_selectingCallStackFrame || CallStackReader.IsProbing)
+        {
+            return;
+        }
+
         try
         {
             var mode = EffectiveProjectMode();
@@ -203,7 +208,15 @@ internal sealed partial class AddInSession
                     {
                         // A component gone mid-run has no window left to put down.
                     }
+
+                    UpdatePolling();
                 }
+            }
+
+            if (_deferredDesignerMarkup.Count > 0 && !IsDesignerAccessBlocked())
+            {
+                FlushDeferredDesignerMarkup();
+                UpdatePolling();
             }
 
             // THE TITLE BAR SAYS THE MODE, because it is the one piece of state a developer needs
@@ -409,13 +422,23 @@ internal sealed partial class AddInSession
              * a Type or an Enum is not something the line can say - and this runs on every poll.
              */
             var stopKey = name is null ? ((string? ProjectId, string Module, int Line)?)null : (stoppedIn, name, line);
-            var viewingCallerFrame = _viewingCallStackFrame > 0 && SameStop(stopKey, _lastCallStackJumpTarget);
+            var stepLanded = _pendingDebugStep
+                && (!SameStop(stopKey, _topBreakStop) || Environment.TickCount64 - _pendingDebugStepAt >= 120);
 
-            if (!viewingCallerFrame)
+            if (!_inBreak || stepLanded)
             {
+                _pendingDebugStep = false;
                 _topBreakStop = stopKey;
                 _viewingCallStackFrame = 0;
                 _lastCallStackJumpTarget = null;
+                _lastCallStackStopKey = null;
+            }
+
+            var viewingCallerFrame = _viewingCallStackFrame > 0;
+
+            if (!viewingCallerFrame && !_pendingDebugStep)
+            {
+                _topBreakStop = stopKey;
             }
 
             if (placed && !SameStop(stopKey, _markerJudgedFor))
@@ -487,11 +510,12 @@ internal sealed partial class AddInSession
                 {
                     _lastStopFollowed = stopKey;
                     ClearBreakHoverCache();
-                    var column = Math.Max(1, selection[1]);
+                    var (charCol, _) = FromVbeByteSelection(module, line, selection[1], line, selection[1]);
+                    var column = Math.Max(1, charCol);
                     _editorSurface?.Select(name!, DisplayFromProjectId(stoppedIn), line, column, line, column);
                 }
 
-                if (!SameStop(stopKey, _lastCallStackStopKey))
+                if (!_pendingDebugStep && !SameStop(stopKey, _lastCallStackStopKey))
                 {
                     _lastCallStackStopKey = stopKey;
 
@@ -666,14 +690,18 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>Starts watching the execution state, for a while.</summary>
-    private void WatchDebugState()
+    private void WatchDebugState(bool immediate = true)
     {
         ClearClassLocalExpansions();
         // Twenty seconds of watching. Long enough for a procedure that does some work before it
         // reaches a breakpoint, short enough that a run which never stops does not poll all day.
         _pollsRemaining = (int)(20_000 / DebugPollMilliseconds);
         UpdatePolling();
-        UpdateDebugState();
+
+        if (immediate)
+        {
+            UpdateDebugState();
+        }
     }
 
     /// <summary>
@@ -735,7 +763,7 @@ internal sealed partial class AddInSession
             || _deferredDebugCommand is not null
             || _returnAfterDeferredRestore is not null
             ? ClosingPollMilliseconds
-            : _pollsRemaining > 0 || _designerRunStanding is not null
+            : _pollsRemaining > 0 || _designerRunStanding is not null || _deferredDesignerMarkup.Count > 0
                 ? DebugPollMilliseconds
                 : _watchingImmediate && _frameVisible
                     ? ImmediatePollMilliseconds
@@ -1040,7 +1068,13 @@ internal sealed partial class AddInSession
          * So the idle tier asks its one question and leaves. The heartbeat is stamped first,
          * because the doctor reads it to mean "the host thread ran our periodic work".
          */
-        if (_resyncPanePolls == 0 && _pollsRemaining == 0 && !_watchingEmpty)
+        if (
+            _resyncPanePolls == 0
+            && _pollsRemaining == 0
+            && !_watchingEmpty
+            && _designerRunStanding is null
+            && _deferredDesignerMarkup.Count == 0
+        )
         {
             if (_watchingImmediate && !_nativeImmediateOpen && !_nativeVbeMode)
             {
@@ -1458,12 +1492,16 @@ internal sealed partial class AddInSession
     private (string? ProjectId, string Module, int Line)? _lastCallStackStopKey;
     private (string? ProjectId, string Module, int Line)? _lastCallStackJumpTarget;
     private int _viewingCallStackFrame;
+    private bool _selectingCallStackFrame;
+    private bool _pendingDebugStep;
+    private long _pendingDebugStepAt;
 
     private void ResetCallStackStopTracking()
     {
         _lastCallStackStopKey = null;
         _lastCallStackJumpTarget = null;
         _viewingCallStackFrame = 0;
+        _pendingDebugStep = false;
     }
 
     private void ClearCallStackState(bool notifySurface)
@@ -1502,12 +1540,60 @@ internal sealed partial class AddInSession
 
         else
         {
+            // When leaving fullChain while inspecting a caller frame, move VBE7's ActiveCodePane
+            // back to frame 0 first so subsequent polls do not mistake the caller line for a new stop.
+            if (_viewingCallStackFrame > 0)
+            {
+                _selectingCallStackFrame = true;
+
+                try
+                {
+                    using (HoldCodePanes())
+                    {
+                        _ = CallStackReader.SelectAndShowFrame(_editor, 0, out _);
+                    }
+                }
+
+                finally
+                {
+                    _selectingCallStackFrame = false;
+                }
+            }
+
             _callStackFrames.Clear();
             _lastCallStackJumpTarget = null;
             _viewingCallStackFrame = 0;
             _lastCallStackStopKey = stop;
             PublishCurrentCallStackFrame(stop.ProjectId, stop.Module, stop.Line, null);
         }
+    }
+
+    private string? ResolveUniqueDisplayForVbaProjectName(string? vbaProjectName)
+    {
+        if (string.IsNullOrWhiteSpace(vbaProjectName))
+        {
+            return null;
+        }
+
+        string? match = null;
+
+        foreach (var (id, vbaName) in _projectVbaNames)
+        {
+            if (!string.Equals(vbaName, vbaProjectName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (match is not null)
+            {
+                // Ambiguous (two open workbooks share the same VBProject.Name, e.g. VBAProject).
+                return null;
+            }
+
+            match = DisplayFromProjectId(id);
+        }
+
+        return match;
     }
 
     private void PublishCurrentCallStackFrame(
@@ -1568,9 +1654,12 @@ internal sealed partial class AddInSession
 
         if (rawFrames is null || rawFrames.Length == 0)
         {
+            // Fall back cleanly to the single stopped procedure rather than leaving stale frames.
+            PublishCurrentCallStackFrame(projectId, module, line, null);
             return;
         }
 
+        var topDisplay = DisplayFromProjectId(projectId);
         _callStackFrames.Clear();
 
         for (var i = 0; i < rawFrames.Length; i++)
@@ -1582,21 +1671,27 @@ internal sealed partial class AddInSession
                 continue;
             }
 
+            var isEphemeral = !string.IsNullOrEmpty(parsed.Module) && IsEphemeralComponent(parsed.Module);
+            var displayProject = i == 0 && !string.IsNullOrEmpty(topDisplay)
+                ? topDisplay
+                : ResolveUniqueDisplayForVbaProjectName(parsed.Project) ?? parsed.Project;
+
             _callStackFrames.Add(
                 new SurfaceCallStackFrame(
                     parsed.Index,
-                    parsed.Project,
+                    displayProject,
                     parsed.Module,
                     parsed.Procedure,
                     parsed.Line,
                     parsed.Raw,
-                    parsed.IsNavigable
+                    parsed.IsNavigable && !isEphemeral
                 )
             );
         }
 
         if (_callStackFrames.Count == 0)
         {
+            PublishCurrentCallStackFrame(projectId, module, line, null);
             return;
         }
 
@@ -1619,19 +1714,50 @@ internal sealed partial class AddInSession
         surface.RunOnHostThread(
             () =>
             {
-                if (!_inBreak || frameIndex < 0 || frameIndex >= _callStackFrames.Count)
+                if (!_inBreak || _selectingCallStackFrame)
                 {
                     return;
                 }
 
-                var chosen = _callStackFrames[frameIndex];
+                var listIndex = _callStackFrames.FindIndex(f => f.Index == frameIndex);
+
+                if (listIndex < 0)
+                {
+                    if (frameIndex >= 0 && frameIndex < _callStackFrames.Count)
+                    {
+                        listIndex = frameIndex;
+                    }
+
+                    else
+                    {
+                        return;
+                    }
+                }
+
+                var chosen = _callStackFrames[listIndex];
 
                 if (!chosen.IsNavigable)
                 {
                     return;
                 }
 
-                if (!CallStackReader.SelectAndShowFrame(_editor, frameIndex, out _))
+                bool jumped;
+                _selectingCallStackFrame = true;
+
+                try
+                {
+                    using (HoldCodePanes())
+                    {
+                        jumped = CallStackReader.SelectAndShowFrame(_editor, chosen.Index, out _);
+                    }
+                }
+
+                finally
+                {
+                    _selectingCallStackFrame = false;
+                }
+
+                if (!jumped)
                 {
                     return;
                 }
@@ -1648,7 +1774,6 @@ internal sealed partial class AddInSession
                     Span<int> selection = stackalloc int[4];
                     pane.InvokeInt32s("GetSelection", selection);
                     var targetLine = Math.Max(1, selection[0]);
-                    var targetCol = Math.Max(1, selection[1]);
 
                     using var codeModule = pane.GetObject("CodeModule");
                     using var component = codeModule?.GetObject("Parent");
@@ -1658,6 +1783,15 @@ internal sealed partial class AddInSession
                     {
                         return;
                     }
+
+                    var (charCol, _) = FromVbeByteSelection(
+                        codeModule,
+                        targetLine,
+                        selection[1],
+                        targetLine,
+                        selection[1]
+                    );
+                    var targetCol = Math.Max(1, charCol);
 
                     string? targetProject = null;
 
@@ -1673,26 +1807,44 @@ internal sealed partial class AddInSession
                         // Keep targetProject null when project identity is unavailable.
                     }
 
-                    _viewingCallStackFrame = frameIndex;
-                    _lastCallStackJumpTarget = frameIndex > 0 ? (targetProject, targetModule, targetLine) : null;
-                    _callStackFrames[frameIndex] = chosen with { Line = targetLine };
+                    _viewingCallStackFrame = listIndex;
+                    _lastCallStackJumpTarget = listIndex > 0 ? (targetProject, targetModule, targetLine) : null;
+                    var targetDisplay = DisplayFromProjectId(targetProject);
+                    _callStackFrames[listIndex] = chosen with
+                    {
+                        Line = targetLine,
+                        Project = targetDisplay ?? chosen.Project
+                    };
 
-                    if (
-                        !string.Equals(targetModule, surface.Module, StringComparison.OrdinalIgnoreCase)
-                        || !string.Equals(targetProject, _shownProject, StringComparison.OrdinalIgnoreCase)
+                    var leavingNonCodeTab = _activeDesignerTab is not null
+                        || _activeHistoryTab is not null
+                        || _activePqTab is not null;
+
+                    if (leavingNonCodeTab)
+                    {
+                        _activeDesignerTab = null;
+                        _activeHistoryTab = null;
+                        _activePqTab = null;
+                    }
+
+                    var switchedModule = !string.Equals(
+                        targetModule,
+                        surface.Module,
+                        StringComparison.OrdinalIgnoreCase
                     )
+                        || !string.Equals(targetProject, _shownProject, StringComparison.OrdinalIgnoreCase);
+
+                    if (switchedModule)
                     {
                         ShowModuleInSurface(targetModule, targetProject);
                     }
 
-                    surface.Select(
-                        targetModule,
-                        DisplayFromProjectId(targetProject),
-                        targetLine,
-                        targetCol,
-                        targetLine,
-                        targetCol
-                    );
+                    if (switchedModule || leavingNonCodeTab)
+                    {
+                        PublishModules();
+                    }
+
+                    surface.Select(targetModule, targetDisplay, targetLine, targetCol, targetLine, targetCol);
 
                     if (
                         _topBreakStop is { } topStop
@@ -1712,15 +1864,16 @@ internal sealed partial class AddInSession
                     surface.ShowCallStack(
                         stopped: true,
                         [.. _callStackFrames],
-                        activeIndex: frameIndex,
+                        activeIndex: listIndex,
                         fullChain: true
                     );
-                    Log.Info($"callstack: jumped to frame #{frameIndex} -> {targetModule}({targetLine})");
+                    surface.Focus();
+                    Log.Info($"callstack: jumped to frame #{chosen.Index} -> {targetModule}({targetLine})");
                 }
 
                 catch (Exception ex)
                 {
-                    Log.Verbose($"callstack: frame #{frameIndex} jump failed ({ex.GetType().Name})");
+                    Log.Verbose($"callstack: frame #{chosen.Index} jump failed ({ex.GetType().Name})");
                 }
             }
         );

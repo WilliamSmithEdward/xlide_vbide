@@ -42,21 +42,66 @@ function extractCanonicalMessages() {
   return map;
 }
 
+function firstSentenceOf(text) {
+  let inBacktick = false;
+  let inDoubleQuote = false;
+  let parenDepth = 0;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "`") {
+      inBacktick = !inBacktick;
+    } else if (ch === '"' && !inBacktick) {
+      inDoubleQuote = !inDoubleQuote;
+    } else if (!inBacktick && !inDoubleQuote) {
+      if (ch === "(") {
+        parenDepth++;
+      } else if (ch === ")" && parenDepth > 0) {
+        parenDepth--;
+      } else if ((ch === "." || ch === "!" || ch === "?") && parenDepth === 0) {
+        const next = text[i + 1];
+        if (next === undefined || /\s/.test(next)) {
+          // Avoid splitting common abbreviations such as "e.g." or "i.e.".
+          const tail = text.slice(Math.max(0, i - 3), i + 1).toLowerCase();
+          if (tail === "e.g." || tail === "i.e.") {
+            continue;
+          }
+          return text.slice(0, i + 1);
+        }
+      }
+    }
+  }
+  return text;
+}
+
 function extractSettings() {
   const src = readUtf8("src/Xlide.Vbe.Core/Editor/ProductSettings.cs");
   const lines = src.split(/\r?\n/);
 
+  // Only scan the top-level ProductSettings record so nested schema types (such as
+  // CustomTokenStyle and CustomThemeDefinition) do not leak into the settings.json table.
+  let settingsEnd = lines.length;
+  let sawProductSettings = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*public\s+sealed\s+record\s+ProductSettings\b/.test(lines[i])) {
+      sawProductSettings = true;
+    } else if (sawProductSettings && /^\s*public\s+(?:sealed\s+)?(?:record|class|struct|enum)\s+/.test(lines[i])) {
+      settingsEnd = i;
+      break;
+    }
+  }
+
   // Collect const defaults declared in ProductSettings so `= DefaultEditorZoom` resolves cleanly.
   const consts = new Map();
-  for (const line of lines) {
-    const cm = /public\s+const\s+(?:int|string|bool|double)\s+(\w+)\s*=\s*([^;]+);/.exec(line);
+  for (let i = 0; i < settingsEnd; i++) {
+    const cm = /public\s+const\s+(?:int|string|bool|double)\s+(\w+)\s*=\s*([^;]+);/.exec(lines[i]);
     if (cm) {
       consts.set(cm[1], cm[2].trim());
     }
   }
 
   const results = [];
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < settingsEnd; i++) {
     const attr = /\[JsonPropertyName\("([^"]+)"\)\]/.exec(lines[i]);
     if (!attr) continue;
     const key = attr[1];
@@ -82,12 +127,12 @@ function extractSettings() {
       .replace(/&gt;/g, ">")
       .replace(/\s+/g, " ")
       .trim();
-    const firstSentence = rawDoc.match(/^[^.!?]+[.!?]/)?.[0] ?? rawDoc;
+    const firstSentence = firstSentenceOf(rawDoc);
 
     // Walk forward to find the property declaration.
     let type = "unknown";
     let defVal = "";
-    for (let k = i + 1; k < Math.min(i + 6, lines.length); k++) {
+    for (let k = i + 1; k < Math.min(i + 6, settingsEnd); k++) {
       const pm =
         /public\s+([\w<>?,\s]+?)\s+(\w+)\s*\{\s*get;\s*set;\s*\}(?:\s*=\s*([^;]+);)?/.exec(
           lines[k],
@@ -129,7 +174,7 @@ function extractHotkeys(canonical) {
     const id = /id:\s*"([^"]+)"/.exec(body)?.[1];
     const labelKey = /labelKey:\s*"([^"]+)"/.exec(body)?.[1];
     const category = /category:\s*"([^"]+)"/.exec(body)?.[1];
-    const defKey = /defaultKey:\s*"([^"]*)"/.exec(body)?.[1] ?? "";
+    const defKey = /defaultKeys:\s*"([^"]*)"/.exec(body)?.[1] ?? "";
     if (id && labelKey && category) {
       entries.push({
         id,
@@ -178,7 +223,7 @@ function generate() {
     `- Answer in the user's language.`,
     `- When referring to menus, buttons, dialogs, or settings, look up the exact localized UI string in \`locales/ui.<lang>.json\` using the locale keys listed below (never guess translations). English is canonical in \`ui/editor/src/i18nCatalog.ts\`. Available translation packs (${locales.length} + \`en\`): ${locales.map((l) => `\`${l}\``).join(", ")}.`,
     `- User-facing guides to read first:`,
-    `  - [README.md](README.md): Overview, installation, updating, and feature highlights.`,
+    `  - [README.md](README.md) ([日本語](README.ja.md)): Overview, installation, updating, and feature highlights.`,
     `  - [docs/vbe-to-xlide.md](docs/vbe-to-xlide.md): Classic VBE to XLIDE migration map and VS Code / Monaco feature catalog for VBA developers.`,
     `  - [docs/user-preferences.md](docs/user-preferences.md): Per-user settings and layout persistence (\`%LOCALAPPDATA%\\xlide_vbide\\settings.json\`).`,
     `  - [docs/vim-mode.md](docs/vim-mode.md): Vim mode keys and VBA-specific behavior.`,
@@ -195,9 +240,9 @@ function generate() {
     `| Keyboard shortcuts & Quick Reference (\`Alt+/\`) | \`ui/editor/src/hotkeys.ts\`, \`ui/editor/src/hotkeysdialog.ts\` |`,
     `| Themes, palettes & Custom Theme Editor | \`ui/editor/src/palettes.ts\`, \`ui/editor/src/customthemes.ts\`, \`ui/editor/src/themedialog.ts\` |`,
     `| Editor surface, Monaco providers, hover & Quick Fix | \`ui/editor/src/main.ts\`, \`ui/editor/src/bridge.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.LanguageFeatures.cs\` |`,
-    `| Break-mode hover data tips & Locals/Watch | \`src/Xlide.Vbe.Core/Editor/HoverExpression.cs\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.DebugPolling.cs\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Locals.cs\` |`,
+    `| Break-mode hover data tips, Locals/Watch & Call Stack | \`src/Xlide.Vbe.Core/Editor/HoverExpression.cs\`, \`src/Xlide.Vbe.Shim/Editor/CallStackReader.cs\`, \`ui/editor/src/callstackpane.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.DebugPolling.cs\` |`,
     `| Immediate pane (classic & free-edit mode) | \`ui/editor/src/immediateentry.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Immediate.cs\` |`,
-    `| Project Explorer, folders, PERSONAL.XLSB mode & drag-drop | \`ui/editor/src/shell.ts\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Components.cs\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.ExternalDrag.cs\` |`,
+    `| Project Explorer, folders, startup/personal projects & drag-drop | \`ui/editor/src/explorer.ts\`, \`src/Xlide.Vbe.Core/Editor/StartupProjectClassifier.cs\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Projects.cs\`, \`src/Xlide.Vbe.Shim/AddIn/AddInSession.ExternalDrag.cs\` |`,
     `| Dockable panes & editor split groups | \`ui/editor/src/docktree.ts\`, \`ui/editor/src/workspace.ts\`, \`ui/editor/src/preferences.ts\` |`,
     `| Module Sync & UTF-8/ANSI encoding | \`src/Xlide.Vbe.Shim/Sync/ModuleSyncService.cs\`, \`src/Xlide.Vbe.Core/Vba/AnsiText.cs\` |`,
     `| Git Source Control & Changes pane | \`src/Xlide.Vbe.Shim/AddIn/AddInSession.Scm*.cs\`, \`ui/editor/src/scmpane.ts\` |`,
@@ -229,7 +274,7 @@ function generate() {
     `## Known Intentional Differences & Limitations`,
     ``,
     `- **Native VBE remains the compiler and debugger:** VBA source is stored by VBE in the active Windows ANSI code page; characters outside the machine's ANSI code page cannot survive a write into VBE itself.`,
-    `- **Native VBE toggle & Options:** Users can switch temporarily to the native VBE surface or open **Options...** / **Native VBE Options...** from the VBA wrench menu or the Settings modal header (\`nativeVbeOptions\`).`,
+    `- **Native VBE toggle & Options:** Users can switch temporarily to the native VBE surface or open **Options...** / **Native VBE Options...** from the Settings gear menu, the VBA tools menu, or the Settings modal header (\`nativeVbeOptions\`).`,
     `- **Break Mode hover:** Evaluates only safe identifiers and simple dotted member chains (e.g., \`a\`, \`ws.Name\`) in the active stopped module; function calls with \`()\` and callable declarations are never executed on hover.`,
     `- **Offline & private by design:** XLIDE has no cloud telemetry, no external AI API keys, and keeps the local Agent API (\`api.enabled\`) off by default.`,
     ``,

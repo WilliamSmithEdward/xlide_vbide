@@ -247,6 +247,7 @@ internal sealed partial class AddInSession
         // ignored project that the analyzer skipped seeding), read its VBA source directly from the
         // host component so Explorer can always list its procedures (#562).
         var liveSource = surface.TextOf(moduleName, projectDisplay);
+        string? liveModuleType = null;
 
         if (liveSource is null)
         {
@@ -257,6 +258,7 @@ internal sealed partial class AddInSession
                 if (component is not null)
                 {
                     liveSource = ProjectReader.ReadSource(component);
+                    liveModuleType = ProjectReader.TypeName(component.GetInt32("Type"));
                 }
             }
 
@@ -276,7 +278,7 @@ internal sealed partial class AddInSession
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 var answered = await analysis
-                    .OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token)
+                    .OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token, liveModuleType)
                     .ConfigureAwait(false);
 
                 if (answered is not null)

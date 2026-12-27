@@ -51,6 +51,11 @@ internal sealed partial class AddInSession
             return onMissing($"{module} is not a UserForm of this project");
         }
 
+        if (IsDesignerAccessBlocked())
+        {
+            return onMissing("Cannot apply form changes while the project or a UserForm is running.");
+        }
+
         DispatchObject? designer = null;
 
         try

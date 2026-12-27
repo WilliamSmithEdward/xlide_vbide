@@ -752,7 +752,8 @@ internal sealed partial class AnalysisService : IAsyncDisposable
         string moduleName,
         string? projectId,
         string? source,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        string? moduleType = null
     )
     {
         if (_engine is not { IsRunning: true } engine)
@@ -760,22 +761,28 @@ internal sealed partial class AnalysisService : IAsyncDisposable
             return null;
         }
 
+        // When the caller explicitly provides live VBA source (for example, clicking a module in
+        // Explorer or opening an ignored project, #562), outline that text directly without
+        // seeding or diagnosing the ignored project.
+        if (source is not null)
+        {
+            var resolved = ResolveNamedHome(moduleName, projectId);
+            var targetProject = resolved?.ProjectId ?? projectId ?? "__unseeded__";
+            var targetType = moduleType ?? resolved?.ModuleType ?? "standard";
+            return await engine
+                .OutlineAsync(targetProject, moduleName, targetType, source, cancellation)
+                .ConfigureAwait(false);
+        }
+
         if (projectId is { Length: > 0 } && IsKnownProjectIgnored(projectId))
         {
             return null;
         }
 
-        if (ResolveNamedHome(moduleName, projectId) is { } resolved)
+        if (ResolveNamedHome(moduleName, projectId) is { } named)
         {
             return await engine
-                .OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
-                .ConfigureAwait(false);
-        }
-
-        if (source is not null && !IsKnownProjectIgnored(PreferredProject))
-        {
-            return await engine
-                .OutlineAsync(projectId ?? "__unseeded__", moduleName, "standard", source, cancellation)
+                .OutlineAsync(named.ProjectId, moduleName, named.ModuleType, null, cancellation)
                 .ConfigureAwait(false);
         }
 
