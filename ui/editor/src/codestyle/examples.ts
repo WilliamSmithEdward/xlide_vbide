@@ -1,20 +1,12 @@
 /*
- * Focused VBA preview slides for all 24 Code Style rules plus all 14 Global & Auto-Style
- * settings (38 dedicated slides total). Clicking any setting label or control in the Code Style
+ * Focused VBA preview slides for all 27 Code Style rules plus all 9 Global & Auto-Style
+ * settings (36 dedicated slides total). Clicking any setting label or control in the Code Style
  * modal jumps straight to its own dedicated slide and previews its live effect.
  */
 
 import { alignAsInTextEdits, type AlignAsOptions, type OffsetTextEdit } from "../alignas.js";
-import {
-  cloneCodeStyleConfig,
-  resolveCodeStyleSettings,
-  type CodeStyleConfig,
-} from "./config.js";
-import {
-  autoStyleCommittedLine,
-  formatVbaCodeStyle,
-  type Violation,
-} from "./engine.js";
+import { resolveCodeStyleSettings, type CodeStyleConfig } from "./config.js";
+import { autoStyleCommittedLine, formatVbaCodeStyle, type Violation } from "./engine.js";
 
 export interface CodeStyleSlide {
   readonly id: string;
@@ -35,15 +27,10 @@ export type GlobalSlideId =
   | "auto-on-quick-fix"
   | "global-indent-width"
   | "global-tab-width"
-  | "global-line-ending"
-  | "global-hosts"
   | "typing-block-layout"
-  | "typing-omit-next-var"
   | "typing-auto-onerror-goto0"
   | "typing-continue-comment"
-  | "typing-mirror-comment"
-  | "typing-option-explicit"
-  | "typing-declare-var-pos";
+  | "typing-mirror-comment";
 
 export interface CodeStyleGlobalSlide {
   readonly id: GlobalSlideId;
@@ -59,12 +46,9 @@ export interface CodeStyleGlobalSlide {
 
 export interface GlobalTypingPreviewState {
   readonly blockLayout: "comfy" | "compact";
-  readonly smartEnterOmitNextVariable: boolean;
   readonly smartEnterAutoOnErrorGoto0: boolean;
   readonly continueCommentOnNewline: boolean;
   readonly mirrorCommentSpacing: boolean;
-  readonly insertOptionExplicit: boolean;
-  readonly declareVariablePosition: "top" | "aboveUsage";
 }
 
 export interface GlobalSlidePreviewResult {
@@ -86,6 +70,20 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     autoWhitespace: true,
     source:
       "Option Explicit\n\nPublic Sub SyncLines()\r\n    Dim total As Long\n    total = 42\r\nEnd Sub\n",
+  },
+  {
+    id: "option-explicit",
+    ruleCode: "option-explicit",
+    titleKey: "ui.vbide.codestyle.rule.optionExplicit.title",
+    descriptionKey: "ui.vbide.codestyle.rule.optionExplicit.desc",
+    focusRules: ["option-explicit"],
+    source: [
+      "Public Sub CalculateTotal()",
+      "    Dim amount As Double",
+      "    amount = 125.5",
+      "    Debug.Print amount",
+      "End Sub",
+    ].join("\r\n"),
   },
   {
     id: "rem-comments",
@@ -112,7 +110,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     source: [
       "Option Explicit",
       "",
-      "'@Folder(\"Reports\")",
+      '\'@Folder("Reports")',
       "'Compute net total after discount",
       "Public Function NetTotal(ByVal gross As Double) As Double",
       "    '--- discount tier ---",
@@ -134,8 +132,29 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "    Dim rate As Double",
       "    Dim label As String",
       "    Let rate = 0.075",
-      "    Let label = \"Standard\"",
+      '    Let label = "Standard"',
       "    Debug.Print label, rate",
+      "End Sub",
+    ].join("\r\n"),
+  },
+  {
+    id: "next-variable",
+    ruleCode: "next-variable",
+    titleKey: "ui.vbide.codestyle.rule.nextVariable.title",
+    descriptionKey: "ui.vbide.codestyle.rule.nextVariable.desc",
+    focusRules: ["next-variable"],
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub WalkRows(ByVal items As Collection)",
+      "    Dim rowIdx As Long",
+      "    Dim item As Variant",
+      "    For rowIdx = 1 To 10",
+      "        Debug.Print rowIdx",
+      "    Next rowIdx",
+      "    For Each item In items",
+      "        Debug.Print item",
+      "    Next",
       "End Sub",
     ].join("\r\n"),
   },
@@ -152,11 +171,11 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "    dim step as long",
       "    for step = 1 to 3 step 1",
       "        if amount > 100 then",
-      "            Classify = \"High\"",
+      '            Classify = "High"',
       "        elseif amount > 0 then",
-      "            Classify = \"Normal\"",
+      '            Classify = "Normal"',
       "        else",
-      "            Classify = \"Zero\"",
+      '            Classify = "Zero"',
       "        endif",
       "    next step",
       "end function",
@@ -172,12 +191,14 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "Option Explicit",
       "",
       "Public Sub ExportReport(ByVal itemCount As Long)",
-      "    Dim reportSheet As Worksheet",
+      "    Dim reportSheet As worksheet",
+      "    Dim doc As document",
       "    Set reportSheet = activesheet",
+      "    Set doc = activedocument",
       "    If itemcount > 0 Then",
       "        reportsheet.cells(1, 1).value = cstr(ITEMCOUNT) & vbcrlf",
       "    End If",
-      "    Debug.Print err.description",
+      "    Debug.Print err.description, doc.name",
       "End Sub",
     ].join("\r\n"),
   },
@@ -252,7 +273,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "",
       "Public Sub RunJobs(ByVal name As String, ByVal count As Long)",
       "    Call LogStart(name, count)",
-      "    Call UpdateStatus(\"Ready\")",
+      '    Call UpdateStatus("Ready")',
       "    Call ResetCounters",
       "End Sub",
     ].join("\r\n"),
@@ -287,6 +308,24 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "    Dim rowIdx As Long, totalAmt As Double, sheetName As String",
       "    Const MIN_ROWS As Long = 1, MAX_ROWS As Long = 500",
       "    Debug.Print rowIdx, totalAmt, sheetName, MIN_ROWS, MAX_ROWS",
+      "End Sub",
+    ].join("\r\n"),
+  },
+  {
+    id: "declaration-placement",
+    ruleCode: "declaration-placement",
+    titleKey: "ui.vbide.codestyle.rule.declarationPlacement.title",
+    descriptionKey: "ui.vbide.codestyle.rule.declarationPlacement.desc",
+    focusRules: ["declaration-placement", "align-declarations"],
+    source: [
+      "Option Explicit",
+      "",
+      "Public Sub ComputeInvoice(ByVal rate As Double)",
+      "    Dim customerName As String",
+      '    customerName = "Contoso"',
+      "    Dim totalAmt As Double",
+      "    totalAmt = rate * 100",
+      "    Debug.Print customerName, totalAmt",
       "End Sub",
     ].join("\r\n"),
   },
@@ -352,7 +391,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "'Check mode",
       "Select Case mode",
       "Case 1",
-      "Debug.Print \"Fast\"",
+      'Debug.Print "Fast"',
       "Case Else",
       "If mode > 1 Then",
       "Debug.Print mode",
@@ -389,8 +428,8 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "ByVal regionName As String, _",
       "ByVal fiscalYear As Long _",
       ") As String",
-      "    BuildTitle = prefix & \" - \" & _",
-      "regionName & \" \" & _",
+      '    BuildTitle = prefix & " - " & _',
+      'regionName & " " & _',
       "CStr(fiscalYear)",
       "End Function",
     ].join("\r\n"),
@@ -465,7 +504,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "    If x > 0 Then",
       "        Debug.Print x",
       "    End If",
-      "    Debug.Print \"Done\"",
+      '    Debug.Print "Done"',
       "End Sub",
       "Public Sub SecondStep()",
       "    Debug.Print 2",
@@ -483,7 +522,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "Option Explicit",
       "",
       "Public Sub Finish()",
-      "    Debug.Print \"OK\"",
+      '    Debug.Print "OK"',
       "End Sub",
       "",
       "",
@@ -517,9 +556,9 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "Public Sub CustomMatrix()",
       "    Dim a As Long",
       "    Dim b As Long",
-      "    '@prettyvba-ignore-next-line: spacing -- keep tight matrix layout",
+      "    '@xlide-style-ignore-next-line: spacing -- keep tight matrix layout",
       "    a=1+2",
-      "    '@prettyvba-ignore: unknown-rule-name",
+      "    '@xlide-style-ignore: unknown-rule-name",
       "    b = 3 + 4",
       "End Sub",
     ].join("\r\n"),
@@ -600,7 +639,7 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     ].join("\r\n"),
   },
 
-  // Section 2: Global Formatting Options (4 slides)
+  // Section 2: Global Formatting Options (2 slides)
   {
     id: "global-indent-width",
     section: "formatting",
@@ -635,46 +674,14 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
       "",
       "Public Sub CheckColumns()",
       "    Dim itemId As String\t' column stop follows tab width",
-      "    itemId = \"Batch \" & _",
-      "\t\"completed\"\t' trailing note after tab",
+      '    itemId = "Batch " & _',
+      '\t"completed"\t\' trailing note after tab',
       "    Debug.Print itemId",
       "End Sub",
     ].join("\r\n"),
   },
-  {
-    id: "global-line-ending",
-    section: "formatting",
-    titleKey: "ui.vbide.codestyle.global.lineEnding",
-    descriptionKey: "ui.vbide.codestyle.global.lineEndingDesc",
-    focusRules: ["line-endings", "end-of-file"],
-    autoWhitespace: true,
-    editable: true,
-    source:
-      "Option Explicit\n\nPublic Sub SyncLines()\r\n    Dim total As Long\n    total = 42\r\nEnd Sub\n",
-  },
-  {
-    id: "global-hosts",
-    section: "formatting",
-    titleKey: "ui.vbide.codestyle.global.hosts",
-    descriptionKey: "ui.vbide.codestyle.global.hostsDesc",
-    focusRules: ["identifier-case"],
-    editable: true,
-    source: [
-      "Option Explicit",
-      "",
-      "Public Sub CrossHostRefs()",
-      "    Dim ws As worksheet",
-      "    Dim doc As document",
-      "    Dim pres As presentation",
-      "    Set ws = activesheet",
-      "    Set doc = activedocument",
-      "    Set pres = activepresentation",
-      "    docmd.Beep",
-      "End Sub",
-    ].join("\r\n"),
-  },
 
-  // Section 3: Typing & Smart Enter Style (7 slides)
+  // Section 3: Typing & Smart Enter Style (4 slides)
   {
     id: "typing-block-layout",
     section: "typing",
@@ -682,15 +689,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     descriptionKey: "ui.vbide.settings.blockLayout.description",
     focusRules: [],
     autoWhitespace: true,
-    editable: false,
-    source: "",
-  },
-  {
-    id: "typing-omit-next-var",
-    section: "typing",
-    titleKey: "ui.vbide.settings.smartEnterOmitNextVariable.label",
-    descriptionKey: "ui.vbide.settings.smartEnterOmitNextVariable.description",
-    focusRules: [],
     editable: false,
     source: "",
   },
@@ -722,34 +720,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     autoWhitespace: true,
     editable: false,
     source: "",
-  },
-  {
-    id: "typing-option-explicit",
-    section: "typing",
-    titleKey: "ui.vbide.settings.optionExplicit.label",
-    descriptionKey: "ui.vbide.settings.optionExplicit.description",
-    focusRules: [],
-    editable: false,
-    source: "",
-  },
-  {
-    id: "typing-declare-var-pos",
-    section: "typing",
-    titleKey: "ui.vbide.settings.declareVariablePosition.label",
-    descriptionKey: "ui.vbide.settings.declareVariablePosition.description",
-    focusRules: ["align-declarations"],
-    editable: false,
-    source: [
-      "Option Explicit",
-      "",
-      "Public Sub ComputeInvoice(ByVal rate As Double)",
-      "    Dim i As Long",
-      "    Dim customerName As String",
-      "    customerName = \"Contoso\"",
-      "    totalAmt = rate * 100",
-      "    Debug.Print i, customerName, totalAmt",
-      "End Sub",
-    ].join("\r\n"),
   },
 ];
 
@@ -795,7 +765,7 @@ function previewQuickFixAlignOpts(
   return { style, minGap, maxColumn };
 }
 
-/** Evaluates a live preview for any of the 14 Global & Auto-Style slides. */
+/** Evaluates a live preview for any of the 9 Global & Auto-Style slides. */
 export function evaluateGlobalSlidePreview(
   slide: CodeStyleGlobalSlide,
   sourceOverride: string | null,
@@ -896,33 +866,8 @@ export function evaluateGlobalSlidePreview(
     }
 
     case "global-indent-width":
-    case "global-tab-width":
-    case "global-hosts": {
+    case "global-tab-width": {
       const res = formatVbaCodeStyle(source, config, { forceSpaces: true });
-      return {
-        before: source,
-        after: res.output,
-        changed: res.changed,
-        appliedRules: res.appliedRules,
-        violations: res.violations,
-        safetyRefused: res.safetyRefused,
-      };
-    }
-
-    case "global-line-ending": {
-      if (!config.enabled) {
-        return {
-          before: source,
-          after: source,
-          changed: false,
-          appliedRules: [],
-          violations: [],
-        };
-      }
-      // Show how the configured global lineEnding resolves mixed line endings in the module.
-      const previewCfg = cloneCodeStyleConfig(config);
-      previewCfg.rules["line-endings"] = { enabled: true };
-      const res = formatVbaCodeStyle(source, previewCfg, { forceSpaces: true });
       return {
         before: source,
         after: res.output,
@@ -959,36 +904,6 @@ export function evaluateGlobalSlidePreview(
               `${unit}End If`,
               "End Sub",
             ].join("\r\n");
-      return {
-        before,
-        after,
-        changed: after !== before,
-        appliedRules: [],
-        violations: [],
-      };
-    }
-
-    case "typing-omit-next-var": {
-      const nextIdx = typing.smartEnterOmitNextVariable ? "Next" : "Next rowIdx";
-      const nextItem = typing.smartEnterOmitNextVariable ? "Next" : "Next item";
-      const before = [
-        "Public Sub WalkItems(ByVal items As Collection)",
-        `${unit}For rowIdx = 1 To 10`,
-        `${unit}${unit}Debug.Print rowIdx`,
-        `${unit}For Each item In items`,
-        `${unit}${unit}Debug.Print item`,
-        "End Sub",
-      ].join("\r\n");
-      const after = [
-        "Public Sub WalkItems(ByVal items As Collection)",
-        `${unit}For rowIdx = 1 To 10`,
-        `${unit}${unit}Debug.Print rowIdx`,
-        `${unit}${nextIdx}`,
-        `${unit}For Each item In items`,
-        `${unit}${unit}Debug.Print item`,
-        `${unit}${nextItem}`,
-        "End Sub",
-      ].join("\r\n");
       return {
         before,
         after,
@@ -1070,42 +985,6 @@ export function evaluateGlobalSlidePreview(
         after,
         changed: after !== before,
         appliedRules: [],
-        violations: [],
-      };
-    }
-
-    case "typing-option-explicit": {
-      const before = "";
-      const after = typing.insertOptionExplicit ? "Option Explicit\r\n" : "";
-      return {
-        before,
-        after,
-        changed: after !== before,
-        appliedRules: [],
-        violations: [],
-      };
-    }
-
-    case "typing-declare-var-pos": {
-      const topMarker = "    Dim customerName As String\r\n";
-      const usageMarker = "    totalAmt = rate * 100";
-      const insertAt =
-        typing.declareVariablePosition === "aboveUsage"
-          ? source.indexOf(usageMarker)
-          : source.indexOf(topMarker) + topMarker.length;
-      const baseEdit: OffsetTextEdit = {
-        start: insertAt,
-        end: insertAt,
-        text: "    Dim totalAmt As Double\r\n",
-      };
-      const alignOpts = previewQuickFixAlignOpts(config);
-      const edits = alignOpts ? alignAsInTextEdits(source, [baseEdit], alignOpts) : [baseEdit];
-      const after = applyOffsetEdits(source, edits);
-      return {
-        before: source,
-        after,
-        changed: after !== source,
-        appliedRules: alignOpts ? ["align-declarations"] : [],
         violations: [],
       };
     }

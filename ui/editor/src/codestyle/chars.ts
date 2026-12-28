@@ -1,7 +1,6 @@
 /*
  * Character classes shared by the Code Style lexer and literal parser.
- * Ported from pyPrettyVBA (src/pyprettyvba/chars.py) and aligned with Excel 16.0 / xlide-spec
- * (U+00A0 no-break space is NOT VBA whitespace, #132).
+ * Aligned with Excel 16.0 / xlide-spec (U+00A0 no-break space is NOT VBA whitespace, #132).
  */
 
 /**
@@ -38,7 +37,7 @@ export const WSC_CLASS =
   "[\\u0009\\u0019\\u0020\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]";
 
 /** Sticky full-code-point Unicode VBA identifier matcher (supports astral CJK Ext B & combining marks). */
-export const IDENT_UNICODE_RE = /[\p{L}][\p{L}\p{M}\p{N}_]*/yu;
+export const IDENT_UNICODE_RE = /[\p{L}][\p{L}\p{M}\p{N}_]*/uy;
 
 const UNICODE_LETTER_RE = /^\p{L}$/u;
 const UNICODE_MARK_RE = /^\p{M}$/u;
@@ -85,9 +84,9 @@ export function isIdentPart(ch: string): boolean {
   return UNICODE_LETTER_RE.test(s) || UNICODE_MARK_RE.test(s);
 }
 
-/**
+/*
  * Folds ONLY ASCII A-Z to a-z without regex overhead or non-ASCII collisions
- * (so U+212A Kelvin sign `K` never folds to ASCII `"k"` and never matches VBA keywords).
+ * (so U+212A Kelvin sign never folds to ASCII "k" and never matches VBA keywords).
  */
 export function asciiLower(text: string): string {
   let hasUpper = false;
@@ -107,11 +106,11 @@ export function asciiLower(text: string): string {
   return out;
 }
 
-/**
+/*
  * Safe case-folding key for VBA identifier comparison:
  * - Fast zero-allocation path for pure lowercase ASCII.
- * - Folds ASCII A-Z -> a-z and 1-to-1 simple Unicode case (É/é, Ü/ü, С/с, Δ/δ).
- * - Excludes U+212A (Kelvin sign `K` -> `k`) and U+0130 (Turkish `İ` -> `i\u0307`) so
+ * - Folds ASCII A-Z -> a-z and 1-to-1 simple Unicode case (Latin/Cyrillic/Greek accents).
+ * - Excludes U+212A (Kelvin sign) and U+0130 (Turkish dotted capital I) so
  *   non-ASCII names never collide with ASCII keywords or change length under case folding.
  */
 export function nameKey(name: string): string {
@@ -131,7 +130,7 @@ export function nameKey(name: string): string {
   if (!hasNonAscii) return asciiLower(name);
 
   let out = "";
-  for (let i = 0; i < name.length; ) {
+  for (let i = 0; i < name.length;) {
     const cu = name.charCodeAt(i);
     if (cu < 0x80) {
       out += cu >= 65 && cu <= 90 ? String.fromCharCode(cu + 32) : name[i]!;

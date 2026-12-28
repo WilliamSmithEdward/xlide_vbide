@@ -1,6 +1,5 @@
 /*
  * Comment rules: trailing-comments, comment-space, and rem-comments.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/comments.py).
  */
 
 import { stripTrailingWsc, WSC_CHARS } from "../chars.js";
@@ -17,7 +16,10 @@ import {
 
 function* trailingComments(doc: Document): Iterable<[LogicalLine, Token, Token]> {
   for (const line of doc.lines) {
-    if (line.comment === null || (line.kind !== LineKind.CODE && line.kind !== LineKind.DIRECTIVE)) {
+    if (
+      line.comment === null ||
+      (line.kind !== LineKind.CODE && line.kind !== LineKind.DIRECTIVE)
+    ) {
       continue;
     }
     const comment = doc.tokens[line.comment]!;

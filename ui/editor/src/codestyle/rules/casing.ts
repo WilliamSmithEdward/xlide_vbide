@@ -1,15 +1,20 @@
 /*
  * Casing rules: keyword-case and identifier-case.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/casing.py).
  */
 
 import { contextualKeywords } from "../contextual.js";
 import { Document, LineKind, StatementKind } from "../document.js";
 import { canonicalKeyword } from "../keywords.js";
-import { nameKey, TokenKind } from "../lexer.js";
+import { nameKey, TokenKind, type Token } from "../lexer.js";
 import { builtinNames, libraryNames, memberNames } from "../names.js";
 import { collectDeclarations, Declarations, entryPoint } from "../scopes.js";
-import { FormatContext, Rule, type Finding, type OptionValue, type RuleDescriptor } from "./base.js";
+import {
+  FormatContext,
+  Rule,
+  type Finding,
+  type OptionValue,
+  type RuleDescriptor,
+} from "./base.js";
 
 function isDebugMember(doc: Document, j: number): boolean {
   const dot = doc.prevCode(j);
@@ -17,7 +22,7 @@ function isDebugMember(doc: Document, j: number): boolean {
   return obj !== null && doc.tokens[obj]!.lower === "debug";
 }
 
-function isGluedToUnknown(tokens: readonly import("../lexer.js").Token[], j: number): boolean {
+function isGluedToUnknown(tokens: readonly Token[], j: number): boolean {
   const tok = tokens[j]!;
   return (
     (j > 0 && tokens[j - 1]!.kind === TokenKind.UNKNOWN && tokens[j - 1]!.end === tok.start) ||

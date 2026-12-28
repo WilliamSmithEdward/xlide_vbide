@@ -1,6 +1,5 @@
 /*
  * Wrap long lines with VBA line continuations (` _`).
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/wrapping.py).
  */
 
 import { stripTrailingWsc } from "../chars.js";
@@ -192,9 +191,15 @@ class WrapLinesRuleImpl extends Rule {
       const lineTokens = doc.tokens.slice(line.first, line.stop);
       if (
         lineTokens.some((t) => t.kind === TokenKind.UNKNOWN) ||
-        lineTokens.some((t) => t.kind === TokenKind.COMMENT && (t.text.includes("\n") || t.text.includes("\r"))) ||
-        lineTokens.some((t) => t.kind === TokenKind.STRING && (t.text.length < 2 || !t.text.endsWith('"'))) ||
-        lineTokens.some((t) => t.kind === TokenKind.DATE && (t.text.length < 2 || !t.text.endsWith("#")))
+        lineTokens.some(
+          (t) => t.kind === TokenKind.COMMENT && (t.text.includes("\n") || t.text.includes("\r")),
+        ) ||
+        lineTokens.some(
+          (t) => t.kind === TokenKind.STRING && (t.text.length < 2 || !t.text.endsWith('"')),
+        ) ||
+        lineTokens.some(
+          (t) => t.kind === TokenKind.DATE && (t.text.length < 2 || !t.text.endsWith("#")),
+        )
       ) {
         continue;
       }
@@ -205,14 +210,16 @@ class WrapLinesRuleImpl extends Rule {
       const pieces = collectPieces(doc, line);
       if (pieces.length === 0) continue;
       const lastTok = lineTokens[lineTokens.length - 1];
-      const newline = lastTok && lastTok.kind === TokenKind.NEWLINE ? lastTok.text : this.context.newline;
+      const newline =
+        lastTok && lastTok.kind === TokenKind.NEWLINE ? lastTok.text : this.context.newline;
       const continuation = this.context.indentText(
         displayWidth(indent, 0, tab) + this.context.indentWidth,
       );
       const laidOut = layOut(pieces, indent, continuation, limit, tab);
       if (laidOut === null) continue;
       const text = laidOut.join(newline);
-      const end = lastTok && lastTok.kind === TokenKind.NEWLINE ? line.end - newline.length : line.end;
+      const end =
+        lastTok && lastTok.kind === TokenKind.NEWLINE ? line.end - newline.length : line.end;
       if (text !== doc.text.slice(line.start, end)) {
         yield {
           start: line.start,

@@ -625,11 +625,7 @@ class TypingAutomation {
 
       const source = model.getValue();
       const continuation = maybeComment
-        ? commentContinuationText(
-            source,
-            activeOpenerLineNumber - 1,
-            settings.mirrorCommentSpacing,
-          )
+        ? commentContinuationText(source, activeOpenerLineNumber - 1, settings.mirrorCommentSpacing)
         : undefined;
       const lineText =
         continuation ??

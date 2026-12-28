@@ -1,9 +1,9 @@
 /*
  * Interactive Code Style modal (#570):
- * - 3 built-in presets (Default, Author, Minimal), master Auto-style toggle, and Custom Presets
- * - All 24 pyPrettyVBA rules with inline options and selective on-Enter auto-styling toggles
- * - Global formatting options, auto-styling triggers (Save, Enter, Quick Fix), migrated
- *   typing & Smart Enter preferences, and pyprettyvba.toml export
+ * - 3 built-in presets (Default, Full, Minimal), master Auto-style toggle, and Custom Presets
+ * - All 27 XLIDE Code Style rules with inline options and selective on-Enter auto-styling toggles
+ * - Global formatting dimensions, auto-styling triggers (Save, Enter, Quick Fix), typing & Smart
+ *   Enter preferences, and portable xlide-codestyle.json export/import
  * - Focused single-view live VBA preview (one slide per rule + Active Module + editable sandbox)
  */
 
@@ -20,6 +20,7 @@ import {
   basePresetOf,
   cloneCodeStyleConfig,
   deleteCustomPreset,
+  deriveRuleSyncedSettings,
   disableAllRulesInConfig,
   ensureCodeStyleNamesLoaded,
   evaluateGlobalSlidePreview,
@@ -27,6 +28,7 @@ import {
   globalSlideAt,
   isCustomizedFromPreset,
   isFullNamesTableLoaded,
+  parseXlideCodeStyleJson,
   presetRulesFor,
   renameCustomPreset,
   resetConfigToPreset,
@@ -35,14 +37,13 @@ import {
   saveAsCustomPreset,
   slideIndexForGlobal,
   slideIndexForRule,
-  toPyPrettyVbaToml,
+  toXlideCodeStyleJson,
   updateActiveCustomPreset,
   type CodeStyleConfig,
   type CodeStylePreset,
   type GlobalSlideId,
   type GlobalSlideSection,
   type HostLibrary,
-  type LineEndingStyle,
   type OptionSpec,
   type OptionValue,
   type RuleCategory,
@@ -88,13 +89,13 @@ const HOST_LABELS: Readonly<Record<HostLibrary, string>> = {
 
 export const PRESET_NAME_KEY: Readonly<Record<CodeStylePreset, string>> = {
   default: "ui.vbide.codestyle.preset.default.name",
-  author: "ui.vbide.codestyle.preset.author.name",
+  full: "ui.vbide.codestyle.preset.full.name",
   minimal: "ui.vbide.codestyle.preset.minimal.name",
 };
 
 const PRESET_DESC_KEY: Readonly<Record<CodeStylePreset, string>> = {
   default: "ui.vbide.codestyle.preset.default.desc",
-  author: "ui.vbide.codestyle.preset.author.desc",
+  full: "ui.vbide.codestyle.preset.full.desc",
   minimal: "ui.vbide.codestyle.preset.minimal.desc",
 };
 
@@ -120,9 +121,11 @@ const CATEGORY_LABEL_KEY: Readonly<Record<CategoryFilter, string>> = {
 
 const RULE_TITLE_KEY: Readonly<Record<string, string>> = {
   "line-endings": "ui.vbide.codestyle.rule.lineEndings.title",
+  "option-explicit": "ui.vbide.codestyle.rule.optionExplicit.title",
   "rem-comments": "ui.vbide.codestyle.rule.remComments.title",
   "comment-space": "ui.vbide.codestyle.rule.commentSpace.title",
   "let-keyword": "ui.vbide.codestyle.rule.letKeyword.title",
+  "next-variable": "ui.vbide.codestyle.rule.nextVariable.title",
   "keyword-case": "ui.vbide.codestyle.rule.keywordCase.title",
   "identifier-case": "ui.vbide.codestyle.rule.identifierCase.title",
   "numeric-literals": "ui.vbide.codestyle.rule.numericLiterals.title",
@@ -131,6 +134,7 @@ const RULE_TITLE_KEY: Readonly<Record<string, string>> = {
   "call-keyword": "ui.vbide.codestyle.rule.callKeyword.title",
   "split-statements": "ui.vbide.codestyle.rule.splitStatements.title",
   "one-declaration-per-line": "ui.vbide.codestyle.rule.oneDeclarationPerLine.title",
+  "declaration-placement": "ui.vbide.codestyle.rule.declarationPlacement.title",
   "collapse-if": "ui.vbide.codestyle.rule.collapseIf.title",
   spacing: "ui.vbide.codestyle.rule.spacing.title",
   indent: "ui.vbide.codestyle.rule.indent.title",
@@ -147,9 +151,11 @@ const RULE_TITLE_KEY: Readonly<Record<string, string>> = {
 
 const RULE_DESC_KEY: Readonly<Record<string, string>> = {
   "line-endings": "ui.vbide.codestyle.rule.lineEndings.desc",
+  "option-explicit": "ui.vbide.codestyle.rule.optionExplicit.desc",
   "rem-comments": "ui.vbide.codestyle.rule.remComments.desc",
   "comment-space": "ui.vbide.codestyle.rule.commentSpace.desc",
   "let-keyword": "ui.vbide.codestyle.rule.letKeyword.desc",
+  "next-variable": "ui.vbide.codestyle.rule.nextVariable.desc",
   "keyword-case": "ui.vbide.codestyle.rule.keywordCase.desc",
   "identifier-case": "ui.vbide.codestyle.rule.identifierCase.desc",
   "numeric-literals": "ui.vbide.codestyle.rule.numericLiterals.desc",
@@ -158,6 +164,7 @@ const RULE_DESC_KEY: Readonly<Record<string, string>> = {
   "call-keyword": "ui.vbide.codestyle.rule.callKeyword.desc",
   "split-statements": "ui.vbide.codestyle.rule.splitStatements.desc",
   "one-declaration-per-line": "ui.vbide.codestyle.rule.oneDeclarationPerLine.desc",
+  "declaration-placement": "ui.vbide.codestyle.rule.declarationPlacement.desc",
   "collapse-if": "ui.vbide.codestyle.rule.collapseIf.desc",
   spacing: "ui.vbide.codestyle.rule.spacing.desc",
   indent: "ui.vbide.codestyle.rule.indent.desc",
@@ -178,11 +185,13 @@ const OPTION_LABEL_KEY: Readonly<Record<string, string>> = {
   "max-column": "ui.vbide.codestyle.opt.maxColumn",
   "expand-endif": "ui.vbide.codestyle.opt.expandEndif",
   builtins: "ui.vbide.codestyle.opt.builtins",
+  apply: "ui.vbide.codestyle.opt.apply",
   scope: "ui.vbide.codestyle.opt.scope",
   undeclared: "ui.vbide.codestyle.opt.undeclared",
   library: "ui.vbide.codestyle.opt.library",
   members: "ui.vbide.codestyle.opt.members",
   position: "ui.vbide.codestyle.opt.position",
+  hoist: "ui.vbide.codestyle.opt.hoist",
   ignore: "ui.vbide.codestyle.opt.ignore",
   reindent: "ui.vbide.codestyle.opt.reindent",
   "procedure-body": "ui.vbide.codestyle.opt.procedureBody",
@@ -235,6 +244,12 @@ const CHOICE_LABEL_KEY: Readonly<Record<string, string>> = {
   hanging: "ui.vbide.codestyle.choice.hanging",
   remove: "ui.vbide.codestyle.choice.remove",
   split: "ui.vbide.codestyle.choice.split",
+  "new-modules": "ui.vbide.codestyle.choice.newModules",
+  "all-modules": "ui.vbide.codestyle.choice.allModules",
+  top: "ui.vbide.settings.declareVariablePosition.top",
+  aboveUsage: "ui.vbide.settings.declareVariablePosition.aboveUsage",
+  omit: "ui.vbide.codestyle.choice.omit",
+  explicit: "ui.vbide.codestyle.choice.explicit",
 };
 
 function splitLines(text: string): string[] {
@@ -457,7 +472,7 @@ function appendVisibleLineText(
 
 const PRESET_RULE_COUNTS: Readonly<Record<CodeStylePreset, number>> = {
   default: Object.values(presetRulesFor("default")).filter((v) => v !== null).length,
-  author: Object.values(presetRulesFor("author")).filter((v) => v !== null).length,
+  full: Object.values(presetRulesFor("full")).filter((v) => v !== null).length,
   minimal: Object.values(presetRulesFor("minimal")).filter((v) => v !== null).length,
 };
 
@@ -481,6 +496,8 @@ function optionLabel(optName: string): string {
 }
 
 function choiceLabel(choice: string): string {
+  if (choice === "crlf") return "CRLF";
+  if (choice === "lf") return "LF";
   const key = CHOICE_LABEL_KEY[choice];
   return key ? uiT(key) : choice;
 }
@@ -550,7 +567,13 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   const commitCodeStyle = (next: CodeStyleConfig, syncIndent = false): void => {
     config = cloneCodeStyleConfig(next);
     lastCommittedJson = JSON.stringify(config);
-    const patch: Partial<EditorSettings> = { codeStyle: config };
+    const synced = deriveRuleSyncedSettings(config);
+    const patch: Partial<EditorSettings> = {
+      codeStyle: config,
+      insertOptionExplicit: synced.insertOptionExplicit,
+      declareVariablePosition: synced.declareVariablePosition,
+      smartEnterOmitNextVariable: synced.smartEnterOmitNextVariable,
+    };
     if (syncIndent) {
       patch.formatIndentSize = Math.min(8, Math.max(1, config.indentWidth));
     }
@@ -572,8 +595,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   const staticSlideCount = CODE_STYLE_SLIDES.length + CODE_STYLE_GLOBAL_SLIDES.length;
 
-  const totalSlides = (): number =>
-    staticSlideCount + (getActiveModule() !== null ? 1 : 0);
+  const totalSlides = (): number => staticSlideCount + (getActiveModule() !== null ? 1 : 0);
 
   const isActiveModuleSlide = (): boolean =>
     slideIndex === staticSlideCount && getActiveModule() !== null;
@@ -915,14 +937,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   findingsWrap.className = "cs-findings";
   findingsWrap.hidden = true;
 
-  previewPane.append(
-    slideBar,
-    slideMeta,
-    safetyBanner,
-    sandboxWrap,
-    diffSurface,
-    findingsWrap,
-  );
+  previewPane.append(slideBar, slideMeta, safetyBanner, sandboxWrap, diffSurface, findingsWrap);
 
   bodySlot.append(configPane, previewPane);
 
@@ -994,9 +1009,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     showWhitespaceOverride = null;
     const next = cloneCodeStyleConfig(config);
     const existing = next.rules[code];
-    next.rules[code] = existing?.options
-      ? { enabled, options: existing.options }
-      : { enabled };
+    next.rules[code] = existing?.options ? { enabled, options: existing.options } : { enabled };
     if (code === "align-declarations" && !enabled) {
       next.autoStyle.onQuickFix = false;
     }
@@ -1013,6 +1026,13 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const curOpts = { ...(configured[code] ?? {}), ...(next.rules[code]?.options ?? {}) };
     curOpts[optName] = Array.isArray(value) ? [...value] : value;
     next.rules[code] = { enabled: true, options: curOpts };
+    if (
+      code === "line-endings" &&
+      optName === "style" &&
+      (value === "auto" || value === "crlf" || value === "lf")
+    ) {
+      next.lineEnding = value;
+    }
     commitCodeStyle(next);
   };
 
@@ -1114,12 +1134,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const s = currentSettings();
     return (
       s.blockLayout !== "comfy" ||
-      s.smartEnterOmitNextVariable !== false ||
       s.smartEnterAutoOnErrorGoto0 !== false ||
       s.continueCommentOnNewline !== true ||
-      s.mirrorCommentSpacing !== true ||
-      s.insertOptionExplicit !== true ||
-      s.declareVariablePosition !== "top"
+      s.mirrorCommentSpacing !== true
     );
   };
 
@@ -1540,12 +1557,55 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       descEl.addEventListener("click", () => selectSlideForRule(rule.code));
       card.appendChild(descEl);
 
-      if (enabled && rule.options.length > 0 && activeOpts) {
+      if (enabled && (rule.options.length > 0 || rule.code === "identifier-case") && activeOpts) {
         const optBox = document.createElement("div");
         optBox.className = "cs-rule-options";
         for (const spec of rule.options) {
           const val = activeOpts[spec.name] ?? spec.default;
-          optBox.appendChild(buildOptionControl(rule, spec, val));
+          const row = buildOptionControl(rule, spec, val);
+          if (
+            rule.code === "declaration-placement" &&
+            spec.name === "hoist" &&
+            activeOpts["position"] !== "top"
+          ) {
+            const cbInput = row.querySelector<HTMLInputElement>("input[type='checkbox']");
+            if (cbInput) cbInput.disabled = true;
+          }
+          optBox.appendChild(row);
+        }
+        if (rule.code === "identifier-case") {
+          const hostsOptRow = document.createElement("div");
+          hostsOptRow.className = "cs-opt-row";
+          const hostsLbl = document.createElement("span");
+          hostsLbl.className = "cs-opt-label";
+          hostsLbl.textContent = uiT("ui.vbide.codestyle.global.hosts");
+          const hostChips = document.createElement("div");
+          hostChips.className = "cs-opt-chips";
+          const activeHosts = new Set(config.hosts);
+          for (const host of HOSTS) {
+            const chip = document.createElement("label");
+            chip.className = "cs-chip-check";
+            const hostCb = document.createElement("input");
+            hostCb.type = "checkbox";
+            hostCb.checked = activeHosts.has(host);
+            hostCb.addEventListener("change", () => {
+              highlightedSlideId = "identifier-case";
+              slideIndex = slideIndexForRule("identifier-case");
+              customSlideSource = null;
+              const next = cloneCodeStyleConfig(config);
+              const set = new Set(next.hosts);
+              if (hostCb.checked) set.add(host);
+              else set.delete(host);
+              next.hosts = HOSTS.filter((h) => set.has(h));
+              commitCodeStyle(next);
+            });
+            const span = document.createElement("span");
+            span.textContent = HOST_LABELS[host];
+            chip.append(hostCb, span);
+            hostChips.appendChild(chip);
+          }
+          hostsOptRow.append(hostsLbl, hostChips);
+          optBox.appendChild(hostsOptRow);
         }
         if (!masterEnabled) {
           for (const input of optBox.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
@@ -1649,8 +1709,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const row = document.createElement("div");
     row.className =
       globalSlideId && highlightedSlideId === globalSlideId
-        ? "cs-global-row previewed"
-        : "cs-global-row";
+        ? "cs-global-row stacked previewed"
+        : "cs-global-row stacked";
     if (globalSlideId) row.dataset.slideId = globalSlideId;
 
     const text = document.createElement("div");
@@ -1829,7 +1889,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     noneCommitBtn.dataset.sf = sf("xl-btn", "compact");
     noneCommitBtn.textContent = uiT("ui.vbide.codestyle.auto.clearAll");
     noneCommitBtn.disabled =
-      !masterEnabled || !config.autoStyle.onLineCommit || config.autoStyle.lineCommitRules.length === 0;
+      !masterEnabled ||
+      !config.autoStyle.onLineCommit ||
+      config.autoStyle.lineCommitRules.length === 0;
     noneCommitBtn.addEventListener("click", () => {
       selectSlideForGlobal("auto-on-line-commit");
       const next = cloneCodeStyleConfig(config);
@@ -1892,7 +1954,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
     globalScroll.appendChild(autoGroup);
 
-    // Section 2: Global Formatting Options (pyPrettyVBA)
+    // Section 2: Global Formatting Options
     const fmtGroup = document.createElement("div");
     fmtGroup.className = "cs-global-group";
 
@@ -1935,71 +1997,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       ),
     );
 
-    fmtGroup.appendChild(
-      makeGlobalSelectRow(
-        "codestyle-line-ending",
-        uiT("ui.vbide.codestyle.global.lineEnding"),
-        uiT("ui.vbide.codestyle.global.lineEndingDesc"),
-        config.lineEnding,
-        [
-          { value: "auto", label: uiT("ui.vbide.codestyle.choice.auto") },
-          { value: "crlf", label: "CRLF" },
-          { value: "lf", label: "LF" },
-        ],
-        (val) => {
-          const next = cloneCodeStyleConfig(config);
-          next.lineEnding = val as LineEndingStyle;
-          commitCodeStyle(next);
-        },
-        "global-line-ending",
-      ),
-    );
-
-    const hostsRow = document.createElement("div");
-    hostsRow.className =
-      highlightedSlideId === "global-hosts" ? "cs-global-row previewed" : "cs-global-row";
-    hostsRow.dataset.slideId = "global-hosts";
-    const hostsText = document.createElement("div");
-    hostsText.className = "cs-global-text";
-    const hostsLabel = makeClickableGlobalLabel(
-      uiT("ui.vbide.codestyle.global.hosts"),
-      "global-hosts",
-    );
-    const hostsDesc = document.createElement("span");
-    hostsDesc.className = "cs-global-desc";
-    hostsDesc.textContent = uiT("ui.vbide.codestyle.global.hostsDesc");
-    hostsDesc.addEventListener("click", () => selectSlideForGlobal("global-hosts"));
-    hostsText.append(hostsLabel, hostsDesc);
-
-    const hostChips = document.createElement("div");
-    hostChips.className = "cs-opt-chips";
-    const activeHosts = new Set(config.hosts);
-    for (const host of HOSTS) {
-      const chip = document.createElement("label");
-      chip.className = "cs-chip-check";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = activeHosts.has(host);
-      cb.addEventListener("change", () => {
-        selectSlideForGlobal("global-hosts");
-        const next = cloneCodeStyleConfig(config);
-        const set = new Set(next.hosts);
-        if (cb.checked) set.add(host);
-        else set.delete(host);
-        next.hosts = HOSTS.filter((h) => set.has(h));
-        commitCodeStyle(next);
-      });
-      const span = document.createElement("span");
-      span.textContent = HOST_LABELS[host];
-      chip.append(cb, span);
-      hostChips.appendChild(chip);
-    }
-    hostsRow.append(hostsText, hostChips);
-    fmtGroup.appendChild(hostsRow);
-
     globalScroll.appendChild(fmtGroup);
 
-    // Section 3: Typing & Smart Enter Style (migrated from Settings)
+    // Section 3: Typing & Smart Enter Style
     const typingGroup = document.createElement("div");
     typingGroup.className = "cs-global-group";
 
@@ -2023,17 +2023,6 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
             blockLayout: val === "compact" ? "compact" : "comfy",
           }),
         "typing-block-layout",
-      ),
-    );
-
-    typingGroup.appendChild(
-      makeGlobalToggleRow(
-        "codestyle-omit-next-var",
-        uiT("ui.vbide.settings.smartEnterOmitNextVariable.label"),
-        uiT("ui.vbide.settings.smartEnterOmitNextVariable.description"),
-        settings.smartEnterOmitNextVariable,
-        (val) => options.changeSettings({ smartEnterOmitNextVariable: val }),
-        "typing-omit-next-var",
       ),
     );
 
@@ -2070,46 +2059,14 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       ),
     );
 
-    typingGroup.appendChild(
-      makeGlobalToggleRow(
-        "codestyle-option-explicit",
-        uiT("ui.vbide.settings.optionExplicit.label"),
-        uiT("ui.vbide.settings.optionExplicit.description"),
-        settings.insertOptionExplicit,
-        (val) => options.changeSettings({ insertOptionExplicit: val }),
-        "typing-option-explicit",
-      ),
-    );
-
-    typingGroup.appendChild(
-      makeGlobalSelectRow(
-        "codestyle-declare-var-pos",
-        uiT("ui.vbide.settings.declareVariablePosition.label"),
-        uiT("ui.vbide.settings.declareVariablePosition.description"),
-        settings.declareVariablePosition,
-        [
-          { value: "top", label: uiT("ui.vbide.settings.declareVariablePosition.top") },
-          {
-            value: "aboveUsage",
-            label: uiT("ui.vbide.settings.declareVariablePosition.aboveUsage"),
-          },
-        ],
-        (val) =>
-          options.changeSettings({
-            declareVariablePosition: val === "aboveUsage" ? "aboveUsage" : "top",
-          }),
-        "typing-declare-var-pos",
-      ),
-    );
-
     globalScroll.appendChild(typingGroup);
 
-    // Section 4: Portable pyprettyvba.toml export
+    // Section 4: Portable xlide-codestyle.json export & import
     const exportGroup = document.createElement("div");
     exportGroup.className = "cs-global-group";
 
     const exportRow = document.createElement("div");
-    exportRow.className = "cs-global-row";
+    exportRow.className = "cs-global-row stacked";
 
     const exportText = document.createElement("div");
     exportText.className = "cs-global-text";
@@ -2123,20 +2080,82 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     exportDesc.textContent = uiT("ui.vbide.codestyle.export.desc");
     exportText.append(exportTitle, exportDesc);
 
-    const copyTomlBtn = document.createElement("button");
-    copyTomlBtn.type = "button";
-    copyTomlBtn.id = "codestyle-copy-toml";
-    copyTomlBtn.dataset.sf = sf("xl-btn");
-    copyTomlBtn.textContent = uiT("ui.vbide.codestyle.export.copyToml");
-    copyTomlBtn.addEventListener("click", () => {
-      const toml = toPyPrettyVbaToml(config);
+    const exportActions = document.createElement("div");
+    exportActions.className = "cs-export-actions";
+
+    const copyJsonBtn = document.createElement("button");
+    copyJsonBtn.type = "button";
+    copyJsonBtn.id = "codestyle-copy-json";
+    copyJsonBtn.dataset.sf = sf("xl-btn");
+    copyJsonBtn.textContent = uiT("ui.vbide.codestyle.export.copyJson");
+    copyJsonBtn.addEventListener("click", () => {
+      const json = toXlideCodeStyleJson(config);
       void navigator.clipboard
-        ?.writeText(toml)
-        .then(() => setTransientStatus(uiT("ui.vbide.codestyle.statusCopiedToml")))
+        ?.writeText(json)
+        .then(() => setTransientStatus(uiT("ui.vbide.codestyle.statusCopiedJson")))
         .catch(() => setTransientStatus(uiT("ui.vbide.codestyle.statusCopyFailed")));
     });
 
-    exportRow.append(exportText, copyTomlBtn);
+    const importDrawer = document.createElement("div");
+    importDrawer.id = "codestyle-import-drawer";
+    importDrawer.className = "cs-import-drawer";
+    importDrawer.hidden = true;
+
+    const importArea = document.createElement("textarea");
+    importArea.id = "codestyle-import-textarea";
+    importArea.className = "cs-import-textarea";
+    importArea.dir = "ltr";
+    importArea.spellcheck = false;
+    importArea.rows = 6;
+    importArea.placeholder = uiT("ui.vbide.codestyle.export.importPlaceholder");
+
+    const importBar = document.createElement("div");
+    importBar.className = "cs-export-actions";
+
+    const importApplyBtn = document.createElement("button");
+    importApplyBtn.type = "button";
+    importApplyBtn.id = "codestyle-import-apply";
+    importApplyBtn.dataset.sf = sf("xl-btn", "compact", "primary");
+    importApplyBtn.textContent = uiT("ui.vbide.codestyle.export.applyImport");
+    importApplyBtn.addEventListener("click", () => {
+      const result = parseXlideCodeStyleJson(importArea.value, config);
+      if ("error" in result) {
+        setTransientStatus(uiT("ui.vbide.codestyle.statusImportInvalid"));
+        importArea.focus();
+        return;
+      }
+      importDrawer.hidden = true;
+      importArea.value = "";
+      commitCodeStyle(result.config, true);
+      setTransientStatus(uiT("ui.vbide.codestyle.statusImportedJson"));
+    });
+
+    const importCancelBtn = document.createElement("button");
+    importCancelBtn.type = "button";
+    importCancelBtn.dataset.sf = sf("xl-btn", "compact");
+    importCancelBtn.textContent = uiT("ui.vbide.common.cancel");
+    importCancelBtn.addEventListener("click", () => {
+      importDrawer.hidden = true;
+      importArea.value = "";
+    });
+
+    importBar.append(importApplyBtn, importCancelBtn);
+    importDrawer.append(importArea, importBar);
+
+    const importToggleBtn = document.createElement("button");
+    importToggleBtn.type = "button";
+    importToggleBtn.id = "codestyle-import-json";
+    importToggleBtn.dataset.sf = sf("xl-btn");
+    importToggleBtn.textContent = uiT("ui.vbide.codestyle.export.importJson");
+    importToggleBtn.addEventListener("click", () => {
+      importDrawer.hidden = !importDrawer.hidden;
+      if (!importDrawer.hidden) {
+        importArea.focus();
+      }
+    });
+
+    exportActions.append(copyJsonBtn, importToggleBtn);
+    exportRow.append(exportText, exportActions, importDrawer);
     exportGroup.appendChild(exportRow);
     globalScroll.appendChild(exportGroup);
   };
@@ -2295,18 +2314,21 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     let after: string;
     let changed: boolean;
     let appliedRules: readonly string[];
-    let violations: readonly { line: number; column: number; rule: string; message: string; fixable: boolean }[];
+    let violations: readonly {
+      line: number;
+      column: number;
+      rule: string;
+      message: string;
+      fixable: boolean;
+    }[];
     let safetyRefused: string | undefined;
 
     if (globalSlide) {
       const preview = evaluateGlobalSlidePreview(globalSlide, customSlideSource, config, {
         blockLayout: settings.blockLayout,
-        smartEnterOmitNextVariable: settings.smartEnterOmitNextVariable,
         smartEnterAutoOnErrorGoto0: settings.smartEnterAutoOnErrorGoto0,
         continueCommentOnNewline: settings.continueCommentOnNewline,
         mirrorCommentSpacing: settings.mirrorCommentSpacing,
-        insertOptionExplicit: settings.insertOptionExplicit,
-        declareVariablePosition: settings.declareVariablePosition,
       });
       before = preview.before;
       after = preview.after;
@@ -2467,17 +2489,18 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const next = resetConfigToPreset(config);
     config = cloneCodeStyleConfig(next);
     lastCommittedJson = JSON.stringify(config);
+    const synced = deriveRuleSyncedSettings(config);
     options.changeSettings({
       codeStyle: config,
       formatIndentSize: Math.min(8, Math.max(1, config.indentWidth)),
       autoAlignAsKeywords: false,
       blockLayout: "comfy",
-      smartEnterOmitNextVariable: false,
+      smartEnterOmitNextVariable: synced.smartEnterOmitNextVariable,
       smartEnterAutoOnErrorGoto0: false,
       continueCommentOnNewline: true,
       mirrorCommentSpacing: true,
-      insertOptionExplicit: true,
-      declareVariablePosition: "top",
+      insertOptionExplicit: synced.insertOptionExplicit,
+      declareVariablePosition: synced.declareVariablePosition,
     });
     renderAll();
     setTransientStatus(

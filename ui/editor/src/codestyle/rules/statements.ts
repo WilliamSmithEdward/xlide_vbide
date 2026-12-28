@@ -1,7 +1,7 @@
 /*
  * Statement-level rules: split-statements, statement-form, one-declaration-per-line,
- * collapse-if, call-keyword, and let-keyword.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/statements.py).
+ * collapse-if, call-keyword, let-keyword, option-explicit, declaration-placement,
+ * and next-variable.
  */
 
 import {
@@ -14,7 +14,14 @@ import {
 } from "../document.js";
 import { TokenKind } from "../lexer.js";
 import { callArgumentParens, callsAName } from "../safety.js";
-import { FormatContext, Rule, type Finding, type OptionValue, type RuleDescriptor } from "./base.js";
+import { scanSuppressions } from "../suppression.js";
+import {
+  FormatContext,
+  Rule,
+  type Finding,
+  type OptionValue,
+  type RuleDescriptor,
+} from "./base.js";
 
 function lineNewline(doc: Document, line: LogicalLine, fallback: string): string {
   const tokens = doc.tokens;
@@ -29,9 +36,7 @@ function readsDifferentlyAtLineStart(doc: Document, statement: Statement): boole
   if (first.kind === TokenKind.INTEGER && /^[0-9]+$/.test(first.text)) return true;
   if (first.text.startsWith("#") || first.lower === "attribute") return true;
   return (
-    statement.tokens.length === 1 &&
-    first.kind === TokenKind.IDENTIFIER &&
-    statement.colonAfter
+    statement.tokens.length === 1 && first.kind === TokenKind.IDENTIFIER && statement.colonAfter
   );
 }
 
@@ -141,7 +146,11 @@ export const SPLIT_STATEMENTS_RULE: RuleDescriptor = {
   },
 };
 
-function callTargetEndsBefore(doc: Document, indices: readonly number[], position: number): boolean {
+function callTargetEndsBefore(
+  doc: Document,
+  indices: readonly number[],
+  position: number,
+): boolean {
   const tokens = doc.tokens;
   let expectName = true;
   for (let i = 1; i < position; i++) {
@@ -313,10 +322,7 @@ function singleBodyIndex(doc: Document, index: number): number | null {
   if (body.kind !== LineKind.CODE || body.label !== null || body.comment !== null) return null;
   if (body.statements.length !== 1 || body.firstPhysical !== body.lastPhysical) return null;
   const st = body.statements[0]!;
-  if (
-    (st.kind !== StatementKind.OTHER && st.kind !== StatementKind.VARIABLES) ||
-    st.colonAfter
-  ) {
+  if ((st.kind !== StatementKind.OTHER && st.kind !== StatementKind.VARIABLES) || st.colonAfter) {
     return null;
   }
   if (doc.tokens[st.tokens[0]!]!.lower === "if") return null;
@@ -511,5 +517,366 @@ export const LET_KEYWORD_RULE: RuleDescriptor = {
   options: [],
   create(settings: Readonly<Record<string, OptionValue>>, context: FormatContext): Rule {
     return new LetKeywordRuleImpl(this, settings, context);
+  },
+};
+
+class OptionExplicitRuleImpl extends Rule {
+  *run(doc: Document): Iterable<Finding> {
+    if (this.settings["apply"] !== "all-modules") return;
+    const tokens = doc.tokens;
+    let hasCode = false;
+    let insertAt = 0;
+    let foundInsertAnchor = false;
+    for (const line of doc.lines) {
+      if (line.kind === LineKind.CODE || line.kind === LineKind.DIRECTIVE) {
+        hasCode = true;
+      }
+      if (line.kind === LineKind.CODE) {
+        for (const st of line.statements) {
+          if (st.kind === StatementKind.PROC_START) {
+            if (!foundInsertAnchor) {
+              insertAt = line.start;
+              foundInsertAnchor = true;
+            }
+            break;
+          }
+          if (
+            st.kind === StatementKind.OPTION &&
+            st.tokens.length >= 2 &&
+            tokens[st.tokens[0]!]!.lower === "option" &&
+            tokens[st.tokens[1]!]!.lower === "explicit"
+          ) {
+            return;
+          }
+        }
+        if (foundInsertAnchor) break;
+        const firstSt = line.statements[0];
+        if (firstSt && firstSt.kind === StatementKind.OPTION) {
+          const lineEnd =
+            line.stop > line.first && tokens[line.stop - 1]!.kind === TokenKind.NEWLINE
+              ? tokens[line.stop - 1]!.end
+              : line.end;
+          insertAt = lineEnd;
+          continue;
+        }
+        if (!foundInsertAnchor) {
+          insertAt = line.start;
+          foundInsertAnchor = true;
+        }
+      } else if (line.kind === LineKind.ATTRIBUTE && !foundInsertAnchor) {
+        const lineEnd =
+          line.stop > line.first && tokens[line.stop - 1]!.kind === TokenKind.NEWLINE
+            ? tokens[line.stop - 1]!.end
+            : line.end;
+        insertAt = lineEnd;
+      } else if (line.kind === LineKind.COMMENT && !foundInsertAnchor && line.comment !== null) {
+        const commentText = tokens[line.comment]!.text;
+        const body = commentText.startsWith("'") ? commentText.slice(1).trimStart() : "";
+        if (body.startsWith("@")) {
+          const lineEnd =
+            line.stop > line.first && tokens[line.stop - 1]!.kind === TokenKind.NEWLINE
+              ? tokens[line.stop - 1]!.end
+              : line.end;
+          insertAt = lineEnd;
+        }
+      }
+    }
+    if (!hasCode) return;
+    const newline = this.context.newline;
+    const needsLeadingNewline =
+      insertAt > 0 && doc.text[insertAt - 1] !== "\n" && doc.text[insertAt - 1] !== "\r";
+    yield {
+      start: insertAt,
+      end: insertAt,
+      replacement: `${needsLeadingNewline ? newline : ""}Option Explicit${newline}`,
+      message: "Insert Option Explicit at the top of the module.",
+    };
+  }
+}
+
+export const OPTION_EXPLICIT_RULE: RuleDescriptor = {
+  code: "option-explicit",
+  summary: "Require Option Explicit at the top of modules and insert it in new modules.",
+  category: "statements",
+  defaultEnabled: false,
+  fixable: true,
+  vbeCanonical: false,
+  lineCommitSafe: false,
+  options: [
+    {
+      name: "apply",
+      kind: "choice",
+      default: "new-modules",
+      choices: ["new-modules", "all-modules"],
+      doc: "new-modules inserts Option Explicit when creating new modules; all-modules also adds it during Format Document.",
+    },
+  ],
+  create(settings: Readonly<Record<string, OptionValue>>, context: FormatContext): Rule {
+    return new OptionExplicitRuleImpl(this, settings, context);
+  },
+};
+
+function isLeadingProcedureDeclLine(doc: Document, line: LogicalLine): boolean {
+  if (line.kind !== LineKind.CODE || line.label !== null || line.statements.length !== 1) {
+    return false;
+  }
+  const st = line.statements[0]!;
+  if (st.kind !== StatementKind.VARIABLES || st.tokens.length === 0) return false;
+  const head = doc.tokens[st.tokens[0]!]!.lower;
+  return head === "dim" || head === "const" || head === "static";
+}
+
+function isHoistableDimLine(doc: Document, line: LogicalLine): boolean {
+  if (line.kind !== LineKind.CODE || line.label !== null || line.statements.length !== 1) {
+    return false;
+  }
+  const st = line.statements[0]!;
+  if (st.kind !== StatementKind.VARIABLES || st.tokens.length === 0) return false;
+  if (doc.tokens[st.tokens[0]!]!.lower !== "dim") return false;
+  for (let j = line.first; j < line.stop; j++) {
+    if (doc.tokens[j]!.kind === TokenKind.UNKNOWN) return false;
+  }
+  return true;
+}
+
+class DeclarationPlacementRuleImpl extends Rule {
+  *run(doc: Document): Iterable<Finding> {
+    if (this.settings["position"] !== "top" || !this.settings["hoist"]) return;
+    const tokens = doc.tokens;
+    const newline = this.context.newline;
+    const suppressions = scanSuppressions(doc, this.context.knownCodes);
+    const lines = doc.lines;
+
+    let i = 0;
+    while (i < lines.length) {
+      const startLine = lines[i]!;
+      const opensProc =
+        startLine.kind === LineKind.CODE &&
+        startLine.statements.some((s) => s.kind === StatementKind.PROC_START);
+      if (!opensProc) {
+        i++;
+        continue;
+      }
+
+      let endIdx = i + 1;
+      while (endIdx < lines.length) {
+        const cur = lines[endIdx]!;
+        if (
+          cur.kind === LineKind.CODE &&
+          cur.statements.some((s) => s.kind === StatementKind.PROC_END)
+        ) {
+          break;
+        }
+        endIdx++;
+      }
+      if (endIdx >= lines.length) break;
+
+      const lineEndWithEol = (ln: LogicalLine): number =>
+        ln.stop > ln.first && tokens[ln.stop - 1]!.kind === TokenKind.NEWLINE
+          ? tokens[ln.stop - 1]!.end
+          : ln.end;
+
+      // Locate the end of the procedure's leading declaration block.
+      let headerEndIdx = i;
+      let cursor = i + 1;
+      while (cursor < endIdx) {
+        const ln = lines[cursor]!;
+        if (ln.kind === LineKind.BLANK || ln.kind === LineKind.COMMENT) {
+          cursor++;
+          continue;
+        }
+        if (isLeadingProcedureDeclLine(doc, ln)) {
+          headerEndIdx = cursor;
+          cursor++;
+          continue;
+        }
+        break;
+      }
+
+      const insertOffset = lineEndWithEol(lines[headerEndIdx]!);
+      const bodyIndent =
+        headerEndIdx > i
+          ? doc.indentOf(lines[headerEndIdx]!)
+          : this.context.indentText(this.context.indentWidth);
+
+      const hoisted: LogicalLine[] = [];
+      let condDepth = 0;
+      for (let k = Math.max(headerEndIdx + 1, cursor); k < endIdx; k++) {
+        const ln = lines[k]!;
+        if (ln.kind === LineKind.DIRECTIVE) {
+          for (const st of ln.statements) {
+            if (st.kind === StatementKind.CC_IF) condDepth++;
+            else if (st.kind === StatementKind.CC_END_IF && condDepth > 0) condDepth--;
+          }
+          continue;
+        }
+        if (condDepth !== 0) continue;
+        if (!isHoistableDimLine(doc, ln)) continue;
+        if (suppressions.suppresses("declaration-placement", ln.start, ln.end)) continue;
+        hoisted.push(ln);
+      }
+
+      if (hoisted.length > 0) {
+        const insertText = hoisted
+          .map((ln) => {
+            const raw = doc.text
+              .slice(ln.start, ln.end)
+              .replace(/^[ \t\u3000]+/, "")
+              .replace(/[\r\n]+$/, "");
+            return `${bodyIndent}${raw}${newline}`;
+          })
+          .join("");
+        yield {
+          start: insertOffset,
+          end: insertOffset,
+          replacement: insertText,
+          message: "Move Dim declaration to the top of the procedure.",
+        };
+        for (const ln of hoisted) {
+          yield {
+            start: ln.start,
+            end: lineEndWithEol(ln),
+            replacement: "",
+            message: "Move Dim declaration to the top of the procedure.",
+          };
+        }
+      }
+
+      i = endIdx + 1;
+    }
+  }
+}
+
+export const DECLARATION_PLACEMENT_RULE: RuleDescriptor = {
+  code: "declaration-placement",
+  summary:
+    "Group Dim declarations at the top of procedures or place Quick Fix declarations above use.",
+  category: "statements",
+  defaultEnabled: false,
+  fixable: true,
+  vbeCanonical: false,
+  lineCommitSafe: false,
+  options: [
+    {
+      name: "position",
+      kind: "choice",
+      default: "top",
+      choices: ["top", "aboveUsage"],
+      doc: "top places declarations below existing declarations; aboveUsage places Quick Fix declarations directly above first use.",
+    },
+    {
+      name: "hoist",
+      kind: "boolean",
+      default: false,
+      doc: "Move mid-procedure Dim lines to the top of the procedure on Format Document (when position is top).",
+    },
+  ],
+  create(settings: Readonly<Record<string, OptionValue>>, context: FormatContext): Rule {
+    return new DeclarationPlacementRuleImpl(this, settings, context);
+  },
+};
+
+function forLoopVariable(doc: Document, statement: Statement): string | null {
+  const tokens = doc.tokens;
+  const indices = statement.tokens;
+  if (indices.length < 3) return null;
+  const second = tokens[indices[1]!]!;
+  if (second.kind === TokenKind.KEYWORD && second.lower === "each") {
+    if (indices.length < 4) return null;
+    const varTok = tokens[indices[2]!]!;
+    return varTok.kind === TokenKind.IDENTIFIER || varTok.kind === TokenKind.BRACKETED
+      ? varTok.text
+      : null;
+  }
+  return second.kind === TokenKind.IDENTIFIER || second.kind === TokenKind.BRACKETED
+    ? second.text
+    : null;
+}
+
+class NextVariableRuleImpl extends Rule {
+  *run(doc: Document): Iterable<Finding> {
+    const style = this.settings["style"] === "explicit" ? "explicit" : "omit";
+    const tokens = doc.tokens;
+    const stack: (string | null)[] = [];
+    let condDepth = 0;
+    let condTainted = false;
+
+    for (const line of doc.lines) {
+      if (line.kind === LineKind.DIRECTIVE) {
+        for (const st of line.statements) {
+          if (st.kind === StatementKind.CC_IF) condDepth++;
+          else if (st.kind === StatementKind.CC_END_IF && condDepth > 0) condDepth--;
+        }
+        continue;
+      }
+      if (line.kind !== LineKind.CODE) continue;
+      for (const st of line.statements) {
+        if (st.kind === StatementKind.PROC_START) {
+          stack.length = 0;
+          condTainted = false;
+        } else if (st.kind === StatementKind.PROC_END) {
+          stack.length = 0;
+          condTainted = false;
+        } else if (st.kind === StatementKind.FOR) {
+          if (condDepth > 0) condTainted = true;
+          stack.push(forLoopVariable(doc, st));
+        } else if (st.kind === StatementKind.NEXT) {
+          if (condDepth > 0) condTainted = true;
+          let commaCount = 0;
+          for (let k = 1; k < st.tokens.length; k++) {
+            const t = tokens[st.tokens[k]!]!;
+            if (t.kind === TokenKind.PUNCTUATION && t.text === ",") commaCount++;
+          }
+          if (commaCount > 0) {
+            for (let p = 0; p < commaCount + 1 && stack.length > 0; p++) {
+              stack.pop();
+            }
+            continue;
+          }
+          const loopVar = stack.length > 0 ? stack.pop()! : null;
+          const nextTok = tokens[st.tokens[0]!]!;
+          if (style === "omit") {
+            if (st.tokens.length >= 2) {
+              const lastTok = tokens[st.tokens[st.tokens.length - 1]!]!;
+              yield {
+                start: nextTok.end,
+                end: lastTok.end,
+                replacement: "",
+                message: "Omit the loop variable on Next.",
+              };
+            }
+          } else if (st.tokens.length === 1 && loopVar !== null && !condTainted) {
+            yield {
+              start: nextTok.end,
+              end: nextTok.end,
+              replacement: ` ${loopVar}`,
+              message: `Include the loop variable '${loopVar}' on Next.`,
+            };
+          }
+        }
+      }
+    }
+  }
+}
+
+export const NEXT_VARIABLE_RULE: RuleDescriptor = {
+  code: "next-variable",
+  summary: "Omit or include the loop variable on Next statements and Smart Enter.",
+  category: "statements",
+  defaultEnabled: false,
+  fixable: true,
+  vbeCanonical: false,
+  lineCommitSafe: true,
+  options: [
+    {
+      name: "style",
+      kind: "choice",
+      default: "omit",
+      choices: ["omit", "explicit"],
+      doc: "omit writes bare Next; explicit writes Next <var> matching the enclosing For loop.",
+    },
+  ],
+  create(settings: Readonly<Record<string, OptionValue>>, context: FormatContext): Rule {
+    return new NextVariableRuleImpl(this, settings, context);
   },
 };

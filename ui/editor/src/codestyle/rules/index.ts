@@ -1,5 +1,5 @@
 /*
- * The complete 24-rule catalog in exact pyPrettyVBA fixed-point pipeline order.
+ * The complete 27-rule Code Style catalog in fixed-point pipeline order.
  */
 
 import { ALIGN_DECLARATIONS_RULE } from "./alignment.js";
@@ -20,8 +20,11 @@ import { SPACING_RULE } from "./spacing.js";
 import {
   CALL_KEYWORD_RULE,
   COLLAPSE_IF_RULE,
+  DECLARATION_PLACEMENT_RULE,
   LET_KEYWORD_RULE,
+  NEXT_VARIABLE_RULE,
   ONE_DECLARATION_PER_LINE_RULE,
+  OPTION_EXPLICIT_RULE,
   SPLIT_STATEMENTS_RULE,
   STATEMENT_FORM_RULE,
 } from "./statements.js";
@@ -42,12 +45,14 @@ export {
 } from "./base.js";
 export { detectNewline } from "./layout.js";
 
-/** All 24 pyPrettyVBA rules in exact execution order. */
+/** All 27 XLIDE Code Style rules in exact execution order. */
 export const RULES: readonly RuleDescriptor[] = [
   LINE_ENDINGS_RULE,
+  OPTION_EXPLICIT_RULE,
   REM_COMMENTS_RULE,
   COMMENT_SPACE_RULE,
   LET_KEYWORD_RULE,
+  NEXT_VARIABLE_RULE,
   KEYWORD_CASE_RULE,
   IDENTIFIER_CASE_RULE,
   NUMERIC_LITERAL_RULE,
@@ -56,6 +61,7 @@ export const RULES: readonly RuleDescriptor[] = [
   CALL_KEYWORD_RULE,
   SPLIT_STATEMENTS_RULE,
   ONE_DECLARATION_PER_LINE_RULE,
+  DECLARATION_PLACEMENT_RULE,
   COLLAPSE_IF_RULE,
   SPACING_RULE,
   INDENT_RULE,

@@ -317,7 +317,7 @@ public sealed record ProductSettings
     public int FormatIndentSize { get; set; } = 4;
 
     /// <summary>
-    /// Full VBA Code Style configuration (pyPrettyVBA presets, per-rule enablement/options,
+    /// Full VBA Code Style configuration (presets, per-rule enablement/options,
     /// and selective auto-styling triggers for Save, Enter line-commit, and Quick Fix) (#570).
     /// Null until configured; when null, the editor derives defaults from the "default" preset
     /// plus legacy <see cref="FormatIndentSize"/> and <see cref="AutoAlignAsKeywords"/>.
@@ -1390,9 +1390,14 @@ public sealed record ProductSettings
             preset = "default";
         }
 
-        else if (rawPreset is "author" or "minimal")
+        else if (rawPreset is "full" or "author")
         {
-            preset = rawPreset;
+            preset = "full";
+        }
+
+        else if (rawPreset == "minimal")
+        {
+            preset = "minimal";
         }
 
         else if (rawPreset == "none")
@@ -1453,7 +1458,7 @@ public sealed record ProductSettings
         ?.Trim()
         .ToLowerInvariant() switch
     {
-        "author" => "author",
+        "full" or "author" => "full",
         "minimal" => "minimal",
         _ => "default"
     };
@@ -1465,14 +1470,14 @@ public sealed record ProductSettings
         "crlf" => "crlf",
         "lf" => "lf",
         "auto" => "auto",
-        _ => basePreset == "author" ? "crlf" : "auto"
+        _ => basePreset == "full" ? "crlf" : "auto"
     };
 
     private static List<string> NormalizeCodeStyleHosts(List<string>? rawHosts, string basePreset)
     {
         if (rawHosts is null)
         {
-            return basePreset == "author" ? ["excel", "word", "powerpoint", "access"] : ["excel"];
+            return basePreset == "full" ? ["excel", "word", "powerpoint", "access"] : ["excel"];
         }
 
         List<string> hosts = [];
@@ -1700,9 +1705,7 @@ public sealed record ProductSettings
             IndentWidth = width,
             TabWidth = width
         };
-        return autoAlignAsKeywords
-            ? ApplyLegacyAutoAlign(baseline, width, true)
-            : baseline;
+        return autoAlignAsKeywords ? ApplyLegacyAutoAlign(baseline, width, true) : baseline;
     }
 
     /// <summary>
@@ -1791,16 +1794,15 @@ public sealed record ProductSettings
         if (
             basePreset.StartsWith(CustomCodeStylePresetPrefix, StringComparison.Ordinal)
             && codeStyle.CustomPresets is not null
-            && codeStyle.CustomPresets.TryGetValue(basePreset[CustomCodeStylePresetPrefix.Length..], out var custom)
+                && codeStyle.CustomPresets.TryGetValue(basePreset[CustomCodeStylePresetPrefix.Length..], out var custom)
         )
         {
             basePreset = custom.Base;
         }
 
-        var alignEnabled = codeStyle.Rules is not null
-            && codeStyle.Rules.TryGetValue("align-declarations", out var ov)
+        var alignEnabled = codeStyle.Rules is not null && codeStyle.Rules.TryGetValue("align-declarations", out var ov)
             ? ov.Enabled
-            : string.Equals(basePreset, "author", StringComparison.OrdinalIgnoreCase);
+            : string.Equals(basePreset, "full", StringComparison.OrdinalIgnoreCase);
 
         if (!alignEnabled)
         {
@@ -1812,7 +1814,7 @@ public sealed record ProductSettings
             && (auto.OnQuickFix
                 || (auto.OnLineCommit
                     && auto.LineCommitRules is not null
-                    && auto.LineCommitRules.Contains("align-declarations", StringComparer.Ordinal)));
+                        && auto.LineCommitRules.Contains("align-declarations", StringComparer.Ordinal)));
     }
 
     private static bool IsAllowedCodeStyleOptionValue(JsonElement value)

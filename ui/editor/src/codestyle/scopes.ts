@@ -1,6 +1,5 @@
 /*
  * Module and procedure declaration scopes for identifier-case and DLL entry-point pinning.
- * Ported from pyPrettyVBA (src/pyprettyvba/scopes.py).
  */
 
 import { bisectRight, Document, LineKind, StatementKind, type Statement } from "./document.js";
@@ -175,7 +174,11 @@ export function collectDeclarations(doc: Document, moduleKind: string | null = n
       continue;
     }
     if (line.kind !== LineKind.CODE) continue;
-    if (line.label !== null && scope !== null && tokens[line.label]!.kind === TokenKind.IDENTIFIER) {
+    if (
+      line.label !== null &&
+      scope !== null &&
+      tokens[line.label]!.kind === TokenKind.IDENTIFIER
+    ) {
       add(scope.names, line.label);
     }
     for (const statement of line.statements) {
@@ -251,7 +254,11 @@ export function collectDeclarations(doc: Document, moduleKind: string | null = n
           decl.anywhere.set(tokens[first]!.key, tokens[first]!.text);
           decl.memberNames.set(tokens[first]!.key, tokens[first]!.text);
         }
-      } else if (enumPublic !== null && kind === StatementKind.OTHER && statement.tokens.length > 0) {
+      } else if (
+        enumPublic !== null &&
+        kind === StatementKind.OTHER &&
+        statement.tokens.length > 0
+      ) {
         const first = statement.tokens[0]!;
         if (tokens[first]!.kind === TokenKind.IDENTIFIER) {
           addModule(first, enumPublic, true);

@@ -2,14 +2,21 @@
  * Contextual keywords: ordinary identifiers that the VBE capitalizes only inside the
  * statement that gives them meaning (`Option Explicit`, `Declare PtrSafe Lib Alias`,
  * `For ... Step`, `On Error`, etc.).
- * Ported from pyPrettyVBA (src/pyprettyvba/contextual.py).
  */
 
 import { Document, LineKind, StatementKind, type Statement } from "./document.js";
 import { CONTEXTUAL_KEYWORDS } from "./keywords.js";
 import { isWordToken, TokenKind } from "./lexer.js";
 
-const OPTION_WORDS = new Set(["explicit", "base", "compare", "binary", "text", "database", "module"]);
+const OPTION_WORDS = new Set([
+  "explicit",
+  "base",
+  "compare",
+  "binary",
+  "text",
+  "database",
+  "module",
+]);
 const OPEN_WORDS = new Set(["append", "binary", "output", "random", "access", "read"]);
 
 const contextualCache = new WeakMap<Document, Map<number, string>>();

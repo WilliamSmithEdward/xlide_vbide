@@ -1,19 +1,12 @@
 /*
  * Base types for Code Style rules, options, findings, and execution context.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/base.py).
  */
 
 import { visualDisplayWidth } from "../../visualcolumn.js";
 import type { Document } from "../document.js";
 
 export type RuleCategory =
-  | "layout"
-  | "casing"
-  | "spacing"
-  | "statements"
-  | "comments"
-  | "literals"
-  | "meta";
+  "layout" | "casing" | "spacing" | "statements" | "comments" | "literals" | "meta";
 
 export type OptionValue = boolean | number | string | readonly string[];
 

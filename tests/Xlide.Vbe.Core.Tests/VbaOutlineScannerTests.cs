@@ -8,33 +8,17 @@ public sealed class VbaOutlineScannerTests
     [Fact]
     public void ScansReconcileStyleModuleWithBareEndAndColonStatements()
     {
-        var source = string.Join("\r\n", [
-            "Option Explicit",
-            "Private rsp",
-            "Public reconcileFlag",
-            "Public SearchVersion As String",
-            "Public objConnection As Object",
-            "",
-            "Sub DoesStatementExist()",
-            "    Dim lastrow As Long",
-            "    lastrow = 0: lastrow = 10",
-            "    If lastrow = 0 Then",
-            "        If True Then",
-            "            End",
-            "        End If",
-            "    End If",
-            "    rsp = vbYes",
-            "End Sub",
-            "",
-            "Private Sub HelperStep()",
-            "    Const LOCAL_ONLY As Long = 5",
-            "    Dim x As Long",
-            "End Sub",
-            "",
-            "Public Function ComputeDelta(ByVal a As Long) As Long",
-            "    ComputeDelta = a",
-            "End Function"
-        ]);
+        var source = string.Join(
+            "\r\n",
+            [
+                "Option Explicit", "Private rsp", "Public reconcileFlag", "Public SearchVersion As String",
+                "Public objConnection As Object", "", "Sub DoesStatementExist()", "    Dim lastrow As Long",
+                "    lastrow = 0: lastrow = 10", "    If lastrow = 0 Then", "        If True Then", "            End",
+                "        End If", "    End If", "    rsp = vbYes", "End Sub", "", "Private Sub HelperStep()",
+                "    Const LOCAL_ONLY As Long = 5", "    Dim x As Long", "End Sub", "",
+                "Public Function ComputeDelta(ByVal a As Long) As Long", "    ComputeDelta = a", "End Function"
+            ]
+        );
 
         var items = VbaOutlineScanner.Scan(source);
 
@@ -70,30 +54,18 @@ public sealed class VbaOutlineScannerTests
     [Fact]
     public void ScansPropertiesEnumsTypesModuleConstsAndContinuations()
     {
-        var source = string.Join("\n", [
-            "Option Explicit",
-            "Const IMPLICIT_PRIV = 1, SECOND_PRIV As String = \"a,b\"",
-            "Public Const MAX_ITEMS As Long = 10",
-            "Private Enum Status",
-            "    Ready = 0",
-            "End Enum",
-            "Type Record",
-            "    Id As Long",
-            "End Type",
-            "#If VBA7 Then",
-            "Friend Static Function _",
-            "    NextId() As Long",
-            "    NextId = 1",
-            "End Function",
-            "#End If",
-            "Public Property Get Value() As Long: Value = 1: End Property",
-            "Public Property Let Value(ByVal v As Long)",
-            "End Property",
-            "Public Property Set Target(ByVal obj As Object)",
-            "End Property",
-            "Public Sub 日本語処理()",
-            "End Sub"
-        ]);
+        var source = string.Join(
+            "\n",
+            [
+                "Option Explicit", "Const IMPLICIT_PRIV = 1, SECOND_PRIV As String = \"a,b\"",
+                "Public Const MAX_ITEMS As Long = 10", "Private Enum Status", "    Ready = 0", "End Enum",
+                "Type Record", "    Id As Long", "End Type", "#If VBA7 Then", "Friend Static Function _",
+                "    NextId() As Long", "    NextId = 1", "End Function", "#End If",
+                "Public Property Get Value() As Long: Value = 1: End Property",
+                "Public Property Let Value(ByVal v As Long)", "End Property",
+                "Public Property Set Target(ByVal obj As Object)", "End Property", "Public Sub 日本語処理()", "End Sub"
+            ]
+        );
 
         var items = VbaOutlineScanner.Scan(source);
 
@@ -117,17 +89,14 @@ public sealed class VbaOutlineScannerTests
     [Fact]
     public void RecoversCleanlyFromUnclosedProceduresAndStringsContainingEndSub()
     {
-        var source = string.Join("\n", [
-            "Sub WithString()",
-            "    Dim s As String: s = \"End Sub\"",
-            "    Const IGNORED_LOCAL = 1",
-            "End Sub",
-            "Sub UnclosedProc()",
-            "    If True Then",
-            "Function AfterUnclosed() As Long",
-            "    AfterUnclosed = 42",
-            "End Function"
-        ]);
+        var source = string.Join(
+            "\n",
+            [
+                "Sub WithString()", "    Dim s As String: s = \"End Sub\"", "    Const IGNORED_LOCAL = 1", "End Sub",
+                "Sub UnclosedProc()", "    If True Then", "Function AfterUnclosed() As Long", "    AfterUnclosed = 42",
+                "End Function"
+            ]
+        );
 
         var items = VbaOutlineScanner.Scan(source);
 

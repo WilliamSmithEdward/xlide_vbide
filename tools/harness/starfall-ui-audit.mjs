@@ -697,12 +697,12 @@ const DRIVE = `(async () => {
         }
       }
     }
-    const authorBtn = presetBtns.find((b) => b.dataset.preset === 'author');
-    if (authorBtn) {
-      authorBtn.click();
+    const fullBtn = presetBtns.find((b) => b.dataset.preset === 'full');
+    if (fullBtn) {
+      fullBtn.click();
       await sleep(60);
     }
-    const diffAuthor = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const diffFull = document.getElementById('codestyle-preview-output')?.textContent ?? '';
     const masterToggle = document.getElementById('codestyle-master-toggle');
     if (masterToggle) {
       masterToggle.click();
@@ -744,22 +744,26 @@ const DRIVE = `(async () => {
     const uniqueGlobalSlideIds = new Set(globalSlideRows.map((r) => r.dataset.slideId));
     const slideOptGroups = slideSelect ? slideSelect.querySelectorAll('optgroup').length : 0;
     const slideOptionCount = slideSelect ? slideSelect.options.length : 0;
-    // Clicking a Global & Auto-Style label pops straight to its dedicated slide and toggling updates the preview.
-    const omitNextRow = csCard.querySelector('.cs-global-row[data-slide-id="typing-omit-next-var"]');
-    omitNextRow?.querySelector('.cs-global-label-btn')?.click();
+    // Clicking a Global & Auto-Style label pops straight to its dedicated slide and changing updates the preview.
+    const blockLayoutRow = csCard.querySelector('.cs-global-row[data-slide-id="typing-block-layout"]');
+    blockLayoutRow?.querySelector('.cs-global-label-btn')?.click();
     await sleep(50);
-    const omitSlideSelected =
-      slideSelect && Number(slideSelect.value) >= 24 && omitNextRow?.classList.contains('previewed');
-    const previewBeforeOmit = document.getElementById('codestyle-preview-output')?.textContent ?? '';
-    document.getElementById('codestyle-omit-next-var')?.click();
-    await sleep(60);
-    const previewAfterOmit = document.getElementById('codestyle-preview-output')?.textContent ?? '';
-    const omitPreviewChanged = previewBeforeOmit !== previewAfterOmit;
-    const copyBtn = document.getElementById('codestyle-copy-toml');
-    const hasTomlCopy = !!copyBtn;
+    const blockSlideSelected =
+      slideSelect && Number(slideSelect.value) >= 27 && blockLayoutRow?.classList.contains('previewed');
+    const previewBeforeBlock = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const blockLayoutSel = document.getElementById('codestyle-block-layout');
+    if (blockLayoutSel) {
+      blockLayoutSel.value = 'compact';
+      blockLayoutSel.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(60);
+    }
+    const previewAfterBlock = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const blockPreviewChanged = previewBeforeBlock !== previewAfterBlock;
+    const copyBtn = document.getElementById('codestyle-copy-json');
+    const importBtn = document.getElementById('codestyle-import-json');
+    const hasJsonShare = !!copyBtn && !!importBtn;
     const copyBtnFits = !!copyBtn && copyBtn.scrollWidth <= copyBtn.clientWidth + 1;
-    const declPosSel = document.getElementById('codestyle-declare-var-pos');
-    const declPosFits = !!declPosSel && declPosSel.scrollWidth <= declPosSel.clientWidth + 1;
+    const blockSelFits = !!blockLayoutSel && blockLayoutSel.scrollWidth <= blockLayoutSel.clientWidth + 1;
     const selectAllLabel = document.getElementById('codestyle-commit-all')?.textContent?.trim();
     const qfCb = document.getElementById('codestyle-auto-quickfix');
     const resetBtn = document.getElementById('codestyle-reset-preset');
@@ -795,13 +799,13 @@ const DRIVE = `(async () => {
         && cardRect.left >= 0
         && cardRect.right <= window.innerWidth + 1
         && hasResizeHandle
-        && JSON.stringify(presetIds) === JSON.stringify(['default', 'author', 'minimal'])
-        && ruleCards.length === 24
-        && uniqueGlobalSlideIds.size === 14
+        && JSON.stringify(presetIds) === JSON.stringify(['default', 'full', 'minimal'])
+        && ruleCards.length === 27
+        && uniqueGlobalSlideIds.size === 9
         && slideOptGroups === 4
-        && slideOptionCount >= 38
-        && omitSlideSelected
-        && omitPreviewChanged
+        && slideOptionCount >= 36
+        && blockSlideSelected
+        && blockPreviewChanged
         && initialSlide !== nextSlide
         && alignCbBefore === alignCbAfter
         && alignSlideSelected
@@ -810,15 +814,15 @@ const DRIVE = `(async () => {
         && hasPreviewCue
         && badSelectDisplays.length === 0
         && pausedVisible
-        && diffAuthor !== diffPaused
+        && diffFull !== diffPaused
         && hasCustomPill
         && customDeleted
         && hasCatSelect
         && hasGlobalPanel
         && hasFormatOnSave
-        && hasTomlCopy
+        && hasJsonShare
         && copyBtnFits
-        && declPosFits
+        && blockSelFits
         && selectAllLabel === 'Select All'
         && resetActivatedOnGlobal
         && qfEnabledAlignRule
@@ -830,8 +834,8 @@ const DRIVE = `(async () => {
         globalSlides: uniqueGlobalSlideIds.size,
         slideOptGroups,
         slideOptionCount,
-        omitSlideSelected,
-        omitPreviewChanged,
+        blockSlideSelected,
+        blockPreviewChanged,
         hasResizeHandle,
         hasCatSelect,
         initialSlide,
@@ -843,14 +847,14 @@ const DRIVE = `(async () => {
         hasPreviewCue,
         badSelectDisplays,
         pausedVisible,
-        diffChanged: diffAuthor !== diffPaused,
+        diffChanged: diffFull !== diffPaused,
         hasCustomPill,
         customDeleted,
         hasGlobalPanel,
         hasFormatOnSave,
-        hasTomlCopy,
+        hasJsonShare,
         copyBtnFits,
-        declPosFits,
+        blockSelFits,
         selectAllLabel,
         resetActivatedOnGlobal,
         qfEnabledAlignRule,

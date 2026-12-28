@@ -65,10 +65,7 @@ const CLOSES = [
 ];
 
 /** Lines that step out for their own line and back in for the next. */
-const MIDDLES = [
-  /^(?:else|elseif)(?![\p{L}\p{M}\p{N}_])/iu,
-  /^case(?![\p{L}\p{M}\p{N}_])/iu,
-];
+const MIDDLES = [/^(?:else|elseif)(?![\p{L}\p{M}\p{N}_])/iu, /^case(?![\p{L}\p{M}\p{N}_])/iu];
 
 /** A label, which VBA puts hard against the left margin. */
 /*
@@ -310,8 +307,7 @@ function respell(line: string, commentAt?: number, isName?: (column: number) => 
       // and `Sheet.Cells` must keep whatever the object model calls them. So is a keyword the
       // lexer reads as a name where it stands: `Dim step As Long`.
       const isMember = line.charAt(index - 1) === "." || line.charAt(end) === ".";
-      const canonical =
-        isMember || isName?.(index) ? undefined : CANONICAL.get(asciiLower(word));
+      const canonical = isMember || isName?.(index) ? undefined : CANONICAL.get(asciiLower(word));
 
       result += canonical ?? word;
       index = end;
@@ -597,10 +593,7 @@ export function formatVbaLines(
  * Synchronizes a Monaco model's EOL sequence with formatted output when the `line-endings` rule
  * converts a module between LF and CRLF (Monaco normalizes TextEdit newlines to `model.getEOL()`).
  */
-export function syncModelEolToOutput(
-  model: monaco.editor.ITextModel,
-  output: string,
-): boolean {
+export function syncModelEolToOutput(model: monaco.editor.ITextModel, output: string): boolean {
   const hasCrlf = output.includes("\r\n");
   const hasBareLf = output.replace(/\r\n/g, "").includes("\n");
   if (hasCrlf && !hasBareLf && model.getEOL() !== "\r\n") {
@@ -646,8 +639,7 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
       if (!result.changed) {
         return [];
       }
-      const sameLines =
-        text.replace(/\r\n|\r/g, "\n") === result.output.replace(/\r\n|\r/g, "\n");
+      const sameLines = text.replace(/\r\n|\r/g, "\n") === result.output.replace(/\r\n|\r/g, "\n");
       if (sameLines) {
         syncModelEolToOutput(model, result.output);
         return [];
@@ -660,9 +652,7 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
         !result.output.replace(/\r\n/g, "").includes("\n") &&
         model.getEOL() !== "\r\n";
       const needsLf =
-        !result.output.includes("\r\n") &&
-        result.output.includes("\n") &&
-        model.getEOL() !== "\n";
+        !result.output.includes("\r\n") && result.output.includes("\n") && model.getEOL() !== "\n";
       if (needsCrlf || needsLf) {
         const target = needsCrlf ? "\r\n" : "\n";
         const expectedNorm = result.output.replace(/\r\n|\r/g, "\n");

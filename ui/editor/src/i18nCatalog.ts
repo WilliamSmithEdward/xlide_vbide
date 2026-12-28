@@ -675,9 +675,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.mirrorComment.label": "Mirror comment spacing",
   "ui.vbide.settings.mirrorComment.description":
     "A continued comment also repeats the spaces after the apostrophe, so the text lines up.",
-  "ui.vbide.settings.optionExplicit.label": "Start new modules with Option Explicit",
-  "ui.vbide.settings.optionExplicit.description":
-    "Every module XLIDE creates begins with Option Explicit, the way the editor's own Require Variable Declaration option would. Restoring from the change log is never affected: a restore brings back exactly what was recorded.",
   "ui.vbide.settings.treeFollows.label": "Explorer follows the editor",
   "ui.vbide.settings.treeFollows.description":
     "When enabled, switching tabs unfolds that module's procedures and opens its ancestor folders in Project Explorer (sibling-folder folding is controlled by Folder auto-collapse).",
@@ -992,9 +989,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.immediateFreeEditMode.label": "Free-edit Immediate window",
   "ui.vbide.settings.immediateFreeEditMode.description":
     "Use a native VBE-style single editable buffer in the Immediate pane where Enter runs the current line and Ctrl+Enter inserts a newline.",
-  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Omit loop variable on Next",
-  "ui.vbide.settings.smartEnterOmitNextVariable.description":
-    "When Smart Enter closes a For or For Each loop, insert plain Next instead of Next <var>.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Auto-insert On Error GoTo 0",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description":
     "When pressing Enter after On Error Resume Next, insert a blank line followed by On Error GoTo 0 if none exists below.",
@@ -1928,9 +1922,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.pq.inspector.excluded": "Excluded",
   "ui.vbide.pq.inspector.enabled": "Enabled",
   "ui.vbide.pq.inspector.synchronous": "Synchronous",
-  "ui.vbide.settings.declareVariablePosition.label": "Declare variable quick fix placement",
-  "ui.vbide.settings.declareVariablePosition.description":
-    "Choose where the 'Declare variable in this procedure' quick fix inserts the Dim statement.",
   "ui.vbide.settings.declareVariablePosition.top": "Below existing declarations",
   "ui.vbide.settings.declareVariablePosition.aboveUsage": "Directly above the undeclared variable",
   "ui.vbide.shell.immediateBufferAria": "Immediate window free-edit buffer",
@@ -2502,12 +2493,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Rubberduck: sets VB_Description and fallback hover docs on the module",
   "ui.vbide.directives.moduleInitialize": "Rubberduck: test module setup hook",
   "ui.vbide.directives.predeclaredId": "Rubberduck: sets VB_PredeclaredId = True on a class module",
-  "ui.vbide.directives.prettyvbaIgnore": "Suppress Code Style rules on this line",
-  "ui.vbide.directives.prettyvbaIgnoreEnd": "End a Code Style suppression block",
-  "ui.vbide.directives.prettyvbaIgnoreFile": "Suppress Code Style rules for this module",
-  "ui.vbide.directives.prettyvbaIgnoreNextLine": "Suppress Code Style rules on the next line",
-  "ui.vbide.directives.prettyvbaIgnoreStart": "Start a Code Style suppression block",
-  "ui.vbide.directives.prettyvbaRuleAll": "Suppress all Code Style rules",
+  "ui.vbide.directives.styleIgnore": "Suppress Code Style rules on this line",
+  "ui.vbide.directives.styleIgnoreEnd": "End a Code Style suppression block",
+  "ui.vbide.directives.styleIgnoreFile": "Suppress Code Style rules for this module",
+  "ui.vbide.directives.styleIgnoreNextLine": "Suppress Code Style rules on the next line",
+  "ui.vbide.directives.styleIgnoreStart": "Start a Code Style suppression block",
+  "ui.vbide.directives.styleRuleAll": "Suppress all Code Style rules",
   "ui.vbide.directives.region":
     "Starts a foldable code region shown in the Regions and Outline panes",
   "ui.vbide.directives.testCleanup": "Rubberduck: per-test teardown hook",
@@ -4047,16 +4038,13 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.global.tabWidth": "Tab width (columns)",
   "ui.vbide.codestyle.global.tabWidthDesc":
     "Tab width used for line length and alignment. VBE modules always store spaces.",
-  "ui.vbide.codestyle.global.lineEnding": "Line endings",
-  "ui.vbide.codestyle.global.lineEndingDesc":
-    "Line ending used by the line-endings rule and exported TOML.",
   "ui.vbide.codestyle.global.hosts": "Host libraries",
-  "ui.vbide.codestyle.global.hostsDesc":
-    "Office libraries whose built-in names are cased by identifier-case.",
-  "ui.vbide.codestyle.export.title": "Export config",
-  "ui.vbide.codestyle.export.desc":
-    "Copy your settings as pyprettyvba.toml for CLI or CI.",
-  "ui.vbide.codestyle.export.copyToml": "Copy pyprettyvba.toml",
+  "ui.vbide.codestyle.export.title": "Share config",
+  "ui.vbide.codestyle.export.desc": "Copy or import your settings as xlide-codestyle.json.",
+  "ui.vbide.codestyle.export.copyJson": "Copy xlide-codestyle.json",
+  "ui.vbide.codestyle.export.importJson": "Import JSON...",
+  "ui.vbide.codestyle.export.importPlaceholder": "Paste xlide-codestyle.json here...",
+  "ui.vbide.codestyle.export.applyImport": "Apply JSON",
   "ui.vbide.codestyle.prevSlide": "Previous setting preview (Alt+Left)",
   "ui.vbide.codestyle.nextSlide": "Next setting preview (Alt+Right)",
   "ui.vbide.codestyle.slideSelectLabel": "Setting preview",
@@ -4083,8 +4071,10 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.statusResetPreset": "Reset to {preset}.",
   "ui.vbide.codestyle.statusFormattedModule": "Formatted {module}.",
   "ui.vbide.codestyle.statusAlreadyFormatted": "{module} is already formatted.",
-  "ui.vbide.codestyle.statusCopiedToml": "Copied pyprettyvba.toml to clipboard.",
-  "ui.vbide.codestyle.statusCopyFailed": "Could not copy pyprettyvba.toml to clipboard.",
+  "ui.vbide.codestyle.statusCopiedJson": "Copied xlide-codestyle.json to clipboard.",
+  "ui.vbide.codestyle.statusCopyFailed": "Could not copy xlide-codestyle.json to clipboard.",
+  "ui.vbide.codestyle.statusImportedJson": "Imported xlide-codestyle.json.",
+  "ui.vbide.codestyle.statusImportInvalid": "Could not parse xlide-codestyle.json.",
   "ui.vbide.codestyle.statusSavedCustom": "Saved preset '{name}'.",
   "ui.vbide.codestyle.statusRenamedCustom": "Renamed preset to '{name}'.",
   "ui.vbide.codestyle.statusDeletedCustom": "Deleted preset '{name}'.",
@@ -4093,9 +4083,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.preset.default.name": "Default",
   "ui.vbide.codestyle.preset.default.desc":
     "XLIDE's standard formatting: indentation, casing, operator spacing, and trailing spaces.",
-  "ui.vbide.codestyle.preset.author.name": "Author",
-  "ui.vbide.codestyle.preset.author.desc":
-    "Full pyPrettyVBA style with all 24 rules enabled.",
+  "ui.vbide.codestyle.preset.full.name": "Full",
+  "ui.vbide.codestyle.preset.full.desc":
+    "All 27 Code Style rules enabled for full formatting and hygiene.",
   "ui.vbide.codestyle.preset.minimal.name": "Minimal",
   "ui.vbide.codestyle.preset.minimal.desc":
     "Whitespace and line-ending cleanup only; leaves code structure and casing alone.",
@@ -4117,14 +4107,19 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.rule.lineEndings.title": "Line endings",
   "ui.vbide.codestyle.rule.lineEndings.desc":
     "Use one line ending (CRLF, LF, or auto-detected) across the module.",
+  "ui.vbide.codestyle.rule.optionExplicit.title": "Option Explicit",
+  "ui.vbide.codestyle.rule.optionExplicit.desc":
+    "Insert Option Explicit in new modules and optionally enforce it on Format Document.",
   "ui.vbide.codestyle.rule.remComments.title": "Apostrophe comments",
   "ui.vbide.codestyle.rule.remComments.desc": "Convert Rem comments to apostrophe (') comments.",
   "ui.vbide.codestyle.rule.commentSpace.title": "Comment space",
   "ui.vbide.codestyle.rule.commentSpace.desc":
     "Put one space after ' in regular comments (skipping ignored prefixes).",
   "ui.vbide.codestyle.rule.letKeyword.title": "Omit Let keyword",
-  "ui.vbide.codestyle.rule.letKeyword.desc":
-    "Remove redundant Let from assignments.",
+  "ui.vbide.codestyle.rule.letKeyword.desc": "Remove redundant Let from assignments.",
+  "ui.vbide.codestyle.rule.nextVariable.title": "Loop variable on Next",
+  "ui.vbide.codestyle.rule.nextVariable.desc":
+    "Omit or include the loop variable on Next statements and Smart Enter.",
   "ui.vbide.codestyle.rule.keywordCase.title": "Keyword casing",
   "ui.vbide.codestyle.rule.keywordCase.desc":
     "Match standard VBA keyword casing and optionally expand EndIf to End If.",
@@ -4149,6 +4144,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.rule.oneDeclarationPerLine.title": "One declaration per line",
   "ui.vbide.codestyle.rule.oneDeclarationPerLine.desc":
     "Split comma-separated Dim, Private, Public, Static, and Const lists onto separate lines.",
+  "ui.vbide.codestyle.rule.declarationPlacement.title": "Declare variable placement",
+  "ui.vbide.codestyle.rule.declarationPlacement.desc":
+    "Choose where Quick Fix places new Dim lines and optionally hoist mid-procedure Dim lines.",
   "ui.vbide.codestyle.rule.collapseIf.title": "Collapse guard If blocks",
   "ui.vbide.codestyle.rule.collapseIf.desc":
     "Collapse three-line If ... Exit / GoTo / Resume guards onto one line.",
@@ -4184,17 +4182,19 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
     "Report lines that stay over the column limit after formatting.",
   "ui.vbide.codestyle.rule.suppressionDirective.title": "Suppression directives",
   "ui.vbide.codestyle.rule.suppressionDirective.desc":
-    "Check '@prettyvba-ignore* directives and report unknown rules or unclosed blocks.",
+    "Check '@xlide-style-ignore* directives and report unknown rules or unclosed blocks.",
   "ui.vbide.codestyle.opt.style": "Style",
   "ui.vbide.codestyle.opt.minGap": "Minimum gap",
   "ui.vbide.codestyle.opt.maxColumn": "Maximum column",
   "ui.vbide.codestyle.opt.expandEndif": "Expand EndIf to End If",
   "ui.vbide.codestyle.opt.builtins": "Case library built-ins",
+  "ui.vbide.codestyle.opt.apply": "Apply to",
   "ui.vbide.codestyle.opt.scope": "Declaration scope",
   "ui.vbide.codestyle.opt.undeclared": "Undeclared names",
   "ui.vbide.codestyle.opt.library": "Library coverage",
   "ui.vbide.codestyle.opt.members": "Member names",
   "ui.vbide.codestyle.opt.position": "Position",
+  "ui.vbide.codestyle.opt.hoist": "Hoist mid-procedure Dim on Format",
   "ui.vbide.codestyle.opt.ignore": "Ignored prefixes",
   "ui.vbide.codestyle.opt.reindent": "Re-indent code lines",
   "ui.vbide.codestyle.opt.procedureBody": "Indent procedure bodies",
@@ -4244,6 +4244,10 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.codestyle.choice.hanging": "Hanging",
   "ui.vbide.codestyle.choice.remove": "Remove",
   "ui.vbide.codestyle.choice.split": "Split onto new line",
+  "ui.vbide.codestyle.choice.newModules": "New modules only",
+  "ui.vbide.codestyle.choice.allModules": "New modules & Format Document",
+  "ui.vbide.codestyle.choice.omit": "Omit variable (Next)",
+  "ui.vbide.codestyle.choice.explicit": "Include variable (Next i)",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);

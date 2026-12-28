@@ -1,15 +1,15 @@
 /*
  * Exhaustive live Excel torture test for Code Style (#570):
- *   A. Every one of the 24 rules individually + every major option variant (Format Document,
+ *   A. Every one of the 27 rules individually + every major option variant (Format Document,
  *      idempotency, zero tabs, VBE parity).
- *   B. Logical rule groups, all 3 built-in presets (Default exact v1.10.5 parity, Minimal, Author),
+ *   B. Logical rule groups, all 3 built-in presets (Default exact v1.10.5 parity, Minimal, Full),
  *      master enabled=false gate, and Custom Preset CRUD persistence.
- *   C. All 24 rules enabled simultaneously in 4 aggressive option combinations with live Excel VBA
+ *   C. All 27 rules enabled simultaneously in 4 aggressive option combinations with live Excel VBA
  *      compilation and execution witness checks (api.immediate).
  *   D. Legacy migration (codeStyle: null + formatIndentSize + autoAlignAsKeywords), selective
- *      on-Enter auto-styling (individual, grouped, and all 16 line-commit rules), Format-on-Save,
- *      Quick Fix Declare Variable alignment (off/compact/column + top/aboveUsage), all 7 Typing &
- *      Smart Enter options, and all 38 dedicated Code Style modal slides (24 rules + 14 Global &
+ *      on-Enter auto-styling (individual, grouped, and all 17 line-commit rules), Format-on-Save,
+ *      Quick Fix Declare Variable alignment (off/compact/column + top/aboveUsage), Typing &
+ *      Smart Enter options, and all 36 dedicated Code Style modal slides (27 rules + 9 Global &
  *      Auto-Style) + Active Module live in Excel.
  *
  * Uses disposable modules in the open fixture workbook and restores all settings cleanly on exit.
@@ -74,9 +74,11 @@ async function setCodeStyle(cs) {
 
 const ALL_RULE_CODES = [
   "line-endings",
+  "option-explicit",
   "rem-comments",
   "comment-space",
   "let-keyword",
+  "next-variable",
   "keyword-case",
   "identifier-case",
   "numeric-literals",
@@ -85,6 +87,7 @@ const ALL_RULE_CODES = [
   "call-keyword",
   "split-statements",
   "one-declaration-per-line",
+  "declaration-placement",
   "collapse-if",
   "spacing",
   "indent",
@@ -103,6 +106,7 @@ const LINE_COMMIT_RULES = [
   "rem-comments",
   "comment-space",
   "let-keyword",
+  "next-variable",
   "keyword-case",
   "identifier-case",
   "numeric-literals",
@@ -646,28 +650,58 @@ try {
       "Option Explicit",
       "Sub A()",
       "    Dim a As Long, b As Long, c As Long, d As Long",
-      "    a=1+2 '@prettyvba-ignore: spacing",
-      "    '@prettyvba-ignore-next-line: spacing",
+      "    a=1+2 '@xlide-style-ignore: spacing",
+      "    '@xlide-style-ignore-next-line: spacing",
       "    b=3+4",
-      "    '@prettyvba-ignore-start: spacing",
+      "    '@xlide-style-ignore-start: spacing",
       "    c=5+6",
-      "    '@prettyvba-ignore-end: spacing",
+      "    '@xlide-style-ignore-end: spacing",
       "    d=7+8",
       "End Sub",
       "",
     ].join(CRLF),
     onlyRulesConfig({ "suppression-directive": {}, spacing: { collapse: true } }),
     (out) =>
-      out.includes("a=1+2 '@prettyvba-ignore: spacing") &&
+      out.includes("a=1+2 '@xlide-style-ignore: spacing") &&
       out.includes("    b=3+4\r\n") &&
       out.includes("    c=5+6\r\n") &&
       out.includes("    d = 7 + 8\r\n"),
   );
 
+  // 25. option-explicit (new-modules vs all-modules)
+  await formatTwiceAndCheck(
+    "A25 option-explicit (apply: all-modules inserts Option Explicit once)",
+    "Sub A()\r\n    Dim x As Long\r\n    x = 1\r\nEnd Sub\r\n",
+    onlyRulesConfig({ "option-explicit": { apply: "all-modules" } }),
+    (out) => out.startsWith("Option Explicit\r\nSub A()"),
+  );
+
+  // 26. declaration-placement (top + hoist: true moves mid-procedure Dim)
+  await formatTwiceAndCheck(
+    "A26 declaration-placement (top + hoist: true moves mid-procedure Dim)",
+    "Option Explicit\r\nSub A()\r\n    Dim a As Long\r\n    a = 1\r\n    Dim b As String\r\n    b = CStr(a)\r\nEnd Sub\r\n",
+    onlyRulesConfig({ "declaration-placement": { position: "top", hoist: true } }),
+    (out) => out.indexOf("Dim b As String") < out.indexOf("a = 1"),
+  );
+
+  // 27. next-variable (omit vs explicit)
+  await formatTwiceAndCheck(
+    "A27a next-variable (style: omit strips loop variable)",
+    "Option Explicit\r\nSub A()\r\n    Dim i As Long\r\n    For i = 1 To 3\r\n        Debug.Print i\r\n    Next i\r\nEnd Sub\r\n",
+    onlyRulesConfig({ "next-variable": { style: "omit" } }),
+    (out) => out.includes("    Next\r\nEnd Sub"),
+  );
+  await formatTwiceAndCheck(
+    "A27b next-variable (style: explicit restores loop variable)",
+    "Option Explicit\r\nSub A()\r\n    Dim i As Long\r\n    For i = 1 To 3\r\n        Debug.Print i\r\n    Next\r\nEnd Sub\r\n",
+    onlyRulesConfig({ "next-variable": { style: "explicit" } }),
+    (out) => out.includes("    Next i\r\nEnd Sub"),
+  );
+
   // =========================================================================
   // SUITE B: LOGICAL GROUPS & BUILT-IN PRESETS (INCLUDING EXACT v1.10.5 DEFAULT PARITY)
   // =========================================================================
-  console.log("\n=== Suite B: Rule Groups, Presets (Default v1.10.5 Parity, Minimal, Author), Master Toggle ===");
+  console.log("\n=== Suite B: Rule Groups, Presets (Default v1.10.5 Parity, Minimal, Full), Master Toggle ===");
 
   // Default preset exact v1.10.5 parity live in Excel
   const parityRaw = [
@@ -749,11 +783,11 @@ try {
   // Master enabled=false refuses to alter code on Format Document
   const untouchedRaw = "sub KeepMe()   \r\nx=1+2\r\nend sub";
   await formatTwiceAndCheck(
-    "B03 Master enabled=false leaves module completely untouched under Author preset",
+    "B03 Master enabled=false leaves module completely untouched under Full preset",
     untouchedRaw,
     {
       enabled: false,
-      preset: "author",
+      preset: "full",
       indentWidth: 4,
       indentStyle: "space",
       tabWidth: 4,
@@ -846,9 +880,9 @@ try {
   );
 
   // =========================================================================
-  // SUITE C: ALL 24 RULES ENABLED SIMULTANEOUSLY (4 COMBINATIONS) + LIVE VBA EXECUTION
+  // SUITE C: ALL 27 RULES ENABLED SIMULTANEOUSLY (4 COMBINATIONS) + LIVE VBA EXECUTION
   // =========================================================================
-  console.log("\n=== Suite C: All 24 Rules Simultaneously (4 Combos) + Live Excel Compilation & Execution ===");
+  console.log("\n=== Suite C: All 27 Rules Simultaneously (4 Combos) + Live Excel Compilation & Execution ===");
 
   const executableTortureVba = [
     "option explicit",
@@ -863,7 +897,7 @@ try {
     "ModeFull = 2",
     "end enum",
     "",
-    "rem Executable torture witness covering all 24 rules and accented Latin-1 identifiers",
+    "rem Executable torture witness covering all 27 rules and accented Latin-1 identifiers",
     "public function TortureWitness(byval mode as CalcMode) as long",
     "on error goto ErrHandler",
     "dim i as long, MontantÉté as long, mask as long",
@@ -892,7 +926,7 @@ try {
     "call AddBonus(MontantÉté, 25)",
     "end select",
     "entry.Qty = 7",
-    "'@prettyvba-ignore-next-line: spacing",
+    "'@xlide-style-ignore-next-line: spacing",
     "i=1+2",
     "TortureWitness = MontantÉté + mask + ptrTag + entry.Qty + i + Day(stamp)",
     "exit function",
@@ -914,10 +948,10 @@ try {
 
   const all24Combos = [
     {
-      name: "C01 All 24 rules (Author preset defaults, indent 4, compact align, pad-blocks, align trailing comments)",
+      name: "C01 All 27 rules (Full preset defaults, indent 4, compact align, pad-blocks, align trailing comments)",
       config: {
         enabled: true,
-        preset: "author",
+        preset: "full",
         indentWidth: 4,
         indentStyle: "space",
         tabWidth: 4,
@@ -1124,10 +1158,10 @@ try {
     migEnterOut,
   );
 
-  // D2. All 16 LINE_COMMIT_SAFE_RULES enabled on Enter simultaneously!
+  // D2. All 17 LINE_COMMIT_SAFE_RULES enabled on Enter simultaneously!
   await setCodeStyle({
     enabled: true,
-    preset: "author",
+    preset: "full",
     indentWidth: 4,
     indentStyle: "space",
     tabWidth: 4,
@@ -1267,7 +1301,7 @@ try {
   // D4. Format-on-Save handshake (enabled vs disabled)
   await setCodeStyle({
     enabled: true,
-    preset: "author",
+    preset: "full",
     indentWidth: 4,
     indentStyle: "space",
     tabWidth: 4,
@@ -1297,7 +1331,7 @@ try {
 
   await setCodeStyle({
     enabled: false,
-    preset: "author",
+    preset: "full",
     indentWidth: 4,
     indentStyle: "space",
     tabWidth: 4,
@@ -1511,15 +1545,15 @@ try {
   })()`);
 
   check(
-    "D15 All 38 dedicated modal slides (24 rules + 14 Global & Auto-Style) + Active Module render cleanly with exclusive highlights and Reset to Preset",
-    slideAudit.ruleBtnCount === 24 &&
-      slideAudit.visitedRuleSlides === 24 &&
+    "D15 All 36 dedicated modal slides (27 rules + 9 Global & Auto-Style) + Active Module render cleanly with exclusive highlights and Reset to Preset",
+    slideAudit.ruleBtnCount === 27 &&
+      slideAudit.visitedRuleSlides === 27 &&
       slideAudit.emptyPreviewCount === 0 &&
-      slideAudit.globalRowCount === 14 &&
-      slideAudit.visitedGlobalSlides === 14 &&
+      slideAudit.globalRowCount === 9 &&
+      slideAudit.visitedGlobalSlides === 9 &&
       slideAudit.singleHighlightFailures === 0 &&
       slideAudit.optGroups === 4 &&
-      slideAudit.totalOptions === 39 &&
+      slideAudit.totalOptions === 37 &&
       slideAudit.blockPreviewChanged &&
       slideAudit.resetEnabled &&
       slideAudit.resetDisabledAfter &&

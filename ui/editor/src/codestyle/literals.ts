@@ -1,6 +1,5 @@
 /*
  * Numeric and date literals: exact values and VBE canonical spellings.
- * Ported from pyPrettyVBA (src/pyprettyvba/literals.py).
  */
 
 import { isAsciiAlpha, isAsciiDigit, stripWsc, WSC_CHARS } from "./chars.js";
@@ -273,7 +272,10 @@ function isIntegerText(text: string): boolean {
 export function numberValue(text: string): NumberValue | null {
   if (!text) return null;
   const last = text[text.length - 1] ?? "";
-  if (text.startsWith("&") || (last !== "!" && last !== "#" && last !== "@" && isIntegerText(text))) {
+  if (
+    text.startsWith("&") ||
+    (last !== "!" && last !== "#" && last !== "@" && isIntegerText(text))
+  ) {
     return integerValue(text);
   }
   return floatValue(text);
@@ -720,7 +722,14 @@ export function resolveDate(body: DateBody): DateValue | null {
   let second = 0;
   if (body.time !== null) {
     const t = body.time;
-    if (t.hour < 0 || t.hour > 23 || t.minute < 0 || t.minute > 59 || t.second < 0 || t.second > 59) {
+    if (
+      t.hour < 0 ||
+      t.hour > 23 ||
+      t.minute < 0 ||
+      t.minute > 59 ||
+      t.second < 0 ||
+      t.second > 59
+    ) {
       return null;
     }
     hour = t.hour;

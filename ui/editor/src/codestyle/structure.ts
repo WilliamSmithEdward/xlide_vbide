@@ -1,7 +1,6 @@
 /*
  * Block structure analysis: per-line nesting levels, balanced vs spliced #If directives,
  * and broken-region isolation.
- * Ported from pyPrettyVBA (src/pyprettyvba/structure.py).
  */
 
 import { Document, LineKind, StatementKind } from "./document.js";
@@ -322,9 +321,7 @@ class Walker {
       this.problem(index, `This ${CLOSER_TEXT[kind] ?? kind} has nothing to close.`);
       return;
     }
-    const above = this.stack
-      .slice(at + 1)
-      .filter((b) => !(kind === "select" && b.kind === "case"));
+    const above = this.stack.slice(at + 1).filter((b) => !(kind === "select" && b.kind === "case"));
     if (above.length > 0) {
       this.unclosed(above[above.length - 1]!);
     }
@@ -370,9 +367,7 @@ export function analyzeStructure(doc: Document, options: StructureOptions = {}):
     const first = new Walker(doc, weights, new Set());
     const firstResult = first.walk();
     result =
-      first.balancedCc.size === 0
-        ? firstResult
-        : new Walker(doc, weights, first.balancedCc).walk();
+      first.balancedCc.size === 0 ? firstResult : new Walker(doc, weights, first.balancedCc).walk();
   }
   byOpts.set(cacheKey, result);
   return result;

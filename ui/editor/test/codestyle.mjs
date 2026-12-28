@@ -5,14 +5,16 @@ import { editorRoot, importTsModule } from "./_bundle.mjs";
 
 const cs = await importTsModule("src/codestyle/index.ts");
 
-// 1. Catalog completeness: 24 rules and 3 built-in presets (Default, Author, Minimal).
-assert.equal(cs.RULES.length, 24, "Expected all 24 pyPrettyVBA rules");
+// 1. Catalog completeness: 27 rules and 3 built-in presets (Default, Full, Minimal).
+assert.equal(cs.RULES.length, 27, "Expected all 27 XLIDE Code Style rules");
 assert.equal(cs.CODE_STYLE_PRESETS.length, 3, "Expected 3 built-in presets");
-assert.deepEqual([...cs.CODE_STYLE_PRESETS], ["default", "author", "minimal"]);
-assert.equal(Object.values(cs.presetRulesFor("default")).filter(Boolean).length, 7);
-assert.equal(Object.values(cs.presetRulesFor("author")).filter(Boolean).length, 24);
+assert.deepEqual([...cs.CODE_STYLE_PRESETS], ["default", "full", "minimal"]);
+assert.equal(Object.values(cs.presetRulesFor("default")).filter(Boolean).length, 9);
+assert.equal(Object.values(cs.presetRulesFor("full")).filter(Boolean).length, 27);
 assert.equal(Object.values(cs.presetRulesFor("minimal")).filter(Boolean).length, 4);
-console.log("ok   catalog exposes all 24 pyPrettyVBA rules and 3 presets (default, author, minimal)");
+console.log(
+  "ok   catalog exposes all 27 XLIDE Code Style rules and 3 presets (default, full, minimal)",
+);
 
 // 2. Gzip names dictionary loads cleanly and distinguishes host libraries.
 const gzBytes = await readFile(path.join(editorRoot, "assets", "codestyle-names.json.gz"));
@@ -32,14 +34,37 @@ function singleRuleConfig(code, opts = {}, globals = {}) {
   return cs.normalizeCodeStyleConfig({ ...cfg, ...globals });
 }
 
-// 3. Verify every one of the 24 rules individually.
+// 3. Verify every one of the 27 rules individually.
 {
-  // 3.1 line-endings
+  // 3.1 line-endings (using rule-level style option)
   const res = cs.formatVbaCodeStyle(
     "Sub A()\nEnd Sub\n",
-    singleRuleConfig("line-endings", {}, { lineEnding: "crlf" }),
+    singleRuleConfig("line-endings", { style: "crlf" }),
   );
   assert.equal(res.output, "Sub A()\r\nEnd Sub\r\n");
+
+  // 3.1b option-explicit (new-modules leaves existing code untouched; all-modules inserts Option Explicit)
+  const oeNewOnly = cs.formatVbaCodeStyle(
+    "Sub A()\n    Dim x As Long\nEnd Sub\n",
+    singleRuleConfig("option-explicit", { apply: "new-modules" }),
+  );
+  assert.equal(oeNewOnly.changed, false);
+  const oeAll = cs.formatVbaCodeStyle(
+    '\'@Folder("App")\nSub A()\n    Dim x As Long\nEnd Sub\n',
+    singleRuleConfig("option-explicit", { apply: "all-modules" }),
+  );
+  assert.equal(
+    oeAll.output,
+    '\'@Folder("App")\nOption Explicit\nSub A()\n    Dim x As Long\nEnd Sub\n',
+  );
+  assert.equal(
+    cs.formatVbaCodeStyle(
+      oeAll.output,
+      singleRuleConfig("option-explicit", { apply: "all-modules" }),
+    ).changed,
+    false,
+    "option-explicit is idempotent",
+  );
 
   // 3.2 rem-comments
   const rem = cs.formatVbaCodeStyle("Rem hello world\n", singleRuleConfig("rem-comments"));
@@ -59,15 +84,25 @@ function singleRuleConfig(code, opts = {}, globals = {}) {
   );
   assert.equal(letRes.output, "Sub A()\n    x = 1\nEnd Sub\n");
 
+  // 3.4b next-variable (omit vs explicit, preserving multi-variable Next j, i)
+  const nextOmit = cs.formatVbaCodeStyle(
+    "Sub A()\n    For i = 1 To 3\n        For j = 1 To 2\n        Next j, i\n    For k = 1 To 5\n        Debug.Print k\n    Next k\nEnd Sub\n",
+    singleRuleConfig("next-variable", { style: "omit" }),
+  );
+  assert.ok(nextOmit.output.includes("Next j, i\n"), "multi-variable Next preserved");
+  assert.ok(nextOmit.output.includes("    Next\nEnd Sub"), "single-variable Next omitted");
+  const nextExp = cs.formatVbaCodeStyle(
+    "Sub A()\n    For rowIdx = 1 To 5\n        Debug.Print rowIdx\n    Next\nEnd Sub\n",
+    singleRuleConfig("next-variable", { style: "explicit" }),
+  );
+  assert.ok(nextExp.output.includes("    Next rowIdx\n"), "bare Next restored to Next rowIdx");
+
   // 3.5 keyword-case (including expand-endif)
   const kw = cs.formatVbaCodeStyle(
     "public sub A()\n    if true then\n        x = 1\n    endif\nend sub\n",
     singleRuleConfig("keyword-case", { "expand-endif": true }),
   );
-  assert.equal(
-    kw.output,
-    "Public Sub A()\n    If True Then\n        x = 1\n    End If\nEnd Sub\n",
-  );
+  assert.equal(kw.output, "Public Sub A()\n    If True Then\n        x = 1\n    End If\nEnd Sub\n");
 
   // 3.6 identifier-case (declared + host library)
   const idRes = cs.formatVbaCodeStyle(
@@ -79,7 +114,10 @@ function singleRuleConfig(code, opts = {}, globals = {}) {
     ),
   );
   assert.ok(idRes.output.includes("As Worksheet"), "host type cased: " + idRes.output);
-  assert.ok(idRes.output.includes("totalCount = mySheet."), "declared names cased: " + idRes.output);
+  assert.ok(
+    idRes.output.includes("totalCount = mySheet."),
+    "declared names cased: " + idRes.output,
+  );
 
   // 3.7 numeric-literals
   const num = cs.formatVbaCodeStyle(
@@ -123,6 +161,53 @@ function singleRuleConfig(code, opts = {}, globals = {}) {
     singleRuleConfig("one-declaration-per-line"),
   );
   assert.equal(oneDecl.output, "Sub A()\n    Dim a As Long\n    Dim b As String\nEnd Sub\n");
+
+  // 3.12b declaration-placement (hoists mid-procedure Dim when position=top & hoist=true; skips ReDim/#If)
+  const declPlaceSrc = [
+    "Sub A()",
+    "    Dim first As Long",
+    "    first = 1",
+    "    Dim second As String ' hoisted",
+    "#If VBA7 Then",
+    "    Dim guarded As LongPtr",
+    "#End If",
+    "    ReDim arr(1 To 5)",
+    "    Debug.Print first, second",
+    "End Sub",
+    "",
+  ].join("\n");
+  const declNoHoist = cs.formatVbaCodeStyle(
+    declPlaceSrc,
+    singleRuleConfig("declaration-placement", { position: "top", hoist: false }),
+  );
+  assert.equal(declNoHoist.changed, false);
+  const declHoisted = cs.formatVbaCodeStyle(
+    declPlaceSrc,
+    singleRuleConfig("declaration-placement", { position: "top", hoist: true }),
+  );
+  assert.equal(declHoisted.safetyRefused, undefined);
+  assert.ok(
+    declHoisted.output.indexOf("Dim second As String") < declHoisted.output.indexOf("first = 1"),
+    "mid-procedure Dim hoisted above executable code",
+  );
+  assert.ok(
+    declHoisted.output.includes("#If VBA7 Then\n    Dim guarded As LongPtr\n#End If"),
+    "#If guarded Dim stays in conditional block",
+  );
+  assert.ok(
+    declHoisted.output.indexOf("ReDim arr(1 To 5)") > declHoisted.output.indexOf("first = 1"),
+    "ReDim never hoisted",
+  );
+  // Hoisting when the procedure has NO leading declarations (e.g., On Error GoTo is first line)
+  const declNoLeading = cs.formatVbaCodeStyle(
+    "Sub A()\n    On Error GoTo ErrH\n    Dim later As Long\n    later = 1\nErrH:\nEnd Sub\n",
+    singleRuleConfig("declaration-placement", { position: "top", hoist: true }),
+  );
+  assert.equal(declNoLeading.safetyRefused, undefined);
+  assert.ok(
+    declNoLeading.output.startsWith("Sub A()\n    Dim later As Long\n    On Error GoTo ErrH\n"),
+    "hoists cleanly with proper indent when no leading Dim exists: " + declNoLeading.output,
+  );
 
   // 3.13 collapse-if
   const colIf = cs.formatVbaCodeStyle(
@@ -203,23 +288,29 @@ function singleRuleConfig(code, opts = {}, globals = {}) {
   assert.equal(mll.changed, false);
   assert.ok(mll.violations.some((v) => v.rule === "max-line-length" && !v.fixable));
 
-  // 3.24 suppression-directive (reports unknown rule code)
+  // 3.27 suppression-directive (reports unknown rule code)
   const supDiag = cs.formatVbaCodeStyle(
-    "Sub A()\n    '@prettyvba-ignore: nonexistent-rule\n    x = 1\nEnd Sub\n",
+    "Sub A()\n    '@xlide-style-ignore: nonexistent-rule\n    x = 1\nEnd Sub\n",
     singleRuleConfig("suppression-directive"),
   );
   assert.ok(supDiag.violations.some((v) => v.rule === "suppression-directive"));
 }
-console.log("ok   all 24 rules produce expected fixes and diagnostics individually");
+console.log("ok   all 27 rules produce expected fixes and diagnostics individually");
 
-// 4. All 3 presets x all 24 per-rule slides: 1-to-1 coverage, idempotency, safety, master toggle, and forceSpaces.
+// 4. All 3 presets x all 27 per-rule slides: 1-to-1 coverage, idempotency, safety, master toggle, and forceSpaces.
 assert.equal(cs.CODE_STYLE_SLIDES.length, cs.RULES.length);
 for (let idx = 0; idx < cs.RULES.length; idx++) {
   const rule = cs.RULES[idx];
   const slide = cs.CODE_STYLE_SLIDES[idx];
   assert.equal(slide.ruleCode, rule.code, `Slide ${idx} must match RULES[${idx}] (${rule.code})`);
   assert.equal(cs.slideIndexForRule(rule.code), idx);
-  const solo = cs.formatVbaCodeStyle(slide.source, singleRuleConfig(rule.code));
+  const soloOpts =
+    rule.code === "option-explicit"
+      ? { apply: "all-modules" }
+      : rule.code === "declaration-placement"
+        ? { position: "top", hoist: true }
+        : {};
+  const solo = cs.formatVbaCodeStyle(slide.source, singleRuleConfig(rule.code, soloOpts));
   assert.ok(
     solo.changed || solo.violations.some((v) => v.rule === rule.code),
     `Per-rule slide '${rule.code}' must visually change or report when that rule is enabled`,
@@ -236,29 +327,38 @@ for (const preset of cs.CODE_STYLE_PRESETS) {
       `Preset ${preset} slide ${slide.id} unexpectedly refused: ${first.safetyRefused}`,
     );
     const second = cs.formatVbaCodeStyle(first.output, cfg);
-    assert.equal(second.output, first.output, `Preset ${preset} slide ${slide.id} is not idempotent`);
+    assert.equal(
+      second.output,
+      first.output,
+      `Preset ${preset} slide ${slide.id} is not idempotent`,
+    );
     comboCount++;
   }
 }
-assert.equal(comboCount, 72);
+assert.equal(comboCount, 81);
 
 // Master enabled=false turns off all formatting & auto-styling without losing preset choices.
 {
-  const authorOff = {
-    ...cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "author"),
+  const fullOff = {
+    ...cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full"),
     enabled: false,
   };
   const sample = "sub a()\nx=1\nend sub\n";
-  const res = cs.formatVbaCodeStyle(sample, authorOff);
+  const res = cs.formatVbaCodeStyle(sample, fullOff);
   assert.equal(res.changed, false);
   assert.equal(res.output, sample);
-  assert.equal(Object.keys(cs.resolveCodeStyleSettings(authorOff).rules).length, 0);
-  assert.equal(Object.keys(cs.resolveConfiguredRules(authorOff)).length, 24);
-  assert.equal(cs.formatVbaSelectionCodeStyle(sample, 2, 2, authorOff), null);
+  assert.equal(Object.keys(cs.resolveCodeStyleSettings(fullOff).rules).length, 0);
+  assert.equal(Object.keys(cs.resolveConfiguredRules(fullOff)).length, 27);
+  assert.equal(cs.formatVbaSelectionCodeStyle(sample, 2, 2, fullOff), null);
   assert.equal(
     cs.autoStyleCommittedLine(sample, 2, {
-      ...authorOff,
-      autoStyle: { formatOnSave: true, onLineCommit: true, onQuickFix: true, lineCommitRules: ["spacing"] },
+      ...fullOff,
+      autoStyle: {
+        formatOnSave: true,
+        onLineCommit: true,
+        onQuickFix: true,
+        lineCommitRules: ["spacing"],
+      },
     }),
     null,
   );
@@ -275,25 +375,27 @@ assert.equal(comboCount, 72);
   assert.ok(!forced.output.includes("\t"), "forceSpaces must never emit tab indentation for VBE");
   assert.ok(forced.output.includes("    x = 1"));
 }
-console.log(`ok   all ${comboCount} preset x slide combos are safe, idempotent, toggleable, and VBE space-safe`);
+console.log(
+  `ok   all ${comboCount} preset x slide combos are safe, idempotent, toggleable, and VBE space-safe`,
+);
 
 // 5. Suppression directives: inline, next-line, and start/end block.
 {
   const cfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "default");
   const src = [
     "Sub A()",
-    "    x=1 '@prettyvba-ignore: spacing",
-    "    '@prettyvba-ignore-next-line: spacing",
+    "    x=1 '@xlide-style-ignore: spacing",
+    "    '@xlide-style-ignore-next-line: spacing",
     "    y=2",
-    "    '@prettyvba-ignore-start: spacing",
+    "    '@xlide-style-ignore-start: spacing",
     "    z=3",
-    "    '@prettyvba-ignore-end: spacing",
+    "    '@xlide-style-ignore-end: spacing",
     "    w=4",
     "End Sub",
     "",
   ].join("\n");
   const out = cs.formatVbaCodeStyle(src, cfg).output;
-  assert.ok(out.includes("x=1 '@prettyvba-ignore: spacing"), "inline ignore preserved");
+  assert.ok(out.includes("x=1 '@xlide-style-ignore: spacing"), "inline ignore preserved");
   assert.ok(out.includes("y=2"), "ignore-next-line preserved");
   assert.ok(out.includes("z=3"), "ignore-start/end block preserved");
   assert.ok(out.includes("w = 4"), "unsuppressed line formatted");
@@ -311,7 +413,7 @@ console.log("ok   semantic safety gate distinguishes formatting changes from sem
 
 // 7. Selection formatting preserves lines outside range while keeping module context.
 {
-  const cfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "author");
+  const cfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
   const src = [
     "Sub Demo()",
     "    Dim grandTotal As Double",
@@ -322,7 +424,9 @@ console.log("ok   semantic safety gate distinguishes formatting changes from sem
   const sel = cs.formatVbaSelectionCodeStyle(src, 3, 3, cfg, { forceSpaces: true });
   assert.equal(sel, "    grandTotal = 1 + 2");
 }
-console.log("ok   formatVbaSelectionCodeStyle scopes edits to selection using module symbol context");
+console.log(
+  "ok   formatVbaSelectionCodeStyle scopes edits to selection using module symbol context",
+);
 
 // 8. Selective on-Enter autoStyleCommittedLine behavior.
 {
@@ -335,7 +439,7 @@ console.log("ok   formatVbaSelectionCodeStyle scopes edits to selection using mo
     "End Sub",
   ].join("\r\n");
 
-  const authorBase = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "author");
+  const authorBase = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
 
   // 8a. Disabled globally -> null.
   const disabledCfg = cs.normalizeCodeStyleConfig({
@@ -424,7 +528,9 @@ console.log("ok   formatVbaSelectionCodeStyle scopes edits to selection using mo
   assert.equal(colOut[0].indexOf("As"), 28);
   assert.equal(colOut[1].indexOf("As"), 28);
 }
-console.log("ok   autoStyleCommittedLine honors selective activation, opt-out, and alignment styles");
+console.log(
+  "ok   autoStyleCommittedLine honors selective activation, opt-out, and alignment styles",
+);
 
 // 9. Custom presets CRUD (saveAs, modify + update, rename, switch, delete) and TOML export.
 {
@@ -455,24 +561,33 @@ console.log("ok   autoStyleCommittedLine honors selective activation, opt-out, a
   assert.ok(renamed !== null);
   assert.equal(renamed.customPresets["team-standard"]?.name, "Finance Team");
 
-  // Switch to Author, then back to custom preset -> preserves indentWidth & overrides
-  const onAuthor = cs.applyPresetToConfig(renamed, "author");
-  assert.equal(onAuthor.preset, "author");
-  assert.equal(onAuthor.lineEnding, "crlf");
-  assert.ok("team-standard" in onAuthor.customPresets);
-  const backToCustom = cs.applyPresetToConfig(onAuthor, "custom:team-standard");
+  // Switch to Full, then back to custom preset -> preserves indentWidth & overrides
+  const onFull = cs.applyPresetToConfig(renamed, "full");
+  assert.equal(onFull.preset, "full");
+  assert.equal(onFull.lineEnding, "crlf");
+  assert.ok("team-standard" in onFull.customPresets);
+  const backToCustom = cs.applyPresetToConfig(onFull, "custom:team-standard");
   assert.equal(backToCustom.indentWidth, 2);
   assert.equal(backToCustom.rules["rem-comments"]?.enabled, true);
 
-  // TOML export maps XLIDE default base to upstream "xlide" preset and preserves XLIDE Default parity overrides.
-  const toml = cs.toPyPrettyVbaToml(backToCustom);
-  assert.ok(toml.includes('preset = "xlide"'), "TOML maps default base to upstream xlide preset");
-  assert.ok(toml.includes("indent-width = 2"));
-  assert.ok(toml.includes("comment-space = true"));
-  assert.ok(toml.includes("rem-comments = true"));
-  assert.ok(toml.includes('directives = "column-zero"'), "TOML emits Default directives = column-zero override");
-  assert.ok(toml.includes("case = false"), "TOML emits Default case = false override");
-  assert.ok(toml.includes('blank-lines = "remove"'), "TOML emits Default trailing-whitespace blank-lines = remove override");
+  // Portable xlide-codestyle.json export & import round-trip.
+  const exportedJson = cs.toXlideCodeStyleJson(backToCustom);
+  const parsedObj = JSON.parse(exportedJson);
+  assert.equal(parsedObj.format, "xlide-codestyle");
+  assert.equal(parsedObj.version, 1);
+  assert.equal(parsedObj.preset, "default");
+  assert.equal(parsedObj.indentWidth, 2);
+  assert.equal(parsedObj.rules["comment-space"]?.enabled, true);
+  assert.equal(parsedObj.rules["rem-comments"]?.enabled, true);
+
+  const imported = cs.parseXlideCodeStyleJson(exportedJson, backToCustom);
+  assert.ok("config" in imported, "valid xlide-codestyle.json parses cleanly");
+  assert.equal(imported.config.indentWidth, 2);
+  assert.equal(imported.config.rules["comment-space"]?.enabled, true);
+  assert.equal(imported.config.rules["rem-comments"]?.enabled, true);
+  assert.ok("team-standard" in imported.config.customPresets, "import preserves custom presets");
+  assert.ok("error" in cs.parseXlideCodeStyleJson("{invalid", backToCustom));
+  assert.ok("error" in cs.parseXlideCodeStyleJson('{"unrelated": 1}', backToCustom));
 
   // Delete custom preset falls back to its base ("default")
   const afterDelete = cs.deleteCustomPreset(backToCustom, "team-standard");
@@ -493,19 +608,39 @@ console.log("ok   autoStyleCommittedLine honors selective activation, opt-out, a
   assert.equal(autoReset.autoStyle.formatOnSave, false);
   assert.equal(cs.isCustomizedFromPreset(autoReset), false);
 
-  // Legacy preset normalization ("xlide" -> "default", "none" -> "default" with enabled=false)
+  // Legacy preset normalization ("xlide" -> "default", "author" -> "full", "none" -> "default" with enabled=false)
   const legacyXlide = cs.normalizeCodeStyleConfig({ preset: "xlide" });
   assert.equal(legacyXlide.preset, "default");
   assert.equal(legacyXlide.enabled, true);
+  const legacyAuthor = cs.normalizeCodeStyleConfig({ preset: "author" });
+  assert.equal(legacyAuthor.preset, "full");
+  assert.equal(legacyAuthor.enabled, true);
   const legacyNone = cs.normalizeCodeStyleConfig({ preset: "none" });
   assert.equal(legacyNone.preset, "default");
   assert.equal(legacyNone.enabled, false);
+
+  // Rule-synced settings derivation
+  assert.deepEqual(cs.deriveRuleSyncedSettings(cs.DEFAULT_CODE_STYLE_CONFIG), {
+    insertOptionExplicit: true,
+    declareVariablePosition: "top",
+    smartEnterOmitNextVariable: false,
+  });
+  assert.deepEqual(
+    cs.deriveRuleSyncedSettings(cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full")),
+    {
+      insertOptionExplicit: true,
+      declareVariablePosition: "top",
+      smartEnterOmitNextVariable: true,
+    },
+  );
 }
-console.log("ok   custom preset save/update/rename/delete, TOML export, and legacy normalization work");
+console.log(
+  "ok   custom preset save/update/rename/delete, JSON export/import, and legacy normalization work",
+);
 
 // 10. Non-English / Unicode adversarial parser stress suite.
 {
-  const authorCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "author");
+  const authorCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
 
   // 10a. Astral-plane Unicode letters (CJK Extension B surrogate pair `𠮷` U+20BB7) must NOT split
   //      identifiers or turn `rem𠮷 = 1` into a Rem comment or `for𠮷 = 1` into a For loop!
@@ -553,8 +688,8 @@ console.log("ok   custom preset save/update/rename/delete, TOML export, and lega
     "    dim कुल_राशि As Double",
     "    étape=1",
     "    сумма=2.5",
-    "    inés=\"café | مرحبا | שלום | 🚀\"",
-    "    forêt=\"bois\"",
+    '    inés="café | مرحبا | שלום | 🚀"',
+    '    forêt="bois"',
     "    المجموع=3",
     "    סכום=4",
     "    कुल_राशि=сумма+المجموع+סכום",
@@ -628,7 +763,9 @@ console.log("ok   custom preset save/update/rename/delete, TOML export, and lega
   assert.equal(colCarried.safetyRefused, undefined, "carried comment does not trigger SafetyError");
   assert.ok(colCarried.output.includes("    ' Example: _\r\n    Dim x As Long\r\n"));
 }
-console.log("ok   adversarial non-English & Unicode parser stress tests passed (all scripts & edge cases)");
+console.log(
+  "ok   adversarial non-English & Unicode parser stress tests passed (all scripts & edge cases)",
+);
 
 // 11. Performance regression guards (300-literal line & 5,000-line Enter hot path).
 {
@@ -640,7 +777,10 @@ console.log("ok   adversarial non-English & Unicode parser stress tests passed (
   });
   const hexMs = performance.now() - t0;
   assert.ok(hexOut.changed && hexOut.output.includes("&HA"));
-  assert.ok(hexMs < 100, `Expected 300-literal line to format in <100ms, took ${hexMs.toFixed(1)}ms`);
+  assert.ok(
+    hexMs < 100,
+    `Expected 300-literal line to format in <100ms, took ${hexMs.toFixed(1)}ms`,
+  );
 
   // 11b. Enter autoStyleCommittedLine on a 5,000-line Japanese module must stay <25ms!
   const bigLines = ["Option Explicit", ""];
@@ -656,7 +796,7 @@ console.log("ok   adversarial non-English & Unicode parser stress tests passed (
   }
   const bigSrc = bigLines.slice(0, 5000).join("\r\n") + "\r\n";
   const enterCfg = cs.normalizeCodeStyleConfig({
-    ...cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "author"),
+    ...cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full"),
     autoStyle: {
       formatOnSave: false,
       onLineCommit: true,
@@ -670,7 +810,10 @@ console.log("ok   adversarial non-English & Unicode parser stress tests passed (
   const patch = cs.autoStyleCommittedLine(bigSrc, targetLine, enterCfg);
   const enterMs = performance.now() - e0;
   assert.ok(patch !== null && patch.text.includes(" = 件数 + 1"));
-  assert.ok(enterMs < 50, `Expected 5,000-line Enter auto-style <50ms, took ${enterMs.toFixed(1)}ms`);
+  assert.ok(
+    enterMs < 50,
+    `Expected 5,000-line Enter auto-style <50ms, took ${enterMs.toFixed(1)}ms`,
+  );
 }
 console.log("ok   performance regression guards passed (O(K) literals & sub-ms 5k-line Enter)");
 
@@ -720,21 +863,23 @@ console.log("ok   performance regression guards passed (O(K) literals & sub-ms 5
     "End Sub",
   ]);
   // Idempotent on second run
-  assert.equal(cs.formatVbaCodeStyle(formatted.output, defCfg, { forceSpaces: true }).output, formatted.output);
+  assert.equal(
+    cs.formatVbaCodeStyle(formatted.output, defCfg, { forceSpaces: true }).output,
+    formatted.output,
+  );
 }
-console.log("ok   Default preset matches v1.10.5 parity (column-zero #If, flush Case, stripped blanks, EndIf)");
+console.log(
+  "ok   Default preset matches v1.10.5 parity (column-zero #If, flush Case, stripped blanks, EndIf)",
+);
 
-// 13. All 14 Global & Auto-Style slides: unique IDs, lookup consistency, and live response to setting changes.
+// 13. All 9 Global & Auto-Style slides: unique IDs, lookup consistency, and live response to setting changes.
 {
-  assert.equal(cs.CODE_STYLE_GLOBAL_SLIDES.length, 14, "Expected all 14 Global & Auto-Style slides");
+  assert.equal(cs.CODE_STYLE_GLOBAL_SLIDES.length, 9, "Expected all 9 Global & Auto-Style slides");
   const baseTyping = {
     blockLayout: "comfy",
-    smartEnterOmitNextVariable: false,
     smartEnterAutoOnErrorGoto0: false,
     continueCommentOnNewline: true,
     mirrorCommentSpacing: true,
-    insertOptionExplicit: true,
-    declareVariablePosition: "top",
   };
   const defCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "default");
 
@@ -765,7 +910,11 @@ console.log("ok   Default preset matches v1.10.5 parity (column-zero #If, flush 
   const enterOff = evalSlide("auto-on-line-commit", defCfg);
   const enterOn = evalSlide("auto-on-line-commit", {
     ...defCfg,
-    autoStyle: { ...defCfg.autoStyle, onLineCommit: true, lineCommitRules: ["spacing", "keyword-case"] },
+    autoStyle: {
+      ...defCfg.autoStyle,
+      onLineCommit: true,
+      lineCommitRules: ["spacing", "keyword-case"],
+    },
   });
   assert.equal(enterOff.changed, false);
   assert.equal(enterOn.changed, true);
@@ -797,62 +946,48 @@ console.log("ok   Default preset matches v1.10.5 parity (column-zero #If, flush 
   const tab8 = evalSlide("global-tab-width", { ...defCfg, tabWidth: 8 });
   assert.notEqual(tab4.after, tab8.after, "tabWidth 4 vs 8 changes continuation column width");
 
-  // 13.6 global-line-ending
-  const eolCrlf = evalSlide("global-line-ending", { ...defCfg, lineEnding: "crlf" });
-  const eolLf = evalSlide("global-line-ending", { ...defCfg, lineEnding: "lf" });
-  assert.ok(eolCrlf.after.includes("\r\n") && !eolCrlf.after.replace(/\r\n/g, "").includes("\n"));
-  assert.ok(!eolLf.after.includes("\r\n") && eolLf.after.includes("\n"));
-
-  // 13.7 global-hosts
-  const hostExcel = evalSlide("global-hosts", { ...defCfg, hosts: ["excel"] });
-  const hostAll = evalSlide("global-hosts", { ...defCfg, hosts: ["excel", "word", "powerpoint", "access"] });
-  assert.ok(hostExcel.after.includes("As Worksheet") && hostExcel.after.includes("As document"));
-  assert.ok(
-    hostAll.after.includes("As Worksheet") &&
-      hostAll.after.includes("As Document") &&
-      hostAll.after.includes("As Presentation") &&
-      hostAll.after.includes("DoCmd.Beep"),
-  );
-
-  // 13.8 typing-block-layout
+  // 13.6 typing-block-layout
   const comfy = evalSlide("typing-block-layout", defCfg, { ...baseTyping, blockLayout: "comfy" });
-  const compact = evalSlide("typing-block-layout", defCfg, { ...baseTyping, blockLayout: "compact" });
+  const compact = evalSlide("typing-block-layout", defCfg, {
+    ...baseTyping,
+    blockLayout: "compact",
+  });
   assert.ok(comfy.after.split("\r\n").length > compact.after.split("\r\n").length);
 
-  // 13.9 typing-omit-next-var
-  const keepNext = evalSlide("typing-omit-next-var", defCfg, { ...baseTyping, smartEnterOmitNextVariable: false });
-  const omitNext = evalSlide("typing-omit-next-var", defCfg, { ...baseTyping, smartEnterOmitNextVariable: true });
-  assert.ok(keepNext.after.includes("Next rowIdx"));
-  assert.ok(!omitNext.after.includes("Next rowIdx") && omitNext.after.includes("Next"));
-
-  // 13.10 typing-auto-onerror-goto0
-  const errOff = evalSlide("typing-auto-onerror-goto0", defCfg, { ...baseTyping, smartEnterAutoOnErrorGoto0: false });
-  const errOn = evalSlide("typing-auto-onerror-goto0", defCfg, { ...baseTyping, smartEnterAutoOnErrorGoto0: true });
+  // 13.7 typing-auto-onerror-goto0
+  const errOff = evalSlide("typing-auto-onerror-goto0", defCfg, {
+    ...baseTyping,
+    smartEnterAutoOnErrorGoto0: false,
+  });
+  const errOn = evalSlide("typing-auto-onerror-goto0", defCfg, {
+    ...baseTyping,
+    smartEnterAutoOnErrorGoto0: true,
+  });
   assert.ok(!errOff.after.includes("On Error GoTo 0"));
   assert.ok(errOn.after.includes("On Error GoTo 0"));
 
-  // 13.11 typing-continue-comment
-  const cmtOn = evalSlide("typing-continue-comment", defCfg, { ...baseTyping, continueCommentOnNewline: true });
-  const cmtOff = evalSlide("typing-continue-comment", defCfg, { ...baseTyping, continueCommentOnNewline: false });
+  // 13.8 typing-continue-comment
+  const cmtOn = evalSlide("typing-continue-comment", defCfg, {
+    ...baseTyping,
+    continueCommentOnNewline: true,
+  });
+  const cmtOff = evalSlide("typing-continue-comment", defCfg, {
+    ...baseTyping,
+    continueCommentOnNewline: false,
+  });
   assert.ok(cmtOn.after.includes("\r\n    ' \r\n"));
   assert.equal(cmtOff.changed, false);
 
-  // 13.12 typing-mirror-comment
-  const mirOn = evalSlide("typing-mirror-comment", defCfg, { ...baseTyping, mirrorCommentSpacing: true });
-  const mirOff = evalSlide("typing-mirror-comment", defCfg, { ...baseTyping, mirrorCommentSpacing: false });
+  // 13.9 typing-mirror-comment
+  const mirOn = evalSlide("typing-mirror-comment", defCfg, {
+    ...baseTyping,
+    mirrorCommentSpacing: true,
+  });
+  const mirOff = evalSlide("typing-mirror-comment", defCfg, {
+    ...baseTyping,
+    mirrorCommentSpacing: false,
+  });
   assert.ok(mirOn.after.includes("\r\n    '    \r\n"));
   assert.ok(mirOff.after.includes("\r\n    '\r\n"));
-
-  // 13.13 typing-option-explicit
-  const optOn = evalSlide("typing-option-explicit", defCfg, { ...baseTyping, insertOptionExplicit: true });
-  const optOff = evalSlide("typing-option-explicit", defCfg, { ...baseTyping, insertOptionExplicit: false });
-  assert.ok(optOn.after.startsWith("Option Explicit"));
-  assert.equal(optOff.after, "");
-
-  // 13.14 typing-declare-var-pos
-  const declTop = evalSlide("typing-declare-var-pos", defCfg, { ...baseTyping, declareVariablePosition: "top" });
-  const declAbove = evalSlide("typing-declare-var-pos", defCfg, { ...baseTyping, declareVariablePosition: "aboveUsage" });
-  assert.ok(declTop.after.indexOf("Dim totalAmt As Double") < declTop.after.indexOf('customerName = "Contoso"'));
-  assert.ok(declAbove.after.indexOf("Dim totalAmt As Double") > declAbove.after.indexOf('customerName = "Contoso"'));
 }
-console.log("ok   all 14 Global & Auto-Style preview slides respond live to their settings");
+console.log("ok   all 9 Global & Auto-Style preview slides respond live to their settings");

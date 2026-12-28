@@ -1,9 +1,15 @@
 /*
  * Spacing inside a line: VBE-canonical token spacing with optional insert-only mode.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/spacing.py).
  */
 
-import { bisectRight, Document, LineKind, StatementKind, type LogicalLine, type Statement } from "../document.js";
+import {
+  bisectRight,
+  Document,
+  LineKind,
+  StatementKind,
+  type LogicalLine,
+  type Statement,
+} from "../document.js";
 import {
   BINARY_OPERATOR_WORDS,
   FUNCTION_WORDS,
@@ -34,10 +40,7 @@ const OPERATOR_SPELLING: Readonly<Record<string, string>> = {
 };
 
 const SUFFIX_LIKE = new Set(["&", "!", "#", "^"]);
-const TYPE_WORDS = new Set([
-  ...RESERVED_TYPE_IDENTIFIERS.map((w) => w.toLowerCase()),
-  "any",
-]);
+const TYPE_WORDS = new Set([...RESERVED_TYPE_IDENTIFIERS.map((w) => w.toLowerCase()), "any"]);
 
 export function isNameLike(tok: Token): boolean {
   if (
@@ -62,7 +65,11 @@ function isMemberJoint(tok: Token): boolean {
   return isTok(tok, TokenKind.PUNCTUATION, ".") || isTok(tok, TokenKind.OPERATOR, "!");
 }
 
-function matchingParen(tokens: readonly Token[], indices: readonly number[], k: number): number | null {
+function matchingParen(
+  tokens: readonly Token[],
+  indices: readonly number[],
+  k: number,
+): number | null {
   let depth = 0;
   for (let m = k; m < indices.length; m++) {
     const tok = tokens[indices[m]!]!;
@@ -191,7 +198,10 @@ export class LineAnalysis {
       ) {
         if (k === 0 || this.startsOperand(indices[k - 1]!)) {
           this.unary.add(j);
-        } else if (statement.kind === StatementKind.FOR && tokens[indices[k - 1]!]!.lower === "step") {
+        } else if (
+          statement.kind === StatementKind.FOR &&
+          tokens[indices[k - 1]!]!.lower === "step"
+        ) {
           this.unary.add(j);
         }
       }
@@ -217,7 +227,8 @@ export class LineAnalysis {
       this.callComma.add(nxt);
     } else if (isTok(ntok, TokenKind.PUNCTUATION, "(")) {
       const close = matchingParen(tokens, indices, headEnd + 1);
-      const after = close !== null && close + 1 < indices.length ? tokens[indices[close + 1]!]! : null;
+      const after =
+        close !== null && close + 1 < indices.length ? tokens[indices[close + 1]!]! : null;
       const continues =
         after !== null &&
         ((after.kind === TokenKind.OPERATOR && (after.text === "=" || after.text === "!")) ||
@@ -351,10 +362,7 @@ export function gapPolicy(ana: LineAnalysis, aIndex: number, bIndex: number): Ga
   if (a.kind === TokenKind.PUNCTUATION && (a.text === "," || a.text === ";")) {
     return isTok(b, TokenKind.PUNCTUATION, ")") ? NONE : ONE;
   }
-  if (
-    b.kind === TokenKind.PUNCTUATION &&
-    (b.text === "," || b.text === ";" || b.text === ")")
-  ) {
+  if (b.kind === TokenKind.PUNCTUATION && (b.text === "," || b.text === ";" || b.text === ")")) {
     return NONE;
   }
   if (isTok(a, TokenKind.PUNCTUATION, "(")) return NONE;

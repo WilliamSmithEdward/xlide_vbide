@@ -9,13 +9,7 @@ namespace Xlide.Vbe.Core.Vba;
 /// One top-level declaration extracted by <see cref="VbaOutlineScanner"/>, matching the Explorer
 /// outline shape served by the analysis engine.
 /// </summary>
-public sealed record VbaOutlineItem(
-    string Name,
-    string Kind,
-    int Line,
-    int EndLine,
-    string Visibility
-);
+public sealed record VbaOutlineItem(string Name, string Kind, int Line, int EndLine, string Visibility);
 
 /// <summary>
 /// Lightweight, AOT-safe local VBA outline scanner used as an instant fallback whenever the
@@ -48,22 +42,13 @@ public static partial class VbaOutlineScanner
     )]
     private static partial Regex BlockHeaderRegex();
 
-    [GeneratedRegex(
-        @"(?:^|:)\s*End\s+(?<kind>Enum|Type)\b",
-        Options
-    )]
+    [GeneratedRegex(@"(?:^|:)\s*End\s+(?<kind>Enum|Type)\b", Options)]
     private static partial Regex BlockEndRegex();
 
-    [GeneratedRegex(
-        @"^\s*(?:(?<vis>Public|Private|Friend|Global|Dim)\s+)?Const\s+(?<rest>.+)$",
-        Options
-    )]
+    [GeneratedRegex(@"^\s*(?:(?<vis>Public|Private|Friend|Global|Dim)\s+)?Const\s+(?<rest>.+)$", Options)]
     private static partial Regex ConstHeaderRegex();
 
-    [GeneratedRegex(
-        @"^(?<name>[\p{L}_][\p{L}\p{M}\p{N}_]*)(?![\p{L}\p{M}\p{N}_])",
-        Options
-    )]
+    [GeneratedRegex(@"^(?<name>[\p{L}_][\p{L}\p{M}\p{N}_]*)(?![\p{L}\p{M}\p{N}_])", Options)]
     private static partial Regex LeadingIdentifierRegex();
 
     /// <summary>
@@ -78,6 +63,7 @@ public static partial class VbaOutlineScanner
         }
 
         var lines = SplitLines(source);
+
         if (lines.Length == 0)
         {
             return [];
@@ -104,7 +90,11 @@ public static partial class VbaOutlineScanner
             if (openBlockKind is not null)
             {
                 var blockEnd = BlockEndRegex().Match(trimmed);
-                if (blockEnd.Success && string.Equals(blockEnd.Groups["kind"].Value, openBlockKind, StringComparison.OrdinalIgnoreCase))
+
+                if (
+                    blockEnd.Success
+                    && string.Equals(blockEnd.Groups["kind"].Value, openBlockKind, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     if (openBlockIndex >= 0)
                     {
@@ -121,12 +111,16 @@ public static partial class VbaOutlineScanner
                 {
                     if (openBlockIndex >= 0)
                     {
-                        items[openBlockIndex] = items[openBlockIndex] with { EndLine = Math.Max(items[openBlockIndex].Line, startLine - 1) };
+                        items[openBlockIndex] = items[openBlockIndex] with
+                        {
+                            EndLine = Math.Max(items[openBlockIndex].Line, startLine - 1)
+                        };
                     }
 
                     openBlockKind = null;
                     openBlockIndex = -1;
                 }
+
                 else
                 {
                     continue;
@@ -145,9 +139,13 @@ public static partial class VbaOutlineScanner
                 // A new procedure header inside an unclosed procedure closes the previous one
                 // on the preceding line, matching procedureat.ts and the analyzer's recovery.
                 var nestedHeader = ProcHeaderRegex().Match(trimmed);
+
                 if (nestedHeader.Success)
                 {
-                    items[openProcIndex] = items[openProcIndex] with { EndLine = Math.Max(items[openProcIndex].Line, startLine - 1) };
+                    items[openProcIndex] = items[openProcIndex] with
+                    {
+                        EndLine = Math.Max(items[openProcIndex].Line, startLine - 1)
+                    };
                     openProcIndex = AddProcedure(items, nestedHeader, trimmed, startLine, endLine);
                 }
 
@@ -155,6 +153,7 @@ public static partial class VbaOutlineScanner
             }
 
             var procMatch = ProcHeaderRegex().Match(trimmed);
+
             if (procMatch.Success)
             {
                 openProcIndex = AddProcedure(items, procMatch, trimmed, startLine, endLine);
@@ -162,6 +161,7 @@ public static partial class VbaOutlineScanner
             }
 
             var blockMatch = BlockHeaderRegex().Match(trimmed);
+
             if (blockMatch.Success)
             {
                 var kind = string.Equals(blockMatch.Groups["kind"].Value, "Enum", StringComparison.OrdinalIgnoreCase)
@@ -171,6 +171,7 @@ public static partial class VbaOutlineScanner
                 var name = blockMatch.Groups["name"].Value;
                 items.Add(new VbaOutlineItem(name, kind, startLine, endLine, vis));
                 var tail = trimmed[(blockMatch.Index + blockMatch.Length)..];
+
                 if (!BlockEndRegex().IsMatch(tail))
                 {
                     openBlockKind = kind;
@@ -181,10 +182,12 @@ public static partial class VbaOutlineScanner
             }
 
             var constMatch = ConstHeaderRegex().Match(trimmed);
+
             if (constMatch.Success)
             {
                 var vis = NormalizeVisibility(constMatch.Groups["vis"].Value, "Private");
                 var rest = constMatch.Groups["rest"].Value;
+
                 foreach (var constName in ExtractConstNames(rest))
                 {
                     items.Add(new VbaOutlineItem(constName, "Const", startLine, endLine, vis));
@@ -254,8 +257,10 @@ public static partial class VbaOutlineScanner
             return fallback;
         }
 
-        if (string.Equals(raw, "Private", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(raw, "Dim", StringComparison.OrdinalIgnoreCase))
+        if (
+            string.Equals(raw, "Private", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(raw, "Dim", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return "Private";
         }
@@ -265,8 +270,10 @@ public static partial class VbaOutlineScanner
             return "Friend";
         }
 
-        if (string.Equals(raw, "Public", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(raw, "Global", StringComparison.OrdinalIgnoreCase))
+        if (
+            string.Equals(raw, "Public", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(raw, "Global", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return "Public";
         }
@@ -314,6 +321,7 @@ public static partial class VbaOutlineScanner
             {
                 var segment = rest[segmentStart..i].Trim();
                 var m = LeadingIdentifierRegex().Match(segment);
+
                 if (m.Success)
                 {
                     names.Add(m.Groups["name"].Value);
@@ -325,6 +333,7 @@ public static partial class VbaOutlineScanner
                 }
 
                 segmentStart = i + 1;
+
                 if (atEnd)
                 {
                     break;
@@ -344,16 +353,19 @@ public static partial class VbaOutlineScanner
     private static string ReadLogicalLine(string[] lines, ref int index)
     {
         var first = lines[index];
+
         if (!DeclarationSyntax.HasLineContinuation(first))
         {
             return first;
         }
 
         var sb = new StringBuilder(first.Length * 2);
+
         while (true)
         {
             var current = lines[index];
             var stripped = StripStringsAndComments(current);
+
             if (DeclarationSyntax.EndsWithLineContinuation(stripped) && index + 1 < lines.Length)
             {
                 var trimmedEnd = stripped.TrimEnd();
@@ -374,13 +386,16 @@ public static partial class VbaOutlineScanner
     private static string StripStringsAndComments(ReadOnlySpan<char> line)
     {
         var trimmed = line.TrimStart();
+
         if (trimmed.IsEmpty || trimmed[0] == '\'')
         {
             return string.Empty;
         }
 
-        if (trimmed.StartsWith("Rem", StringComparison.OrdinalIgnoreCase)
-            && (trimmed.Length == 3 || char.IsWhiteSpace(trimmed[3])))
+        if (
+            trimmed.StartsWith("Rem", StringComparison.OrdinalIgnoreCase)
+            && (trimmed.Length == 3 || char.IsWhiteSpace(trimmed[3]))
+        )
         {
             return string.Empty;
         }
@@ -400,6 +415,7 @@ public static partial class VbaOutlineScanner
                     {
                         i++;
                     }
+
                     else
                     {
                         inString = false;

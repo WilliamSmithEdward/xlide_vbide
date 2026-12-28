@@ -812,7 +812,7 @@ export function openSettingsDialog(
         row: csRow,
         category: "editor" as SettingsCategory,
         text: [
-          "code style format indent size preset prettyvba pyprettyvba auto style align as",
+          "code style format indent size preset auto style align as option explicit",
           "smart enter block layout comment spacing option explicit declare variable",
           "wrapping blank lines casing keywords identifiers line endings",
           csLabel.textContent ?? "",
@@ -825,7 +825,8 @@ export function openSettingsDialog(
       optionRows.push(csEntry);
       copyUpdaters.push(() => {
         refreshCodeStyleRow();
-        const extra = `${csLabel.textContent ?? ""} ${csDesc.textContent ?? ""} ${csBtn.textContent ?? ""}`.toLowerCase();
+        const extra =
+          `${csLabel.textContent ?? ""} ${csDesc.textContent ?? ""} ${csBtn.textContent ?? ""}`.toLowerCase();
         if (!csEntry.text.includes(extra)) {
           csEntry.text = `${csEntry.text} ${extra}`;
         }

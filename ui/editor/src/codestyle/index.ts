@@ -1,5 +1,5 @@
 /*
- * Public barrel for XLIDE's pyPrettyVBA-compatible VBA Code Style engine.
+ * Public barrel for XLIDE's VBA Code Style engine.
  */
 
 export {
@@ -12,12 +12,14 @@ export {
   customPresetSlug,
   DEFAULT_CODE_STYLE_CONFIG,
   deleteCustomPreset,
+  deriveRuleSyncedSettings,
   disableAllRulesInConfig,
   instantiateRules,
   isCodeStylePreset,
   isCustomizedFromPreset,
   isCustomPresetId,
   normalizeCodeStyleConfig,
+  parseXlideCodeStyleJson,
   presetGlobalsFor,
   presetRulesFor,
   renameCustomPreset,
@@ -27,7 +29,7 @@ export {
   sanitizeCustomPresetName,
   saveAsCustomPreset,
   slugifyPresetName,
-  toPyPrettyVbaToml,
+  toXlideCodeStyleJson,
   uniqueCustomPresetSlug,
   updateActiveCustomPreset,
   type CodeStyleAutoStyleConfig,

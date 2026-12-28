@@ -2,7 +2,6 @@
  * Built-in VBA and Office host library name tables for identifier-case.
  * Hydrates the full compact table from ./codestyle-names.json.gz on startup (zero bundle bloat)
  * while providing a built-in core fallback for immediate synchronous formatting.
- * Ported from pyPrettyVBA (src/pyprettyvba/names.py).
  */
 
 export const HOSTS = ["excel", "word", "powerpoint", "access"] as const;
@@ -306,9 +305,39 @@ const CORE_FALLBACK_TABLE: CompactNamesTable = {
       "xlWhole",
       "xlYes",
     ],
-    word: ["ActiveDocument", "Application", "Document", "Documents", "Paragraph", "Range", "Selection", "ThisDocument", "Word"],
-    powerpoint: ["ActivePresentation", "Application", "PowerPoint", "Presentation", "Presentations", "Shape", "Slide", "Slides"],
-    access: ["Access", "Application", "CurrentDb", "CurrentProject", "DoCmd", "Form", "Forms", "Report", "Reports", "Screen"],
+    word: [
+      "ActiveDocument",
+      "Application",
+      "Document",
+      "Documents",
+      "Paragraph",
+      "Range",
+      "Selection",
+      "ThisDocument",
+      "Word",
+    ],
+    powerpoint: [
+      "ActivePresentation",
+      "Application",
+      "PowerPoint",
+      "Presentation",
+      "Presentations",
+      "Shape",
+      "Slide",
+      "Slides",
+    ],
+    access: [
+      "Access",
+      "Application",
+      "CurrentDb",
+      "CurrentProject",
+      "DoCmd",
+      "Form",
+      "Forms",
+      "Report",
+      "Reports",
+      "Screen",
+    ],
   },
   library: {
     vba: [],

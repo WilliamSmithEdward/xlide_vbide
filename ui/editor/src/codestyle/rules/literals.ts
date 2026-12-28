@@ -1,12 +1,17 @@
 /*
  * Numeric and date literal rules.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/literals.py).
  */
 
 import { Document, LineKind, type LogicalLine } from "../document.js";
 import { tokenize, TokenKind } from "../lexer.js";
 import { canonicalDate, canonicalNumber, precisionLoss } from "../literals.js";
-import { FormatContext, Rule, type Finding, type OptionValue, type RuleDescriptor } from "./base.js";
+import {
+  FormatContext,
+  Rule,
+  type Finding,
+  type OptionValue,
+  type RuleDescriptor,
+} from "./base.js";
 
 const GLUE_RISK = new Set<TokenKind>([
   TokenKind.INTEGER,
@@ -44,10 +49,7 @@ function staysOneToken(
   // Adjacent token glue risk check (O(1)).
   const prev = j > 0 ? tokens[j - 1]! : null;
   const next = j + 1 < tokens.length ? tokens[j + 1]! : null;
-  if (
-    (prev !== null && GLUE_RISK.has(prev.kind)) ||
-    (next !== null && GLUE_RISK.has(next.kind))
-  ) {
+  if ((prev !== null && GLUE_RISK.has(prev.kind)) || (next !== null && GLUE_RISK.has(next.kind))) {
     return false;
   }
   // Verify the replacement itself lexes back as one token matching the surrounding single-token window

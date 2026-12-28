@@ -66,11 +66,10 @@ native code, so Office never loads a .NET runtime on its account.
 - Diagnostics as you type, with severity filters and a Problems panel that navigates to the line.
 - Completion, hover, and signature help from the analyzer, plus typing that follows VBA's own
   conventions: auto-casing, block closers, smart Enter and Tab, and auto-indent.
-- An interactive **Code Style** section powered by all 24 [pyPrettyVBA](https://github.com/WilliamSmithEdward/pyPrettyVBA)
-  rules, built-in presets (Default, Author, Minimal), user-saved custom presets, a master
-  auto-style rules toggle, selective auto-styling on Save, Enter line commit, and Quick Fix, a
-  live multi-slide VBA preview with side-by-side and unified diff views, and one-click
-  `pyprettyvba.toml` export.
+- An interactive **Code Style** section with 27 VBA formatting and style rules, built-in presets
+  (Default, Full, Minimal), user-saved custom presets, a master auto-style toggle, selective
+  auto-styling on Save, Enter line commit, and Quick Fix, per-setting live VBA previews, and
+  portable `xlide-codestyle.json` export and import.
 - Every open module holds a live editor. Switching tabs takes a median of 2.5ms and keeps your undo
   history, scroll position, and squiggles.
 - Editor groups. Split right or down with Ctrl+\, drag a tab to a group's edge, and work in two

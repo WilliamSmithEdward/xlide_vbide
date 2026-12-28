@@ -468,10 +468,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
     });
   };
 
-  const editorActionHandlers = (
-    openLanguagePicker: () => void,
-    openCodeStyle: () => void,
-  ) => ({
+  const editorActionHandlers = (openLanguagePicker: () => void, openCodeStyle: () => void) => ({
     findPowerQueryReferences: (target: monaco.editor.ICodeEditor) => {
       const m = target.getModel();
       const pos = target.getPosition();

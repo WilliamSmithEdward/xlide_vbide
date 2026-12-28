@@ -1,6 +1,5 @@
 /*
  * The module model the rules read: export headers, logical lines, and statements.
- * Ported from pyPrettyVBA (src/pyprettyvba/document.py).
  */
 
 import { isWordToken, tokenize, TokenKind, type Token } from "./lexer.js";
@@ -193,7 +192,11 @@ function leadingWsOffset(tokens: readonly Token[], line: LogicalLine): number {
   return line.first < line.stop && tokens[line.first]!.kind === TokenKind.WHITESPACE ? 1 : 0;
 }
 
-function findThen(tokens: readonly Token[], indices: readonly number[], startK: number): number | null {
+function findThen(
+  tokens: readonly Token[],
+  indices: readonly number[],
+  startK: number,
+): number | null {
   let depth = 0;
   for (let k = startK; k < indices.length; k++) {
     const tok = tokens[indices[k]!]!;
@@ -207,7 +210,11 @@ function findThen(tokens: readonly Token[], indices: readonly number[], startK: 
   return null;
 }
 
-function makeStatement(tokens: number[], colonAfter = false, kind = StatementKind.OTHER): Statement {
+function makeStatement(
+  tokens: number[],
+  colonAfter = false,
+  kind = StatementKind.OTHER,
+): Statement {
   return {
     tokens,
     kind,
@@ -463,7 +470,8 @@ function classifyStatement(tokens: readonly Token[], statement: Statement): void
           nameTok.kind === TokenKind.KEYWORD ||
           nameTok.kind === TokenKind.BRACKETED
         ) {
-          statement.kind = declared === "type" ? StatementKind.TYPE_START : StatementKind.ENUM_START;
+          statement.kind =
+            declared === "type" ? StatementKind.TYPE_START : StatementKind.ENUM_START;
           statement.name = nameAt;
           return;
         }
@@ -476,8 +484,10 @@ function classifyStatement(tokens: readonly Token[], statement: Statement): void
 }
 
 function classifyDirective(tokens: readonly Token[], indices: readonly number[]): StatementKind {
-  const w1 = indices.length > 1 && isWordToken(tokens[indices[1]!]!) ? tokens[indices[1]!]!.lower : "";
-  const w2 = indices.length > 2 && isWordToken(tokens[indices[2]!]!) ? tokens[indices[2]!]!.lower : "";
+  const w1 =
+    indices.length > 1 && isWordToken(tokens[indices[1]!]!) ? tokens[indices[1]!]!.lower : "";
+  const w2 =
+    indices.length > 2 && isWordToken(tokens[indices[2]!]!) ? tokens[indices[2]!]!.lower : "";
   if (w1 === "if") return StatementKind.CC_IF;
   if (w1 === "elseif") return StatementKind.CC_ELSEIF;
   if (w1 === "else") return StatementKind.CC_ELSE;
@@ -547,7 +557,10 @@ export class Document {
     for (const tok of this.tokens) {
       if (tok.kind === TokenKind.NEWLINE || tok.kind === TokenKind.CONTINUATION) {
         this.physicalStarts.push(tok.end);
-      } else if (tok.kind === TokenKind.COMMENT && (tok.text.includes("\n") || tok.text.includes("\r"))) {
+      } else if (
+        tok.kind === TokenKind.COMMENT &&
+        (tok.text.includes("\n") || tok.text.includes("\r"))
+      ) {
         this.physicalStarts.push(...breaksIn(tok));
       }
     }

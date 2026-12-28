@@ -174,38 +174,43 @@ export const DIRECTIVES: readonly DirectiveTemplate[] = [
     detailKey: "ui.vbide.directives.enableBlock",
   },
   {
-    label: "@prettyvba-ignore",
-    insert: "@prettyvba-ignore ${1:rule}",
-    detailKey: "ui.vbide.directives.prettyvbaIgnore",
+    label: "@xlide-style-ignore",
+    insert: "@xlide-style-ignore ${1:rule}",
+    detailKey: "ui.vbide.directives.styleIgnore",
   },
   {
-    label: "@prettyvba-ignore-next-line",
-    insert: "@prettyvba-ignore-next-line ${1:rule}",
-    detailKey: "ui.vbide.directives.prettyvbaIgnoreNextLine",
+    label: "@xlide-style-ignore-next-line",
+    insert: "@xlide-style-ignore-next-line ${1:rule}",
+    detailKey: "ui.vbide.directives.styleIgnoreNextLine",
   },
   {
-    label: "@prettyvba-ignore-start",
-    insert: "@prettyvba-ignore-start ${1:rule}",
-    detailKey: "ui.vbide.directives.prettyvbaIgnoreStart",
+    label: "@xlide-style-ignore-start",
+    insert: "@xlide-style-ignore-start ${1:rule}",
+    detailKey: "ui.vbide.directives.styleIgnoreStart",
   },
   {
-    label: "@prettyvba-ignore-end",
-    insert: "@prettyvba-ignore-end",
-    detailKey: "ui.vbide.directives.prettyvbaIgnoreEnd",
+    label: "@xlide-style-ignore-end",
+    insert: "@xlide-style-ignore-end",
+    detailKey: "ui.vbide.directives.styleIgnoreEnd",
   },
   {
-    label: "@prettyvba-ignore-file",
-    insert: "@prettyvba-ignore-file ${1:rule}",
-    detailKey: "ui.vbide.directives.prettyvbaIgnoreFile",
+    label: "@xlide-style-ignore-file",
+    insert: "@xlide-style-ignore-file ${1:rule}",
+    detailKey: "ui.vbide.directives.styleIgnoreFile",
   },
 ];
 
-export const PRETTYVBA_RULE_COMPLETIONS: readonly DirectiveTemplate[] = [
-  { label: "all", insert: "all", detailKey: "ui.vbide.directives.prettyvbaRuleAll" },
+export const STYLE_RULE_COMPLETIONS: readonly DirectiveTemplate[] = [
+  { label: "all", insert: "all", detailKey: "ui.vbide.directives.styleRuleAll" },
   {
     label: "line-endings",
     insert: "line-endings",
     detailKey: "ui.vbide.codestyle.rule.lineEndings.title",
+  },
+  {
+    label: "option-explicit",
+    insert: "option-explicit",
+    detailKey: "ui.vbide.codestyle.rule.optionExplicit.title",
   },
   {
     label: "rem-comments",
@@ -221,6 +226,11 @@ export const PRETTYVBA_RULE_COMPLETIONS: readonly DirectiveTemplate[] = [
     label: "let-keyword",
     insert: "let-keyword",
     detailKey: "ui.vbide.codestyle.rule.letKeyword.title",
+  },
+  {
+    label: "next-variable",
+    insert: "next-variable",
+    detailKey: "ui.vbide.codestyle.rule.nextVariable.title",
   },
   {
     label: "keyword-case",
@@ -261,6 +271,11 @@ export const PRETTYVBA_RULE_COMPLETIONS: readonly DirectiveTemplate[] = [
     label: "one-declaration-per-line",
     insert: "one-declaration-per-line",
     detailKey: "ui.vbide.codestyle.rule.oneDeclarationPerLine.title",
+  },
+  {
+    label: "declaration-placement",
+    insert: "declaration-placement",
+    detailKey: "ui.vbide.codestyle.rule.declarationPlacement.title",
   },
   {
     label: "collapse-if",
@@ -384,7 +399,7 @@ export const METADATA: readonly DirectiveTemplate[] = [
 ];
 
 const END_REGION_DIRECTIVE = DIRECTIVES.find((d) => d.label === "@End Region")!;
-const INLINE_PRETTYVBA_DIRECTIVE = DIRECTIVES.find((d) => d.label === "@prettyvba-ignore")!;
+const INLINE_STYLE_IGNORE_DIRECTIVE = DIRECTIVES.find((d) => d.label === "@xlide-style-ignore")!;
 
 function findTrailingCommentBody(before: string): string | null {
   let inString = false;
@@ -406,7 +421,7 @@ function findTrailingCommentBody(before: string): string | null {
   return null;
 }
 
-function prettyvbaRuleSuggestions(
+function styleRuleSuggestions(
   afterHead: string,
   token: string,
   startColumn: number,
@@ -425,7 +440,7 @@ function prettyvbaRuleSuggestions(
   if (used.has("all")) {
     return [];
   }
-  return PRETTYVBA_RULE_COMPLETIONS.filter((item) => {
+  return STYLE_RULE_COMPLETIONS.filter((item) => {
     const lower = item.label.toLowerCase();
     if (lower === "all" && used.size > 0) return false;
     return !used.has(lower);
@@ -447,7 +462,7 @@ export function computeDirectiveCompletions(line: string, column: number): Direc
   const before = line.slice(0, Math.max(0, column - 1));
   const comment = /^\s*'(?!'')(.*)$/.exec(before);
   if (!comment) {
-    // Trailing inline comment on a code line: support `'@prettyvba-ignore` and its rule codes.
+    // Trailing inline comment on a code line: support `'@xlide-style-ignore` and its rule codes.
     const trailingBody = findTrailingCommentBody(before);
     if (trailingBody === null) {
       return [];
@@ -455,13 +470,13 @@ export function computeDirectiveCompletions(line: string, column: number): Direc
     const token = /@?[A-Za-z0-9-]*$/.exec(trailingBody)?.[0] ?? "";
     const startColumn = column - token.length;
     if (trailingBody.slice(0, trailingBody.length - token.length).trim().length === 0) {
-      if (/^@p[A-Za-z0-9-]*$/i.test(token)) {
+      if (/^@x[A-Za-z0-9-]*$/i.test(token)) {
         return [
           {
-            label: INLINE_PRETTYVBA_DIRECTIVE.label,
+            label: INLINE_STYLE_IGNORE_DIRECTIVE.label,
             kind: "keyword",
-            detailKey: INLINE_PRETTYVBA_DIRECTIVE.detailKey,
-            insertText: INLINE_PRETTYVBA_DIRECTIVE.insert,
+            detailKey: INLINE_STYLE_IGNORE_DIRECTIVE.detailKey,
+            insertText: INLINE_STYLE_IGNORE_DIRECTIVE.insert,
             isSnippet: true,
             startColumn,
             endColumn: column,
@@ -470,9 +485,9 @@ export function computeDirectiveCompletions(line: string, column: number): Direc
       }
       return [];
     }
-    const inlineIgnore = /^\s*@prettyvba-ignore(?::\s*|\s+)(.*)$/i.exec(trailingBody);
+    const inlineIgnore = /^\s*@xlide-style-ignore(?::\s*|\s+)(.*)$/i.exec(trailingBody);
     if (inlineIgnore) {
-      return prettyvbaRuleSuggestions(inlineIgnore[1] ?? "", token, startColumn, column);
+      return styleRuleSuggestions(inlineIgnore[1] ?? "", token, startColumn, column);
     }
     return [];
   }
@@ -500,11 +515,11 @@ export function computeDirectiveCompletions(line: string, column: number): Direc
     }));
   }
 
-  // After '@prettyvba-ignore / -next-line / -start / -file: Code Style rule names and 'all'.
-  const prettyvba =
-    /^\s*@prettyvba-ignore(?:-(?:next-line|start|file))?(?::\s*|\s+)(.*)$/i.exec(body);
-  if (prettyvba) {
-    return prettyvbaRuleSuggestions(prettyvba[1] ?? "", token, startColumn, column);
+  // After '@xlide-style-ignore / -next-line / -start / -file: Code Style rule names and 'all'.
+  const styleIgnore =
+    /^\s*@xlide-style-ignore(?:-(?:next-line|start|file))?(?::\s*|\s+)(.*)$/i.exec(body);
+  if (styleIgnore) {
+    return styleRuleSuggestions(styleIgnore[1] ?? "", token, startColumn, column);
   }
 
   // Multi-word `'@End ` / `'@End R...` completion for `'@End Region` (#554).

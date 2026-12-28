@@ -361,7 +361,8 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
             if (block.length < 2) {
               for (const entry of block) {
                 if (!inRange(entry.lineIdx)) continue;
-                out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(minGap)}${entry.parsed.rest}`;
+                out[entry.lineIdx] =
+                  `${entry.parsed.prefix}${" ".repeat(minGap)}${entry.parsed.rest}`;
               }
             } else {
               let maxPrefix = 0;
@@ -379,7 +380,8 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
                   maxCol > 0 && w + minGap + 1 > maxCol
                     ? minGap
                     : Math.max(minGap, targetCol - 1 - w);
-                out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
+                out[entry.lineIdx] =
+                  `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
               }
             }
           } else {
@@ -396,7 +398,8 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
                 continue;
               }
               const spaces = Math.max(1, targetCol - 1 - visualWidth(entry.parsed.prefix));
-              out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
+              out[entry.lineIdx] =
+                `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
             }
           }
         }
@@ -421,7 +424,10 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
 export function alignAsBlockAtLine(
   source: string,
   lineNumber: number,
-  options: Pick<AlignAsOptions, "declarationColumn" | "columnStep" | "style" | "minGap" | "maxColumn"> = {},
+  options: Pick<
+    AlignAsOptions,
+    "declarationColumn" | "columnStep" | "style" | "minGap" | "maxColumn"
+  > = {},
 ): { startLine: number; endLine: number; text: string } | null {
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const lines = source.split(/\r?\n/);
@@ -488,7 +494,10 @@ export interface OffsetTextEdit {
 export function alignAsInTextEdits(
   source: string,
   edits: readonly OffsetTextEdit[],
-  options: Pick<AlignAsOptions, "declarationColumn" | "columnStep" | "style" | "minGap" | "maxColumn"> = {},
+  options: Pick<
+    AlignAsOptions,
+    "declarationColumn" | "columnStep" | "style" | "minGap" | "maxColumn"
+  > = {},
 ): readonly OffsetTextEdit[] {
   if (edits.length === 0) {
     return edits;

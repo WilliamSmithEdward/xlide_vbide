@@ -1,6 +1,5 @@
 /*
- * Suppression directives (`'@prettyvba-ignore`, `-next-line`, `-file`, `-start`, `-end`).
- * Ported from pyPrettyVBA (src/pyprettyvba/suppression.py).
+ * Suppression directives (`'@xlide-style-ignore`, `-next-line`, `-file`, `-start`, `-end`).
  */
 
 import { Document, LineKind } from "./document.js";
@@ -8,8 +7,8 @@ import { TokenKind } from "./lexer.js";
 
 export const DIRECTIVE_CODE = "suppression-directive";
 
-const CANDIDATE_RE = /^@prettyvba-ignore(?=$|[-\s:])/i;
-const DIRECTIVE_RE = /^@prettyvba-ignore(-next-line|-file|-start|-end)?(?=$|[\s:])([\s\S]*)$/i;
+const CANDIDATE_RE = /^@xlide-style-ignore(?=$|[-\s:])/i;
+const DIRECTIVE_RE = /^@xlide-style-ignore(-next-line|-file|-start|-end)?(?=$|[\s:])([\s\S]*)$/i;
 const ALL = "all";
 
 export interface Directive {
@@ -45,7 +44,11 @@ export class SuppressionIndex {
   }
 }
 
-function nextTargetLine(doc: Document, after: number, directiveLines: ReadonlySet<number>): number | null {
+function nextTargetLine(
+  doc: Document,
+  after: number,
+  directiveLines: ReadonlySet<number>,
+): number | null {
   for (let i = after + 1; i < doc.lines.length; i++) {
     const line = doc.lines[i]!;
     if (line.kind === LineKind.BLANK || directiveLines.has(line.index)) continue;
@@ -95,7 +98,10 @@ const suppressionCache = new WeakMap<Document, SuppressionIndex>();
 export function scanSuppressions(doc: Document, knownCodes: ReadonlySet<string>): SuppressionIndex {
   const cached = suppressionCache.get(doc);
   if (cached) return cached;
-  if (!doc.text.includes("@prettyvba") && !doc.text.toLowerCase().includes("@prettyvba")) {
+  if (
+    !doc.text.includes("@xlide-style-ignore") &&
+    !doc.text.toLowerCase().includes("@xlide-style-ignore")
+  ) {
     suppressionCache.set(doc, EMPTY_SUPPRESSION_INDEX);
     return EMPTY_SUPPRESSION_INDEX;
   }
@@ -153,7 +159,7 @@ export function scanSuppressions(doc: Document, knownCodes: ReadonlySet<string>)
         index.issues.push([
           token.start,
           token.end,
-          "'@prettyvba-ignore-file must come before the first line of code.",
+          "'@xlide-style-ignore-file must come before the first line of code.",
         ]);
         continue;
       }
@@ -169,7 +175,7 @@ export function scanSuppressions(doc: Document, knownCodes: ReadonlySet<string>)
         index.issues.push([
           token.start,
           token.end,
-          "'@prettyvba-ignore-end has no matching -start.",
+          "'@xlide-style-ignore-end has no matching -start.",
         ]);
         continue;
       }
@@ -184,7 +190,7 @@ export function scanSuppressions(doc: Document, knownCodes: ReadonlySet<string>)
       index.issues.push([
         directive.start,
         directive.end,
-        "'@prettyvba-ignore-next-line has no line after it.",
+        "'@xlide-style-ignore-next-line has no line after it.",
       ]);
       continue;
     }
@@ -195,7 +201,7 @@ export function scanSuppressions(doc: Document, knownCodes: ReadonlySet<string>)
     index.issues.push([
       opened.start,
       opened.end,
-      "'@prettyvba-ignore-start is never closed with -end.",
+      "'@xlide-style-ignore-start is never closed with -end.",
     ]);
     index.ranges.push([doc.lines[opened.line]!.start, doc.text.length, opened.codes]);
   }

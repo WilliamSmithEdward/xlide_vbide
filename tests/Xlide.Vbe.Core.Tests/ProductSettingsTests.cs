@@ -623,7 +623,7 @@ public class ProductSettingsTests
         Assert.NotNull(cs.CustomPresets);
         Assert.Single(cs.CustomPresets!);
         Assert.Equal("Team VBA", cs.CustomPresets!["team-vba"].Name);
-        Assert.Equal("author", cs.CustomPresets["team-vba"].Base);
+        Assert.Equal("full", cs.CustomPresets["team-vba"].Base);
 
         var roundTripped = ProductSettings.Parse(parsed.ToJson());
         Assert.NotNull(roundTripped.CodeStyle);

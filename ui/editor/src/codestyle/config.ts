@@ -1,7 +1,6 @@
 /*
  * Code Style presets, custom preset persistence, configuration model, normalization,
- * resolution, and TOML export.
- * Ported from pyPrettyVBA (src/pyprettyvba/config.py) with XLIDE selective auto-styling controls.
+ * resolution, and XLIDE JSON export/import.
  */
 
 import { HOSTS, type HostLibrary } from "./names.js";
@@ -14,8 +13,8 @@ import {
   type Rule,
 } from "./rules/index.js";
 
-/** Built-in Code Style presets: Default (XLIDE's native formatting), Author (pyPrettyVBA), Minimal. */
-export const CODE_STYLE_PRESETS = ["default", "author", "minimal"] as const;
+/** Built-in Code Style presets: Default (XLIDE's native baseline), Full (all rules), Minimal. */
+export const CODE_STYLE_PRESETS = ["default", "full", "minimal"] as const;
 
 export type CodeStylePreset = (typeof CODE_STYLE_PRESETS)[number];
 export type IndentStyle = "space" | "tab";
@@ -46,7 +45,7 @@ export interface CodeStyleAutoStyleConfig {
 export interface CodeStyleCustomPreset {
   /** User-chosen display name for the custom preset. */
   name: string;
-  /** Underlying built-in preset used as baseline for rule overrides and TOML export. */
+  /** Underlying built-in preset used as baseline for rule overrides and JSON export. */
   base: CodeStylePreset;
   indentWidth: number;
   indentStyle: IndentStyle;
@@ -58,9 +57,9 @@ export interface CodeStyleCustomPreset {
 }
 
 export interface CodeStyleConfig {
-  /** Master on/off switch for all automatic code-style and formatting rules (replaces the old `none` preset). */
+  /** Master on/off switch for all automatic code-style and formatting rules. */
   enabled: boolean;
-  /** Active preset ID: built-in (`"default" | "author" | "minimal"`) or custom (`"custom:<slug>"`). */
+  /** Active preset ID: built-in (`"default" | "full" | "minimal"`) or custom (`"custom:<slug>"`). */
   preset: string;
   indentWidth: number;
   indentStyle: IndentStyle;
@@ -91,7 +90,11 @@ export function isCodeStylePreset(value: unknown): value is CodeStylePreset {
 }
 
 export function isCustomPresetId(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith(CUSTOM_PRESET_PREFIX) && value.length > CUSTOM_PRESET_PREFIX.length;
+  return (
+    typeof value === "string" &&
+    value.startsWith(CUSTOM_PRESET_PREFIX) &&
+    value.length > CUSTOM_PRESET_PREFIX.length
+  );
 }
 
 export function customPresetSlug(presetId: string): string | null {
@@ -145,19 +148,21 @@ export function uniqueCustomPresetSlug(
 
 /**
  * Preset rule options (null means disabled):
- * - `default`: closely matches XLIDE VBIDE's native Format Document (pyPrettyVBA's `xlide` preset).
- * - `author`: true 1:1 port of pyPrettyVBA's `author` preset.
- * - `minimal`: true 1:1 port of pyPrettyVBA's `minimal` preset.
+ * - `default`: matches XLIDE's built-in formatting baseline without unexpected rewrites.
+ * - `full`: enables all 27 Code Style rules with full formatting and hygiene conventions.
+ * - `minimal`: whitespace, end-of-file, line endings, and suppression checks only.
  */
 export function presetRulesFor(
   name: CodeStylePreset,
 ): Record<string, Record<string, OptionValue> | null> {
   if (name === "default") {
     const enabled: Record<string, Record<string, OptionValue>> = {
+      "option-explicit": { apply: "new-modules" },
       indent: { case: false, directives: "column-zero" },
       "continuation-indent": { style: "relative", "closing-paren": "indent" },
       "keyword-case": { "expand-endif": false },
       "identifier-case": { library: "globals", members: "keep" },
+      "declaration-placement": { position: "top", hoist: false },
       spacing: { collapse: false },
       "trailing-whitespace": { "blank-lines": "remove" },
       "suppression-directive": {},
@@ -183,7 +188,7 @@ export function presetRulesFor(
     return out;
   }
 
-  // author (exact 1:1 port of pyPrettyVBA `_preset_rules("author")`)
+  // full (all 27 rules enabled)
   const rules: Record<string, Record<string, OptionValue> | null> = {};
   for (const rule of RULES) {
     rules[rule.code] = rule.defaultEnabled ? {} : null;
@@ -200,6 +205,10 @@ export function presetRulesFor(
   ]) {
     rules[code] = {};
   }
+  rules["line-endings"] = { style: "crlf" };
+  rules["option-explicit"] = { apply: "all-modules" };
+  rules["declaration-placement"] = { position: "top", hoist: true };
+  rules["next-variable"] = { style: "omit" };
   rules["wrap-lines"] = { max: 120 };
   rules["max-line-length"] = { max: 120 };
   rules["trailing-comments"] = { position: "align" };
@@ -212,7 +221,7 @@ export function presetGlobalsFor(name: CodeStylePreset): {
   lineEnding: LineEndingStyle;
   hosts: HostLibrary[];
 } {
-  if (name === "author") {
+  if (name === "full") {
     return { lineEnding: "crlf", hosts: ["excel", "word", "powerpoint", "access"] };
   }
   return { lineEnding: "auto", hosts: ["excel"] };
@@ -248,7 +257,9 @@ function cloneRuleOverrides(
       }
     }
     rules[code] =
-      Object.keys(opts).length > 0 ? { enabled: ov.enabled, options: opts } : { enabled: ov.enabled };
+      Object.keys(opts).length > 0
+        ? { enabled: ov.enabled, options: opts }
+        : { enabled: ov.enabled };
   }
   return rules;
 }
@@ -351,8 +362,7 @@ function normalizeRuleOverrides(raw: unknown): Record<string, CodeStyleRuleOverr
         cleanOpts[spec.name] = validated;
       }
     }
-    rules[code] =
-      Object.keys(cleanOpts).length > 0 ? { enabled, options: cleanOpts } : { enabled };
+    rules[code] = Object.keys(cleanOpts).length > 0 ? { enabled, options: cleanOpts } : { enabled };
   }
   return rules;
 }
@@ -364,21 +374,14 @@ function normalizeLineEnding(raw: unknown, fallback: LineEndingStyle): LineEndin
   return fallback;
 }
 
-function normalizeAutoStyle(
-  raw: unknown,
-  legacyAutoAlign?: boolean,
-): CodeStyleAutoStyleConfig {
+function normalizeAutoStyle(raw: unknown, legacyAutoAlign?: boolean): CodeStyleAutoStyleConfig {
   const rawAuto =
-    raw && typeof raw === "object" && !Array.isArray(raw)
-      ? (raw as Record<string, unknown>)
-      : null;
+    raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   return {
     formatOnSave: rawAuto?.formatOnSave === true,
     onLineCommit: rawAuto?.onLineCommit !== false,
     onQuickFix:
-      rawAuto?.onQuickFix !== undefined
-        ? rawAuto.onQuickFix === true
-        : legacyAutoAlign === true,
+      rawAuto?.onQuickFix !== undefined ? rawAuto.onQuickFix === true : legacyAutoAlign === true,
     lineCommitRules:
       rawAuto?.lineCommitRules !== undefined
         ? normalizeLineCommitRules(rawAuto.lineCommitRules)
@@ -401,12 +404,16 @@ function normalizeCustomPresets(raw: unknown): Record<string, CodeStyleCustomPre
     const def = rawDef as Record<string, unknown>;
     const name = sanitizeCustomPresetName(def.name);
     if (name.length === 0) continue;
-    const base: CodeStylePreset = isCodeStylePreset(def.base) ? def.base : "default";
+    const rawBase = typeof def.base === "string" ? def.base.trim().toLowerCase() : "";
+    const base: CodeStylePreset =
+      rawBase === "full" || rawBase === "author"
+        ? "full"
+        : rawBase === "minimal"
+          ? "minimal"
+          : "default";
     const baseGlobals = presetGlobalsFor(base);
     const rawIndent =
-      typeof def.indentWidth === "number" && Number.isFinite(def.indentWidth)
-        ? def.indentWidth
-        : 4;
+      typeof def.indentWidth === "number" && Number.isFinite(def.indentWidth) ? def.indentWidth : 4;
     const indentWidth = Math.min(16, Math.max(1, Math.round(rawIndent) || 4));
     const indentStyle: IndentStyle = def.indentStyle === "tab" ? "tab" : "space";
     const rawTab =
@@ -422,7 +429,9 @@ function normalizeCustomPresets(raw: unknown): Record<string, CodeStyleCustomPre
       tabWidth,
       lineEnding: normalizeLineEnding(def.lineEnding, baseGlobals.lineEnding),
       hosts:
-        def.hosts !== undefined ? normalizeHosts(def.hosts, baseGlobals.hosts) : [...baseGlobals.hosts],
+        def.hosts !== undefined
+          ? normalizeHosts(def.hosts, baseGlobals.hosts)
+          : [...baseGlobals.hosts],
       rules: normalizeRuleOverrides(def.rules),
       autoStyle: normalizeAutoStyle(def.autoStyle),
     };
@@ -431,7 +440,9 @@ function normalizeCustomPresets(raw: unknown): Record<string, CodeStyleCustomPre
   return out;
 }
 
-export function basePresetOf(config: Pick<CodeStyleConfig, "preset" | "customPresets">): CodeStylePreset {
+export function basePresetOf(
+  config: Pick<CodeStyleConfig, "preset" | "customPresets">,
+): CodeStylePreset {
   if (isCodeStylePreset(config.preset)) {
     return config.preset;
   }
@@ -454,7 +465,13 @@ export function activeCustomPresetOf(config: CodeStyleConfig): {
 
 export function normalizeCodeStyleConfig(
   raw: unknown,
-  legacy?: { formatIndentSize?: number; autoAlignAsKeywords?: boolean },
+  legacy?: {
+    formatIndentSize?: number;
+    autoAlignAsKeywords?: boolean;
+    insertOptionExplicit?: boolean;
+    declareVariablePosition?: "top" | "aboveUsage";
+    smartEnterOmitNextVariable?: boolean;
+  },
 ): CodeStyleConfig {
   const hasRaw =
     raw !== null && raw !== undefined && typeof raw === "object" && !Array.isArray(raw);
@@ -468,8 +485,10 @@ export function normalizeCodeStyleConfig(
     const rawPreset = obj.preset.trim().toLowerCase();
     if (rawPreset === "default" || rawPreset === "xlide") {
       preset = "default";
-    } else if (rawPreset === "author" || rawPreset === "minimal") {
-      preset = rawPreset;
+    } else if (rawPreset === "full" || rawPreset === "author") {
+      preset = "full";
+    } else if (rawPreset === "minimal") {
+      preset = "minimal";
     } else if (rawPreset === "none") {
       preset = "default";
       enabled = false;
@@ -491,24 +510,37 @@ export function normalizeCodeStyleConfig(
   const indentStyle: IndentStyle = obj.indentStyle === "tab" ? "tab" : "space";
 
   const rawTab =
-    typeof obj.tabWidth === "number" && Number.isFinite(obj.tabWidth)
-      ? obj.tabWidth
-      : indentWidth;
+    typeof obj.tabWidth === "number" && Number.isFinite(obj.tabWidth) ? obj.tabWidth : indentWidth;
   const tabWidth = Math.min(16, Math.max(1, Math.round(rawTab) || 4));
 
-  const lineEnding = normalizeLineEnding(obj.lineEnding, presetGlobals.lineEnding);
+  const rules = normalizeRuleOverrides(obj.rules);
+  const ruleLineEnding = rules["line-endings"]?.options?.["style"];
+  const lineEnding =
+    ruleLineEnding === "auto" || ruleLineEnding === "crlf" || ruleLineEnding === "lf"
+      ? ruleLineEnding
+      : normalizeLineEnding(obj.lineEnding, presetGlobals.lineEnding);
   const hosts =
     obj.hosts !== undefined
       ? normalizeHosts(obj.hosts, presetGlobals.hosts)
       : [...presetGlobals.hosts];
 
-  const rules = normalizeRuleOverrides(obj.rules);
   const autoStyle = normalizeAutoStyle(obj.autoStyle, legacy?.autoAlignAsKeywords);
 
-  // Legacy migration: if no explicit codeStyle was stored yet and autoAlignAsKeywords was enabled,
-  // turn on align-declarations in XLIDE column-29 mode so existing users see zero regression.
+  // Legacy migration when upgrading from settings stored before Code Style rules existed.
   if (!hasRaw && legacy?.autoAlignAsKeywords === true) {
     rules["align-declarations"] = { enabled: true, options: { style: "column" } };
+  }
+  if (!rules["option-explicit"] && legacy?.insertOptionExplicit === false) {
+    rules["option-explicit"] = { enabled: false };
+  }
+  if (!rules["declaration-placement"] && legacy?.declareVariablePosition === "aboveUsage") {
+    rules["declaration-placement"] = {
+      enabled: true,
+      options: { position: "aboveUsage", hoist: false },
+    };
+  }
+  if (!rules["next-variable"] && legacy?.smartEnterOmitNextVariable === true) {
+    rules["next-variable"] = { enabled: true, options: { style: "omit" } };
   }
 
   return {
@@ -527,7 +559,7 @@ export function normalizeCodeStyleConfig(
 
 /**
  * Resolves the configured rule set for `config` regardless of the master `enabled` toggle.
- * Used by the UI and TOML exporter so saved rule choices stay inspectable even while paused.
+ * Used by the UI and JSON exporter so saved rule choices stay inspectable even while paused.
  */
 export function resolveConfiguredRules(
   config: CodeStyleConfig,
@@ -566,6 +598,12 @@ export function resolveConfiguredRules(
     for (const [k, v] of Object.entries(active)) {
       values[k] = Array.isArray(v) ? [...v] : v;
     }
+    if (
+      rule.code === "line-endings" &&
+      config.rules["line-endings"]?.options?.["style"] === undefined
+    ) {
+      values["style"] = config.lineEnding;
+    }
     resolvedRules[rule.code] = values;
   }
   return resolvedRules;
@@ -575,6 +613,11 @@ export function resolveCodeStyleSettings(config: CodeStyleConfig): ResolvedCodeS
   const enabled = config.enabled !== false;
   const basePreset = basePresetOf(config);
   const resolvedRules = enabled ? resolveConfiguredRules(config) : {};
+  const ruleLineEnding = resolvedRules["line-endings"]?.["style"];
+  const effectiveLineEnding: LineEndingStyle =
+    ruleLineEnding === "auto" || ruleLineEnding === "crlf" || ruleLineEnding === "lf"
+      ? ruleLineEnding
+      : config.lineEnding;
 
   return {
     enabled,
@@ -583,11 +626,32 @@ export function resolveCodeStyleSettings(config: CodeStyleConfig): ResolvedCodeS
     indentWidth: config.indentWidth,
     indentStyle: config.indentStyle,
     tabWidth: config.tabWidth,
-    lineEnding: config.lineEnding,
+    lineEnding: effectiveLineEnding,
     hosts: [...config.hosts],
     rules: resolvedRules,
     autoStyle: cloneAutoStyle(config.autoStyle),
   };
+}
+
+/**
+ * Derives the editor settings that are owned by Code Style rules (`option-explicit`,
+ * `declaration-placement`, `next-variable`) so New Module, Quick Fix, and Smart Enter stay in sync.
+ */
+export function deriveRuleSyncedSettings(config: CodeStyleConfig): {
+  insertOptionExplicit: boolean;
+  declareVariablePosition: "top" | "aboveUsage";
+  smartEnterOmitNextVariable: boolean;
+} {
+  const resolved = resolveConfiguredRules(config);
+  const insertOptionExplicit = Boolean(resolved["option-explicit"]);
+  const rawPos =
+    resolved["declaration-placement"]?.["position"] ??
+    config.rules["declaration-placement"]?.options?.["position"];
+  const declareVariablePosition: "top" | "aboveUsage" =
+    rawPos === "aboveUsage" ? "aboveUsage" : "top";
+  const nextVar = resolved["next-variable"];
+  const smartEnterOmitNextVariable = Boolean(nextVar && nextVar["style"] !== "explicit");
+  return { insertOptionExplicit, declareVariablePosition, smartEnterOmitNextVariable };
 }
 
 export function instantiateRules(
@@ -606,10 +670,7 @@ export function instantiateRules(
   return out;
 }
 
-export function applyPresetToConfig(
-  current: CodeStyleConfig,
-  presetId: string,
-): CodeStyleConfig {
+export function applyPresetToConfig(current: CodeStyleConfig, presetId: string): CodeStyleConfig {
   const next = cloneCodeStyleConfig(current);
   const customSlug = customPresetSlug(presetId);
   if (customSlug && next.customPresets[customSlug]) {
@@ -799,80 +860,84 @@ export function isCustomizedFromPreset(config: CodeStyleConfig): boolean {
   return false;
 }
 
-function tomlValue(val: OptionValue): string {
-  if (typeof val === "boolean") return val ? "true" : "false";
-  if (typeof val === "number") return String(val);
-  if (typeof val === "string") return JSON.stringify(val);
-  return `[${val.map((item) => JSON.stringify(item)).join(", ")}]`;
-}
-
-/** Serializes the current Code Style settings as a valid upstream `pyprettyvba.toml` configuration. */
-export function toPyPrettyVbaToml(config: CodeStyleConfig): string {
+/** Serializes the current Code Style settings as portable `xlide-codestyle.json`. */
+export function toXlideCodeStyleJson(config: CodeStyleConfig): string {
   const base = basePresetOf(config);
-  // Upstream pyPrettyVBA names XLIDE's default preset `"xlide"`.
-  const upstreamPreset = base === "default" ? "xlide" : base;
-  const lines: string[] = [
-    "# Generated by XLIDE Code Style (compatible with pyPrettyVBA)",
-    `preset = ${JSON.stringify(upstreamPreset)}`,
-    `indent-width = ${config.indentWidth}`,
-    `indent-style = ${JSON.stringify(config.indentStyle)}`,
-    `tab-width = ${config.tabWidth}`,
-    `line-ending = ${JSON.stringify(config.lineEnding)}`,
-    `hosts = [${config.hosts.map((h) => JSON.stringify(h)).join(", ")}]`,
-  ];
-
   const baseResolved = resolveConfiguredRules(applyPresetToConfig(config, base));
-  // Upstream pyPrettyVBA CLI's `xlide` preset uses `indent.case = true`, `indent.directives = "indent"`,
-  // and `trailing-whitespace.blank-lines = "indent"`. Compare against upstream CLI's baseline so
-  // exported TOML reproduces XLIDE's exact Default behavior in CLI/CI as well.
-  if (base === "default") {
-    if (baseResolved["indent"]) {
-      baseResolved["indent"] = {
-        ...baseResolved["indent"],
-        case: true,
-        directives: "indent",
-      };
-    }
-    if (baseResolved["trailing-whitespace"]) {
-      baseResolved["trailing-whitespace"] = {
-        ...baseResolved["trailing-whitespace"],
-        "blank-lines": "indent",
-      };
-    }
-  }
-  const curResolved = config.enabled !== false ? resolveConfiguredRules(config) : {};
-  const ruleLines: string[] = [];
+  const curResolved = resolveConfiguredRules(config);
+  const ruleOverrides: Record<string, CodeStyleRuleOverride> = {};
 
   for (const rule of RULES) {
     const baseRule = baseResolved[rule.code];
     const curRule = curResolved[rule.code];
     if (!curRule) {
       if (baseRule) {
-        ruleLines.push(`${rule.code} = false`);
+        ruleOverrides[rule.code] = { enabled: false };
       }
       continue;
     }
-    const changedOpts: [string, OptionValue][] = [];
+    const changedOpts: Record<string, OptionValue> = {};
     for (const opt of rule.options) {
-      // Omit XLIDE-only align-declarations `style` option in portable pyprettyvba.toml.
-      if (rule.code === "align-declarations" && opt.name === "style") continue;
       const baseVal = baseRule ? baseRule[opt.name] : opt.default;
       const curVal = curRule[opt.name];
       if (curVal !== undefined && !sameOptionVal(baseVal, curVal)) {
-        changedOpts.push([opt.name, curVal]);
+        changedOpts[opt.name] = Array.isArray(curVal) ? [...curVal] : curVal;
       }
     }
-    if (changedOpts.length > 0) {
-      const inner = changedOpts.map(([k, v]) => `${k} = ${tomlValue(v)}`).join(", ");
-      ruleLines.push(`${rule.code} = { ${inner} }`);
+    if (Object.keys(changedOpts).length > 0) {
+      ruleOverrides[rule.code] = { enabled: true, options: changedOpts };
     } else if (!baseRule) {
-      ruleLines.push(`${rule.code} = true`);
+      ruleOverrides[rule.code] = { enabled: true };
     }
   }
 
-  if (ruleLines.length > 0) {
-    lines.push("", "[rules]", ...ruleLines);
+  const payload = {
+    format: "xlide-codestyle",
+    version: 1,
+    enabled: config.enabled !== false,
+    preset: base,
+    indentWidth: config.indentWidth,
+    indentStyle: config.indentStyle,
+    tabWidth: config.tabWidth,
+    lineEnding: config.lineEnding,
+    hosts: [...config.hosts],
+    rules: ruleOverrides,
+    autoStyle: cloneAutoStyle(config.autoStyle),
+  };
+  return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
+/** Parses and validates an imported `xlide-codestyle.json` payload, preserving existing custom presets. */
+export function parseXlideCodeStyleJson(
+  raw: string,
+  current: CodeStyleConfig,
+): { config: CodeStyleConfig } | { error: string } {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { error: "empty" };
   }
-  lines.push("");
-  return lines.join("\n");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { error: "syntax" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { error: "shape" };
+  }
+  const obj = parsed as Record<string, unknown>;
+  const hasKnownKey =
+    obj.format === "xlide-codestyle" ||
+    "preset" in obj ||
+    "rules" in obj ||
+    "indentWidth" in obj ||
+    "autoStyle" in obj;
+  if (!hasKnownKey) {
+    return { error: "shape" };
+  }
+  const normalized = normalizeCodeStyleConfig({
+    ...obj,
+    customPresets: current.customPresets,
+  });
+  return { config: normalized };
 }

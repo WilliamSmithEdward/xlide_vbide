@@ -1,6 +1,5 @@
 /*
  * Report-only rules: max-line-length and suppression-directive.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/reporting.py).
  */
 
 import { Document, LineKind } from "../document.js";

@@ -480,9 +480,7 @@ export class BridgeLanguageAndDesigner {
     });
   }
 
-  private localOutlineFallback(
-    model: monaco.editor.ITextModel | null,
-  ): HostOutlinePayload | null {
+  private localOutlineFallback(model: monaco.editor.ITextModel | null): HostOutlinePayload | null {
     if (!model || model.isDisposed()) {
       return null;
     }

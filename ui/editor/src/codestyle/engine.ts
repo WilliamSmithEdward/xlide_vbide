@@ -1,15 +1,10 @@
 /*
  * Fixed-point Code Style formatting pipeline, safety verification, selection formatting,
  * and surgical line-commit auto-styling.
- * Ported from pyPrettyVBA (src/pyprettyvba/engine.py).
  */
 
 import { alignAsBlockAtLine } from "../alignas.js";
-import {
-  instantiateRules,
-  resolveCodeStyleSettings,
-  type CodeStyleConfig,
-} from "./config.js";
+import { instantiateRules, resolveCodeStyleSettings, type CodeStyleConfig } from "./config.js";
 import { bisectRight, Document, splitHeader } from "./document.js";
 import {
   detectNewline,
@@ -269,7 +264,11 @@ export function runPipeline(
   }
 
   if (checkSafety && current !== body) {
-    const difference = firstDifferenceDocs(initialDoc, doc);
+    const difference = firstDifferenceDocs(initialDoc, doc, {
+      allowOptionExplicit: appliedRulesSet.has("option-explicit"),
+      allowNextVariable: appliedRulesSet.has("next-variable"),
+      allowDeclarationHoisting: appliedRulesSet.has("declaration-placement"),
+    });
     if (difference !== null) {
       throw new SafetyError(`formatting would change the code's meaning (${difference})`);
     }
@@ -541,8 +540,8 @@ function findLocalScopeSlice(lines: readonly string[], targetIdx: number): [numb
       break;
     }
   }
-  // Include any leading `'@prettyvba-ignore*` lines directly above `start` or `targetIdx`.
-  while (start > 0 && lines[start - 1]!.toLowerCase().includes("@prettyvba-ignore")) {
+  // Include any leading `'@xlide-style-ignore*` lines directly above `start` or `targetIdx`.
+  while (start > 0 && lines[start - 1]!.toLowerCase().includes("@xlide-style-ignore")) {
     start--;
   }
   return [start, end];
@@ -617,7 +616,7 @@ export function autoStyleCommittedLine(
   const needsModuleScope =
     (lineRules.has("identifier-case") &&
       resolved.rules["identifier-case"]?.["scope"] === "module") ||
-    source.toLowerCase().includes("@prettyvba-ignore-start");
+    source.toLowerCase().includes("@xlide-style-ignore-start");
 
   let sliceStart0 = 0;
   let sliceEnd0 = lines.length - 1;
@@ -637,7 +636,10 @@ export function autoStyleCommittedLine(
       while (sliceStart0 > 0 && LINE_CONT_END_RE.test(lines[sliceStart0 - 1]!)) {
         sliceStart0--;
       }
-      if (sliceStart0 > 0 && lines[sliceStart0 - 1]!.toLowerCase().includes("@prettyvba-ignore")) {
+      if (
+        sliceStart0 > 0 &&
+        lines[sliceStart0 - 1]!.toLowerCase().includes("@xlide-style-ignore")
+      ) {
         sliceStart0--;
       }
       while (sliceEnd0 + 1 < lines.length && LINE_CONT_END_RE.test(lines[sliceEnd0]!)) {

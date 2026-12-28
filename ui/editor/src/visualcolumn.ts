@@ -51,14 +51,10 @@ export function isFullWidthCodePoint(cp: number): boolean {
  * Computes visual display width of `text` starting at 0-based `startColumn`, expanding `\t` to
  * `tabWidth` stops, counting East Asian Wide/Fullwidth as 2 and combining/zero-width marks as 0.
  */
-export function visualDisplayWidth(
-  text: string,
-  startColumn = 0,
-  tabWidth = 4,
-): number {
+export function visualDisplayWidth(text: string, startColumn = 0, tabWidth = 4): number {
   let col = startColumn;
   const len = text.length;
-  for (let i = 0; i < len; ) {
+  for (let i = 0; i < len;) {
     const cu = text.charCodeAt(i);
     if (cu < 0x80) {
       if (cu === 9) {
@@ -86,7 +82,7 @@ export function visualDisplayWidth(
 export function visualColumnAt(lineText: string, utf16Column: number): number {
   const limit = Math.max(0, Math.min(lineText.length, utf16Column - 1));
   let col = 1;
-  for (let i = 0; i < limit; ) {
+  for (let i = 0; i < limit;) {
     const cu = lineText.charCodeAt(i);
     if (cu < 0x80) {
       col += 1;

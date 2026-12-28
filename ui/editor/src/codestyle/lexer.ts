@@ -1,7 +1,6 @@
 /*
  * Lossless VBA lexer: every character belongs to exactly one token so joining token texts
  * reproduces the source identically.
- * Ported from pyPrettyVBA (src/pyprettyvba/lexer.py).
  */
 
 import {
@@ -205,7 +204,11 @@ function scanNumber(src: string, start: number): [TokenKind, number] {
   pos = matchStickyEnd(DIGITS_RE, src, pos);
   if (pos < n && src[pos] === ".") {
     const after = pos + 1 < n ? src[pos + 1]! : " ";
-    if (isAsciiDigit(after) || exponentAt(src, pos + 1) || !(pos + 1 < n && isIdentStartAt(src, pos + 1))) {
+    if (
+      isAsciiDigit(after) ||
+      exponentAt(src, pos + 1) ||
+      !(pos + 1 < n && isIdentStartAt(src, pos + 1))
+    ) {
       isFloat = true;
       pos = matchStickyEnd(DIGITS_RE, src, pos + 1);
     }

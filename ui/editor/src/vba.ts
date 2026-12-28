@@ -474,7 +474,7 @@ export function buildVbaMonarch(
           /('(?!'')[ \t]*)([@]End[ \t]*Region|[@]Region|#end[ \t]*region|#region)(?=$|[^A-Za-z0-9_])(.*)$/,
           ["comment", "comment.annotation", "comment"],
         ],
-        // Rubberduck annotations ('@EntryPoint, '@Folder, etc.) and XLIDE / Code Style directives ('@xlide-*, '@prettyvba-*).
+        // Rubberduck annotations ('@EntryPoint, '@Folder, etc.) and XLIDE directives ('@xlide-*).
         [
           /('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(:])(.*\s_[ \t]*)$/,
           ["comment", "comment.annotation", { token: "comment", next: "@carriedComment" }],

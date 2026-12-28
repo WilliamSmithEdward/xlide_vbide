@@ -1,7 +1,6 @@
 /*
  * Layout rules: indent, continuation-indent, blank-lines, trailing-whitespace,
  * end-of-file, and line-endings.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/layout.py).
  */
 
 import { stripTrailingWsc } from "../chars.js";
@@ -94,12 +93,7 @@ function frameKind(doc: Document, line: LogicalLine): string | null {
   const tokens = doc.tokens;
   const indices = line.statements[0]!.tokens;
   const words = indices.slice(0, 4).map((j) => tokens[j]!.lower);
-  if (
-    words[0] === "on" &&
-    words[1] === "error" &&
-    words[2] === "goto" &&
-    indices.length >= 4
-  ) {
+  if (words[0] === "on" && words[1] === "error" && words[2] === "goto" && indices.length >= 4) {
     const target = tokens[indices[3]!]!;
     return target.kind === TokenKind.IDENTIFIER ? "on-error-goto" : null;
   }
@@ -158,7 +152,9 @@ class IndentRuleImpl extends Rule {
       };
     }
 
-    const colZeroList = Array.isArray(s["column-zero"]) ? (s["column-zero"] as readonly string[]) : [];
+    const colZeroList = Array.isArray(s["column-zero"])
+      ? (s["column-zero"] as readonly string[])
+      : [];
 
     for (const line of doc.lines) {
       if (line.kind === LineKind.BLANK || line.kind === LineKind.ATTRIBUTE || line.head === null) {
@@ -205,7 +201,12 @@ class IndentRuleImpl extends Rule {
       if (line.label === null) {
         const wanted = ctx.indentText(ctx.width(text));
         if (wanted !== text) {
-          yield { start, end, replacement: wanted, message: "Write the indentation in the configured style." };
+          yield {
+            start,
+            end,
+            replacement: wanted,
+            message: "Write the indentation in the configured style.",
+          };
         }
         for (const [cStart, cEnd, cText] of continuationGaps(doc, line)) {
           const cWanted = ctx.indentText(ctx.width(cText));
@@ -221,7 +222,12 @@ class IndentRuleImpl extends Rule {
         continue;
       }
       if (!text) continue;
-      yield { start, end, replacement: "", message: "Put the line label in column 1, as the VBE does." };
+      yield {
+        start,
+        end,
+        replacement: "",
+        message: "Put the line label in column 1, as the VBE does.",
+      };
       const head = statementHead(doc, line);
       if (head === null || head.kind === TokenKind.COMMENT || head.kind === TokenKind.UNKNOWN) {
         continue;
@@ -259,7 +265,12 @@ class IndentRuleImpl extends Rule {
     } else {
       const label = doc.tokens[line.label]!;
       if (text) {
-        yield { start, end, replacement: "", message: "Put the line label in column 1, as the VBE does." };
+        yield {
+          start,
+          end,
+          replacement: "",
+          message: "Put the line label in column 1, as the VBE does.",
+        };
       }
       const labelEnd = line.labelColon !== null ? line.labelColon : line.label;
       const head = statementHead(doc, line);
@@ -274,7 +285,12 @@ class IndentRuleImpl extends Rule {
       const target = Math.max(columns, labelWidth + 1);
       const wanted = " ".repeat(target - labelWidth);
       if (wanted !== gap) {
-        yield { start: gapStart, end: head.start, replacement: wanted, message: indentMessage(target, oldHead) };
+        yield {
+          start: gapStart,
+          end: head.start,
+          replacement: wanted,
+          message: indentMessage(target, oldHead),
+        };
       }
       delta = target - oldHead;
     }
@@ -511,7 +527,9 @@ function paddedKind(
 
 function endsBlockLine(line: LogicalLine, padded: ReadonlySet<number>): boolean {
   const kind = paddedKind(line, -1, padded);
-  return kind !== null && (OPENING_KINDS.has(kind) || ARM_KINDS.has(kind) || CLOSING_KINDS.has(kind));
+  return (
+    kind !== null && (OPENING_KINDS.has(kind) || ARM_KINDS.has(kind) || CLOSING_KINDS.has(kind))
+  );
 }
 
 function startsBlockLine(line: LogicalLine, padded: ReadonlySet<number>): boolean {
@@ -524,7 +542,11 @@ function opensInner(line: LogicalLine, padded: ReadonlySet<number>): boolean {
   return kind !== null && INNER_OPENING_KINDS.has(kind);
 }
 
-function standInLine(lines: readonly LogicalLine[], span: readonly number[], start: boolean): LogicalLine {
+function standInLine(
+  lines: readonly LogicalLine[],
+  span: readonly number[],
+  start: boolean,
+): LogicalLine {
   const arm: number[] = [];
   for (let k = span[0]! + 1; k < span[1]!; k++) {
     if (lines[k]!.kind === LineKind.CODE || lines[k]!.kind === LineKind.DIRECTIVE) {
@@ -589,7 +611,10 @@ class BlankLinesRuleImpl extends Rule {
     const headers = new Set<number>();
     const closers = new Set<number>();
     for (const [first, last] of structure.procedures) {
-      if (last > first && lines[last]!.statements.some((st) => st.kind === StatementKind.PROC_END)) {
+      if (
+        last > first &&
+        lines[last]!.statements.some((st) => st.kind === StatementKind.PROC_END)
+      ) {
         headers.add(first);
         closers.add(last);
       }
@@ -686,10 +711,7 @@ class BlankLinesRuleImpl extends Rule {
         ) {
           wanted = 1;
           reason = "Set a block's body apart with one blank line.";
-        } else if (
-          onErrorKind(doc, nxt) === "resume next" ||
-          onErrorKind(doc, prev) === "goto 0"
-        ) {
+        } else if (onErrorKind(doc, nxt) === "resume next" || onErrorKind(doc, prev) === "goto 0") {
           wanted = 1;
           reason = "Set an On Error Resume Next bracket apart with one blank line.";
         } else if (spansLines(prev) || spansLines(nxt)) {
@@ -846,8 +868,7 @@ class TrailingWhitespaceRuleImpl extends Rule {
       if (line.kind === LineKind.BLANK && levels !== null && !continued) {
         const wanted = this.context.indentText(levels[line.index]! * this.context.indentWidth);
         const [start, end, text] = leadingWs(doc, line);
-        const atEnd =
-          line.stop === line.first || tokens[line.stop - 1]!.kind !== TokenKind.NEWLINE;
+        const atEnd = line.stop === line.first || tokens[line.stop - 1]!.kind !== TokenKind.NEWLINE;
         if (
           text !== wanted &&
           !(atEnd && text === "") &&
@@ -1095,7 +1116,15 @@ export const LINE_ENDINGS_RULE: RuleDescriptor = {
   fixable: true,
   vbeCanonical: false,
   lineCommitSafe: false,
-  options: [],
+  options: [
+    {
+      name: "style",
+      kind: "choice",
+      default: "auto",
+      choices: ["auto", "crlf", "lf"],
+      doc: "Target line ending (auto detects the dominant ending in the module).",
+    },
+  ],
   create(settings: Readonly<Record<string, OptionValue>>, context: FormatContext): Rule {
     return new LineEndingsRuleImpl(this, settings, context);
   },

@@ -83,7 +83,10 @@ internal sealed partial class AddInSession
                         else if (request.Query.TryGetValue("codeStylePreset", out var presetName))
                         {
                             var baseCs = nextCodeStyle
-                                ?? ProductSettings.CreateMigratedCodeStyle(nextIndentSize, settings.AutoAlignAsKeywords);
+                                ?? ProductSettings.CreateMigratedCodeStyle(
+                                    nextIndentSize,
+                                    settings.AutoAlignAsKeywords
+                                );
                             nextCodeStyle = baseCs with
                             {
                                 Preset = presetName,
@@ -110,7 +113,10 @@ internal sealed partial class AddInSession
                         if (request.Query.ContainsKey("codeStyleEnabled"))
                         {
                             var baseCs = nextCodeStyle
-                                ?? ProductSettings.CreateMigratedCodeStyle(nextIndentSize, settings.AutoAlignAsKeywords);
+                                ?? ProductSettings.CreateMigratedCodeStyle(
+                                    nextIndentSize,
+                                    settings.AutoAlignAsKeywords
+                                );
                             nextCodeStyle = baseCs with { Enabled = Flag("codeStyleEnabled", baseCs.Enabled) };
                             hasExplicitCodeStyle = true;
                         }
@@ -122,7 +128,10 @@ internal sealed partial class AddInSession
                         )
                         {
                             var baseCs = nextCodeStyle
-                                ?? ProductSettings.CreateMigratedCodeStyle(nextIndentSize, settings.AutoAlignAsKeywords);
+                                ?? ProductSettings.CreateMigratedCodeStyle(
+                                    nextIndentSize,
+                                    settings.AutoAlignAsKeywords
+                                );
                             var baseAuto = baseCs.AutoStyle ?? new CodeStyleAutoStyleSettings();
                             nextCodeStyle = baseCs with
                             {

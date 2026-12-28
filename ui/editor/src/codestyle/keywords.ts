@@ -1,6 +1,5 @@
 /*
  * The VBA keyword table: reserved words, contextual keywords, and VBE canonical spellings.
- * Ported from pyPrettyVBA (src/pyprettyvba/keywords.py).
  */
 
 import { asciiLower } from "./chars.js";

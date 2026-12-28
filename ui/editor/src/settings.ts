@@ -168,7 +168,7 @@ export interface EditorSettings {
   declareVariablePosition: DeclareVariablePosition;
   /** User-defined custom color themes keyed by slug id (#473). */
   customThemes: Record<string, CustomThemeDefinition>;
-  /** Full VBA Code Style configuration: pyPrettyVBA presets, rules, options, and auto-style (#570). */
+  /** Full VBA Code Style configuration: presets, rules, options, and auto-style (#570). */
   codeStyle: CodeStyleConfig;
 }
 
@@ -474,11 +474,30 @@ export function applySettings(next: IncomingSettings): void {
     ),
   );
 
+  const nextInsertOptionExplicit =
+    next.insertOptionExplicit !== undefined
+      ? next.insertOptionExplicit !== false
+      : current.insertOptionExplicit;
+  const nextDeclareVariablePosition: DeclareVariablePosition =
+    next.declareVariablePosition !== undefined
+      ? typeof next.declareVariablePosition === "string" &&
+        next.declareVariablePosition.trim().toLowerCase() === "aboveusage"
+        ? "aboveUsage"
+        : "top"
+      : current.declareVariablePosition;
+  const nextSmartEnterOmitNextVariable =
+    next.smartEnterOmitNextVariable !== undefined
+      ? next.smartEnterOmitNextVariable === true
+      : current.smartEnterOmitNextVariable;
+
   let nextCodeStyle: CodeStyleConfig;
   if (next.codeStyle !== undefined) {
     nextCodeStyle = normalizeCodeStyleConfig(next.codeStyle, {
       formatIndentSize: nextFormatIndentSize,
       autoAlignAsKeywords: nextAutoAlign,
+      insertOptionExplicit: nextInsertOptionExplicit,
+      declareVariablePosition: nextDeclareVariablePosition,
+      smartEnterOmitNextVariable: nextSmartEnterOmitNextVariable,
     });
   } else {
     nextCodeStyle = cloneCodeStyleConfig(current.codeStyle);

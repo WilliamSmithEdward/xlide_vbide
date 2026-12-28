@@ -1,7 +1,6 @@
 /*
  * Semantic-equivalence safety gate: compares the normalized statement stream of the input
  * and formatted output so formatting can never return code with altered VBA meaning.
- * Ported from pyPrettyVBA (src/pyprettyvba/safety.py).
  */
 
 import { stripTrailingWsc, stripWsc } from "./chars.js";
@@ -37,7 +36,10 @@ export function callsAName(tokens: readonly Token[], indices: readonly number[])
   );
 }
 
-export function callArgumentParens(tokens: readonly Token[], indices: readonly number[]): number | null {
+export function callArgumentParens(
+  tokens: readonly Token[],
+  indices: readonly number[],
+): number | null {
   if (indices.length === 0 || tokens[indices[indices.length - 1]!]!.text !== ")") {
     return null;
   }
@@ -109,7 +111,10 @@ function isGlued(tokens: readonly Token[], j: number, step: -1 | 1): boolean {
   );
 }
 
-export function glueSignature(tokens: readonly Token[], j: number): [boolean | null, boolean | null] {
+export function glueSignature(
+  tokens: readonly Token[],
+  j: number,
+): [boolean | null, boolean | null] {
   const tok = tokens[j]!;
   const prev = neighbour(tokens, j, -1);
   const nxt = neighbour(tokens, j, 1);
@@ -172,7 +177,9 @@ function pushTokenItems(out: string[], doc: Document, j: number, exact: boolean)
   if (kind === TokenKind.INTEGER || kind === TokenKind.FLOAT) {
     const val = numberValue(tok.text);
     if (val !== null) {
-      out.push(`number:${val.type}:${typeof val.value === "bigint" ? val.value.toString() : Object.is(val.value, -0) ? "0" : String(val.value)}`);
+      out.push(
+        `number:${val.type}:${typeof val.value === "bigint" ? val.value.toString() : Object.is(val.value, -0) ? "0" : String(val.value)}`,
+      );
     } else {
       out.push(`number-text:${tok.text}`);
     }
@@ -192,7 +199,9 @@ function pushTokenItems(out: string[], doc: Document, j: number, exact: boolean)
     return;
   }
   if (kind === TokenKind.UNKNOWN) {
-    out.push(`unknown:${tok.text}:${String(isGlued(doc.tokens, j, -1))}:${String(isGlued(doc.tokens, j, 1))}`);
+    out.push(
+      `unknown:${tok.text}:${String(isGlued(doc.tokens, j, -1))}:${String(isGlued(doc.tokens, j, 1))}`,
+    );
     return;
   }
   out.push(`${kind}:${tok.text}`);
@@ -214,7 +223,11 @@ function singleIfAsBlock(doc: Document, statement: Statement): string[] | null {
   }
   if (thenAt === null) return null;
   const body = indices.slice(thenAt + 1);
-  if (body.length > 0 && tokens[body[0]!]!.kind === TokenKind.KEYWORD && tokens[body[0]!]!.lower === "if") {
+  if (
+    body.length > 0 &&
+    tokens[body[0]!]!.kind === TokenKind.KEYWORD &&
+    tokens[body[0]!]!.lower === "if"
+  ) {
     return null;
   }
   const items: string[] = [];
@@ -240,9 +253,45 @@ function singleIfAsBlock(doc: Document, statement: Statement): string[] | null {
   return items;
 }
 
-export function signatureDoc(doc: Document): string[] {
+export interface SafetyOptions {
+  readonly allowOptionExplicit?: boolean;
+  readonly allowNextVariable?: boolean;
+  readonly allowDeclarationHoisting?: boolean;
+}
+
+function isSingleVarNext(tokens: readonly Token[], statement: Statement): boolean {
+  if (statement.kind !== StatementKind.NEXT || statement.tokens.length < 2) return false;
+  for (let i = 1; i < statement.tokens.length; i++) {
+    const tok = tokens[statement.tokens[i]!]!;
+    if (tok.kind === TokenKind.PUNCTUATION && tok.text === ",") return false;
+  }
+  return true;
+}
+
+function isModuleOptionExplicit(doc: Document): boolean {
+  const tokens = doc.tokens;
+  for (const line of doc.lines) {
+    if (line.kind !== LineKind.CODE) continue;
+    for (const statement of line.statements) {
+      if (statement.kind === StatementKind.PROC_START) return false;
+      if (
+        statement.kind === StatementKind.OPTION &&
+        statement.tokens.length >= 2 &&
+        tokens[statement.tokens[0]!]!.lower === "option" &&
+        tokens[statement.tokens[1]!]!.lower === "explicit"
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function signatureDoc(doc: Document, options?: SafetyOptions): string[] {
   const tokens = doc.tokens;
   const out: string[] = [];
+  const allowNextVar = options?.allowNextVariable === true;
+  const allowHoist = options?.allowDeclarationHoisting === true;
   const push = (item: string): void => {
     if (item === SEP && (out.length === 0 || out[out.length - 1] === SEP)) return;
     out.push(item);
@@ -253,8 +302,27 @@ export function signatureDoc(doc: Document): string[] {
     }
   };
 
+  let inProc = false;
+  let condDepth = 0;
+  let procDimSigs: string[] = [];
+  const flushProcDims = (): void => {
+    if (procDimSigs.length === 0) return;
+    procDimSigs.sort();
+    for (const sig of procDimSigs) {
+      push(sig);
+      push(SEP);
+    }
+    procDimSigs = [];
+  };
+
   for (const line of doc.lines) {
     if (line.kind === LineKind.BLANK) continue;
+    if (line.kind === LineKind.DIRECTIVE) {
+      for (const st of line.statements) {
+        if (st.kind === StatementKind.CC_IF) condDepth++;
+        else if (st.kind === StatementKind.CC_END_IF && condDepth > 0) condDepth--;
+      }
+    }
     if (line.kind === LineKind.ATTRIBUTE) {
       const parts: string[] = [];
       for (let j = line.first; j < line.stop; j++) {
@@ -267,6 +335,39 @@ export function signatureDoc(doc: Document): string[] {
       push(SEP);
       continue;
     }
+
+    if (
+      allowHoist &&
+      inProc &&
+      condDepth === 0 &&
+      line.kind === LineKind.CODE &&
+      line.label === null &&
+      line.statements.length === 1 &&
+      line.statements[0]!.kind === StatementKind.VARIABLES &&
+      line.statements[0]!.tokens.length > 0 &&
+      tokens[line.statements[0]!.tokens[0]!]!.lower === "dim"
+    ) {
+      const statement = line.statements[0]!;
+      const decl = declarationItems(tokens, statement);
+      if (decl !== null && decl[1].length > 1) {
+        const [keywords, items] = decl;
+        for (const item of items) {
+          const buf: string[] = [];
+          for (const j of keywords) pushTokenItems(buf, doc, j, false);
+          for (const j of item) pushTokenItems(buf, doc, j, false);
+          procDimSigs.push(`hoist-dim:${buf.join("\0")}`);
+        }
+      } else {
+        const buf: string[] = [];
+        for (const j of statement.tokens) pushTokenItems(buf, doc, j, false);
+        procDimSigs.push(`hoist-dim:${buf.join("\0")}`);
+      }
+      if (line.comment !== null) {
+        procDimSigs.push(`hoist-comment:${commentBody(tokens[line.comment]!.text)}`);
+      }
+      continue;
+    }
+
     if (line.label !== null) {
       const label = tokens[line.label]!;
       if (label.kind === TokenKind.INTEGER) {
@@ -277,6 +378,19 @@ export function signatureDoc(doc: Document): string[] {
       push(SEP);
     }
     for (const statement of line.statements) {
+      if (statement.kind === StatementKind.PROC_START) {
+        inProc = true;
+        condDepth = 0;
+        procDimSigs = [];
+      } else if (statement.kind === StatementKind.PROC_END) {
+        flushProcDims();
+        inProc = false;
+      }
+      if (allowNextVar && isSingleVarNext(tokens, statement)) {
+        push("word:next");
+        push(SEP);
+        continue;
+      }
       const decl = declarationItems(tokens, statement);
       if (decl !== null && decl[1].length > 1) {
         const [keywords, items] = decl;
@@ -319,6 +433,7 @@ export function signatureDoc(doc: Document): string[] {
     }
     push(SEP);
   }
+  flushProcDims();
 
   return out;
 }
@@ -327,9 +442,34 @@ export function signature(text: string): string[] {
   return signatureDoc(new Document(text));
 }
 
-export function firstDifferenceDocs(beforeDoc: Document, afterDoc: Document): string | null {
-  const a = signatureDoc(beforeDoc);
-  const b = signatureDoc(afterDoc);
+function stripAddedModuleOptionExplicit(items: string[]): string[] {
+  for (let i = 0; i + 1 < items.length; i++) {
+    const item = items[i]!;
+    if (item === "word:sub" || item === "word:function" || item === "word:property") {
+      break;
+    }
+    if (item === "word:option" && items[i + 1] === "word:explicit") {
+      const removeCount = items[i + 2] === SEP ? 3 : 2;
+      return [...items.slice(0, i), ...items.slice(i + removeCount)];
+    }
+  }
+  return items;
+}
+
+export function firstDifferenceDocs(
+  beforeDoc: Document,
+  afterDoc: Document,
+  options?: SafetyOptions,
+): string | null {
+  const a = signatureDoc(beforeDoc, options);
+  let b = signatureDoc(afterDoc, options);
+  if (
+    options?.allowOptionExplicit &&
+    !isModuleOptionExplicit(beforeDoc) &&
+    isModuleOptionExplicit(afterDoc)
+  ) {
+    b = stripAddedModuleOptionExplicit(b);
+  }
   const minLen = Math.min(a.length, b.length);
   for (let i = 0; i < minLen; i++) {
     if (a[i] !== b[i]) {
@@ -342,6 +482,10 @@ export function firstDifferenceDocs(beforeDoc: Document, afterDoc: Document): st
   return null;
 }
 
-export function firstDifference(before: string, after: string): string | null {
-  return firstDifferenceDocs(new Document(before), new Document(after));
+export function firstDifference(
+  before: string,
+  after: string,
+  options?: SafetyOptions,
+): string | null {
+  return firstDifferenceDocs(new Document(before), new Document(after), options);
 }

@@ -582,7 +582,11 @@ export class Explorer {
     }
     const incomingProject = (project ?? this.ownerOf(name, project)?.name ?? "").toLowerCase();
     const pendingProject = (pending.project ?? "").toLowerCase();
-    if (pendingProject.length > 0 && incomingProject.length > 0 && pendingProject !== incomingProject) {
+    if (
+      pendingProject.length > 0 &&
+      incomingProject.length > 0 &&
+      pendingProject !== incomingProject
+    ) {
       return false;
     }
     this.pendingManualOpen = null;

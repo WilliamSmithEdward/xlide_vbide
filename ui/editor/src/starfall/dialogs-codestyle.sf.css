@@ -1,5 +1,5 @@
 // XLIDE Code Style Modal (#570)
-// Interactive pyPrettyVBA rule configurator, selective auto-styling controls,
+// Interactive Code Style rule configurator, selective auto-styling controls,
 // and focused single-view live VBA preview (one slide per setting).
 
 @macro cs-clickable-label-hover-rules() {
@@ -474,6 +474,18 @@
         max-width: 54%;
       }
 
+      &.stacked {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+
+        & .cs-opt-select {
+          flex: 0 0 auto;
+          width: 100%;
+          max-width: 300px;
+        }
+      }
+
       & [data-sf~="xl-btn"] {
         flex: 0 0 auto;
         border-color: $color.edge;
@@ -549,6 +561,40 @@
       & [data-sf~="xl-btn"] {
         flex: 0 0 auto;
         border-color: $color.edge;
+      }
+    }
+
+    & .cs-export-actions {
+      @include xl-inline-row(6px);
+      flex-wrap: wrap;
+    }
+
+    & .cs-import-drawer {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 4px;
+
+      &[hidden] {
+        display: none;
+      }
+    }
+
+    & .cs-import-textarea {
+      width: 100%;
+      min-height: 96px;
+      padding: 6px 8px;
+      border: 1px solid $color.edge;
+      border-radius: $radius.sm;
+      background: $color.input-bg;
+      color: $color.fg;
+      font-family: var(--xl-mono);
+      font-size: 11px;
+      line-height: 1.4;
+      resize: vertical;
+
+      &:focus-visible {
+        @include xl-focus-ring-rules();
       }
     }
 

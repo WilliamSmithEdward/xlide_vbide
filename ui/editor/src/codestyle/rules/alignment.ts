@@ -1,6 +1,6 @@
 /*
  * Aligning `As` in runs of consecutive declarations.
- * Ported from pyPrettyVBA (src/pyprettyvba/rules/alignment.py), with optional XLIDE column-29
+ * Declaration alignment with compact block mode and optional XLIDE column-29
  * stepped alignment mode for seamless migration of legacy `format.autoAlignAsKeywords`.
  */
 
@@ -98,7 +98,12 @@ class AlignDeclarationsRuleImpl extends Rule {
         if (tok.text === "(") depth++;
         else if (tok.text === ")") depth--;
         else if (tok.text === "," && depth === 0) return null;
-      } else if (depth === 0 && tok.kind === TokenKind.KEYWORD && tok.lower === "as" && asAt === null) {
+      } else if (
+        depth === 0 &&
+        tok.kind === TokenKind.KEYWORD &&
+        tok.lower === "as" &&
+        asAt === null
+      ) {
         asAt = position;
       }
     }
@@ -157,7 +162,7 @@ export const ALIGN_DECLARATIONS_RULE: RuleDescriptor = {
       kind: "choice",
       default: "compact",
       choices: ["compact", "column"],
-      doc: "compact aligns each consecutive block tightly after its longest name (pyPrettyVBA default); column aligns declarations to column 29 in 4-column steps plus multi-line parameter lists.",
+      doc: "compact aligns each consecutive block tightly after its longest name; column aligns declarations to column 29 in 4-column steps plus multi-line parameter lists.",
     },
     {
       name: "min-gap",
