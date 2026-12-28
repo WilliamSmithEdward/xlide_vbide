@@ -1071,7 +1071,8 @@ internal sealed partial class EditorSurface : IDisposable
                     settings.CustomThemes ?? new(StringComparer.Ordinal),
                     settings.HiddenPaneBadges?.ToArray() ?? [],
                     settings.ExplorerFolderAutoCollapse ?? "keepOpen",
-                    settings.CallStackMode ?? "current"
+                    settings.CallStackMode ?? "current",
+                    settings.CodeStyle
                 ),
                 EditorMessageContext.Default.SetSettingsMessage
             )

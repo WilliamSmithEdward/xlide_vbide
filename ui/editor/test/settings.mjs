@@ -167,3 +167,73 @@ assert.equal(settings.currentSettings().callStackMode, "fullChain");
 settings.applySettings({ callStackMode: "other" });
 assert.equal(settings.currentSettings().callStackMode, "current");
 console.log("ok   applySettings normalizes callStackMode (current/fullChain) (#560)");
+
+assert.equal(settings.DEFAULT_SETTINGS.codeStyle.preset, "default");
+assert.equal(settings.DEFAULT_SETTINGS.codeStyle.enabled, true);
+assert.equal(settings.DEFAULT_SETTINGS.codeStyle.indentWidth, 4);
+settings.applySettings({
+  codeStyle: {
+    enabled: true,
+    preset: "custom:team-vba",
+    indentWidth: 2,
+    autoStyle: {
+      formatOnSave: true,
+      onLineCommit: true,
+      onQuickFix: true,
+      lineCommitRules: ["spacing", "align-declarations"],
+    },
+    customPresets: {
+      "team-vba": {
+        name: "Team VBA",
+        base: "author",
+        indentWidth: 2,
+        indentStyle: "space",
+        tabWidth: 2,
+        lineEnding: "crlf",
+        hosts: ["excel"],
+        rules: {},
+        autoStyle: {
+          formatOnSave: true,
+          onLineCommit: true,
+          onQuickFix: true,
+          lineCommitRules: ["spacing"],
+        },
+      },
+    },
+  },
+});
+assert.equal(settings.currentSettings().codeStyle.preset, "custom:team-vba");
+assert.equal(settings.currentSettings().codeStyle.customPresets["team-vba"]?.name, "Team VBA");
+assert.equal(settings.currentSettings().codeStyle.indentWidth, 2);
+assert.equal(settings.currentSettings().formatIndentSize, 2);
+assert.equal(settings.currentSettings().codeStyle.autoStyle.formatOnSave, true);
+assert.deepEqual(settings.currentSettings().codeStyle.autoStyle.lineCommitRules, [
+  "align-declarations",
+  "spacing",
+]);
+// Unrelated partial update preserves codeStyle and customPresets intact.
+settings.applySettings({ minimap: false });
+assert.equal(settings.currentSettings().codeStyle.preset, "custom:team-vba");
+assert.equal(settings.currentSettings().codeStyle.customPresets["team-vba"]?.name, "Team VBA");
+// Legacy "none" preset normalizes to "default" with master enabled=false.
+settings.applySettings({ codeStyle: { preset: "none" } });
+assert.equal(settings.currentSettings().codeStyle.preset, "default");
+assert.equal(settings.currentSettings().codeStyle.enabled, false);
+// Legacy autoAlignAsKeywords migration when codeStyle is omitted.
+settings.applySettings({
+  codeStyle: undefined,
+  autoAlignAsKeywords: true,
+  formatIndentSize: 4,
+});
+assert.equal(settings.currentSettings().codeStyle.rules["align-declarations"]?.enabled, true);
+assert.equal(
+  settings.currentSettings().codeStyle.rules["align-declarations"]?.options?.style,
+  "column",
+);
+assert.equal(settings.currentSettings().codeStyle.autoStyle.onQuickFix, true);
+assert.ok(
+  settings.currentSettings().codeStyle.autoStyle.lineCommitRules.includes("align-declarations"),
+);
+console.log(
+  "ok   applySettings normalizes codeStyle, customPresets, master toggle, and legacy migrations (#570)",
+);

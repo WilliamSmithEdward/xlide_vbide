@@ -74,6 +74,12 @@
   background: $color.accent | alpha(16%);
 }
 
+@macro xl-underline-tab-active-rules() {
+  color: $color.fg;
+  border-bottom-color: $color.accent;
+  font-weight: 600;
+}
+
 @macro xl-scroll-pane-rules() {
   overflow-y: auto;
   overscroll-behavior: contain;

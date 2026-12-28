@@ -316,6 +316,16 @@ public sealed record ProductSettings
     [JsonPropertyName("format.indentSize")]
     public int FormatIndentSize { get; set; } = 4;
 
+    /// <summary>
+    /// Full VBA Code Style configuration (pyPrettyVBA presets, per-rule enablement/options,
+    /// and selective auto-styling triggers for Save, Enter line-commit, and Quick Fix) (#570).
+    /// Null until configured; when null, the editor derives defaults from the "xlide" preset
+    /// plus legacy <see cref="FormatIndentSize"/> and <see cref="AutoAlignAsKeywords"/>.
+    /// </summary>
+    [JsonPropertyName("codeStyle")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeStyleSettings? CodeStyle { get; set; }
+
     // THERE IS NO "indent with tabs" SETTING, and there cannot be a working one.
     //
     // VBA's code store will not hold a tab character. The editor expands every one it is handed
@@ -657,6 +667,7 @@ public sealed record ProductSettings
                 ? "aboveUsage"
                 : "top",
             FormatIndentSize = Math.Clamp(FormatIndentSize, 1, 8),
+            CodeStyle = NormalizeCodeStyle(CodeStyle),
             // Zero is a settings file that names the key with nothing usable in it, not a request
             // for invisible text.
             EditorFontFamily = NormalizeFontFamily(EditorFontFamily),
@@ -1319,11 +1330,483 @@ public sealed record ProductSettings
         return trimmed;
     }
 
+    /// <summary>Prefix for user-defined custom Code Style preset ids stored in <see cref="CodeStyleSettings.CustomPresets"/> (#570).</summary>
+    public const string CustomCodeStylePresetPrefix = "custom:";
+
+    /// <summary>
+    /// Normalizes a persisted <see cref="CodeStyleSettings"/> payload deterministically: validates
+    /// master enabled state, preset (built-in or custom:&lt;slug&gt;), widths, indent style, line endings,
+    /// hosts, rule overrides, cloned JSON option values, custom presets, and selective line-commit lists (#570).
+    /// </summary>
+    public static CodeStyleSettings? NormalizeCodeStyle(CodeStyleSettings? raw)
+    {
+        if (raw is null)
+        {
+            return null;
+        }
+
+        Dictionary<string, CodeStyleCustomPreset>? customPresets = null;
+
+        if (raw.CustomPresets is { Count: > 0 })
+        {
+            customPresets = new(StringComparer.Ordinal);
+
+            foreach (var pair in raw.CustomPresets.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                if (customPresets.Count >= 32)
+                {
+                    break;
+                }
+
+                var slug = NormalizeCodeStyleSlug(pair.Key);
+
+                if (slug is null || pair.Value is null)
+                {
+                    continue;
+                }
+
+                var normalizedPreset = NormalizeCustomCodeStylePreset(pair.Value);
+
+                if (normalizedPreset is not null)
+                {
+                    customPresets[slug] = normalizedPreset;
+                }
+            }
+
+            if (customPresets.Count == 0)
+            {
+                customPresets = null;
+            }
+        }
+
+        var enabled = raw.Enabled;
+        var rawPreset = raw.Preset
+            ?.Trim()
+            .ToLowerInvariant();
+        string preset;
+
+        if (rawPreset is "default" or "xlide")
+        {
+            preset = "default";
+        }
+
+        else if (rawPreset is "author" or "minimal")
+        {
+            preset = rawPreset;
+        }
+
+        else if (rawPreset == "none")
+        {
+            preset = "default";
+            enabled = false;
+        }
+
+        else if (
+            rawPreset is not null
+                && rawPreset.StartsWith(CustomCodeStylePresetPrefix, StringComparison.Ordinal)
+                && customPresets is not null
+        )
+        {
+            var slug = NormalizeCodeStyleSlug(rawPreset[CustomCodeStylePresetPrefix.Length..]);
+            preset = slug is not null && customPresets.ContainsKey(slug)
+                ? CustomCodeStylePresetPrefix + slug
+                : "default";
+        }
+
+        else
+        {
+            preset = "default";
+        }
+
+        var basePreset = preset.StartsWith(CustomCodeStylePresetPrefix, StringComparison.Ordinal)
+            && customPresets is not null
+            && customPresets.TryGetValue(preset[CustomCodeStylePresetPrefix.Length..], out var activeCustom)
+            ? activeCustom.Base
+            : preset;
+
+        var indentWidth = raw.IndentWidth <= 0 ? 4 : Math.Clamp(raw.IndentWidth, 1, 16);
+        var indentStyle = string.Equals(raw.IndentStyle?.Trim(), "tab", StringComparison.OrdinalIgnoreCase)
+            ? "tab"
+            : "space";
+        var tabWidth = raw.TabWidth <= 0 ? indentWidth : Math.Clamp(raw.TabWidth, 1, 16);
+        var lineEnding = NormalizeCodeStyleLineEnding(raw.LineEnding, basePreset);
+        var hosts = NormalizeCodeStyleHosts(raw.Hosts, basePreset);
+        var rules = NormalizeCodeStyleRules(raw.Rules);
+        var autoStyle = NormalizeCodeStyleAutoStyle(raw.AutoStyle);
+
+        return new CodeStyleSettings
+        {
+            Enabled = enabled,
+            Preset = preset,
+            IndentWidth = indentWidth,
+            IndentStyle = indentStyle,
+            TabWidth = tabWidth,
+            LineEnding = lineEnding,
+            Hosts = hosts,
+            Rules = rules,
+            AutoStyle = autoStyle,
+            CustomPresets = customPresets
+        };
+    }
+
+    private static string NormalizeCodeStyleBasePreset(string? raw) => raw
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "author" => "author",
+        "minimal" => "minimal",
+        _ => "default"
+    };
+
+    private static string NormalizeCodeStyleLineEnding(string? raw, string basePreset) => raw
+        ?.Trim()
+        .ToLowerInvariant() switch
+    {
+        "crlf" => "crlf",
+        "lf" => "lf",
+        "auto" => "auto",
+        _ => basePreset == "author" ? "crlf" : "auto"
+    };
+
+    private static List<string> NormalizeCodeStyleHosts(List<string>? rawHosts, string basePreset)
+    {
+        if (rawHosts is null)
+        {
+            return basePreset == "author" ? ["excel", "word", "powerpoint", "access"] : ["excel"];
+        }
+
+        List<string> hosts = [];
+        var seenHost = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var h in rawHosts)
+        {
+            var lower = h
+                ?.Trim()
+                .ToLowerInvariant();
+
+            if (lower is "excel" or "word" or "powerpoint" or "access" && seenHost.Add(lower))
+            {
+                hosts.Add(lower);
+            }
+        }
+
+        return hosts;
+    }
+
+    private static Dictionary<string, CodeStyleRuleOverride>? NormalizeCodeStyleRules(
+        Dictionary<string, CodeStyleRuleOverride>? rawRules
+    )
+    {
+        if (rawRules is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var rules = new Dictionary<string, CodeStyleRuleOverride>(StringComparer.Ordinal);
+
+        foreach (var pair in rawRules.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (rules.Count >= 64)
+            {
+                break;
+            }
+
+            var code = NormalizeCodeStyleSlug(pair.Key);
+
+            if (code is null || pair.Value is null)
+            {
+                continue;
+            }
+
+            Dictionary<string, JsonElement>? options = null;
+
+            if (pair.Value.Options is { Count: > 0 })
+            {
+                options = new(StringComparer.Ordinal);
+
+                foreach (var opt in pair.Value.Options.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (options.Count >= 32)
+                    {
+                        break;
+                    }
+
+                    var optKey = NormalizeCodeStyleSlug(opt.Key);
+
+                    if (optKey is null || !IsAllowedCodeStyleOptionValue(opt.Value))
+                    {
+                        continue;
+                    }
+
+                    options[optKey] = opt.Value.Clone();
+                }
+
+                if (options.Count == 0)
+                {
+                    options = null;
+                }
+            }
+
+            rules[code] = new CodeStyleRuleOverride
+            {
+                Enabled = pair.Value.Enabled,
+                Options = options
+            };
+        }
+
+        return rules.Count > 0 ? rules : null;
+    }
+
+    private static CodeStyleAutoStyleSettings NormalizeCodeStyleAutoStyle(CodeStyleAutoStyleSettings? rawAuto)
+    {
+        if (rawAuto is null)
+        {
+            return new CodeStyleAutoStyleSettings
+            {
+                FormatOnSave = false,
+                OnLineCommit = true,
+                OnQuickFix = false,
+                LineCommitRules = []
+            };
+        }
+
+        var commitRules = new List<string>();
+
+        if (rawAuto.LineCommitRules is { Count: > 0 })
+        {
+            var seenRule = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var entry in rawAuto.LineCommitRules)
+            {
+                var slug = NormalizeCodeStyleSlug(entry);
+
+                if (slug is not null && seenRule.Add(slug))
+                {
+                    commitRules.Add(slug);
+
+                    if (commitRules.Count >= 32)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            commitRules.Sort(StringComparer.Ordinal);
+        }
+
+        return new CodeStyleAutoStyleSettings
+        {
+            FormatOnSave = rawAuto.FormatOnSave,
+            OnLineCommit = rawAuto.OnLineCommit,
+            OnQuickFix = rawAuto.OnQuickFix,
+            LineCommitRules = commitRules
+        };
+    }
+
+    private static CodeStyleCustomPreset? NormalizeCustomCodeStylePreset(CodeStyleCustomPreset raw)
+    {
+        var name = SanitizeCustomPresetName(raw.Name);
+
+        if (name.Length == 0)
+        {
+            return null;
+        }
+
+        var basePreset = NormalizeCodeStyleBasePreset(raw.Base);
+        var indentWidth = raw.IndentWidth <= 0 ? 4 : Math.Clamp(raw.IndentWidth, 1, 16);
+        var indentStyle = string.Equals(raw.IndentStyle?.Trim(), "tab", StringComparison.OrdinalIgnoreCase)
+            ? "tab"
+            : "space";
+        var tabWidth = raw.TabWidth <= 0 ? indentWidth : Math.Clamp(raw.TabWidth, 1, 16);
+
+        return new CodeStyleCustomPreset
+        {
+            Name = name,
+            Base = basePreset,
+            IndentWidth = indentWidth,
+            IndentStyle = indentStyle,
+            TabWidth = tabWidth,
+            LineEnding = NormalizeCodeStyleLineEnding(raw.LineEnding, basePreset),
+            Hosts = NormalizeCodeStyleHosts(raw.Hosts, basePreset),
+            Rules = NormalizeCodeStyleRules(raw.Rules),
+            AutoStyle = NormalizeCodeStyleAutoStyle(raw.AutoStyle)
+        };
+    }
+
+    private static string SanitizeCustomPresetName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var chars = new List<char>(Math.Min(raw.Length, 60));
+
+        foreach (var ch in raw)
+        {
+            if (char.IsControl(ch))
+            {
+                continue;
+            }
+
+            chars.Add(ch);
+
+            if (chars.Count >= 60)
+            {
+                break;
+            }
+        }
+
+        return new string([.. chars]).Trim();
+    }
+
+    private static string? NormalizeCodeStyleSlug(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw
+            .Trim()
+            .ToLowerInvariant();
+
+        if (trimmed.Length == 0 || trimmed.Length > 48)
+        {
+            return null;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-'))
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static bool IsAllowedCodeStyleOptionValue(JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.True:
+            case JsonValueKind.False:
+            case JsonValueKind.Number:
+                return true;
+
+            case JsonValueKind.String:
+                return (value.GetString()?.Length ?? 0) <= 256;
+
+            case JsonValueKind.Array:
+                {
+                    var count = 0;
+
+                    foreach (var item in value.EnumerateArray())
+                    {
+                        count++;
+
+                        if (count > 128 || item.ValueKind != JsonValueKind.String)
+                        {
+                            return false;
+                        }
+
+                        if ((item.GetString()?.Length ?? 0) > 128)
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+
+            default:
+                return false;
+        }
+    }
+
     private static string FileNameOf(string path)
     {
         var slash = path.LastIndexOf('\\');
         return slash >= 0 && slash + 1 < path.Length ? path[(slash + 1)..] : path;
     }
+}
+
+/// <summary>Selective auto-styling triggers persisted inside <see cref="CodeStyleSettings"/> (#570).</summary>
+public sealed record CodeStyleAutoStyleSettings
+{
+    [JsonPropertyName("formatOnSave")]
+    public bool FormatOnSave { get; set; }
+    [JsonPropertyName("onLineCommit")]
+    public bool OnLineCommit { get; set; } = true;
+    [JsonPropertyName("onQuickFix")]
+    public bool OnQuickFix { get; set; }
+    [JsonPropertyName("lineCommitRules")]
+    public List<string>? LineCommitRules { get; set; }
+}
+
+/// <summary>Per-rule enablement and option overrides inside <see cref="CodeStyleSettings"/> (#570).</summary>
+public sealed record CodeStyleRuleOverride
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+    [JsonPropertyName("options")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Options { get; set; }
+}
+
+/// <summary>A user-saved custom Code Style preset persisted inside <see cref="CodeStyleSettings"/> (#570).</summary>
+public sealed record CodeStyleCustomPreset
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("base")]
+    public string Base { get; set; } = "default";
+    [JsonPropertyName("indentWidth")]
+    public int IndentWidth { get; set; } = 4;
+    [JsonPropertyName("indentStyle")]
+    public string IndentStyle { get; set; } = "space";
+    [JsonPropertyName("tabWidth")]
+    public int TabWidth { get; set; } = 4;
+    [JsonPropertyName("lineEnding")]
+    public string LineEnding { get; set; } = "auto";
+    [JsonPropertyName("hosts")]
+    public List<string>? Hosts { get; set; }
+    [JsonPropertyName("rules")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, CodeStyleRuleOverride>? Rules { get; set; }
+    [JsonPropertyName("autoStyle")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeStyleAutoStyleSettings? AutoStyle { get; set; }
+}
+
+/// <summary>VBA Code Style preset, global options, rule overrides, custom presets, and auto-style settings (#570).</summary>
+public sealed record CodeStyleSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+    [JsonPropertyName("preset")]
+    public string Preset { get; set; } = "default";
+    [JsonPropertyName("indentWidth")]
+    public int IndentWidth { get; set; } = 4;
+    [JsonPropertyName("indentStyle")]
+    public string IndentStyle { get; set; } = "space";
+    [JsonPropertyName("tabWidth")]
+    public int TabWidth { get; set; } = 4;
+    [JsonPropertyName("lineEnding")]
+    public string LineEnding { get; set; } = "auto";
+    [JsonPropertyName("hosts")]
+    public List<string>? Hosts { get; set; }
+    [JsonPropertyName("rules")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, CodeStyleRuleOverride>? Rules { get; set; }
+    [JsonPropertyName("autoStyle")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeStyleAutoStyleSettings? AutoStyle { get; set; }
+    [JsonPropertyName("customPresets")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, CodeStyleCustomPreset>? CustomPresets { get; set; }
 }
 
 /// <summary>Per-token foreground color and font-style overrides inside a custom theme (#473).</summary>
@@ -1357,4 +1840,9 @@ public sealed record CustomThemeDefinition
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(ProductSettings))]
 [JsonSerializable(typeof(Dictionary<string, CustomThemeDefinition>))]
+[JsonSerializable(typeof(CodeStyleSettings))]
+[JsonSerializable(typeof(CodeStyleRuleOverride))]
+[JsonSerializable(typeof(CodeStyleAutoStyleSettings))]
+[JsonSerializable(typeof(CodeStyleCustomPreset))]
+[JsonSerializable(typeof(Dictionary<string, CodeStyleCustomPreset>))]
 public sealed partial class ProductSettingsContext : JsonSerializerContext;

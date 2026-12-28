@@ -487,6 +487,7 @@ export interface DevSurfaceParts {
    */
   openReferences(position: { line: number; column: number }): Promise<boolean>;
   openSettings(): void;
+  openCodeStyle(): void;
   openLanguageDialog(): void;
   languageDialogState(): LanguageDialogSnapshot | null;
   openSponsors(): void;

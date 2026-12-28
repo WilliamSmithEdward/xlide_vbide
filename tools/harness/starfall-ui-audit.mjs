@@ -566,6 +566,185 @@ const DRIVE = `(async () => {
     JSON.stringify(badCursors),
   );
 
+  // 4d-theme-align. Verify Theme Editor Git Decorations & Comment Tags rows align vertically (#569).
+  for (const theme of ['dark', 'light']) {
+    act('settings', { key: 'theme', value: theme });
+    await sleep(50);
+    const openThemesAlignBtn = document.querySelector('#toolbar button[data-command="openThemes"]');
+    if (openThemesAlignBtn) {
+      openThemesAlignBtn.click();
+      await sleep(70);
+    }
+    const gitTagsTab = document.querySelectorAll('#theme-card .theme-tab')[3];
+    if (gitTagsTab) {
+      gitTagsTab.click();
+      await sleep(50);
+      const rows = [...document.querySelectorAll('#theme-card .theme-color-row')];
+      const byCol = new Map();
+      const previewWidths = [];
+      for (const row of rows) {
+        const colKey = Math.round(row.getBoundingClientRect().left / 40) * 40;
+        let bucket = byCol.get(colKey);
+        if (!bucket) {
+          bucket = { sw: [], hx: [], pr: [] };
+          byCol.set(colKey, bucket);
+        }
+        const swatch = row.querySelector('.theme-swatch-wrap, input[type="color"]');
+        const hex = row.querySelector('.theme-hex-input');
+        const preview = row.querySelector('.theme-preview-git, .theme-preview-tag');
+        if (swatch) bucket.sw.push(Math.round(swatch.getBoundingClientRect().left));
+        if (hex) bucket.hx.push(Math.round(hex.getBoundingClientRect().left));
+        if (preview) {
+          const r = preview.getBoundingClientRect();
+          bucket.pr.push(Math.round(r.left));
+          previewWidths.push(Math.round(r.width));
+        }
+      }
+      const spread = (arr) => (arr.length ? Math.max(...arr) - Math.min(...arr) : 999);
+      const colSpreads = [...byCol.entries()].map(([col, b]) => ({
+        col,
+        sw: spread(b.sw),
+        hx: spread(b.hx),
+        pr: spread(b.pr),
+      }));
+      const aligned =
+        rows.length === 9
+        && colSpreads.length >= 1
+        && colSpreads.every((c) => c.sw <= 1 && c.hx <= 1 && c.pr <= 1)
+        && spread(previewWidths) <= 1;
+      check(
+        'Theme Editor Git & Tags controls align across every row in ' + theme + ' theme (#569)',
+        aligned,
+        JSON.stringify({ rows: rows.length, colSpreads, previewWidths }),
+      );
+    } else {
+      check('Theme Editor Git & Tags tab exists in ' + theme + ' theme (#569)', false, 'missing tab 3');
+    }
+    act('closeDialogs');
+    await sleep(40);
+  }
+  act('settings', { key: 'theme', value: 'dark' });
+  await sleep(50);
+
+  // 4e-codestyle. Verify Code Style modal (#570): 3 built-in presets (Default/Author/Minimal),
+  //               master Auto-style toggle, custom preset Save As/Delete, 24 rules, slideshow preview,
+  //               Settings launcher, cursor consistency, and clean focus outlines.
+  act('settings');
+  await sleep(70);
+  const openCsFromSettings = document.getElementById('setting-open-codeStyle');
+  if (openCsFromSettings) {
+    openCsFromSettings.click();
+    await sleep(100);
+  }
+  const csCard = document.getElementById('codestyle-card');
+  const csHead = document.getElementById('codestyle-head');
+  if (csCard && csHead) {
+    const cardRect = csCard.getBoundingClientRect();
+    const headTitle = csHead.querySelector('.cs-head-title');
+    const titleRect = headTitle ? headTitle.getBoundingClientRect() : null;
+    const presetBtns = [...csCard.querySelectorAll('.cs-preset-btn')];
+    const presetIds = presetBtns.map((b) => b.dataset.preset);
+    const ruleCards = [...csCard.querySelectorAll('.cs-rule-card')];
+    const slideSelect = document.getElementById('codestyle-slide-select');
+    const slideNext = document.getElementById('codestyle-slide-next');
+    const initialSlide = slideSelect ? slideSelect.value : null;
+    if (slideNext) {
+      slideNext.click();
+      await sleep(50);
+    }
+    const nextSlide = slideSelect ? slideSelect.value : null;
+    const authorBtn = presetBtns.find((b) => b.dataset.preset === 'author');
+    if (authorBtn) {
+      authorBtn.click();
+      await sleep(60);
+    }
+    const diffAuthor = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const masterToggle = document.getElementById('codestyle-master-toggle');
+    if (masterToggle) {
+      masterToggle.click();
+      await sleep(50);
+    }
+    const pausedVisible = !document.getElementById('codestyle-paused-banner')?.hidden;
+    const diffPaused = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    if (masterToggle) {
+      masterToggle.click();
+      await sleep(50);
+    }
+    // Save a custom preset via inline name bar and then delete it cleanly.
+    document.getElementById('codestyle-preset-save-as')?.click();
+    await sleep(40);
+    const nameInput = document.getElementById('codestyle-preset-name-input');
+    if (nameInput) {
+      nameInput.value = 'Audit Style';
+      document.getElementById('codestyle-preset-name-confirm')?.click();
+      await sleep(60);
+    }
+    const hasCustomPill = !!csCard.querySelector('.cs-preset-btn[data-preset="custom:audit-style"]');
+    if (hasCustomPill) {
+      document.getElementById('codestyle-preset-delete')?.click();
+      await sleep(50);
+    }
+    const customDeleted = !csCard.querySelector('.cs-preset-btn[data-preset="custom:audit-style"]');
+    const defaultBtn = csCard.querySelector('.cs-preset-btn[data-preset="default"]');
+    if (defaultBtn) {
+      defaultBtn.click();
+      await sleep(50);
+    }
+    // Check Global & Auto-Style tab renders triggers & migrated controls.
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(50);
+    const hasGlobalPanel = !document.getElementById('codestyle-global-panel')?.hidden;
+    const hasFormatOnSave = !!document.getElementById('codestyle-auto-save');
+    const hasTomlCopy = !!document.getElementById('codestyle-copy-toml');
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    const csBadCursors = [];
+    for (const el of [...csCard.querySelectorAll('select, button, input[type="checkbox"]')]) {
+      if (el.getClientRects().length === 0 || el.disabled) continue;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      if (st.cursor !== 'pointer') {
+        csBadCursors.push({ tag: el.tagName.toLowerCase(), id: el.id || null, cls: el.className, cursor: st.cursor });
+      }
+    }
+    check(
+      'Code Style modal opens from Settings, exposes 3 presets + master toggle + custom presets + 24 rules + slideshow (#570)',
+      !!titleRect
+        && Math.round(titleRect.left - cardRect.left) >= 12
+        && cardRect.left >= 0
+        && cardRect.right <= window.innerWidth + 1
+        && JSON.stringify(presetIds) === JSON.stringify(['default', 'author', 'minimal'])
+        && ruleCards.length === 24
+        && initialSlide !== nextSlide
+        && pausedVisible
+        && diffAuthor !== diffPaused
+        && hasCustomPill
+        && customDeleted
+        && hasGlobalPanel
+        && hasFormatOnSave
+        && hasTomlCopy
+        && csBadCursors.length === 0,
+      JSON.stringify({
+        presetIds,
+        rules: ruleCards.length,
+        initialSlide,
+        nextSlide,
+        pausedVisible,
+        diffChanged: diffAuthor !== diffPaused,
+        hasCustomPill,
+        customDeleted,
+        hasGlobalPanel,
+        hasFormatOnSave,
+        hasTomlCopy,
+        csBadCursors,
+      }),
+    );
+  } else {
+    check('Code Style modal opens cleanly from Settings (#570)', false, 'missing #codestyle-card');
+  }
+  act('closeDialogs');
+  await sleep(40);
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

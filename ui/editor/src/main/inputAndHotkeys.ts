@@ -157,6 +157,7 @@ export interface GlobalHotkeysDeps {
   workspace: Workspace;
   getShell: () => Shell | undefined;
   openSettings: () => void;
+  openCodeStyle: () => void;
   openHotkeys: () => void;
   toggleQuickReference: () => void;
   openThemes: () => void;
@@ -172,6 +173,7 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
     workspace,
     getShell,
     openSettings,
+    openCodeStyle,
     openHotkeys,
     toggleQuickReference,
     openThemes,
@@ -211,6 +213,10 @@ export function installGlobalHotkeys(deps: GlobalHotkeysDeps): void {
       }
       if (toolbarCmd.id === "openAnalysisRules") {
         openAnalysisRules();
+        return true;
+      }
+      if (toolbarCmd.id === "openCodeStyle") {
+        openCodeStyle();
         return true;
       }
       if (toolbarCmd.id === "openSnippets") {

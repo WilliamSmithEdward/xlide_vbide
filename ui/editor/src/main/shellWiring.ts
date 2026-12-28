@@ -924,6 +924,7 @@ export function wireDevSurface(deps: {
   vimMode: VimModeController;
   providers: VbaLanguageProvidersResult;
   openLanguagePicker: () => void;
+  openCodeStyle: () => void;
 }): void {
   const {
     workspace,
@@ -940,6 +941,7 @@ export function wireDevSurface(deps: {
     vimMode,
     providers,
     openLanguagePicker,
+    openCodeStyle,
   } = deps;
 
   // And the surface itself, as data and as actions: the xlide api's `ui` and `act` routes. See
@@ -981,6 +983,7 @@ export function wireDevSurface(deps: {
     },
     panes: shell.paneVisibility(),
     openSettings: () => bridge.openSettings?.(),
+    openCodeStyle: () => openCodeStyle(),
     openLanguageDialog: () => openLanguagePicker(),
     languageDialogState: () => languageDialogSnapshot(),
     statusNotice: () => shell.currentNotice(),

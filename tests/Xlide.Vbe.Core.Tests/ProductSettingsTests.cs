@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Xlide.Vbe.Core.Editor;
 using Xunit;
 
@@ -535,5 +536,144 @@ public class ProductSettingsTests
         Assert.Equal("current", ProductSettings.Default.CallStackMode);
         var roundTripped = ProductSettings.Parse(new ProductSettings { CallStackMode = input }.ToJson());
         Assert.Equal(expected, roundTripped.CallStackMode);
+    }
+
+    [Fact]
+    public void CodeStyleDefaultsToNullAndRoundTripsRulesCustomPresetsAndAutoStyle()
+    {
+        Assert.Null(ProductSettings.Default.CodeStyle);
+
+        var rawJson = """
+        {
+          "format.indentSize": 4,
+          "codeStyle": {
+            "enabled": true,
+            "preset": "custom:team-vba",
+            "indentWidth": 2,
+            "indentStyle": "space",
+            "tabWidth": 4,
+            "lineEnding": "CRLF",
+            "hosts": ["Excel", "WORD", "bogus", "excel"],
+            "rules": {
+              "align-declarations": {
+                "enabled": true,
+                "options": {
+                  "style": "column",
+                  "max-column": 60,
+                  "ignore": ["Foo", "Bar"]
+                }
+              },
+              "bad rule!": {
+                "enabled": true
+              }
+            },
+            "autoStyle": {
+              "formatOnSave": true,
+              "onLineCommit": true,
+              "onQuickFix": true,
+              "lineCommitRules": ["Spacing", "align-declarations", "spacing", "bad!"]
+            },
+            "customPresets": {
+              "team-vba": {
+                "name": "  Team VBA  ",
+                "base": "AUTHOR",
+                "indentWidth": 2,
+                "indentStyle": "space",
+                "tabWidth": 4,
+                "lineEnding": "crlf",
+                "hosts": ["excel", "word"],
+                "rules": {
+                  "comment-space": { "enabled": true }
+                },
+                "autoStyle": {
+                  "formatOnSave": true,
+                  "onLineCommit": true,
+                  "onQuickFix": false,
+                  "lineCommitRules": ["spacing"]
+                }
+              },
+              "invalid slug!": {
+                "name": "Ignored"
+              }
+            }
+          }
+        }
+        """;
+
+        var parsed = ProductSettings.Parse(rawJson);
+        Assert.NotNull(parsed.CodeStyle);
+        var cs = parsed.CodeStyle!;
+        Assert.True(cs.Enabled);
+        Assert.Equal("custom:team-vba", cs.Preset);
+        Assert.Equal(2, cs.IndentWidth);
+        Assert.Equal("space", cs.IndentStyle);
+        Assert.Equal(4, cs.TabWidth);
+        Assert.Equal("crlf", cs.LineEnding);
+        Assert.Equal(["excel", "word"], cs.Hosts);
+        Assert.NotNull(cs.Rules);
+        Assert.Single(cs.Rules!);
+        Assert.True(cs.Rules!["align-declarations"].Enabled);
+        Assert.Equal("column", cs.Rules["align-declarations"].Options!["style"].GetString());
+        Assert.Equal(60, cs.Rules["align-declarations"].Options!["max-column"].GetInt32());
+        Assert.NotNull(cs.AutoStyle);
+        Assert.True(cs.AutoStyle!.FormatOnSave);
+        Assert.True(cs.AutoStyle.OnLineCommit);
+        Assert.True(cs.AutoStyle.OnQuickFix);
+        Assert.Equal(["align-declarations", "spacing"], cs.AutoStyle.LineCommitRules);
+        Assert.NotNull(cs.CustomPresets);
+        Assert.Single(cs.CustomPresets!);
+        Assert.Equal("Team VBA", cs.CustomPresets!["team-vba"].Name);
+        Assert.Equal("author", cs.CustomPresets["team-vba"].Base);
+
+        var roundTripped = ProductSettings.Parse(parsed.ToJson());
+        Assert.NotNull(roundTripped.CodeStyle);
+        Assert.True(roundTripped.CodeStyle!.Enabled);
+        Assert.Equal("custom:team-vba", roundTripped.CodeStyle.Preset);
+        Assert.Equal(2, roundTripped.CodeStyle.IndentWidth);
+        Assert.Equal("column", roundTripped.CodeStyle.Rules!["align-declarations"].Options!["style"].GetString());
+        Assert.Equal(["align-declarations", "spacing"], roundTripped.CodeStyle.AutoStyle!.LineCommitRules);
+        Assert.Equal("Team VBA", roundTripped.CodeStyle.CustomPresets!["team-vba"].Name);
+    }
+
+    [Fact]
+    public void CodeStyleClampsNumericBoundsAndMigratesRemovedPresetNames()
+    {
+        var rawJson = """
+        {
+          "codeStyle": {
+            "preset": "unknown-preset",
+            "indentWidth": 99,
+            "indentStyle": "weird",
+            "tabWidth": 0,
+            "lineEnding": "cr",
+            "hosts": []
+          }
+        }
+        """;
+
+        var parsed = ProductSettings.Parse(rawJson);
+        Assert.NotNull(parsed.CodeStyle);
+        Assert.True(parsed.CodeStyle!.Enabled);
+        Assert.Equal("default", parsed.CodeStyle.Preset);
+        Assert.Equal(16, parsed.CodeStyle.IndentWidth);
+        Assert.Equal("space", parsed.CodeStyle.IndentStyle);
+        Assert.Equal(16, parsed.CodeStyle.TabWidth);
+        Assert.Equal("auto", parsed.CodeStyle.LineEnding);
+        Assert.Empty(parsed.CodeStyle.Hosts!);
+        Assert.NotNull(parsed.CodeStyle.AutoStyle);
+        Assert.False(parsed.CodeStyle.AutoStyle!.FormatOnSave);
+        Assert.True(parsed.CodeStyle.AutoStyle.OnLineCommit);
+
+        // Legacy "none" preset normalizes to "default" with master Enabled = false.
+        var legacyNone = ProductSettings.Parse("{ \"codeStyle\": { \"preset\": \"none\" } }");
+        Assert.NotNull(legacyNone.CodeStyle);
+        Assert.Equal("default", legacyNone.CodeStyle!.Preset);
+        Assert.False(legacyNone.CodeStyle.Enabled);
+
+        // Legacy "xlide" preset normalizes to "default" with master Enabled = true.
+        var legacyXlide = ProductSettings.Parse("{ \"codeStyle\": { \"preset\": \"xlide\" } }");
+        Assert.NotNull(legacyXlide.CodeStyle);
+        Assert.Equal("default", legacyXlide.CodeStyle!.Preset);
+        Assert.True(legacyXlide.CodeStyle.Enabled);
     }
 }

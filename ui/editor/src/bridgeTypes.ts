@@ -271,6 +271,7 @@ export type HostMessage =
   | { type: "powerQueryResult"; id: number; json: string }
   | { type: "powerQueryStamp"; stamp: number }
   | { type: "powerQueryApplySave"; queryName: string; project?: string | null }
+  | { type: "formatBeforeSave"; moduleName: string; project?: string | null }
   | { type: "setLanguageFacts"; types: string[]; procedures: string[] }
   | { type: "setTags"; tags: CodeTagItem[] }
   | ({ type: "setTests" } & SetTestsState)

@@ -183,6 +183,7 @@ for (const expectedTemplate of [
   "xl-tag-pill",
   "xl-scm-split",
   "xl-settings-card",
+  "xl-codestyle-card",
   "xl-sync-card",
   "xl-changes-split",
   "xl-pq-preview",

@@ -25,8 +25,9 @@ import {
 import { lexerStrippedLine, lexerStrippedLines } from "xlide-spec/analyzer/lexer/strippedLines";
 import { smartTabShouldIndentLine } from "xlide-spec/vbaSmartTab";
 import type { EditorBridge, HostTextEdit } from "./bridge.js";
+import { autoStyleCommittedLine } from "./codestyle/engine.js";
+import { markNotTyped } from "./format.js";
 import { currentSettings } from "./settings.js";
-import { alignAsBlockAtLine } from "./alignas.js";
 import {
   applyNextVariableOption,
   buildOnErrorGoto0Insertion,
@@ -72,7 +73,7 @@ function indentUnitOf(): string {
 const PLAIN_ENTER = /^\r?\n[ \t]*$/;
 
 /** Lines that could be half of a For/Next pair, checked before scanning the document at all. */
-const LOOP_LINE = /^[ \t]*(?:For|Next)\b/i;
+const LOOP_LINE = /^[ \t\u3000]*(?:For|Next)(?![\p{L}\p{M}\p{N}_])/iu;
 
 /** Distinguishes each editor's key rules from every other editor's. See the scope key below. */
 let nextEditorScope = 1;
@@ -162,14 +163,16 @@ function closerKind(line: string): string | null {
   if (text === "endif") {
     return "end if";
   }
-  if (/^#\s*end\s*if\b/.test(text)) {
+  if (/^#\s*end\s*if(?![\p{L}\p{M}\p{N}_])/u.test(text)) {
     return "#end if";
   }
-  const end = /^end (if|select|with|sub|function|property|type|enum)\b/.exec(text);
+  const end = /^end (if|select|with|sub|function|property|type|enum)(?![\p{L}\p{M}\p{N}_])/u.exec(
+    text,
+  );
   if (end) {
     return `end ${end[1]}`;
   }
-  const word = /^(wend|loop|next)\b/.exec(text);
+  const word = /^(wend|loop|next)(?![\p{L}\p{M}\p{N}_])/u.exec(text);
   return word ? word[1]! : null;
 }
 
@@ -199,8 +202,8 @@ function closersOutnumberOpeners(
 
   if (!PROCEDURE_CLOSERS.has(kind)) {
     const header =
-      /^\s*(?:(?:public|private|friend|static)\s+)*(?:sub|function|property\s+(?:get|let|set))\b/i;
-    const footer = /^\s*end\s+(?:sub|function|property)\b/i;
+      /^\s*(?:(?:public|private|friend|static)\s+)*(?:sub|function|property\s+(?:get|let|set))(?![\p{L}\p{M}\p{N}_])/iu;
+    const footer = /^\s*end\s+(?:sub|function|property)(?![\p{L}\p{M}\p{N}_])/iu;
     for (let at = typedLine - 1; at >= 0; at--) {
       if (header.test(lines[at] ?? "")) {
         from = at;
@@ -528,45 +531,32 @@ class TypingAutomation {
       return;
     }
 
-    const openerLine = model.getLineContent(openerLineNumber);
-    const headerEdit = procedureHeaderParensEdit(openerLine);
-    const normalized = headerEdit
-      ? `${openerLine.slice(0, headerEdit.startCol)}${headerEdit.newText}${openerLine.slice(headerEdit.endCol)}`
-      : openerLine;
+    const settings = currentSettings();
+    let activeOpenerLineNumber = openerLineNumber;
+    let activeBodyLineNumber = bodyLineNumber;
 
-    const strippedOpener = lexerStrippedLine(normalized);
-    const rawOpener = detectSmartBlockOpener(strippedOpener);
-    if (!rawOpener) {
-      const settings = currentSettings();
-
-      // Optional Smart Enter for `On Error Resume Next`: insert a blank line + `On Error GoTo 0`
-      // unless a matching `On Error GoTo 0` already appears below in the same procedure (#472).
-      if (settings.smartEnterAutoOnErrorGoto0 && isOnErrorResumeNextLine(strippedOpener)) {
-        const strippedLines = lexerStrippedLines(model.getValue());
-        strippedLines[openerLineNumber - 1] = strippedOpener;
-        if (!isOnErrorGoto0Ahead(strippedLines, openerLineNumber - 1)) {
-          const insertion = buildOnErrorGoto0Insertion(normalized, model.getEOL());
-          this.applyBodyLine(
-            model,
-            bodyLineNumber,
-            bodyLine,
-            [],
-            insertion.replacementText,
-            insertion.bodyText.length,
-            insertion.bodyLineOffset,
-          );
-          return;
-        }
-      }
-
-      // Optional auto-alignment of `As` keywords on line commit (#468): aligns only the
-      // declaration block or multi-line parameter list above the new line so the caret never
-      // jumps while typing.
-      if (settings.autoAlignAsKeywords && /\bAs\b/i.test(openerLine)) {
-        const patch = alignAsBlockAtLine(model.getValue(), openerLineNumber);
-        if (patch && patch.endLine < bodyLineNumber) {
-          const endCol = model.getLineMaxColumn(patch.endLine);
-          const selections = this.editor.getSelections() ?? [];
+    // Selective line-commit auto-styling (#570): runs only rules that are both enabled in Code
+    // Style and opted into on-Enter line-commit auto-styling. Strictly bounded to lines above
+    // the new body line so the caret never jumps while typing.
+    if (
+      settings.codeStyle.enabled &&
+      settings.codeStyle.autoStyle.onLineCommit &&
+      settings.codeStyle.autoStyle.lineCommitRules.length > 0
+    ) {
+      const patch = autoStyleCommittedLine(
+        model.getValue(),
+        activeOpenerLineNumber,
+        settings.codeStyle,
+      );
+      if (patch && patch.endLine < activeBodyLineNumber) {
+        const oldLineCount = patch.endLine - patch.startLine + 1;
+        const newLineCount = patch.text.split(/\r?\n/).length;
+        const lineDelta = newLineCount - oldLineCount;
+        const endCol = model.getLineMaxColumn(patch.endLine);
+        const selections = this.editor.getSelections() ?? [];
+        this.applying = true;
+        try {
+          markNotTyped(model);
           model.pushEditOperations(
             selections,
             [
@@ -575,8 +565,52 @@ class TypingAutomation {
                 text: patch.text,
               },
             ],
-            () => selections,
+            () =>
+              selections.map(
+                (sel) =>
+                  new monaco.Selection(
+                    sel.selectionStartLineNumber + lineDelta,
+                    sel.selectionStartColumn,
+                    sel.positionLineNumber + lineDelta,
+                    sel.positionColumn,
+                  ),
+              ),
           );
+        } finally {
+          this.applying = false;
+        }
+        activeOpenerLineNumber += lineDelta;
+        activeBodyLineNumber += lineDelta;
+      }
+    }
+
+    const openerLine = model.getLineContent(activeOpenerLineNumber);
+    const activeBodyLine = model.getLineContent(activeBodyLineNumber);
+    const headerEdit = procedureHeaderParensEdit(openerLine);
+    const normalized = headerEdit
+      ? `${openerLine.slice(0, headerEdit.startCol)}${headerEdit.newText}${openerLine.slice(headerEdit.endCol)}`
+      : openerLine;
+
+    const strippedOpener = lexerStrippedLine(normalized);
+    const rawOpener = detectSmartBlockOpener(strippedOpener);
+    if (!rawOpener) {
+      // Optional Smart Enter for `On Error Resume Next`: insert a blank line + `On Error GoTo 0`
+      // unless a matching `On Error GoTo 0` already appears below in the same procedure (#472).
+      if (settings.smartEnterAutoOnErrorGoto0 && isOnErrorResumeNextLine(strippedOpener)) {
+        const strippedLines = lexerStrippedLines(model.getValue());
+        strippedLines[activeOpenerLineNumber - 1] = strippedOpener;
+        if (!isOnErrorGoto0Ahead(strippedLines, activeOpenerLineNumber - 1)) {
+          const insertion = buildOnErrorGoto0Insertion(normalized, model.getEOL());
+          this.applyBodyLine(
+            model,
+            activeBodyLineNumber,
+            activeBodyLine,
+            [],
+            insertion.replacementText,
+            insertion.bodyText.length,
+            insertion.bodyLineOffset,
+          );
+          return;
         }
       }
 
@@ -591,29 +625,41 @@ class TypingAutomation {
 
       const source = model.getValue();
       const continuation = maybeComment
-        ? commentContinuationText(source, openerLineNumber - 1, settings.mirrorCommentSpacing)
+        ? commentContinuationText(
+            source,
+            activeOpenerLineNumber - 1,
+            settings.mirrorCommentSpacing,
+          )
         : undefined;
       const lineText =
         continuation ??
-        (maybeWith ? withMemberContinuationText(source, openerLineNumber - 1) : undefined);
+        (maybeWith ? withMemberContinuationText(source, activeOpenerLineNumber - 1) : undefined);
       if (!lineText) {
         return;
       }
 
-      this.applyBodyLine(model, bodyLineNumber, bodyLine, [], lineText, lineText.length, 0);
+      this.applyBodyLine(
+        model,
+        activeBodyLineNumber,
+        activeBodyLine,
+        [],
+        lineText,
+        lineText.length,
+        0,
+      );
       return;
     }
 
-    const opener = applyNextVariableOption(rawOpener, currentSettings().smartEnterOmitNextVariable);
+    const opener = applyNextVariableOption(rawOpener, settings.smartEnterOmitNextVariable);
     const source = model.getValue();
     const strippedLines = lexerStrippedLines(source);
-    strippedLines[openerLineNumber - 1] = strippedOpener;
-    const closedAhead = isSmartBlockClosedAhead(strippedLines, openerLineNumber - 1, opener);
+    strippedLines[activeOpenerLineNumber - 1] = strippedOpener;
+    const closedAhead = isSmartBlockClosedAhead(strippedLines, activeOpenerLineNumber - 1, opener);
 
-    const rawInsertion = smartBlockInsertion(normalized, bodyLine, opener, {
+    const rawInsertion = smartBlockInsertion(normalized, activeBodyLine, opener, {
       eol: model.getEOL(),
       insertCloser: !closedAhead,
-      layout: currentSettings().blockLayout,
+      layout: settings.blockLayout,
 
       // THE DEVELOPER'S INDENT, not the analyzer's default.
       //
@@ -629,9 +675,9 @@ class TypingAutomation {
       ? [
           {
             range: new monaco.Range(
-              openerLineNumber,
+              activeOpenerLineNumber,
               headerEdit.startCol + 1,
-              openerLineNumber,
+              activeOpenerLineNumber,
               headerEdit.endCol + 1,
             ),
             text: headerEdit.newText,
@@ -641,8 +687,8 @@ class TypingAutomation {
 
     this.applyBodyLine(
       model,
-      bodyLineNumber,
-      bodyLine,
+      activeBodyLineNumber,
+      activeBodyLine,
       headerOperations,
       insertion.replacementText,
       insertion.bodyText.length,
@@ -652,7 +698,7 @@ class TypingAutomation {
     // The closer this Enter wrote is remembered, so a developer who types the same closer
     // above it has typed over it rather than written a second one (see absorbDuplicateCloser).
     if (!closedAhead) {
-      const closerLine = bodyLineNumber + insertion.replacementText.split(/\r?\n/).length - 1;
+      const closerLine = activeBodyLineNumber + insertion.replacementText.split(/\r?\n/).length - 1;
       if (
         closerLine <= model.getLineCount() &&
         closerKind(lexerStrippedLine(model.getLineContent(closerLine))) ===

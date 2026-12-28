@@ -126,9 +126,11 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           getShell()?.notify(uiT("ui.vbide.vba.moduleChangedBeforeFix"));
           return;
         }
-        const editsToApply = currentSettings().autoAlignAsKeywords
-          ? alignAsInTextEdits(model.getValue(), action.edits)
-          : action.edits;
+        const cs = currentSettings().codeStyle;
+        const editsToApply =
+          cs.enabled && cs.autoStyle.onQuickFix
+            ? alignAsInTextEdits(model.getValue(), action.edits)
+            : action.edits;
         model.pushEditOperations(
           [],
           editsToApply.map((edit) => ({
@@ -417,9 +419,11 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           };
         }
 
-        const editsToApply = currentSettings().autoAlignAsKeywords
-          ? alignAsInTextEdits(model.getValue(), action.edits)
-          : action.edits;
+        const cs = currentSettings().codeStyle;
+        const editsToApply =
+          cs.enabled && cs.autoStyle.onQuickFix
+            ? alignAsInTextEdits(model.getValue(), action.edits)
+            : action.edits;
         return {
           title: action.title,
           kind: "quickfix",

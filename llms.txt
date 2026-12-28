@@ -86,6 +86,7 @@ Additional per-user UI preferences (dock layout, custom snippets, `debugInlineVa
 | `outline.autoExpand` | `bool` | `true` | Whether the Outline pane automatically expands the active member (procedure, Enum, or Type) when the editor caret moves inside it. |
 | `attributes.applyOnSave` | `bool` | `true` | Saving the workbook first writes every module's attribute annotations into its attributes ('@PredeclaredId, '@Description and the rest), and so does importing a module. On by default, because an annotation the developer typed is what they meant the module to be, and the save is the moment the module is committed. |
 | `format.indentSize` | `int` | `4` | One indent level, in spaces. |
+| `codeStyle` | `CodeStyleSettings?` | `null` | Full VBA Code Style configuration (pyPrettyVBA presets, per-rule enablement/options, and selective auto-styling triggers for Save, Enter line-commit, and Quick Fix) (#570). |
 | `designer.snap` | `string` | `"grid"` | What the form designer's canvas snaps POINTER gestures to: "grid", "objects" or "off". |
 | `designer.gridSize` | `int` | `6` | The grid's spacing in POINTS, the designer's own unit. |
 | `appearance.theme` | `string` | `"system"` | The editor's colours: "system" follows Windows' app mode (Settings, Personalization, Colors), "light" and "dark" hold one whatever Windows says (#114), and so does each of the built-in `appearance.theme` palettes (#265). |
@@ -189,6 +190,7 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `openThemes` | panels | `(unbound)` | Color Themes | `ui.vbide.toolbar.cmd.openThemes` |
 | `openSettings` | panels | `(unbound)` | Settings | `ui.vbide.toolbar.cmd.openSettings` |
 | `openAnalysisRules` | panels | `(unbound)` | Analyzer Rules | `ui.vbide.toolbar.cmd.openAnalysisRules` |
+| `openCodeStyle` | panels | `(unbound)` | Code Style | `ui.vbide.toolbar.cmd.openCodeStyle` |
 | `openSnippets` | panels | `(unbound)` | Code Snippets | `ui.vbide.toolbar.cmd.openSnippets` |
 | `openReferenceMap` | panels | `(unbound)` | Reference Map... | `ui.vbide.toolbar.cmd.openReferenceMap` |
 | `openHelp` | panels | `(unbound)` | About XLIDE | `ui.vbide.toolbar.cmd.openHelp` |

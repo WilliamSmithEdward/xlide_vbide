@@ -12,6 +12,7 @@
  *    Function/Property return type `As` after `)`.
  */
 
+import { isWsc } from "./codestyle/chars.js";
 import { visualColumnAt } from "./visualcolumn.js";
 
 export interface AlignAsOptions {
@@ -35,13 +36,13 @@ const DEFAULT_DECLARATION_COLUMN = 29;
 const DEFAULT_COLUMN_STEP = 4;
 
 const DECL_START_RE =
-  /^([ \t]*)(?:(?:Private|Public|Global)\s+(?:Const|WithEvents)\s+|(?:Dim)\s+WithEvents\s+|(?:ReDim)\s+(?:Preserve\s+)?|(?:Dim|Private|Public|Global|Static|Const)\s+)/i;
+  /^[ \t\u3000]*(?:(?:Private|Public|Global)[ \t\u3000]+(?:Const|WithEvents)[ \t\u3000]+|(?:Dim)[ \t\u3000]+WithEvents[ \t\u3000]+|(?:ReDim)[ \t\u3000]+(?:Preserve[ \t\u3000]+)?|(?:Dim|Private|Public|Global|Static|Const)[ \t\u3000]+)/i;
 const NON_VAR_AFTER_VIS_RE =
-  /^[ \t]*(?:Private|Public|Global|Friend|Static)\s+(?:Static\s+)?(?:Sub|Function|Property|Type|Enum|Declare|Event)\b/i;
-const TYPE_START_RE = /^[ \t]*(?:(?:Private|Public)\s+)?Type\s+[\p{L}_]/iu;
-const TYPE_END_RE = /^[ \t]*End\s+Type\b/i;
+  /^[ \t\u3000]*(?:Private|Public|Global|Friend|Static)[ \t\u3000]+(?:Static[ \t\u3000]+)?(?:Sub|Function|Property|Type|Enum|Declare|Event)(?![\p{L}\p{M}\p{N}_])/iu;
+const TYPE_START_RE = /^[ \t\u3000]*(?:(?:Private|Public)[ \t\u3000]+)?Type[ \t\u3000]+[\p{L}_]/iu;
+const TYPE_END_RE = /^[ \t\u3000]*End[ \t\u3000]+Type(?![\p{L}\p{M}\p{N}_])/iu;
 const PROC_HEADER_RE =
-  /^[ \t]*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(?:Declare\s+(?:PtrSafe\s+)?)?(?:Sub|Function|Property\s+(?:Get|Let|Set)|Event)\s+[\p{L}_]/iu;
+  /^[ \t\u3000]*(?:(?:Public|Private|Friend)[ \t\u3000]+)?(?:Static[ \t\u3000]+)?(?:Declare[ \t\u3000]+(?:PtrSafe[ \t\u3000]+)?)?(?:Sub|Function|Property[ \t\u3000]+(?:Get|Let|Set)|Event)[ \t\u3000]+[\p{L}_]/iu;
 
 function visualWidth(text: string): number {
   return visualColumnAt(text, text.length + 1) - 1;
@@ -187,9 +188,9 @@ function parseAsLine(line: string, scanStart: number, forParam: boolean): Parsed
         !isWordChar(prev) &&
         !isWordChar(next) &&
         prev !== undefined &&
-        /\s/.test(prev) &&
+        isWsc(prev) &&
         next !== undefined &&
-        /\s/.test(next)
+        isWsc(next)
       ) {
         if (asIndex !== -1) {
           // Second `As` on the same line (e.g., two parameters on one line).
@@ -220,7 +221,7 @@ function parseAsLine(line: string, scanStart: number, forParam: boolean): Parsed
 }
 
 function leadingIndentOf(line: string): string {
-  const match = /^[ \t]*/.exec(line);
+  const match = /^[ \t\u3000]*/.exec(line);
   return match ? match[0] : "";
 }
 

@@ -577,6 +577,21 @@ internal sealed partial class AddInSession
             return VbeCommands.CommandRun.Ok("the Power Query tab applies, then saves");
         }
 
+        if (
+            command == VbeCommands.Command.Save && !skipDesignerApply && _settings.CodeStyle?.Enabled != false
+                && _settings.CodeStyle?.AutoStyle?.FormatOnSave
+                == true
+                && _activeDesignerTab is null
+                && _activePqTab is null
+                && !_pqModalOpen
+                && _editorSurface?.Module is { Length: > 0 } formatModule
+            && _editorSurface.RequestFormatBeforeSave(formatModule, DisplayFromProjectId(_shownProject))
+        )
+        {
+            Log.Info($"save: requesting Code Style format-on-save for '{formatModule}' before workbook save");
+            return VbeCommands.CommandRun.Ok("formatting active module before save");
+        }
+
         // When saving from an active Power Query or Designer tab across multiple open workbooks,
         // activate that tab's project first so VBE's File -> Save persists the right workbook.
         var saveProjectId = _shownProject;

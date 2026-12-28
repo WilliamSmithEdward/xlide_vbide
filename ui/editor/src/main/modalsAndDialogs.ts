@@ -1,7 +1,10 @@
 import { openAgentDialog } from "../agentdialog.js";
 import { openAnalysisRulesDialog } from "../analysisrulesdialog.js";
 import type { EditorBridge } from "../bridge.js";
+import { openCodeStyleDialog } from "../codestyledialog.js";
+import { formatVbaCodeStyle } from "../codestyle/index.js";
 import { isPowerQueryFace } from "../documents.js";
+import { markNotTyped } from "../format.js";
 import { openHelpDialog } from "../helpdialog.js";
 import { openHotkeysDialog, toggleQuickReferenceHotkeys } from "../hotkeys.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
@@ -18,6 +21,7 @@ import { openThemeDialog } from "../themedialog.js";
 import type { CommandRef } from "../toolbar.js";
 import { openSyncDialog } from "../syncdialog.js";
 import { openUpdateDialog } from "../updatedialog.js";
+import { VBA_LANGUAGE_ID } from "../vba.js";
 import type { Workspace } from "../workspace.js";
 import type { PowerQueryRuntime } from "./powerQueryRuntime.js";
 
@@ -77,6 +81,7 @@ export interface ModalsAndDialogsDeps {
 
 export interface ModalsAndDialogsController {
   openSettings(): void;
+  openCodeStyle(): void;
   openHotkeys(): void;
   toggleQuickReference(): void;
   openReferenceMap(initialProject?: string): void;
@@ -95,6 +100,50 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     getWorkspace()?.activeEditor().focus();
   };
 
+  const openCodeStyle = (): void => {
+    openCodeStyleDialog({
+      changeSettings: (patch) => bridge.changeSettings(patch),
+      activeModuleSource: () => {
+        const active = getWorkspace()?.activeDocument();
+        const model = getWorkspace()?.activeEditor().getModel();
+        if (!active || active.face || !model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
+          return null;
+        }
+        return { name: active.module, source: model.getValue() };
+      },
+      formatActiveModule: () => {
+        const editor = getWorkspace()?.activeEditor();
+        const model = editor?.getModel();
+        if (!editor || !model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
+          return false;
+        }
+        const result = formatVbaCodeStyle(model.getValue(), currentSettings().codeStyle, {
+          forceSpaces: true,
+        });
+        if (result.safetyRefused) {
+          getShell()?.notify(
+            uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
+          );
+          return false;
+        }
+        if (!result.changed) {
+          return false;
+        }
+        const selections = editor.getSelections() ?? [];
+        markNotTyped(model);
+        editor.pushUndoStop();
+        model.pushEditOperations(
+          selections,
+          [{ range: model.getFullModelRange(), text: result.output }],
+          () => selections,
+        );
+        editor.pushUndoStop();
+        return true;
+      },
+      closed: focusActiveEditor,
+    });
+  };
+
   const openSettings = (): void => {
     openSettingsDialog(
       (key, value) => bridge.changeSetting(key, value),
@@ -108,6 +157,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
           id: "nativeVbeOptions",
           target: "host",
         }),
+      openCodeStyle,
     );
   };
 
@@ -243,6 +293,11 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     // than a settings row, because turning it on is opening a door rather than setting a taste.
     if (command.id === "openAnalysisRules") {
       openAnalysisRules();
+      return;
+    }
+
+    if (command.id === "openCodeStyle") {
+      openCodeStyle();
       return;
     }
 
@@ -401,6 +456,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     command.id === "restorePaneDefaults" ||
     command.id === "checkUpdates" ||
     command.id === "openAnalysisRules" ||
+    command.id === "openCodeStyle" ||
     command.id === "openSnippets" ||
     command.id === "openReferenceMap" ||
     command.id === "openWorkbookHealth" ||
@@ -410,6 +466,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
 
   return {
     openSettings,
+    openCodeStyle,
     openHotkeys,
     toggleQuickReference,
     openReferenceMap,

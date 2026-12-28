@@ -1160,6 +1160,23 @@ internal sealed partial class EditorSurface : IDisposable
         return true;
     }
 
+    /// <summary>Asks the page to format the active VBA module using Code Style rules before saving (#570).</summary>
+    public bool RequestFormatBeforeSave(string moduleName, string? project)
+    {
+        if (!_loaded)
+        {
+            return false;
+        }
+
+        Post(
+            JsonSerializer.Serialize(
+                new FormatBeforeSaveMessage("formatBeforeSave", moduleName, project),
+                EditorMessageContext.Default.FormatBeforeSaveMessage
+            )
+        );
+        return true;
+    }
+
     /// <summary>The api door's state, back to the card that asked.</summary>
     public void ShowApiResult(int requestId, string json)
     {

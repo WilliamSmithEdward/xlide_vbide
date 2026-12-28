@@ -446,6 +446,13 @@ export const COMMANDS: ToolbarCommand[] = [
     group: "more",
   },
   {
+    id: "openCodeStyle",
+    target: "editor",
+    icon: "wand",
+    labelKey: "ui.vbide.toolbar.cmd.openCodeStyle",
+    group: "more",
+  },
+  {
     id: "openSnippets",
     target: "editor",
     icon: "symbol-snippet",

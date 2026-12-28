@@ -80,7 +80,8 @@ import {
   namesTheSameProject,
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
-import { registerFormatting } from "./format.js";
+import { ensureCodeStyleNamesLoaded, formatVbaCodeStyle } from "./codestyle/index.js";
+import { markNotTyped, registerFormatting } from "./format.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
@@ -194,6 +195,14 @@ function boot(): void {
   withdrawBlockCommentActions();
   installMonacoChromeLocalization();
   defineThemes();
+  const idleWindow = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof idleWindow.requestIdleCallback === "function") {
+    idleWindow.requestIdleCallback(() => void ensureCodeStyleNamesLoaded(), { timeout: 1500 });
+  } else {
+    window.setTimeout(() => void ensureCodeStyleNamesLoaded(), 1500);
+  }
 
   // The formatter reads the developer's choices at each run, so a change in the settings
   // dialog is the very next Format Module's behaviour.
@@ -487,7 +496,7 @@ function boot(): void {
     registerHostActions(
       editor,
       activeBridge,
-      pqMenus.editorActionHandlers(modals.openLanguagePicker),
+      pqMenus.editorActionHandlers(modals.openLanguagePicker, modals.openCodeStyle),
     );
     addZoomActions(editor);
     // The setting, flipped from the editor. Posted like the dialog's switch: every group follows
@@ -948,12 +957,48 @@ function boot(): void {
     panes?.regionsPane.schedule();
   };
 
+  activeBridge.formatBeforeSaveRequested = (moduleName, project) => {
+    void (async () => {
+      try {
+        await ensureCodeStyleNamesLoaded();
+        const model =
+          documents.get(moduleName, project) ??
+          documents.get(moduleName, null) ??
+          activeBridge.hostActiveModel();
+        if (model && !model.isDisposed() && model.getLanguageId() === VBA_LANGUAGE_ID) {
+          const text = model.getValue();
+          const result = formatVbaCodeStyle(text, currentSettings().codeStyle, {
+            forceSpaces: true,
+          });
+          if (result.safetyRefused) {
+            shell?.notify(
+              uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
+            );
+          } else if (result.changed) {
+            const activeEd = workspace.activeEditor();
+            const isActiveModel = activeEd.getModel() === model;
+            const selections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
+            markNotTyped(model);
+            model.pushEditOperations(
+              selections,
+              [{ range: model.getFullModelRange(), text: result.output }],
+              () => selections,
+            );
+          }
+        }
+      } finally {
+        activeBridge.runCommand({ id: "saveOnly", target: "host" });
+      }
+    })();
+  };
+
   installContextMenuBackstop((message) => shell?.notify(message));
   installGlobalHotkeys({
     bridge: activeBridge,
     workspace,
     getShell: () => shell,
     openSettings: modals.openSettings,
+    openCodeStyle: modals.openCodeStyle,
     openHotkeys: modals.openHotkeys,
     toggleQuickReference: modals.toggleQuickReference,
     openThemes: modals.openThemes,
@@ -998,6 +1043,7 @@ function boot(): void {
     vimMode,
     providers,
     openLanguagePicker: modals.openLanguagePicker,
+    openCodeStyle: modals.openCodeStyle,
   });
 
   installMonacoKeybindingRules();

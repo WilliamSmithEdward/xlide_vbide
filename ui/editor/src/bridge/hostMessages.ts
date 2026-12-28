@@ -176,6 +176,7 @@ export interface HostMessageContext {
   onScmStamped(stamp: number): void;
   onPowerQueryStamped(stamp: number): void;
   onPowerQueryApplySave(queryName: string, project: string | null): void;
+  onFormatBeforeSave(moduleName: string, project: string | null): void;
   notifyEngineReady(): void;
   setLocals(
     stopped: boolean,
@@ -601,6 +602,9 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
       return;
     case "powerQueryApplySave":
       ctx.onPowerQueryApplySave(message.queryName, message.project ?? null);
+      return;
+    case "formatBeforeSave":
+      ctx.onFormatBeforeSave(message.moduleName, message.project ?? null);
       return;
     case "apiResult":
       ctx.pending.api.settle(

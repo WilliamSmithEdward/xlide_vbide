@@ -33,6 +33,99 @@ internal sealed partial class AddInSession
                         // changed and everything else stands" means when a value cannot be read.
                         bool Flag(string name, bool current) => AddInSession.Flag(request, name, current);
 
+                        var nextIndentSize = request.Query.TryGetValue("formatIndentSize", out var indent)
+                            && int.TryParse(indent, out var asked)
+                            ? asked
+                            : settings.FormatIndentSize;
+
+                        var nextCodeStyle = settings.CodeStyle;
+
+                        if (request.Query.TryGetValue("codeStyle", out var codeStyleRaw))
+                        {
+                            var payload = string.Equals(codeStyleRaw, "body", StringComparison.OrdinalIgnoreCase)
+                                ? request.Body
+                                : codeStyleRaw;
+
+                            if (
+                                string.IsNullOrWhiteSpace(payload)
+                                || string.Equals(payload, "null", StringComparison.OrdinalIgnoreCase)
+                            )
+                            {
+                                nextCodeStyle = null;
+                            }
+
+                            else
+                            {
+                                try
+                                {
+                                    nextCodeStyle = JsonSerializer.Deserialize(
+                                        payload,
+                                        ProductSettingsContext.Default.CodeStyleSettings
+                                    );
+
+                                    if (nextCodeStyle is not null && !request.Query.ContainsKey("formatIndentSize"))
+                                    {
+                                        nextIndentSize = Math.Clamp(nextCodeStyle.IndentWidth, 1, 8);
+                                    }
+                                }
+
+                                catch (JsonException)
+                                {
+                                    // Keep current CodeStyle when query JSON is malformed.
+                                }
+                            }
+                        }
+
+                        else if (request.Query.TryGetValue("codeStylePreset", out var presetName))
+                        {
+                            var baseCs = nextCodeStyle ?? new CodeStyleSettings { IndentWidth = nextIndentSize };
+                            nextCodeStyle = baseCs with
+                            {
+                                Preset = presetName,
+                                LineEnding = string.Equals(
+                                    presetName.Trim(),
+                                    "author",
+                                    StringComparison.OrdinalIgnoreCase
+                                )
+                                    ? "crlf"
+                                    : "auto",
+                                Hosts = string.Equals(presetName.Trim(), "author", StringComparison.OrdinalIgnoreCase)
+                                    ? ["excel", "word", "powerpoint", "access"]
+                                    : ["excel"],
+                                Rules = null
+                            };
+                        }
+
+                        else if (request.Query.ContainsKey("formatIndentSize") && nextCodeStyle is not null)
+                        {
+                            nextCodeStyle = nextCodeStyle with { IndentWidth = Math.Clamp(nextIndentSize, 1, 16) };
+                        }
+
+                        if (request.Query.ContainsKey("codeStyleEnabled"))
+                        {
+                            var baseCs = nextCodeStyle ?? new CodeStyleSettings { IndentWidth = nextIndentSize };
+                            nextCodeStyle = baseCs with { Enabled = Flag("codeStyleEnabled", baseCs.Enabled) };
+                        }
+
+                        if (
+                            request.Query.ContainsKey("codeStyleFormatOnSave")
+                            || request.Query.ContainsKey("codeStyleOnLineCommit")
+                            || request.Query.ContainsKey("codeStyleOnQuickFix")
+                        )
+                        {
+                            var baseCs = nextCodeStyle ?? new CodeStyleSettings { IndentWidth = nextIndentSize };
+                            var baseAuto = baseCs.AutoStyle ?? new CodeStyleAutoStyleSettings();
+                            nextCodeStyle = baseCs with
+                            {
+                                AutoStyle = baseAuto with
+                                {
+                                    FormatOnSave = Flag("codeStyleFormatOnSave", baseAuto.FormatOnSave),
+                                    OnLineCommit = Flag("codeStyleOnLineCommit", baseAuto.OnLineCommit),
+                                    OnQuickFix = Flag("codeStyleOnQuickFix", baseAuto.OnQuickFix)
+                                }
+                            };
+                        }
+
                         // FROM THE CURRENT RECORD, not a fresh one: `new ProductSettings { ... }`
                         // names the queryable fields and zeroes the rest, so changing the indent
                         // size over the door wiped the developer's api.enabled answer and the
@@ -50,10 +143,8 @@ internal sealed partial class AddInSession
                             MirrorCommentSpacing = Flag("mirrorCommentSpacing", settings.MirrorCommentSpacing),
                             InsertOptionExplicit = Flag("insertOptionExplicit", settings.InsertOptionExplicit),
                             TreeFollowsEditor = Flag("treeFollowsEditor", settings.TreeFollowsEditor),
-                            FormatIndentSize = request.Query.TryGetValue("formatIndentSize", out var indent)
-                                && int.TryParse(indent, out var asked)
-                                ? asked
-                                : settings.FormatIndentSize,
+                            FormatIndentSize = nextIndentSize,
+                            CodeStyle = nextCodeStyle,
                             SyncEngine = request.Query.TryGetValue("syncEngine", out var planner)
                                 ? planner
                                 : settings.SyncEngine,
@@ -236,7 +327,8 @@ internal sealed partial class AddInSession
                             settings.CustomThemes ?? new(StringComparer.Ordinal),
                             settings.HiddenPaneBadges?.ToArray() ?? [],
                             settings.ExplorerFolderAutoCollapse ?? "keepOpen",
-                            settings.CallStackMode ?? "current"
+                            settings.CallStackMode ?? "current",
+                            settings.CodeStyle
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

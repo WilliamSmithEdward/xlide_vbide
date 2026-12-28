@@ -864,6 +864,13 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
     editable: true,
   },
   {
+    id: "openCodeStyle",
+    category: "panels",
+    defaultKeys: "",
+    labelKey: "ui.vbide.toolbar.cmd.openCodeStyle",
+    editable: true,
+  },
+  {
     id: "openSnippets",
     category: "panels",
     defaultKeys: "",

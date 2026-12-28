@@ -645,6 +645,11 @@ export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
       return { did: true, detail: "sponsor dialog opened" };
     },
 
+    codeStyle: () => {
+      parts.openCodeStyle();
+      return { did: true, detail: "code style dialog opened" };
+    },
+
     /**
      * The update dialog: `act("update")` opens it as the wrench's Check for updates does, and
      * `act("update", {button: "install"})` presses one of its buttons by action name - check,

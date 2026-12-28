@@ -381,7 +381,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Explorer folder auto-collapse mode: "keepOpen", "onEditorFollow", or "always" (#562).</summary>
     [property: JsonPropertyName("explorerFolderAutoCollapse")] string ExplorerFolderAutoCollapse = "keepOpen",
     /// <summary>Call Stack display mode: "current" or "fullChain" (#560).</summary>
-    [property: JsonPropertyName("callStackMode")] string CallStackMode = "current"
+    [property: JsonPropertyName("callStackMode")] string CallStackMode = "current",
+    /// <summary>VBA Code Style configuration (presets, rule overrides, auto-style triggers) (#570).</summary>
+    [property: JsonPropertyName("codeStyle")] CodeStyleSettings? CodeStyle = null
 );
 
 /// <summary>One frame in the Break-Mode Call Stack pane (#560).</summary>
@@ -1402,6 +1404,13 @@ public sealed record PowerQueryApplySaveMessage(
     [property: JsonPropertyName("project")] string? Project
 );
 
+/// <summary>Asks the page to format the active VBA module with Code Style rules before saving (#570).</summary>
+public sealed record FormatBeforeSaveMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("moduleName")] string ModuleName,
+    [property: JsonPropertyName("project")] string? Project
+);
+
 /// <summary>
 /// The project's own words for the tokenizer: names that denote types and names that denote
 /// procedures, so a name reads as what it is wherever it appears.
@@ -1526,6 +1535,10 @@ public sealed record ReferenceMapResultMessage(
 [JsonSerializable(typeof(PowerQueryResultMessage))]
 [JsonSerializable(typeof(PowerQueryStampMessage))]
 [JsonSerializable(typeof(PowerQueryApplySaveMessage))]
+[JsonSerializable(typeof(FormatBeforeSaveMessage))]
+[JsonSerializable(typeof(CodeStyleSettings))]
+[JsonSerializable(typeof(CodeStyleRuleOverride))]
+[JsonSerializable(typeof(CodeStyleAutoStyleSettings))]
 [JsonSerializable(typeof(SurfaceCodeAction))]
 [JsonSerializable(typeof(CodeActionResultMessage))]
 [JsonSerializable(typeof(SurfaceRefactorVerdict))]
