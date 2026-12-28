@@ -21,6 +21,7 @@ export {
   presetGlobalsFor,
   presetRulesFor,
   renameCustomPreset,
+  resetConfigToPreset,
   resolveCodeStyleSettings,
   resolveConfiguredRules,
   sanitizeCustomPresetName,

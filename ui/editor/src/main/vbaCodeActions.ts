@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { alignAsInTextEdits } from "../alignas.js";
+import { alignAsInTextEdits, type AlignAsOptions } from "../alignas.js";
+import { resolveCodeStyleSettings, type CodeStyleConfig } from "../codestyle/index.js";
 import {
   MARKER_OWNER,
   type EditorBridge,
@@ -78,6 +79,23 @@ export interface VbaCodeActionsRegistration {
   ): Promise<{ title: string; run: () => void }[] | null>;
 }
 
+function quickFixAlignOptions(
+  cs: CodeStyleConfig,
+): Pick<AlignAsOptions, "style" | "minGap" | "maxColumn"> | null {
+  if (!cs.enabled || !cs.autoStyle.onQuickFix) {
+    return null;
+  }
+  const resolved = resolveCodeStyleSettings(cs);
+  const alignRule = resolved.rules["align-declarations"];
+  if (!alignRule) {
+    return null;
+  }
+  const style = alignRule["style"] === "column" ? "column" : "compact";
+  const minGap = typeof alignRule["min-gap"] === "number" ? alignRule["min-gap"] : 1;
+  const maxColumn = typeof alignRule["max-column"] === "number" ? alignRule["max-column"] : 0;
+  return { style, minGap, maxColumn };
+}
+
 export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActionsRegistration {
   const { bridge, getWorkspace, getShell, pqRuntime } = deps;
 
@@ -126,11 +144,10 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           getShell()?.notify(uiT("ui.vbide.vba.moduleChangedBeforeFix"));
           return;
         }
-        const cs = currentSettings().codeStyle;
-        const editsToApply =
-          cs.enabled && cs.autoStyle.onQuickFix
-            ? alignAsInTextEdits(model.getValue(), action.edits)
-            : action.edits;
+        const alignOpts = quickFixAlignOptions(currentSettings().codeStyle);
+        const editsToApply = alignOpts
+          ? alignAsInTextEdits(model.getValue(), action.edits, alignOpts)
+          : action.edits;
         model.pushEditOperations(
           [],
           editsToApply.map((edit) => ({
@@ -419,11 +436,10 @@ export function registerVbaCodeActions(deps: VbaCodeActionsDeps): VbaCodeActions
           };
         }
 
-        const cs = currentSettings().codeStyle;
-        const editsToApply =
-          cs.enabled && cs.autoStyle.onQuickFix
-            ? alignAsInTextEdits(model.getValue(), action.edits)
-            : action.edits;
+        const alignOpts = quickFixAlignOptions(currentSettings().codeStyle);
+        const editsToApply = alignOpts
+          ? alignAsInTextEdits(model.getValue(), action.edits, alignOpts)
+          : action.edits;
         return {
           title: action.title,
           kind: "quickfix",

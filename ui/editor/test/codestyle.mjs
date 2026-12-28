@@ -473,6 +473,20 @@ console.log("ok   autoStyleCommittedLine honors selective activation, opt-out, a
   assert.equal(afterDelete.preset, "default");
   assert.equal("team-standard" in afterDelete.customPresets, false);
 
+  // Changing global or auto-style options on a built-in preset triggers isCustomizedFromPreset and resets cleanly
+  const globalEdited = cs.cloneCodeStyleConfig(cs.DEFAULT_CODE_STYLE_CONFIG);
+  assert.equal(cs.isCustomizedFromPreset(globalEdited), false);
+  globalEdited.indentWidth = 2;
+  assert.equal(cs.isCustomizedFromPreset(globalEdited), true);
+  assert.equal(cs.isCustomizedFromPreset(cs.resetConfigToPreset(globalEdited)), false);
+
+  const autoEdited = cs.cloneCodeStyleConfig(cs.DEFAULT_CODE_STYLE_CONFIG);
+  autoEdited.autoStyle.formatOnSave = true;
+  assert.equal(cs.isCustomizedFromPreset(autoEdited), true);
+  const autoReset = cs.resetConfigToPreset(autoEdited);
+  assert.equal(autoReset.autoStyle.formatOnSave, false);
+  assert.equal(cs.isCustomizedFromPreset(autoReset), false);
+
   // Legacy preset normalization ("xlide" -> "default", "none" -> "default" with enabled=false)
   const legacyXlide = cs.normalizeCodeStyleConfig({ preset: "xlide" });
   assert.equal(legacyXlide.preset, "default");

@@ -16,10 +16,16 @@ import { isWsc } from "./codestyle/chars.js";
 import { visualColumnAt } from "./visualcolumn.js";
 
 export interface AlignAsOptions {
-  /** 1-based target visual column for declaration blocks (default 29). */
+  /** 1-based target visual column for declaration blocks in column mode (default 29). */
   declarationColumn?: number;
   /** Column increment when a declaration prefix does not fit (default 4). */
   columnStep?: number;
+  /** Alignment mode: XLIDE fixed-step column (`column`, default) or tight block (`compact`). */
+  style?: "column" | "compact";
+  /** Minimum spaces before `As` in compact mode (default 1). */
+  minGap?: number;
+  /** Optional maximum column for compact alignment (0 or undefined = unlimited). */
+  maxColumn?: number;
   /** Optional 1-based inclusive start line when aligning a selection. */
   startLine?: number;
   /** Optional 1-based inclusive end line when aligning a selection. */
@@ -349,20 +355,49 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
         }
 
         if (block.some((e) => inRange(e.lineIdx))) {
-          let maxRequiredCol = 0;
-          for (const entry of block) {
-            const needed = visualWidth(entry.parsed.prefix) + 2;
-            if (needed > maxRequiredCol) {
-              maxRequiredCol = needed;
+          if (options.style === "compact") {
+            const minGap = Math.max(1, options.minGap ?? 1);
+            const maxCol = options.maxColumn ?? 0;
+            if (block.length < 2) {
+              for (const entry of block) {
+                if (!inRange(entry.lineIdx)) continue;
+                out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(minGap)}${entry.parsed.rest}`;
+              }
+            } else {
+              let maxPrefix = 0;
+              for (const entry of block) {
+                const w = visualWidth(entry.parsed.prefix);
+                const candidateCol = w + minGap + 1;
+                if (maxCol > 0 && candidateCol > maxCol) continue;
+                if (w > maxPrefix) maxPrefix = w;
+              }
+              const targetCol = maxPrefix + minGap + 1;
+              for (const entry of block) {
+                if (!inRange(entry.lineIdx)) continue;
+                const w = visualWidth(entry.parsed.prefix);
+                const spaces =
+                  maxCol > 0 && w + minGap + 1 > maxCol
+                    ? minGap
+                    : Math.max(minGap, targetCol - 1 - w);
+                out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
+              }
             }
-          }
-          const targetCol = computeSteppedColumn(maxRequiredCol, baseColumn, columnStep);
-          for (const entry of block) {
-            if (!inRange(entry.lineIdx)) {
-              continue;
+          } else {
+            let maxRequiredCol = 0;
+            for (const entry of block) {
+              const needed = visualWidth(entry.parsed.prefix) + 2;
+              if (needed > maxRequiredCol) {
+                maxRequiredCol = needed;
+              }
             }
-            const spaces = Math.max(1, targetCol - 1 - visualWidth(entry.parsed.prefix));
-            out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
+            const targetCol = computeSteppedColumn(maxRequiredCol, baseColumn, columnStep);
+            for (const entry of block) {
+              if (!inRange(entry.lineIdx)) {
+                continue;
+              }
+              const spaces = Math.max(1, targetCol - 1 - visualWidth(entry.parsed.prefix));
+              out[entry.lineIdx] = `${entry.parsed.prefix}${" ".repeat(spaces)}${entry.parsed.rest}`;
+            }
           }
         }
 
@@ -386,7 +421,7 @@ export function alignAsKeywords(source: string, options: AlignAsOptions = {}): s
 export function alignAsBlockAtLine(
   source: string,
   lineNumber: number,
-  options: Pick<AlignAsOptions, "declarationColumn" | "columnStep"> = {},
+  options: Pick<AlignAsOptions, "declarationColumn" | "columnStep" | "style" | "minGap" | "maxColumn"> = {},
 ): { startLine: number; endLine: number; text: string } | null {
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const lines = source.split(/\r?\n/);
@@ -453,7 +488,7 @@ export interface OffsetTextEdit {
 export function alignAsInTextEdits(
   source: string,
   edits: readonly OffsetTextEdit[],
-  options: Pick<AlignAsOptions, "declarationColumn" | "columnStep"> = {},
+  options: Pick<AlignAsOptions, "declarationColumn" | "columnStep" | "style" | "minGap" | "maxColumn"> = {},
 ): readonly OffsetTextEdit[] {
   if (edits.length === 0) {
     return edits;

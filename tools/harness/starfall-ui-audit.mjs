@@ -734,14 +734,36 @@ const DRIVE = `(async () => {
       defaultBtn.click();
       await sleep(50);
     }
-    // Check Global & Auto-Style tab renders triggers & migrated controls.
+    // Check Global & Auto-Style tab renders triggers, clean select/button fit, Select All, Quick Fix -> align-declarations link, and Reset to Preset.
+    const hasCatSelect = !!document.getElementById('codestyle-cat-select');
     document.getElementById('codestyle-tab-global')?.click();
     await sleep(50);
     const hasGlobalPanel = !document.getElementById('codestyle-global-panel')?.hidden;
     const hasFormatOnSave = !!document.getElementById('codestyle-auto-save');
-    const hasTomlCopy = !!document.getElementById('codestyle-copy-toml');
-    document.getElementById('codestyle-tab-rules')?.click();
-    await sleep(40);
+    const copyBtn = document.getElementById('codestyle-copy-toml');
+    const hasTomlCopy = !!copyBtn;
+    const copyBtnFits = !!copyBtn && copyBtn.scrollWidth <= copyBtn.clientWidth + 1;
+    const declPosSel = document.getElementById('codestyle-declare-var-pos');
+    const declPosFits = !!declPosSel && declPosSel.scrollWidth <= declPosSel.clientWidth + 1;
+    const selectAllLabel = document.getElementById('codestyle-commit-all')?.textContent?.trim();
+    const qfCb = document.getElementById('codestyle-auto-quickfix');
+    const resetBtn = document.getElementById('codestyle-reset-preset');
+    let resetActivatedOnGlobal = false;
+    let qfEnabledAlignRule = false;
+    if (qfCb && resetBtn) {
+      qfCb.click();
+      await sleep(60);
+      resetActivatedOnGlobal = !resetBtn.disabled;
+      document.getElementById('codestyle-tab-rules')?.click();
+      await sleep(40);
+      qfEnabledAlignRule = !!document.getElementById('codestyle-rule-toggle-align-declarations')?.checked;
+      resetBtn.click();
+      await sleep(60);
+    } else {
+      document.getElementById('codestyle-tab-rules')?.click();
+      await sleep(40);
+    }
+    const resetClearedAfterClick = !!resetBtn && resetBtn.disabled;
     const csBadCursors = [];
     for (const el of [...csCard.querySelectorAll('select, button, input[type="checkbox"]')]) {
       if (el.getClientRects().length === 0 || el.disabled) continue;
@@ -771,14 +793,22 @@ const DRIVE = `(async () => {
         && diffAuthor !== diffPaused
         && hasCustomPill
         && customDeleted
+        && hasCatSelect
         && hasGlobalPanel
         && hasFormatOnSave
         && hasTomlCopy
+        && copyBtnFits
+        && declPosFits
+        && selectAllLabel === 'Select All'
+        && resetActivatedOnGlobal
+        && qfEnabledAlignRule
+        && resetClearedAfterClick
         && csBadCursors.length === 0,
       JSON.stringify({
         presetIds,
         rules: ruleCards.length,
         hasResizeHandle,
+        hasCatSelect,
         initialSlide,
         nextSlide,
         alignCbUnchanged: alignCbBefore === alignCbAfter,
@@ -794,6 +824,12 @@ const DRIVE = `(async () => {
         hasGlobalPanel,
         hasFormatOnSave,
         hasTomlCopy,
+        copyBtnFits,
+        declPosFits,
+        selectAllLabel,
+        resetActivatedOnGlobal,
+        qfEnabledAlignRule,
+        resetClearedAfterClick,
         csBadCursors,
       }),
     );

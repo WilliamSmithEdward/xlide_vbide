@@ -743,25 +743,45 @@ function sameStringList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((v, idx) => v === b[idx]);
 }
 
-/** True when any rule enablement, option value, or preset-owned global differs from the active preset. */
-export function isCustomizedFromPreset(config: CodeStyleConfig): boolean {
-  const baseline = applyPresetToConfig(config, config.preset);
-  const isCustom = activeCustomPresetOf(config) !== null;
-  if (
-    baseline.lineEnding !== config.lineEnding ||
-    !sameStringList(baseline.hosts, config.hosts)
-  ) {
-    return true;
+/**
+ * Resets rules, globals, and auto-style triggers back to the active preset's exact baseline
+ * (for built-in presets, restores default indent/tab width and auto-style trigger defaults as well).
+ */
+export function resetConfigToPreset(current: CodeStyleConfig): CodeStyleConfig {
+  const next = cloneCodeStyleConfig(current);
+  const customSlug = customPresetSlug(next.preset);
+  if (customSlug && next.customPresets[customSlug]) {
+    return applyPresetToConfig(next, next.preset);
   }
+  const preset = basePresetOf(next);
+  const globals = presetGlobalsFor(preset);
+  return {
+    enabled: next.enabled,
+    preset,
+    indentWidth: DEFAULT_CODE_STYLE_CONFIG.indentWidth,
+    indentStyle: DEFAULT_CODE_STYLE_CONFIG.indentStyle,
+    tabWidth: DEFAULT_CODE_STYLE_CONFIG.tabWidth,
+    lineEnding: globals.lineEnding,
+    hosts: [...globals.hosts],
+    rules: {},
+    autoStyle: cloneAutoStyle(DEFAULT_CODE_STYLE_CONFIG.autoStyle),
+    customPresets: next.customPresets,
+  };
+}
+
+/** True when any rule enablement, option value, global option, or auto-style trigger differs from the active preset. */
+export function isCustomizedFromPreset(config: CodeStyleConfig): boolean {
+  const baseline = resetConfigToPreset(config);
   if (
-    isCustom &&
-    (baseline.indentWidth !== config.indentWidth ||
-      baseline.indentStyle !== config.indentStyle ||
-      baseline.tabWidth !== config.tabWidth ||
-      baseline.autoStyle.formatOnSave !== config.autoStyle.formatOnSave ||
-      baseline.autoStyle.onLineCommit !== config.autoStyle.onLineCommit ||
-      baseline.autoStyle.onQuickFix !== config.autoStyle.onQuickFix ||
-      !sameStringList(baseline.autoStyle.lineCommitRules, config.autoStyle.lineCommitRules))
+    baseline.indentWidth !== config.indentWidth ||
+    baseline.indentStyle !== config.indentStyle ||
+    baseline.tabWidth !== config.tabWidth ||
+    baseline.lineEnding !== config.lineEnding ||
+    !sameStringList(baseline.hosts, config.hosts) ||
+    baseline.autoStyle.formatOnSave !== config.autoStyle.formatOnSave ||
+    baseline.autoStyle.onLineCommit !== config.autoStyle.onLineCommit ||
+    baseline.autoStyle.onQuickFix !== config.autoStyle.onQuickFix ||
+    !sameStringList(baseline.autoStyle.lineCommitRules, config.autoStyle.lineCommitRules)
   ) {
     return true;
   }

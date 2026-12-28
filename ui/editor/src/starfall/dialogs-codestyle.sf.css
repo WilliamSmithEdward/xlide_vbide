@@ -214,6 +214,11 @@
     & .cs-search-row {
       @include xl-flex-row(6px);
       min-width: 0;
+
+      & [data-sf~="xl-btn"] {
+        flex: 0 0 auto;
+        border-color: $color.edge;
+      }
     }
 
     & .cs-search-input {
@@ -221,24 +226,9 @@
       min-width: 0;
     }
 
-    & .cs-cat-pills {
-      @include xl-wrap-row-rules();
-      gap: 3px;
-    }
-
-    & .cs-cat-pill {
-      @include xl-pill-tab-rules();
-      padding: 2px 7px;
-      font-size: 11px;
-      max-width: 120px;
-
-      &:hover {
-        @include xl-control-hover-rules();
-      }
-
-      &.active {
-        @include xl-pill-tab-active-rules();
-      }
+    & .cs-cat-select {
+      flex: 0 0 112px;
+      width: 112px;
     }
 
     & .cs-rules-list,
@@ -478,6 +468,17 @@
       padding: 2px 4px;
       border-radius: $radius.sm;
 
+      & .cs-opt-select {
+        flex: 0 0 196px;
+        width: 196px;
+        max-width: 54%;
+      }
+
+      & [data-sf~="xl-btn"] {
+        flex: 0 0 auto;
+        border-color: $color.edge;
+      }
+
       &.previewed {
         background: $color.accent | alpha(7%);
 
@@ -544,6 +545,11 @@
 
     & .cs-commit-actions {
       @include xl-inline-row(4px);
+
+      & [data-sf~="xl-btn"] {
+        flex: 0 0 auto;
+        border-color: $color.edge;
+      }
     }
 
     & .cs-slide-bar {

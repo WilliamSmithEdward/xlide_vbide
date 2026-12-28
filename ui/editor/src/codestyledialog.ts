@@ -26,6 +26,7 @@ import {
   isFullNamesTableLoaded,
   presetRulesFor,
   renameCustomPreset,
+  resetConfigToPreset,
   resolveCodeStyleSettings,
   resolveConfiguredRules,
   saveAsCustomPreset,
@@ -701,17 +702,18 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   searchInput.dataset.sf = sf("xl-field", "compact");
   searchInput.dataset.escapeClear = "true";
 
+  const catSelect = document.createElement("select");
+  catSelect.id = "codestyle-cat-select";
+  catSelect.className = "cs-cat-select";
+  catSelect.dataset.sf = sf("xl-select", "dense");
+
   const disableAllRulesBtn = document.createElement("button");
   disableAllRulesBtn.type = "button";
   disableAllRulesBtn.id = "codestyle-disable-all";
   disableAllRulesBtn.dataset.sf = sf("xl-btn", "compact");
 
-  searchRow.append(searchInput, disableAllRulesBtn);
-
-  const catPills = document.createElement("div");
-  catPills.className = "cs-cat-pills";
-
-  rulesToolbar.append(searchRow, catPills);
+  searchRow.append(searchInput, catSelect, disableAllRulesBtn);
+  rulesToolbar.append(searchRow);
 
   const rulesList = document.createElement("div");
   rulesList.id = "codestyle-rules-list";
@@ -891,6 +893,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     next.rules[code] = existing?.options
       ? { enabled, options: existing.options }
       : { enabled };
+    if (code === "align-declarations" && !enabled) {
+      next.autoStyle.onQuickFix = false;
+    }
     commitCodeStyle(next);
   };
 
@@ -993,12 +998,26 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     footStatus.textContent = statusOverride ?? uiT("ui.vbide.codestyle.statusImmediate");
   };
 
+  const hasTypingCustomization = (): boolean => {
+    const s = currentSettings();
+    return (
+      s.blockLayout !== "comfy" ||
+      s.smartEnterOmitNextVariable !== false ||
+      s.smartEnterAutoOnErrorGoto0 !== false ||
+      s.continueCommentOnNewline !== true ||
+      s.mirrorCommentSpacing !== true ||
+      s.insertOptionExplicit !== true ||
+      s.declareVariablePosition !== "top"
+    );
+  };
+
   const renderHeaderAndPresets = (): void => {
     const masterEnabled = config.enabled !== false;
     const configuredRules = resolveConfiguredRules(config);
     const configuredCount = Object.keys(configuredRules).length;
     const activeCount = masterEnabled ? configuredCount : 0;
     const customized = isCustomizedFromPreset(config);
+    const canReset = customized || hasTypingCustomization();
     const activeCustom = activeCustomPresetOf(config);
     const presetLabel = codeStylePresetDisplayName(config);
 
@@ -1029,7 +1048,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     formatActiveBtn.disabled = !masterEnabled || activeMod === null || !options.formatActiveModule;
 
     resetPresetBtn.textContent = uiT("ui.vbide.codestyle.resetToPreset");
-    resetPresetBtn.disabled = !customized;
+    resetPresetBtn.disabled = !canReset;
 
     closeBtn.title = uiT("ui.vbide.settings.closeEsc");
     closeBtn.setAttribute("aria-label", uiT("ui.vbide.tabs.menuClose"));
@@ -1167,20 +1186,15 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     disableAllRulesBtn.title = uiT("ui.vbide.codestyle.disableAllRulesHint");
     disableAllRulesBtn.disabled = !masterEnabled || configuredCount === 0;
 
-    catPills.replaceChildren();
+    catSelect.setAttribute("aria-label", uiT("ui.vbide.codestyle.cat.all"));
+    catSelect.replaceChildren();
     for (const cat of CATEGORIES) {
-      const pill = document.createElement("button");
-      pill.type = "button";
-      pill.className = cat === activeCategory ? "cs-cat-pill active" : "cs-cat-pill";
-      pill.dataset.category = cat;
-      pill.textContent = uiT(CATEGORY_LABEL_KEY[cat]);
-      pill.addEventListener("click", () => {
-        activeCategory = cat;
-        renderHeaderAndPresets();
-        renderRulesList();
-      });
-      catPills.appendChild(pill);
+      const opt = document.createElement("option");
+      opt.value = cat;
+      opt.textContent = uiT(CATEGORY_LABEL_KEY[cat]);
+      catSelect.appendChild(opt);
     }
+    catSelect.value = activeCategory;
   };
 
   const buildOptionControl = (
@@ -1683,7 +1697,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     allCommitBtn.type = "button";
     allCommitBtn.id = "codestyle-commit-all";
     allCommitBtn.dataset.sf = sf("xl-btn", "compact");
-    allCommitBtn.textContent = uiT("ui.vbide.settings.paneBadges.showAll");
+    allCommitBtn.textContent = uiT("ui.vbide.edit.selectAll");
     allCommitBtn.disabled = !masterEnabled || !config.autoStyle.onLineCommit;
     allCommitBtn.addEventListener("click", () => {
       const next = cloneCodeStyleConfig(config);
@@ -1741,10 +1755,21 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         "codestyle-auto-quickfix",
         uiT("ui.vbide.codestyle.auto.onQuickFix"),
         uiT("ui.vbide.codestyle.auto.onQuickFixDesc"),
-        config.autoStyle.onQuickFix,
+        masterEnabled &&
+          config.autoStyle.onQuickFix &&
+          configuredRules["align-declarations"] !== undefined,
         (val) => {
           const next = cloneCodeStyleConfig(config);
           next.autoStyle.onQuickFix = val;
+          if (val) {
+            const nextConfigured = resolveConfiguredRules(next);
+            if (!nextConfigured["align-declarations"]) {
+              const existing = next.rules["align-declarations"];
+              next.rules["align-declarations"] = existing?.options
+                ? { enabled: true, options: existing.options }
+                : { enabled: true };
+            }
+          }
           commitCodeStyle(next);
         },
         "align-declarations",
@@ -1987,7 +2012,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const copyTomlBtn = document.createElement("button");
     copyTomlBtn.type = "button";
     copyTomlBtn.id = "codestyle-copy-toml";
-    copyTomlBtn.dataset.sf = sf("xl-btn", "compact");
+    copyTomlBtn.dataset.sf = sf("xl-btn");
     copyTomlBtn.textContent = uiT("ui.vbide.codestyle.export.copyToml");
     copyTomlBtn.addEventListener("click", () => {
       const toml = toPyPrettyVbaToml(config);
@@ -2240,8 +2265,21 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   });
 
   resetPresetBtn.addEventListener("click", () => {
-    const next = applyPresetToConfig(config, config.preset);
-    commitCodeStyle(next, true);
+    const next = resetConfigToPreset(config);
+    config = cloneCodeStyleConfig(next);
+    lastCommittedJson = JSON.stringify(config);
+    options.changeSettings({
+      codeStyle: config,
+      formatIndentSize: Math.min(8, Math.max(1, config.indentWidth)),
+      blockLayout: "comfy",
+      smartEnterOmitNextVariable: false,
+      smartEnterAutoOnErrorGoto0: false,
+      continueCommentOnNewline: true,
+      mirrorCommentSpacing: true,
+      insertOptionExplicit: true,
+      declareVariablePosition: "top",
+    });
+    renderAll();
     setTransientStatus(
       uiT("ui.vbide.codestyle.statusResetPreset", {
         preset: codeStylePresetDisplayName(next),
@@ -2317,6 +2355,11 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     activeTab = "global";
     renderHeaderAndPresets();
     renderGlobalPanel();
+  });
+
+  catSelect.addEventListener("change", () => {
+    activeCategory = catSelect.value as CategoryFilter;
+    renderRulesList();
   });
 
   searchInput.addEventListener("input", () => {
