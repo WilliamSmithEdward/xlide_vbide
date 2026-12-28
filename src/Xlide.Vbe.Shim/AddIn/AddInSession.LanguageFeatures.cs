@@ -142,8 +142,25 @@ internal sealed partial class AddInSession
     private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly, bool autoDismissNotices)
     {
         Log.Info($"immediate: evaluate '{(line.Length > 80 ? line[..80] : line)}'");
-        NoteExecutionLaunch();
+        var launchStamp = NoteExecutionLaunch();
 
+        try
+        {
+            return EvaluateImmediateCoreBody(line, stoppedScopeOnly, autoDismissNotices);
+        }
+
+        finally
+        {
+            ClearCompletedExecutionLaunch(launchStamp);
+        }
+    }
+
+    private ImmediateEvaluator.Result EvaluateImmediateCoreBody(
+        string line,
+        bool stoppedScopeOnly,
+        bool autoDismissNotices
+    )
+    {
         // An attachment that failed at start-up is retried the moment output is about to
         // matter.
         EnsureImmediateReaderAttached(resetBaseline: false);

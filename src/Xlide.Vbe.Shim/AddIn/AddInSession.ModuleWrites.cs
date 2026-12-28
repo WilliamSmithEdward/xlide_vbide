@@ -1430,11 +1430,35 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>Records the start of a VBA execution launch for Designer run guards (#563, #565).</summary>
-    private void NoteExecutionLaunch()
+    private long NoteExecutionLaunch()
     {
         var now = Environment.TickCount64;
         _lastExecutionLaunchAt = now;
         FormDesignService.LastExecutionLaunchAt = now;
+        return now;
+    }
+
+    /// <summary>
+    /// Clears a synchronous launch timestamp (such as Immediate evaluation) once execution finishes
+    /// cleanly in Design Mode with no running UserForm, so subsequent Designer edits are not
+    /// blocked by the async F5 post-launch grace window.
+    /// </summary>
+    private void ClearCompletedExecutionLaunch(long launchStamp)
+    {
+        if (launchStamp <= 0 || AnyProjectExecutingOrBusy() || Diagnostics.DialogWatch.HasAnyRunningForm())
+        {
+            return;
+        }
+
+        if (_lastExecutionLaunchAt == launchStamp)
+        {
+            _lastExecutionLaunchAt = 0;
+        }
+
+        if (FormDesignService.LastExecutionLaunchAt == launchStamp)
+        {
+            FormDesignService.LastExecutionLaunchAt = 0;
+        }
     }
 
     /// <summary>True when any open VBA project is executing, or VBE7 is busy/refuses mode reads (fail closed).</summary>

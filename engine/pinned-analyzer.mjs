@@ -8,8 +8,10 @@
 // the checkout that the release could never have contained (lessons.md 97).
 
 import { existsSync, statSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const here = dirname(fileURLToPath(import.meta.url));
 const marker = /(?:^|[\\/])xlide_vscode[\\/]src[\\/]/i;
 
 /** The pinned analyzer's root, or null when nothing is pinned and the checkout next door is read. */
@@ -78,6 +80,32 @@ export function pinnedAnalyzerPlugin(pin) {
                               { text: `the pinned analyzer at ${pin} has no ${redirect.tail}` },
                           ],
                       };
+            });
+
+            // A pinned analyzer clone carries committed sources only and no node_modules, so bare
+            // package imports inside the pin (such as starfallcss/helper via localizationCore.ts)
+            // resolve through this repository's ui/editor or the sibling xlide_vscode node_modules,
+            // matching check-types.mjs without reading any analyzer source from the working tree.
+            build.onResolve({ filter: /^[^./]/ }, async (args) => {
+                if (!isInsidePin(args.resolveDir, pin)) {
+                    return null;
+                }
+                for (const dir of [
+                    resolve(here, '..', 'ui', 'editor'),
+                    resolve(here, '..', '..', 'xlide_vscode'),
+                ]) {
+                    if (!existsSync(join(dir, 'node_modules'))) {
+                        continue;
+                    }
+                    const resolved = await build.resolve(args.path, {
+                        kind: args.kind,
+                        resolveDir: dir,
+                    });
+                    if (resolved.errors.length === 0 && !resolved.external && resolved.path) {
+                        return { path: resolved.path };
+                    }
+                }
+                return null;
             });
         },
     };
