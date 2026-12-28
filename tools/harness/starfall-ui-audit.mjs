@@ -626,9 +626,30 @@ const DRIVE = `(async () => {
   act('settings', { key: 'theme', value: 'dark' });
   await sleep(50);
 
-  // 4e-codestyle. Verify Code Style modal (#570): 3 built-in presets (Default/Author/Minimal),
+  // 4e-codestyle. Verify Code Style toolbar button placement (immediately right of Theme,
+  //               not in Settings flyout) and Code Style modal (#570): 3 built-in presets,
   //               master Auto-style toggle, custom preset Save As/Delete, 24 rules, slideshow preview,
   //               Settings launcher, cursor consistency, and clean focus outlines.
+  const csToolbarBtn = document.querySelector('#toolbar button[data-command="openCodeStyle"]');
+  const themeToolbarBtn = document.querySelector('#toolbar button[data-command="openThemes"]');
+  const adjacentToTheme =
+    !!csToolbarBtn
+    && !!themeToolbarBtn
+    && themeToolbarBtn.nextElementSibling === csToolbarBtn;
+  const moreGroupBtn = document.querySelector('#toolbar button[data-group="more"]');
+  let absentFromMoreMenu = false;
+  if (moreGroupBtn) {
+    moreGroupBtn.click();
+    await sleep(50);
+    absentFromMoreMenu = !document.querySelector('.toolbar-flyout [data-command="openCodeStyle"]');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(30);
+  }
+  check(
+    'Code Style button sits immediately to the right of Theme on the toolbar and not in Settings menu',
+    adjacentToTheme && absentFromMoreMenu,
+    JSON.stringify({ adjacentToTheme, absentFromMoreMenu }),
+  );
   act('settings');
   await sleep(70);
   const openCsFromSettings = document.getElementById('setting-open-codeStyle');

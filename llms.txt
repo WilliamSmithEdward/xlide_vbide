@@ -188,9 +188,9 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `openHotkeys` | panels | `(unbound)` | Keyboard Shortcuts | `ui.vbide.toolbar.cmd.openHotkeys` |
 | `openCheatSheet` | panels | `Alt+/` | Quick Reference Cheat Sheet | `ui.vbide.hotkeys.cmd.quickReference` |
 | `openThemes` | panels | `(unbound)` | Color Themes | `ui.vbide.toolbar.cmd.openThemes` |
+| `openCodeStyle` | panels | `(unbound)` | Code Style | `ui.vbide.toolbar.cmd.openCodeStyle` |
 | `openSettings` | panels | `(unbound)` | Settings | `ui.vbide.toolbar.cmd.openSettings` |
 | `openAnalysisRules` | panels | `(unbound)` | Analyzer Rules | `ui.vbide.toolbar.cmd.openAnalysisRules` |
-| `openCodeStyle` | panels | `(unbound)` | Code Style | `ui.vbide.toolbar.cmd.openCodeStyle` |
 | `openSnippets` | panels | `(unbound)` | Code Snippets | `ui.vbide.toolbar.cmd.openSnippets` |
 | `openReferenceMap` | panels | `(unbound)` | Reference Map... | `ui.vbide.toolbar.cmd.openReferenceMap` |
 | `openHelp` | panels | `(unbound)` | About XLIDE | `ui.vbide.toolbar.cmd.openHelp` |
