@@ -2,6 +2,7 @@ import { currentSettings } from "../settings.js";
 import { knownFace, namesTheSameProject } from "../documents.js";
 import { agentDialogProbe } from "../agentdialog.js";
 import type { DevSurfaceParts } from "../devsurfaceTypes.js";
+import { cancelActiveWelcomeQueue } from "../welcomequeue.js";
 import { dialogsUp, flag, type ActionMap } from "./shared.js";
 
 export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
@@ -645,6 +646,11 @@ export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
       return { did: true, detail: "sponsor dialog opened" };
     },
 
+    codeStyle: () => {
+      parts.openCodeStyle();
+      return { did: true, detail: "code style dialog opened" };
+    },
+
     /**
      * The update dialog: `act("update")` opens it as the wrench's Check for updates does, and
      * `act("update", {button: "install"})` presses one of its buttons by action name - check,
@@ -737,6 +743,7 @@ export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
     // Every page dialog closes on Escape, and none of them expose a handle. This is the one
     // action that has to go through the DOM, and it goes through the key the user would press.
     closeDialogs: () => {
+      cancelActiveWelcomeQueue();
       const up = dialogsUp();
       if (up.length === 0) {
         return { did: false, detail: "no dialog is up" };
@@ -803,12 +810,12 @@ export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
         select.value = selectCode;
         select.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      if (typeof args.dontShowAgain === "boolean") {
+      if (args.dontShowAgain !== undefined) {
         const checkbox = document.getElementById(
           "language-welcome-dismiss",
         ) as HTMLInputElement | null;
         if (checkbox) {
-          checkbox.checked = args.dontShowAgain;
+          checkbox.checked = flag(args.dontShowAgain, false);
           checkbox.dispatchEvent(new Event("change", { bubbles: true }));
         }
       }
@@ -830,6 +837,46 @@ export function createWorkspaceActions(parts: DevSurfaceParts): ActionMap {
         return { did: true, detail: "closed language dialog" };
       }
       return { did: true, detail: "language dialog open", data: parts.languageDialogState() };
+    },
+
+    /** Opens or drives the Code Style Welcome modal (#570). */
+    codeStyleWelcome: (args) => {
+      if (!parts.codeStyleWelcomeState()) {
+        parts.openCodeStyleWelcome();
+      }
+      if (args.dontShowAgain !== undefined) {
+        const checkbox = document.getElementById(
+          "codestyle-welcome-dismiss",
+        ) as HTMLInputElement | null;
+        if (checkbox) {
+          checkbox.checked = flag(args.dontShowAgain, false);
+          checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      const press = typeof args.press === "string" ? args.press.trim().toLowerCase() : "";
+      if (press === "open") {
+        const btn = document.getElementById("codestyle-welcome-open") as HTMLButtonElement | null;
+        if (!btn) {
+          return { did: false, detail: "codestyle-welcome-open is not mounted" };
+        }
+        btn.click();
+        return { did: true, detail: "opened Code Style from welcome dialog" };
+      }
+      if (press === "close" || press === "cancel") {
+        const btn = document.getElementById(
+          "codestyle-welcome-close-btn",
+        ) as HTMLButtonElement | null;
+        if (!btn) {
+          return { did: false, detail: "codestyle-welcome-close-btn is not mounted" };
+        }
+        btn.click();
+        return { did: true, detail: "closed Code Style welcome dialog" };
+      }
+      return {
+        did: true,
+        detail: "Code Style welcome dialog open",
+        data: parts.codeStyleWelcomeState(),
+      };
     },
   };
 }

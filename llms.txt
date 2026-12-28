@@ -86,6 +86,7 @@ Additional per-user UI preferences (dock layout, custom snippets, `debugInlineVa
 | `outline.autoExpand` | `bool` | `true` | Whether the Outline pane automatically expands the active member (procedure, Enum, or Type) when the editor caret moves inside it. |
 | `attributes.applyOnSave` | `bool` | `true` | Saving the workbook first writes every module's attribute annotations into its attributes ('@PredeclaredId, '@Description and the rest), and so does importing a module. On by default, because an annotation the developer typed is what they meant the module to be, and the save is the moment the module is committed. |
 | `format.indentSize` | `int` | `4` | One indent level, in spaces. |
+| `codeStyle` | `CodeStyleSettings?` | `null` | Full VBA Code Style configuration (presets, per-rule enablement/options, and selective auto-styling triggers for Save, Enter line-commit, and Quick Fix) (#570). |
 | `designer.snap` | `string` | `"grid"` | What the form designer's canvas snaps POINTER gestures to: "grid", "objects" or "off". |
 | `designer.gridSize` | `int` | `6` | The grid's spacing in POINTS, the designer's own unit. |
 | `appearance.theme` | `string` | `"system"` | The editor's colours: "system" follows Windows' app mode (Settings, Personalization, Colors), "light" and "dark" hold one whatever Windows says (#114), and so does each of the built-in `appearance.theme` palettes (#265). |
@@ -97,6 +98,7 @@ Additional per-user UI preferences (dock layout, custom snippets, `debugInlineVa
 | `projects.ignored` | `List<string>?` | `null` | Projects excluded from linting, Problems, and test discovery/support (#344): full paths for saved workbooks or add-ins (such as FUNCRES.XLAM), or bare file/project names. |
 | `language` | `string` | `""` | Explicit display language chosen by the developer (one of the 24 supported language codes), or empty when no explicit choice has been saved yet. |
 | `language.welcomeDismissed` | `bool` | `false` | Whether the startup localization announcement dialog has been dismissed. |
+| `codeStyle.welcomeDismissed` | `bool` | `false` | Whether the startup Code Style announcement dialog has been dismissed. |
 
 ## Commands, Default Shortcuts & Locale Keys
 
@@ -187,6 +189,7 @@ Every command below can be rebound in **Keyboard Shortcuts** (stored under `edit
 | `openHotkeys` | panels | `(unbound)` | Keyboard Shortcuts | `ui.vbide.toolbar.cmd.openHotkeys` |
 | `openCheatSheet` | panels | `Alt+/` | Quick Reference Cheat Sheet | `ui.vbide.hotkeys.cmd.quickReference` |
 | `openThemes` | panels | `(unbound)` | Color Themes | `ui.vbide.toolbar.cmd.openThemes` |
+| `openCodeStyle` | panels | `(unbound)` | Code Style | `ui.vbide.toolbar.cmd.openCodeStyle` |
 | `openSettings` | panels | `(unbound)` | Settings | `ui.vbide.toolbar.cmd.openSettings` |
 | `openAnalysisRules` | panels | `(unbound)` | Analyzer Rules | `ui.vbide.toolbar.cmd.openAnalysisRules` |
 | `openSnippets` | panels | `(unbound)` | Code Snippets | `ui.vbide.toolbar.cmd.openSnippets` |

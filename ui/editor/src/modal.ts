@@ -42,6 +42,7 @@ const PERSISTED_MODAL_KEYS: readonly PreferenceKey[] = [
   "workbookHealthDialog",
   "moduleTemplateDialog",
   "refMapDialog",
+  "codeStyleDialog",
 ];
 for (const key of PERSISTED_MODAL_KEYS) {
   watchUiPreference(key, () => {

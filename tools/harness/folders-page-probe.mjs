@@ -139,6 +139,21 @@ const DRIVE = `(async () => {
   check('onEditorFollow allows manually expanding a folder without collapsing it',
     state().explorer.projects[0].folders.find((one) => one.path === 'Sales')?.expanded === true,
     JSON.stringify(state().explorer.projects[0].folders));
+  // Manually clicking a root module NAME (Sheet1) in Explorer under onEditorFollow keeps Sales open
+  // even after the host echoes setModules -> setActive (#562).
+  act('expandFolder', { project: 'Book1.xlsm', path: 'Sales.Import', open: true });
+  document.querySelector('button.tree-item[data-component="Sheet1"][data-in-project="Book1.xlsm"]').click();
+  await waitFor('Sheet1 active after manual click', () => state().explorer.active === 'Sheet1');
+  await sleep(150);
+  check('onEditorFollow keeps sibling folders open after manual module-name click in Explorer (#562)',
+    state().explorer.projects[0].folders.every((one) => one.expanded),
+    JSON.stringify(state().explorer.projects[0].folders));
+  // Manually clicking a module CARET (Module1) in Explorer under onEditorFollow also keeps sibling folders open.
+  document.querySelector('[data-toggle="Module1"][data-in-project="Book1.xlsm"]').click();
+  await sleep(150);
+  check('onEditorFollow keeps sibling folders open after manual module-caret click (#562)',
+    state().explorer.projects[0].folders.every((one) => one.expanded) && state().explorer.unfolded?.module === 'Module1',
+    JSON.stringify(state().explorer.projects[0].folders));
   act('settings', { key: 'explorerFolderAutoCollapse', value: 'keepOpen' });
   await waitFor('keepOpen', () => state().settings.explorerFolderAutoCollapse === 'keepOpen');
   act('activate', { module: 'Module1' });

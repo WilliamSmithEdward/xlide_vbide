@@ -108,6 +108,7 @@
     }
 
     :where(select) {
+      position: relative;
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -118,8 +119,17 @@
       content: "\eab4";
       font-family: codicon;
       @include xl-subtle-icon-rules();
-      margin-inline-start: auto;
+      position: absolute;
+      inset-inline-end: 1px;
+      top: 1px;
+      bottom: 1px;
+      width: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: inherit;
       line-height: 1;
+      pointer-events: none;
       transition: transform 120ms ease;
     }
 

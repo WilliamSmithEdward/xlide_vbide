@@ -587,6 +587,56 @@ internal sealed partial class EditorSurface : IDisposable
             }
         }
 
+        var codeStyle = held.CodeStyle;
+        var hasExplicitCodeStyle = false;
+
+        if (root.TryGetProperty("codeStyle", out var codeStyleValue))
+        {
+            if (codeStyleValue.ValueKind == JsonValueKind.Null)
+            {
+                codeStyle = null;
+                hasExplicitCodeStyle = true;
+            }
+
+            else if (codeStyleValue.ValueKind == JsonValueKind.Object)
+            {
+                try
+                {
+                    codeStyle = JsonSerializer.Deserialize(
+                        codeStyleValue.GetRawText(),
+                        ProductSettingsContext.Default.CodeStyleSettings
+                    );
+                    hasExplicitCodeStyle = true;
+                }
+
+                catch (JsonException)
+                {
+                    codeStyle = held.CodeStyle;
+                }
+            }
+        }
+
+        var explicitIndent = root.GetOptionalInt32("formatIndentSize");
+        var formatIndentSize = explicitIndent
+            ?? (hasExplicitCodeStyle && codeStyle is not null
+                ? Math.Clamp(codeStyle.IndentWidth, 1, 8)
+                : held.FormatIndentSize);
+
+        if (!hasExplicitCodeStyle && explicitIndent.HasValue && codeStyle is not null)
+        {
+            codeStyle = codeStyle with { IndentWidth = Math.Clamp(explicitIndent.Value, 1, 16) };
+        }
+
+        var explicitAutoAlign = root.GetOptionalBoolean("autoAlignAsKeywords");
+
+        if (!hasExplicitCodeStyle && explicitAutoAlign.HasValue && codeStyle is not null)
+        {
+            codeStyle = ProductSettings.ApplyLegacyAutoAlign(codeStyle, formatIndentSize, explicitAutoAlign.Value);
+        }
+
+        var autoAlignAsKeywords = explicitAutoAlign
+            ?? (hasExplicitCodeStyle ? ProductSettings.IsLegacyAutoAlignActive(codeStyle) : held.AutoAlignAsKeywords);
+
         // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
         // names eight fields and zeroes the rest, so a page settings change silently
         // wiped everything the dialog does not carry - the developer's api.enabled
@@ -602,7 +652,8 @@ internal sealed partial class EditorSurface : IDisposable
                 MirrorCommentSpacing = root.GetOptionalBoolean("mirrorCommentSpacing") ?? held.MirrorCommentSpacing,
                 InsertOptionExplicit = root.GetOptionalBoolean("insertOptionExplicit") ?? held.InsertOptionExplicit,
                 TreeFollowsEditor = root.GetOptionalBoolean("treeFollowsEditor") ?? held.TreeFollowsEditor,
-                FormatIndentSize = root.GetOptionalInt32("formatIndentSize") ?? held.FormatIndentSize,
+                FormatIndentSize = formatIndentSize,
+                CodeStyle = codeStyle,
                 SyncEngine = root.GetOptionalString("syncEngine") ?? held.SyncEngine,
                 DesignerSnap = root.GetOptionalString("designerSnap") ?? held.DesignerSnap,
                 DesignerGridSize = root.GetOptionalInt32("designerGridSize") ?? held.DesignerGridSize,
@@ -624,6 +675,8 @@ internal sealed partial class EditorSurface : IDisposable
                 Language = root.GetOptionalString("language") ?? held.Language,
                 LanguageWelcomeDismissed = root.GetOptionalBoolean("languageWelcomeDismissed")
                     ?? held.LanguageWelcomeDismissed,
+                CodeStyleWelcomeDismissed = root.GetOptionalBoolean("codeStyleWelcomeDismissed")
+                    ?? held.CodeStyleWelcomeDismissed,
                 ToolbarPinnedCommands = toolbarPinnedCommands,
                 EditorKeybindings = editorKeybindings,
                 IndentGuideStyle = root.GetOptionalString("indentGuideStyle") ?? held.IndentGuideStyle,
@@ -638,7 +691,7 @@ internal sealed partial class EditorSurface : IDisposable
                     ?? held.SmartEnterOmitNextVariable,
                 SmartEnterAutoOnErrorGoto0 = root.GetOptionalBoolean("smartEnterAutoOnErrorGoto0")
                     ?? held.SmartEnterAutoOnErrorGoto0,
-                AutoAlignAsKeywords = root.GetOptionalBoolean("autoAlignAsKeywords") ?? held.AutoAlignAsKeywords,
+                AutoAlignAsKeywords = autoAlignAsKeywords,
                 DeclareVariablePosition = root.GetOptionalString("declareVariablePosition")
                     ?? held.DeclareVariablePosition,
                 CustomThemes = customThemes,

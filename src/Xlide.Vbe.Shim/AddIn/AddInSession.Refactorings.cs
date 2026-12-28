@@ -230,11 +230,8 @@ internal sealed partial class AddInSession
     {
         var surface = _editorSurface;
 
-        if (surface is null || _analysis is not { } analysis)
+        if (surface is null)
         {
-            // Not "this module is empty" - "nothing here can answer yet". The page keeps what
-            // it already shows.
-            _editorSurface?.ShowOutline(requestId, [], failed: true);
             return;
         }
 
@@ -268,43 +265,122 @@ internal sealed partial class AddInSession
             }
         }
 
-        _ = Task.Run(async () =>
+        static SurfaceOutlineProcedure[] ScanFallback(string source) =>
+        [
+            .. Core.Vba.VbaOutlineScanner
+                .Scan(source)
+                .Select(
+                    item => new SurfaceOutlineProcedure(item.Name, item.Kind, item.Line, item.EndLine, item.Visibility)
+                )
+        ];
+
+        var analysis = _analysis;
+
+        // When the analysis engine is still starting, restarting, or unavailable (for example,
+        // cold startup or antivirus delay), answer immediately from the local VBA scanner instead
+        // of returning failed:true and leaving Explorer's unfolded chevron empty (#562).
+        if (analysis is null || !analysis.EngineIsUp)
         {
-            SurfaceOutlineProcedure[] procedures = [];
-            SurfaceOutlineProcedure[]? symbols = null;
-            var failed = false;
-
-            try
+            if (liveSource is not null)
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await analysis
-                    .OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token, liveModuleType)
-                    .ConfigureAwait(false);
-
-                if (answered is not null)
-                {
-                    static SurfaceOutlineProcedure MapOutline(EngineOutlineProcedure item) => new(item.Name, item.Kind, item.Line, item.EndLine, item.Visibility, item.Detail, item.Children is { Length: > 0 } kids ? [.. kids.Select(MapOutline)] : null);
-
-                    procedures = [.. answered.Procedures.Select(MapOutline)];
-                    symbols = answered.Symbols is not null ? [.. answered.Symbols.Select(MapOutline)] : procedures;
-                }
-
-                else
-                {
-                    failed = true;
-                }
-
-                Log.Info($"outline: {moduleName} -> {procedures.Length} procedure(s)");
+                var scanned = ScanFallback(liveSource);
+                Log.Info($"outline: {moduleName} -> {scanned.Length} procedure(s) (fallback)");
+                surface.ShowOutline(requestId, scanned, failed: false, symbols: scanned, fallback: true);
             }
 
-            catch (Exception ex)
+            else
             {
-                failed = true;
-                Log.Info($"outline: {moduleName} failed ({ex.GetType().Name})");
+                surface.ShowOutline(requestId, [], failed: true);
             }
 
-            surface.RunOnHostThread(() => surface.ShowOutline(requestId, procedures, failed, symbols));
-        });
+            return;
+        }
+
+        _ = Task.Run(
+            async () =>
+            {
+                SurfaceOutlineProcedure[] procedures = [];
+                SurfaceOutlineProcedure[]? symbols = null;
+                var failed = false;
+                var fallback = false;
+
+                try
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    var answered = await analysis
+                        .OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token, liveModuleType)
+                        .ConfigureAwait(false);
+
+                    if (answered is not null)
+                    {
+                        static SurfaceOutlineProcedure MapOutline(EngineOutlineProcedure item) =>
+                            new(
+                                item.Name,
+                                item.Kind,
+                                item.Line,
+                                item.EndLine,
+                                item.Visibility,
+                                item.Detail,
+                                item.Children is { Length: > 0 } kids ? [.. kids.Select(MapOutline)] : null
+                            );
+
+                        procedures = [.. answered.Procedures.Select(MapOutline)];
+                        symbols = answered.Symbols is not null ? [.. answered.Symbols.Select(MapOutline)] : procedures;
+
+                        // Guard against transient unseeded or parser-bailout empties when live source
+                        // visibly declares top-level members (#562).
+                        if (procedures.Length == 0 && liveSource is { Length: > 0 })
+                        {
+                            var scanned = ScanFallback(liveSource);
+
+                            if (scanned.Length > 0)
+                            {
+                                procedures = scanned;
+                                symbols = symbols is { Length: > 0 } ? symbols : scanned;
+                                fallback = true;
+                            }
+                        }
+                    }
+
+                    else if (liveSource is not null)
+                    {
+                        procedures = ScanFallback(liveSource);
+                        symbols = procedures;
+                        fallback = true;
+                    }
+
+                    else
+                    {
+                        failed = true;
+                    }
+
+                    Log.Info(
+                        $"outline: {moduleName} -> {procedures.Length} procedure(s){(fallback ? " (fallback)" : "")}"
+                    );
+                }
+
+                catch (Exception ex)
+                {
+                    if (liveSource is not null)
+                    {
+                        procedures = ScanFallback(liveSource);
+                        symbols = procedures;
+                        fallback = true;
+                        Log.Info(
+                            $"outline: {moduleName} -> {procedures.Length} procedure(s) (fallback after {ex.GetType().Name})"
+                        );
+                    }
+
+                    else
+                    {
+                        failed = true;
+                        Log.Info($"outline: {moduleName} failed ({ex.GetType().Name})");
+                    }
+                }
+
+                surface.RunOnHostThread(() => surface.ShowOutline(requestId, procedures, failed, symbols, fallback));
+            }
+        );
     }
 
     /// <summary>

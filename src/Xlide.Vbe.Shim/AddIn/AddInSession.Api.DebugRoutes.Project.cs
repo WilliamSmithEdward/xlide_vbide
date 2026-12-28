@@ -33,6 +33,152 @@ internal sealed partial class AddInSession
                         // changed and everything else stands" means when a value cannot be read.
                         bool Flag(string name, bool current) => AddInSession.Flag(request, name, current);
 
+                        var nextIndentSize = request.Query.TryGetValue("formatIndentSize", out var indent)
+                            && int.TryParse(indent, out var asked)
+                            ? asked
+                            : settings.FormatIndentSize;
+
+                        var nextCodeStyle = settings.CodeStyle;
+
+                        var hasExplicitCodeStyle = false;
+
+                        if (request.Query.TryGetValue("codeStyle", out var codeStyleRaw))
+                        {
+                            var payload = string.Equals(codeStyleRaw, "body", StringComparison.OrdinalIgnoreCase)
+                                ? request.Body
+                                : codeStyleRaw;
+
+                            if (
+                                string.IsNullOrWhiteSpace(payload)
+                                || string.Equals(payload, "null", StringComparison.OrdinalIgnoreCase)
+                            )
+                            {
+                                nextCodeStyle = null;
+                                hasExplicitCodeStyle = true;
+                            }
+
+                            else
+                            {
+                                try
+                                {
+                                    nextCodeStyle = JsonSerializer.Deserialize(
+                                        payload,
+                                        ProductSettingsContext.Default.CodeStyleSettings
+                                    );
+                                    hasExplicitCodeStyle = true;
+
+                                    if (nextCodeStyle is not null && !request.Query.ContainsKey("formatIndentSize"))
+                                    {
+                                        nextIndentSize = Math.Clamp(nextCodeStyle.IndentWidth, 1, 8);
+                                    }
+                                }
+
+                                catch (JsonException)
+                                {
+                                    // Keep current CodeStyle when query JSON is malformed.
+                                }
+                            }
+                        }
+
+                        else if (request.Query.TryGetValue("codeStylePreset", out var presetName))
+                        {
+                            var baseCs = nextCodeStyle
+                                ?? ProductSettings.CreateMigratedCodeStyle(
+                                    nextIndentSize,
+                                    settings.AutoAlignAsKeywords
+                                );
+                            var trimmedPreset = presetName.Trim();
+                            var isFull = string.Equals(trimmedPreset, "full", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(trimmedPreset, "author", StringComparison.OrdinalIgnoreCase);
+                            nextCodeStyle = baseCs with
+                            {
+                                Preset = presetName,
+                                LineEnding = isFull ? "crlf" : "auto",
+                                Hosts = isFull ? ["excel", "word", "powerpoint", "access"] : ["excel"],
+                                Rules = null
+                            };
+                            hasExplicitCodeStyle = true;
+                        }
+
+                        else if (request.Query.ContainsKey("formatIndentSize") && nextCodeStyle is not null)
+                        {
+                            nextCodeStyle = nextCodeStyle with { IndentWidth = Math.Clamp(nextIndentSize, 1, 16) };
+                        }
+
+                        if (request.Query.ContainsKey("codeStyleEnabled"))
+                        {
+                            var baseCs = nextCodeStyle
+                                ?? ProductSettings.CreateMigratedCodeStyle(
+                                    nextIndentSize,
+                                    settings.AutoAlignAsKeywords
+                                );
+                            nextCodeStyle = baseCs with { Enabled = Flag("codeStyleEnabled", baseCs.Enabled) };
+                            hasExplicitCodeStyle = true;
+                        }
+
+                        if (
+                            request.Query.ContainsKey("codeStyleFormatOnSave")
+                            || request.Query.ContainsKey("codeStyleOnLineCommit")
+                            || request.Query.ContainsKey("codeStyleOnQuickFix")
+                        )
+                        {
+                            var baseCs = nextCodeStyle
+                                ?? ProductSettings.CreateMigratedCodeStyle(
+                                    nextIndentSize,
+                                    settings.AutoAlignAsKeywords
+                                );
+                            var baseAuto = baseCs.AutoStyle ?? new CodeStyleAutoStyleSettings();
+                            nextCodeStyle = baseCs with
+                            {
+                                AutoStyle = baseAuto with
+                                {
+                                    FormatOnSave = Flag("codeStyleFormatOnSave", baseAuto.FormatOnSave),
+                                    OnLineCommit = Flag("codeStyleOnLineCommit", baseAuto.OnLineCommit),
+                                    OnQuickFix = Flag("codeStyleOnQuickFix", baseAuto.OnQuickFix)
+                                }
+                            };
+                            hasExplicitCodeStyle = true;
+                        }
+
+                        var hasExplicitAutoAlign = request.Query.ContainsKey("autoAlignAsKeywords");
+                        var nextAutoAlign = hasExplicitAutoAlign
+                            ? Flag("autoAlignAsKeywords", settings.AutoAlignAsKeywords)
+                            : hasExplicitCodeStyle
+                                ? ProductSettings.IsLegacyAutoAlignActive(nextCodeStyle)
+                                : settings.AutoAlignAsKeywords;
+
+                        if (hasExplicitAutoAlign && !hasExplicitCodeStyle && nextCodeStyle is not null)
+                        {
+                            nextCodeStyle = ProductSettings.ApplyLegacyAutoAlign(
+                                nextCodeStyle,
+                                nextIndentSize,
+                                nextAutoAlign
+                            );
+                        }
+
+                        var derivedRuleSettings = hasExplicitCodeStyle && nextCodeStyle is not null
+                            ? ProductSettings.DeriveRuleSyncedSettings(nextCodeStyle)
+                            : ((
+                                bool InsertOptionExplicit,
+                                string DeclareVariablePosition,
+                                bool SmartEnterOmitNextVariable
+                            )?)null;
+
+                        var nextInsertOptionExplicit = request.Query.ContainsKey("insertOptionExplicit")
+                            ? Flag("insertOptionExplicit", settings.InsertOptionExplicit)
+                            : derivedRuleSettings?.InsertOptionExplicit ?? settings.InsertOptionExplicit;
+
+                        var nextDeclareVariablePosition = request.Query.TryGetValue(
+                            "declareVariablePosition",
+                            out var declareVarPos
+                        )
+                            ? declareVarPos
+                            : derivedRuleSettings?.DeclareVariablePosition ?? settings.DeclareVariablePosition;
+
+                        var nextSmartEnterOmitNextVariable = request.Query.ContainsKey("smartEnterOmitNextVariable")
+                            ? Flag("smartEnterOmitNextVariable", settings.SmartEnterOmitNextVariable)
+                            : derivedRuleSettings?.SmartEnterOmitNextVariable ?? settings.SmartEnterOmitNextVariable;
+
                         // FROM THE CURRENT RECORD, not a fresh one: `new ProductSettings { ... }`
                         // names the queryable fields and zeroes the rest, so changing the indent
                         // size over the door wiped the developer's api.enabled answer and the
@@ -48,12 +194,10 @@ internal sealed partial class AddInSession
                                 settings.ContinueCommentOnNewline
                             ),
                             MirrorCommentSpacing = Flag("mirrorCommentSpacing", settings.MirrorCommentSpacing),
-                            InsertOptionExplicit = Flag("insertOptionExplicit", settings.InsertOptionExplicit),
+                            InsertOptionExplicit = nextInsertOptionExplicit,
                             TreeFollowsEditor = Flag("treeFollowsEditor", settings.TreeFollowsEditor),
-                            FormatIndentSize = request.Query.TryGetValue("formatIndentSize", out var indent)
-                                && int.TryParse(indent, out var asked)
-                                ? asked
-                                : settings.FormatIndentSize,
+                            FormatIndentSize = nextIndentSize,
+                            CodeStyle = nextCodeStyle,
                             SyncEngine = request.Query.TryGetValue("syncEngine", out var planner)
                                 ? planner
                                 : settings.SyncEngine,
@@ -132,21 +276,13 @@ internal sealed partial class AddInSession
                                         .ToList())
                                 : settings.HiddenPaneBadges,
                             ImmediateFreeEditMode = Flag("immediateFreeEditMode", settings.ImmediateFreeEditMode),
-                            SmartEnterOmitNextVariable = Flag(
-                                "smartEnterOmitNextVariable",
-                                settings.SmartEnterOmitNextVariable
-                            ),
+                            SmartEnterOmitNextVariable = nextSmartEnterOmitNextVariable,
                             SmartEnterAutoOnErrorGoto0 = Flag(
                                 "smartEnterAutoOnErrorGoto0",
                                 settings.SmartEnterAutoOnErrorGoto0
                             ),
-                            AutoAlignAsKeywords = Flag("autoAlignAsKeywords", settings.AutoAlignAsKeywords),
-                            DeclareVariablePosition = request.Query.TryGetValue(
-                                "declareVariablePosition",
-                                out var declareVarPos
-                            )
-                                ? declareVarPos
-                                : settings.DeclareVariablePosition,
+                            AutoAlignAsKeywords = nextAutoAlign,
+                            DeclareVariablePosition = nextDeclareVariablePosition,
                             ExplorerFolderAutoCollapse = request.Query.TryGetValue(
                                 "explorerFolderAutoCollapse",
                                 out var folderCollapse
@@ -185,6 +321,10 @@ internal sealed partial class AddInSession
                             LanguageWelcomeDismissed = Flag(
                                 "languageWelcomeDismissed",
                                 settings.LanguageWelcomeDismissed
+                            ),
+                            CodeStyleWelcomeDismissed = Flag(
+                                "codeStyleWelcomeDismissed",
+                                settings.CodeStyleWelcomeDismissed
                             )
                         }).Normalized();
 
@@ -236,7 +376,9 @@ internal sealed partial class AddInSession
                             settings.CustomThemes ?? new(StringComparer.Ordinal),
                             settings.HiddenPaneBadges?.ToArray() ?? [],
                             settings.ExplorerFolderAutoCollapse ?? "keepOpen",
-                            settings.CallStackMode ?? "current"
+                            settings.CallStackMode ?? "current",
+                            settings.CodeStyle,
+                            settings.CodeStyleWelcomeDismissed
                         ),
                         DebugJsonContext.Default.DebugSettingsReply
                     );

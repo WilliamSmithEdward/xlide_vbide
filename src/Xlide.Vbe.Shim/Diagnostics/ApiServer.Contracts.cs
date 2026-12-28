@@ -643,5 +643,9 @@ public sealed record DebugSettingsReply(
     /// <summary>Explorer folder auto-collapse mode: "keepOpen", "onEditorFollow", or "always" (#562).</summary>
     [property: JsonPropertyName("explorerFolderAutoCollapse")] string ExplorerFolderAutoCollapse = "keepOpen",
     /// <summary>Call Stack display mode: "current" or "fullChain" (#560).</summary>
-    [property: JsonPropertyName("callStackMode")] string CallStackMode = "current"
+    [property: JsonPropertyName("callStackMode")] string CallStackMode = "current",
+    /// <summary>VBA Code Style configuration (presets, rule overrides, auto-style triggers) (#570).</summary>
+    [property: JsonPropertyName("codeStyle")] CodeStyleSettings? CodeStyle = null,
+    /// <summary>Whether the startup Code Style welcome popup has been dismissed.</summary>
+    [property: JsonPropertyName("codeStyleWelcomeDismissed")] bool CodeStyleWelcomeDismissed = false
 );

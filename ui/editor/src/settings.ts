@@ -14,8 +14,20 @@ import {
   isCustomThemeSetting,
   type CustomThemeDefinition,
 } from "./customthemes.js";
+import {
+  DEFAULT_CODE_STYLE_CONFIG,
+  cloneCodeStyleConfig,
+  normalizeCodeStyleConfig,
+  type CodeStyleConfig,
+} from "./codestyle/config.js";
 
 export type { CustomThemeDefinition, CustomTokenStyle } from "./customthemes.js";
+export type {
+  CodeStyleAutoStyleConfig,
+  CodeStyleConfig,
+  CodeStylePreset,
+  CodeStyleRuleOverride,
+} from "./codestyle/config.js";
 export { CUSTOM_THEME_PREFIX, isCustomThemeSetting };
 
 export type ThemeSetting = string;
@@ -120,6 +132,8 @@ export interface EditorSettings {
   language: string;
   /** Whether the startup language welcome modal has been dismissed. */
   languageWelcomeDismissed: boolean;
+  /** Whether the startup Code Style welcome modal has been dismissed. */
+  codeStyleWelcomeDismissed: boolean;
   /** Host-detected Office or OS UI language tag (BCP-47, e.g. `"ja-JP"`). */
   detectedLanguage: string;
   /** True under isolated automated test harnesses unless testing the welcome modal. */
@@ -156,6 +170,8 @@ export interface EditorSettings {
   declareVariablePosition: DeclareVariablePosition;
   /** User-defined custom color themes keyed by slug id (#473). */
   customThemes: Record<string, CustomThemeDefinition>;
+  /** Full VBA Code Style configuration: presets, rules, options, and auto-style (#570). */
+  codeStyle: CodeStyleConfig;
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -397,6 +413,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   outlineAutoExpand: true,
   language: "",
   languageWelcomeDismissed: false,
+  codeStyleWelcomeDismissed: false,
   detectedLanguage: "en-US",
   suppressLanguageWelcome: false,
   toolbarPinnedCommands: [],
@@ -415,6 +432,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   autoAlignAsKeywords: false,
   declareVariablePosition: "top",
   customThemes: {},
+  codeStyle: cloneCodeStyleConfig(DEFAULT_CODE_STYLE_CONFIG),
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -435,6 +453,94 @@ export type IncomingSettings = Partial<EditorSettings>;
 
 /** Adopts settings the host sent, and tells everyone who asked to hear about it. */
 export function applySettings(next: IncomingSettings): void {
+  const nextAutoAlign =
+    next.autoAlignAsKeywords !== undefined
+      ? next.autoAlignAsKeywords === true
+      : current.autoAlignAsKeywords;
+
+  const rawCsIndent =
+    next.codeStyle &&
+    typeof next.codeStyle === "object" &&
+    typeof next.codeStyle.indentWidth === "number" &&
+    Number.isFinite(next.codeStyle.indentWidth)
+      ? next.codeStyle.indentWidth
+      : undefined;
+
+  const nextFormatIndentSize = Math.min(
+    8,
+    Math.max(
+      1,
+      Math.round(
+        next.formatIndentSize ??
+          (rawCsIndent !== undefined ? rawCsIndent : current.formatIndentSize),
+      ) || 4,
+    ),
+  );
+
+  const nextInsertOptionExplicit =
+    next.insertOptionExplicit !== undefined
+      ? next.insertOptionExplicit !== false
+      : current.insertOptionExplicit;
+  const nextDeclareVariablePosition: DeclareVariablePosition =
+    next.declareVariablePosition !== undefined
+      ? typeof next.declareVariablePosition === "string" &&
+        next.declareVariablePosition.trim().toLowerCase() === "aboveusage"
+        ? "aboveUsage"
+        : "top"
+      : current.declareVariablePosition;
+  const nextSmartEnterOmitNextVariable =
+    next.smartEnterOmitNextVariable !== undefined
+      ? next.smartEnterOmitNextVariable === true
+      : current.smartEnterOmitNextVariable;
+
+  let nextCodeStyle: CodeStyleConfig;
+  if (next.codeStyle !== undefined) {
+    nextCodeStyle = normalizeCodeStyleConfig(next.codeStyle, {
+      formatIndentSize: nextFormatIndentSize,
+      autoAlignAsKeywords: nextAutoAlign,
+      insertOptionExplicit: nextInsertOptionExplicit,
+      declareVariablePosition: nextDeclareVariablePosition,
+      smartEnterOmitNextVariable: nextSmartEnterOmitNextVariable,
+    });
+  } else {
+    nextCodeStyle = cloneCodeStyleConfig(current.codeStyle);
+    if (next.formatIndentSize !== undefined) {
+      nextCodeStyle.indentWidth = nextFormatIndentSize;
+    }
+    if (next.autoAlignAsKeywords !== undefined) {
+      nextCodeStyle.autoStyle.onQuickFix = nextAutoAlign;
+      if (nextAutoAlign) {
+        if (!nextCodeStyle.rules["align-declarations"]) {
+          nextCodeStyle.rules["align-declarations"] = {
+            enabled: true,
+            options: { style: "column" },
+          };
+        } else {
+          nextCodeStyle.rules["align-declarations"] = {
+            ...nextCodeStyle.rules["align-declarations"],
+            enabled: true,
+          };
+        }
+        if (!nextCodeStyle.autoStyle.lineCommitRules.includes("align-declarations")) {
+          nextCodeStyle.autoStyle.lineCommitRules = [
+            ...nextCodeStyle.autoStyle.lineCommitRules,
+            "align-declarations",
+          ].sort();
+        }
+      } else {
+        nextCodeStyle.autoStyle.lineCommitRules = nextCodeStyle.autoStyle.lineCommitRules.filter(
+          (code) => code !== "align-declarations",
+        );
+        if (nextCodeStyle.rules["align-declarations"]) {
+          nextCodeStyle.rules["align-declarations"] = {
+            ...nextCodeStyle.rules["align-declarations"],
+            enabled: false,
+          };
+        }
+      }
+    }
+  }
+
   current = {
     blockLayout: next.blockLayout === "compact" ? "compact" : "comfy",
     continueCommentOnNewline: next.continueCommentOnNewline !== false,
@@ -452,7 +558,7 @@ export function applySettings(next: IncomingSettings): void {
             : "code",
     outlineAutoExpand: next.outlineAutoExpand !== false,
     applyAttributesOnSave: next.applyAttributesOnSave !== false,
-    formatIndentSize: Math.min(8, Math.max(1, Math.round(next.formatIndentSize ?? 4) || 4)),
+    formatIndentSize: nextFormatIndentSize,
     syncEngine: next.syncEngine === "builtIn" ? "builtIn" : "xlide",
     designerSnap:
       next.designerSnap === "objects" ? "objects" : next.designerSnap === "off" ? "off" : "grid",
@@ -513,6 +619,7 @@ export function applySettings(next: IncomingSettings): void {
       : [],
     language: normalizeConfiguredLanguage(next.language),
     languageWelcomeDismissed: next.languageWelcomeDismissed === true,
+    codeStyleWelcomeDismissed: next.codeStyleWelcomeDismissed === true,
     detectedLanguage:
       typeof next.detectedLanguage === "string" && next.detectedLanguage.trim().length > 0
         ? next.detectedLanguage.trim()
@@ -606,10 +713,7 @@ export function applySettings(next: IncomingSettings): void {
       next.smartEnterAutoOnErrorGoto0 !== undefined
         ? next.smartEnterAutoOnErrorGoto0 === true
         : current.smartEnterAutoOnErrorGoto0,
-    autoAlignAsKeywords:
-      next.autoAlignAsKeywords !== undefined
-        ? next.autoAlignAsKeywords === true
-        : current.autoAlignAsKeywords,
+    autoAlignAsKeywords: nextAutoAlign,
     declareVariablePosition:
       next.declareVariablePosition !== undefined
         ? typeof next.declareVariablePosition === "string" &&
@@ -623,6 +727,7 @@ export function applySettings(next: IncomingSettings): void {
       next.customThemes !== null
         ? { ...next.customThemes }
         : current.customThemes,
+    codeStyle: nextCodeStyle,
   };
 
   for (const listener of listeners) {

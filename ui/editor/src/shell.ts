@@ -1127,6 +1127,11 @@ export class Shell {
     return this.explorer.unlockedProjects();
   }
 
+  /** Refreshes the currently unfolded Explorer module's procedures (#562). */
+  refreshExplorerOutline(module?: string, project?: string | null, immediate = false): void {
+    this.explorer.refreshExpandedOutline(module, project, immediate);
+  }
+
   /** Clears any inter-project module drop highlight (#493). */
   clearProjectDropTarget(): void {
     this.explorer.clearProjectDropTarget();

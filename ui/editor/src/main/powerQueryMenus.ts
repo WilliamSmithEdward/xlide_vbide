@@ -31,7 +31,10 @@ export interface PowerQueryMenusDeps {
 export interface PowerQueryMenusController {
   promptNewPowerQuery(project: string): void;
   registerExplorerMenus(shell: Shell): void;
-  editorActionHandlers(openLanguagePicker: () => void): {
+  editorActionHandlers(
+    openLanguagePicker: () => void,
+    openCodeStyle: () => void,
+  ): {
     findPowerQueryReferences: (target: monaco.editor.ICodeEditor) => boolean;
     openPowerQueryExplorer: () => void;
     refreshAllPowerQueries: () => void;
@@ -45,6 +48,7 @@ export interface PowerQueryMenusController {
     isPowerQueryHost: () => boolean;
     registerHostContextRefresher: (fn: () => void) => () => void;
     openLanguagePicker: () => void;
+    openCodeStyle: () => void;
   };
 }
 
@@ -464,7 +468,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
     });
   };
 
-  const editorActionHandlers = (openLanguagePicker: () => void) => ({
+  const editorActionHandlers = (openLanguagePicker: () => void, openCodeStyle: () => void) => ({
     findPowerQueryReferences: (target: monaco.editor.ICodeEditor) => {
       const m = target.getModel();
       const pos = target.getPosition();
@@ -602,6 +606,7 @@ export function createPowerQueryMenus(deps: PowerQueryMenusDeps): PowerQueryMenu
       return () => pqContextRefreshers.delete(fn);
     },
     openLanguagePicker,
+    openCodeStyle,
   });
 
   return {

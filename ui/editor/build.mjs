@@ -306,6 +306,12 @@ async function main() {
   await writeFile(path.join(dist, "boot.js"), BOOT_JS, "utf8");
   await ensureCodicon();
 
+  const codeStyleNamesSrc = path.join(root, "assets", "codestyle-names.json.gz");
+  if (!(await exists(codeStyleNamesSrc))) {
+    throw new Error(`Missing Code Style names asset at ${codeStyleNamesSrc}.`);
+  }
+  await copyFile(codeStyleNamesSrc, path.join(dist, "codestyle-names.json.gz"));
+
   const localesSrc = path.resolve(root, "../../locales");
   if (!(await exists(localesSrc))) {
     throw new Error(`Bundled locale directory is missing at ${localesSrc}.`);

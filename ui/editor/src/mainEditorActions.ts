@@ -135,6 +135,7 @@ export function registerHostActions(
     isPowerQueryHost: () => boolean;
     registerHostContextRefresher: (fn: () => void) => () => void;
     openLanguagePicker: () => void;
+    openCodeStyle: () => void;
   },
 ): void {
   const disposables: monaco.IDisposable[] = [];
@@ -197,6 +198,12 @@ export function registerHostActions(
       id: "xlide.selectLanguage",
       label: uiT("ui.vbide.action.selectLanguage"),
       run: () => pqActions.openLanguagePicker(),
+    });
+
+    addAction({
+      id: "xlide.openCodeStyle",
+      label: uiT("ui.vbide.action.openCodeStyle"),
+      run: () => pqActions.openCodeStyle(),
     });
 
     for (const [id, labelKey, command, key, order] of hostActions) {

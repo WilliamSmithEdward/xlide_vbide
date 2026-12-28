@@ -175,6 +175,24 @@ export class Explorer {
   /** True while a click is being served, so setExpandedModule knows this was asked for. */
   private unfoldingByHand = false;
 
+  /**
+   * Tracks a module or procedure just opened by a direct click inside Explorer, so the host's
+   * echoed `setActive` does not treat that manual Explorer click as an automatic editor follow
+   * and collapse sibling folders under `explorerFolderAutoCollapse: "onEditorFollow"` (#562).
+   */
+  private pendingManualOpen: { module: string; project: string | null; expiresAt: number } | null =
+    null;
+
+  /**
+   * True when the developer manually toggled a module caret (peeking at another module or folding
+   * the active module's procedures), so background `setProjects` refreshes do not yank the
+   * unfolded module back to `this.active` or collapse open folders (#562).
+   */
+  private manualModuleOverride = false;
+
+  /** Debounces outline refetches when live document text edits arrive for the unfolded module. */
+  private outlineRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+
   /** Modules with an outline request in flight (keyed by project + module), so pushes queue one trailing refresh at most. */
   private readonly outlineFetching = new Set<string>();
   private readonly outlineRefetch = new Set<string>();
@@ -267,12 +285,24 @@ export class Explorer {
       },
       toggleModule: (name, project) => this.toggleModule(name, project),
       toggleFolder: (project, path) => this.toggleFolder(project, path),
+      openProcedure: (module, line, project) => {
+        this.noteManualOpen(module, project);
+        this.unfoldingByHand = true;
+        try {
+          this.setExpandedModule(module, project, true, true);
+        } finally {
+          this.unfoldingByHand = false;
+        }
+        this.render();
+        this.handlers.openProcedure(module, line, project);
+      },
       selectAndOpenModule: (name, project) => {
         this.selected = name;
         this.selectedProject = project ?? null;
+        this.noteManualOpen(name, project);
         this.unfoldingByHand = true;
         try {
-          this.setExpandedModule(name, project, true);
+          this.setExpandedModule(name, project, true, true);
         } finally {
           this.unfoldingByHand = false;
         }
@@ -473,19 +503,34 @@ export class Explorer {
       }
     }
 
-    if (this.active !== null) {
+    if (this.expandedModule !== null) {
+      const owner = this.unfoldedProject();
+      if (!owner || !names.has(problemCountKey(owner, this.expandedModule))) {
+        this.expandedModule = null;
+        this.expandedModuleProject = null;
+        this.manualModuleOverride = false;
+      } else {
+        this.expandedModuleProject = owner;
+      }
+    }
+
+    // Only auto-expand the active module on a projects push when no module is unfolded and the
+    // developer has not manually toggled a module caret (for example, startup when setActive
+    // landed before the first setProjects, or after the previously expanded module was removed).
+    if (this.expandedModule === null && !this.manualModuleOverride && this.active !== null) {
       const activeOwner = this.ownerOf(this.active, this.activeProject ?? undefined);
       if (activeOwner && names.has(problemCountKey(activeOwner.name, this.active))) {
-        this.setExpandedModule(this.active, this.activeProject ?? undefined);
+        this.setExpandedModule(this.active, this.activeProject ?? undefined, false, true);
       }
     }
 
     if (this.expandedModule) {
       const owner = this.unfoldedProject();
-      if (!owner || !names.has(problemCountKey(owner, this.expandedModule))) {
-        this.expandedModule = null;
-        this.expandedModuleProject = null;
-      } else if (!this.outlineFetching.has(problemCountKey(owner, this.expandedModule))) {
+      if (
+        owner &&
+        names.has(problemCountKey(owner, this.expandedModule)) &&
+        !this.outlineFetching.has(problemCountKey(owner, this.expandedModule))
+      ) {
         void this.fetchOutline(this.expandedModule, owner);
       }
     }
@@ -513,7 +558,43 @@ export class Explorer {
     );
   }
 
+  private noteManualOpen(name: string, project?: string): void {
+    const ownerName = this.ownerOf(name, project)?.name ?? project ?? null;
+    this.pendingManualOpen = {
+      module: name,
+      project: ownerName,
+      expiresAt: Date.now() + 2500,
+    };
+    this.manualModuleOverride = false;
+  }
+
+  private consumeManualOpen(name: string, project?: string): boolean {
+    const pending = this.pendingManualOpen;
+    if (!pending) {
+      return false;
+    }
+    if (Date.now() > pending.expiresAt) {
+      this.pendingManualOpen = null;
+      return false;
+    }
+    if (pending.module.toLowerCase() !== name.toLowerCase()) {
+      return false;
+    }
+    const incomingProject = (project ?? this.ownerOf(name, project)?.name ?? "").toLowerCase();
+    const pendingProject = (pending.project ?? "").toLowerCase();
+    if (
+      pendingProject.length > 0 &&
+      incomingProject.length > 0 &&
+      pendingProject !== incomingProject
+    ) {
+      return false;
+    }
+    this.pendingManualOpen = null;
+    return true;
+  }
+
   setActive(name: string | null, project?: string): void {
+    const wasManualOpen = name !== null && this.consumeManualOpen(name, project);
     if (name === this.active && (project ?? null) === this.activeProject) {
       return;
     }
@@ -522,11 +603,57 @@ export class Explorer {
     this.activeProject = project ?? null;
     this.selected = name;
     this.selectedProject = project ?? null;
+    this.manualModuleOverride = false;
+    if (!wasManualOpen) {
+      this.pendingManualOpen = null;
+    }
     if (name) {
-      this.setExpandedModule(name, project);
+      this.setExpandedModule(name, project, wasManualOpen, true);
     }
 
     this.render();
+  }
+
+  /**
+   * Refreshes the currently unfolded module's procedures when the engine comes online, analysis
+   * finishes seeding, or live document text changes (#562).
+   */
+  refreshExpandedOutline(module?: string, project?: string | null, immediate = false): void {
+    if (this.expandedModule === null) {
+      return;
+    }
+    const expanded = this.expandedModule;
+    const owner = this.unfoldedProject();
+    if (module !== undefined) {
+      if (expanded.toLowerCase() !== module.toLowerCase()) {
+        return;
+      }
+      if (project && owner && project.toLowerCase() !== owner.toLowerCase()) {
+        return;
+      }
+    }
+
+    if (immediate) {
+      if (this.outlineRefreshTimer !== undefined) {
+        clearTimeout(this.outlineRefreshTimer);
+        this.outlineRefreshTimer = undefined;
+      }
+      void this.fetchOutline(expanded, owner);
+      return;
+    }
+
+    if (this.outlineRefreshTimer !== undefined) {
+      clearTimeout(this.outlineRefreshTimer);
+    }
+    this.outlineRefreshTimer = setTimeout(() => {
+      this.outlineRefreshTimer = undefined;
+      if (
+        this.expandedModule !== null &&
+        this.expandedModule.toLowerCase() === expanded.toLowerCase()
+      ) {
+        void this.fetchOutline(this.expandedModule, this.unfoldedProject());
+      }
+    }, 250);
   }
 
   /** Puts the selection back on the module that is actually open. */
@@ -571,7 +698,12 @@ export class Explorer {
    * opens; sibling folders and other projects collapse only when configured by
    * `explorerFolderAutoCollapse` (#562).
    */
-  private setExpandedModule(name: string, project?: string, manual = false): void {
+  private setExpandedModule(
+    name: string,
+    project?: string,
+    manual = false,
+    syncAttention = !manual,
+  ): void {
     if (!currentSettings().treeFollowsEditor && !this.unfoldingByHand) {
       return;
     }
@@ -599,7 +731,7 @@ export class Explorer {
     const collapseMode = currentSettings().explorerFolderAutoCollapse;
     const shouldCollapseOthers =
       collapseMode === "always" || (collapseMode === "onEditorFollow" && !manual);
-    const shouldUpdateAttention = !manual || collapseMode === "always";
+    const shouldUpdateAttention = syncAttention || collapseMode === "always";
     const forceCollapse = manual && collapseMode === "always";
     const ownerHidden =
       owner !== undefined &&
@@ -666,12 +798,14 @@ export class Explorer {
     const soleProject = visibleProjects.length <= 1;
     const hasOpenPq = this.pq.hasExpanded();
     const inFoldersView = currentSettings().explorerView === "folders";
+    const shouldCollapseFolders =
+      inFoldersView && (force || currentSettings().explorerFolderAutoCollapse !== "keepOpen");
 
     const wasUnfolded =
       this.expandedModule !== null ||
       hasOpenPq ||
       (!soleProject && [...this.expandedProjects.values()].some((open) => open)) ||
-      (inFoldersView &&
+      (shouldCollapseFolders &&
         visibleProjects.some((project) =>
           allFolders(this.folderTreeOf(project)).some((folder) =>
             this.isFolderExpanded(project.name, folder.path),
@@ -684,9 +818,10 @@ export class Explorer {
 
     this.expandedModule = null;
     this.expandedModuleProject = null;
+    this.manualModuleOverride = false;
     this.pq.collapseAll(this.projects);
 
-    if (inFoldersView) {
+    if (shouldCollapseFolders) {
       for (const project of this.projects) {
         for (const folder of allFolders(this.folderTreeOf(project))) {
           this.collapsedFolders.add(this.folderStateKey(project.name, folder.path));
@@ -943,6 +1078,7 @@ export class Explorer {
   }
 
   private toggleModule(name: string, project?: string): void {
+    this.manualModuleOverride = true;
     if (
       this.expandedModule !== null &&
       this.expandedModule.toLowerCase() === name.toLowerCase() &&
@@ -953,7 +1089,7 @@ export class Explorer {
     } else {
       this.unfoldingByHand = true;
       try {
-        this.setExpandedModule(name, project, true);
+        this.setExpandedModule(name, project, true, false);
       } finally {
         this.unfoldingByHand = false;
       }

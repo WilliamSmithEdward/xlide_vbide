@@ -80,7 +80,8 @@ import {
   namesTheSameProject,
 } from "./documents.js";
 import { addZoomActions, installEditorZoom } from "./editorzoom.js";
-import { registerFormatting } from "./format.js";
+import { ensureCodeStyleNamesLoaded, formatVbaCodeStyle } from "./codestyle/index.js";
+import { markNotTyped, registerFormatting, syncModelEolToOutput } from "./format.js";
 import { localizeHostMessage } from "./hostmessagei18n.js";
 import {
   isPseudolocaleEnabled,
@@ -92,6 +93,8 @@ import {
 } from "./i18n.js";
 import "./i18nCatalog.js";
 import { installMonacoChromeLocalization } from "./monacoChromeI18n.js";
+import { hasOpenModal } from "./modal.js";
+import { createStartupWelcomeQueue, type StartupWelcomeStep } from "./welcomequeue.js";
 import { Lenses } from "./lenses.js";
 import {
   installMarginMenu,
@@ -194,6 +197,14 @@ function boot(): void {
   withdrawBlockCommentActions();
   installMonacoChromeLocalization();
   defineThemes();
+  const idleWindow = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof idleWindow.requestIdleCallback === "function") {
+    idleWindow.requestIdleCallback(() => void ensureCodeStyleNamesLoaded(), { timeout: 1500 });
+  } else {
+    window.setTimeout(() => void ensureCodeStyleNamesLoaded(), 1500);
+  }
 
   // The formatter reads the developer's choices at each run, so a change in the settings
   // dialog is the very next Format Module's behaviour.
@@ -487,7 +498,7 @@ function boot(): void {
     registerHostActions(
       editor,
       activeBridge,
-      pqMenus.editorActionHandlers(modals.openLanguagePicker),
+      pqMenus.editorActionHandlers(modals.openLanguagePicker, modals.openCodeStyle),
     );
     addZoomActions(editor);
     // The setting, flipped from the editor. Posted like the dialog's switch: every group follows
@@ -945,7 +956,68 @@ function boot(): void {
 
   activeBridge.onDocumentTextChanged = (module, project) => {
     outline?.handleDocumentTextChanged(module, project);
+    shell?.refreshExplorerOutline(module, project);
     panes?.regionsPane.schedule();
+  };
+
+  let formatBeforeSaveInFlight: Promise<void> | null = null;
+
+  activeBridge.formatBeforeSaveRequested = (moduleName, project) => {
+    // Coalesce rapid double Ctrl+S presses so overlapping format-on-save tasks never race on
+    // pushEditOperations or emit redundant saveOnly commands.
+    if (formatBeforeSaveInFlight) {
+      return;
+    }
+    const run = (async () => {
+      try {
+        await ensureCodeStyleNamesLoaded();
+        // Resolve strictly by requested module/project (never fall back to a different active tab).
+        const model = documents.get(moduleName, project) ?? documents.get(moduleName, null);
+        if (model && !model.isDisposed() && model.getLanguageId() === VBA_LANGUAGE_ID) {
+          const text = model.getValue();
+          const result = formatVbaCodeStyle(text, currentSettings().codeStyle, {
+            forceSpaces: true,
+          });
+          if (result.safetyRefused) {
+            shell?.notify(
+              uiT("ui.vbide.codestyle.safetyRefusedNotice", { reason: result.safetyRefused }),
+            );
+          } else if (result.changed) {
+            const activeEd = workspace.activeEditor();
+            const isActiveModel = activeEd.getModel() === model;
+            const beforeSelections = isActiveModel ? (activeEd.getSelections() ?? []) : [];
+            const outLines = result.output.split(/\r?\n/);
+            const clampedSelections = beforeSelections.map((sel) => {
+              const sLine = Math.min(Math.max(1, sel.selectionStartLineNumber), outLines.length);
+              const eLine = Math.min(Math.max(1, sel.positionLineNumber), outLines.length);
+              const sCol = Math.min(
+                Math.max(1, sel.selectionStartColumn),
+                (outLines[sLine - 1]?.length ?? 0) + 1,
+              );
+              const eCol = Math.min(
+                Math.max(1, sel.positionColumn),
+                (outLines[eLine - 1]?.length ?? 0) + 1,
+              );
+              return new monaco.Selection(sLine, sCol, eLine, eCol);
+            });
+            syncModelEolToOutput(model, result.output);
+            if (model.getValue() !== result.output) {
+              markNotTyped(model);
+              model.pushEditOperations(
+                beforeSelections,
+                [{ range: model.getFullModelRange(), text: result.output }],
+                () => clampedSelections,
+              );
+            }
+          }
+        }
+      } finally {
+        formatBeforeSaveInFlight = null;
+        activeBridge.runCommand({ id: "saveOnly", target: "host" });
+      }
+    })();
+    formatBeforeSaveInFlight = run;
+    void run;
   };
 
   installContextMenuBackstop((message) => shell?.notify(message));
@@ -954,6 +1026,7 @@ function boot(): void {
     workspace,
     getShell: () => shell,
     openSettings: modals.openSettings,
+    openCodeStyle: modals.openCodeStyle,
     openHotkeys: modals.openHotkeys,
     toggleQuickReference: modals.toggleQuickReference,
     openThemes: modals.openThemes,
@@ -981,6 +1054,7 @@ function boot(): void {
     bridge: activeBridge,
     lenses,
     scheduleOutlineRefresh: () => outline?.scheduleRefresh(),
+    refreshExplorerOutline: () => shell?.refreshExplorerOutline(undefined, undefined, true),
   });
 
   wireDevSurface({
@@ -998,6 +1072,8 @@ function boot(): void {
     vimMode,
     providers,
     openLanguagePicker: modals.openLanguagePicker,
+    openCodeStyle: modals.openCodeStyle,
+    openCodeStyleWelcome: modals.openCodeStyleWelcome,
   });
 
   installMonacoKeybindingRules();
@@ -1018,11 +1094,46 @@ function boot(): void {
     settingsArrived = true;
     applyToolPaneFontSize(next);
     activeBridge.applyTheme(next.theme);
-    void loadAndApplyUiLanguage(next.language || "en");
+    const langReady = loadAndApplyUiLanguage(next.language || "en");
     if (!welcomeChecked) {
       welcomeChecked = true;
-      if (!next.languageWelcomeDismissed && !next.suppressLanguageWelcome) {
-        modals.openLanguagePicker(true);
+      if (!next.suppressLanguageWelcome) {
+        const steps: StartupWelcomeStep[] = [];
+        if (!next.languageWelcomeDismissed) {
+          steps.push({
+            id: "language",
+            open: (ctx) => {
+              modals.openLanguagePicker(true, {
+                step: ctx.step,
+                closed: (appliedLanguage) => {
+                  ctx.done({
+                    waitBeforeNext: appliedLanguage
+                      ? loadAndApplyUiLanguage(appliedLanguage)
+                      : null,
+                  });
+                },
+              });
+            },
+          });
+        }
+        if (!next.codeStyleWelcomeDismissed) {
+          steps.push({
+            id: "codeStyle",
+            open: (ctx) => {
+              modals.openCodeStyleWelcome(true, {
+                step: ctx.step,
+                closed: () => ctx.done(),
+              });
+            },
+          });
+        }
+        if (steps.length > 0) {
+          createStartupWelcomeQueue(steps, {
+            waitBeforeFirst: langReady,
+            hasBlockingModal: hasOpenModal,
+            onComplete: () => workspace.activeEditor().focus(),
+          }).start();
+        }
       }
     }
   });

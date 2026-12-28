@@ -45,6 +45,10 @@ const DRIVE = String.raw`(async () => {
       "#immediate-log .immediate-line.result",
       "#template-preview",
       ".theme-preview",
+      "#codestyle-preview-output .cs-code-line",
+      ".cs-rule-code",
+      ".cs-focus-chip",
+      ".cs-opt-chips .cs-chip-check",
       ".replace-diff",
       ".pq-m-editor",
       "kbd",
@@ -79,6 +83,12 @@ const DRIVE = String.raw`(async () => {
       "ASCII",
       "UTF-8",
       "ANSI",
+      "CRLF",
+      "LF",
+      "Excel",
+      "Word",
+      "PowerPoint",
+      "Access",
       "JSON",
       "CSV",
       "Markdown",
@@ -576,6 +586,7 @@ const DRIVE = String.raw`(async () => {
     // 5. All Modal Dialogs
     const modalActions = [
       ["modal:settings", () => act("settings")],
+      ["modal:codestyle", () => act("codeStyle")],
       ["modal:analysis-rules", () => act("toolbar", { command: "openAnalysisRules" })],
       ["modal:snippets", () => act("toolbar", { command: "openSnippets" })],
       ["modal:hotkeys", () => act("toolbar", { command: "openHotkeys" })],
@@ -630,6 +641,12 @@ const DRIVE = String.raw`(async () => {
             tab.click();
             await sleep(40);
             auditSurface("modal:themes:" + (tab.dataset.tab || "tab"), true);
+          }
+        } else if (label === "modal:codestyle") {
+          for (const tab of [...document.querySelectorAll("#codestyle-card [role='tab']")]) {
+            tab.click();
+            await sleep(50);
+            auditSurface("modal:codestyle:" + (tab.id || "tab"), true);
           }
         } else if (label === "modal:hotkeys") {
           for (const tab of [...document.querySelectorAll("#hotkeys-card [role='tab']")]) {

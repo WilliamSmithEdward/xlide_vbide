@@ -6,6 +6,7 @@ import type { ScmPaneProbe } from "./scmpane.js";
 import type { BookmarkRow, BookmarksPaneState } from "./bookmarkspane.js";
 import type { CodeTagItem, TagsGroupMode } from "./codetags.js";
 import type { TagsPaneState } from "./tagspane.js";
+import type { CodeStyleWelcomeSnapshot } from "./codestylewelcome.js";
 import type { LanguageDialogSnapshot } from "./languagedialog.js";
 import type { LensDrawn, LensReading } from "./lenses.js";
 import type { VimModeState } from "./vimmode.js";
@@ -145,6 +146,8 @@ export interface UiSnapshot {
   } | null;
   /** Startup language welcome / Select Language modal state when open, null otherwise. */
   languageDialog: LanguageDialogSnapshot | null;
+  /** Startup Code Style welcome modal state when open, null otherwise. */
+  codeStyleWelcome: CodeStyleWelcomeSnapshot | null;
   changes: {
     project: string;
     files: string[];
@@ -487,6 +490,9 @@ export interface DevSurfaceParts {
    */
   openReferences(position: { line: number; column: number }): Promise<boolean>;
   openSettings(): void;
+  openCodeStyle(): void;
+  openCodeStyleWelcome(): void;
+  codeStyleWelcomeState(): CodeStyleWelcomeSnapshot | null;
   openLanguageDialog(): void;
   languageDialogState(): LanguageDialogSnapshot | null;
   openSponsors(): void;

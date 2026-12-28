@@ -566,6 +566,454 @@ const DRIVE = `(async () => {
     JSON.stringify(badCursors),
   );
 
+  // 4d-theme-align. Verify Theme Editor Git Decorations & Comment Tags rows align vertically (#569).
+  for (const theme of ['dark', 'light']) {
+    act('settings', { key: 'theme', value: theme });
+    await sleep(50);
+    const openThemesAlignBtn = document.querySelector('#toolbar button[data-command="openThemes"]');
+    if (openThemesAlignBtn) {
+      openThemesAlignBtn.click();
+      await sleep(70);
+    }
+    const gitTagsTab = document.querySelectorAll('#theme-card .theme-tab')[3];
+    if (gitTagsTab) {
+      gitTagsTab.click();
+      await sleep(50);
+      const rows = [...document.querySelectorAll('#theme-card .theme-color-row')];
+      const byCol = new Map();
+      const previewWidths = [];
+      for (const row of rows) {
+        const colKey = Math.round(row.getBoundingClientRect().left / 40) * 40;
+        let bucket = byCol.get(colKey);
+        if (!bucket) {
+          bucket = { sw: [], hx: [], pr: [] };
+          byCol.set(colKey, bucket);
+        }
+        const swatch = row.querySelector('.theme-swatch-wrap, input[type="color"]');
+        const hex = row.querySelector('.theme-hex-input');
+        const preview = row.querySelector('.theme-preview-git, .theme-preview-tag');
+        if (swatch) bucket.sw.push(Math.round(swatch.getBoundingClientRect().left));
+        if (hex) bucket.hx.push(Math.round(hex.getBoundingClientRect().left));
+        if (preview) {
+          const r = preview.getBoundingClientRect();
+          bucket.pr.push(Math.round(r.left));
+          previewWidths.push(Math.round(r.width));
+        }
+      }
+      const spread = (arr) => (arr.length ? Math.max(...arr) - Math.min(...arr) : 999);
+      const colSpreads = [...byCol.entries()].map(([col, b]) => ({
+        col,
+        sw: spread(b.sw),
+        hx: spread(b.hx),
+        pr: spread(b.pr),
+      }));
+      const aligned =
+        rows.length === 9
+        && colSpreads.length >= 1
+        && colSpreads.every((c) => c.sw <= 1 && c.hx <= 1 && c.pr <= 1)
+        && spread(previewWidths) <= 1;
+      check(
+        'Theme Editor Git & Tags controls align across every row in ' + theme + ' theme (#569)',
+        aligned,
+        JSON.stringify({ rows: rows.length, colSpreads, previewWidths }),
+      );
+    } else {
+      check('Theme Editor Git & Tags tab exists in ' + theme + ' theme (#569)', false, 'missing tab 3');
+    }
+    act('closeDialogs');
+    await sleep(40);
+  }
+  act('settings', { key: 'theme', value: 'dark' });
+  await sleep(50);
+
+  // 4e-codestyle. Verify Code Style toolbar button placement (immediately right of Theme,
+  //               not in Settings flyout) and Code Style modal (#570): 3 built-in presets,
+  //               master Auto-style toggle, custom preset Save As/Delete, 24 rules, slideshow preview,
+  //               Settings launcher, cursor consistency, and clean focus outlines.
+  const csToolbarBtn = document.querySelector('#toolbar button[data-command="openCodeStyle"]');
+  const themeToolbarBtn = document.querySelector('#toolbar button[data-command="openThemes"]');
+  const adjacentToTheme =
+    !!csToolbarBtn
+    && !!themeToolbarBtn
+    && themeToolbarBtn.nextElementSibling === csToolbarBtn;
+  const moreGroupBtn = document.querySelector('#toolbar button[data-group="more"]');
+  let absentFromMoreMenu = false;
+  if (moreGroupBtn) {
+    moreGroupBtn.click();
+    await sleep(50);
+    absentFromMoreMenu = !document.querySelector('.toolbar-flyout [data-command="openCodeStyle"]');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(30);
+  }
+  check(
+    'Code Style button sits immediately to the right of Theme on the toolbar and not in Settings menu',
+    adjacentToTheme && absentFromMoreMenu,
+    JSON.stringify({ adjacentToTheme, absentFromMoreMenu }),
+  );
+  act('settings');
+  await sleep(70);
+  const openCsFromSettings = document.getElementById('setting-open-codeStyle');
+  if (openCsFromSettings) {
+    openCsFromSettings.click();
+    await sleep(100);
+  }
+  const csCard = document.getElementById('codestyle-card');
+  const csHead = document.getElementById('codestyle-head');
+  if (csCard && csHead) {
+    const cardRect = csCard.getBoundingClientRect();
+    const headTitle = csHead.querySelector('.cs-head-title');
+    const titleRect = headTitle ? headTitle.getBoundingClientRect() : null;
+    const presetBtns = [...csCard.querySelectorAll('.cs-preset-btn')];
+    const presetIds = presetBtns.map((b) => b.dataset.preset);
+    const ruleCards = [...csCard.querySelectorAll('.cs-rule-card')];
+    const slideSelect = document.getElementById('codestyle-slide-select');
+    const slideNext = document.getElementById('codestyle-slide-next');
+    const hasResizeHandle = !!document.getElementById('codestyle-resize-handle');
+    const initialSlide = slideSelect ? slideSelect.value : null;
+    if (slideNext) {
+      slideNext.click();
+      await sleep(50);
+    }
+    const nextSlide = slideSelect ? slideSelect.value : null;
+    // Clicking a rule label pops straight to that rule's slide without toggling its checkbox.
+    const alignCard = csCard.querySelector('.cs-rule-card[data-rule-code="align-declarations"]');
+    const alignCbBefore = alignCard?.querySelector('input[type="checkbox"]')?.checked ?? null;
+    alignCard?.querySelector('.cs-rule-select-btn')?.click();
+    await sleep(50);
+    const alignCbAfter = alignCard?.querySelector('input[type="checkbox"]')?.checked ?? null;
+    const alignSlideSelected =
+      slideSelect && slideSelect.options[slideSelect.selectedIndex]?.textContent?.includes('Align');
+    const hasFocusLabel = !!csCard.querySelector('.cs-focus-label');
+    const hasFocusPills = csCard.querySelectorAll('.cs-focus-chip').length >= 1;
+    const hasPreviewCue = !!csCard.querySelector('.cs-preview-cue');
+    // Verify every visible <select> stays flex/inline-flex (never colliding with Starfall 'inline' utility).
+    const badSelectDisplays = [];
+    if (CSS.supports('appearance', 'base-select')) {
+      for (const sel of [...document.querySelectorAll('select')]) {
+        if (sel.getClientRects().length === 0) continue;
+        const d = getComputedStyle(sel).display;
+        if (d !== 'inline-flex' && d !== 'flex') {
+          badSelectDisplays.push({ id: sel.id || null, cls: sel.className, display: d });
+        }
+      }
+    }
+    const fullBtn = presetBtns.find((b) => b.dataset.preset === 'full');
+    if (fullBtn) {
+      fullBtn.click();
+      await sleep(60);
+    }
+    const diffFull = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const masterToggle = document.getElementById('codestyle-master-toggle');
+    if (masterToggle) {
+      masterToggle.click();
+      await sleep(50);
+    }
+    const pausedVisible = !document.getElementById('codestyle-paused-banner')?.hidden;
+    const diffPaused = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    if (masterToggle) {
+      masterToggle.click();
+      await sleep(50);
+    }
+    // Save a custom preset via inline name bar and then delete it cleanly.
+    document.getElementById('codestyle-preset-save-as')?.click();
+    await sleep(40);
+    const nameInput = document.getElementById('codestyle-preset-name-input');
+    if (nameInput) {
+      nameInput.value = 'Audit Style';
+      document.getElementById('codestyle-preset-name-confirm')?.click();
+      await sleep(60);
+    }
+    const hasCustomPill = !!csCard.querySelector('.cs-preset-btn[data-preset="custom:audit-style"]');
+    if (hasCustomPill) {
+      document.getElementById('codestyle-preset-delete')?.click();
+      await sleep(50);
+    }
+    const customDeleted = !csCard.querySelector('.cs-preset-btn[data-preset="custom:audit-style"]');
+    const defaultBtn = csCard.querySelector('.cs-preset-btn[data-preset="default"]');
+    if (defaultBtn) {
+      defaultBtn.click();
+      await sleep(50);
+    }
+    // Check inline Host libraries inside identifier-case card (Word toggle cases 'document' -> 'Document')
+    const idCard = csCard.querySelector('.cs-rule-card[data-rule-code="identifier-case"]');
+    idCard?.querySelector('.cs-rule-select-btn')?.click();
+    await sleep(40);
+    const idBeforeWord = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const wordChip = [...(idCard?.querySelectorAll('.cs-chip-check') ?? [])].find((c) => c.textContent?.trim() === 'Word');
+    const wordCb = wordChip?.querySelector('input[type="checkbox"]');
+    if (wordCb) {
+      wordCb.click();
+      await sleep(50);
+    }
+    const idAfterWord = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const hostLibraryLiveChanged = idBeforeWord.includes('As document') && idAfterWord.includes('As Document');
+    // Check declaration-placement disables hoist checkbox when position switches to aboveUsage
+    const declCard = csCard.querySelector('.cs-rule-card[data-rule-code="declaration-placement"]');
+    const declPosSelInRule = declCard?.querySelector('select');
+    const declHoistCbBefore = declCard?.querySelector('.cs-rule-options input[type="checkbox"]')?.disabled ?? null;
+    if (declPosSelInRule) {
+      declPosSelInRule.value = 'aboveUsage';
+      declPosSelInRule.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(50);
+    }
+    const declCardAfter = csCard.querySelector('.cs-rule-card[data-rule-code="declaration-placement"]');
+    const declHoistDisabledOnAboveUsage = !!declCardAfter?.querySelector('.cs-rule-options input[type="checkbox"]')?.disabled;
+    // Check Global & Auto-Style tab renders triggers, disabled inactive Enter chips preserving check state, JSON import/export, Select All, Quick Fix -> align-declarations link, and Reset to Preset.
+    const hasCatSelect = !!document.getElementById('codestyle-cat-select');
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(50);
+    const hasGlobalPanel = !document.getElementById('codestyle-global-panel')?.hidden;
+    const hasFormatOnSave = !!document.getElementById('codestyle-auto-save');
+    // Inactive Enter chip (rem-comments under Default) is disabled; checking an active chip (spacing) persists its checkmark when spacing is disabled and re-enabled.
+    const inactiveRemCb = document.getElementById('codestyle-commit-rule-rem-comments');
+    const inactiveRemDisabled = !!inactiveRemCb?.disabled && !!inactiveRemCb?.closest('.cs-chip-check')?.classList.contains('disabled');
+    const spacingEnterCb = document.getElementById('codestyle-commit-rule-spacing');
+    if (spacingEnterCb && !spacingEnterCb.checked) {
+      spacingEnterCb.click();
+      await sleep(40);
+    }
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-rule-toggle-spacing')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const spacingWhileOff = document.getElementById('codestyle-commit-rule-spacing');
+    const enterCheckPersistedWhileDisabled = !!spacingWhileOff?.checked && !!spacingWhileOff?.disabled;
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-rule-toggle-spacing')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const spacingRestored = document.getElementById('codestyle-commit-rule-spacing');
+    const enterCheckActiveAfterReenable = !!spacingRestored?.checked && !spacingRestored?.disabled;
+    // Verify consistent input widths/heights & right-edge alignment across Global Formatting numeric inputs
+    const indentInputEl = document.getElementById('codestyle-indent-width');
+    const tabInputEl = document.getElementById('codestyle-tab-width');
+    const indentRect = indentInputEl?.getBoundingClientRect();
+    const tabRect = tabInputEl?.getBoundingClientRect();
+    const numInputsAligned =
+      !!indentRect &&
+      !!tabRect &&
+      Math.round(indentRect.width) === 56 &&
+      Math.round(tabRect.width) === 56 &&
+      Math.round(indentRect.height) === 26 &&
+      Math.round(tabRect.height) === 26 &&
+      Math.abs(indentRect.right - tabRect.right) <= 1;
+    // Verify vertical divider splitter exists, has ew-resize cursor, and resizes config pane via keyboard + resets on dblclick
+    const splitterEl = document.getElementById('codestyle-body-splitter');
+    const configPaneEl = csCard.querySelector('[data-sf~="@config-pane"]');
+    const splitCursor = splitterEl ? getComputedStyle(splitterEl).cursor : null;
+    const splitWidthBefore = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
+    if (splitterEl) {
+      splitterEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await sleep(40);
+    }
+    const splitWidthWidened = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
+    if (splitterEl) {
+      splitterEl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await sleep(40);
+    }
+    const splitWidthReset = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
+    const hasFormatActiveBtn = !!document.getElementById('codestyle-format-active');
+    const hasSandboxBtn = !!document.getElementById('codestyle-toggle-sandbox');
+    const splitterResizesCleanly =
+      splitCursor === 'ew-resize' && splitWidthWidened > splitWidthBefore && splitWidthReset === 468;
+    // Verify dedicated Import / Export tab (Export JSON, Copy JSON, Load File..., Import JSON validation + apply)
+    document.getElementById('codestyle-tab-io')?.click();
+    await sleep(50);
+    const hasIoPanel = !document.getElementById('codestyle-io-panel')?.hidden;
+    const exportArea = document.getElementById('codestyle-export-textarea');
+    const exportBtn = document.getElementById('codestyle-export-json');
+    const copyBtn = document.getElementById('codestyle-copy-json');
+    const loadFileBtn = document.getElementById('codestyle-import-file-btn');
+    const importArea = document.getElementById('codestyle-import-textarea');
+    const importApply = document.getElementById('codestyle-import-apply');
+    const hasJsonShare =
+      hasIoPanel &&
+      !!exportArea?.readOnly &&
+      exportArea.value.includes('"xlide-codestyle"') &&
+      !!exportBtn &&
+      exportBtn.textContent?.trim() === 'Export JSON' &&
+      !!copyBtn &&
+      !!loadFileBtn &&
+      !!importArea &&
+      !!importApply;
+    const exportBtnFits = !!exportBtn && exportBtn.scrollWidth <= exportBtn.clientWidth + 1;
+    let importRejectedBad = false;
+    let importAppliedValid = false;
+    if (importArea && importApply) {
+      importArea.value = '{not valid json';
+      importArea.dispatchEvent(new Event('input', { bubbles: true }));
+      importApply.click();
+      await sleep(40);
+      importRejectedBad = importArea.value === '{not valid json';
+      importArea.value = JSON.stringify({ format: 'xlide-codestyle', version: 1, preset: 'minimal', indentWidth: 2 });
+      importArea.dispatchEvent(new Event('input', { bubbles: true }));
+      importApply.click();
+      await sleep(50);
+      const afterExportArea = document.getElementById('codestyle-export-textarea');
+      importAppliedValid = !!afterExportArea?.value.includes('"indentWidth": 2');
+    }
+    // Return to Default cleanly before remaining global slide checks
+    csCard.querySelector('.cs-preset-btn[data-preset="default"]')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-reset-preset')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const globalSlideRows = [...csCard.querySelectorAll('.cs-global-row[data-slide-id]')];
+    const uniqueGlobalSlideIds = new Set(globalSlideRows.map((r) => r.dataset.slideId));
+    const slideOptGroups = slideSelect ? slideSelect.querySelectorAll('optgroup').length : 0;
+    const slideOptionCount = slideSelect ? slideSelect.options.length : 0;
+    // Clicking a Global & Auto-Style label pops straight to its dedicated slide and changing updates the preview.
+    const blockLayoutRow = csCard.querySelector('.cs-global-row[data-slide-id="typing-block-layout"]');
+    blockLayoutRow?.querySelector('.cs-global-label-btn')?.click();
+    await sleep(50);
+    const blockSlideSelected =
+      slideSelect && Number(slideSelect.value) >= 27 && blockLayoutRow?.classList.contains('previewed');
+    const previewBeforeBlock = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const blockLayoutSel = document.getElementById('codestyle-block-layout');
+    if (blockLayoutSel) {
+      blockLayoutSel.value = 'compact';
+      blockLayoutSel.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(60);
+    }
+    const previewAfterBlock = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const blockPreviewChanged = previewBeforeBlock !== previewAfterBlock;
+    const blockSelFits = !!blockLayoutSel && blockLayoutSel.scrollWidth <= blockLayoutSel.clientWidth + 1;
+    const selectAllLabel = document.getElementById('codestyle-commit-all')?.textContent?.trim();
+    const qfCb = document.getElementById('codestyle-auto-quickfix');
+    const resetBtn = document.getElementById('codestyle-reset-preset');
+    let resetActivatedOnGlobal = false;
+    let qfEnabledAlignRule = false;
+    if (qfCb && resetBtn) {
+      qfCb.click();
+      await sleep(60);
+      resetActivatedOnGlobal = !resetBtn.disabled;
+      document.getElementById('codestyle-tab-rules')?.click();
+      await sleep(40);
+      qfEnabledAlignRule = !!document.getElementById('codestyle-rule-toggle-align-declarations')?.checked;
+      resetBtn.click();
+      await sleep(60);
+    } else {
+      document.getElementById('codestyle-tab-rules')?.click();
+      await sleep(40);
+    }
+    const resetClearedAfterClick = !!resetBtn && resetBtn.disabled;
+    const csBadCursors = [];
+    for (const el of [...csCard.querySelectorAll('select, button, input[type="checkbox"]')]) {
+      if (el.getClientRects().length === 0 || el.disabled) continue;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      if (st.cursor !== 'pointer') {
+        csBadCursors.push({ tag: el.tagName.toLowerCase(), id: el.id || null, cls: el.className, cursor: st.cursor });
+      }
+    }
+    check(
+      'Code Style modal is resizable, selects render flex, clicking rule/global labels pops to dedicated slides, and controls pass (#570)',
+      !!titleRect
+        && Math.round(titleRect.left - cardRect.left) >= 12
+        && cardRect.left >= 0
+        && cardRect.right <= window.innerWidth + 1
+        && hasResizeHandle
+        && JSON.stringify(presetIds) === JSON.stringify(['default', 'full', 'minimal'])
+        && ruleCards.length === 27
+        && uniqueGlobalSlideIds.size === 9
+        && slideOptGroups === 4
+        && slideOptionCount >= 36
+        && blockSlideSelected
+        && blockPreviewChanged
+        && initialSlide !== nextSlide
+        && alignCbBefore === alignCbAfter
+        && alignSlideSelected
+        && hasFocusLabel
+        && hasFocusPills
+        && hasPreviewCue
+        && badSelectDisplays.length === 0
+        && pausedVisible
+        && diffFull !== diffPaused
+        && hasCustomPill
+        && customDeleted
+        && hasCatSelect
+        && hasGlobalPanel
+        && hasFormatOnSave
+        && numInputsAligned
+        && splitterResizesCleanly
+        && !hasFormatActiveBtn
+        && !hasSandboxBtn
+        && hasJsonShare
+        && exportBtnFits
+        && blockSelFits
+        && hostLibraryLiveChanged
+        && declHoistCbBefore === false
+        && declHoistDisabledOnAboveUsage
+        && inactiveRemDisabled
+        && enterCheckPersistedWhileDisabled
+        && enterCheckActiveAfterReenable
+        && importRejectedBad
+        && importAppliedValid
+        && selectAllLabel === 'Select All'
+        && resetActivatedOnGlobal
+        && qfEnabledAlignRule
+        && resetClearedAfterClick
+        && csBadCursors.length === 0,
+      JSON.stringify({
+        presetIds,
+        rules: ruleCards.length,
+        globalSlides: uniqueGlobalSlideIds.size,
+        slideOptGroups,
+        slideOptionCount,
+        blockSlideSelected,
+        blockPreviewChanged,
+        hasResizeHandle,
+        hasCatSelect,
+        initialSlide,
+        nextSlide,
+        alignCbUnchanged: alignCbBefore === alignCbAfter,
+        alignSlideSelected,
+        hasFocusLabel,
+        hasFocusPills,
+        hasPreviewCue,
+        badSelectDisplays,
+        pausedVisible,
+        diffChanged: diffFull !== diffPaused,
+        hasCustomPill,
+        customDeleted,
+        hasGlobalPanel,
+        hasFormatOnSave,
+        numInputsAligned,
+        splitterResizesCleanly,
+        hasFormatActiveBtn,
+        hasSandboxBtn,
+        splitWidthBefore,
+        splitWidthWidened,
+        splitWidthReset,
+        hasJsonShare,
+        exportBtnFits,
+        blockSelFits,
+        hostLibraryLiveChanged,
+        declHoistCbBefore,
+        declHoistDisabledOnAboveUsage,
+        inactiveRemDisabled,
+        enterCheckPersistedWhileDisabled,
+        enterCheckActiveAfterReenable,
+        importRejectedBad,
+        importAppliedValid,
+        selectAllLabel,
+        resetActivatedOnGlobal,
+        qfEnabledAlignRule,
+        resetClearedAfterClick,
+        csBadCursors,
+      }),
+    );
+  } else {
+    check('Code Style modal opens cleanly from Settings (#570)', false, 'missing #codestyle-card');
+  }
+  act('closeDialogs');
+  await sleep(40);
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

@@ -258,6 +258,7 @@ export type HostMessage =
       procedures: HostProcedure[];
       symbols?: HostProcedure[];
       failed?: boolean;
+      fallback?: boolean;
     }
   | { type: "referenceMapResult"; id: number; map: ReferenceMapData | null; error?: string }
   | { type: "codeObjectsResult"; id: number; objects: HostCodeObject[]; failed?: boolean }
@@ -271,6 +272,7 @@ export type HostMessage =
   | { type: "powerQueryResult"; id: number; json: string }
   | { type: "powerQueryStamp"; stamp: number }
   | { type: "powerQueryApplySave"; queryName: string; project?: string | null }
+  | { type: "formatBeforeSave"; moduleName: string; project?: string | null }
   | { type: "setLanguageFacts"; types: string[]; procedures: string[] }
   | { type: "setTags"; tags: CodeTagItem[] }
   | ({ type: "setTests" } & SetTestsState)
@@ -531,6 +533,7 @@ export interface HostProcedure {
 export interface HostOutlinePayload {
   procedures: HostProcedure[];
   symbols: HostProcedure[];
+  fallback?: boolean;
 }
 
 /** One entry of the code window's Object list: the name its handlers take, and its events (#101). */

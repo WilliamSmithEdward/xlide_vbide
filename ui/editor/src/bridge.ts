@@ -208,6 +208,9 @@ export class EditorBridge {
   /** Called when the host's Ctrl+S asks an active Power Query code tab to apply its draft before saving. */
   powerQueryApplySaveRequested: ((queryName: string, project: string | null) => void) | undefined;
 
+  /** Called when the host's Ctrl+S asks the page to format the active VBA module before saving (#570). */
+  formatBeforeSaveRequested: ((moduleName: string, project: string | null) => void) | undefined;
+
   /** Called when the user edits a Power Query M code tab model. */
   onPowerQueryTextChanged:
     | ((queryName: string, project: string | null, model: monaco.editor.ITextModel) => void)
@@ -335,6 +338,7 @@ export class EditorBridge {
         this.shell?.setAnalysisStatus(status);
         if (status === "ready" && previous !== "ready") {
           this.lang.onAnalysisMoved();
+          this.shell?.refreshExplorerOutline(undefined, undefined, true);
         }
       },
       setDiagnostics: (moduleName, project, markers) =>
@@ -359,9 +363,12 @@ export class EditorBridge {
       onPowerQueryStamped: (stamp) => this.powerQueryStamped?.(stamp),
       onPowerQueryApplySave: (queryName, project) =>
         this.powerQueryApplySaveRequested?.(queryName, project),
+      onFormatBeforeSave: (moduleName, project) =>
+        this.formatBeforeSaveRequested?.(moduleName, project),
       notifyEngineReady: () => {
         if (!this.engineReadyNotified) {
           this.engineReadyNotified = true;
+          this.shell?.refreshExplorerOutline(undefined, undefined, true);
           this.onEngineReady?.();
         }
       },

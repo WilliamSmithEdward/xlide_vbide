@@ -14,7 +14,12 @@ import { canonicalKeyword } from "xlide-spec/analyzer/lexer/keywordTable";
 import { isWsc } from "xlide-spec/analyzer/lexer/tokenKinds";
 import { tokenizeCached } from "xlide-spec/analyzer/lexer/tokenize";
 import { CANONICAL_KEYWORDS, VBA_LANGUAGE_ID } from "./vba.js";
-import { alignAsKeywords } from "./alignas.js";
+import { asciiLower } from "./codestyle/chars.js";
+import {
+  ensureCodeStyleNamesLoaded,
+  formatVbaCodeStyle,
+  formatVbaSelectionCodeStyle,
+} from "./codestyle/index.js";
 import { currentSettings } from "./settings.js";
 
 export interface FormatOptions {
@@ -41,26 +46,26 @@ const CANONICAL = new Map(CANONICAL_KEYWORDS.map((word) => [word.toLowerCase(), 
  * procedure.
  */
 const OPENS = [
-  /^(?:public\s+|private\s+|friend\s+|static\s+)*(?:sub|function)\b/i,
-  /^(?:public\s+|private\s+|friend\s+|static\s+)*property\s+(?:get|let|set)\b/i,
-  /^(?:public\s+|private\s+)?(?:type|enum)\b/i,
-  /^if\b.*\bthen$/i,
-  /^(?:for|do|while)\b/i,
-  /^with\b/i,
-  /^select\s+case\b/i,
+  /^(?:public\s+|private\s+|friend\s+|static\s+)*(?:sub|function)(?![\p{L}\p{M}\p{N}_])/iu,
+  /^(?:public\s+|private\s+|friend\s+|static\s+)*property\s+(?:get|let|set)(?![\p{L}\p{M}\p{N}_])/iu,
+  /^(?:public\s+|private\s+)?(?:type|enum)(?![\p{L}\p{M}\p{N}_])/iu,
+  /^if(?![\p{L}\p{M}\p{N}_]).*(?<![\p{L}\p{M}\p{N}_])then$/iu,
+  /^(?:for|do|while)(?![\p{L}\p{M}\p{N}_])/iu,
+  /^with(?![\p{L}\p{M}\p{N}_])/iu,
+  /^select\s+case(?![\p{L}\p{M}\p{N}_])/iu,
 ];
 
 const CLOSES = [
-  /^end\s+(?:sub|function|property|if|with|type|enum|select)\b/i,
+  /^end\s+(?:sub|function|property|if|with|type|enum|select)(?![\p{L}\p{M}\p{N}_])/iu,
   // `EndIf` in one word closes a block If as `End If` does (MS-VBAL 5.4.2.8), and the VBE writes it
   // back as `End If`. Without it the If's body never closed, and everything after it down to the
   // End Sub was formatted one level too deep (upstream #88, measured 2026-09-23).
-  /^endif\b/i,
-  /^(?:next|loop|wend)\b/i,
+  /^endif(?![\p{L}\p{M}\p{N}_])/iu,
+  /^(?:next|loop|wend)(?![\p{L}\p{M}\p{N}_])/iu,
 ];
 
 /** Lines that step out for their own line and back in for the next. */
-const MIDDLES = [/^(?:else|elseif)\b/i, /^case\b/i];
+const MIDDLES = [/^(?:else|elseif)(?![\p{L}\p{M}\p{N}_])/iu, /^case(?![\p{L}\p{M}\p{N}_])/iu];
 
 /** A label, which VBA puts hard against the left margin. */
 /*
@@ -82,7 +87,7 @@ const NAME_START = /[\p{L}_]/u;
 const NAME_PART = /[\p{L}\p{M}\p{N}_]/u;
 
 /** Directives, which are never indented. `#EndIf` is one, as `#End If` is. */
-const DIRECTIVE = /^#(?:if|elseif|else|end\s*if|const)\b/i;
+const DIRECTIVE = /^#(?:if|elseif|else|end\s*if|const)(?![\p{L}\p{M}\p{N}_])/iu;
 
 /** A type-declaration character ending a name, which is no part of the word it spells. */
 const TYPE_SUFFIX = /[%&^!#@$]$/;
@@ -199,7 +204,7 @@ function significant(line: string): string {
   }
 
   const trimmed = trimWsc(result);
-  return /^rem\b/i.test(trimmed) ? "" : trimmed;
+  return /^rem(?![\p{L}\p{M}\p{N}_])/iu.test(trimmed) ? "" : trimmed;
 }
 
 /*
@@ -283,10 +288,17 @@ function respell(line: string, commentAt?: number, isName?: (column: number) => 
       break;
     }
 
-    if (ch !== undefined && NAME_START.test(ch)) {
-      let end = index;
-      while (end < line.length && NAME_PART.test(line.charAt(end))) {
-        end += 1;
+    const cp = line.codePointAt(index)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const glyph = line.slice(index, index + step);
+
+    if (NAME_START.test(glyph)) {
+      let end = index + step;
+      while (end < line.length) {
+        const nextCp = line.codePointAt(end)!;
+        const nextStep = nextCp > 0xffff ? 2 : 1;
+        if (!NAME_PART.test(line.slice(end, end + nextStep))) break;
+        end += nextStep;
       }
 
       const word = line.slice(index, end);
@@ -295,15 +307,15 @@ function respell(line: string, commentAt?: number, isName?: (column: number) => 
       // and `Sheet.Cells` must keep whatever the object model calls them. So is a keyword the
       // lexer reads as a name where it stands: `Dim step As Long`.
       const isMember = line.charAt(index - 1) === "." || line.charAt(end) === ".";
-      const canonical = isMember || isName?.(index) ? undefined : CANONICAL.get(word.toLowerCase());
+      const canonical = isMember || isName?.(index) ? undefined : CANONICAL.get(asciiLower(word));
 
       result += canonical ?? word;
       index = end;
       continue;
     }
 
-    result += ch;
-    index += 1;
+    result += glyph;
+    index += step;
   }
 
   return result;
@@ -578,6 +590,36 @@ export function formatVbaLines(
 }
 
 /**
+ * Synchronizes a Monaco model's EOL sequence with formatted output when the `line-endings` rule
+ * converts a module between LF and CRLF (Monaco normalizes TextEdit newlines to `model.getEOL()`).
+ */
+export function syncModelEolToOutput(model: monaco.editor.ITextModel, output: string): boolean {
+  const hasCrlf = output.includes("\r\n");
+  const hasBareLf = output.replace(/\r\n/g, "").includes("\n");
+  if (hasCrlf && !hasBareLf && model.getEOL() !== "\r\n") {
+    markNotTyped(model);
+    model.pushEOL(monaco.editor.EndOfLineSequence.CRLF);
+    return true;
+  }
+  if (!hasCrlf && hasBareLf && model.getEOL() !== "\n") {
+    markNotTyped(model);
+    model.pushEOL(monaco.editor.EndOfLineSequence.LF);
+    return true;
+  }
+  return false;
+}
+
+const pendingEolCleanup = new WeakMap<monaco.editor.ITextModel, () => void>();
+
+function clearPendingEolSync(model: monaco.editor.ITextModel): void {
+  const cancel = pendingEolCleanup.get(model);
+  if (cancel) {
+    pendingEolCleanup.delete(model);
+    cancel();
+  }
+}
+
+/**
  * Registers formatting for VBA.
  *
  * Both a whole-document and a range provider, because the editor uses different ones for "format
@@ -586,22 +628,85 @@ export function formatVbaLines(
  */
 export function registerFormatting(getOptions: () => FormatOptions): void {
   monaco.languages.registerDocumentFormattingEditProvider(VBA_LANGUAGE_ID, {
-    provideDocumentFormattingEdits(model) {
+    async provideDocumentFormattingEdits(model) {
+      await ensureCodeStyleNamesLoaded();
       const text = model.getValue();
-      const baseFormatted = formatVba(text, getOptions());
-      const formatted = currentSettings().autoAlignAsKeywords
-        ? alignAsKeywords(baseFormatted)
-        : baseFormatted;
+      const settings = currentSettings();
+      const config = settings.codeStyle;
+      const requestedIndent = getOptions().indentSize;
+      // Respect explicit Code Style indentWidth (> 8) when formatIndentSize was merely clamped to 8.
+      const effectiveConfig =
+        requestedIndent &&
+        requestedIndent !== settings.formatIndentSize &&
+        requestedIndent !== config.indentWidth
+          ? { ...config, indentWidth: requestedIndent }
+          : config;
+      const result = formatVbaCodeStyle(text, effectiveConfig, {
+        forceSpaces: true,
+        collectViolations: false,
+      });
 
-      return marked(
-        model,
-        formatted === text ? [] : [{ range: model.getFullModelRange(), text: formatted }],
-      );
+      if (!result.changed) {
+        clearPendingEolSync(model);
+        return [];
+      }
+      const sameLines = text.replace(/\r\n|\r/g, "\n") === result.output.replace(/\r\n|\r/g, "\n");
+      if (sameLines) {
+        clearPendingEolSync(model);
+        syncModelEolToOutput(model, result.output);
+        return [];
+      }
+
+      // Apply any EOL conversion right after Monaco commits the returned TextEdit so calling
+      // pushEOL inside provideDocumentFormattingEdits never bumps versionId and cancels the edit.
+      clearPendingEolSync(model);
+      const needsCrlf =
+        result.output.includes("\r\n") &&
+        !result.output.replace(/\r\n/g, "").includes("\n") &&
+        model.getEOL() !== "\r\n";
+      const needsLf =
+        !result.output.includes("\r\n") && result.output.includes("\n") && model.getEOL() !== "\n";
+      if (needsCrlf || needsLf) {
+        const target = needsCrlf ? "\r\n" : "\n";
+        const expectedNorm = result.output.replace(/\r\n|\r/g, "\n");
+        let settled = false;
+        let timerId: ReturnType<typeof setTimeout> | null = null;
+        let sub: monaco.IDisposable | null = null;
+        const cancel = (): void => {
+          if (settled) return;
+          settled = true;
+          if (timerId !== null) {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+          sub?.dispose();
+          sub = null;
+          if (pendingEolCleanup.get(model) === cancel) {
+            pendingEolCleanup.delete(model);
+          }
+        };
+        pendingEolCleanup.set(model, cancel);
+        sub = model.onDidChangeContent(() => {
+          if (settled) return;
+          if (model.getValue().replace(/\r\n|\r/g, "\n") !== expectedNorm) return;
+          const matchedVersion = model.getVersionId();
+          cancel();
+          queueMicrotask(() => {
+            if (!model.isDisposed() && model.getVersionId() === matchedVersion) {
+              syncModelEolToOutput(model, target);
+            }
+          });
+        });
+        timerId = setTimeout(cancel, 500);
+      }
+
+      return marked(model, [{ range: model.getFullModelRange(), text: result.output }]);
     },
   });
 
   monaco.languages.registerDocumentRangeFormattingEditProvider(VBA_LANGUAGE_ID, {
-    provideDocumentRangeFormattingEdits(model, range) {
+    async provideDocumentRangeFormattingEdits(model, range) {
+      await ensureCodeStyleNamesLoaded();
       // Whole lines, always. Formatting half a line would replace its indentation with the
       // indentation of a statement that starts somewhere the range does not include.
       const whole = new monaco.Range(
@@ -612,15 +717,27 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
       );
 
       const text = model.getValueInRange(whole);
-      const lines = formatVbaLines(
+      const settings = currentSettings();
+      const config = settings.codeStyle;
+      const requestedIndent = getOptions().indentSize;
+      const effectiveConfig =
+        requestedIndent &&
+        requestedIndent !== settings.formatIndentSize &&
+        requestedIndent !== config.indentWidth
+          ? { ...config, indentWidth: requestedIndent }
+          : config;
+      const formatted = formatVbaSelectionCodeStyle(
         model.getValue(),
         range.startLineNumber,
         range.endLineNumber,
-        getOptions(),
+        effectiveConfig,
+        { forceSpaces: true },
       );
-      const formatted = lines === null ? text : lines.join(model.getEOL());
 
-      return marked(model, formatted === text ? [] : [{ range: whole, text: formatted }]);
+      return marked(
+        model,
+        formatted === null || formatted === text ? [] : [{ range: whole, text: formatted }],
+      );
     },
   });
 }

@@ -423,6 +423,12 @@ export const COMMANDS: ToolbarCommand[] = [
     icon: "symbol-color",
     labelKey: "ui.vbide.toolbar.cmd.openThemes",
   },
+  {
+    id: "openCodeStyle",
+    target: "editor",
+    icon: "wand",
+    labelKey: "ui.vbide.toolbar.cmd.openCodeStyle",
+  },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
   {
     id: "openSettings",

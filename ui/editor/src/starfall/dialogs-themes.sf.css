@@ -368,6 +368,7 @@
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 
   .theme-tabs {
@@ -397,9 +398,7 @@
   }
 
   .theme-tab.active {
-    color: $color.fg;
-    border-bottom-color: $color.accent;
-    font-weight: 600;
+    @include xl-underline-tab-active-rules();
   }
 
   .theme-controls {
@@ -449,6 +448,13 @@
     align-items: center;
     gap: 4px;
     flex: 0 0 auto;
+  }
+
+  .theme-color-inputs .theme-preview-git,
+  .theme-color-inputs .theme-preview-tag {
+    box-sizing: border-box;
+    width: 48px;
+    flex: 0 0 48px;
   }
 
   .theme-swatch {

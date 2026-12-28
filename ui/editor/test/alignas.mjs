@@ -162,3 +162,16 @@ assert.ok(aboveResult.includes("    Dim b                   As Long\r\n    b = 2
 console.log(
   "ok   alignAsInTextEdits aligns above-usage Dim without altering the usage line (#540)",
 );
+
+// 11. Compact mode aligns tightly to longest prefix in block instead of column 29 (#570)
+const compactSrc = ["Sub Demo()", "    Dim i As Long", "    longCounter = 1", "End Sub"].join("\n");
+const compactInsertAt = compactSrc.indexOf("    longCounter = 1");
+const compactEdits = alignAsInTextEdits(
+  compactSrc,
+  [{ start: compactInsertAt, end: compactInsertAt, text: "    Dim longCounter As Long\n" }],
+  { style: "compact", minGap: 1 },
+);
+const compactOut = applyOffsets(compactSrc, compactEdits).split("\n");
+assert.equal(compactOut[1], "    Dim i           As Long");
+assert.equal(compactOut[2], "    Dim longCounter As Long");
+console.log("ok   alignAsInTextEdits honors compact block style for Quick Fix (#570)");

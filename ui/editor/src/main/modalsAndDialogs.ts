@@ -1,12 +1,15 @@
 import { openAgentDialog } from "../agentdialog.js";
 import { openAnalysisRulesDialog } from "../analysisrulesdialog.js";
 import type { EditorBridge } from "../bridge.js";
+import { openCodeStyleDialog } from "../codestyledialog.js";
+import { openCodeStyleWelcomeDialog } from "../codestylewelcome.js";
 import { isPowerQueryFace } from "../documents.js";
 import { openHelpDialog } from "../helpdialog.js";
 import { openHotkeysDialog, toggleQuickReferenceHotkeys } from "../hotkeys.js";
 import { localizeHostMessage } from "../hostmessagei18n.js";
-import { uiT } from "../i18n.js";
+import { uiT, type XlideLanguage } from "../i18n.js";
 import { openLanguageDialog } from "../languagedialog.js";
+import type { WelcomeStepIndicator } from "../welcomequeue.js";
 import { openQuickOpenDialog } from "../quickopen.js";
 import { openReferenceMapDialog } from "../referencemapdialog.js";
 import { currentSettings } from "../settings.js";
@@ -18,6 +21,7 @@ import { openThemeDialog } from "../themedialog.js";
 import type { CommandRef } from "../toolbar.js";
 import { openSyncDialog } from "../syncdialog.js";
 import { openUpdateDialog } from "../updatedialog.js";
+import { VBA_LANGUAGE_ID } from "../vba.js";
 import type { Workspace } from "../workspace.js";
 import type { PowerQueryRuntime } from "./powerQueryRuntime.js";
 
@@ -77,11 +81,22 @@ export interface ModalsAndDialogsDeps {
 
 export interface ModalsAndDialogsController {
   openSettings(): void;
+  openCodeStyle(onClosed?: () => void): void;
+  openCodeStyleWelcome(
+    showDontShowAgain?: boolean,
+    startup?: { step?: WelcomeStepIndicator | undefined; closed?: () => void },
+  ): void;
   openHotkeys(): void;
   toggleQuickReference(): void;
   openReferenceMap(initialProject?: string): void;
   openThemes(): void;
-  openLanguagePicker(showDontShowAgain?: boolean): void;
+  openLanguagePicker(
+    showDontShowAgain?: boolean,
+    startup?: {
+      step?: WelcomeStepIndicator | undefined;
+      closed?: (appliedLanguage: XlideLanguage | null) => void;
+    },
+  ): void;
   openQuickOpen(): void;
   openAnalysisRules(focusCode?: string): void;
   runShellCommand(command: CommandRef): void;
@@ -93,6 +108,49 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
 
   const focusActiveEditor = (): void => {
     getWorkspace()?.activeEditor().focus();
+  };
+
+  const openCodeStyle = (onClosed?: () => void): void => {
+    openCodeStyleDialog({
+      changeSettings: (patch) => bridge.changeSettings(patch),
+      activeModuleSource: () => {
+        const active = getWorkspace()?.activeDocument();
+        const model = getWorkspace()?.activeEditor().getModel();
+        if (!active || active.face || !model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
+          return null;
+        }
+        return { name: active.module, source: model.getValue() };
+      },
+      closed: () => {
+        if (onClosed) {
+          onClosed();
+        } else {
+          focusActiveEditor();
+        }
+      },
+    });
+  };
+
+  const openCodeStyleWelcome = (
+    showDontShowAgain = true,
+    startup?: { step?: WelcomeStepIndicator | undefined; closed?: () => void },
+  ): void => {
+    openCodeStyleWelcomeDialog(
+      {
+        updateDismissed: (dontShowAgain) => {
+          bridge.changeSetting("codeStyleWelcomeDismissed", dontShowAgain);
+        },
+        openCodeStyle: (onClosed) => openCodeStyle(onClosed),
+        closed: () => {
+          if (startup?.closed) {
+            startup.closed();
+          } else {
+            focusActiveEditor();
+          }
+        },
+      },
+      { showDontShowAgain, ...(startup?.step ? { step: startup.step } : {}) },
+    );
   };
 
   const openSettings = (): void => {
@@ -108,6 +166,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
           id: "nativeVbeOptions",
           target: "host",
         }),
+      openCodeStyle,
     );
   };
 
@@ -148,7 +207,13 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     });
   };
 
-  const openLanguagePicker = (showDontShowAgain = false): void => {
+  const openLanguagePicker = (
+    showDontShowAgain = false,
+    startup?: {
+      step?: WelcomeStepIndicator | undefined;
+      closed?: (appliedLanguage: XlideLanguage | null) => void;
+    },
+  ): void => {
     openLanguageDialog(
       {
         apply: (language, dontShowAgain) => {
@@ -158,9 +223,15 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
           bridge.changeSetting("languageWelcomeDismissed", dontShowAgain);
         },
         openExternal: (url) => bridge.openExternal(url),
-        closed: focusActiveEditor,
+        closed: (appliedLanguage) => {
+          if (startup?.closed) {
+            startup.closed(appliedLanguage);
+          } else {
+            focusActiveEditor();
+          }
+        },
       },
-      { showDontShowAgain },
+      { showDontShowAgain, ...(startup?.step ? { step: startup.step } : {}) },
     );
   };
 
@@ -243,6 +314,11 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     // than a settings row, because turning it on is opening a door rather than setting a taste.
     if (command.id === "openAnalysisRules") {
       openAnalysisRules();
+      return;
+    }
+
+    if (command.id === "openCodeStyle") {
+      openCodeStyle();
       return;
     }
 
@@ -401,6 +477,7 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
     command.id === "restorePaneDefaults" ||
     command.id === "checkUpdates" ||
     command.id === "openAnalysisRules" ||
+    command.id === "openCodeStyle" ||
     command.id === "openSnippets" ||
     command.id === "openReferenceMap" ||
     command.id === "openWorkbookHealth" ||
@@ -410,6 +487,8 @@ export function createModalsAndDialogs(deps: ModalsAndDialogsDeps): ModalsAndDia
 
   return {
     openSettings,
+    openCodeStyle,
+    openCodeStyleWelcome,
     openHotkeys,
     toggleQuickReference,
     openReferenceMap,

@@ -14,6 +14,7 @@ import { ChangesPane } from "../changespane.js";
 import { installDevSurface } from "../devsurface.js";
 import { POWER_QUERY_FACE, namesTheSameProject, type DocumentStore } from "../documents.js";
 import { onDidChangeUiLanguage, uiT } from "../i18n.js";
+import { codeStyleWelcomeSnapshot } from "../codestylewelcome.js";
 import { languageDialogSnapshot } from "../languagedialog.js";
 import type { Lenses } from "../lenses.js";
 import { referencesAt, showReferencesAt } from "../mainRefactorings.js";
@@ -924,6 +925,8 @@ export function wireDevSurface(deps: {
   vimMode: VimModeController;
   providers: VbaLanguageProvidersResult;
   openLanguagePicker: () => void;
+  openCodeStyle: () => void;
+  openCodeStyleWelcome: () => void;
 }): void {
   const {
     workspace,
@@ -940,6 +943,8 @@ export function wireDevSurface(deps: {
     vimMode,
     providers,
     openLanguagePicker,
+    openCodeStyle,
+    openCodeStyleWelcome,
   } = deps;
 
   // And the surface itself, as data and as actions: the xlide api's `ui` and `act` routes. See
@@ -981,6 +986,9 @@ export function wireDevSurface(deps: {
     },
     panes: shell.paneVisibility(),
     openSettings: () => bridge.openSettings?.(),
+    openCodeStyle: () => openCodeStyle(),
+    openCodeStyleWelcome: () => openCodeStyleWelcome(),
+    codeStyleWelcomeState: () => codeStyleWelcomeSnapshot(),
     openLanguageDialog: () => openLanguagePicker(),
     languageDialogState: () => languageDialogSnapshot(),
     statusNotice: () => shell.currentNotice(),

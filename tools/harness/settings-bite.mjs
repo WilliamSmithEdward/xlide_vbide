@@ -221,7 +221,7 @@ try {
   await api.act("settings");
   await waitFor("the settings dialog", async () => String(await api.ask(`String(!!document.querySelector("#settings-card"))`)).includes("true"), { budgetMs: 4000 });
   let pair = await api.ask(`(() => {
-    const boxes = ["continueCommentOnNewline", "mirrorCommentSpacing"].map((key) => document.querySelector("#setting-" + key));
+    const boxes = ["codeLens", "minimap"].map((key) => document.querySelector("#setting-" + key));
     const before = boxes.map((box) => box.checked);
     for (const box of boxes) { box.click(); }
     return JSON.stringify({ before, clicked: boxes.map((box) => box.checked) });
@@ -230,8 +230,8 @@ try {
   await waitUntilStable(async () => JSON.stringify(await api.settings()), { quiet: 5, budgetMs: 5000 }).catch(() => {});
   const both = await api.settings();
   check("two settings changed before the first echo are both kept",
-    both.continueCommentOnNewline === !pair.before[0] && both.mirrorCommentSpacing === !pair.before[1],
-    JSON.stringify({ before: pair.before, held: [both.continueCommentOnNewline, both.mirrorCommentSpacing] }));
+    both.codeLens === !pair.before[0] && both.minimap === !pair.before[1],
+    JSON.stringify({ before: pair.before, held: [both.codeLens, both.minimap] }));
   await api.ask(`(document.querySelector("#settings-close")?.click(), "closed")`);
 
 } finally {

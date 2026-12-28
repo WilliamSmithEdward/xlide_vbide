@@ -971,7 +971,8 @@ internal sealed partial class EditorSurface : IDisposable
         int requestId,
         SurfaceOutlineProcedure[] procedures,
         bool failed = false,
-        SurfaceOutlineProcedure[]? symbols = null
+        SurfaceOutlineProcedure[]? symbols = null,
+        bool fallback = false
     )
     {
         ArgumentNullException.ThrowIfNull(procedures);
@@ -983,7 +984,7 @@ internal sealed partial class EditorSurface : IDisposable
 
         Post(
             JsonSerializer.Serialize(
-                new OutlineResultMessage("outlineResult", requestId, procedures, failed, symbols),
+                new OutlineResultMessage("outlineResult", requestId, procedures, failed, symbols, fallback),
                 EditorMessageContext.Default.OutlineResultMessage
             )
         );
@@ -1155,6 +1156,23 @@ internal sealed partial class EditorSurface : IDisposable
             JsonSerializer.Serialize(
                 new PowerQueryApplySaveMessage("powerQueryApplySave", queryName, project),
                 EditorMessageContext.Default.PowerQueryApplySaveMessage
+            )
+        );
+        return true;
+    }
+
+    /// <summary>Asks the page to format the active VBA module using Code Style rules before saving (#570).</summary>
+    public bool RequestFormatBeforeSave(string moduleName, string? project)
+    {
+        if (!_loaded)
+        {
+            return false;
+        }
+
+        Post(
+            JsonSerializer.Serialize(
+                new FormatBeforeSaveMessage("formatBeforeSave", moduleName, project),
+                EditorMessageContext.Default.FormatBeforeSaveMessage
             )
         );
         return true;
