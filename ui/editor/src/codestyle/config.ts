@@ -720,6 +720,33 @@ export function disableAllRulesInConfig(config: CodeStyleConfig): CodeStyleConfi
   return next;
 }
 
+/**
+ * Returns a copy of `config` scoped strictly to `focusRules`: rules outside `focusRules` are
+ * explicitly disabled while rules inside `focusRules` keep their active state and options.
+ * Used by dedicated per-setting preview slides so unrelated rules (such as pad-blocks or
+ * end-of-file) never pollute another setting's diff highlight.
+ */
+export function scopeConfigToRules(
+  config: CodeStyleConfig,
+  focusRules: readonly string[],
+): CodeStyleConfig {
+  const next = cloneCodeStyleConfig(config);
+  const configured = resolveConfiguredRules(next);
+  const allowed = new Set(focusRules);
+  const scopedRules: Record<string, CodeStyleRuleOverride> = {};
+  for (const rule of RULES) {
+    const opts = allowed.has(rule.code) ? configured[rule.code] : undefined;
+    if (opts !== undefined) {
+      scopedRules[rule.code] =
+        Object.keys(opts).length > 0 ? { enabled: true, options: opts } : { enabled: true };
+    } else {
+      scopedRules[rule.code] = { enabled: false };
+    }
+  }
+  next.rules = scopedRules;
+  return next;
+}
+
 /** Saves the current Code Style configuration as a new named custom preset and activates it. */
 export function saveAsCustomPreset(
   config: CodeStyleConfig,

@@ -817,6 +817,7 @@ const DRIVE = `(async () => {
     }
     const splitWidthReset = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
     const hasFormatActiveBtn = !!document.getElementById('codestyle-format-active');
+    const hasSandboxBtn = !!document.getElementById('codestyle-toggle-sandbox');
     const splitterResizesCleanly =
       splitCursor === 'ew-resize' && splitWidthWidened > splitWidthBefore && splitWidthReset === 468;
     // Verify dedicated Import / Export tab (Export JSON, Copy JSON, Load File..., Import JSON validation + apply)
@@ -941,6 +942,7 @@ const DRIVE = `(async () => {
         && numInputsAligned
         && splitterResizesCleanly
         && !hasFormatActiveBtn
+        && !hasSandboxBtn
         && hasJsonShare
         && exportBtnFits
         && blockSelFits
@@ -984,6 +986,7 @@ const DRIVE = `(async () => {
         numInputsAligned,
         splitterResizesCleanly,
         hasFormatActiveBtn,
+        hasSandboxBtn,
         splitWidthBefore,
         splitWidthWidened,
         splitWidthReset,

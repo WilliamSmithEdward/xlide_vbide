@@ -738,47 +738,6 @@
       }
     }
 
-    & .cs-sandbox-wrap {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      padding: 8px 14px;
-      border-bottom: 1px solid $color.border-subtle;
-      background: $color.surface;
-      flex: 0 0 auto;
-
-      &[hidden] {
-        display: none;
-      }
-    }
-
-    & .cs-sandbox-head {
-      @include xl-flex-row(8px);
-      justify-content: space-between;
-    }
-
-    & .cs-sandbox-input {
-      width: 100%;
-      height: 128px;
-      box-sizing: border-box;
-      padding: 6px 8px;
-      border: 1px solid $color.edge;
-      border-radius: $radius.sm;
-      background: $color.editor-bg;
-      color: $color.editor-fg;
-      font-family: $font.code;
-      font-size: 12px;
-      line-height: 1.45;
-      resize: vertical;
-      white-space: pre;
-      overflow: auto;
-
-      &:focus {
-        outline: none;
-        border-color: $color.accent;
-      }
-    }
-
     & .cs-diff-surface {
       @include xl-scroll-list-rules();
       padding: 8px 0;

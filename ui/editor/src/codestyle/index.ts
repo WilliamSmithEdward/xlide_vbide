@@ -28,6 +28,7 @@ export {
   resolveConfiguredRules,
   sanitizeCustomPresetName,
   saveAsCustomPreset,
+  scopeConfigToRules,
   slugifyPresetName,
   toXlideCodeStyleJson,
   uniqueCustomPresetSlug,

@@ -5,7 +5,7 @@
  */
 
 import { alignAsInTextEdits, type AlignAsOptions, type OffsetTextEdit } from "../alignas.js";
-import { resolveCodeStyleSettings, type CodeStyleConfig } from "./config.js";
+import { resolveCodeStyleSettings, scopeConfigToRules, type CodeStyleConfig } from "./config.js";
 import { autoStyleCommittedLine, formatVbaCodeStyle, type Violation } from "./engine.js";
 
 export interface CodeStyleSlide {
@@ -39,8 +39,6 @@ export interface CodeStyleGlobalSlide {
   readonly descriptionKey: string;
   readonly focusRules: readonly string[];
   readonly autoWhitespace?: boolean;
-  /** True when the slide runs on editable VBA source in the sandbox. */
-  readonly editable: boolean;
   readonly source: string;
 }
 
@@ -66,7 +64,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     ruleCode: "line-endings",
     titleKey: "ui.vbide.codestyle.rule.lineEndings.title",
     descriptionKey: "ui.vbide.codestyle.rule.lineEndings.desc",
-    focusRules: ["line-endings", "end-of-file"],
+    focusRules: ["line-endings"],
     autoWhitespace: true,
     source:
       "Option Explicit\n\nPublic Sub SyncLines()\r\n    Dim total As Long\n    total = 42\r\nEnd Sub\n",
@@ -90,7 +88,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     ruleCode: "rem-comments",
     titleKey: "ui.vbide.codestyle.rule.remComments.title",
     descriptionKey: "ui.vbide.codestyle.rule.remComments.desc",
-    focusRules: ["rem-comments", "comment-space"],
+    focusRules: ["rem-comments"],
     source: [
       "Option Explicit",
       "",
@@ -249,14 +247,14 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     ruleCode: "statement-form",
     titleKey: "ui.vbide.codestyle.rule.statementForm.title",
     descriptionKey: "ui.vbide.codestyle.rule.statementForm.desc",
-    focusRules: ["statement-form", "spacing"],
+    focusRules: ["statement-form"],
     source: [
       "Option Explicit",
       "",
       "Public Function InRange(ByVal x As Long) As Boolean",
-      "    If x => 10 And x =< 20 And x >< 15 Then",
+      "    If x >= 10 And x <= 20 Then",
       "        InRange = True",
-      "    Else: InRange = False",
+      "    Else InRange = False",
       "    End If",
       "    Call RefreshCache()",
       "End Function",
@@ -300,7 +298,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     ruleCode: "one-declaration-per-line",
     titleKey: "ui.vbide.codestyle.rule.oneDeclarationPerLine.title",
     descriptionKey: "ui.vbide.codestyle.rule.oneDeclarationPerLine.desc",
-    focusRules: ["one-declaration-per-line", "align-declarations"],
+    focusRules: ["one-declaration-per-line"],
     source: [
       "Option Explicit",
       "",
@@ -316,7 +314,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     ruleCode: "declaration-placement",
     titleKey: "ui.vbide.codestyle.rule.declarationPlacement.title",
     descriptionKey: "ui.vbide.codestyle.rule.declarationPlacement.desc",
-    focusRules: ["declaration-placement", "align-declarations"],
+    focusRules: ["declaration-placement"],
     source: [
       "Option Explicit",
       "",
@@ -457,7 +455,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     ruleCode: "trailing-comments",
     titleKey: "ui.vbide.codestyle.rule.trailingComments.title",
     descriptionKey: "ui.vbide.codestyle.rule.trailingComments.desc",
-    focusRules: ["trailing-comments", "comment-space"],
+    focusRules: ["trailing-comments"],
     source: [
       "Option Explicit",
       "",
@@ -534,7 +532,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
     ruleCode: "max-line-length",
     titleKey: "ui.vbide.codestyle.rule.maxLineLength.title",
     descriptionKey: "ui.vbide.codestyle.rule.maxLineLength.desc",
-    focusRules: ["max-line-length", "wrap-lines"],
+    focusRules: ["max-line-length"],
     source: [
       "Option Explicit",
       "",
@@ -559,7 +557,7 @@ export const CODE_STYLE_SLIDES: readonly CodeStyleSlide[] = [
       "    '@xlide-style-ignore-next-line: spacing -- keep tight matrix layout",
       "    a=1+2",
       "    '@xlide-style-ignore: unknown-rule-name",
-      "    b = 3 + 4",
+      "    b=3+4",
       "End Sub",
     ].join("\r\n"),
   },
@@ -582,7 +580,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     titleKey: "ui.vbide.codestyle.auto.formatOnSave",
     descriptionKey: "ui.vbide.codestyle.auto.formatOnSaveDesc",
     focusRules: ["indent", "keyword-case", "spacing"],
-    editable: true,
     source: [
       "option explicit",
       "",
@@ -601,7 +598,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     titleKey: "ui.vbide.codestyle.auto.onLineCommit",
     descriptionKey: "ui.vbide.codestyle.auto.onLineCommitDesc",
     focusRules: ["spacing", "keyword-case", "align-declarations"],
-    editable: false,
     source: [
       "Option Explicit",
       "",
@@ -626,7 +622,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     titleKey: "ui.vbide.codestyle.auto.onQuickFix",
     descriptionKey: "ui.vbide.codestyle.auto.onQuickFixDesc",
     focusRules: ["align-declarations"],
-    editable: false,
     source: [
       "Option Explicit",
       "",
@@ -647,7 +642,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     descriptionKey: "ui.vbide.settings.indentSize.description",
     focusRules: ["indent"],
     autoWhitespace: true,
-    editable: true,
     source: [
       "Option Explicit",
       "",
@@ -668,7 +662,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     descriptionKey: "ui.vbide.codestyle.global.tabWidthDesc",
     focusRules: ["continuation-indent", "trailing-comments", "max-line-length"],
     autoWhitespace: true,
-    editable: true,
     source: [
       "Option Explicit",
       "",
@@ -689,7 +682,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     descriptionKey: "ui.vbide.settings.blockLayout.description",
     focusRules: [],
     autoWhitespace: true,
-    editable: false,
     source: "",
   },
   {
@@ -698,7 +690,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     titleKey: "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label",
     descriptionKey: "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description",
     focusRules: [],
-    editable: false,
     source: "",
   },
   {
@@ -708,7 +699,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     descriptionKey: "ui.vbide.settings.continueComment.description",
     focusRules: [],
     autoWhitespace: true,
-    editable: false,
     source: "",
   },
   {
@@ -718,7 +708,6 @@ export const CODE_STYLE_GLOBAL_SLIDES: readonly CodeStyleGlobalSlide[] = [
     descriptionKey: "ui.vbide.settings.mirrorComment.description",
     focusRules: [],
     autoWhitespace: true,
-    editable: false,
     source: "",
   },
 ];
@@ -768,11 +757,10 @@ function previewQuickFixAlignOpts(
 /** Evaluates a live preview for any of the 9 Global & Auto-Style slides. */
 export function evaluateGlobalSlidePreview(
   slide: CodeStyleGlobalSlide,
-  sourceOverride: string | null,
   config: CodeStyleConfig,
   typing: GlobalTypingPreviewState,
 ): GlobalSlidePreviewResult {
-  const source = sourceOverride ?? slide.source;
+  const source = slide.source;
   const unit = " ".repeat(Math.min(8, Math.max(1, config.indentWidth)));
 
   switch (slide.id) {
@@ -867,7 +855,8 @@ export function evaluateGlobalSlidePreview(
 
     case "global-indent-width":
     case "global-tab-width": {
-      const res = formatVbaCodeStyle(source, config, { forceSpaces: true });
+      const scoped = scopeConfigToRules(config, slide.focusRules);
+      const res = formatVbaCodeStyle(source, scoped, { forceSpaces: true });
       return {
         before: source,
         after: res.output,

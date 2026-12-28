@@ -912,7 +912,7 @@ console.log(
   const evalSlide = (id, cfg = defCfg, typing = baseTyping) => {
     const slide = cs.globalSlideAt(cs.slideIndexForGlobal(id));
     assert.ok(slide, `Missing global slide ${id}`);
-    return cs.evaluateGlobalSlidePreview(slide, null, cfg, typing);
+    return cs.evaluateGlobalSlidePreview(slide, cfg, typing);
   };
 
   // 13.1 auto-format-on-save
@@ -1266,6 +1266,21 @@ console.log("ok   all 9 Global & Auto-Style preview slides respond live to their
     declareVariablePosition: "top",
     smartEnterOmitNextVariable: false,
   });
+
+  // Scoped slide preview runs only the slide's focusRules (no pad-blocks or EOF noise under Full preset).
+  const fullCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
+  const optExpSlide = cs.CODE_STYLE_SLIDES.find((s) => s.ruleCode === "option-explicit");
+  assert.ok(optExpSlide);
+  const scopedOptExp = cs.formatVbaCodeStyle(
+    optExpSlide.source,
+    cs.scopeConfigToRules(fullCfg, optExpSlide.focusRules),
+    { forceSpaces: true },
+  );
+  assert.equal(
+    scopedOptExp.output,
+    "Option Explicit\r\n" + optExpSlide.source,
+    "option-explicit slide under Full preset adds only Option Explicit (no pad-blocks/EOF noise)",
+  );
 }
 console.log(
   "ok   promoted rule edge cases (colon-Dim hoist, continuations, suppressions, LIFO Next, #If, migration) passed",

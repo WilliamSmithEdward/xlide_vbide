@@ -46,7 +46,6 @@ const DRIVE = String.raw`(async () => {
       "#template-preview",
       ".theme-preview",
       "#codestyle-preview-output .cs-code-line",
-      "#codestyle-sandbox-input",
       ".cs-rule-code",
       ".cs-focus-chip",
       ".cs-opt-chips .cs-chip-check",
