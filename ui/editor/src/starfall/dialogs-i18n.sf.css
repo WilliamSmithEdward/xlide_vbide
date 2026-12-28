@@ -360,24 +360,16 @@
   }
 
   .toolbar-tray-picker-list {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
     padding: 0 4px 4px;
   }
 
   .toolbar-tray-picker-row {
-    width: 100%;
+    @include xl-row-btn-reset-rules();
     @include xl-flex-center-rules;
     gap: 8px;
     padding: 5px 8px;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .toolbar-tray-picker-row .menu-caption {

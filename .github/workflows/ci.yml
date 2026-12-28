@@ -235,6 +235,8 @@ jobs:
           npm run lint:css
           npm run lint:sf
           npm run audit:sf
+          npm run audit:z-index
+          npm run contrast:sf
 
       - name: Check page formatting
         working-directory: ui/editor
@@ -261,6 +263,10 @@ jobs:
 
       - name: Run headless Starfall UI live DOM audit
         run: node tools/harness/starfall-ui-audit.mjs
+
+      - name: Run headless Starfall template verify probe
+        working-directory: ui/editor
+        run: npm run verify:sf
 
       - name: Audit the xlide api's routes
         run: node tools/harness/audit-routes.mjs

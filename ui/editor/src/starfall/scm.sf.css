@@ -153,20 +153,14 @@
   }
 
   .scm-entry {
+    @include xl-row-btn-reset-rules();
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
     padding-block: 2px;
     padding-inline: 16px 10px;
-    background: none;
-    border: none;
     border-inline-start: 2px solid transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .scm-entry:hover {
@@ -245,18 +239,12 @@
   }
 
   .scm-commit-head {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: baseline;
     gap: 6px;
-    width: 100%;
     padding: 3px 10px;
-    background: none;
-    border: none;
     border-inline-start: 2px solid transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .scm-commit-head:hover {

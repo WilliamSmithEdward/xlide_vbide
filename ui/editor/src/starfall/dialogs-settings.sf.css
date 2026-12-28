@@ -233,9 +233,7 @@
   }
 
   @slot rows {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
   }
 }
 
@@ -244,16 +242,10 @@
   reads at a glance and the labels still line up when nothing is ticked. */
 
   #panes-menu .panes-menu-item {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: center;
     gap: 6px;
-    width: 100%;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   #panes-menu .panes-menu-item.disabled {

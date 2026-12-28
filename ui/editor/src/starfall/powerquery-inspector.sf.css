@@ -137,19 +137,14 @@
   }
 
   .pq-step-preview-btn {
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 22px;
     height: 22px;
     margin-inline-end: 4px;
     padding: 0;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
     color: $color.muted;
-    cursor: pointer;
   }
 
   .pq-step-item:hover .pq-step-preview-btn,

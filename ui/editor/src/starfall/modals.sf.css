@@ -167,6 +167,7 @@
     z-index: $z.sticky-head;
     width: 16px;
     height: 16px;
+    overflow: hidden;
     cursor: nwse-resize;
     touch-action: none;
     opacity: 0.55;
@@ -312,9 +313,8 @@
     }
 
     & textarea {
-      flex: 1 1 auto;
+      @include xl-scroll-list-rules();
       min-width: 120px;
-      min-height: 0;
       box-sizing: content-box;
       padding: 3px 8px;
       border: 1px solid transparent;
@@ -327,7 +327,6 @@
       resize: none;
       white-space: pre;
       overflow-x: hidden;
-      overflow-y: auto;
     }
 
     & textarea:focus {

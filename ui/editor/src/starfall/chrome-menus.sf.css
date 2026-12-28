@@ -58,19 +58,14 @@
   }
 
   @slot close {
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 24px;
     height: 24px;
     margin: 2px 4px;
     padding: 0;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
     color: inherit;
-    cursor: pointer;
 
     &[hidden] {
       display: none;
@@ -303,18 +298,12 @@
   }
 
   .toolbar-flyout .toolbar-flyout-item {
+    @include xl-row-btn-reset-rules();
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
     align-items: center;
     column-gap: 7px;
-    width: 100%;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .toolbar-flyout .menu-shortcut {

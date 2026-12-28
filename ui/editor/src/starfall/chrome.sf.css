@@ -69,17 +69,12 @@
 
 @template xl-toolbar-btn implements xl-focusable-contract {
   @block layout {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
     width: 26px;
     height: 24px;
-    border: 0;
     border-radius: $radius.md;
-    background: transparent;
     color: $color.fg | alpha(85%);
-    cursor: pointer;
 
     & .codicon {
       font-size: 16px;
@@ -196,18 +191,13 @@
     margin: -2px -6px -2px 0;
 
     & button {
+      @include xl-inline-icon-reset-rules();
       min-width: 24px;
       padding: 0 4px;
-      border: 0;
       border-radius: $radius.sm;
       font: inherit;
       font-variant-numeric: tabular-nums;
       color: inherit;
-      background: transparent;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
     }
 
     & .codicon {

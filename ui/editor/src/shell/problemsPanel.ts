@@ -868,7 +868,9 @@ export class ProblemsPanel {
         return undefined;
       }
       const lower = name.toLowerCase();
-      return projects.find((project) => project.ignored === true && project.name.toLowerCase() === lower);
+      return projects.find(
+        (project) => project.ignored === true && project.name.toLowerCase() === lower,
+      );
     };
 
     // Unscoped and nothing in scope: check whether every open unlocked project (or the active
@@ -879,13 +881,10 @@ export class ProblemsPanel {
         const activeIgnored = ignoredProjectByName(this.activeModuleProject);
         if (unlocked.length === 1) {
           const sole = unlocked[0]!;
-          return createPanelEmpty(
-            uiT("ui.vbide.problems.projectIgnored", { project: sole.name }),
-            {
-              label: uiT("ui.vbide.explorer.stopIgnoringProject"),
-              onClick: () => this.handlers.unignoreProject(sole.name),
-            },
-          );
+          return createPanelEmpty(uiT("ui.vbide.problems.projectIgnored", { project: sole.name }), {
+            label: uiT("ui.vbide.explorer.stopIgnoringProject"),
+            onClick: () => this.handlers.unignoreProject(sole.name),
+          });
         }
         return createPanelEmpty(
           uiT("ui.vbide.problems.allProjectsIgnored"),

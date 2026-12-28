@@ -131,8 +131,7 @@
   }
 
   #agent-text {
-    flex: 1 1 auto;
-    min-height: 0;
+    @include xl-scroll-list-rules();
     resize: vertical;
     padding: 8px 10px;
     border: 1px solid $color.edge;
@@ -151,7 +150,6 @@
     white-space: pre-wrap;
     overflow-wrap: break-word;
     overflow-x: hidden;
-    overflow-y: auto;
   }
 
   #agent-text:focus-visible {
@@ -306,18 +304,12 @@
   }
 
   .snippets-row {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: baseline;
     gap: 8px;
-    width: 100%;
     min-height: 24px;
     padding: 3px 8px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
   }
 
   .snippets-row:hover {
@@ -550,9 +542,7 @@
   }
 
   .health-hotspots {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
     display: flex;
     flex-direction: column;
     gap: 2px;

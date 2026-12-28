@@ -135,18 +135,13 @@
   }
 
   .explorer-collapse-btn {
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 22px;
     height: 22px;
     padding: 0;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
     color: $color.text;
-    cursor: pointer;
   }
 
   .explorer-collapse-btn:hover {
@@ -193,9 +188,7 @@
   }
 
   #quickopen-list {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
     display: flex;
     flex-direction: column;
   }
@@ -285,16 +278,11 @@
 
   .references-zoom-btn,
   .references-zoom-pct {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    @include xl-inline-icon-reset-rules();
     height: 20px;
-    border: 0;
     border-radius: $radius.xs;
-    background: transparent;
     color: inherit;
     font-size: 11px;
-    cursor: pointer;
   }
 
   .references-zoom-btn {
@@ -407,18 +395,13 @@
   }
 
   .scm-diff-head .scm-diff-copy {
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 22px;
     height: 22px;
     padding: 0;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
     color: $color.muted;
-    cursor: pointer;
   }
 
   .scm-diff-head .scm-diff-copy:hover {

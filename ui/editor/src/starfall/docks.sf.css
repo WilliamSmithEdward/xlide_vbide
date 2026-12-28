@@ -179,20 +179,15 @@
   }
 
   @slot close {
+    @include xl-inline-icon-reset-rules();
     flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 18px;
     height: 18px;
     padding: 0;
-    border: 0;
     border-radius: $radius.sm;
-    background: transparent;
     color: $color.muted;
     font-size: 13px;
     line-height: 1;
-    cursor: pointer;
 
     & .codicon {
       font-size: 13px;

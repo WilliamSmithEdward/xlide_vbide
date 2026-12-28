@@ -108,19 +108,13 @@
 
   /* One level of indent per folder, in the folder layout. The flat tree sets no depth. */
   .tree-item {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: center;
     gap: 6px;
-    width: 100%;
     box-sizing: border-box;
     padding-block: 3px;
     padding-inline: calc(22px + var(--tree-depth, 0) * 16px) 10px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
     white-space: nowrap;
   }
 
@@ -415,10 +409,10 @@
   button, because it holds a button and nesting them is invalid; the tree's keydown gives it back
   the Enter and Space the element used to carry. */
   .tree-project {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: center;
     gap: 6px;
-    width: 100%;
     /* BORDER-BOX, and this is the whole reason the plus is reliably on screen. With content-box the
     row is 100% of the pane PLUS its own padding, so a 260px pane held a 270px row and the last
     10px — which is exactly where a right-aligned control sits — hung off the edge into the
@@ -429,13 +423,7 @@
     narrow pane rather than the name it was supposed to be protecting. */
     padding-block: 2px;
     padding-inline: 6px 4px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
     font-weight: 600;
-    text-align: start;
-    cursor: pointer;
     white-space: nowrap;
   }
 

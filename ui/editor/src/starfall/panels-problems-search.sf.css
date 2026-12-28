@@ -220,18 +220,12 @@
   }
 
   .search-row {
+    @include xl-row-btn-reset-rules();
     display: flex;
     gap: 10px;
-    width: 100%;
     padding-block: 2px;
     padding-inline: 20px 10px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
     font-size: 12px;
-    text-align: start;
-    cursor: pointer;
   }
 
   .search-row[hidden] {
@@ -358,9 +352,7 @@
 
   /* The list scrolls; the header and the card's edges do not. */
   #references-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    @include xl-scroll-list-rules();
     padding: 6px 0 8px;
   }
 
@@ -373,19 +365,13 @@
   }
 
   .references-row {
+    @include xl-row-btn-reset-rules();
     display: flex;
     align-items: baseline;
     gap: 10px;
-    width: 100%;
     padding-block: calc(3px * var(--references-scale, 1));
     padding-inline: 26px 14px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
     font-size: calc(12px * var(--references-scale, 1));
-    text-align: start;
-    cursor: pointer;
   }
 
   .references-row:hover,
