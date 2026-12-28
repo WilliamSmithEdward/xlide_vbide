@@ -336,38 +336,6 @@ export function signatureDoc(doc: Document, options?: SafetyOptions): string[] {
       continue;
     }
 
-    if (
-      allowHoist &&
-      inProc &&
-      condDepth === 0 &&
-      line.kind === LineKind.CODE &&
-      line.label === null &&
-      line.statements.length === 1 &&
-      line.statements[0]!.kind === StatementKind.VARIABLES &&
-      line.statements[0]!.tokens.length > 0 &&
-      tokens[line.statements[0]!.tokens[0]!]!.lower === "dim"
-    ) {
-      const statement = line.statements[0]!;
-      const decl = declarationItems(tokens, statement);
-      if (decl !== null && decl[1].length > 1) {
-        const [keywords, items] = decl;
-        for (const item of items) {
-          const buf: string[] = [];
-          for (const j of keywords) pushTokenItems(buf, doc, j, false);
-          for (const j of item) pushTokenItems(buf, doc, j, false);
-          procDimSigs.push(`hoist-dim:${buf.join("\0")}`);
-        }
-      } else {
-        const buf: string[] = [];
-        for (const j of statement.tokens) pushTokenItems(buf, doc, j, false);
-        procDimSigs.push(`hoist-dim:${buf.join("\0")}`);
-      }
-      if (line.comment !== null) {
-        procDimSigs.push(`hoist-comment:${commentBody(tokens[line.comment]!.text)}`);
-      }
-      continue;
-    }
-
     if (line.label !== null) {
       const label = tokens[line.label]!;
       if (label.kind === TokenKind.INTEGER) {
@@ -377,7 +345,9 @@ export function signatureDoc(doc: Document, options?: SafetyOptions): string[] {
       }
       push(SEP);
     }
+    let lastStatementHoisted = false;
     for (const statement of line.statements) {
+      lastStatementHoisted = false;
       if (statement.kind === StatementKind.PROC_START) {
         inProc = true;
         condDepth = 0;
@@ -385,6 +355,33 @@ export function signatureDoc(doc: Document, options?: SafetyOptions): string[] {
       } else if (statement.kind === StatementKind.PROC_END) {
         flushProcDims();
         inProc = false;
+      }
+      if (
+        allowHoist &&
+        inProc &&
+        condDepth === 0 &&
+        line.kind === LineKind.CODE &&
+        line.label === null &&
+        statement.kind === StatementKind.VARIABLES &&
+        statement.tokens.length > 0 &&
+        tokens[statement.tokens[0]!]!.lower === "dim"
+      ) {
+        const decl = declarationItems(tokens, statement);
+        if (decl !== null && decl[1].length > 1) {
+          const [keywords, items] = decl;
+          for (const item of items) {
+            const buf: string[] = [];
+            for (const j of keywords) pushTokenItems(buf, doc, j, false);
+            for (const j of item) pushTokenItems(buf, doc, j, false);
+            procDimSigs.push(`hoist-dim:${buf.join("\0")}`);
+          }
+        } else {
+          const buf: string[] = [];
+          for (const j of statement.tokens) pushTokenItems(buf, doc, j, false);
+          procDimSigs.push(`hoist-dim:${buf.join("\0")}`);
+        }
+        lastStatementHoisted = true;
+        continue;
       }
       if (allowNextVar && isSingleVarNext(tokens, statement)) {
         push("word:next");
@@ -429,7 +426,11 @@ export function signatureDoc(doc: Document, options?: SafetyOptions): string[] {
       push(SEP);
     }
     if (line.comment !== null) {
-      push(`comment:${commentBody(tokens[line.comment]!.text)}`);
+      if (lastStatementHoisted) {
+        procDimSigs.push(`hoist-comment:${commentBody(tokens[line.comment]!.text)}`);
+      } else {
+        push(`comment:${commentBody(tokens[line.comment]!.text)}`);
+      }
     }
     push(SEP);
   }

@@ -511,12 +511,14 @@
   }
 
   @variant compact {
-    padding: 2px 6px;
+    height: 26px;
+    padding: 0 8px;
     font-size: 12px;
   }
 
   @variant num {
-    width: 76px;
+    flex: 0 0 72px;
+    width: 72px;
     text-align: end;
     font-variant-numeric: tabular-nums;
   }

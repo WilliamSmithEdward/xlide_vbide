@@ -65,6 +65,11 @@ async function setCodeStyle(cs) {
         if (Boolean(pageCs.autoStyle?.formatOnSave) !== Boolean(cs.autoStyle.formatOnSave)) return false;
         if (Boolean(pageCs.autoStyle?.onQuickFix) !== Boolean(cs.autoStyle.onQuickFix)) return false;
       }
+      if (cs.rules !== undefined) {
+        const expectedRuleCount = Object.keys(cs.rules).length;
+        const actualRuleCount = Object.keys(pageCs.rules ?? {}).length;
+        if (actualRuleCount !== expectedRuleCount) return false;
+      }
       return true;
     },
     6000,
@@ -194,8 +199,8 @@ async function formatTwiceAndCheck(name, rawText, config, assertion) {
       : JSON.stringify({
           idempotent,
           noTabs,
-          first: first.slice(0, 260),
-          second: idempotent ? "(same)" : second.slice(0, 260),
+          first: first.slice(0, 600),
+          second: idempotent ? "(same)" : second.slice(0, 600),
         }),
   );
   return first;
@@ -969,13 +974,15 @@ try {
         !out.includes("Let "),
     },
     {
-      name: "C02 All 24 rules (indent 2, column-29 align, hanging 2, case:false, directives:col0, wrap:72, one-space comments)",
+      name: "C02 All 27 rules (indent 2, column-29 align, hanging 2, case:false, directives:col0, wrap:72, one-space comments, hoist Dim, explicit Next)",
       config: onlyRulesConfig(
         {
-          "line-endings": {},
+          "line-endings": { style: "crlf" },
+          "option-explicit": { apply: "all-modules" },
           "rem-comments": {},
           "comment-space": {},
           "let-keyword": {},
+          "next-variable": { style: "explicit" },
           "keyword-case": { "expand-endif": true },
           "identifier-case": { builtins: true, scope: "procedure", undeclared: "keep", library: "all", members: "respell" },
           "numeric-literals": { "report-precision-loss": true },
@@ -984,6 +991,7 @@ try {
           "call-keyword": {},
           "split-statements": { labels: "keep" },
           "one-declaration-per-line": {},
+          "declaration-placement": { position: "top", hoist: true },
           "collapse-if": {},
           spacing: { collapse: true },
           indent: {
@@ -1012,16 +1020,20 @@ try {
         out.includes("\r\n#If VBA7 Then\r\n  Dim ptrTag") &&
         out.includes("  Select Case mode\r\n  Case ModeFast\r\n") &&
         out.includes("    AddBonus MontantÉté, 5\r\n") &&
+        out.includes("  Next step\r\n") &&
+        out.indexOf("Dim i") < out.indexOf("On Error GoTo ErrHandler") &&
         out.includes("i=1+2"),
     },
     {
-      name: "C03 All 24 rules (indent 8, compact min-gap 3, proc-body:false, type-members:false, comments:next, split labels, scope:module)",
+      name: "C03 All 27 rules (indent 8, compact min-gap 3, proc-body:false, type-members:false, comments:next, split labels, scope:module, omit Next)",
       config: onlyRulesConfig(
         {
-          "line-endings": {},
+          "line-endings": { style: "crlf" },
+          "option-explicit": { apply: "all-modules" },
           "rem-comments": {},
           "comment-space": {},
           "let-keyword": {},
+          "next-variable": { style: "omit" },
           "keyword-case": { "expand-endif": true },
           "identifier-case": { builtins: true, scope: "module", undeclared: "last", library: "all", members: "respell" },
           "numeric-literals": {},
@@ -1030,6 +1042,7 @@ try {
           "call-keyword": {},
           "split-statements": { labels: "split" },
           "one-declaration-per-line": {},
+          "declaration-placement": { position: "top", hoist: true },
           "collapse-if": {},
           spacing: { collapse: true },
           indent: {
@@ -1057,16 +1070,19 @@ try {
       verify: (out) =>
         out.includes("Public Type ItemEntry\r\nCode   As String\r\nQty    As Long\r\nEnd Type") &&
         out.includes("Dim MontantÉté   As Long") &&
+        out.includes("\r\nNext\r\n") &&
         out.includes("For step = 1 To 4 Step 1\r\n        If step >= 2"),
     },
     {
-      name: "C04 All 24 rules (Default base + all 17 optional rules turned ON, pad-blocks + column-29 + wrap 80)",
+      name: "C04 All 27 rules (Default base + all optional rules turned ON, pad-blocks + column-29 + wrap 80 + hoist Dim + omit Next)",
       config: onlyRulesConfig(
         {
-          "line-endings": {},
+          "line-endings": { style: "crlf" },
+          "option-explicit": { apply: "all-modules" },
           "rem-comments": {},
           "comment-space": {},
           "let-keyword": {},
+          "next-variable": { style: "omit" },
           "keyword-case": { "expand-endif": true },
           "identifier-case": { builtins: true, scope: "procedure", undeclared: "keep", library: "globals", members: "keep" },
           "numeric-literals": {},
@@ -1075,6 +1091,7 @@ try {
           "call-keyword": {},
           "split-statements": { labels: "keep" },
           "one-declaration-per-line": {},
+          "declaration-placement": { position: "top", hoist: true },
           "collapse-if": {},
           spacing: { collapse: true },
           indent: { reindent: true, "procedure-body": true, case: false, "type-members": true, directives: "column-zero" },
@@ -1093,6 +1110,8 @@ try {
       verify: (out) =>
         out.includes("If mask = 0 Then Exit Function") &&
         out.includes("AddBonus MontantÉté, 5") &&
+        out.includes("    Next\r\n") &&
+        out.indexOf("Dim i") < out.indexOf("On Error GoTo ErrHandler") &&
         out.includes("i=1+2"),
     },
   ];
@@ -1518,9 +1537,19 @@ try {
     await sleep(80);
     const afterBlock = preview.textContent;
     const resetEnabled = !document.getElementById('codestyle-reset-preset')?.disabled;
-    document.getElementById('codestyle-reset-preset')?.click();
-    await sleep(80);
-    const resetDisabledAfter = !!document.getElementById('codestyle-reset-preset')?.disabled;
+    // Verify modal rule toggles sync host settings (option-explicit, declaration-placement, next-variable)
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-rule-toggle-option-explicit')?.click();
+    await sleep(60);
+    document.getElementById('codestyle-rule-toggle-next-variable')?.click();
+    await sleep(60);
+    const declSel = card.querySelector('.cs-rule-card[data-rule-code="declaration-placement"] select');
+    if (declSel) {
+      declSel.value = 'aboveUsage';
+      declSel.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(120);
+    }
 
     // Check Japanese and Arabic RTL modal layout smoke
     const optGroups = slideSel.querySelectorAll('optgroup').length;
@@ -1539,26 +1568,59 @@ try {
       totalOptions,
       blockPreviewChanged: beforeBlock !== afterBlock,
       resetEnabled,
-      resetDisabledAfter,
       uncaughtCount: uncaught.length,
     };
   })()`);
 
+  // Verify the host actually persisted the rule-to-setting sync before resetting cleanly.
+  const hostSynced = await until(
+    "host synced rule settings",
+    async () => {
+      const s = await api.settings();
+      return s.insertOptionExplicit === false &&
+        s.smartEnterOmitNextVariable === true &&
+        s.declareVariablePosition === "aboveUsage"
+        ? s
+        : null;
+    },
+    5000,
+  ).catch(async () => api.settings());
+
+  const resetDisabledAfter = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    document.getElementById('codestyle-reset-preset')?.click();
+    await sleep(180);
+    return !!document.getElementById('codestyle-reset-preset')?.disabled;
+  })()`);
+
+  const d15Detail = {
+    ...slideAudit,
+    resetDisabledAfter,
+    syncedRuleSettings: {
+      insertOptionExplicit: hostSynced?.insertOptionExplicit,
+      smartEnterOmitNextVariable: hostSynced?.smartEnterOmitNextVariable,
+      declareVariablePosition: hostSynced?.declareVariablePosition,
+    },
+  };
+
   check(
-    "D15 All 36 dedicated modal slides (27 rules + 9 Global & Auto-Style) + Active Module render cleanly with exclusive highlights and Reset to Preset",
-    slideAudit.ruleBtnCount === 27 &&
-      slideAudit.visitedRuleSlides === 27 &&
-      slideAudit.emptyPreviewCount === 0 &&
-      slideAudit.globalRowCount === 9 &&
-      slideAudit.visitedGlobalSlides === 9 &&
-      slideAudit.singleHighlightFailures === 0 &&
-      slideAudit.optGroups === 4 &&
-      slideAudit.totalOptions === 37 &&
-      slideAudit.blockPreviewChanged &&
-      slideAudit.resetEnabled &&
-      slideAudit.resetDisabledAfter &&
-      slideAudit.uncaughtCount === 0,
-    JSON.stringify(slideAudit),
+    "D15 All 36 dedicated modal slides (27 rules + 9 Global & Auto-Style) + Active Module + rule-to-setting sync render cleanly",
+    d15Detail.ruleBtnCount === 27 &&
+      d15Detail.visitedRuleSlides === 27 &&
+      d15Detail.emptyPreviewCount === 0 &&
+      d15Detail.globalRowCount === 9 &&
+      d15Detail.visitedGlobalSlides === 9 &&
+      d15Detail.singleHighlightFailures === 0 &&
+      d15Detail.optGroups === 4 &&
+      d15Detail.totalOptions === 37 &&
+      d15Detail.blockPreviewChanged &&
+      d15Detail.resetEnabled &&
+      d15Detail.resetDisabledAfter &&
+      d15Detail.syncedRuleSettings.insertOptionExplicit === false &&
+      d15Detail.syncedRuleSettings.smartEnterOmitNextVariable === true &&
+      d15Detail.syncedRuleSettings.declareVariablePosition === "aboveUsage" &&
+      d15Detail.uncaughtCount === 0,
+    JSON.stringify(d15Detail),
   );
 
   await api.act("closeDialogs");

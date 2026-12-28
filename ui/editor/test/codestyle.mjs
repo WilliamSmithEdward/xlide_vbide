@@ -642,22 +642,29 @@ console.log(
 {
   const authorCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
 
-  // 10a. Astral-plane Unicode letters (CJK Extension B surrogate pair `𠮷` U+20BB7) must NOT split
-  //      identifiers or turn `rem𠮷 = 1` into a Rem comment or `for𠮷 = 1` into a For loop!
+  // 10a. Astral-plane Unicode letters (CJK Extension B surrogate pair U+20BB7) must NOT split
+  //      identifiers or turn a prefixed identifier into a Rem comment or For loop.
+  const astralChar = "\u{20BB7}";
   const astralSrc = [
     "Option Explicit",
-    "Public Sub 𠮷田テスト()",
-    "    Dim rem𠮷 As Long",
-    "    Dim for𠮷 As Long",
-    "    rem𠮷=1",
-    "    for𠮷=2",
+    `Public Sub ${astralChar}\u7530\u30C6\u30B9\u30C8()`,
+    `    Dim rem${astralChar} As Long`,
+    `    Dim for${astralChar} As Long`,
+    `    rem${astralChar}=1`,
+    `    for${astralChar}=2`,
     "End Sub",
     "",
   ].join("\r\n");
   const astralOut = cs.formatVbaCodeStyle(astralSrc, authorCfg, { forceSpaces: true });
   assert.equal(astralOut.safetyRefused, undefined, "astral surrogate identifiers stay safe");
-  assert.ok(astralOut.output.includes("    rem𠮷 = 1\r\n"), "rem𠮷 not turned into comment");
-  assert.ok(astralOut.output.includes("    for𠮷 = 2\r\n"), "for𠮷 not parsed as For loop");
+  assert.ok(
+    astralOut.output.includes(`    rem${astralChar} = 1\r\n`),
+    "rem+astral not turned into comment",
+  );
+  assert.ok(
+    astralOut.output.includes(`    for${astralChar} = 2\r\n`),
+    "for+astral not parsed as For loop",
+  );
   assert.equal(
     cs.formatVbaCodeStyle(astralOut.output, authorCfg, { forceSpaces: true }).output,
     astralOut.output,
@@ -669,7 +676,7 @@ console.log(
   const nbspOut = cs.formatVbaCodeStyle(nbspSrc, authorCfg, { forceSpaces: true });
   assert.ok(nbspOut.output.includes("\u00A0error"), "U+00A0 is preserved and not stripped as WSC");
 
-  // 10c. Kelvin sign U+212A (`K`) never collides with ASCII `k` keywords (`LiKe`, `SeeK`, `LocK`).
+  // 10c. Kelvin sign U+212A never collides with ASCII 'k' keywords (Like, Seek, Lock).
   const kelvinSrc = "Sub Test()\r\n    Dim Li\u212Ae As Long\r\n    Li\u212Ae = 1\r\nEnd Sub\r\n";
   const kelvinOut = cs.formatVbaCodeStyle(kelvinSrc, authorCfg, { forceSpaces: true });
   assert.equal(kelvinOut.safetyRefused, undefined, "Kelvin sign does not trigger SafetyError");
@@ -678,32 +685,41 @@ console.log(
   // 10d. Accented Latin / Cyrillic / Greek / Arabic / Hebrew / Devanagari identifiers & labels & case folding.
   const multiLangSrc = [
     "option explicit",
-    "public sub ÉtapeSuivante()",
-    "    dim Étape As Long",
-    "    dim Сумма As Double",
-    "    dim inés As String",
-    "    dim forêt As String",
-    "    dim المجموع As Long",
-    "    dim סכום As Long",
-    "    dim कुल_राशि As Double",
-    "    étape=1",
-    "    сумма=2.5",
-    '    inés="café | مرحبا | שלום | 🚀"',
-    '    forêt="bois"',
-    "    المجموع=3",
-    "    סכום=4",
-    "    कुल_राशि=сумма+المجموع+סכום",
-    "    goto ラベル1",
-    "ラベル1:",
-    "    debug.print Étape,сумма,inés,forêt,कुल_राशि",
+    "public sub \u00C9tapeSuivante()",
+    "    dim \u00C9tape As Long",
+    "    dim \u0421\u0443\u043C\u043C\u0430 As Double",
+    "    dim in\u00E9s As String",
+    "    dim for\u00EAt As String",
+    "    dim \u0627\u0644\u0645\u062C\u0645\u0648\u0639 As Long",
+    "    dim \u05E1\u05DB\u05D5\u05DD As Long",
+    "    dim \u0915\u0941\u0932_\u0930\u093E\u0936\u093F As Double",
+    "    \u00E9tape=1",
+    "    \u0441\u0443\u043C\u043C\u0430=2.5",
+    '    in\u00E9s="caf\u00E9 | \u0645\u0631\u062D\u0628\u0627 | \u05E9\u05DC\u05D5\u05DD | \u{1F680}"',
+    '    for\u00EAt="bois"',
+    "    \u0627\u0644\u0645\u062C\u0645\u0648\u0639=3",
+    "    \u05E1\u05DB\u05D5\u05DD=4",
+    "    \u0915\u0941\u0932_\u0930\u093E\u0936\u093F=\u0441\u0443\u043C\u043C\u0430+\u0627\u0644\u0645\u062C\u0645\u0648\u0639+\u05E1\u05DB\u05D5\u05DD",
+    "    goto \u30E9\u30D9\u30EB1",
+    "\u30E9\u30D9\u30EB1:",
+    "    debug.print \u00C9tape,\u0441\u0443\u043C\u043C\u0430,in\u00E9s,for\u00EAt,\u0915\u0941\u0932_\u0930\u093E\u0936\u093F",
     "end sub",
     "",
   ].join("\r\n");
   const multiOut = cs.formatVbaCodeStyle(multiLangSrc, authorCfg, { forceSpaces: true });
   assert.equal(multiOut.safetyRefused, undefined, "multi-script module formats safely");
-  assert.ok(multiOut.output.includes("    Étape = 1\r\n"), "accented Latin identifier case-folded");
-  assert.ok(multiOut.output.includes("    Сумма = 2.5\r\n"), "Cyrillic identifier case-folded");
-  assert.ok(multiOut.output.includes("ラベル1:\r\n"), "Japanese line label stays at column 0");
+  assert.ok(
+    multiOut.output.includes("    \u00C9tape = 1\r\n"),
+    "accented Latin identifier case-folded",
+  );
+  assert.ok(
+    multiOut.output.includes("    \u0421\u0443\u043C\u043C\u0430 = 2.5\r\n"),
+    "Cyrillic identifier case-folded",
+  );
+  assert.ok(
+    multiOut.output.includes("\u30E9\u30D9\u30EB1:\r\n"),
+    "Japanese line label stays at column 0",
+  );
   assert.equal(
     cs.formatVbaCodeStyle(multiOut.output, authorCfg, { forceSpaces: true }).output,
     multiOut.output,
@@ -714,8 +730,8 @@ console.log(
   const cjkDeclSrc = [
     "Sub Demo()",
     "    Dim a As Long",
-    "    Dim 总销售金额 As Double",
-    "    Dim 한국어변수명 As String",
+    "    Dim \u603B\u9500\u552E\u91D1\u989D As Double",
+    "    Dim \uD55C\uAD6D\uC5B4\uBCC0\uC218\uBA85 As String",
     "End Sub",
     "",
   ].join("\r\n");
@@ -724,20 +740,20 @@ console.log(
   assert.equal(cjkLines.length, 3);
   // Visual column of "As" must be identical across ASCII, Chinese (5 wide=10), and Korean (6 wide=12)!
   assert.equal(cjkLines[0], "    Dim a            As Long");
-  assert.equal(cjkLines[1], "    Dim 总销售金额   As Double");
-  assert.equal(cjkLines[2], "    Dim 한국어변수명 As String");
+  assert.equal(cjkLines[1], "    Dim \u603B\u9500\u552E\u91D1\u989D   As Double");
+  assert.equal(cjkLines[2], "    Dim \uD55C\uAD6D\uC5B4\uBCC0\uC218\uBA85 As String");
 
   // 10f. Fullwidth space U+3000 in comments and trailing-comments keep-column.
   const fwComment = cs.formatVbaCodeStyle(
-    "Sub Demo()\n    '\u3000日本語コメント\u3000\nEnd Sub\n",
+    "Sub Demo()\n    '\u3000\u65E5\u672C\u8A9E\u30B3\u30E1\u30F3\u30C8\u3000\nEnd Sub\n",
     singleRuleConfig("comment-space"),
   );
   assert.ok(
-    fwComment.output.includes("'\u3000日本語コメント"),
+    fwComment.output.includes("'\u3000\u65E5\u672C\u8A9E\u30B3\u30E1\u30F3\u30C8"),
     "comment-space does not double-space fullwidth U+3000",
   );
 
-  // 10g. wrap-lines must NOT mistake identifiers starting with `rem` (`remède`, `remaining`) for Rem comments.
+  // 10g. wrap-lines must NOT mistake identifiers starting with 'rem' (such as 'remaining') for Rem comments.
   const remWrapSrc =
     "Sub A()\n    Call ComputeValue(firstLongArgumentName, secondLongArgumentName, remaining)\nEnd Sub\n";
   const remWrapped = cs.formatVbaCodeStyle(remWrapSrc, singleRuleConfig("wrap-lines", { max: 72 }));
@@ -783,13 +799,16 @@ console.log(
   );
 
   // 11b. Enter autoStyleCommittedLine on a 5,000-line Japanese module must stay <25ms!
+  const jpProc = "\u51E6\u7406";
+  const jpTotal = "\u5408\u8A08";
+  const jpCount = "\u4EF6\u6570";
   const bigLines = ["Option Explicit", ""];
   for (let p = 1; bigLines.length < 5000; p++) {
     bigLines.push(
-      `Public Sub 処理_${p}()`,
-      `    Dim 合計_${p} As Double`,
-      `    Dim 件数 As Long`,
-      `    合計_${p}=件数+1`,
+      `Public Sub ${jpProc}_${p}()`,
+      `    Dim ${jpTotal}_${p} As Double`,
+      `    Dim ${jpCount} As Long`,
+      `    ${jpTotal}_${p}=${jpCount}+1`,
       `End Sub`,
       "",
     );
@@ -805,11 +824,11 @@ console.log(
     },
   });
   // Warmup + measure Enter on a dirty expression line in the middle of the 5,000-line module
-  const targetLine = bigLines.findIndex((l, i) => i > 2500 && l.includes("=件数+1")) + 1;
+  const targetLine = bigLines.findIndex((l, i) => i > 2500 && l.includes(`=${jpCount}+1`)) + 1;
   const e0 = performance.now();
   const patch = cs.autoStyleCommittedLine(bigSrc, targetLine, enterCfg);
   const enterMs = performance.now() - e0;
-  assert.ok(patch !== null && patch.text.includes(" = 件数 + 1"));
+  assert.ok(patch !== null && patch.text.includes(` = ${jpCount} + 1`));
   assert.ok(
     enterMs < 50,
     `Expected 5,000-line Enter auto-style <50ms, took ${enterMs.toFixed(1)}ms`,
@@ -991,3 +1010,263 @@ console.log(
   assert.ok(mirOff.after.includes("\r\n    '\r\n"));
 }
 console.log("ok   all 9 Global & Auto-Style preview slides respond live to their settings");
+
+// 14. Adversarial edge cases for promoted rules (option-explicit, declaration-placement, next-variable)
+//     and legacy v1.10.5 settings migration.
+{
+  // 14a. option-explicit edge cases & safety gate deletion guard
+  const oeCommentsOnly = cs.formatVbaCodeStyle(
+    "' just a header comment\n\n",
+    singleRuleConfig("option-explicit", { apply: "all-modules" }),
+  );
+  assert.equal(oeCommentsOnly.changed, false, "comments-only module untouched by option-explicit");
+
+  const oeAfterOptions = cs.formatVbaCodeStyle(
+    '\'@Folder("App")\nOption Compare Text\nOption Base 1\nSub A()\n    Dim x As Long\nEnd Sub\n',
+    singleRuleConfig("option-explicit", { apply: "all-modules" }),
+  );
+  assert.equal(
+    oeAfterOptions.output,
+    '\'@Folder("App")\nOption Compare Text\nOption Base 1\nOption Explicit\nSub A()\n    Dim x As Long\nEnd Sub\n',
+    "inserts Option Explicit after Option Compare / Option Base",
+  );
+
+  const oeInComment = cs.formatVbaCodeStyle(
+    "' Option Explicit\nSub A()\n    Dim x As Long\nEnd Sub\n",
+    singleRuleConfig("option-explicit", { apply: "all-modules" }),
+  );
+  assert.ok(
+    oeInComment.output.includes("\nOption Explicit\nSub A()"),
+    "commented Option Explicit does not satisfy option-explicit",
+  );
+
+  const oeMultiSpace = cs.formatVbaCodeStyle(
+    "option   explicit\nSub A()\n    Dim x As Long\nEnd Sub\n",
+    singleRuleConfig("option-explicit", { apply: "all-modules" }),
+  );
+  assert.equal(oeMultiSpace.changed, false, "lowercase multi-space Option Explicit recognized");
+
+  // Safety gate still rejects deleting an existing Option Explicit even when allowOptionExplicit=true
+  assert.notEqual(
+    cs.firstDifference("Option Explicit\nSub A()\nEnd Sub\n", "Sub A()\nEnd Sub\n", {
+      allowOptionExplicit: true,
+    }),
+    null,
+    "safety gate must reject deleting Option Explicit",
+  );
+
+  // 14b. declaration-placement edge cases: continuation Dim, suppression without duplication,
+  //      labeled/Static/Const non-hoisting, and split-statements + one-decl + hoist together!
+  const contDimSrc = [
+    "Sub A()",
+    "    x = 1",
+    "    Dim longName As _",
+    "        Long",
+    "    longName = x",
+    "End Sub",
+    "",
+  ].join("\n");
+  const contHoisted = cs.formatVbaCodeStyle(
+    contDimSrc,
+    singleRuleConfig("declaration-placement", { position: "top", hoist: true }),
+  );
+  assert.equal(contHoisted.safetyRefused, undefined);
+  assert.ok(
+    contHoisted.output.indexOf("Dim longName As _\n        Long") <
+      contHoisted.output.indexOf("x = 1"),
+    "continuation Dim hoisted intact",
+  );
+
+  const supHoistSrc = [
+    "Sub A()",
+    "    Dim first As Long",
+    "    first = 1",
+    "    '@xlide-style-ignore-next-line: declaration-placement",
+    "    Dim pinned As Long",
+    "    Dim moved As String",
+    "    Debug.Print first, pinned, moved",
+    "End Sub",
+    "",
+  ].join("\n");
+  const supHoistOut = cs.formatVbaCodeStyle(
+    supHoistSrc,
+    singleRuleConfig("declaration-placement", { position: "top", hoist: true }),
+  );
+  assert.equal(supHoistOut.safetyRefused, undefined);
+  assert.equal(
+    (supHoistOut.output.match(/Dim pinned As Long/g) ?? []).length,
+    1,
+    "suppressed Dim is never duplicated",
+  );
+  assert.ok(
+    supHoistOut.output.indexOf("Dim pinned As Long") > supHoistOut.output.indexOf("first = 1"),
+    "suppressed Dim stays in place",
+  );
+  assert.ok(
+    supHoistOut.output.indexOf("Dim moved As String") < supHoistOut.output.indexOf("first = 1"),
+    "unsuppressed Dim still hoisted",
+  );
+
+  const nonHoistSrc = [
+    "Sub A()",
+    "    x = 1",
+    "ErrH: Dim labeled As Long",
+    "    Static counter As Long",
+    "    Const LIMIT As Long = 5",
+    "    Debug.Print x, labeled, counter, LIMIT",
+    "End Sub",
+    "",
+  ].join("\n");
+  const nonHoistOut = cs.formatVbaCodeStyle(
+    nonHoistSrc,
+    singleRuleConfig("declaration-placement", { position: "top", hoist: true }),
+  );
+  assert.equal(nonHoistOut.changed, false, "labeled Dim, Static, and Const are never hoisted");
+
+  // Exact regression test for split-statements + one-declaration-per-line + declaration-placement
+  const colonDimSrc = [
+    "Option Explicit",
+    "Sub A()",
+    "    Dim x As Long",
+    "    x = 1: Dim a As Long, b As String ' both",
+    "    Debug.Print x, a, b",
+    "End Sub",
+    "",
+  ].join("\r\n");
+  const colonCfg = cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full");
+  const colonOut = cs.formatVbaCodeStyle(colonDimSrc, colonCfg, { forceSpaces: true });
+  assert.equal(
+    colonOut.safetyRefused,
+    undefined,
+    "split-statements + one-declaration-per-line + declaration-placement must not falsely refuse: " +
+      colonOut.safetyRefused,
+  );
+  assert.ok(
+    colonOut.output.indexOf("Dim a") < colonOut.output.indexOf("x = 1") &&
+      colonOut.output.indexOf("Dim b") < colonOut.output.indexOf("x = 1"),
+    "colon-split multi-Dim hoisted cleanly above x = 1",
+  );
+  assert.equal(
+    cs.formatVbaCodeStyle(colonOut.output, colonCfg, { forceSpaces: true }).output,
+    colonOut.output,
+    "colon-split multi-Dim hoist is idempotent",
+  );
+
+  // 14c. next-variable edge cases: nested LIFO For/For Each, comments, colons, #If guard,
+  //      bracketed [step], and on-Enter autoStyleCommittedLine.
+  const nestedForSrc = [
+    "Sub A(ByVal items As Collection)",
+    "    Dim i As Long, item As Variant",
+    "    For i = 1 To 3",
+    "        For Each item In items",
+    "            Debug.Print i, item",
+    "        Next",
+    "    Next",
+    "End Sub",
+    "",
+  ].join("\n");
+  const nestedExp = cs.formatVbaCodeStyle(
+    nestedForSrc,
+    singleRuleConfig("next-variable", { style: "explicit" }),
+  );
+  assert.equal(nestedExp.safetyRefused, undefined);
+  assert.ok(
+    nestedExp.output.includes("        Next item\n    Next i\n"),
+    "nested LIFO For/For Each explicit Next restored: " + nestedExp.output,
+  );
+  const nestedOmit = cs.formatVbaCodeStyle(
+    nestedExp.output,
+    singleRuleConfig("next-variable", { style: "omit" }),
+  );
+  assert.equal(nestedOmit.output, nestedForSrc, "omit round-trips nested loops back cleanly");
+
+  const nextCommentColon = cs.formatVbaCodeStyle(
+    "Sub A()\n    For [step] = 1 To 3\n        Debug.Print [step]\n    Next [step] ' done\n    For k = 1 To 2\n        Debug.Print k\n    Next k: x = 1\nEnd Sub\n",
+    singleRuleConfig("next-variable", { style: "omit" }),
+  );
+  assert.ok(nextCommentColon.output.includes("    Next ' done\n"), "preserves trailing comment");
+  assert.ok(nextCommentColon.output.includes("    Next: x = 1\n"), "preserves colon statement");
+  const bracketRestored = cs.formatVbaCodeStyle(
+    "Sub A()\n    For [step] = 1 To 3\n        Debug.Print [step]\n    Next ' done\nEnd Sub\n",
+    singleRuleConfig("next-variable", { style: "explicit" }),
+  );
+  assert.ok(
+    bracketRestored.output.includes("    Next [step] ' done\n"),
+    "restores bracketed [step] and preserves trailing comment",
+  );
+
+  const condForSrc = [
+    "Sub A()",
+    "#If VBA7 Then",
+    "    For a = 1 To 2",
+    "#Else",
+    "    For b = 1 To 2",
+    "#End If",
+    "    Next",
+    "End Sub",
+    "",
+  ].join("\n");
+  const condForOut = cs.formatVbaCodeStyle(
+    condForSrc,
+    singleRuleConfig("next-variable", { style: "explicit" }),
+  );
+  assert.equal(condForOut.changed, false, "#If conditional taint guard skips ambiguous Next");
+
+  const nextEnterCfg = cs.normalizeCodeStyleConfig({
+    ...cs.applyPresetToConfig(cs.DEFAULT_CODE_STYLE_CONFIG, "full"),
+    autoStyle: {
+      formatOnSave: false,
+      onLineCommit: true,
+      onQuickFix: false,
+      lineCommitRules: ["next-variable"],
+    },
+  });
+  const nextEnterPatch = cs.autoStyleCommittedLine(
+    "Sub A()\r\n    For rowIdx = 1 To 5\r\n        Debug.Print rowIdx\r\n    Next rowIdx\r\nEnd Sub\r\n",
+    4,
+    nextEnterCfg,
+  );
+  assert.deepEqual(nextEnterPatch, { startLine: 4, endLine: 4, text: "    Next" });
+
+  // 14d. Legacy v1.10.5 settings migration into promoted rules
+  const migrated = cs.normalizeCodeStyleConfig(null, {
+    formatIndentSize: 2,
+    autoAlignAsKeywords: true,
+    insertOptionExplicit: false,
+    declareVariablePosition: "aboveUsage",
+    smartEnterOmitNextVariable: true,
+  });
+  assert.equal(migrated.indentWidth, 2);
+  assert.equal(migrated.rules["align-declarations"]?.enabled, true);
+  assert.equal(migrated.rules["option-explicit"]?.enabled, false);
+  assert.equal(migrated.rules["declaration-placement"]?.options?.["position"], "aboveUsage");
+  assert.equal(migrated.rules["declaration-placement"]?.options?.["hoist"], false);
+  assert.equal(migrated.rules["next-variable"]?.enabled, true);
+  assert.equal(migrated.rules["next-variable"]?.options?.["style"], "omit");
+  assert.deepEqual(cs.deriveRuleSyncedSettings(migrated), {
+    insertOptionExplicit: false,
+    declareVariablePosition: "aboveUsage",
+    smartEnterOmitNextVariable: true,
+  });
+
+  // Explicit codeStyle config is never hijacked by stale legacy flags.
+  const explicitDefault = cs.normalizeCodeStyleConfig(
+    { preset: "default", rules: {} },
+    {
+      formatIndentSize: 2,
+      autoAlignAsKeywords: true,
+      insertOptionExplicit: false,
+      declareVariablePosition: "aboveUsage",
+      smartEnterOmitNextVariable: true,
+    },
+  );
+  assert.deepEqual(explicitDefault.rules, {});
+  assert.deepEqual(cs.deriveRuleSyncedSettings(explicitDefault), {
+    insertOptionExplicit: true,
+    declareVariablePosition: "top",
+    smartEnterOmitNextVariable: false,
+  });
+}
+console.log(
+  "ok   promoted rule edge cases (colon-Dim hoist, continuations, suppressions, LIFO Next, #If, migration) passed",
+);

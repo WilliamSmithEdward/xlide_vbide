@@ -675,6 +675,21 @@ public class ProductSettingsTests
         Assert.NotNull(legacyXlide.CodeStyle);
         Assert.Equal("default", legacyXlide.CodeStyle!.Preset);
         Assert.True(legacyXlide.CodeStyle.Enabled);
+
+        // Legacy "author" preset normalizes to "full" with crlf + all 4 host defaults.
+        var legacyAuthor = ProductSettings.Parse("{ \"codeStyle\": { \"preset\": \"author\" } }");
+        Assert.NotNull(legacyAuthor.CodeStyle);
+        Assert.Equal("full", legacyAuthor.CodeStyle!.Preset);
+        Assert.True(legacyAuthor.CodeStyle.Enabled);
+        Assert.Equal("crlf", legacyAuthor.CodeStyle.LineEnding);
+        Assert.Equal(["excel", "word", "powerpoint", "access"], legacyAuthor.CodeStyle.Hosts);
+
+        // Native "full" preset preserves crlf + all 4 host defaults.
+        var nativeFull = ProductSettings.Parse("{ \"codeStyle\": { \"preset\": \"full\" } }");
+        Assert.NotNull(nativeFull.CodeStyle);
+        Assert.Equal("full", nativeFull.CodeStyle!.Preset);
+        Assert.Equal("crlf", nativeFull.CodeStyle.LineEnding);
+        Assert.Equal(["excel", "word", "powerpoint", "access"], nativeFull.CodeStyle.Hosts);
     }
 
     [Fact]

@@ -87,19 +87,14 @@ internal sealed partial class AddInSession
                                     nextIndentSize,
                                     settings.AutoAlignAsKeywords
                                 );
+                            var trimmedPreset = presetName.Trim();
+                            var isFull = string.Equals(trimmedPreset, "full", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(trimmedPreset, "author", StringComparison.OrdinalIgnoreCase);
                             nextCodeStyle = baseCs with
                             {
                                 Preset = presetName,
-                                LineEnding = string.Equals(
-                                    presetName.Trim(),
-                                    "author",
-                                    StringComparison.OrdinalIgnoreCase
-                                )
-                                    ? "crlf"
-                                    : "auto",
-                                Hosts = string.Equals(presetName.Trim(), "author", StringComparison.OrdinalIgnoreCase)
-                                    ? ["excel", "word", "powerpoint", "access"]
-                                    : ["excel"],
+                                LineEnding = isFull ? "crlf" : "auto",
+                                Hosts = isFull ? ["excel", "word", "powerpoint", "access"] : ["excel"],
                                 Rules = null
                             };
                             hasExplicitCodeStyle = true;

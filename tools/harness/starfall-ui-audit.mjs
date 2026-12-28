@@ -734,12 +734,133 @@ const DRIVE = `(async () => {
       defaultBtn.click();
       await sleep(50);
     }
-    // Check Global & Auto-Style tab renders triggers, clean select/button fit, Select All, Quick Fix -> align-declarations link, and Reset to Preset.
+    // Check inline Host libraries inside identifier-case card (Word toggle cases 'document' -> 'Document')
+    const idCard = csCard.querySelector('.cs-rule-card[data-rule-code="identifier-case"]');
+    idCard?.querySelector('.cs-rule-select-btn')?.click();
+    await sleep(40);
+    const idBeforeWord = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const wordChip = [...(idCard?.querySelectorAll('.cs-chip-check') ?? [])].find((c) => c.textContent?.trim() === 'Word');
+    const wordCb = wordChip?.querySelector('input[type="checkbox"]');
+    if (wordCb) {
+      wordCb.click();
+      await sleep(50);
+    }
+    const idAfterWord = document.getElementById('codestyle-preview-output')?.textContent ?? '';
+    const hostLibraryLiveChanged = idBeforeWord.includes('As document') && idAfterWord.includes('As Document');
+    // Check declaration-placement disables hoist checkbox when position switches to aboveUsage
+    const declCard = csCard.querySelector('.cs-rule-card[data-rule-code="declaration-placement"]');
+    const declPosSelInRule = declCard?.querySelector('select');
+    const declHoistCbBefore = declCard?.querySelector('.cs-rule-options input[type="checkbox"]')?.disabled ?? null;
+    if (declPosSelInRule) {
+      declPosSelInRule.value = 'aboveUsage';
+      declPosSelInRule.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(50);
+    }
+    const declCardAfter = csCard.querySelector('.cs-rule-card[data-rule-code="declaration-placement"]');
+    const declHoistDisabledOnAboveUsage = !!declCardAfter?.querySelector('.cs-rule-options input[type="checkbox"]')?.disabled;
+    // Check Global & Auto-Style tab renders triggers, disabled inactive Enter chips preserving check state, JSON import/export, Select All, Quick Fix -> align-declarations link, and Reset to Preset.
     const hasCatSelect = !!document.getElementById('codestyle-cat-select');
     document.getElementById('codestyle-tab-global')?.click();
     await sleep(50);
     const hasGlobalPanel = !document.getElementById('codestyle-global-panel')?.hidden;
     const hasFormatOnSave = !!document.getElementById('codestyle-auto-save');
+    // Inactive Enter chip (rem-comments under Default) is disabled; checking an active chip (spacing) persists its checkmark when spacing is disabled and re-enabled.
+    const inactiveRemCb = document.getElementById('codestyle-commit-rule-rem-comments');
+    const inactiveRemDisabled = !!inactiveRemCb?.disabled && !!inactiveRemCb?.closest('.cs-chip-check')?.classList.contains('disabled');
+    const spacingEnterCb = document.getElementById('codestyle-commit-rule-spacing');
+    if (spacingEnterCb && !spacingEnterCb.checked) {
+      spacingEnterCb.click();
+      await sleep(40);
+    }
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-rule-toggle-spacing')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const spacingWhileOff = document.getElementById('codestyle-commit-rule-spacing');
+    const enterCheckPersistedWhileDisabled = !!spacingWhileOff?.checked && !!spacingWhileOff?.disabled;
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-rule-toggle-spacing')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const spacingRestored = document.getElementById('codestyle-commit-rule-spacing');
+    const enterCheckActiveAfterReenable = !!spacingRestored?.checked && !spacingRestored?.disabled;
+    // Verify consistent input widths/heights & right-edge alignment across Global Formatting numeric inputs
+    const indentInputEl = document.getElementById('codestyle-indent-width');
+    const tabInputEl = document.getElementById('codestyle-tab-width');
+    const indentRect = indentInputEl?.getBoundingClientRect();
+    const tabRect = tabInputEl?.getBoundingClientRect();
+    const numInputsAligned =
+      !!indentRect &&
+      !!tabRect &&
+      Math.round(indentRect.width) === 72 &&
+      Math.round(tabRect.width) === 72 &&
+      Math.round(indentRect.height) === 26 &&
+      Math.round(tabRect.height) === 26 &&
+      Math.abs(indentRect.right - tabRect.right) <= 1;
+    // Verify vertical divider splitter exists, has ew-resize cursor, and resizes config pane via keyboard + resets on dblclick
+    const splitterEl = document.getElementById('codestyle-body-splitter');
+    const configPaneEl = csCard.querySelector('[data-sf~="@config-pane"]');
+    const splitCursor = splitterEl ? getComputedStyle(splitterEl).cursor : null;
+    const splitWidthBefore = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
+    if (splitterEl) {
+      splitterEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await sleep(40);
+    }
+    const splitWidthWidened = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
+    if (splitterEl) {
+      splitterEl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await sleep(40);
+    }
+    const splitWidthReset = configPaneEl ? Math.round(configPaneEl.getBoundingClientRect().width) : 0;
+    const splitterResizesCleanly =
+      splitCursor === 'ew-resize' && splitWidthWidened > splitWidthBefore && splitWidthReset === 420;
+    // Verify dedicated Import / Export tab (Export JSON, Copy JSON, Load File..., Import JSON validation + apply)
+    document.getElementById('codestyle-tab-io')?.click();
+    await sleep(50);
+    const hasIoPanel = !document.getElementById('codestyle-io-panel')?.hidden;
+    const exportArea = document.getElementById('codestyle-export-textarea');
+    const exportBtn = document.getElementById('codestyle-export-json');
+    const copyBtn = document.getElementById('codestyle-copy-json');
+    const loadFileBtn = document.getElementById('codestyle-import-file-btn');
+    const importArea = document.getElementById('codestyle-import-textarea');
+    const importApply = document.getElementById('codestyle-import-apply');
+    const hasJsonShare =
+      hasIoPanel &&
+      !!exportArea?.readOnly &&
+      exportArea.value.includes('"xlide-codestyle"') &&
+      !!exportBtn &&
+      exportBtn.textContent?.trim() === 'Export JSON' &&
+      !!copyBtn &&
+      !!loadFileBtn &&
+      !!importArea &&
+      !!importApply;
+    const exportBtnFits = !!exportBtn && exportBtn.scrollWidth <= exportBtn.clientWidth + 1;
+    let importRejectedBad = false;
+    let importAppliedValid = false;
+    if (importArea && importApply) {
+      importArea.value = '{not valid json';
+      importArea.dispatchEvent(new Event('input', { bubbles: true }));
+      importApply.click();
+      await sleep(40);
+      importRejectedBad = importArea.value === '{not valid json';
+      importArea.value = JSON.stringify({ format: 'xlide-codestyle', version: 1, preset: 'minimal', indentWidth: 2 });
+      importArea.dispatchEvent(new Event('input', { bubbles: true }));
+      importApply.click();
+      await sleep(50);
+      const afterExportArea = document.getElementById('codestyle-export-textarea');
+      importAppliedValid = !!afterExportArea?.value.includes('"indentWidth": 2');
+    }
+    // Return to Default cleanly before remaining global slide checks
+    csCard.querySelector('.cs-preset-btn[data-preset="default"]')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-reset-preset')?.click();
+    await sleep(50);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
     const globalSlideRows = [...csCard.querySelectorAll('.cs-global-row[data-slide-id]')];
     const uniqueGlobalSlideIds = new Set(globalSlideRows.map((r) => r.dataset.slideId));
     const slideOptGroups = slideSelect ? slideSelect.querySelectorAll('optgroup').length : 0;
@@ -759,10 +880,6 @@ const DRIVE = `(async () => {
     }
     const previewAfterBlock = document.getElementById('codestyle-preview-output')?.textContent ?? '';
     const blockPreviewChanged = previewBeforeBlock !== previewAfterBlock;
-    const copyBtn = document.getElementById('codestyle-copy-json');
-    const importBtn = document.getElementById('codestyle-import-json');
-    const hasJsonShare = !!copyBtn && !!importBtn;
-    const copyBtnFits = !!copyBtn && copyBtn.scrollWidth <= copyBtn.clientWidth + 1;
     const blockSelFits = !!blockLayoutSel && blockLayoutSel.scrollWidth <= blockLayoutSel.clientWidth + 1;
     const selectAllLabel = document.getElementById('codestyle-commit-all')?.textContent?.trim();
     const qfCb = document.getElementById('codestyle-auto-quickfix');
@@ -820,9 +937,19 @@ const DRIVE = `(async () => {
         && hasCatSelect
         && hasGlobalPanel
         && hasFormatOnSave
+        && numInputsAligned
+        && splitterResizesCleanly
         && hasJsonShare
-        && copyBtnFits
+        && exportBtnFits
         && blockSelFits
+        && hostLibraryLiveChanged
+        && declHoistCbBefore === false
+        && declHoistDisabledOnAboveUsage
+        && inactiveRemDisabled
+        && enterCheckPersistedWhileDisabled
+        && enterCheckActiveAfterReenable
+        && importRejectedBad
+        && importAppliedValid
         && selectAllLabel === 'Select All'
         && resetActivatedOnGlobal
         && qfEnabledAlignRule
@@ -852,9 +979,22 @@ const DRIVE = `(async () => {
         customDeleted,
         hasGlobalPanel,
         hasFormatOnSave,
+        numInputsAligned,
+        splitterResizesCleanly,
+        splitWidthBefore,
+        splitWidthWidened,
+        splitWidthReset,
         hasJsonShare,
-        copyBtnFits,
+        exportBtnFits,
         blockSelFits,
+        hostLibraryLiveChanged,
+        declHoistCbBefore,
+        declHoistDisabledOnAboveUsage,
+        inactiveRemDisabled,
+        enterCheckPersistedWhileDisabled,
+        enterCheckActiveAfterReenable,
+        importRejectedBad,
+        importAppliedValid,
         selectAllLabel,
         resetActivatedOnGlobal,
         qfEnabledAlignRule,

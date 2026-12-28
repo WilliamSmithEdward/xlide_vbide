@@ -51,6 +51,7 @@ import {
 } from "./codestyle/index.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT, uiTPlural } from "./i18n.js";
+import { installSplitterDrag } from "./livedrag.js";
 import { createModalCloseButton, focusExistingModal, openModal } from "./modal.js";
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { sf, sfSlot } from "./sf.js";
@@ -66,7 +67,83 @@ export interface CodeStyleDialogOptions {
   closed?: () => void;
 }
 
-type ConfigTab = "rules" | "global";
+type ConfigTab = "rules" | "global" | "io";
+
+const SPLIT_WIDTH_STORAGE_KEY = "xlide.codeStyle.splitWidth";
+const DEFAULT_SPLIT_WIDTH = 420;
+const MIN_CONFIG_PANE_WIDTH = 280;
+const MIN_PREVIEW_PANE_WIDTH = 280;
+const SPLITTER_WIDTH = 6;
+const EXPORT_FILENAME = "xlide-codestyle.json";
+
+type SaveFilePickerWindow = Window & {
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string;
+    types?: readonly { description?: string; accept: Record<string, readonly string[]> }[];
+  }) => Promise<{
+    createWritable: () => Promise<{
+      write: (data: string) => Promise<void>;
+      close: () => Promise<void>;
+    }>;
+  }>;
+};
+
+async function exportJsonFile(json: string, filename: string): Promise<"saved" | "cancelled"> {
+  const picker = (window as SaveFilePickerWindow).showSaveFilePicker;
+  if (typeof picker === "function") {
+    try {
+      const handle = await picker({
+        suggestedName: filename,
+        types: [{ description: "JSON", accept: { "application/json": [".json"] } }],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(json);
+      await writable.close();
+      return "saved";
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return "cancelled";
+      }
+      // Fall through to Blob download when showSaveFilePicker is unavailable or blocked.
+    }
+  }
+  const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return "saved";
+}
+
+function loadSavedSplitWidth(): number {
+  try {
+    const raw = window.localStorage.getItem(SPLIT_WIDTH_STORAGE_KEY);
+    if (!raw) return DEFAULT_SPLIT_WIDTH;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= MIN_CONFIG_PANE_WIDTH) {
+      return Math.round(parsed);
+    }
+  } catch {
+    /* localStorage may be unavailable in restricted contexts */
+  }
+  return DEFAULT_SPLIT_WIDTH;
+}
+
+function saveSplitWidth(width: number): void {
+  try {
+    window.localStorage.setItem(SPLIT_WIDTH_STORAGE_KEY, String(Math.round(width)));
+  } catch {
+    /* ignore storage errors */
+  }
+}
 type CategoryFilter = "all" | RuleCategory;
 
 const CATEGORIES: readonly CategoryFilter[] = [
@@ -522,11 +599,15 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   let statusOverride: string | null = null;
   let statusTimer: number | null = null;
   let sandboxDebounceTimer: number | null = null;
+  let importDraftText = "";
+  let splitWidth = loadSavedSplitWidth();
   let lastCommittedJson = JSON.stringify(config);
   let cachedActiveModule: { name: string; source: string } | null | undefined = undefined;
 
   let stopSettings: (() => void) | null = null;
   let stopLang: (() => void) | null = null;
+  let stopSplitterDrag: (() => void) | null = null;
+  let splitObserver: ResizeObserver | null = null;
   let keyHandler: ((e: KeyboardEvent) => void) | null = null;
 
   const modal = openModal({
@@ -544,6 +625,8 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       alive = false;
       stopSettings?.();
       stopLang?.();
+      stopSplitterDrag?.();
+      splitObserver?.disconnect();
       if (keyHandler) document.removeEventListener("keydown", keyHandler);
       if (statusTimer !== null) window.clearTimeout(statusTimer);
       if (sandboxDebounceTimer !== null) window.clearTimeout(sandboxDebounceTimer);
@@ -788,7 +871,13 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   tabGlobalBtn.className = "cs-subtab";
   tabGlobalBtn.setAttribute("role", "tab");
 
-  subtabsBar.append(tabRulesBtn, tabGlobalBtn);
+  const tabIoBtn = document.createElement("button");
+  tabIoBtn.type = "button";
+  tabIoBtn.id = "codestyle-tab-io";
+  tabIoBtn.className = "cs-subtab";
+  tabIoBtn.setAttribute("role", "tab");
+
+  subtabsBar.append(tabRulesBtn, tabGlobalBtn, tabIoBtn);
 
   // Rules panel
   const rulesPanel = document.createElement("div");
@@ -839,7 +928,30 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   globalScroll.className = "cs-global-scroll";
   globalPanel.appendChild(globalScroll);
 
-  configPane.append(pausedBanner, subtabsBar, rulesPanel, globalPanel);
+  // Import / Export panel
+  const ioPanel = document.createElement("div");
+  ioPanel.id = "codestyle-io-panel";
+  ioPanel.className = "cs-panel";
+  ioPanel.setAttribute("role", "tabpanel");
+  ioPanel.hidden = true;
+
+  const ioScroll = document.createElement("div");
+  ioScroll.className = "cs-global-scroll";
+  ioPanel.appendChild(ioScroll);
+
+  configPane.append(pausedBanner, subtabsBar, rulesPanel, globalPanel, ioPanel);
+
+  // Vertical splitter between config pane and live preview pane
+  const bodySplitter = document.createElement("div");
+  bodySplitter.id = "codestyle-body-splitter";
+  bodySplitter.className = "cs-body-splitter";
+  bodySplitter.setAttribute("role", "separator");
+  bodySplitter.setAttribute("aria-orientation", "vertical");
+  bodySplitter.tabIndex = 0;
+
+  const bodySplitterGrip = document.createElement("div");
+  bodySplitterGrip.className = "cs-body-splitter-grip";
+  bodySplitter.appendChild(bodySplitterGrip);
 
   // Right: Live Slideshow Preview pane
   const previewPane = document.createElement("div");
@@ -939,7 +1051,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
 
   previewPane.append(slideBar, slideMeta, safetyBanner, sandboxWrap, diffSurface, findingsWrap);
 
-  bodySlot.append(configPane, previewPane);
+  bodySlot.append(configPane, bodySplitter, previewPane);
 
   // Footer slot
   const footSlot = document.createElement("div");
@@ -1055,14 +1167,6 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       cur.delete(code);
     } else {
       cur.add(code);
-      // Ensure the rule itself is enabled so selecting it for Enter auto-style takes effect immediately.
-      const configured = resolveConfiguredRules(next);
-      if (!configured[code]) {
-        const existing = next.rules[code];
-        next.rules[code] = existing?.options
-          ? { enabled: true, options: existing.options }
-          : { enabled: true };
-      }
       next.autoStyle.onLineCommit = true;
     }
     next.autoStyle.lineCommitRules = [...cur].sort();
@@ -1305,8 +1409,16 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     tabGlobalBtn.className = activeTab === "global" ? "cs-subtab active" : "cs-subtab";
     tabGlobalBtn.setAttribute("aria-selected", activeTab === "global" ? "true" : "false");
 
+    tabIoBtn.textContent = uiT("ui.vbide.codestyle.tab.io");
+    tabIoBtn.className = activeTab === "io" ? "cs-subtab active" : "cs-subtab";
+    tabIoBtn.setAttribute("aria-selected", activeTab === "io" ? "true" : "false");
+
     rulesPanel.hidden = activeTab !== "rules";
     globalPanel.hidden = activeTab !== "global";
+    ioPanel.hidden = activeTab !== "io";
+
+    bodySplitter.setAttribute("aria-label", uiT("ui.vbide.codestyle.dividerResizeAria"));
+    bodySplitter.title = uiT("ui.vbide.codestyle.dividerResizeTitle");
 
     searchInput.placeholder = uiT("ui.vbide.codestyle.searchPlaceholder");
     searchInput.setAttribute("aria-label", uiT("ui.vbide.codestyle.searchPlaceholder"));
@@ -1538,10 +1650,9 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
         autoBtn.type = "button";
         autoBtn.id = `codestyle-rule-auto-${rule.code}`;
         autoBtn.className = "cs-auto-pill";
-        const autoActive =
-          masterEnabled && config.autoStyle.onLineCommit && enabled && commitSet.has(rule.code);
-        autoBtn.setAttribute("aria-pressed", autoActive ? "true" : "false");
-        autoBtn.disabled = !masterEnabled || !config.autoStyle.onLineCommit;
+        const autoSaved = commitSet.has(rule.code);
+        autoBtn.setAttribute("aria-pressed", autoSaved ? "true" : "false");
+        autoBtn.disabled = !masterEnabled || !config.autoStyle.onLineCommit || !enabled;
         autoBtn.textContent = uiT("ui.vbide.codestyle.autoOnEnterPill");
         autoBtn.title = uiT("ui.vbide.codestyle.autoOnEnterHint");
         autoBtn.addEventListener("click", () => toggleLineCommitRule(rule.code));
@@ -1865,21 +1976,23 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     const commitActions = document.createElement("div");
     commitActions.className = "cs-commit-actions";
 
+    const enabledLineCommitCodes = LINE_COMMIT_SAFE_RULES.filter(
+      (r) => configuredRules[r.code] !== undefined,
+    ).map((r) => r.code);
+
     const allCommitBtn = document.createElement("button");
     allCommitBtn.type = "button";
     allCommitBtn.id = "codestyle-commit-all";
     allCommitBtn.dataset.sf = sf("xl-btn", "compact");
     allCommitBtn.textContent = uiT("ui.vbide.edit.selectAll");
-    allCommitBtn.disabled = !masterEnabled || !config.autoStyle.onLineCommit;
+    allCommitBtn.disabled =
+      !masterEnabled || !config.autoStyle.onLineCommit || enabledLineCommitCodes.length === 0;
     allCommitBtn.addEventListener("click", () => {
       selectSlideForGlobal("auto-on-line-commit");
       const next = cloneCodeStyleConfig(config);
-      const nextConfigured = resolveConfiguredRules(next);
-      next.autoStyle.lineCommitRules = LINE_COMMIT_SAFE_RULES.filter(
-        (r) => nextConfigured[r.code] !== undefined,
-      )
-        .map((r) => r.code)
-        .sort();
+      const merged = new Set(next.autoStyle.lineCommitRules);
+      for (const code of enabledLineCommitCodes) merged.add(code);
+      next.autoStyle.lineCommitRules = [...merged].sort();
       commitCodeStyle(next);
     });
 
@@ -1907,16 +2020,15 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     commitChips.className = "cs-opt-chips";
     const activeCommitSet = new Set(config.autoStyle.lineCommitRules);
     for (const rule of LINE_COMMIT_SAFE_RULES) {
+      const ruleEnabled = configuredRules[rule.code] !== undefined;
+      const chipDisabled = !masterEnabled || !config.autoStyle.onLineCommit || !ruleEnabled;
       const chip = document.createElement("label");
-      chip.className = "cs-chip-check";
+      chip.className = chipDisabled ? "cs-chip-check disabled" : "cs-chip-check";
       const cb = document.createElement("input");
       cb.type = "checkbox";
-      cb.checked =
-        masterEnabled &&
-        config.autoStyle.onLineCommit &&
-        configuredRules[rule.code] !== undefined &&
-        activeCommitSet.has(rule.code);
-      cb.disabled = !masterEnabled || !config.autoStyle.onLineCommit;
+      cb.id = `codestyle-commit-rule-${rule.code}`;
+      cb.checked = activeCommitSet.has(rule.code);
+      cb.disabled = chipDisabled;
       cb.addEventListener("change", () => toggleLineCommitRule(rule.code, true));
       const span = document.createElement("span");
       span.textContent = rule.code;
@@ -2060,28 +2172,54 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     );
 
     globalScroll.appendChild(typingGroup);
+  };
 
-    // Section 4: Portable xlide-codestyle.json export & import
+  const renderIoPanel = (): void => {
+    ioScroll.replaceChildren();
+
+    const jsonText = toXlideCodeStyleJson(config);
+
+    // Section 1: Export xlide-codestyle.json
     const exportGroup = document.createElement("div");
     exportGroup.className = "cs-global-group";
 
-    const exportRow = document.createElement("div");
-    exportRow.className = "cs-global-row stacked";
-
-    const exportText = document.createElement("div");
-    exportText.className = "cs-global-text";
-
-    const exportTitle = document.createElement("span");
-    exportTitle.className = "cs-global-label";
-    exportTitle.textContent = uiT("ui.vbide.codestyle.export.title");
+    const exportHead = document.createElement("div");
+    exportHead.dataset.sf = sf("xl-section-head");
+    exportHead.textContent = uiT("ui.vbide.codestyle.export.title");
 
     const exportDesc = document.createElement("span");
     exportDesc.className = "cs-global-desc";
     exportDesc.textContent = uiT("ui.vbide.codestyle.export.desc");
-    exportText.append(exportTitle, exportDesc);
+
+    const exportArea = document.createElement("textarea");
+    exportArea.id = "codestyle-export-textarea";
+    exportArea.className = "cs-io-textarea";
+    exportArea.dir = "ltr";
+    exportArea.readOnly = true;
+    exportArea.spellcheck = false;
+    exportArea.rows = 8;
+    exportArea.value = jsonText;
+    exportArea.setAttribute("aria-label", uiT("ui.vbide.codestyle.export.title"));
 
     const exportActions = document.createElement("div");
     exportActions.className = "cs-export-actions";
+
+    const exportJsonBtn = document.createElement("button");
+    exportJsonBtn.type = "button";
+    exportJsonBtn.id = "codestyle-export-json";
+    exportJsonBtn.dataset.sf = sf("xl-btn", "primary");
+    exportJsonBtn.textContent = uiT("ui.vbide.codestyle.export.exportJson");
+    exportJsonBtn.addEventListener("click", () => {
+      void exportJsonFile(toXlideCodeStyleJson(config), EXPORT_FILENAME)
+        .then((outcome) => {
+          if (alive && outcome === "saved") {
+            setTransientStatus(uiT("ui.vbide.codestyle.statusExportedJson"));
+          }
+        })
+        .catch(() => {
+          if (alive) setTransientStatus(uiT("ui.vbide.codestyle.statusExportFailed"));
+        });
+    });
 
     const copyJsonBtn = document.createElement("button");
     copyJsonBtn.type = "button";
@@ -2092,72 +2230,118 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
       const json = toXlideCodeStyleJson(config);
       void navigator.clipboard
         ?.writeText(json)
-        .then(() => setTransientStatus(uiT("ui.vbide.codestyle.statusCopiedJson")))
-        .catch(() => setTransientStatus(uiT("ui.vbide.codestyle.statusCopyFailed")));
+        .then(() => {
+          if (alive) setTransientStatus(uiT("ui.vbide.codestyle.statusCopiedJson"));
+        })
+        .catch(() => {
+          if (alive) setTransientStatus(uiT("ui.vbide.codestyle.statusCopyFailed"));
+        });
     });
 
-    const importDrawer = document.createElement("div");
-    importDrawer.id = "codestyle-import-drawer";
-    importDrawer.className = "cs-import-drawer";
-    importDrawer.hidden = true;
+    exportActions.append(exportJsonBtn, copyJsonBtn);
+    exportGroup.append(exportHead, exportDesc, exportArea, exportActions);
+    ioScroll.appendChild(exportGroup);
+
+    // Section 2: Import xlide-codestyle.json
+    const importGroup = document.createElement("div");
+    importGroup.className = "cs-global-group";
+
+    const importHead = document.createElement("div");
+    importHead.dataset.sf = sf("xl-section-head");
+    importHead.textContent = uiT("ui.vbide.codestyle.import.title");
+
+    const importDesc = document.createElement("span");
+    importDesc.className = "cs-global-desc";
+    importDesc.textContent = uiT("ui.vbide.codestyle.import.desc");
 
     const importArea = document.createElement("textarea");
     importArea.id = "codestyle-import-textarea";
-    importArea.className = "cs-import-textarea";
+    importArea.className = "cs-io-textarea";
     importArea.dir = "ltr";
     importArea.spellcheck = false;
-    importArea.rows = 6;
+    importArea.rows = 7;
+    importArea.value = importDraftText;
     importArea.placeholder = uiT("ui.vbide.codestyle.export.importPlaceholder");
+    importArea.setAttribute("aria-label", uiT("ui.vbide.codestyle.import.title"));
 
-    const importBar = document.createElement("div");
-    importBar.className = "cs-export-actions";
+    const importFileInput = document.createElement("input");
+    importFileInput.type = "file";
+    importFileInput.id = "codestyle-import-file";
+    importFileInput.className = "cs-io-file-input";
+    importFileInput.accept = ".json,application/json";
+
+    const importActions = document.createElement("div");
+    importActions.className = "cs-export-actions";
 
     const importApplyBtn = document.createElement("button");
     importApplyBtn.type = "button";
     importApplyBtn.id = "codestyle-import-apply";
-    importApplyBtn.dataset.sf = sf("xl-btn", "compact", "primary");
+    importApplyBtn.dataset.sf = sf("xl-btn", "primary");
     importApplyBtn.textContent = uiT("ui.vbide.codestyle.export.applyImport");
-    importApplyBtn.addEventListener("click", () => {
-      const result = parseXlideCodeStyleJson(importArea.value, config);
+
+    const importFileBtn = document.createElement("button");
+    importFileBtn.type = "button";
+    importFileBtn.id = "codestyle-import-file-btn";
+    importFileBtn.dataset.sf = sf("xl-btn");
+    importFileBtn.textContent = uiT("ui.vbide.codestyle.import.loadFile");
+
+    const importClearBtn = document.createElement("button");
+    importClearBtn.type = "button";
+    importClearBtn.id = "codestyle-import-clear";
+    importClearBtn.dataset.sf = sf("xl-btn");
+    importClearBtn.textContent = uiT("ui.vbide.common.clear");
+    importClearBtn.disabled = importDraftText.trim().length === 0;
+
+    const applyImportText = (rawText: string): void => {
+      const result = parseXlideCodeStyleJson(rawText, config);
       if ("error" in result) {
         setTransientStatus(uiT("ui.vbide.codestyle.statusImportInvalid"));
         importArea.focus();
         return;
       }
-      importDrawer.hidden = true;
+      importDraftText = "";
       importArea.value = "";
       commitCodeStyle(result.config, true);
       setTransientStatus(uiT("ui.vbide.codestyle.statusImportedJson"));
+    };
+
+    importArea.addEventListener("input", () => {
+      importDraftText = importArea.value;
+      importClearBtn.disabled = importDraftText.trim().length === 0;
     });
 
-    const importCancelBtn = document.createElement("button");
-    importCancelBtn.type = "button";
-    importCancelBtn.dataset.sf = sf("xl-btn", "compact");
-    importCancelBtn.textContent = uiT("ui.vbide.common.cancel");
-    importCancelBtn.addEventListener("click", () => {
-      importDrawer.hidden = true;
+    importApplyBtn.addEventListener("click", () => applyImportText(importArea.value));
+
+    importFileBtn.addEventListener("click", () => importFileInput.click());
+
+    importFileInput.addEventListener("change", () => {
+      const file = importFileInput.files?.[0];
+      importFileInput.value = "";
+      if (!file) return;
+      void file
+        .text()
+        .then((text) => {
+          if (!alive) return;
+          importDraftText = text;
+          importArea.value = text;
+          importClearBtn.disabled = text.trim().length === 0;
+          applyImportText(text);
+        })
+        .catch(() => {
+          if (alive) setTransientStatus(uiT("ui.vbide.codestyle.statusImportInvalid"));
+        });
+    });
+
+    importClearBtn.addEventListener("click", () => {
+      importDraftText = "";
       importArea.value = "";
+      importClearBtn.disabled = true;
+      importArea.focus();
     });
 
-    importBar.append(importApplyBtn, importCancelBtn);
-    importDrawer.append(importArea, importBar);
-
-    const importToggleBtn = document.createElement("button");
-    importToggleBtn.type = "button";
-    importToggleBtn.id = "codestyle-import-json";
-    importToggleBtn.dataset.sf = sf("xl-btn");
-    importToggleBtn.textContent = uiT("ui.vbide.codestyle.export.importJson");
-    importToggleBtn.addEventListener("click", () => {
-      importDrawer.hidden = !importDrawer.hidden;
-      if (!importDrawer.hidden) {
-        importArea.focus();
-      }
-    });
-
-    exportActions.append(copyJsonBtn, importToggleBtn);
-    exportRow.append(exportText, exportActions, importDrawer);
-    exportGroup.appendChild(exportRow);
-    globalScroll.appendChild(exportGroup);
+    importActions.append(importApplyBtn, importFileBtn, importClearBtn);
+    importGroup.append(importHead, importDesc, importArea, importFileInput, importActions);
+    ioScroll.appendChild(importGroup);
   };
 
   const effectiveShowWhitespace = (): boolean => {
@@ -2460,13 +2644,85 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     renderHeaderAndPresets();
     if (activeTab === "rules") {
       renderRulesList();
-    } else {
+    } else if (activeTab === "global") {
       renderGlobalPanel();
+    } else {
+      renderIoPanel();
     }
     renderSlideshowControls();
     renderPreview();
     renderFooterStatus();
   };
+
+  // --- Vertical pane splitter ---
+
+  const maxConfigPaneWidth = (): number => {
+    const bodyWidth = bodySlot.getBoundingClientRect().width;
+    if (bodyWidth <= 0) return Math.max(MIN_CONFIG_PANE_WIDTH, DEFAULT_SPLIT_WIDTH);
+    return Math.max(
+      MIN_CONFIG_PANE_WIDTH,
+      Math.floor(bodyWidth - SPLITTER_WIDTH - MIN_PREVIEW_PANE_WIDTH),
+    );
+  };
+
+  const applySplitWidth = (rawWidth: number): void => {
+    const maxW = maxConfigPaneWidth();
+    const clamped = Math.min(maxW, Math.max(MIN_CONFIG_PANE_WIDTH, Math.round(rawWidth)));
+    splitWidth = clamped;
+    bodySlot.style.setProperty("--cs-config-width", `${clamped}px`);
+    bodySplitter.setAttribute("aria-valuemin", String(MIN_CONFIG_PANE_WIDTH));
+    bodySplitter.setAttribute("aria-valuemax", String(maxW));
+    bodySplitter.setAttribute("aria-valuenow", String(clamped));
+  };
+
+  stopSplitterDrag = installSplitterDrag(bodySplitter, {
+    positionOf: (event) => event.clientX,
+    onStart: () => {
+      bodySplitter.classList.add("dragging");
+    },
+    apply: (delta) => {
+      const dirSign = document.documentElement.dir === "rtl" ? -1 : 1;
+      applySplitWidth(splitWidth + delta * dirSign);
+    },
+    settle: () => {
+      bodySplitter.classList.remove("dragging");
+    },
+    persist: () => saveSplitWidth(splitWidth),
+  });
+
+  bodySplitter.addEventListener("dblclick", () => {
+    applySplitWidth(DEFAULT_SPLIT_WIDTH);
+    saveSplitWidth(splitWidth);
+  });
+
+  bodySplitter.addEventListener("keydown", (event) => {
+    const dirSign = document.documentElement.dir === "rtl" ? -1 : 1;
+    const step = event.shiftKey ? 48 : 24;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      applySplitWidth(splitWidth - step * dirSign);
+      saveSplitWidth(splitWidth);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      applySplitWidth(splitWidth + step * dirSign);
+      saveSplitWidth(splitWidth);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      applySplitWidth(MIN_CONFIG_PANE_WIDTH);
+      saveSplitWidth(splitWidth);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      applySplitWidth(maxConfigPaneWidth());
+      saveSplitWidth(splitWidth);
+    }
+  });
+
+  if (typeof ResizeObserver === "function") {
+    splitObserver = new ResizeObserver(() => {
+      if (alive) applySplitWidth(splitWidth);
+    });
+    splitObserver.observe(bodySlot);
+  }
 
   // --- Wire event handlers ---
 
@@ -2580,6 +2836,12 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     renderGlobalPanel();
   });
 
+  tabIoBtn.addEventListener("click", () => {
+    activeTab = "io";
+    renderHeaderAndPresets();
+    renderIoPanel();
+  });
+
   catSelect.addEventListener("change", () => {
     activeCategory = catSelect.value as CategoryFilter;
     renderRulesList();
@@ -2686,6 +2948,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
     if (!alive) return;
     const incomingJson = JSON.stringify(next.codeStyle);
     if (incomingJson === lastCommittedJson && activeTab === "rules") {
+      renderHeaderAndPresets();
       return;
     }
     config = cloneCodeStyleConfig(next.codeStyle);
@@ -2699,6 +2962,7 @@ export function openCodeStyleDialog(options: CodeStyleDialogOptions): void {
   });
 
   renderAll();
+  applySplitWidth(splitWidth);
   searchInput.focus();
 
   if (!isFullNamesTableLoaded()) {

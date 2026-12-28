@@ -1703,7 +1703,9 @@ public sealed record ProductSettings
         var baseline = new CodeStyleSettings
         {
             IndentWidth = width,
-            TabWidth = width
+            TabWidth = width,
+            LineEnding = "auto",
+            Hosts = ["excel"]
         };
         return autoAlignAsKeywords ? ApplyLegacyAutoAlign(baseline, width, true) : baseline;
     }
@@ -1900,7 +1902,7 @@ public sealed record CodeStyleCustomPreset
     [JsonPropertyName("tabWidth")]
     public int TabWidth { get; set; } = 4;
     [JsonPropertyName("lineEnding")]
-    public string LineEnding { get; set; } = "auto";
+    public string? LineEnding { get; set; }
     [JsonPropertyName("hosts")]
     public List<string>? Hosts { get; set; }
     [JsonPropertyName("rules")]
@@ -1925,7 +1927,7 @@ public sealed record CodeStyleSettings
     [JsonPropertyName("tabWidth")]
     public int TabWidth { get; set; } = 4;
     [JsonPropertyName("lineEnding")]
-    public string LineEnding { get; set; } = "auto";
+    public string? LineEnding { get; set; }
     [JsonPropertyName("hosts")]
     public List<string>? Hosts { get; set; }
     [JsonPropertyName("rules")]

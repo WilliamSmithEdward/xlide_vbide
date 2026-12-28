@@ -527,20 +527,22 @@ export function normalizeCodeStyleConfig(
   const autoStyle = normalizeAutoStyle(obj.autoStyle, legacy?.autoAlignAsKeywords);
 
   // Legacy migration when upgrading from settings stored before Code Style rules existed.
-  if (!hasRaw && legacy?.autoAlignAsKeywords === true) {
-    rules["align-declarations"] = { enabled: true, options: { style: "column" } };
-  }
-  if (!rules["option-explicit"] && legacy?.insertOptionExplicit === false) {
-    rules["option-explicit"] = { enabled: false };
-  }
-  if (!rules["declaration-placement"] && legacy?.declareVariablePosition === "aboveUsage") {
-    rules["declaration-placement"] = {
-      enabled: true,
-      options: { position: "aboveUsage", hoist: false },
-    };
-  }
-  if (!rules["next-variable"] && legacy?.smartEnterOmitNextVariable === true) {
-    rules["next-variable"] = { enabled: true, options: { style: "omit" } };
+  if (!hasRaw) {
+    if (legacy?.autoAlignAsKeywords === true) {
+      rules["align-declarations"] = { enabled: true, options: { style: "column" } };
+    }
+    if (legacy?.insertOptionExplicit === false) {
+      rules["option-explicit"] = { enabled: false };
+    }
+    if (legacy?.declareVariablePosition === "aboveUsage") {
+      rules["declaration-placement"] = {
+        enabled: true,
+        options: { position: "aboveUsage", hoist: false },
+      };
+    }
+    if (legacy?.smartEnterOmitNextVariable === true) {
+      rules["next-variable"] = { enabled: true, options: { style: "omit" } };
+    }
   }
 
   return {
