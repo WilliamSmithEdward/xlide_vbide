@@ -1,16 +1,23 @@
 /*
  * Exhaustive live Excel torture test for Code Style (#570):
  *   A. Every one of the 27 rules individually + every major option variant (Format Document,
- *      idempotency, zero tabs, VBE parity).
+ *      idempotency, zero tabs).
  *   B. Logical rule groups, all 3 built-in presets (Default exact v1.10.5 parity, Minimal, Full),
- *      master enabled=false gate, and Custom Preset CRUD persistence.
- *   C. All 27 rules enabled simultaneously in 4 aggressive option combinations with live Excel VBA
- *      compilation and execution witness checks (api.immediate).
+ *      and master enabled=false gate.
+ *   C. All 27 rules enabled simultaneously in 4 aggressive option combinations with 3-way editor
+ *      surface parity (Native VBE == Surface == Engine) and live Excel execution (api.immediate).
  *   D. Legacy migration (codeStyle: null + formatIndentSize + autoAlignAsKeywords), selective
  *      on-Enter auto-styling (individual, grouped, and all 17 line-commit rules), Format-on-Save,
  *      Quick Fix Declare Variable alignment (off/compact/column + top/aboveUsage), Typing &
  *      Smart Enter options, and all 36 dedicated Code Style modal slides (27 rules + 9 Global &
  *      Auto-Style) + Active Module live in Excel.
+ *   E. Full style surface UI & workflow checks (scoped blue highlights, splitter resize, 56x26
+ *      aligned inputs, disabled/persisted Enter chips, Custom Preset CRUD, Import/Export fuzzing,
+ *      Format Selection, non-English VBA auto-write-back, Japanese & Arabic RTL, host route parity).
+ *   F. Native VBE editor surface parity torture (Native VBE CodeModule == Monaco Surface ==
+ *      Analyzer Engine == background panes via parityAll across Format Document, Undo/Redo,
+ *      line-shrinking Format Selection, live Enter auto-style + caret parity, Format-on-Save,
+ *      Quick Fix, diagnostic line/column tracking, LF/CRLF close+reopen round-trip, and rapid churn).
  *
  * Uses disposable modules in the open fixture workbook and restores all settings cleanly on exit.
  */
@@ -37,6 +44,7 @@ console.log(`Exhaustive Live Code Style Torture Suite on project: ${project.proj
 
 const MOD = "CodeStyleTorture";
 const MOD_OPT = "CodeStyleOptExpTest";
+const MOD_BG = "CodeStyleBgParity";
 const initialSettings = await api.settings();
 
 async function until(what, predicate, budgetMs = 15000) {
@@ -206,15 +214,69 @@ async function formatTwiceAndCheck(name, rawText, config, assertion) {
   return first;
 }
 
-async function waitForVbeSync() {
-  return until(
-    "VBE write-back parity",
+const normText = (t) => String(t ?? "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+
+async function waitForThreeCopyParity(
+  what,
+  { mod = MOD, budgetMs = 15000, expectNoTabs = true, checkCaret = false } = {},
+) {
+  let last = null;
+  const settled = await until(
+    `3-way editor surface parity (${what})`,
     async () => {
-      const s = await api.inSync();
-      return s?.agreed ? s : null;
+      const [sync, below, engine, all, hostRead, liveRead] = await Promise.all([
+        api.inSync(),
+        api.native({ text: true }),
+        api.engineSource(mod, { text: true }),
+        api.parityAll(),
+        api.readModule(mod, project.projectId),
+        api.readModule(mod, project.projectId, { live: true }),
+      ]);
+      const hostNorm = normText(hostRead?.text);
+      const liveNorm = normText(liveRead?.text);
+      const hostMatchesLive = hostNorm === liveNorm;
+      const nativeMatchesSurface = Boolean(sync?.agreed && below?.nativeContent === below?.surfaceContent);
+      const engineMatchesSurface = !engine?.engineHolds || engine.engineContent === engine.surfaceContent;
+      const noTabsNative = !String(below?.nativeText ?? "").includes("\t");
+      const noTabsSurface = !String(below?.surfaceText ?? "").includes("\t");
+      const allPanesAgree = Boolean(all?.agreed);
+      const nativeCaretLine = String(sync?.nativeCaret ?? "").split(":")[0];
+      const pageCaretLine = String(sync?.pageCaret ?? "").split(":")[0];
+      const caretLineMatches = !checkCaret || (Number(nativeCaretLine) > 0 && nativeCaretLine === pageCaretLine);
+      last = {
+        ok:
+          nativeMatchesSurface &&
+          hostMatchesLive &&
+          engineMatchesSurface &&
+          (!expectNoTabs || (noTabsNative && noTabsSurface)) &&
+          allPanesAgree &&
+          caretLineMatches,
+        nativeMatchesSurface,
+        hostMatchesLive,
+        engineHolds: Boolean(engine?.engineHolds),
+        engineMatchesSurface,
+        noTabsNative,
+        noTabsSurface,
+        allPanesAgree,
+        stalePanes: (all?.stale ?? []).map((p) => p.module),
+        nativeModule: sync?.nativeModule,
+        surfaceModule: sync?.surfaceModule,
+        pageModule: sync?.pageModule,
+        nativeLines: sync?.nativeLines,
+        surfaceLines: sync?.surfaceLines,
+        engineLines: engine?.engineLines,
+        nativeCaret: sync?.nativeCaret,
+        pageCaret: sync?.pageCaret,
+        caretLineMatches,
+        hostSample: hostNorm.slice(0, 120),
+        liveSample: liveNorm.slice(0, 120),
+        engineSample: normText(engine?.engineText).slice(0, 120),
+      };
+      return last.ok ? last : null;
     },
-    15000,
-  ).catch(async () => api.inSync());
+    budgetMs,
+  ).catch(() => null);
+  return settled ?? last;
 }
 
 async function execImmediateExpr(stmt, query) {
@@ -229,10 +291,21 @@ try {
   await api.settings({ language: "en", theme: "dark" });
 
   // Clean up any leftover scratch modules
-  for (const name of [MOD, MOD_OPT]) {
+  for (const name of [MOD, MOD_OPT, MOD_BG]) {
     await api.pane("close", { module: name, project: project.projectId, answer: "discard" }).catch(() => {});
     await api.component("remove", { name, project: project.projectId }).catch(() => {});
   }
+
+  // Open a background module first so parityAll() validates multi-pane sync throughout the run.
+  await api.component("add", { name: MOD_BG, kind: "standard", project: project.projectId });
+  await api.writeModule(
+    MOD_BG,
+    ["Option Explicit", "Public Function BgCanary() As Long", "    BgCanary = 7", "End Function"].join(CRLF),
+    project.projectId,
+    { by: "developer" },
+  );
+  await api.pane("open", { module: MOD_BG, project: project.projectId });
+  await wait(120);
 
   await api.component("add", { name: MOD, kind: "standard", project: project.projectId });
   await api.writeModule(MOD, "Option Explicit" + CRLF + "Public Sub Stub()" + CRLF + "End Sub", project.projectId, {
@@ -1118,12 +1191,12 @@ try {
 
   for (const combo of all24Combos) {
     await formatTwiceAndCheck(combo.name, executableTortureVba, combo.config, combo.verify);
-    const sync = await waitForVbeSync();
+    const parity = await waitForThreeCopyParity(combo.name.slice(0, 3));
     const exec = await execImmediateExpr(null, `?${MOD}.TortureWitness(1)`);
     check(
-      `${combo.name.slice(0, 3)} VBE parity & live Excel execution returns ${EXPECTED_WITNESS}`,
-      Boolean(sync?.agreed && !exec.r2?.failed && exec.value === EXPECTED_WITNESS),
-      JSON.stringify({ agreed: sync?.agreed, value: exec.value, failed: exec.r2?.failed }),
+      `${combo.name.slice(0, 3)} 3-way surface parity (VBE == Surface == Engine == All Panes) & live Excel execution returns ${EXPECTED_WITNESS}`,
+      Boolean(parity?.ok && !exec.r2?.failed && exec.value === EXPECTED_WITNESS),
+      JSON.stringify({ parityOk: parity?.ok, native: parity?.nativeMatchesSurface, engine: parity?.engineMatchesSurface, allPanes: parity?.allPanesAgree, value: exec.value, failed: exec.r2?.failed }),
     );
   }
 
@@ -1307,7 +1380,10 @@ try {
   );
 
   const qfAboveUsage = await runDeclareQuickFix(
-    onlyRulesConfig({}, { onQuickFix: false }),
+    onlyRulesConfig(
+      { "declaration-placement": { position: "aboveUsage", hoist: false } },
+      { onQuickFix: false },
+    ),
     "aboveUsage",
   );
   check(
@@ -1623,12 +1699,1091 @@ try {
     JSON.stringify(d15Detail),
   );
 
+  // =========================================================================
+  // SUITE E: FULL STYLE SURFACE TORTURE (HIGHLIGHTS, SPLITTER, INPUTS, ENTER
+  //          CHIPS, CUSTOM PRESETS, IMPORT/EXPORT FUZZING, SELECTION, i18n/RTL,
+  //          AND HOST MIGRATION/PRESET ROUTE INTEGRITY)
+  // =========================================================================
+  console.log("\n=== Suite E: Full Style Surface Torture (Highlights, Splitter, Inputs, Custom Presets, I/O Fuzz, Selection, i18n/RTL) ===");
+
+  // E01: Logical blue highlights across all 36 slides under Full preset + Active Module slide
+  const e01 = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const card = document.getElementById('codestyle-card');
+    card.querySelector('.cs-preset-btn[data-preset="full"]')?.click();
+    await sleep(100);
+    const sel = document.getElementById('codestyle-slide-select');
+    const getBlue = () =>
+      [...document.querySelectorAll('#codestyle-preview-output .cs-code-line.changed')].map((r) =>
+        Number(r.querySelector('.cs-line-num')?.textContent),
+      );
+    const getFindings = () => document.querySelectorAll('#codestyle-findings .cs-finding-row').length;
+    const visit = async (idx) => {
+      sel.value = String(idx);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(25);
+      return {
+        blue: getBlue(),
+        findings: getFindings(),
+        safetyVisible: !document.getElementById('codestyle-safety-banner')?.hidden,
+        text: document.getElementById('codestyle-preview-output')?.textContent ?? '',
+      };
+    };
+    let safetyCount = 0;
+    const byIdx = {};
+    for (let i = 0; i < 36; i++) {
+      const res = await visit(i);
+      if (res.safetyVisible) safetyCount++;
+      if ([0, 1, 10, 14, 25, 26].includes(i)) byIdx[i] = res;
+    }
+    const activeSlide = await visit(36);
+    return {
+      safetyCount,
+      lineEndingsBlue: byIdx[0].blue,
+      optExpBlue: byIdx[1].blue,
+      stmtFormBlue: byIdx[10].blue,
+      declPlaceBlue: byIdx[14].blue,
+      maxLenBlue: byIdx[25].blue,
+      maxLenFindings: byIdx[25].findings,
+      suppressBlue: byIdx[26].blue,
+      suppressFindings: byIdx[26].findings,
+      suppressProtected: byIdx[26].text.includes('a=1+2') && byIdx[26].text.includes('b = 3 + 4'),
+      activeSlideNonEmpty: activeSlide.text.trim().length > 0 && !activeSlide.safetyVisible,
+    };
+  })()`);
+  check(
+    "E01 All 36 slides have logical blue highlights under Full preset (no cross-rule noise) + Active Module renders",
+    e01.safetyCount === 0 &&
+      JSON.stringify(e01.lineEndingsBlue) === JSON.stringify([1, 2, 4, 6]) &&
+      JSON.stringify(e01.optExpBlue) === JSON.stringify([1]) &&
+      JSON.stringify(e01.stmtFormBlue) === JSON.stringify([6, 8]) &&
+      JSON.stringify(e01.declPlaceBlue) === JSON.stringify([5]) &&
+      e01.maxLenBlue.length === 0 &&
+      e01.maxLenFindings === 1 &&
+      JSON.stringify(e01.suppressBlue) === JSON.stringify([9]) &&
+      e01.suppressFindings === 1 &&
+      e01.suppressProtected &&
+      e01.activeSlideNonEmpty,
+    JSON.stringify(e01),
+  );
+
+  // E02: Header cleanup, 3 tabs, vertical divider drag + keyboard + reset, input widths/alignment & zero clipping
+  const e02 = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const card = document.getElementById('codestyle-card');
+    const hasFormatBtn = !!document.getElementById('codestyle-format-active');
+    const hasSandboxBtn = !!document.getElementById('codestyle-toggle-sandbox');
+    const splitter = document.getElementById('codestyle-body-splitter');
+    const configPane = card.querySelector('[data-sf~="@config-pane"]');
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await sleep(40);
+    const baseW = Math.round(configPane.getBoundingClientRect().width);
+    const splitCursor = getComputedStyle(splitter).cursor;
+    // Pointer drag +40px
+    const sRect = splitter.getBoundingClientRect();
+    const cx = Math.round(sRect.left + sRect.width / 2);
+    const cy = Math.round(sRect.top + sRect.height / 2);
+    splitter.dispatchEvent(new PointerEvent('pointerdown', { button: 0, buttons: 1, pointerId: 1, clientX: cx, clientY: cy, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointermove', { button: 0, buttons: 1, pointerId: 1, clientX: cx + 40, clientY: cy, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, buttons: 0, pointerId: 1, clientX: cx + 40, clientY: cy, bubbles: true }));
+    await sleep(40);
+    const draggedW = Math.round(configPane.getBoundingClientRect().width);
+    const storedAfterDrag = window.localStorage.getItem('xlide.codeStyle.splitWidth');
+    // Keyboard step left -24px then dblclick reset
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await sleep(30);
+    const keyLeftW = Math.round(configPane.getBoundingClientRect().width);
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await sleep(40);
+    const resetW = Math.round(configPane.getBoundingClientRect().width);
+
+    // Measure every label, select, and numeric input across Rules tab under Full preset
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(50);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const clippedLabels = [];
+    for (const lbl of document.querySelectorAll('#codestyle-rules-list .cs-opt-label')) {
+      if (lbl.scrollWidth > lbl.clientWidth + 1) clippedLabels.push(lbl.textContent);
+    }
+    const clippedSelects = [];
+    for (const sel of document.querySelectorAll('#codestyle-rules-list select')) {
+      const cs = getComputedStyle(sel);
+      ctx.font = cs.font || (cs.fontSize + ' ' + cs.fontFamily);
+      const avail = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      for (const opt of sel.options) {
+        if (Math.ceil(ctx.measureText(opt.text).width) > avail) {
+          clippedSelects.push(sel.id + ':' + opt.text);
+        }
+      }
+    }
+    const badRuleNums = [...document.querySelectorAll('#codestyle-rules-list input[type="number"]')]
+      .map((el) => ({ id: el.id, w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) }))
+      .filter((x) => x.w !== 56 || x.h !== 26);
+
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(50);
+    const indR = document.getElementById('codestyle-indent-width').getBoundingClientRect();
+    const tabR = document.getElementById('codestyle-tab-width').getBoundingClientRect();
+    const globalNumsOk =
+      Math.round(indR.width) === 56 &&
+      Math.round(tabR.width) === 56 &&
+      Math.round(indR.height) === 26 &&
+      Math.round(tabR.height) === 26 &&
+      Math.abs(indR.right - tabR.right) <= 1;
+
+    // Verify all 3 tabs fit without clipping
+    const tabsClipped = [...card.querySelectorAll('.cs-subtab')].filter((b) => b.scrollWidth > b.clientWidth + 1).length;
+    return {
+      hasFormatBtn,
+      hasSandboxBtn,
+      splitCursor,
+      baseW,
+      draggedW,
+      storedAfterDrag,
+      keyLeftW,
+      resetW,
+      clippedLabels,
+      clippedSelects,
+      badRuleNums,
+      globalNumsOk,
+      tabsClipped,
+    };
+  })()`);
+  check(
+    "E02 Header cleanup, vertical divider pointer+keyboard+reset, 56x26 aligned inputs, and zero clipping across all 27 rules",
+    !e02.hasFormatBtn &&
+      !e02.hasSandboxBtn &&
+      e02.splitCursor === "ew-resize" &&
+      e02.baseW === 468 &&
+      e02.draggedW === 508 &&
+      e02.storedAfterDrag === "508" &&
+      e02.keyLeftW === 484 &&
+      e02.resetW === 468 &&
+      e02.clippedLabels.length === 0 &&
+      e02.clippedSelects.length === 0 &&
+      e02.badRuleNums.length === 0 &&
+      e02.globalNumsOk &&
+      e02.tabsClipped === 0,
+    JSON.stringify(e02),
+  );
+
+  // E03: Inactive Rules active on Enter disabled + persisted check state across rule toggle + Select All scope
+  const e03 = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const card = document.getElementById('codestyle-card');
+    card.querySelector('.cs-preset-btn[data-preset="default"]')?.click();
+    await sleep(80);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(50);
+    // Under Default, rem-comments is inactive -> disabled; spacing is active -> enabled
+    const remBefore = document.getElementById('codestyle-commit-rule-rem-comments');
+    const remDisabledUnderDefault = !!remBefore?.disabled && !!remBefore?.closest('.cs-chip-check')?.classList.contains('disabled');
+    // Check spacing, then disable spacing rule in Rules tab -> chip stays checked + disabled
+    const spCb = document.getElementById('codestyle-commit-rule-spacing');
+    if (spCb && !spCb.checked) spCb.click();
+    await sleep(60);
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    const remPillDisabled = !!card.querySelector('.cs-rule-card[data-rule-code="rem-comments"] .cs-auto-pill')?.disabled;
+    document.getElementById('codestyle-rule-toggle-spacing')?.click();
+    await sleep(80);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const spWhileOff = document.getElementById('codestyle-commit-rule-spacing');
+    const persistedCheckedWhileDisabled = !!spWhileOff?.checked && !!spWhileOff?.disabled;
+    // Select All only selects enabled rules and preserves disabled checkmarks without turning rem-comments ON
+    document.getElementById('codestyle-commit-all')?.click();
+    await sleep(60);
+    const remAfterSelectAll = document.getElementById('codestyle-commit-rule-rem-comments');
+    const selectAllIgnoredInactive = !!remAfterSelectAll?.disabled && !remAfterSelectAll?.checked;
+    // Re-enable spacing -> chip becomes enabled and stays checked
+    document.getElementById('codestyle-tab-rules')?.click();
+    await sleep(40);
+    document.getElementById('codestyle-rule-toggle-spacing')?.click();
+    await sleep(80);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const spAfterOn = document.getElementById('codestyle-commit-rule-spacing');
+    const activeCheckedAfterReenable = !!spAfterOn?.checked && !spAfterOn?.disabled;
+    // Clear All clears cleanly
+    document.getElementById('codestyle-commit-none')?.click();
+    await sleep(60);
+    const checkedAfterClear = [...document.querySelectorAll('#codestyle-global-panel .cs-chip-check input:checked')].length;
+    return {
+      remDisabledUnderDefault,
+      remPillDisabled,
+      persistedCheckedWhileDisabled,
+      selectAllIgnoredInactive,
+      activeCheckedAfterReenable,
+      checkedAfterClear,
+    };
+  })()`);
+  check(
+    "E03 Inactive Enter chips and Auto: Enter pills stay disabled while persisting check state across rule toggles",
+    e03.remDisabledUnderDefault &&
+      e03.remPillDisabled &&
+      e03.persistedCheckedWhileDisabled &&
+      e03.selectAllIgnoredInactive &&
+      e03.activeCheckedAfterReenable &&
+      e03.checkedAfterClear === 0,
+    JSON.stringify(e03),
+  );
+
+  // E04: Custom Presets full CRUD lifecycle (Save As, persist across reopen, modify + Save, Rename, Delete)
+  const e04Create = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const card = document.getElementById('codestyle-card');
+    card.querySelector('.cs-preset-btn[data-preset="default"]')?.click();
+    await sleep(60);
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(40);
+    const ind = document.getElementById('codestyle-indent-width');
+    ind.value = '2';
+    ind.dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep(60);
+    document.getElementById('codestyle-preset-save-as')?.click();
+    await sleep(30);
+    const nameIn = document.getElementById('codestyle-preset-name-input');
+    nameIn.value = 'Torture Team';
+    document.getElementById('codestyle-preset-name-confirm')?.click();
+    await sleep(120);
+    return {
+      pillText: card.querySelector('.cs-preset-btn.custom.active')?.textContent?.trim() ?? '',
+      saveHidden: document.getElementById('codestyle-preset-save')?.hidden,
+      saveDisabled: document.getElementById('codestyle-preset-save')?.disabled,
+    };
+  })()`);
+  const e04HostCreated = await until(
+    "host persisted custom preset",
+    async () => {
+      const s = await api.settings();
+      return s.codeStyle?.preset === "custom:torture-team" ? s.codeStyle : null;
+    },
+    5000,
+  ).catch(async () => (await api.settings()).codeStyle);
+
+  // Close & reopen modal to prove persistence across dialog lifecycle, then modify+Save, Rename, Delete
+  await api.act("closeDialogs");
+  await wait(80);
+  await api.act("toolbar", { command: "openCodeStyle" });
+  await until("reopened Code Style modal", async () => api.ask(`!!document.getElementById('codestyle-card')`), 5000);
+  await wait(80);
+
+  const e04Lifecycle = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const card = document.getElementById('codestyle-card');
+    const activeAfterReopen = card.querySelector('.cs-preset-btn.custom.active')?.dataset?.preset ?? '';
+    // Modify a rule -> Save enables -> click Save -> Save disables again
+    document.getElementById('codestyle-rule-toggle-call-keyword')?.click();
+    await sleep(80);
+    const saveEnabledAfterEdit = !document.getElementById('codestyle-preset-save')?.disabled;
+    document.getElementById('codestyle-preset-save')?.click();
+    await sleep(80);
+    const saveDisabledAfterSave = !!document.getElementById('codestyle-preset-save')?.disabled;
+    // Rename custom preset
+    document.getElementById('codestyle-preset-rename')?.click();
+    await sleep(30);
+    const nameIn = document.getElementById('codestyle-preset-name-input');
+    nameIn.value = 'Torture Renamed';
+    document.getElementById('codestyle-preset-name-confirm')?.click();
+    await sleep(100);
+    const renamedText = card.querySelector('.cs-preset-btn.custom.active')?.textContent?.trim() ?? '';
+    // Delete custom preset
+    document.getElementById('codestyle-preset-delete')?.click();
+    await sleep(100);
+    const customCountAfterDelete = card.querySelectorAll('.cs-preset-btn.custom').length;
+    return {
+      activeAfterReopen,
+      saveEnabledAfterEdit,
+      saveDisabledAfterSave,
+      renamedText,
+      customCountAfterDelete,
+    };
+  })()`);
+  const e04HostDeleted = await until(
+    "host deleted custom preset",
+    async () => {
+      const s = await api.settings();
+      return s.codeStyle?.preset === "default" && !s.codeStyle?.customPresets?.["torture-team"] ? s.codeStyle : null;
+    },
+    5000,
+  ).catch(async () => (await api.settings()).codeStyle);
+
+  check(
+    "E04 Custom Preset full CRUD lifecycle (Save As, reopen persistence, modify+Save, Rename, Delete) persists cleanly on host",
+    e04Create.pillText.startsWith("Torture Team") &&
+      e04Create.saveHidden === false &&
+      e04Create.saveDisabled === true &&
+      e04HostCreated?.preset === "custom:torture-team" &&
+      e04HostCreated?.indentWidth === 2 &&
+      e04Lifecycle.activeAfterReopen === "custom:torture-team" &&
+      e04Lifecycle.saveEnabledAfterEdit &&
+      e04Lifecycle.saveDisabledAfterSave &&
+      e04Lifecycle.renamedText.startsWith("Torture Renamed") &&
+      e04Lifecycle.customCountAfterDelete === 0 &&
+      e04HostDeleted?.preset === "default",
+    JSON.stringify({ e04Create, e04Lifecycle, hostPresetAfterDelete: e04HostDeleted?.preset }),
+  );
+
+  // E05: Dedicated Import / Export tab + mock file save + adversarial fuzzing
+  const e05 = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    document.getElementById('codestyle-tab-io')?.click();
+    await sleep(50);
+    const panelVisible = !document.getElementById('codestyle-io-panel')?.hidden;
+    const exportArea = document.getElementById('codestyle-export-textarea');
+    const exportBtn = document.getElementById('codestyle-export-json');
+    const copyBtn = document.getElementById('codestyle-copy-json');
+    const loadFileBtn = document.getElementById('codestyle-import-file-btn');
+    const importArea = document.getElementById('codestyle-import-textarea');
+    const importApply = document.getElementById('codestyle-import-apply');
+    const importClear = document.getElementById('codestyle-import-clear');
+
+    // Exercise Export JSON via a temporary in-memory mock showSaveFilePicker so no OS dialog blocks automation
+    const origPicker = window.showSaveFilePicker;
+    let exportedFilename = null;
+    let exportedText = '';
+    try {
+      window.showSaveFilePicker = async (opts) => {
+        exportedFilename = opts?.suggestedName ?? null;
+        return {
+          createWritable: async () => ({
+            write: async (data) => { exportedText = data; },
+            close: async () => {},
+          }),
+        };
+      };
+      exportBtn.click();
+      await sleep(60);
+    } finally {
+      window.showSaveFilePicker = origPicker;
+    }
+
+    // Fuzz invalid / adversarial payloads
+    const badPayloads = ['', '{bad json', '[]', '{"format":"wrong"}'];
+    let allBadRejected = true;
+    for (const payload of badPayloads) {
+      importArea.value = payload;
+      importArea.dispatchEvent(new Event('input', { bubbles: true }));
+      importApply.click();
+      await sleep(30);
+      const status = document.getElementById('codestyle-foot-status')?.textContent ?? '';
+      if (!status.toLowerCase().includes('could not parse')) allBadRejected = false;
+    }
+
+    // Test Clear button
+    importClear.click();
+    await sleep(20);
+    const clearedOk = importArea.value === '' && importClear.disabled;
+
+    // Import adversarial-but-parseable legacy "author" payload with __proto__, unknown rule, invalid option, and indentWidth=999
+    const fuzzValid = '{"format":"xlide-codestyle","version":1,"preset":"author","indentWidth":999,"__proto__":{"polluted":true},"rules":{"__proto__":{"enabled":true},"unknown-rule":{"enabled":true},"spacing":{"enabled":true,"options":{"collapse":"invalid"}}}}';
+    importArea.value = fuzzValid;
+    importArea.dispatchEvent(new Event('input', { bubbles: true }));
+    importApply.click();
+    await sleep(120);
+    const polluted = ({}).polluted === true;
+    const afterExportJson = document.getElementById('codestyle-export-textarea')?.value ?? '';
+    const parsedAfter = JSON.parse(afterExportJson);
+    return {
+      panelVisible,
+      exportReadOnly: !!exportArea?.readOnly,
+      exportBtnLabel: exportBtn?.textContent?.trim(),
+      hasCopyBtn: !!copyBtn,
+      hasLoadFileBtn: !!loadFileBtn,
+      exportedFilename,
+      exportedValidJson: exportedText.includes('"format": "xlide-codestyle"'),
+      allBadRejected,
+      clearedOk,
+      polluted,
+      importedPreset: parsedAfter.preset,
+      importedIndent: parsedAfter.indentWidth,
+      importedLineEnding: parsedAfter.lineEnding,
+      hasUnknownRule: Boolean(parsedAfter.rules && 'unknown-rule' in parsedAfter.rules),
+    };
+  })()`);
+  const e05Host = await until(
+    "host persisted imported JSON config",
+    async () => {
+      const s = await api.settings();
+      return s.codeStyle?.preset === "full" && s.codeStyle?.indentWidth === 16 ? s.codeStyle : null;
+    },
+    5000,
+  ).catch(async () => (await api.settings()).codeStyle);
+  check(
+    "E05 Import / Export tab saves xlide-codestyle.json, rejects malformed inputs, blocks __proto__ pollution, and normalizes legacy author JSON",
+    e05.panelVisible &&
+      e05.exportReadOnly &&
+      e05.exportBtnLabel === "Export JSON" &&
+      e05.hasCopyBtn &&
+      e05.hasLoadFileBtn &&
+      e05.exportedFilename === "xlide-codestyle.json" &&
+      e05.exportedValidJson &&
+      e05.allBadRejected &&
+      e05.clearedOk &&
+      !e05.polluted &&
+      e05.importedPreset === "full" &&
+      e05.importedIndent === 16 &&
+      e05.importedLineEnding === "crlf" &&
+      !e05.hasUnknownRule &&
+      e05Host?.preset === "full" &&
+      e05Host?.indentWidth === 16,
+    JSON.stringify(e05),
+  );
+
+  // Close modal before Format Selection & Non-English live execution tests
+  await api.act("closeDialogs");
+  await wait(80);
+
+  // E06: Format Selection live in Excel formats ONLY the selected lines
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: { formatOnSave: false, onLineCommit: false, onQuickFix: false, lineCommitRules: [] },
+  });
+  const selRaw = [
+    "Option Explicit",
+    "Public Sub SelectionOnly()",
+    "Dim keepTop As Long",
+    "Let keepTop = 1 + 2",
+    "Dim formatMe As Long",
+    "Let formatMe = 3 + 4: Let secondStmt = 5",
+    "Dim keepBottom As Long",
+    "Let keepBottom = 5 + 6: Let staySplit = 7",
+    "End Sub",
+    "",
+  ].join(CRLF);
+  await api.writeModule(MOD, selRaw, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("E06 seed");
+  const selAct = await api.act("select", { startLine: 5, endLine: 6 });
+  const fmtSelAct = await api.act("format", { selection: true });
+  const e06Ok = Boolean(selAct?.did && fmtSelAct?.did);
+  await wait(120);
+  const e06Text = await getLiveMonacoText();
+  const e06Parity = await waitForThreeCopyParity("E06 Format Selection");
+  check(
+    "E06 Format Selection formats only lines 5-6 (including mid-proc Dim + split-statements) and syncs 3-way with native VBE & Engine",
+    e06Ok &&
+      e06Parity?.ok &&
+      e06Text.includes("\r\nDim keepTop As Long\r\n") &&
+      e06Text.includes("\r\nLet keepTop = 1 + 2\r\n") &&
+      e06Text.includes("    Dim formatMe As Long\r\n") &&
+      e06Text.includes("    formatMe = 3 + 4\r\n    secondStmt = 5\r\n") &&
+      e06Text.includes("\r\nDim keepBottom As Long\r\n") &&
+      e06Text.includes("\r\nLet keepBottom = 5 + 6: Let staySplit = 7\r\n"),
+    JSON.stringify({ e06Ok, parityOk: e06Parity?.ok, selAct, fmtSelAct, e06Text }),
+  );
+
+  // E07: Non-English Unicode VBA comments/strings + accented identifiers under all 27 rules live + automatic VBE write-back + Excel execution
+  const i18nVbaRaw = [
+    "sub BuildI18nTest()",
+    "end sub",
+    "public function VerifyI18nTotal() as long",
+    "rem r\u00E9sum\u00E9 de vente",
+    "dim r\u00E9sum\u00E9 as long, noteText as string",
+    "let r\u00E9sum\u00E9=40+2",
+    'noteText="caf\u00E9"',
+    "if len(noteText)=4 then",
+    "VerifyI18nTotal=r\u00E9sum\u00E9",
+    "endif",
+    "end function",
+  ].join(CRLF);
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel", "word", "powerpoint", "access"],
+    rules: {},
+    autoStyle: { formatOnSave: false, onLineCommit: false, onQuickFix: false, lineCommitRules: [] },
+  });
+  await setLiveMonacoText(i18nVbaRaw);
+  await api.act("format");
+  await wait(100);
+  const e07Formatted = await getLiveMonacoText();
+  // No manual api.writeModule here: verify Monaco's own automatic write-back syncs accented Latin-1 cleanly to native VBE + Engine!
+  const e07Parity = await waitForThreeCopyParity("E07 Non-English auto write-back");
+  const e07Exec = await execImmediateExpr(null, `?${MOD}.VerifyI18nTotal()`);
+  check(
+    "E07 Non-English VBA (accented Latin identifiers + comments + strings) formats under all 27 rules, auto-syncs 3-way to native VBE, and executes to 42 in Excel",
+    e07Formatted.startsWith("Option Explicit\r\n") &&
+      e07Formatted.includes("' r\u00E9sum\u00E9 de vente") &&
+      e07Formatted.includes("Dim r\u00E9sum\u00E9") &&
+      e07Formatted.includes("VerifyI18nTotal = r\u00E9sum\u00E9") &&
+      e07Parity?.ok === true &&
+      !e07Exec.r2?.failed &&
+      e07Exec.value === "42",
+    JSON.stringify({ parity: e07Parity, value: e07Exec.value, failed: e07Exec.r2?.failed }),
+  );
+
+  // E08: Live multi-locale UI check (Japanese ja + Arabic RTL ar)
+  await api.settings({ language: "ja" });
+  await until("page switched to Japanese", async () => (await api.ask(`document.documentElement.lang`)) === "ja", 6000);
+  await api.act("toolbar", { command: "openCodeStyle" });
+  await until("Code Style modal open in ja", async () => api.ask(`!!document.getElementById('codestyle-card')`), 5000);
+  await wait(100);
+  const e08Ja = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const card = document.getElementById('codestyle-card');
+    document.getElementById('codestyle-tab-global')?.click();
+    await sleep(60);
+    const saveDesc = card.querySelector('.cs-global-row[data-slide-id="auto-format-on-save"] .cs-global-desc')?.textContent ?? '';
+    const tabLabels = [...card.querySelectorAll('.cs-subtab')].map((b) => b.textContent?.trim() ?? '');
+    document.getElementById('codestyle-tab-io')?.click();
+    await sleep(50);
+    const exportLabel = document.getElementById('codestyle-export-json')?.textContent?.trim() ?? '';
+    return {
+      lang: document.documentElement.lang,
+      dir: document.documentElement.dir,
+      saveDescUsesFileNotWorkbook: saveDesc.includes('\u30D5\u30A1\u30A4\u30EB') && !saveDesc.includes('\u30D6\u30C3\u30AF'),
+      tabLabels,
+      exportLabel,
+    };
+  })()`);
+
+  await api.settings({ language: "ar" });
+  await until(
+    "page switched to Arabic RTL",
+    async () => (await api.ask(`document.documentElement.lang + ':' + document.documentElement.dir`)) === "ar:rtl",
+    6000,
+  );
+  await wait(100);
+  const e08Ar = await api.ask(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const card = document.getElementById('codestyle-card');
+    const splitter = document.getElementById('codestyle-body-splitter');
+    const configPane = card.querySelector('[data-sf~="@config-pane"]');
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await sleep(40);
+    const w0 = Math.round(configPane.getBoundingClientRect().width);
+    // In RTL, ArrowLeft widens the start-side (right) config pane!
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await sleep(40);
+    const wLeft = Math.round(configPane.getBoundingClientRect().width);
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await sleep(30);
+    return {
+      dir: document.documentElement.dir,
+      previewDir: document.getElementById('codestyle-preview-output')?.dir,
+      exportAreaDir: document.getElementById('codestyle-export-textarea')?.dir,
+      rtlWidenWorks: wLeft > w0,
+      w0,
+      wLeft,
+    };
+  })()`);
+
+  await api.act("closeDialogs");
+  await api.settings({ language: "en" });
+  await until("page restored to English", async () => (await api.ask(`document.documentElement.lang`)) === "en", 6000);
+
+  check(
+    "E08 Live Japanese (host-agnostic file copy) and Arabic RTL (LTR code preview + inverted RTL splitter) pass cleanly",
+    e08Ja.lang === "ja" &&
+      e08Ja.saveDescUsesFileNotWorkbook &&
+      e08Ja.tabLabels.length === 3 &&
+      e08Ja.exportLabel.length > 0 &&
+      e08Ar.dir === "rtl" &&
+      e08Ar.previewDir === "ltr" &&
+      e08Ar.exportAreaDir === "ltr" &&
+      e08Ar.rtlWidenWorks,
+    JSON.stringify({ e08Ja, e08Ar }),
+  );
+
+  // E09: Explicit codeStyle non-hijack + C# host codeStylePreset=full / codeStylePreset=author route parity
+  await api.settings({
+    smartEnterOmitNextVariable: true,
+    insertOptionExplicit: false,
+    declareVariablePosition: "aboveUsage",
+  });
+  await setCodeStyle({
+    enabled: true,
+    preset: "default",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "auto",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: { formatOnSave: false, onLineCommit: true, onQuickFix: false, lineCommitRules: [] },
+  });
+  const e09PageCs = (await api.ui())?.settings?.codeStyle;
+  await api.settings({ codeStylePreset: "full" });
+  const e09FullHost = await api.settings();
+  await api.settings({ codeStylePreset: "author" });
+  const e09AuthorHost = await api.settings();
+  check(
+    "E09 Explicit codeStyle is never hijacked by stale legacy flags, and host codeStylePreset=full/author both normalize to full+crlf+4 hosts",
+    Object.keys(e09PageCs?.rules ?? {}).length === 0 &&
+      e09FullHost.codeStyle?.preset === "full" &&
+      e09FullHost.codeStyle?.lineEnding === "crlf" &&
+      JSON.stringify(e09FullHost.codeStyle?.hosts) === JSON.stringify(["excel", "word", "powerpoint", "access"]) &&
+      e09AuthorHost.codeStyle?.preset === "full" &&
+      e09AuthorHost.codeStyle?.lineEnding === "crlf" &&
+      JSON.stringify(e09AuthorHost.codeStyle?.hosts) === JSON.stringify(["excel", "word", "powerpoint", "access"]),
+    JSON.stringify({
+      pageRules: e09PageCs?.rules,
+      fullHost: { preset: e09FullHost.codeStyle?.preset, lineEnding: e09FullHost.codeStyle?.lineEnding, hosts: e09FullHost.codeStyle?.hosts },
+      authorHost: { preset: e09AuthorHost.codeStyle?.preset, lineEnding: e09AuthorHost.codeStyle?.lineEnding, hosts: e09AuthorHost.codeStyle?.hosts },
+    }),
+  );
+
   await api.act("closeDialogs");
   await wait(120);
+
+  // =========================================================================
+  // SUITE F: NATIVE VBE EDITOR SURFACE PARITY TORTURE (VBE == SURFACE == ENGINE == ALL PANES)
+  // =========================================================================
+  console.log("\n=== Suite F: Native VBE Editor Surface Parity Torture (VBE == Surface == Engine == Background Panes) ===");
+
+  const fullCfgNoAuto = {
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel", "word", "powerpoint", "access"],
+    rules: {},
+    autoStyle: { formatOnSave: false, onLineCommit: false, onQuickFix: false, lineCommitRules: [] },
+  };
+
+  // F01: Seed realistically through host VBE writeModule -> Format Document (all 27 rules) -> 3-way parity + background pane parity
+  const f01Seed = [
+    "Public Sub ParityHeavyRewrite()",
+    "Dim alpha As Long, betaLong As Long",
+    "Let alpha = 1: Let betaLong = 2",
+    "Dim midHoist As Long",
+    "midHoist = alpha + betaLong",
+    "If midHoist > 0 Then",
+    "    Debug.Print midHoist",
+    "End If",
+    "End Sub",
+  ].join(CRLF);
+  await setCodeStyle(fullCfgNoAuto);
+  await api.writeModule(MOD, f01Seed, project.projectId, { by: "developer" });
+  const f01Pre = await waitForThreeCopyParity("F01 seed");
+  const f01Before = await getLiveMonacoText();
+  await api.act("format");
+  const f01After = await until(
+    "F01 formatted text in Monaco",
+    async () => {
+      const t = await getLiveMonacoText();
+      return t.startsWith("Option Explicit\r\n") && t.includes("If midHoist > 0 Then Debug.Print midHoist") ? t : null;
+    },
+    8000,
+  );
+  const f01Parity = await waitForThreeCopyParity("F01 Format Document (all 27 rules)");
+  check(
+    "F01 Heavy all-27-rules Format Document auto-syncs 3-way (Native VBE == Surface == Engine) with zero tabs and background tab parity",
+    Boolean(f01Pre?.ok && f01Parity?.ok && f01After.includes("Dim midHoist")),
+    JSON.stringify({ preOk: f01Pre?.ok, parity: f01Parity }),
+  );
+
+  // F02: Undo (Ctrl+Z) then Redo (Ctrl+Y) immediately after whole-module Format Document keeps 3-way parity!
+  await api.act("undo");
+  const f02UndoText = await until(
+    "F02 Undo restored pre-format text",
+    async () => {
+      const t = await getLiveMonacoText();
+      return normText(t) === normText(f01Before) ? t : null;
+    },
+    8000,
+  ).catch(() => getLiveMonacoText());
+  const f02UndoParity = await waitForThreeCopyParity("F02 Undo after Format Document");
+  await api.act("undo", { redo: true });
+  const f02RedoText = await until(
+    "F02 Redo reapplied formatted text",
+    async () => {
+      const t = await getLiveMonacoText();
+      return normText(t) === normText(f01After) ? t : null;
+    },
+    8000,
+  ).catch(() => getLiveMonacoText());
+  const f02RedoParity = await waitForThreeCopyParity("F02 Redo after Format Document");
+  check(
+    "F02 Undo and Redo right after whole-module Format Document keep Native VBE, Surface, and Engine in exact 3-way parity",
+    normText(f02UndoText) === normText(f01Before) &&
+      Boolean(f02UndoParity?.ok) &&
+      normText(f02RedoText) === normText(f01After) &&
+      Boolean(f02RedoParity?.ok),
+    JSON.stringify({
+      undoMatched: normText(f02UndoText) === normText(f01Before),
+      undoParityOk: f02UndoParity?.ok,
+      redoMatched: normText(f02RedoText) === normText(f01After),
+      redoParityOk: f02RedoParity?.ok,
+    }),
+  );
+
+  // F03: Format Selection shrinking lines (two 3-line collapse-if blocks: 6 lines -> 2 lines) + Undo 3-way parity
+  const f03Seed = [
+    "Option Explicit",
+    "Public Sub ShrinkSelectionParity()",
+    "    Dim x As Long",
+    "    If x = 1 Then",
+    "        Exit Sub",
+    "    End If",
+    "    If x = 2 Then",
+    "        Exit Sub",
+    "    End If",
+    "    Debug.Print x",
+    "End Sub",
+  ].join(CRLF);
+  await api.writeModule(MOD, f03Seed, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("F03 seed");
+  await api.act("select", { startLine: 4, endLine: 9 });
+  await api.act("format", { selection: true });
+  const f03Collapsed = await until(
+    "F03 two If blocks collapsed",
+    async () => {
+      const t = await getLiveMonacoText();
+      return t.includes("    If x = 1 Then Exit Sub\r\n    If x = 2 Then Exit Sub") ? t : null;
+    },
+    8000,
+  ).catch(() => getLiveMonacoText());
+  const f03Parity = await waitForThreeCopyParity("F03 Format Selection line-shrink");
+  await api.act("undo");
+  const f03Undo = await until(
+    "F03 Undo restored 6 lines",
+    async () => {
+      const t = await getLiveMonacoText();
+      return normText(t) === normText(f03Seed) ? t : null;
+    },
+    8000,
+  ).catch(() => getLiveMonacoText());
+  const f03UndoParity = await waitForThreeCopyParity("F03 Undo after Format Selection");
+  check(
+    "F03 Line-shrinking Format Selection (6 lines -> 2 lines) and Undo keep Native VBE, Surface, and Engine line counts & text in exact parity",
+    f03Collapsed.includes("    If x = 1 Then Exit Sub\r\n    If x = 2 Then Exit Sub") &&
+      Boolean(f03Parity?.ok) &&
+      f03Parity.nativeLines === f03Parity.surfaceLines &&
+      normText(f03Undo) === normText(f03Seed) &&
+      Boolean(f03UndoParity?.ok),
+    JSON.stringify({
+      collapsedOk: f03Collapsed.includes("If x = 2 Then Exit Sub"),
+      parity: f03Parity,
+      undoMatched: normText(f03Undo) === normText(f03Seed),
+      undoParityOk: f03UndoParity?.ok,
+    }),
+  );
+
+  // F04: Live Enter auto-style (all 17 line-commit rules, including line-splitting colon statements) -> 3-way parity + native caret line parity!
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: {
+      formatOnSave: false,
+      onLineCommit: true,
+      onQuickFix: false,
+      lineCommitRules: [...LINE_COMMIT_RULES],
+    },
+  });
+  const f04Seed = [
+    "Option Explicit",
+    "Public Sub EnterParity()",
+    "    Dim a As Long",
+    "    Dim b As Long",
+    "    ",
+    "End Sub",
+  ].join(CRLF);
+  await api.writeModule(MOD, f04Seed, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("F04 seed");
+  await api.caret(5, { module: MOD, project: project.projectId, column: 5 });
+  await wait(80);
+  await api.type("let a=1+2: let b=3+4'pair   ");
+  await api.act("press", { key: "Enter" });
+  const f04Text = await until(
+    "F04 Enter auto-styled split statements",
+    async () => {
+      const t = await getLiveMonacoText();
+      return t.includes("    a = 1 + 2\r\n    b = 3 + 4 ' pair") ? t : null;
+    },
+    8000,
+  ).catch(() => getLiveMonacoText());
+  const f04Parity = await waitForThreeCopyParity("F04 Enter auto-style", { checkCaret: true });
+  check(
+    "F04 Live Enter auto-style (split-statements + spacing + let + comment-space + trailing-ws) syncs 3-way and matches native VBE caret line",
+    f04Text.includes("    a = 1 + 2\r\n    b = 3 + 4 ' pair") && Boolean(f04Parity?.ok),
+    JSON.stringify({ f04Text, parity: f04Parity }),
+  );
+
+  // F05: Format-on-Save -> 3-way parity across Native VBE, Surface, and Engine
+  await setCodeStyle({
+    enabled: true,
+    preset: "full",
+    indentWidth: 4,
+    indentStyle: "space",
+    tabWidth: 4,
+    lineEnding: "crlf",
+    hosts: ["excel"],
+    rules: {},
+    autoStyle: { formatOnSave: true, onLineCommit: false, onQuickFix: false, lineCommitRules: [] },
+  });
+  const f05Seed = [
+    "Option Explicit",
+    "Public Sub SaveParity()",
+    "Dim shortX As Long",
+    "Dim veryLongVariable As Double",
+    "Let shortX = 10",
+    "End Sub",
+  ].join(CRLF);
+  await api.writeModule(MOD, f05Seed, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("F05 seed");
+  await api.command("save");
+  const f05Text = await until(
+    "F05 Format-on-Save formatted",
+    async () => {
+      const t = await getLiveMonacoText();
+      return t.includes("    Dim shortX           As Long") && !t.includes("Let ") ? t : null;
+    },
+    10000,
+  ).catch(() => getLiveMonacoText());
+  const f05Parity = await waitForThreeCopyParity("F05 Format-on-Save");
+  check(
+    "F05 Format-on-Save writes formatted module cleanly with full 3-way parity (Native VBE == Surface == Engine)",
+    f05Text.includes("    Dim shortX           As Long") && !f05Text.includes("Let ") && Boolean(f05Parity?.ok),
+    JSON.stringify({ f05Text, parity: f05Parity }),
+  );
+
+  // F06: Quick Fix Declare Variable (onQuickFix: true + compact align) -> 3-way parity
+  await setCodeStyle(
+    onlyRulesConfig(
+      {
+        "declaration-placement": { position: "top", hoist: false },
+        "align-declarations": { style: "compact", "min-gap": 1 },
+      },
+      { onQuickFix: true },
+    ),
+  );
+  const f06Seed = [
+    "Option Explicit",
+    "Public Sub QfParity()",
+    "    Dim n As Long",
+    "    Dim longLabel As String",
+    "    n = 1",
+    "    totalCost = 99.5",
+    "    Debug.Print n, longLabel, totalCost",
+    "End Sub",
+  ].join(CRLF);
+  await api.writeModule(MOD, f06Seed, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("F06 seed");
+  const f06Hit = await until(
+    "F06 undeclared-variable for totalCost",
+    async () => {
+      const p = await api.problems(MOD);
+      return (p.findings ?? []).find(
+        (f) => f.code === "undeclared-variable" && String(f.message ?? "").includes("totalCost"),
+      );
+    },
+    12000,
+  );
+  const f06Fixes = await api.act("problemFixes", {
+    module: MOD,
+    project: f06Hit.project ?? project.project,
+    line: f06Hit.line,
+    column: f06Hit.column,
+  });
+  const f06Title = (f06Fixes.data ?? []).find((t) => /Declare 'totalCost'/i.test(t));
+  if (f06Title) {
+    await api.act("problemFixes", {
+      module: MOD,
+      project: f06Hit.project ?? project.project,
+      line: f06Hit.line,
+      column: f06Hit.column,
+      title: f06Title,
+    });
+  }
+  const f06Text = await until(
+    "F06 aligned Dim totalCost",
+    async () => {
+      const t = await getLiveMonacoText();
+      return t.includes("    Dim n         As Long\r\n    Dim longLabel As String\r\n    Dim totalCost As Double") ? t : null;
+    },
+    8000,
+  ).catch(() => getLiveMonacoText());
+  const f06Parity = await waitForThreeCopyParity("F06 Quick Fix Declare Variable");
+  check(
+    "F06 Quick Fix Declare Variable with auto-alignment syncs 3-way (Native VBE == Surface == Engine)",
+    Boolean(f06Title) &&
+      f06Text.includes("    Dim n         As Long\r\n    Dim longLabel As String\r\n    Dim totalCost As Double") &&
+      Boolean(f06Parity?.ok),
+    JSON.stringify({ f06Title, parity: f06Parity }),
+  );
+
+  // F07: Analyzer diagnostic position parity after heavy Code Style rewrite shifting BOTH line and column
+  await setCodeStyle(fullCfgNoAuto);
+  const f07Seed = [
+    "Option Explicit",
+    "Public Sub DiagShiftProbe()",
+    "Dim a As Long",
+    "a = 1: a = 2",
+    "Dim lateVar As Long",
+    "lateVar = missingSymbol + a",
+    "End Sub",
+  ].join(CRLF);
+  await api.writeModule(MOD, f07Seed, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("F07 seed");
+  const f07BeforeHit = await until(
+    "F07 initial missingSymbol diagnostic",
+    async () => {
+      const p = await api.problems(MOD);
+      return (p.findings ?? []).find(
+        (f) => f.code === "undeclared-variable" && String(f.message ?? "").includes("missingSymbol"),
+      );
+    },
+    12000,
+  );
+  await api.act("format");
+  const f07Formatted = await until(
+    "F07 formatted shifted module",
+    async () => {
+      const t = await getLiveMonacoText();
+      return t.includes("    lateVar = missingSymbol + a") ? t : null;
+    },
+    8000,
+  );
+  const f07Lines = f07Formatted.split(CRLF);
+  const f07ExpectedLine = f07Lines.findIndex((l) => l.includes("missingSymbol")) + 1;
+  const f07ExpectedCol = f07Lines[f07ExpectedLine - 1].indexOf("missingSymbol") + 1;
+  const f07AfterHit = await until(
+    "F07 shifted missingSymbol diagnostic",
+    async () => {
+      const p = await api.problems(MOD);
+      const hit = (p.findings ?? []).find(
+        (f) => f.code === "undeclared-variable" && String(f.message ?? "").includes("missingSymbol"),
+      );
+      return hit && hit.line === f07ExpectedLine && hit.column === f07ExpectedCol ? hit : null;
+    },
+    12000,
+  ).catch(async () => {
+    const p = await api.problems(MOD);
+    return (p.findings ?? []).find((f) => f.code === "undeclared-variable") ?? null;
+  });
+  const f07Parity = await waitForThreeCopyParity("F07 diagnostic shift rewrite");
+  check(
+    "F07 Analyzer diagnostic line & column follow heavy Full-preset rewrite (hoist + split + indent) with exact 3-way parity",
+    Boolean(f07Parity?.ok) &&
+      f07ExpectedLine !== f07BeforeHit.line &&
+      f07ExpectedCol !== f07BeforeHit.column &&
+      f07AfterHit?.line === f07ExpectedLine &&
+      f07AfterHit?.column === f07ExpectedCol,
+    JSON.stringify({
+      before: { line: f07BeforeHit?.line, col: f07BeforeHit?.column },
+      expected: { line: f07ExpectedLine, col: f07ExpectedCol },
+      after: { line: f07AfterHit?.line, col: f07AfterHit?.column },
+      parityOk: f07Parity?.ok,
+    }),
+  );
+
+  // F08: Line-endings LF parity + Full CRLF Close & Reopen round-trip directly from Native VBE CodeModule
+  await setCodeStyle(onlyRulesConfig({ "line-endings": {} }, { lineEnding: "lf" }));
+  const f08Seed = [
+    "Option Explicit",
+    "Public Sub EolRoundTrip()",
+    "    Dim flag As Boolean",
+    "    flag = True",
+    "End Sub",
+  ].join(CRLF);
+  await api.writeModule(MOD, f08Seed, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("F08 seed");
+  await api.act("format");
+  await wait(120);
+  const f08LfText = await getLiveMonacoText();
+  const f08LfParity = await waitForThreeCopyParity("F08 LF mode parity");
+
+  await setCodeStyle(fullCfgNoAuto);
+  await api.act("format");
+  await wait(120);
+  const f08CrlfBeforeClose = await getLiveMonacoText();
+  const f08BeforeCloseParity = await waitForThreeCopyParity("F08 pre-close CRLF parity");
+  // closeNative closes the VBE code pane without reverting unsaved edits (unlike answer:"discard"),
+  // so reopening reads the live formatted text directly back from the native VBE CodeModule!
+  await api.pane("closeNative", { module: MOD, project: project.projectId });
+  await until(
+    "F08 closed tab disappeared",
+    async () => {
+      const ui = await api.ui();
+      return !(ui.workspace?.groups ?? []).some((g) =>
+        (g.tabs ?? []).some((t) => t.module?.toLowerCase() === MOD.toLowerCase()),
+      );
+    },
+    8000,
+  );
+  await api.pane("open", { module: MOD, project: project.projectId });
+  await until(
+    "F08 reopened module shown",
+    async () => {
+      const t = await getLiveMonacoText();
+      return t.includes("EolRoundTrip") ? t : null;
+    },
+    10000,
+  );
+  const f08Reopened = await getLiveMonacoText();
+  const f08ReopenParity = await waitForThreeCopyParity("F08 reopened from Native VBE");
+  check(
+    "F08 LF mode keeps 3-way parity despite VBE CRLF store, and Close+Reopen reloads identical formatted text from Native VBE",
+    !f08LfText.includes("\r\n") &&
+      Boolean(f08LfParity?.ok) &&
+      Boolean(f08BeforeCloseParity?.ok) &&
+      normText(f08Reopened) === normText(f08CrlfBeforeClose) &&
+      Boolean(f08ReopenParity?.ok),
+    JSON.stringify({
+      lfClean: !f08LfText.includes("\r\n"),
+      lfParityOk: f08LfParity?.ok,
+      preCloseOk: f08BeforeCloseParity?.ok,
+      reopenMatches: normText(f08Reopened) === normText(f08CrlfBeforeClose),
+      reopenParityOk: f08ReopenParity?.ok,
+    }),
+  );
+
+  // F09: Rapid back-to-back preset churn + multi-format stress -> async write-back queue & Engine converge with parityAll()
+  const f09Seed = [
+    "Public Sub ChurnStress()",
+    "dim x as long, y as long",
+    "let x=1: let y=2",
+    "if x<y then",
+    "x=x+1",
+    "endif",
+    "End Sub",
+  ].join(CRLF);
+  await api.writeModule(MOD, f09Seed, project.projectId, { by: "developer" });
+  await waitForThreeCopyParity("F09 seed");
+  await setCodeStyle({ ...fullCfgNoAuto, preset: "default", lineEnding: "auto" });
+  await api.act("format");
+  await setCodeStyle(fullCfgNoAuto);
+  await api.act("format");
+  await setCodeStyle({ ...fullCfgNoAuto, preset: "minimal", lineEnding: "auto" });
+  await api.act("format");
+  await setCodeStyle(fullCfgNoAuto);
+  await api.act("format");
+  await setCodeStyle({ ...fullCfgNoAuto, enabled: false });
+  await api.act("format");
+  const f09Parity = await waitForThreeCopyParity("F09 rapid preset churn");
+  const f09BgExec = await execImmediateExpr(null, `?${MOD_BG}.BgCanary()`);
+  check(
+    "F09 Rapid back-to-back preset & Format Document churn converges cleanly across Native VBE, Surface, Engine, and background pane",
+    Boolean(f09Parity?.ok) && !f09BgExec.r2?.failed && f09BgExec.value === "7",
+    JSON.stringify({ parity: f09Parity, bgCanary: f09BgExec.value }),
+  );
 } finally {
   // Always clean up disposable modules & restore all developer settings cleanly.
+  await api.ask(`window.localStorage.removeItem('xlide.codeStyle.splitWidth')`).catch(() => {});
   await api.act("closeDialogs").catch(() => {});
-  for (const name of [MOD, MOD_OPT]) {
+  for (const name of [MOD, MOD_OPT, MOD_BG]) {
     await api.pane("close", { module: name, project: project.projectId, answer: "discard" }).catch(() => {});
     await api.component("remove", { name, project: project.projectId }).catch(() => {});
   }

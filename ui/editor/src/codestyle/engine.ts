@@ -160,6 +160,8 @@ export interface PipelineOptions {
   headerNewline?: string | null;
   /** Optional predicate restricting fixable edits to a specific offset span in current text. */
   allowFix?: (finding: Finding, doc: Document) => boolean;
+  /** Optional hook notified with the exact non-overlapping fixes applied in a rule step. */
+  onAppliedFixes?: (fixes: readonly Finding[], doc: Document) => void;
 }
 
 export function runPipeline(
@@ -231,6 +233,7 @@ export function runPipeline(
       }
       const kept = nonOverlapping(fixes);
       if (kept.length === 0) continue;
+      options.onAppliedFixes?.(kept, doc);
       appliedRulesSet.add(rule.code);
       if (collectViolations) {
         for (const fix of kept) {
@@ -430,9 +433,15 @@ export function formatVbaSelectionCodeStyle(
     return null;
   }
 
-  // Format in module context using line-preserving rules (excluding whole-file blank-lines/end-of-file/line-endings).
+  // Format in module context using selection-safe rules (excluding whole-file/cross-procedure structural rules).
   const resolved = resolveCodeStyleSettings(config);
-  const selectionExcluded = new Set(["blank-lines", "end-of-file", "line-endings"]);
+  const selectionExcluded = new Set([
+    "blank-lines",
+    "end-of-file",
+    "line-endings",
+    "option-explicit",
+    "declaration-placement",
+  ]);
   const allowed = new Set<string>();
   for (const code of Object.keys(resolved.rules)) {
     if (!selectionExcluded.has(code)) {
@@ -473,16 +482,17 @@ export function formatVbaSelectionCodeStyle(
       allowFix: (finding, doc) => {
         const sLine = doc.physicalLineOf(finding.start);
         const eLine = doc.physicalLineOf(Math.max(finding.start, finding.end - 1));
-        if (sLine < Math.max(0, targetStart0) || eLine > currentEnd0) {
-          return false;
+        return sLine >= Math.max(0, targetStart0) && eLine <= currentEnd0;
+      },
+      onAppliedFixes: (kept, doc) => {
+        // Update selection end once per rule step from the fixes actually applied, never mid-pass.
+        for (const fix of kept) {
+          const oldText = doc.text.slice(fix.start, fix.end);
+          const newText = fix.replacement ?? "";
+          const oldBreaks = (oldText.match(/\r\n|\r|\n/g) ?? []).length;
+          const newBreaks = (newText.match(/\r\n|\r|\n/g) ?? []).length;
+          currentEnd0 += newBreaks - oldBreaks;
         }
-        // Track line-count deltas if a rule splits or wraps lines inside the selection.
-        const oldText = doc.text.slice(finding.start, finding.end);
-        const newText = finding.replacement ?? "";
-        const oldBreaks = (oldText.match(/\r\n|\r|\n/g) ?? []).length;
-        const newBreaks = (newText.match(/\r\n|\r|\n/g) ?? []).length;
-        currentEnd0 += newBreaks - oldBreaks;
-        return true;
       },
     });
     if (!result.changed) return null;

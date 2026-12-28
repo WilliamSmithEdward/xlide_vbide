@@ -156,6 +156,25 @@ internal sealed partial class AddInSession
                             );
                         }
 
+                        var derivedRuleSettings = hasExplicitCodeStyle && nextCodeStyle is not null
+                            ? ProductSettings.DeriveRuleSyncedSettings(nextCodeStyle)
+                            : ((bool InsertOptionExplicit, string DeclareVariablePosition, bool SmartEnterOmitNextVariable)?)null;
+
+                        var nextInsertOptionExplicit = request.Query.ContainsKey("insertOptionExplicit")
+                            ? Flag("insertOptionExplicit", settings.InsertOptionExplicit)
+                            : derivedRuleSettings?.InsertOptionExplicit ?? settings.InsertOptionExplicit;
+
+                        var nextDeclareVariablePosition = request.Query.TryGetValue(
+                            "declareVariablePosition",
+                            out var declareVarPos
+                        )
+                            ? declareVarPos
+                            : derivedRuleSettings?.DeclareVariablePosition ?? settings.DeclareVariablePosition;
+
+                        var nextSmartEnterOmitNextVariable = request.Query.ContainsKey("smartEnterOmitNextVariable")
+                            ? Flag("smartEnterOmitNextVariable", settings.SmartEnterOmitNextVariable)
+                            : derivedRuleSettings?.SmartEnterOmitNextVariable ?? settings.SmartEnterOmitNextVariable;
+
                         // FROM THE CURRENT RECORD, not a fresh one: `new ProductSettings { ... }`
                         // names the queryable fields and zeroes the rest, so changing the indent
                         // size over the door wiped the developer's api.enabled answer and the
@@ -171,7 +190,7 @@ internal sealed partial class AddInSession
                                 settings.ContinueCommentOnNewline
                             ),
                             MirrorCommentSpacing = Flag("mirrorCommentSpacing", settings.MirrorCommentSpacing),
-                            InsertOptionExplicit = Flag("insertOptionExplicit", settings.InsertOptionExplicit),
+                            InsertOptionExplicit = nextInsertOptionExplicit,
                             TreeFollowsEditor = Flag("treeFollowsEditor", settings.TreeFollowsEditor),
                             FormatIndentSize = nextIndentSize,
                             CodeStyle = nextCodeStyle,
@@ -253,21 +272,13 @@ internal sealed partial class AddInSession
                                         .ToList())
                                 : settings.HiddenPaneBadges,
                             ImmediateFreeEditMode = Flag("immediateFreeEditMode", settings.ImmediateFreeEditMode),
-                            SmartEnterOmitNextVariable = Flag(
-                                "smartEnterOmitNextVariable",
-                                settings.SmartEnterOmitNextVariable
-                            ),
+                            SmartEnterOmitNextVariable = nextSmartEnterOmitNextVariable,
                             SmartEnterAutoOnErrorGoto0 = Flag(
                                 "smartEnterAutoOnErrorGoto0",
                                 settings.SmartEnterAutoOnErrorGoto0
                             ),
                             AutoAlignAsKeywords = nextAutoAlign,
-                            DeclareVariablePosition = request.Query.TryGetValue(
-                                "declareVariablePosition",
-                                out var declareVarPos
-                            )
-                                ? declareVarPos
-                                : settings.DeclareVariablePosition,
+                            DeclareVariablePosition = nextDeclareVariablePosition,
                             ExplorerFolderAutoCollapse = request.Query.TryGetValue(
                                 "explorerFolderAutoCollapse",
                                 out var folderCollapse

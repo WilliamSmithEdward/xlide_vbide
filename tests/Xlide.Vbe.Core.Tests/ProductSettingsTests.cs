@@ -712,4 +712,40 @@ public class ProductSettingsTests
         Assert.Empty(disabled.AutoStyle.LineCommitRules!);
         Assert.False(ProductSettings.IsLegacyAutoAlignActive(disabled));
     }
+
+    [Fact]
+    public void CodeStyleDeriveRuleSyncedSettingsMatchesPresetAndOverrides()
+    {
+        var defaultSynced = ProductSettings.DeriveRuleSyncedSettings(new CodeStyleSettings { Preset = "default" });
+        Assert.True(defaultSynced.InsertOptionExplicit);
+        Assert.Equal("top", defaultSynced.DeclareVariablePosition);
+        Assert.False(defaultSynced.SmartEnterOmitNextVariable);
+
+        var fullSynced = ProductSettings.DeriveRuleSyncedSettings(new CodeStyleSettings { Preset = "full" });
+        Assert.True(fullSynced.InsertOptionExplicit);
+        Assert.Equal("top", fullSynced.DeclareVariablePosition);
+        Assert.True(fullSynced.SmartEnterOmitNextVariable);
+
+        var minimalSynced = ProductSettings.DeriveRuleSyncedSettings(new CodeStyleSettings { Preset = "minimal" });
+        Assert.False(minimalSynced.InsertOptionExplicit);
+        Assert.Equal("top", minimalSynced.DeclareVariablePosition);
+        Assert.False(minimalSynced.SmartEnterOmitNextVariable);
+
+        var overridden = ProductSettings.Parse("""
+        {
+          "codeStyle": {
+            "preset": "full",
+            "rules": {
+              "option-explicit": { "enabled": false },
+              "declaration-placement": { "enabled": true, "options": { "position": "aboveUsage" } },
+              "next-variable": { "enabled": true, "options": { "style": "explicit" } }
+            }
+          }
+        }
+        """).CodeStyle!;
+        var ovSynced = ProductSettings.DeriveRuleSyncedSettings(overridden);
+        Assert.False(ovSynced.InsertOptionExplicit);
+        Assert.Equal("aboveUsage", ovSynced.DeclareVariablePosition);
+        Assert.False(ovSynced.SmartEnterOmitNextVariable);
+    }
 }

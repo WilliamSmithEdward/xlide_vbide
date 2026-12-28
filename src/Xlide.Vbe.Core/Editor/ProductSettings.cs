@@ -1819,6 +1819,77 @@ public sealed record ProductSettings
                         && auto.LineCommitRules.Contains("align-declarations", StringComparer.Ordinal)));
     }
 
+    /// <summary>
+    /// Derives the three editor settings owned by promoted Code Style rules
+    /// (<c>option-explicit</c>, <c>declaration-placement</c>, <c>next-variable</c>) so host
+    /// updates stay synchronized with the UI's <c>deriveRuleSyncedSettings</c> (#570).
+    /// </summary>
+    public static (bool InsertOptionExplicit, string DeclareVariablePosition, bool SmartEnterOmitNextVariable)
+        DeriveRuleSyncedSettings(CodeStyleSettings codeStyle)
+    {
+        ArgumentNullException.ThrowIfNull(codeStyle);
+
+        var basePreset = codeStyle.Preset;
+        CodeStyleCustomPreset? custom = null;
+
+        if (
+            basePreset.StartsWith(CustomCodeStylePresetPrefix, StringComparison.Ordinal)
+            && codeStyle.CustomPresets is not null
+                && codeStyle.CustomPresets.TryGetValue(basePreset[CustomCodeStylePresetPrefix.Length..], out custom)
+        )
+        {
+            basePreset = custom.Base;
+        }
+
+        if (string.Equals(basePreset, "author", StringComparison.OrdinalIgnoreCase))
+        {
+            basePreset = "full";
+        }
+
+        CodeStyleRuleOverride? EffectiveOverride(string code)
+        {
+            if (codeStyle.Rules is not null && codeStyle.Rules.TryGetValue(code, out var ov))
+            {
+                return ov;
+            }
+
+            if (custom?.Rules is not null && custom.Rules.TryGetValue(code, out var customOv))
+            {
+                return customOv;
+            }
+
+            return null;
+        }
+
+        var isFull = string.Equals(basePreset, "full", StringComparison.OrdinalIgnoreCase);
+        var isMinimal = string.Equals(basePreset, "minimal", StringComparison.OrdinalIgnoreCase);
+
+        var optExpOv = EffectiveOverride("option-explicit");
+        var insertOptionExplicit = optExpOv is not null ? optExpOv.Enabled : !isMinimal;
+
+        var declOv = EffectiveOverride("declaration-placement");
+        var rawPos = declOv?.Options is not null
+            && declOv.Options.TryGetValue("position", out var posEl)
+            && posEl.ValueKind == JsonValueKind.String
+            ? posEl.GetString()
+            : null;
+        var declareVariablePosition = string.Equals(rawPos, "aboveUsage", StringComparison.Ordinal)
+            ? "aboveUsage"
+            : "top";
+
+        var nextOv = EffectiveOverride("next-variable");
+        var nextEnabled = nextOv is not null ? nextOv.Enabled : isFull;
+        var nextStyle = nextOv?.Options is not null
+            && nextOv.Options.TryGetValue("style", out var styleEl)
+            && styleEl.ValueKind == JsonValueKind.String
+            ? styleEl.GetString()
+            : "omit";
+        var smartEnterOmitNextVariable = nextEnabled
+            && !string.Equals(nextStyle, "explicit", StringComparison.OrdinalIgnoreCase);
+
+        return (insertOptionExplicit, declareVariablePosition, smartEnterOmitNextVariable);
+    }
+
     private static bool IsAllowedCodeStyleOptionValue(JsonElement value)
     {
         switch (value.ValueKind)

@@ -1281,7 +1281,62 @@ console.log("ok   all 9 Global & Auto-Style preview slides respond live to their
     "Option Explicit\r\n" + optExpSlide.source,
     "option-explicit slide under Full preset adds only Option Explicit (no pad-blocks/EOF noise)",
   );
+
+  // 14e. Format Selection regression cases (Full preset mid-proc Dim, split-statements boundary, multi collapse-if)
+  const selFullSrc = [
+    "Sub SelectionOnly()",
+    "dim keepTop as long",
+    "let keepTop=1+2",
+    "dim formatMe as long",
+    "let formatMe=3+4",
+    "dim keepBottom as long",
+    "let keepBottom=5+6",
+    "End Sub",
+    "",
+  ].join("\r\n");
+  const selFullOut = cs.formatVbaSelectionCodeStyle(selFullSrc, 4, 5, fullCfg, { forceSpaces: true });
+  assert.equal(
+    selFullOut,
+    "    Dim formatMe As Long\r\n    formatMe = 3 + 4",
+    "Format Selection under Full preset must format mid-procedure Dim without SafetyError from declaration-placement or option-explicit",
+  );
+
+  const selSplitSrc = [
+    "Option Explicit",
+    "Sub SplitBoundary()",
+    "    a = 1: b = 2",
+    "    c = 3: d = 4",
+    "End Sub",
+    "",
+  ].join("\r\n");
+  const selSplitOut = cs.formatVbaSelectionCodeStyle(selSplitSrc, 3, 3, fullCfg, { forceSpaces: true });
+  assert.equal(
+    selSplitOut,
+    "    a = 1\r\n    b = 2",
+    "Format Selection with split-statements must not bleed into unselected line immediately below",
+  );
+
+  const selCollapseSrc = [
+    "Option Explicit",
+    "Sub MultiCollapse()",
+    "    If a = 1 Then",
+    "        Exit Sub",
+    "    End If",
+    "    If b = 2 Then",
+    "        Exit Sub",
+    "    End If",
+    "End Sub",
+    "",
+  ].join("\r\n");
+  const selCollapseOut = cs.formatVbaSelectionCodeStyle(selCollapseSrc, 3, 8, fullCfg, {
+    forceSpaces: true,
+  });
+  assert.equal(
+    selCollapseOut,
+    "    If a = 1 Then Exit Sub\r\n    If b = 2 Then Exit Sub",
+    "Format Selection with two collapse-if blocks must collapse both cleanly without shrinking endLine mid-pass",
+  );
 }
 console.log(
-  "ok   promoted rule edge cases (colon-Dim hoist, continuations, suppressions, LIFO Next, #If, migration) passed",
+  "ok   promoted rule edge cases (colon-Dim hoist, continuations, suppressions, LIFO Next, #If, migration, selection) passed",
 );
