@@ -1,6 +1,7 @@
 import type * as monaco from "monaco-editor/editor/editor.api.js";
 import { docKeyOf, type DocumentId, type DocumentStore } from "../documents.js";
 import { uiT } from "../i18n.js";
+import { scanProceduresLines } from "../procedureat.js";
 import { remember } from "../bridgeHelpers.js";
 import type {
   FormMarkupApplied,
@@ -479,6 +480,22 @@ export class BridgeLanguageAndDesigner {
     });
   }
 
+  private localOutlineFallback(
+    model: monaco.editor.ITextModel | null,
+  ): HostOutlinePayload | null {
+    if (!model || model.isDisposed()) {
+      return null;
+    }
+    const ranges = scanProceduresLines(model.getLineCount(), (line) => model.getLineContent(line));
+    const procedures: HostProcedure[] = ranges.map((range) => ({
+      name: range.name,
+      kind: range.kind,
+      line: range.header,
+      endLine: range.end,
+    }));
+    return { procedures, symbols: procedures, fallback: true };
+  }
+
   requestOutlineFull(module: string, project?: string): Promise<HostOutlinePayload | null> {
     // Held the same way the colouring is, and for the same measurement: a 7,200-procedure module
     // answers 343,317 characters, and the tree asked for it again on every activation.
@@ -511,9 +528,23 @@ export class BridgeLanguageAndDesigner {
           }),
       )
       .then((payload) => {
+        const currentModel = this.hooks.documents.get(module, project ?? null);
+        // Never leave an open module with zero procedures in Explorer when the host timed out,
+        // failed, or answered empty on a module whose live text clearly declares procedures (#562).
+        if (payload === null) {
+          return this.localOutlineFallback(currentModel);
+        }
+
+        if (payload.procedures.length === 0 && currentModel && !currentModel.isDisposed()) {
+          const local = this.localOutlineFallback(currentModel);
+          if (local && local.procedures.length > 0) {
+            return local;
+          }
+        }
+
         if (
           key &&
-          payload &&
+          !payload.fallback &&
           this.analysisEpoch === epoch &&
           (this.docAnalysisEpoch.get(docKey) ?? 0) === docEpoch
         ) {

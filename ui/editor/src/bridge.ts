@@ -338,6 +338,7 @@ export class EditorBridge {
         this.shell?.setAnalysisStatus(status);
         if (status === "ready" && previous !== "ready") {
           this.lang.onAnalysisMoved();
+          this.shell?.refreshExplorerOutline(undefined, undefined, true);
         }
       },
       setDiagnostics: (moduleName, project, markers) =>
@@ -367,6 +368,7 @@ export class EditorBridge {
       notifyEngineReady: () => {
         if (!this.engineReadyNotified) {
           this.engineReadyNotified = true;
+          this.shell?.refreshExplorerOutline(undefined, undefined, true);
           this.onEngineReady?.();
         }
       },

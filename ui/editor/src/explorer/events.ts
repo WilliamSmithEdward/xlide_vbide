@@ -21,6 +21,7 @@ export interface ExplorerEventContext {
   setProjectExpandedState(project: string, open: boolean): void;
   toggleModule(name: string, project?: string): void;
   toggleFolder(project: string, path: string): void;
+  openProcedure(module: string, line: number, project?: string): void;
   selectAndOpenModule(name: string, project?: string): void;
   selectModuleForContext(name: string, kind: number, x: number, y: number, project?: string): void;
   render(force?: boolean): void;
@@ -227,7 +228,7 @@ export function bindExplorerEvents(ctx: ExplorerEventContext): void {
 
     const procedure = procedureAt(event);
     if (procedure) {
-      handlers.openProcedure(procedure.module, procedure.line, procedure.project);
+      ctx.openProcedure(procedure.module, procedure.line, procedure.project);
       return;
     }
 

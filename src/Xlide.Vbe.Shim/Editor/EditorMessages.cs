@@ -1279,7 +1279,10 @@ public sealed record OutlineResultMessage(
     [property: JsonPropertyName("failed")] bool Failed = false,
     [property: JsonPropertyName("symbols"), JsonIgnore(
         Condition = JsonIgnoreCondition.WhenWritingNull
-    )] SurfaceOutlineProcedure[]? Symbols = null
+    )] SurfaceOutlineProcedure[]? Symbols = null,
+    [property: JsonPropertyName("fallback"), JsonIgnore(
+        Condition = JsonIgnoreCondition.WhenWritingDefault
+    )] bool Fallback = false
 );
 
 /// <summary>One event of a code-window object, with the parameters its handler declares (#101).</summary>

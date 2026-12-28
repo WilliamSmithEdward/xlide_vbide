@@ -1516,7 +1516,8 @@ internal sealed class EngineClient : IAsyncDisposable
         "workspace/search" => CallKind.Interactive,
         "textDocument/diagnostics" => CallKind.Background,
         "textDocument/semanticTokens" => CallKind.Background,
-        "textDocument/outline" => CallKind.Background,
+        // User-triggered Explorer unfolding and Outline pane updates wait directly on this answer (#562).
+        "textDocument/outline" => CallKind.Interactive,
         "powerQuery/format" => CallKind.Interactive,
         "powerQuery/analyze" => CallKind.Background,
         // Everything else - initialize, project/open, project/close, debug/liveSource, the

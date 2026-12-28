@@ -361,14 +361,21 @@ export class BridgeDocumentSync {
    * list arrives.
    */
   openDocument(moduleName: string, project: string | null, text: string): void {
-    this.hooks.documents.open(moduleName, project, text, (model, adopted) =>
-      this.adoptText(model, adopted),
-    );
+    let adoptedExisting = false;
+    this.hooks.documents.open(moduleName, project, text, (model, adopted) => {
+      adoptedExisting = true;
+      this.adoptText(model, adopted);
+    });
     this.hooks.getShell()?.setWorkspaceEmpty(false);
 
     // A group left with nothing to show asked for this; now it can.
     this.hooks.getWorkspace()?.documentOpened(moduleName, project);
     this.applyPendingCaret();
+
+    // If a new model arrived after an outline request raced it, let Explorer and Outline refresh (#562).
+    if (!adoptedExisting) {
+      this.hooks.onDocumentTextChanged(moduleName, project);
+    }
 
     // And anything that asked for the text itself rather than for a tab.
     this.documentWaiters.get(docKeyOf(moduleName, project))?.();

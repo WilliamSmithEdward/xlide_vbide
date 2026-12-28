@@ -258,6 +258,7 @@ export type HostMessage =
       procedures: HostProcedure[];
       symbols?: HostProcedure[];
       failed?: boolean;
+      fallback?: boolean;
     }
   | { type: "referenceMapResult"; id: number; map: ReferenceMapData | null; error?: string }
   | { type: "codeObjectsResult"; id: number; objects: HostCodeObject[]; failed?: boolean }
@@ -532,6 +533,7 @@ export interface HostProcedure {
 export interface HostOutlinePayload {
   procedures: HostProcedure[];
   symbols: HostProcedure[];
+  fallback?: boolean;
 }
 
 /** One entry of the code window's Object list: the name its handlers take, and its events (#101). */

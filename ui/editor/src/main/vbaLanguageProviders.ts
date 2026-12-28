@@ -30,6 +30,7 @@ export interface VbaLanguageProvidersDeps {
   bridge: EditorBridge;
   lenses: Lenses;
   scheduleOutlineRefresh: () => void;
+  refreshExplorerOutline?: () => void;
 }
 
 export interface VbaLanguageProvidersResult {
@@ -482,6 +483,7 @@ export function registerVbaLanguageProviders(
     hoverCache.length = 0;
     lenses.analysisMoved();
     scheduleOutlineRefresh();
+    deps.refreshExplorerOutline?.();
     clearTimeout(semanticRefreshTimer);
     semanticRefreshTimer = setTimeout(() => semanticRefresh.fire(), 250);
   };

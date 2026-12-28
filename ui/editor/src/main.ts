@@ -954,6 +954,7 @@ function boot(): void {
 
   activeBridge.onDocumentTextChanged = (module, project) => {
     outline?.handleDocumentTextChanged(module, project);
+    shell?.refreshExplorerOutline(module, project);
     panes?.regionsPane.schedule();
   };
 
@@ -1029,6 +1030,7 @@ function boot(): void {
     bridge: activeBridge,
     lenses,
     scheduleOutlineRefresh: () => outline?.scheduleRefresh(),
+    refreshExplorerOutline: () => shell?.refreshExplorerOutline(undefined, undefined, true),
   });
 
   wireDevSurface({

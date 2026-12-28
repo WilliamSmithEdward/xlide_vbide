@@ -627,6 +627,7 @@ export function handleHostMessage(ctx: HostMessageContext, message: HostMessage)
           : {
               procedures: message.procedures,
               symbols: message.symbols ?? message.procedures,
+              ...(message.fallback ? { fallback: true } : {}),
             },
       );
       return;
