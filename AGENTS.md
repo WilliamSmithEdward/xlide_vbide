@@ -56,16 +56,40 @@ These rules are the same in every WilliamSmithEdward repository.
   repository's accepted list. Never silence a scanner without one.
 <!-- repo-standards:end -->
 
-## Verifying issue reports
+## Verifying issue reports and live testing rigor
 
-For an issue about behavior inside Excel or the VBE, use a focused live harness when the
-host is available. Reproduce the contributor's concrete case before the fix when possible,
-then test the same case against the built add-in in a real host. Check the observable result
-the contributor reported (for example, the actual completion menu or Problems finding),
-not only an engine response or a successful build. Use a disposable workbook or module,
-clean up the harness-owned state, and record both the live result and any verification
-limits in the issue outcome. Keep the targeted check proportional to the report; the full
-live release gate belongs to releases.
+When troubleshooting a bug or implementing a feature that touches Excel, the VBE, settings,
+formatting, or workbench UI, treat unit tests as a baseline and verify against the built
+add-in in a real host whenever the host is available:
+
+- **Reproduce and verify observable outcomes:** For issue reports, reproduce the
+  contributor's concrete case before the fix when possible, then test the same case against
+  the built add-in in a real host. Check the observable result (for example, the actual
+  completion menu, Problems finding, VBA compilation/execution via Immediate, rendered UI,
+  or persisted settings), not only an engine response or a successful build.
+- **Full editor surface and host parity:** For changes touching code edits, formatting,
+  auto-style, quick fixes, save flows, or tab lifecycle, verify parity across the native VBE
+  `CodeModule`, the Monaco surface, the analyzer engine (`api.engineSource`), direct COM
+  reads, and all open background panes (`api.parityAll()`), including Undo/Redo,
+  close/reopen round-trips, shifted diagnostic coordinates, and host caret parity.
+- **Concurrency and settle torture testing:** For major features, state-sync changes, or
+  async pipelines, stress zero-delay UI bursts (stale host-echo / lost-update races),
+  overlapping Format-on-Save + tab switches, mid-debounce typing + formatting, multi-tab
+  switching, settings/locale storms, external VBE writes vs surface edits, large-module
+  perf + Undo/Redo, and host write-back quiet-settle checks (`quietWrites === 0`, no
+  commit-rewrite ping-pong loops).
+- **Visual and localization checks:** For UI changes, inspect live rendered screenshots in
+  headless Edge across Dark/Light themes, narrow viewports, and LTR/RTL locales alongside
+  `starfall-ui-audit.mjs` and `localization-page-probe.mjs`.
+- **Isolation, cleanup, and regression tests:** Use a disposable workbook or module,
+  isolate preferences via `XLIDE_TEST_PREFERENCES_ROOT` when verifying default-baseline
+  behavior so machine-local settings do not skew results, clean up all harness-owned state,
+  and stop only newly spawned harness Excel PIDs (never kill user-opened Excel instances).
+  Pair every live-caught bug with a permanent automated regression test and record both the
+  live results and any verification limits in the outcome. Keep scope proportional to the
+  change (focused live repro + parity check for targeted fixes; full surface, parity, and
+  concurrency torture suites for major features); the full live release gate
+  (`tools\verify.ps1 -Deep`) belongs to releases.
 
 ## Releasing
 
